@@ -39136,37 +39136,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época LXIII: Entorno de Utilidades POSIX Interactivas y Gran Maestro ───
 
-    // 2766. Ring-3 Interactive Text Editor pvi (/bin/pvi) Execution
-    {
-        println!("[TEST 2766] PENDIENTE: Ring-3 Interactive Text Editor (/bin/pvi) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2767. Ring-3 Terminal Pager less (/bin/less) Terminal Pagination
-    {
-        println!("[TEST 2767] PENDIENTE: Ring-3 Terminal Pager less (/bin/less) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2769. Ring-3 Shell history Command Tracking & Inspection
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2769] PENDIENTE: Ring-3 Shell history Command Tracking & Inspection (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2770. PTY Interactive Command Execution Pipeline
-    {
-        println!("[TEST 2770] PENDIENTE: PTY Interactive Command Pipeline (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2771. ANSI Terminal Escape Code Rendering & Raw Mode
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2771] PENDIENTE: ANSI Terminal Escape Code Rendering & Raw Mode (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 2772. Integrated Editor File Persistence (/tmp/test_posix_2772.txt)
     {
         // [T-233] Antes usaba /tmp/pvi_out.txt, el fichero que deja `pvi --test`.
@@ -39849,22 +39818,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // ── Época LXIX: Utilidades de Diagnóstico y Gran Maestro de Estabilidad ────
-
-    // 2826. Syscall Tracer strace (/bin/strace) Binary Execution
-    {
-        println!("[TEST 2826] PENDIENTE: Syscall Tracer strace (/bin/strace) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2827. Network Statistics Tool netstat (/bin/netstat) Interface Inspection
-    {
-        println!("[TEST 2827] PENDIENTE: Network Tool netstat (/bin/netstat) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2828. CPU Architecture Reporter lscpu (/bin/lscpu) Topology Output
-    {
-        println!("[TEST 2828] PENDIENTE: CPU Reporter lscpu (/bin/lscpu) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
 
     // ── Época LXX: Preservación de Contexto de Hilos Linux y TLS ──────────────
 
@@ -40156,11 +40109,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época LXXIII: Gestor y Descargador de Paquetes de Internet ─────────────
 
-    // 2866. Internet Package Download Client /bin/curl Binary Execution
-    {
-        println!("[TEST 2866] PENDIENTE: Internet Download Client /bin/curl (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
     // 2867. cURL Output Redirection Flag -o / --output File Persistence
     {
         let test_pkg = b"PACKAGE_CONTENT_V1";
@@ -40176,166 +40124,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2868. Resolution of Remote Package Hostnames via UDP DNS Port 53
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2868] PENDIENTE: Resolution of Remote Package Hostnames via UDP DNS Port 53 (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2869. Network Payload Transfer over Intel e1000 NIC Driver
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2869] PENDIENTE: Network Payload Transfer over Intel e1000 NIC Driver (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2870. Secure Package Download Flight Negotiation via TLS 1.3
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2870] PENDIENTE: Secure Package Download Flight Negotiation via TLS 1.3 (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2871. Binary Package Integrity Verification on Disk
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2871] PENDIENTE: Binary Package Integrity Verification on Disk (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2872. Dynamic Library Package Extraction and Resolution in /usr/lib/
-    {
-        println!("[TEST 2872] PENDIENTE: Dynamic Library Package in /usr/lib/ (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2873. Shared Library Discovery via /etc/ld.so.conf
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2873] PENDIENTE: Shared Library Discovery via /etc/ld.so.conf (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2874. C Compiler Package Dependencies Resolution
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2874] PENDIENTE: C Compiler Package Dependencies Resolution (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // ── Época LXXIV: Despliegue del Compilador C Nativo Real en Portix OS ──────
-
-    // 2876. Native C Compiler /bin/portix-cc Execution & Syntax Engine
-    {
-        println!("[TEST 2876] PENDIENTE: Native C Compiler /bin/portix-cc (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2877. Standard C Source File /usr/src/demo.c Parsing
-    {
-        println!("[TEST 2877] PENDIENTE: Standard C Source /usr/src/demo.c (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2878. Lexical & AST Analysis of Standard C99 printf and main Entry
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2878] PENDIENTE: Lexical & AST Analysis of Standard C99 printf and main Entry (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2879. Resolution of ANSI C Headers in /usr/include/
-    {
-        println!("[TEST 2879] PENDIENTE: ANSI C Headers in /usr/include/ (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2880. Native ELF64 Machine Code Generation for x86_64
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2880] PENDIENTE: Native ELF64 Machine Code Generation for x86_64 (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2881. Static Linking & Output Binary Creation in /tmp/demo_c_out
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2881] PENDIENTE: Static Linking & Output Binary Creation in /tmp/demo_c_out (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2882. Execution of Compiled Native C Binary Directly from Disk
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2882] PENDIENTE: Execution of Compiled Native C Binary Directly from Disk (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2883. C Standard Library libc.a Archive Symbol Resolution
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2883] PENDIENTE: C Standard Library libc.a Archive Symbol Resolution (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2884. Native Compiler Alias /bin/gcc Execution & Version Reporting
-    {
-        println!("[TEST 2884] PENDIENTE: Native Compiler Alias /bin/gcc (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // ── Época LXXV: Autohospedaje y Gran Maestro de Compatibilidad Linux ───────
-
-    // 2887. Standard User Project Compilation via cargo run in /home/user/calculadora
-    {
-        println!("[TEST 2887] PENDIENTE: Standard User Project via cargo run (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2888. Optimized Release Compilation via cargo release
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2888] PENDIENTE: Optimized Release Compilation via cargo release (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2890. Direct Execution of User-Compiled Binaries on FAT32 Filesystem
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2890] PENDIENTE: Direct Execution of User-Compiled Binaries on FAT32 Filesystem (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // ── Época LXXVI: Motor de Construcción Make (/bin/make)
-
-    // 2896. Makefile Syntax Parsing & Target Definition
-    {
-        println!("[TEST 2896] PENDIENTE: Makefile Syntax & Targets (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2897. Makefile Variable Assignment and Recursive Expansion
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2897] PENDIENTE: Makefile Variable Assignment and Recursive Expansion (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2898. Makefile Special Automatic Variables ($@, $<, $^)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2898] PENDIENTE: Makefile Special Automatic Variables ($@, $<, $^) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 2899. File Timestamp Comparison via st_mtime for Incremental Build
     {
@@ -40350,115 +40140,29 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2900. Out-of-Date Target Detection & Reconstruction Logic
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2900] PENDIENTE: Out-of-Date Target Detection & Reconstruction Logic (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2901. Make Dry-Run Execution (-n / --dry-run)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2901] PENDIENTE: Make Dry-Run Execution (-n / --dry-run) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2902. Make Unconditional Rebuild (-B / --always-make)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2902] PENDIENTE: Make Unconditional Rebuild (-B / --always-make) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2903. Custom Makefile Specification via -f Flag
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2903] PENDIENTE: Custom Makefile Specification via -f Flag (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2904. Directory Change Execution via -C Flag
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2904] PENDIENTE: Directory Change Execution via -C Flag (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // ── Época LXXVII: Archivador Unix y Bibliotecas Estáticas (/bin/ar)
 
-    // 2906. Unix Archive Header Magic (!<arch>\n) Validation
+    // 2906-2912, 2914. [T-105] ar de Portix sobre ficheros reales: ar rcs crea
+    // un archivo con un miembro de 5 bytes (impar, lleva relleno) y otro de 4; se
+    // leen sus bytes (cabecera global, cabeceras de 60 bytes, relleno, fecha) y
+    // luego se comprueban ar t, ar x (en el directorio actual) y ar d.
     {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2906] PENDIENTE: Unix Archive Header Magic (!<arch>\n) Validation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2907. 60-Byte Member Header Struct Encoding
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2907] PENDIENTE: 60-Byte Member Header Struct Encoding (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2908. Archive Creation and Member Insertion (ar rcs)
-    {
-        println!("[TEST 2908] PENDIENTE: Archive Creation (ar rcs) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2909. Table of Contents Inspection (ar t)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2909] PENDIENTE: Table of Contents Inspection (ar t) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2910. Member Extraction to Filesystem (ar x)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2910] PENDIENTE: Member Extraction to Filesystem (ar x) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2911. Member Deletion from Archive (ar d)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2911] PENDIENTE: Member Deletion from Archive (ar d) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2912. 2-Byte Alignment and Padding Rules for Odd-Sized Objects
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2912] PENDIENTE: 2-Byte Alignment and Padding Rules for Odd-Sized Objects (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2913. Static Library Compatibility with gcc/ld-portix
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2913] PENDIENTE: Static Library Compatibility with gcc/ld-portix (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2914. Archive Modification Timestamp Preservation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2914] PENDIENTE: Archive Modification Timestamp Preservation (prueba tautologica retirada; pendiente de comprobacion real)");
+        let failures = ar_archive_probe();
+        let report = |n: u32, mask: u32, ok_text: &str| {
+            if failures & (mask | AR_SETUP_BITS) == 0 {
+                println!("[TEST {}] {}", n, ok_text);
+            } else {
+                println!("[TEST {}] FAIL: fallos_sonda={:#x} (bits: 0 preparacion, 1 ar rcs, 2 cabecera global, 3 cabecera de miembro, 4 relleno, 5 fecha, 6 ar t, 7 ar x, 8 ar d)", n, failures);
+            }
+        };
+        report(2906, 1 << 2, "ar rcs escribe la cabecera global !<arch> al principio del archivo");
+        report(2907, 1 << 3, "ar: cabecera de miembro de 60 bytes con nombre a.txt/, uid y gid del fichero, tamano 5 y terminador");
+        report(2908, 0, "ar rcs crea el archivo con sus dos miembros");
+        report(2909, 1 << 6, "ar t lista a.txt y b.txt en el orden en que se anadieron");
+        report(2910, 1 << 7, "ar x extrae al directorio actual solo el miembro pedido, con su contenido");
+        report(2911, 1 << 8, "ar d quita a.txt y ar t ya solo lista b.txt");
+        report(2912, 1 << 4, "ar: el miembro de 5 bytes lleva un byte de relleno y la cabecera siguiente empieza en offset par");
+        report(2914, 1 << 5, "ar: la fecha de la cabecera es el mtime del fichero de origen");
     }
 
     // ── Época LXXVIII: Copy-On-Write (COW) y Optimización de Memoria en fork()
@@ -40570,60 +40274,46 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2927. Stderr Output Redirection to File (2> error.log)
+    // 2927-2933. [T-105] Redirecciones, operadores logicos, $? y guiones en el sh
+    // de Portix. fdisk sin argumentos escribe su aviso en stderr y el uso en stdout
+    // (si fdisk se retira con T-144, hace falta otra orden que escriba en stderr).
     {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2927] PENDIENTE: Stderr Output Redirection to File (2> error.log) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2928. Combined Stderr-to-Stdout Redirection (2>&1)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2928] PENDIENTE: Combined Stderr-to-Stdout Redirection (2>&1) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2929. File Append Redirection Operator (>>)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2929] PENDIENTE: File Append Redirection Operator (>>) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2930. Conditional Logical AND Execution (cmd1 && cmd2)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2930] PENDIENTE: Conditional Logical AND Execution (cmd1 && cmd2) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2931. Conditional Logical OR Fallback Execution (cmd1 || cmd2)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2931] PENDIENTE: Conditional Logical OR Fallback Execution (cmd1 || cmd2) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2932. Shell Exit Status Variable ($?) Propagation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2932] PENDIENTE: Shell Exit Status Variable ($?) Propagation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2933. Non-Interactive Shell Script File Execution (sh script.sh)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2933] PENDIENTE: Non-Interactive Shell Script File Execution (sh script.sh) (prueba tautologica retirada; pendiente de comprobacion real)");
+        let split = stderr_split_probe();
+        if split == 0 {
+            println!("[TEST 2927] sh: 2> manda el stderr de fdisk a su fichero y el stdout queda aparte");
+        } else {
+            println!("[TEST 2927] FAIL: fallos_sonda={:#x} (bits: 0 rc, 1 stdout sin el uso o con el aviso, 2 stderr sin el aviso o con el uso)", split);
+        }
+        let merged = stderr_merge_probe();
+        if merged == 0 {
+            println!("[TEST 2928] sh: > fichero 2>&1 junta el stdout y el stderr de fdisk en el mismo fichero");
+        } else {
+            println!("[TEST 2928] FAIL: fallos_sonda={:#x} (bits: 0 rc, 1 falta el uso, 2 falta el aviso)", merged);
+        }
+        let and = and_operator_probe();
+        if and == 0 {
+            println!("[TEST 2930] sh: && ejecuta la segunda orden solo si la primera termina con 0 y devuelve el codigo de la ultima ejecutada");
+        } else {
+            println!("[TEST 2930] FAIL: fallos_sonda={:#x} (bits: 0 true && echo no escribio, 1 false && echo escribio, 2 codigos de salida)", and);
+        }
+        let or = or_operator_probe();
+        if or == 0 {
+            println!("[TEST 2931] sh: || ejecuta la segunda orden solo si la primera falla y devuelve el codigo de la ultima ejecutada");
+        } else {
+            println!("[TEST 2931] FAIL: fallos_sonda={:#x} (bits: 0 false || echo no escribio, 1 true || echo escribio, 2 codigos de salida)", or);
+        }
+        let status = exit_status_probe();
+        if status == 0 {
+            println!("[TEST 2932] sh: $? vale 1 tras false y tras wc de un fichero que no existe, y 0 tras true");
+        } else {
+            println!("[TEST 2932] FAIL: fallos_sonda={:#x} (bits: 0 tras false, 1 tras true, 2 tras wc)", status);
+        }
+        let script = script_file_probe();
+        if script == 0 {
+            println!("[TEST 2933] sh guion.sh ejecuta cada linea en orden y devuelve el codigo de la ultima");
+        } else {
+            println!("[TEST 2933] FAIL: fallos_sonda={:#x} (bits: 0 preparacion, 1 salida del guion, 2 codigo con wc al final, 3 codigo con true al final)", script);
+        }
     }
 
     // 2934. dup2(p[0], 10): el descriptor 10 lee lo escrito en la tuberia aunque se cierre el original
@@ -40660,165 +40350,25 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2937. Core Toolchain Package Manifest Query (gcc, make, binutils)
+    // 2939-2940. [T-105] pkg info y pkg search sobre el catalogo de pkg y la base
+    // /var/pkg/installed.db (el estado que da info es el que dice la base).
     {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2937] PENDIENTE: Core Toolchain Package Manifest Query (gcc, make, binutils) (prueba tautologica retirada; pendiente de comprobacion real)");
+        let info = pkg_info_probe();
+        if info == 0 {
+            println!("[TEST 2939] pkg info tcc da nombre, dependencias musl, musl-dev y el estado de installed.db; un paquete que no existe da rc 1");
+        } else {
+            println!("[TEST 2939] FAIL: fallos_sonda={:#x} (bits: 0 rc, 1 nombre, 2 dependencias, 3 estado, 4 paquete inexistente)", info);
+        }
+        let search = pkg_search_probe();
+        if search == 0 {
+            println!("[TEST 2940] pkg search make lista make-utils y un termino sin coincidencias lo dice");
+        } else {
+            println!("[TEST 2940] FAIL: fallos_sonda={:#x} (bits: 0 rc, 1 falta make-utils, 2 resultado que no coincide, 3 busqueda sin coincidencias)", search);
+        }
     }
 
-    // 2938. Package Installation Registry in installed.db
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2938] PENDIENTE: Package Installation Registry in installed.db (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2939. Package Metadata and Dependency Inspection (pkg info)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2939] PENDIENTE: Package Metadata and Dependency Inspection (pkg info) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2940. Package Repository Search Subsystem (pkg search)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2940] PENDIENTE: Package Repository Search Subsystem (pkg search) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2941. Package File Cleanup and De-registration (pkg remove)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2941] PENDIENTE: Package File Cleanup and De-registration (pkg remove) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2942. Remote Index Synchronization Protocol (pkg update)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2942] PENDIENTE: Remote Index Synchronization Protocol (pkg update) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2943. SHA256 Cryptographic Checksum Validation for Tarballs
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2943] PENDIENTE: SHA256 Cryptographic Checksum Validation for Tarballs (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2944. Automated Toolchain Dependency Resolution
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2944] PENDIENTE: Automated Toolchain Dependency Resolution (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // ── Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje
-
-    // 2946. In-OS Closed-Loop Compilation of /usr/src/demo.c via /bin/make
-    {
-        println!("[TEST 2946] PENDIENTE: In-OS Make Compilation (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2947. Archive Library Creation of /tmp/libdemo.a via /bin/ar
-    {
-        println!("[TEST 2947] PENDIENTE: Archive Library Creation (ar) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2948. Direct Execution of Make-Generated ELF64 Binary (/tmp/demo_app)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2948] PENDIENTE: Direct Execution of Make-Generated ELF64 Binary (/tmp/demo_app) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2949. Cargo Project Build & Execute Pipeline (/home/user/calculadora)
-    {
-        println!("[TEST 2949] PENDIENTE: Cargo In-OS Build & Exec (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
 
     // ── Épocas LXXXII a LXXXVII (Tests 2956-3015) ──────────────────────────────
-
-    // 2956. Git Repository Initialization (.git directory structure)
-    {
-        println!("[TEST 2956] PENDIENTE: Git Repository Init (.git) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2957. Git Status Clean Detection & HEAD Parsing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2957] PENDIENTE: Git Status Clean Detection & HEAD Parsing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2958. Git SHA-1 Hashing & Blob Object Creation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2958] PENDIENTE: Git SHA-1 Hashing & Blob Object Creation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2959. Git Staging Index Addition (git add)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2959] PENDIENTE: Git Staging Index Addition (git add) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2960. Git Tree & Commit Object Generation (git commit)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2960] PENDIENTE: Git Tree & Commit Object Generation (git commit) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2961. Git Commit Log History Traversal (git log)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2961] PENDIENTE: Git Commit Log History Traversal (git log) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2962. Git Branch Creation & Switching (git branch & checkout)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2962] PENDIENTE: Git Branch Creation & Switching (git branch & checkout) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2963. Git Working Tree Diff Calculation (git diff)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2963] PENDIENTE: Git Working Tree Diff Calculation (git diff) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2964. Git Version Query & Metadata Verification
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2964] PENDIENTE: Git Version Query & Metadata Verification (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 2966. PTRACE_TRACEME: solo el padre real, y una sola vez
     // [T-159] Antes un segundo TRACEME volvia a dar 0 (y la prueba lo pedia
@@ -40958,35 +40508,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2977: movida antes de la TEST 25 (T-161): montar exige root.
 
-    // 2978. Mount Point Path Resolution & Routing in VFS
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2978] PENDIENTE: Mount Point Path Resolution & Routing in VFS (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2979. File Creation & Persistence on Mounted Mount Point
-    {
-        println!("[TEST 2979] PENDIENTE: File Creation on Mounted Point (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
     // 2980: movida antes de la TEST 25 (T-161): montar exige root.
 
-    // 2981. Post-Unmount Path Cleanup & Target Restoration
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2981] PENDIENTE: Post-Unmount Path Cleanup & Target Restoration (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 2982: movida antes de la TEST 25 (T-161): montar exige root.
-
-    // 2983. Mount Table Iteration (/proc/mounts listing)
-    {
-        println!("[TEST 2983] PENDIENTE: Mount Table Iteration (/proc/mounts) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
 
     // 2984: movida antes de la TEST 25 (T-161): montar exige root.
 
@@ -41094,9 +40618,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2993. Target Preservation after Symlink Removal
+    // 2993. [T-105] Borrar el enlace no toca el destino: tras el unlink de 2992,
+    // lstat del enlace da ENOENT y /bin/sh sigue siendo un fichero regular.
     {
-        println!("[TEST 2993] PENDIENTE: Target Preservation after Removal (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
+        let failures = symlink_target_kept_probe();
+        if failures == 0 {
+            println!("[TEST 2993] tras borrar /tmp/sh_symlink, lstat da ENOENT y su destino /bin/sh sigue ahi como fichero regular");
+        } else {
+            println!("[TEST 2993] FAIL: fallos_sonda={:#x} (bits: 0 el enlace sigue, 1 /bin/sh no esta o no es regular)", failures);
+        }
     }
 
     // 2994. sys_symlinkat (Syscall 266) Directory Relative Link
@@ -41122,45 +40652,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2997. Well-Known Port 23 Binding & Listening
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2997] PENDIENTE: Well-Known Port 23 Binding & Listening (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2998. Telnet Protocol IAC Option Frames (RFC 854)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2998] PENDIENTE: Telnet Protocol IAC Option Frames (RFC 854) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2999. IAC WILL ECHO & SUPPRESS_GO_AHEAD Handshake
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2999] PENDIENTE: IAC WILL ECHO & SUPPRESS_GO_AHEAD Handshake (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3000. User Authentication against /etc/passwd
-    {
-        println!("[TEST 3000] PENDIENTE: User Auth against /etc/passwd (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3001. PTY Master/Slave Allocation for Remote Session
-    {
-        println!("[TEST 3001] PENDIENTE: PTY Master/Slave Allocation (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3002. Remote Shell Session Spawning (/bin/sh)
-    {
-        println!("[TEST 3002] PENDIENTE: Remote Shell Session Spawning (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
     // 3003. Socket Stream Clean Teardown & Close
     {
         // [CICLO 47-b] Prueba REAL: cierre limpio de un socket: tras close, el fd no es valido (EBADF) y se puede reutilizar.
@@ -41177,11 +40668,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 3003] teardown failed: s={} c={} w={} f={} s2={}", s, c, w, f, s2);
         }
-    }
-
-    // 3007. In-OS Debugger Execution on Ring-3 Binary
-    {
-        println!("[TEST 3007] PENDIENTE: In-OS Debugger Execution (dbg) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
 
@@ -41276,243 +40762,21 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3031] PENDIENTE: GUID Partition Table (GPT) \"EFI PART\" Signature (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3032. Fdisk Binary Identity & Version (/bin/fdisk)
+    // 3057, 3060, 3062. [T-105] fsck de Portix sobre imagenes escritas aqui: un
+    // superbloque ext2 y un sector de arranque FAT32, cada uno bien y mal formado.
+    // fsck solo lee esas estructuras (no recorre inodos ni FAT) y no escribe nada.
     {
-        println!("[TEST 3032] PENDIENTE: Fdisk Binary Identity & Version (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3033. Fdisk Non-Destructive Partition Query (-l)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3033] PENDIENTE: Fdisk Non-Destructive Partition Query (-l) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3034. Logical vs Physical Sector Geometry (512B)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3034] PENDIENTE: Logical vs Physical Sector Geometry (512B) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3036. FAT32 Volume Boot Record (VBR) Jump Code (0xEB, 0x58, 0x90)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3036] PENDIENTE: FAT32 Volume Boot Record (VBR) Jump Code (0xEB, 0x58, 0x90) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3037. BIOS Parameter Block (BPB) Sector Size & Cluster Ratio
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3037] PENDIENTE: BIOS Parameter Block (BPB) Sector Size & Cluster Ratio (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3038. FAT32 Reserved Sectors Count (32 Sectors)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3038] PENDIENTE: FAT32 Reserved Sectors Count (32 Sectors) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3039. FAT32 Dual Allocation Tables (NUM_FATS = 2)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3039] PENDIENTE: FAT32 Dual Allocation Tables (NUM_FATS = 2) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3040. FAT32 Root Cluster Pointer (Cluster 2)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3040] PENDIENTE: FAT32 Root Cluster Pointer (Cluster 2) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3041. FAT32 FSInfo Sector Struct & Signatures
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3041] PENDIENTE: FAT32 FSInfo Sector Struct & Signatures (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3042. FAT32 Volume Label Serialization (11 Bytes)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3042] PENDIENTE: FAT32 Volume Label Serialization (11 Bytes) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3043. Mkfs.fat Binary Identity & Version (/bin/mkfs.fat)
-    {
-        println!("[TEST 3043] PENDIENTE: Mkfs.fat Binary Identity (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3044. Mkfs.fat File Image Formatting Execution
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3044] PENDIENTE: Mkfs.fat File Image Formatting Execution (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3046. Ext2 Superblock Offset & Size (Offset 1024, 1024 Bytes)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3046] PENDIENTE: Ext2 Superblock Offset & Size (Offset 1024, 1024 Bytes) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3047. Ext2 Magic Number Verification (0xEF53)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3047] PENDIENTE: Ext2 Magic Number Verification (0xEF53) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3048. Ext2 Total Inodes & Total Blocks Alignment
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3048] PENDIENTE: Ext2 Total Inodes & Total Blocks Alignment (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3049. Ext2 Block Size Calculation (1024 Bytes / 1KB)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3049] PENDIENTE: Ext2 Block Size Calculation (1024 Bytes / 1KB) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3050. Ext2 Filesystem State (EXT2_VALID_FS = 1)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3050] PENDIENTE: Ext2 Filesystem State (EXT2_VALID_FS = 1) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3051. Ext2 Block Group Descriptors Accounting
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3051] PENDIENTE: Ext2 Block Group Descriptors Accounting (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3052. Ext2 Root Inode (Inode 2) Special Allocation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3052] PENDIENTE: Ext2 Root Inode (Inode 2) Special Allocation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3053. Mkfs.ext2 Binary Identity & Version (/bin/mkfs.ext2)
-    {
-        println!("[TEST 3053] PENDIENTE: Mkfs.ext2 Binary Identity (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3054. Mkfs.ext2 Image Creation & Superblock Writing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3054] PENDIENTE: Mkfs.ext2 Image Creation & Superblock Writing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3056. Fsck Binary Identity & Version (/bin/fsck)
-    {
-        println!("[TEST 3056] PENDIENTE: Fsck Binary Identity & Version (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3057. Fsck FAT32 Boot Sector Validation Pass
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3057] PENDIENTE: Fsck FAT32 Boot Sector Validation Pass (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3058. Fsck FAT1 & FAT2 Mirror Consistency Audit
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3058] PENDIENTE: Fsck FAT1 & FAT2 Mirror Consistency Audit (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3059. Fsck Root Directory Cluster Chain Integrity
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3059] PENDIENTE: Fsck Root Directory Cluster Chain Integrity (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3060. Fsck Ext2 Magic 0xEF53 Inode Verification Pass
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3060] PENDIENTE: Fsck Ext2 Magic 0xEF53 Inode Verification Pass (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3061. Fsck Block & Inode Bitmap Checksum Pass
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3061] PENDIENTE: Fsck Block & Inode Bitmap Checksum Pass (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3062. Fsck Read-Only Non-Destructive Inspection (-n)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3062] PENDIENTE: Fsck Read-Only Non-Destructive Inspection (-n) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3063. Fsck Automatic Repair Clean Exit (-y)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3063] PENDIENTE: Fsck Automatic Repair Clean Exit (-y) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3064. Fsck Alias Compatibility (/bin/fsck.fat, /bin/fsck.ext2)
-    {
-        println!("[TEST 3064] PENDIENTE: Fsck Alias Compatibility (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3066. Closed-Loop Formatting Pipeline (mkfs -> mount -> file)
-    {
-        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 3066] PENDIENTE: closed-loop formatting pipeline (mkfs -> mount -> file) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3069. Disk Partition Table & Filesystem Type Discovery
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3069] PENDIENTE: Disk Partition Table & Filesystem Type Discovery (prueba tautologica retirada; pendiente de comprobacion real)");
+        let failures = fsck_image_probe();
+        let report = |n: u32, mask: u32, ok_text: &str| {
+            if failures & (mask | 1) == 0 {
+                println!("[TEST {}] {}", n, ok_text);
+            } else {
+                println!("[TEST {}] FAIL: fallos_sonda={:#x} (bits: 0 imagenes, 1 ext2 limpio, 2 ext2 con errores, 3 FAT32 coherente, 4 FAT32 incoherente, 5 fsck -n, 6 ni ext2 ni FAT32)", n, failures);
+            }
+        };
+        report(3057, (1 << 3) | (1 << 4), "fsck valida el sector de arranque FAT32: coherente da rc 0 y con 3 sectores por cluster da INCOHERENTE y rc 4");
+        report(3060, (1 << 1) | (1 << 2), "fsck reconoce el superbloque ext2 (0xEF53) y cuenta 14/64 inodos y 24/1024 bloques en uso; con estado de error da rc 4");
+        report(3062, (1 << 5) | (1 << 6), "fsck -n deja la imagen identica y lo que no es ext2 ni FAT32 da rc 8");
     }
 
     // ── Épocas XCIV a XCIX (Tests 3076-3135) ──────────────────────────────
@@ -42294,166 +41558,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
         // 3186. rootfs footprint minimization and on-demand package layout verified
 
-    // 3187. dynamic package registration via /var/pkg/installed.db verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3187] PENDIENTE: dynamic package registration via /var/pkg/installed.db verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3189. sha256 cryptographic package integrity validation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3189] PENDIENTE: sha256 cryptographic package integrity validation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3192. dynamic symlink resolution for package binaries in /bin/ verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3192] PENDIENTE: dynamic symlink resolution for package binaries in /bin/ verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3193. atomic package upgrade and transaction rollback state verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3193] PENDIENTE: atomic package upgrade and transaction rollback state verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3196. non-blocking http get request dispatch via userspace curl verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3196] PENDIENTE: non-blocking http get request dispatch via userspace curl verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3198. tls 1.3 frame serialization (rfc 8446 chacha20-poly1305) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3198] PENDIENTE: tls 1.3 frame serialization (rfc 8446 chacha20-poly1305) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3199. payload streaming directly into vfs destination file verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3199] PENDIENTE: payload streaming directly into vfs destination file verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3200. http 1.1 keep-alive connection reuse across package fetches verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3200] PENDIENTE: http 1.1 keep-alive connection reuse across package fetches verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3201. byte-range download resumption header (bytes=0- / 206 partial) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3201] PENDIENTE: byte-range download resumption header (bytes=0- / 206 partial) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3202. mime-type binary verification (application/octet-stream) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3202] PENDIENTE: mime-type binary verification (application/octet-stream) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3203. dns caching with ttl expiry and fast resolver fallback verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3203] PENDIENTE: dns caching with ttl expiry and fast resolver fallback verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3204. user-agent rfc header compliance (portix-curl/1.0 x86_64 rust) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3204] PENDIENTE: user-agent rfc header compliance (portix-curl/1.0 x86_64 rust) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3206. on-demand c/c++ toolchain unpacking and elf execution permission verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3206] PENDIENTE: on-demand c/c++ toolchain unpacking and elf execution permission verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3207. clang/gcc compatibility engine argument parsing (-v, -o, -c) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3207] PENDIENTE: clang/gcc compatibility engine argument parsing (-v, -o, -c) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3209. cargo project manifest parsing (Cargo.toml [package] [dependencies]) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3209] PENDIENTE: cargo project manifest parsing (Cargo.toml [package] [dependencies]) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3210. dynamic compiler invocation via sys_execve from shell verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3210] PENDIENTE: dynamic compiler invocation via sys_execve from shell verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3211. relocatable compiler search prefix (/usr/bin, /usr/lib) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3211] PENDIENTE: relocatable compiler search prefix (/usr/bin, /usr/lib) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3212. standard c library header inclusion paths (/usr/include) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3212] PENDIENTE: standard c library header inclusion paths (/usr/include) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3213. static library linking (libc.a, libportix.a) with zero missing symbols verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3213] PENDIENTE: static library linking (libc.a, libportix.a) with zero missing symbols verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3214. out-of-tree userland project compilation and immediate execution verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3214] PENDIENTE: out-of-tree userland project compilation and immediate execution verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
 
     // 3218. precise window border collision detection and dragging constraint verified
     {
@@ -43000,62 +42104,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 3367] FAIL:{}", fallos);
         }
-    }
-
-    // 3368. dual-boot partitioning scheme generation (mbr for bios / gpt for uefi) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3368] PENDIENTE: dual-boot partitioning scheme generation (mbr for bios / gpt for uefi) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3369. esp fat32 (64 mb) & root filesystem partition creation and layout verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3369] PENDIENTE: esp fat32 (64 mb) & root filesystem partition creation and layout verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3370. rootfs base directory hierarchy deployment (/bin, /etc, /usr, /lib, /var) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3370] PENDIENTE: rootfs base directory hierarchy deployment (/bin, /etc, /usr, /lib, /var) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3371. dual bootloader installer verification (boot.bin + stage2.bin & bootx64.efi) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3371] PENDIENTE: dual bootloader installer verification (boot.bin + stage2.bin & bootx64.efi) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3372. system configuration synthesis (/etc/fstab, /etc/os-release, /etc/hostname) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3372] PENDIENTE: system configuration synthesis (/etc/fstab, /etc/os-release, /etc/hostname) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3373. non-destructive dry-run installation mode (--dry-run) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3373] PENDIENTE: non-destructive dry-run installation mode (--dry-run) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3374. clean installation return code and completion banner verification verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3374] PENDIENTE: clean installation return code and completion banner verification verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3376. intel high definition audio (hda / azalia) controller reset (gctl.crst = 1) verified
@@ -44091,39 +43139,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 3708. cryptographic package signature verification using ed25519 maintainer public keys verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3708] PENDIENTE: cryptographic package signature verification using ed25519 maintainer public keys verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3711. package dependency tree resolution and topological sort ordering verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3711] PENDIENTE: package dependency tree resolution and topological sort ordering verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3712. atomic package unpack and payload extraction into /bin and /lib without filesystem corruption verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3712] PENDIENTE: atomic package unpack and payload extraction into /bin and /lib without filesystem corruption verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3713. package registry database update in /var/pkg/installed.db with rollback support verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3713] PENDIENTE: package registry database update in /var/pkg/installed.db with rollback support verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
     // 3720. linux elf binary header validation (EI_OSABI, PT_LOAD, PT_DYNAMIC) for downloaded binaries verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -44372,64 +43387,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3904] PENDIENTE: SMP AP startup sequence and initialization flag synchronization verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // ── Época CLXXVII: Tienda de Aplicaciones P2P, Catálogo y Despliegue en Caliente ───────────────────
-
-    // 3906. sovereign P2P App Store repository package catalogue initialization verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3906] PENDIENTE: sovereign P2P App Store repository package catalogue initialization verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3908. package Ed25519 digital signature and SHA-256 integrity metadata verification verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3908] PENDIENTE: package Ed25519 digital signature and SHA-256 integrity metadata verification verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3909. on-demand one-click package installation and VFS deployment to /var/pkg verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3909] PENDIENTE: on-demand one-click package installation and VFS deployment to /var/pkg verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3910. dynamic package state transitions between available and installed verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3910] PENDIENTE: dynamic package state transitions between available and installed verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3911. instant application launching and target window focus restoration on package open verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3911] PENDIENTE: instant application launching and target window focus restoration on package open verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3913. persistent package database recording installed applications to /var/pkg/installed.db verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3913] PENDIENTE: persistent package database recording installed applications to /var/pkg/installed.db verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3914. interactive App Store UI button hit-testing and responsive installation feedback verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3914] PENDIENTE: interactive App Store UI button hit-testing and responsive installation feedback verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // ── Época CLXXVIII: Navegador Web Soberano, Pestañas Dinámicas y API REST ──────────────────────────
 
@@ -44674,28 +43631,25 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3960. interactive shell stream filter grep pattern matching verified
+    // 3960-3962. [T-105] grep, wc, head y tail como filtros: leen la entrada
+    // estandar de una tuberia del sh.
     {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3960] PENDIENTE: interactive shell stream filter grep pattern matching verified (el sustrato existe: /bin/grep; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
-
-    // 3961. interactive shell stream filter wc line, word and byte accounting verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3961] PENDIENTE: interactive shell stream filter wc line, word and byte accounting verified (el sustrato existe: /bin/wc; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
-
-    // 3962. stream head and tail truncation filters verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3962] PENDIENTE: stream head and tail truncation filters verified (el sustrato existe: /bin/head y /bin/tail; prueba tautologica retirada, pendiente de comprobacion real)");
+        let failures = stream_filter_probe();
+        if failures & 0b111 == 0 {
+            println!("[TEST 3960] cat | grep alfa deja las dos lineas con alfa y rc 0; sin coincidencias no deja nada y da rc 1");
+        } else {
+            println!("[TEST 3960] FAIL: fallos_sonda={:#x} (bits: 0 preparacion, 1 grep con coincidencias, 2 grep sin coincidencias)", failures);
+        }
+        if failures & 0b1001 == 0 {
+            println!("[TEST 3961] cat | wc cuenta 3 lineas, 3 palabras y 19 bytes de la entrada estandar");
+        } else {
+            println!("[TEST 3961] FAIL: fallos_sonda={:#x} (bits: 0 preparacion, 3 cuentas de wc)", failures);
+        }
+        if failures & (1 << 4) == 0 {
+            println!("[TEST 3962] seq 1 10 | head -n 3 | tail -n 1 da 3");
+        } else {
+            println!("[TEST 3962] FAIL: fallos_sonda={:#x} (bit 4: head y tail por tuberia)", failures);
+        }
     }
 
     // 3963. standard stream truncate redirection to VFS file (>) verified
@@ -44717,14 +43671,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 3963] redireccion failed: st={} contenido={:?}", st, texto);
         }
-    }
-
-    // 3964. standard stream append redirection to VFS file (>>) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3964] PENDIENTE: standard stream append redirection to VFS file (>>) verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
 
@@ -45557,22 +44503,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 4176 to 4185) ──
 
-    // 4176. Self-Hosting Native Compiler Pipeline Verification (/bin/portix-cc)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4176] PENDIENTE: Self-Hosting Native Compiler Pipeline Verification (/bin/portix-cc) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4177. Self-Hosting Dynamic Linker & Runtime Verification (/bin/ld-portix)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4177] PENDIENTE: Self-Hosting Dynamic Linker & Runtime Verification (/bin/ld-portix) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 4179. Binary Space Partitioning (BSP) Screen Tiling Geometry Calculation
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -45805,47 +44735,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4252] PENDIENTE: GPT Partition GUID Header Verification for Slot A/B (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // ── ÉPOCA CCXII: Instalador Autónomo de Disco y Verificación Criptográfica (#4256-#4265) ──
-    // 4256. Storage Target Device Discovery (ATA, AHCI, NVMe)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4256] PENDIENTE: Storage Target Device Discovery (ATA, AHCI, NVMe) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4258. Automatic Disk Partitioning Table Generation (MBR / GPT)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4258] PENDIENTE: Automatic Disk Partitioning Table Generation (MBR / GPT) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4260. Target ESP FAT32 Formatter for UEFI Firmware Bootstrapping
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4260] PENDIENTE: Target ESP FAT32 Formatter for UEFI Firmware Bootstrapping (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 4263. Post-Install Boot Sector Sync and BIOS Stage1 Pointers
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4263] PENDIENTE: Post-Install Boot Sector Sync and BIOS Stage1 Pointers (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4264. Guided Userland Installation Script & CLI Wrapper
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4264] PENDIENTE: Guided Userland Installation Script & CLI Wrapper (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // ── ÉPOCA CCXIII: Espacios de Nombres del Kernel (Mount, Net veth, UTS, PID) y Syscalls unshare/setns/pivot_root (#4266-#4275) ──
     // 4266. CLONE_NEWNS Mount Namespace Isolation Bitmask Verification
@@ -52645,5 +51534,317 @@ fn watchpoint_status_probe() -> u32 {
     if SIGTRAP_COUNT.load(Ordering::SeqCst) != 3 { failures |= 1 << 2; }
     if trap_info(&mut info) != 1 || info[1] != 1 || info[0] & 0b11 != 0b10 || info[2] != watched_addr(1) as u64 { failures |= 1 << 8; }
     let _ = clear_watches();
+    failures
+}
+// ── [T-105, lote 2] Sondas de las pruebas convertidas de herramientas y shell ──
+// Cada sonda devuelve un mapa de bits de fallos (0 = todo bien). Las ordenes van
+// por `ejecutar_sh` (/bin/sh -c) y su salida se lee de ficheros en /tmp.
+
+const AR_DIR: &str = "/tmp/t105_ar";
+const AR_EXTRACT_DIR: &str = "/tmp/t105_ar/x";
+const AR_ARCHIVE: &str = "/tmp/t105_ar/lib.a";
+const AR_ODD_MEMBER: &[u8] = b"hola\n";
+const AR_EVEN_MEMBER: &[u8] = b"uno\n";
+const AR_GLOBAL_MAGIC: &[u8] = b"!<arch>\n";
+const AR_HEADER_LEN: usize = 60;
+const AR_HEADER_END: &[u8] = b"`\n";
+const AR_SETUP_BITS: u32 = 0b11;
+const S_IFMT: u32 = 0o170000;
+const S_IFREG: u32 = 0o100000;
+const ENOENT: i64 = -2;
+
+fn ar_field(header: &[u8], range: core::ops::Range<usize>) -> &str {
+    core::str::from_utf8(&header[range]).unwrap_or("").trim_end()
+}
+
+fn ar_member_header_ok(header: &[u8], name: &str, size: usize, source: &portix_rt::fs::Stat) -> bool {
+    ar_field(header, 0..16) == alloc::format!("{}/", name)
+        && ar_field(header, 28..34) == alloc::format!("{}", source.st_uid)
+        && ar_field(header, 34..40) == alloc::format!("{}", source.st_gid)
+        && ar_field(header, 48..58) == alloc::format!("{}", size)
+        && &header[58..60] == AR_HEADER_END
+}
+
+fn ar_archive_probe() -> u32 {
+    let odd_path = alloc::format!("{}/a.txt", AR_DIR);
+    let even_path = alloc::format!("{}/b.txt", AR_DIR);
+    let _ = portix_rt::fs::mkdir(AR_DIR, 0o755);
+    let _ = portix_rt::fs::mkdir(AR_EXTRACT_DIR, 0o755);
+    for stale in [AR_ARCHIVE, "/tmp/t105_ar/x/a.txt", "/tmp/t105_ar/x/b.txt"] {
+        let _ = portix_rt::fs::unlink(stale);
+    }
+    if portix_rt::fs::write(&odd_path, AR_ODD_MEMBER).is_err() || portix_rt::fs::write(&even_path, AR_EVEN_MEMBER).is_err() {
+        return 1;
+    }
+    let Ok(odd_stat) = portix_rt::fs::stat(&odd_path) else { return 1 };
+    let Ok(even_stat) = portix_rt::fs::stat(&even_path) else { return 1 };
+    if ejecutar_sh(&alloc::format!("ar rcs {} {} {}", AR_ARCHIVE, odd_path, even_path)) != 0 { return 1 << 1; }
+    let Ok(archive) = portix_rt::fs::read(AR_ARCHIVE) else { return 1 << 1 };
+
+    let mut failures = 0u32;
+    let first = AR_GLOBAL_MAGIC.len();
+    let odd_data = first + AR_HEADER_LEN;
+    let second = odd_data + AR_ODD_MEMBER.len() + 1;
+    let expected_len = second + AR_HEADER_LEN + AR_EVEN_MEMBER.len();
+    if archive.len() != expected_len { return failures | (1 << 1) | (1 << 4); }
+    if &archive[..first] != AR_GLOBAL_MAGIC { failures |= 1 << 2; }
+    let first_header = &archive[first..odd_data];
+    if !ar_member_header_ok(first_header, "a.txt", AR_ODD_MEMBER.len(), &odd_stat)
+        || &archive[odd_data..odd_data + AR_ODD_MEMBER.len()] != AR_ODD_MEMBER {
+        failures |= 1 << 3;
+    }
+    let second_header = &archive[second..second + AR_HEADER_LEN];
+    if archive[second - 1] != b'\n' || second % 2 != 0
+        || !ar_member_header_ok(second_header, "b.txt", AR_EVEN_MEMBER.len(), &even_stat) {
+        failures |= 1 << 4;
+    }
+    if ar_field(first_header, 16..28) != alloc::format!("{}", odd_stat.st_mtime)
+        || ar_field(second_header, 16..28) != alloc::format!("{}", even_stat.st_mtime) {
+        failures |= 1 << 5;
+    }
+
+    let rc_list = ejecutar_sh(&alloc::format!("ar t {} > /tmp/t105_ar_t.txt", AR_ARCHIVE));
+    if rc_list != 0 || leer_texto("/tmp/t105_ar_t.txt") != "a.txt\nb.txt\n" { failures |= 1 << 6; }
+
+    let rc_extract = ejecutar_sh(&alloc::format!("cd {}; ar x {} b.txt", AR_EXTRACT_DIR, AR_ARCHIVE));
+    let extracted = portix_rt::fs::read("/tmp/t105_ar/x/b.txt").unwrap_or_default();
+    if rc_extract != 0 || extracted != AR_EVEN_MEMBER || portix_rt::fs::stat("/tmp/t105_ar/x/a.txt").is_ok() {
+        failures |= 1 << 7;
+    }
+
+    let rc_delete = ejecutar_sh(&alloc::format!("ar d {} a.txt", AR_ARCHIVE));
+    let rc_relist = ejecutar_sh(&alloc::format!("ar t {} > /tmp/t105_ar_t2.txt", AR_ARCHIVE));
+    if rc_delete != 0 || rc_relist != 0 || leer_texto("/tmp/t105_ar_t2.txt") != "b.txt\n" { failures |= 1 << 8; }
+    failures
+}
+
+/// Marca del aviso que fdisk escribe en stderr y del uso que escribe en stdout.
+const FDISK_WARNING: &str = "fdisk de Portix solo lee";
+const FDISK_USAGE: &str = "usage: fdisk";
+
+fn stderr_split_probe() -> u32 {
+    let rc = ejecutar_sh("fdisk > /tmp/t105_out.txt 2> /tmp/t105_err.txt");
+    let out = leer_texto("/tmp/t105_out.txt");
+    let err = leer_texto("/tmp/t105_err.txt");
+    let mut failures = 0u32;
+    if rc != 0 { failures |= 1; }
+    if !out.contains(FDISK_USAGE) || out.contains(FDISK_WARNING) { failures |= 1 << 1; }
+    if !err.contains(FDISK_WARNING) || err.contains(FDISK_USAGE) { failures |= 1 << 2; }
+    failures
+}
+
+fn stderr_merge_probe() -> u32 {
+    let rc = ejecutar_sh("fdisk > /tmp/t105_both.txt 2>&1");
+    let both = leer_texto("/tmp/t105_both.txt");
+    let mut failures = 0u32;
+    if rc != 0 { failures |= 1; }
+    if !both.contains(FDISK_USAGE) { failures |= 1 << 1; }
+    if !both.contains(FDISK_WARNING) { failures |= 1 << 2; }
+    failures
+}
+
+fn remove_files(paths: &[&str]) {
+    for path in paths { let _ = portix_rt::fs::unlink(path); }
+}
+
+fn and_operator_probe() -> u32 {
+    remove_files(&["/tmp/t105_and_yes.txt", "/tmp/t105_and_no.txt"]);
+    let _ = ejecutar_sh("true && echo si > /tmp/t105_and_yes.txt; false && echo no > /tmp/t105_and_no.txt");
+    let mut failures = 0u32;
+    if leer_texto("/tmp/t105_and_yes.txt") != "si\n" { failures |= 1; }
+    if portix_rt::fs::stat("/tmp/t105_and_no.txt").is_ok() { failures |= 1 << 1; }
+    if ejecutar_sh("false && true") != 1 || ejecutar_sh("true && false") != 1 || ejecutar_sh("true && true") != 0 {
+        failures |= 1 << 2;
+    }
+    failures
+}
+
+fn or_operator_probe() -> u32 {
+    remove_files(&["/tmp/t105_or_yes.txt", "/tmp/t105_or_no.txt"]);
+    let _ = ejecutar_sh("false || echo si > /tmp/t105_or_yes.txt; true || echo no > /tmp/t105_or_no.txt");
+    let mut failures = 0u32;
+    if leer_texto("/tmp/t105_or_yes.txt") != "si\n" { failures |= 1; }
+    if portix_rt::fs::stat("/tmp/t105_or_no.txt").is_ok() { failures |= 1 << 1; }
+    if ejecutar_sh("false || true") != 0 || ejecutar_sh("false || false") != 1 || ejecutar_sh("true || false") != 0 {
+        failures |= 1 << 2;
+    }
+    failures
+}
+
+fn exit_status_probe() -> u32 {
+    let _ = ejecutar_sh("false; echo $? > /tmp/t105_st_false.txt; true; echo $? > /tmp/t105_st_true.txt; wc -c /t105/no/existe > /tmp/t105_null.txt; echo $? > /tmp/t105_st_wc.txt");
+    let mut failures = 0u32;
+    if leer_texto("/tmp/t105_st_false.txt") != "1\n" { failures |= 1; }
+    if leer_texto("/tmp/t105_st_true.txt") != "0\n" { failures |= 1 << 1; }
+    if leer_texto("/tmp/t105_st_wc.txt") != "1\n" { failures |= 1 << 2; }
+    failures
+}
+
+/// fork + execve de `argv` (rutas absolutas) y su codigo de salida (127 si execve falla).
+fn run_program(argv: &[&str]) -> i32 {
+    let owned: Vec<String> = argv.iter().map(|a| alloc::format!("{}\0", a)).collect();
+    let mut pointers: Vec<*const u8> = owned.iter().map(|a| a.as_ptr()).collect();
+    pointers.push(core::ptr::null());
+    let pid = fork();
+    if pid == 0 {
+        portix_rt::syscall::sys_execve(pointers[0], pointers.as_ptr() as *const u8, core::ptr::null());
+        exit(127);
+    }
+    let mut status = 0;
+    waitpid(pid as i32, &mut status, 0);
+    portix_rt::wexitstatus(status)
+}
+
+fn script_file_probe() -> u32 {
+    let failing = "echo uno > /tmp/t105_guion.txt\n# comentario\necho dos >> /tmp/t105_guion.txt\nwc -c /t105/no/existe > /tmp/t105_null.txt\n";
+    let passing = "wc -c /t105/no/existe > /tmp/t105_null.txt\ntrue\n";
+    if portix_rt::fs::write("/tmp/t105_falla.sh", failing.as_bytes()).is_err()
+        || portix_rt::fs::write("/tmp/t105_pasa.sh", passing.as_bytes()).is_err() {
+        return 1;
+    }
+    let mut failures = 0u32;
+    let rc_failing = run_program(&["/bin/sh", "/tmp/t105_falla.sh"]);
+    if leer_texto("/tmp/t105_guion.txt") != "uno\ndos\n" { failures |= 1 << 1; }
+    if rc_failing != 1 { failures |= 1 << 2; }
+    if run_program(&["/bin/sh", "/tmp/t105_pasa.sh"]) != 0 { failures |= 1 << 3; }
+    failures
+}
+
+/// Valor de la linea `campo:   valor` de una salida de pkg info.
+fn field_value<'a>(text: &'a str, field: &str) -> Option<&'a str> {
+    text.lines().find_map(|line| line.strip_prefix(field)).map(|rest| rest.trim())
+}
+
+/// Lo que /var/pkg/installed.db dice de `name`, con la regla de pkg: una linea
+/// que es el nombre o que empieza por `nombre:`.
+fn listed_as_installed(name: &str) -> bool {
+    let db = leer_texto("/var/pkg/installed.db");
+    let prefix = alloc::format!("{}:", name);
+    db.lines().any(|line| line.trim() == name || line.starts_with(&prefix))
+}
+
+fn pkg_info_probe() -> u32 {
+    let rc = ejecutar_sh("pkg info tcc > /tmp/t105_pkg_info.txt");
+    let info = leer_texto("/tmp/t105_pkg_info.txt");
+    let expected_state = if listed_as_installed("tcc") { "Instalado" } else { "No instalado" };
+    let mut failures = 0u32;
+    if rc != 0 { failures |= 1; }
+    if field_value(&info, "Nombre:") != Some("tcc") { failures |= 1 << 1; }
+    if field_value(&info, "Dependencias:") != Some("musl, musl-dev") { failures |= 1 << 2; }
+    if field_value(&info, "Estado:") != Some(expected_state) { failures |= 1 << 3; }
+    let rc_missing = ejecutar_sh("pkg info t105-no-existe > /tmp/t105_pkg_missing.txt");
+    if rc_missing != 1 || !leer_texto("/tmp/t105_pkg_missing.txt").contains("no encontrado") { failures |= 1 << 4; }
+    failures
+}
+
+fn pkg_search_probe() -> u32 {
+    let rc = ejecutar_sh("pkg search make > /tmp/t105_pkg_search.txt");
+    let found = leer_texto("/tmp/t105_pkg_search.txt");
+    let results: Vec<&str> = found.lines().filter(|line| line.contains(" - ")).collect();
+    let mut failures = 0u32;
+    if rc != 0 { failures |= 1; }
+    if !results.iter().any(|line| line.trim_start().starts_with("make-utils ")) { failures |= 1 << 1; }
+    if results.iter().any(|line| !line.contains("make")) { failures |= 1 << 2; }
+    let rc_none = ejecutar_sh("pkg search t105zz > /tmp/t105_pkg_none.txt");
+    let none = leer_texto("/tmp/t105_pkg_none.txt");
+    if rc_none != 0 || !none.contains("No se encontraron paquetes coincidentes.") || none.contains(" - ") { failures |= 1 << 3; }
+    failures
+}
+
+fn symlink_target_kept_probe() -> u32 {
+    let mut link = portix_rt::fs::Stat::default();
+    let mut failures = 0u32;
+    if portix_rt::fs::lstat("/tmp/sh_symlink", &mut link) != Err(ENOENT) { failures |= 1; }
+    match portix_rt::fs::stat("/bin/sh") {
+        Ok(target) if target.st_mode & S_IFMT == S_IFREG && target.st_size > 0 => {}
+        _ => failures |= 1 << 1,
+    }
+    failures
+}
+
+const EXT2_IMAGE: &str = "/tmp/t105_ext2.img";
+const FAT32_IMAGE: &str = "/tmp/t105_fat32.img";
+const EXT2_SUPERBLOCK: usize = 1024;
+const EXT2_MAGIC: u16 = 0xEF53;
+const EXT2_STATE_CLEAN: u16 = 1;
+const EXT2_STATE_ERRORS: u16 = 2;
+
+fn put_u16(image: &mut [u8], offset: usize, value: u16) {
+    image[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+}
+
+fn put_u32(image: &mut [u8], offset: usize, value: u32) {
+    image[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+/// Superbloque ext2 minimo: 64 inodos (50 libres) y 1024 bloques (1000 libres).
+fn ext2_image(state: u16) -> Vec<u8> {
+    let mut image = alloc::vec![0u8; 2 * EXT2_SUPERBLOCK];
+    put_u32(&mut image, EXT2_SUPERBLOCK, 64);
+    put_u32(&mut image, EXT2_SUPERBLOCK + 4, 1024);
+    put_u32(&mut image, EXT2_SUPERBLOCK + 12, 1000);
+    put_u32(&mut image, EXT2_SUPERBLOCK + 16, 50);
+    put_u16(&mut image, EXT2_SUPERBLOCK + 56, EXT2_MAGIC);
+    put_u16(&mut image, EXT2_SUPERBLOCK + 58, state);
+    image
+}
+
+/// Sector de arranque FAT32: 512 bytes/sector, 2 FAT y `sectors_per_cluster`.
+fn fat32_image(sectors_per_cluster: u8) -> Vec<u8> {
+    let mut image = alloc::vec![0u8; 512];
+    put_u16(&mut image, 11, 512);
+    image[13] = sectors_per_cluster;
+    image[16] = 2;
+    image[82..87].copy_from_slice(b"FAT32");
+    image[510] = 0x55;
+    image[511] = 0xAA;
+    image
+}
+
+/// Escribe `image` en `path`, pasa fsck con `flags` y devuelve (rc, salida).
+fn fsck_on(path: &str, image: &[u8], flags: &str) -> Option<(i32, String)> {
+    portix_rt::fs::write(path, image).ok()?;
+    let rc = ejecutar_sh(&alloc::format!("fsck {} {} > /tmp/t105_fsck.txt", flags, path));
+    Some((rc, leer_texto("/tmp/t105_fsck.txt")))
+}
+
+fn fsck_image_probe() -> u32 {
+    let mut failures = 0u32;
+    let clean = ext2_image(EXT2_STATE_CLEAN);
+    let runs = [
+        (fsck_on(EXT2_IMAGE, &clean, ""), 0, "superbloque ext2: 14/64 inodos y 24/1024 bloques en uso; estado limpio", 1u32 << 1),
+        (fsck_on(EXT2_IMAGE, &ext2_image(EXT2_STATE_ERRORS), ""), 4, "estado con errores", 1 << 2),
+        (fsck_on(FAT32_IMAGE, &fat32_image(8), ""), 0, "sector de arranque FAT32: 512 bytes/sector, 8 sectores/cluster, 2 FAT -> coherente", 1 << 3),
+        (fsck_on(FAT32_IMAGE, &fat32_image(3), ""), 4, "3 sectores/cluster, 2 FAT -> INCOHERENTE", 1 << 4),
+        (fsck_on(EXT2_IMAGE, &clean, "-n"), 0, "estado limpio", 1 << 5),
+    ];
+    for (run, expected_rc, expected_text, bit) in runs {
+        match run {
+            None => failures |= 1,
+            Some((rc, text)) => if rc != expected_rc || !text.contains(expected_text) { failures |= bit },
+        }
+    }
+    if portix_rt::fs::read(EXT2_IMAGE).ok().as_deref() != Some(&clean[..]) { failures |= 1 << 5; }
+    let rc_unknown = ejecutar_sh("fsck /etc/hostname > /tmp/t105_fsck.txt");
+    if rc_unknown != 8 || !leer_texto("/tmp/t105_fsck.txt").contains("no se reconoce ext2 ni FAT32") { failures |= 1 << 6; }
+    failures
+}
+
+const FILTER_INPUT: &str = "alfa\nbeta\nalfabeto\n";
+
+fn stream_filter_probe() -> u32 {
+    if portix_rt::fs::write("/tmp/t105_filtro.txt", FILTER_INPUT.as_bytes()).is_err() { return 1; }
+    let mut failures = 0u32;
+    let rc_match = ejecutar_sh("cat /tmp/t105_filtro.txt | grep alfa > /tmp/t105_grep.txt");
+    if rc_match != 0 || leer_texto("/tmp/t105_grep.txt") != "alfa\nalfabeto\n" { failures |= 1 << 1; }
+    let rc_none = ejecutar_sh("cat /tmp/t105_filtro.txt | grep zeta > /tmp/t105_grep0.txt");
+    if rc_none != 1 || !leer_texto("/tmp/t105_grep0.txt").is_empty() { failures |= 1 << 2; }
+    let rc_wc = ejecutar_sh("cat /tmp/t105_filtro.txt | wc > /tmp/t105_wc.txt");
+    let counts = leer_texto("/tmp/t105_wc.txt");
+    let expected_bytes = alloc::format!("{}", FILTER_INPUT.len());
+    let counts: Vec<&str> = counts.split_whitespace().collect();
+    if rc_wc != 0 || counts != ["3", "3", expected_bytes.as_str()] { failures |= 1 << 3; }
+    let rc_head_tail = ejecutar_sh("seq 1 10 | head -n 3 | tail -n 1 > /tmp/t105_head_tail.txt");
+    if rc_head_tail != 0 || leer_texto("/tmp/t105_head_tail.txt") != "3\n" { failures |= 1 << 4; }
     failures
 }

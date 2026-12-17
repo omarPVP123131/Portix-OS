@@ -16,7 +16,8 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | Lote | Qué | Commit |
 |---|---|---|
 | 1 | Se borran los `RESUMEN-DE-EPOCA`, los títulos vagos y lo que Portix no tiene | `72f603c`. Suite local: 3185/3185/0; el runner da `test_posix: 1146 pruebas fuera del computo (PENDIENTE=572, SIN-SUSTRATO=574)` |
-| 3 | Llamadas al sistema: de 91 `PENDIENTE`, 81 se borran y 10 pasan a contar (2743, 2823, 2839-2841, 4018, 4019, 4056-4058). Siete de las 98 del plan ya se habían borrado en el lote 1 | este. Suite local: 3195/3195/0; el runner da `test_posix: 1055 pruebas fuera del computo (PENDIENTE=481, SIN-SUSTRATO=574)` |
+| 3 | Llamadas al sistema: de 91 `PENDIENTE`, 81 se borran y 10 pasan a contar (2743, 2823, 2839-2841, 4018, 4019, 4056-4058). Siete de las 98 del plan ya se habían borrado en el lote 1 | `0d178ef`. Suite local: 3195/3195/0; el runner da `test_posix: 1055 pruebas fuera del computo (PENDIENTE=481, SIN-SUSTRATO=574)` |
+| 2 | Herramientas y shell: de 166 `PENDIENTE`, 139 se borran, 23 pasan a contar en `test_posix` (2906-2912, 2914, 2927, 2928, 2930-2933, 2939, 2940, 2993, 3057, 3060, 3062, 3960-3962) y 4 pasan a seis comprobaciones de `make` en el runner (2898, 2901-2903) | este. Suite local: 3224/3224/0; el runner da `test_posix: 889 pruebas fuera del computo (PENDIENTE=315, SIN-SUSTRATO=574)` |
 
 **Cómo se borra:**
 
@@ -26,7 +27,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 - Los resúmenes 2600 y 2660 cerraban descriptores de pruebas anteriores: el cierre se queda y se borra solo la línea.
 - Las cabeceras de época que ya no encabezan ninguna prueba se quitan.
 
-**Recuento:** borrada: 1126, convertida: 10, pendiente de triaje: 481, se queda: 1.
+**Recuento:** borrada: 1265, convertida: 37, pendiente de triaje: 315, se queda: 1.
 
 | TEST | Categoría | Título | Lote | Destino | Motivo o prueba |
 |---|---|---|---|---|---|
@@ -81,12 +82,12 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 2750 | `PENDIENTE` | DHCP Dynamic Lease Parameters (IP, Netmask, Gateway, DNS) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2752 | `PENDIENTE` | NTP RFC 5905 Client Request Formatting on UDP Port 123 | 1 | borrada | no existe en Portix: no hay cliente NTP |
 | 2753 | `PENDIENTE` | NTP Timestamp Conversion to UNIX Epoch | 1 | borrada | no existe en Portix: no hay cliente NTP |
-| 2766 | `PENDIENTE` | Ring-3 Interactive Text Editor (/bin/pvi) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2767 | `PENDIENTE` | Ring-3 Terminal Pager less (/bin/less) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2766 | `PENDIENTE` | Ring-3 Interactive Text Editor (/bin/pvi) | 2 | borrada | ya la cubre el runner («ELF: /bin/pvi Interactive Text Editor Test»: pvi --test recibe :q, y su identidad) |
+| 2767 | `PENDIENTE` | Ring-3 Terminal Pager less (/bin/less) | 2 | borrada | ya la cubre el runner («ELF: /bin/less File Pagination» y el alias more) |
 | 2768 | `PENDIENTE` | Ring-3 Terminal Pager more (/bin/more) | 1 | borrada | no existe en Portix: /bin/more no existe |
-| 2769 | `PENDIENTE` | Ring-3 Shell history Command Tracking & Inspection | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2770 | `PENDIENTE` | PTY Interactive Command Pipeline | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2771 | `PENDIENTE` | ANSI Terminal Escape Code Rendering & Raw Mode | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2769 | `PENDIENTE` | Ring-3 Shell history Command Tracking & Inspection | 2 | borrada | no existe en Portix: historial del shell (el sh no tiene orden history ni historial de líneas) |
+| 2770 | `PENDIENTE` | PTY Interactive Command Pipeline | 2 | borrada | ya la cubre TEST 3959 (tubería de tres etapas) y TEST 2730 (PTY bidireccional) |
+| 2771 | `PENDIENTE` | ANSI Terminal Escape Code Rendering & Raw Mode | 2 | borrada | ya la cubre TEST 4019 (modo raw del PTY: sin ICANON ni ECHO, byte a byte); el dibujo de secuencias ANSI es de la consola y del WM (lote 6) |
 | 2773 | `RESUMEN-DE-EPOCA` | Multi-Epoch Stress Test: Memory, Network, Signals, VFS | 1 | borrada | resumen de época sin prueba propia |
 | 2774 | `PENDIENTE` | Zero Memory Leaks, Kernel Faults & TLB Consistency | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2775 | `RESUMEN-DE-EPOCA` | Epoch LXIII Grand Master Utilities & Stability | 1 | borrada | resumen de época sin prueba propia |
@@ -102,9 +103,9 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 2820 | `PENDIENTE` | Passing File Descriptor across Processes using SCM_RIGHTS | 3 | borrada | ya la cubre TEST 3142 (SCM_RIGHTS: el descriptor viaja y se usa) |
 | 2821 | `PENDIENTE` | Extraction of Transmitted File Descriptor in Receiver Process | 3 | borrada | ya la cubre TEST 3142 |
 | 2823 | `PENDIENTE` | Verification of Caller PID and UID Matching in struct ucred | 3 | convertida | SO_PEERCRED en un socketpair AF_UNIX: pid, uid y gid del proceso y optlen 12 |
-| 2826 | `PENDIENTE` | Syscall Tracer strace (/bin/strace) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2827 | `PENDIENTE` | Network Tool netstat (/bin/netstat) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2828 | `PENDIENTE` | CPU Reporter lscpu (/bin/lscpu) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2826 | `PENDIENTE` | Syscall Tracer strace (/bin/strace) | 2 | borrada | ya la cubre el runner («ELF: /bin/strace Trace Execution»: strace /bin/hello) |
+| 2827 | `PENDIENTE` | Network Tool netstat (/bin/netstat) | 2 | borrada | ya la cubre el runner («ELF: /bin/netstat Interface Inspection»: netstat -i lista eth0) |
+| 2828 | `PENDIENTE` | CPU Reporter lscpu (/bin/lscpu) | 2 | borrada | ya la cubre el runner («ELF: /bin/lscpu Topology Query») |
 | 2829 | `PENDIENTE` | Multi-Core SMP Scheduling Consistency across all Active CPUs | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2830 | `PENDIENTE` | Memory Allocator Buddy System Verification under Concurrent Load | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2831 | `PENDIENTE` | VFS File Descriptor Table Integrity across Process Slots | 1 | borrada | título vago: no nombra un comportamiento comprobable |
@@ -121,53 +122,53 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 2853 | `PENDIENTE` | Linux openat O_CLOEXEC Flag Handling | 3 | borrada | ya la cubre TEST 998 y 1301 (O_CLOEXEC real en open/openat y exec) |
 | 2854 | `PENDIENTE` | Linux Errno Mapping and Standard Error Codes | 3 | borrada | título vago: no nombra ninguna llamada ni ningún errno concreto |
 | 2858 | `PENDIENTE` | Page-Aligned Address Allocation for Compiler Heap Buffers | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 2866 | `PENDIENTE` | Internet Download Client /bin/curl | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2868 | `PENDIENTE` | Resolution of Remote Package Hostnames via UDP DNS Port 53 | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2869 | `PENDIENTE` | Network Payload Transfer over Intel e1000 NIC Driver | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2870 | `PENDIENTE` | Secure Package Download Flight Negotiation via TLS 1.3 | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2871 | `PENDIENTE` | Binary Package Integrity Verification on Disk | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2872 | `PENDIENTE` | Dynamic Library Package in /usr/lib/ | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2873 | `PENDIENTE` | Shared Library Discovery via /etc/ld.so.conf | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2874 | `PENDIENTE` | C Compiler Package Dependencies Resolution | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2866 | `PENDIENTE` | Internet Download Client /bin/curl | 2 | borrada | ya la cubre TEST 2867 (curl -o) y el runner (curl por HTTP, HTTPS e IPv6) |
+| 2868 | `PENDIENTE` | Resolution of Remote Package Hostnames via UDP DNS Port 53 | 2 | borrada | ya la cubre TEST 2731 (DNS real: A, CNAME y NXDOMAIN) y el runner (curl resuelve AAAA y NXDOMAIN) |
+| 2869 | `PENDIENTE` | Network Payload Transfer over Intel e1000 NIC Driver | 2 | borrada | ya la cubre el runner (con la NIC e1000 por defecto: «PKG: gcc-toolchain descargado por HTTPS y SHA-256 verificado» y la descarga íntegra tras pérdida de segmentos) |
+| 2870 | `PENDIENTE` | Secure Package Download Flight Negotiation via TLS 1.3 | 2 | borrada | ya la cubre el runner («PKG: gcc-toolchain descargado por HTTPS y SHA-256 verificado», TLS 1.3) |
+| 2871 | `PENDIENTE` | Binary Package Integrity Verification on Disk | 2 | borrada | ya la cubre el runner («PKG: paquete corrupto RECHAZADO por SHA-256 real») |
+| 2872 | `PENDIENTE` | Dynamic Library Package in /usr/lib/ | 2 | borrada | ya la cubre el runner (paquete musl con ld-musl-x86_64.so.1 y busybox dinámico de Alpine, T1b) |
+| 2873 | `PENDIENTE` | Shared Library Discovery via /etc/ld.so.conf | 2 | borrada | no existe en Portix: un cargador propio que lea /etc/ld.so.conf (los de musl y glibc corren sin modificar: T1b y T-004) |
+| 2874 | `PENDIENTE` | C Compiler Package Dependencies Resolution | 2 | borrada | ya la cubre el runner (plan de dependencias de pkg deb-add: OpenJDK con 41 .deb y rustc con las suyas) |
 | 2875 | `RESUMEN-DE-EPOCA` | Epoch LXXIII Grand Master Package Distribution | 1 | borrada | resumen de época sin prueba propia |
-| 2876 | `PENDIENTE` | Native C Compiler /bin/portix-cc | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2877 | `PENDIENTE` | Standard C Source /usr/src/demo.c | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2878 | `PENDIENTE` | Lexical & AST Analysis of Standard C99 printf and main Entry | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2879 | `PENDIENTE` | ANSI C Headers in /usr/include/ | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2880 | `PENDIENTE` | Native ELF64 Machine Code Generation for x86_64 | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2881 | `PENDIENTE` | Static Linking & Output Binary Creation in /tmp/demo_c_out | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2882 | `PENDIENTE` | Execution of Compiled Native C Binary Directly from Disk | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2883 | `PENDIENTE` | C Standard Library libc.a Archive Symbol Resolution | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2884 | `PENDIENTE` | Native Compiler Alias /bin/gcc | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2876 | `PENDIENTE` | Native C Compiler /bin/portix-cc | 2 | borrada | ya la cubre el runner («ELF: /bin/portix-cc Compiler Identity» y «PCC: ejecuta prueba_pcc.c hasta el final») |
+| 2877 | `PENDIENTE` | Standard C Source /usr/src/demo.c | 2 | borrada | ya la cubre el runner («gcc: traduce la linea de ordenes y compila con PCC» sobre /usr/src/demo.c) |
+| 2878 | `PENDIENTE` | Lexical & AST Analysis of Standard C99 printf and main Entry | 2 | borrada | ya la cubre el runner («PCC: diagnostico real de error semantico» y la compilación de demo.c) |
+| 2879 | `PENDIENTE` | ANSI C Headers in /usr/include/ | 2 | borrada | ya la cubre el runner (musl-dev con /usr/include instalado en el ext2 y gcc de Alpine compilando, T1c y T-003) |
+| 2880 | `PENDIENTE` | Native ELF64 Machine Code Generation for x86_64 | 2 | borrada | ya la cubre el runner («Binario ELF64 generado: /tmp/demo_gcc») |
+| 2881 | `PENDIENTE` | Static Linking & Output Binary Creation in /tmp/demo_c_out | 2 | borrada | ya la cubre el runner (gcc -o /tmp/demo_gcc y portix-cc -o /tmp/prueba_pcc) |
+| 2882 | `PENDIENTE` | Execution of Compiled Native C Binary Directly from Disk | 2 | borrada | ya la cubre el runner («PCC: ejecuta prueba_pcc.c hasta el final») |
+| 2883 | `PENDIENTE` | C Standard Library libc.a Archive Symbol Resolution | 2 | borrada | ya la cubre el runner (T-003: gcc -static de Alpine enlaza contra libc.a y el ejecutable corre) |
+| 2884 | `PENDIENTE` | Native Compiler Alias /bin/gcc | 2 | borrada | ya la cubre el runner («ELF: /bin/gcc = controlador real de portix-cc» y la compilación con gcc) |
 | 2885 | `RESUMEN-DE-EPOCA` | Epoch LXXIV Grand Master Native C Compiler | 1 | borrada | resumen de época sin prueba propia |
 | 2886 | `PENDIENTE` | Closed-Loop Self-Hosting: Source to Binary without Host Intervention | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 2887 | `PENDIENTE` | Standard User Project via cargo run | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2888 | `PENDIENTE` | Optimized Release Compilation via cargo release | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2887 | `PENDIENTE` | Standard User Project via cargo run | 2 | borrada | no existe en Portix: cargo nativo (cargo run lo comprueba el runner: «cargo run: ya no simula una compilacion»; Rust se compila con el rustc de Debian, T-005b) |
+| 2888 | `PENDIENTE` | Optimized Release Compilation via cargo release | 2 | borrada | no existe en Portix: cargo nativo (ver 2887) |
 | 2889 | `PENDIENTE` | Multi-Language Toolchain Co-existence | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 2890 | `PENDIENTE` | Direct Execution of User-Compiled Binaries on FAT32 Filesystem | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2890 | `PENDIENTE` | Direct Execution of User-Compiled Binaries on FAT32 Filesystem | 2 | borrada | no existe en Portix: escritura en la FAT32 de arranque, que es de solo lectura (T-245); compilar y ejecutar lo cubren /tmp (PCC) y el ext2 (T-005b) |
 | 2891 | `PENDIENTE` | SMP Multi-Core Stability during Concurrent Compilation Workloads | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2892 | `PENDIENTE` | zero memory leaks, descriptor leaks or page faults across self-hosting pipeline | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2893 | `PENDIENTE` | Linux x86_64 Binary Compatibility Validation for Unmodified Executables | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2894 | `PENDIENTE` | Complete Self-Contained Toolchain Operational on Portix OS | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2895 | `RESUMEN-DE-EPOCA` | Epoch LXXV Grand Master Self-Hosting | 1 | borrada | resumen de época sin prueba propia |
-| 2896 | `PENDIENTE` | Makefile Syntax & Targets | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2897 | `PENDIENTE` | Makefile Variable Assignment and Recursive Expansion | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2898 | `PENDIENTE` | Makefile Special Automatic Variables ($@, $<, $^) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2900 | `PENDIENTE` | Out-of-Date Target Detection & Reconstruction Logic | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2901 | `PENDIENTE` | Make Dry-Run Execution (-n / --dry-run) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2902 | `PENDIENTE` | Make Unconditional Rebuild (-B / --always-make) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2903 | `PENDIENTE` | Custom Makefile Specification via -f Flag | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2904 | `PENDIENTE` | Directory Change Execution via -C Flag | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2896 | `PENDIENTE` | Makefile Syntax & Targets | 2 | borrada | ya la cubre el runner (make -C /usr/src: clean, regla con receta por /bin/sh, run y objetivo al día) |
+| 2897 | `PENDIENTE` | Makefile Variable Assignment and Recursive Expansion | 2 | borrada | ya la cubre el runner (la regla usa $(CC), $(CFLAGS) y $(OUT)); la expansión recursiva de variables no existe en el make propio |
+| 2898 | `PENDIENTE` | Makefile Special Automatic Variables ($@, $<, $^) | 2 | convertida | comprobación del runner: make -n -B imprime la receta con $(CC) $(CFLAGS) $< -o $@ expandidos y el echo con $^ |
+| 2900 | `PENDIENTE` | Out-of-Date Target Detection & Reconstruction Logic | 2 | borrada | ya la cubre el runner («make: objetivo al dia por mtime (no recompila)» y la primera construcción sin objetivo) |
+| 2901 | `PENDIENTE` | Make Dry-Run Execution (-n / --dry-run) | 2 | convertida | comprobación del runner: make -n clean imprime «unlink /tmp/demo_make» y no lo ejecuta (después el objetivo sigue al día) |
+| 2902 | `PENDIENTE` | Make Unconditional Rebuild (-B / --always-make) | 2 | convertida | comprobación del runner: make -B reconstruye un objetivo al día (gcc vuelve a generar /tmp/demo_make) |
+| 2903 | `PENDIENTE` | Custom Makefile Specification via -f Flag | 2 | convertida | comprobación del runner: make -f /usr/src/Makefile run desde / (sin Makefile en el directorio actual) |
+| 2904 | `PENDIENTE` | Directory Change Execution via -C Flag | 2 | borrada | ya la cubre el runner (todas las comprobaciones de make usan -C /usr/src) |
 | 2905 | `RESUMEN-DE-EPOCA` | Epoch LXXVI Grand Master Make | 1 | borrada | resumen de época sin prueba propia |
-| 2906 | `PENDIENTE` | Unix Archive Header Magic (!<arch>\n) Validation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2907 | `PENDIENTE` | 60-Byte Member Header Struct Encoding | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2908 | `PENDIENTE` | Archive Creation (ar rcs) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2909 | `PENDIENTE` | Table of Contents Inspection (ar t) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2910 | `PENDIENTE` | Member Extraction to Filesystem (ar x) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2911 | `PENDIENTE` | Member Deletion from Archive (ar d) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2912 | `PENDIENTE` | 2-Byte Alignment and Padding Rules for Odd-Sized Objects | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2913 | `PENDIENTE` | Static Library Compatibility with gcc/ld-portix | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2914 | `PENDIENTE` | Archive Modification Timestamp Preservation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2906 | `PENDIENTE` | Unix Archive Header Magic (!<arch>\n) Validation | 2 | convertida | ar rcs escribe la cabecera «!<arch>\n» |
+| 2907 | `PENDIENTE` | 60-Byte Member Header Struct Encoding | 2 | convertida | cabecera de miembro de 60 bytes: nombre «a.txt/», uid, gid, tamaño y «`\n» |
+| 2908 | `PENDIENTE` | Archive Creation (ar rcs) | 2 | convertida | ar rcs crea el archivo con los dos miembros |
+| 2909 | `PENDIENTE` | Table of Contents Inspection (ar t) | 2 | convertida | ar t lista los miembros en orden |
+| 2910 | `PENDIENTE` | Member Extraction to Filesystem (ar x) | 2 | convertida | ar x extrae solo el miembro pedido al directorio actual, con su contenido |
+| 2911 | `PENDIENTE` | Member Deletion from Archive (ar d) | 2 | convertida | ar d quita el miembro y ar t ya no lo lista |
+| 2912 | `PENDIENTE` | 2-Byte Alignment and Padding Rules for Odd-Sized Objects | 2 | convertida | un miembro de tamaño impar va seguido de un byte de relleno y la siguiente cabecera empieza en offset par |
+| 2913 | `PENDIENTE` | Static Library Compatibility with gcc/ld-portix | 2 | borrada | no existe en Portix: enlazar bibliotecas .a con portix-cc (no compila a objetos: «gcc: lo no soportado devuelve error, no finge» con -c) |
+| 2914 | `PENDIENTE` | Archive Modification Timestamp Preservation | 2 | convertida | la fecha de la cabecera es el mtime del fichero de origen |
 | 2915 | `RESUMEN-DE-EPOCA` | Epoch LXXVII Grand Master ar | 1 | borrada | resumen de época sin prueba propia |
 | 2916 | `PENDIENTE` | Page Table Duplication Optimization for User Address Spaces | 3 | borrada | título vago: optimización interna sin efecto observable; el reparto COW de fork lo comprueba 4904 |
 | 2917 | `PENDIENTE` | Shared Read-Only Page Mapping Across Process Boundaries | 3 | borrada | ya la cubre TEST 4904 y 4925 (marco compartido entre procesos tras fork) |
@@ -176,61 +177,61 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 2922 | `PENDIENTE` | COW Page Allocation Metrics Telemetry Query | 3 | borrada | ya la cubre TEST 4904 (contadores de copias COW realizadas y evitadas) |
 | 2923 | `PENDIENTE` | Multi-Process Memory Footprint Reduction Validation | 3 | borrada | ya la cubre TEST 4904 (el último dueño escribe sin copiar) |
 | 2925 | `RESUMEN-DE-EPOCA` | Epoch LXXVIII Grand Master Conformance: Copy-On-Write Fork Engine | 1 | borrada | resumen de época sin prueba propia |
-| 2927 | `PENDIENTE` | Stderr Output Redirection to File (2> error.log) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2928 | `PENDIENTE` | Combined Stderr-to-Stdout Redirection (2>&1) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2929 | `PENDIENTE` | File Append Redirection Operator (>>) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2930 | `PENDIENTE` | Conditional Logical AND Execution (cmd1 && cmd2) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2931 | `PENDIENTE` | Conditional Logical OR Fallback Execution (cmd1 \|\| cmd2) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2932 | `PENDIENTE` | Shell Exit Status Variable ($?) Propagation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2933 | `PENDIENTE` | Non-Interactive Shell Script File Execution (sh script.sh) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2927 | `PENDIENTE` | Stderr Output Redirection to File (2> error.log) | 2 | convertida | 2> manda el stderr de fdisk a su fichero y el stdout queda aparte |
+| 2928 | `PENDIENTE` | Combined Stderr-to-Stdout Redirection (2>&1) | 2 | convertida | > f 2>&1 junta stdout y stderr de fdisk en el mismo fichero |
+| 2929 | `PENDIENTE` | File Append Redirection Operator (>>) | 2 | borrada | ya la cubre TEST 641 y 748 (>> añade y la salida exacta se comprueba) |
+| 2930 | `PENDIENTE` | Conditional Logical AND Execution (cmd1 && cmd2) | 2 | convertida | true && echo ejecuta la segunda orden y false && echo no; false && true da 1 |
+| 2931 | `PENDIENTE` | Conditional Logical OR Fallback Execution (cmd1 \|\| cmd2) | 2 | convertida | false || echo ejecuta la segunda orden y true || echo no; false || true da 0 |
+| 2932 | `PENDIENTE` | Shell Exit Status Variable ($?) Propagation | 2 | convertida | $? vale 1 tras false y tras wc de un fichero que no existe, y 0 tras true |
+| 2933 | `PENDIENTE` | Non-Interactive Shell Script File Execution (sh script.sh) | 2 | convertida | sh guion.sh ejecuta cada línea y devuelve el código de la última |
 | 2935 | `RESUMEN-DE-EPOCA` | Epoch LXXIX Grand Master Shell | 1 | borrada | resumen de época sin prueba propia |
-| 2937 | `PENDIENTE` | Core Toolchain Package Manifest Query (gcc, make, binutils) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2938 | `PENDIENTE` | Package Installation Registry in installed.db | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2939 | `PENDIENTE` | Package Metadata and Dependency Inspection (pkg info) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2940 | `PENDIENTE` | Package Repository Search Subsystem (pkg search) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2941 | `PENDIENTE` | Package File Cleanup and De-registration (pkg remove) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2942 | `PENDIENTE` | Remote Index Synchronization Protocol (pkg update) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2943 | `PENDIENTE` | SHA256 Cryptographic Checksum Validation for Tarballs | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2944 | `PENDIENTE` | Automated Toolchain Dependency Resolution | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2937 | `PENDIENTE` | Core Toolchain Package Manifest Query (gcc, make, binutils) | 2 | borrada | ya la cubre el runner («ELF: /bin/pkg List Installed & Available Packages») |
+| 2938 | `PENDIENTE` | Package Installation Registry in installed.db | 2 | borrada | ya la cubre el runner («Store: instalacion real reflejada desde /var/pkg/installed.db») |
+| 2939 | `PENDIENTE` | Package Metadata and Dependency Inspection (pkg info) | 2 | convertida | pkg info tcc da nombre, dependencias (musl, musl-dev) y el estado que dice installed.db; un paquete que no existe da rc 1 |
+| 2940 | `PENDIENTE` | Package Repository Search Subsystem (pkg search) | 2 | convertida | pkg search make lista make-utils y un término sin coincidencias lo dice |
+| 2941 | `PENDIENTE` | Package File Cleanup and De-registration (pkg remove) | 2 | borrada | ya la cubre el runner («PKG: remove borra de verdad los archivos instalados» y «/bin/make ya no existe tras remove») |
+| 2942 | `PENDIENTE` | Remote Index Synchronization Protocol (pkg update) | 2 | borrada | ya la cubre el runner («PKG: indice del repositorio descargado por HTTPS (TLS 1.3 real)») |
+| 2943 | `PENDIENTE` | SHA256 Cryptographic Checksum Validation for Tarballs | 2 | borrada | ya la cubre el runner («PKG: paquete corrupto RECHAZADO por SHA-256 real» y los SHA-256 verificados) |
+| 2944 | `PENDIENTE` | Automated Toolchain Dependency Resolution | 2 | borrada | ya la cubre el runner (plan de dependencias de pkg deb-add para OpenJDK y rustc) |
 | 2945 | `RESUMEN-DE-EPOCA` | Epoch LXXX Grand Master pkg | 1 | borrada | resumen de época sin prueba propia |
-| 2946 | `PENDIENTE` | In-OS Make Compilation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2947 | `PENDIENTE` | Archive Library Creation (ar) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2948 | `PENDIENTE` | Direct Execution of Make-Generated ELF64 Binary (/tmp/demo_app) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2949 | `PENDIENTE` | Cargo In-OS Build & Exec | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2946 | `PENDIENTE` | In-OS Make Compilation | 2 | borrada | ya la cubre el runner («make: regla con $(CC) $(CFLAGS) $< -o $@ ejecutada via /bin/sh») |
+| 2947 | `PENDIENTE` | Archive Library Creation (ar) | 2 | borrada | ya la cubre TEST 2908 (ar rcs, convertida en este lote) |
+| 2948 | `PENDIENTE` | Direct Execution of Make-Generated ELF64 Binary (/tmp/demo_app) | 2 | borrada | ya la cubre el runner («make run: binario compilado por make+gcc+PCC se ejecuta») |
+| 2949 | `PENDIENTE` | Cargo In-OS Build & Exec | 2 | borrada | no existe en Portix: cargo nativo (ver 2887) |
 | 2950 | `PENDIENTE` | Multi-Language Coexistence | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2951 | `PENDIENTE` | Desktop Compositor Metrics | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2952 | `PENDIENTE` | SMP Multi-Core Scheduler Load During Concurrent Builds | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2953 | `RESUMEN-DE-EPOCA` | Zero Memory Leaks Across 75+ Epochs and 2,955 Tests | 1 | borrada | resumen de época sin prueba propia |
 | 2954 | `PENDIENTE` | Complete Unmodified Linux Userland Toolchain Conformance | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2955 | `RESUMEN-DE-EPOCA` | Epoch LXXXI Grand Master Self-Hosting | 1 | borrada | resumen de época sin prueba propia |
-| 2956 | `PENDIENTE` | Git Repository Init (.git) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2957 | `PENDIENTE` | Git Status Clean Detection & HEAD Parsing | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2958 | `PENDIENTE` | Git SHA-1 Hashing & Blob Object Creation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2959 | `PENDIENTE` | Git Staging Index Addition (git add) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2960 | `PENDIENTE` | Git Tree & Commit Object Generation (git commit) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2961 | `PENDIENTE` | Git Commit Log History Traversal (git log) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2962 | `PENDIENTE` | Git Branch Creation & Switching (git branch & checkout) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2963 | `PENDIENTE` | Git Working Tree Diff Calculation (git diff) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2964 | `PENDIENTE` | Git Version Query & Metadata Verification | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2956 | `PENDIENTE` | Git Repository Init (.git) | 2 | borrada | git propio es parcial y se retira (T-100, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 2957 | `PENDIENTE` | Git Status Clean Detection & HEAD Parsing | 2 | borrada | git propio es parcial y se retira (T-100, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 2958 | `PENDIENTE` | Git SHA-1 Hashing & Blob Object Creation | 2 | borrada | git propio es parcial y se retira (T-100, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 2959 | `PENDIENTE` | Git Staging Index Addition (git add) | 2 | borrada | git propio es parcial y se retira (T-100, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 2960 | `PENDIENTE` | Git Tree & Commit Object Generation (git commit) | 2 | borrada | git propio es parcial y se retira (T-100, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 2961 | `PENDIENTE` | Git Commit Log History Traversal (git log) | 2 | borrada | git propio es parcial y se retira (T-100, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 2962 | `PENDIENTE` | Git Branch Creation & Switching (git branch & checkout) | 2 | borrada | git propio es parcial y se retira (T-100, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 2963 | `PENDIENTE` | Git Working Tree Diff Calculation (git diff) | 2 | borrada | git propio es parcial y se retira (T-100, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 2964 | `PENDIENTE` | Git Version Query & Metadata Verification | 2 | borrada | ya la cubre el runner («ELF: /bin/git Version Control Identity») |
 | 2965 | `RESUMEN-DE-EPOCA` | Epoch LXXXII Grand Master Git | 1 | borrada | resumen de época sin prueba propia |
 | 2975 | `RESUMEN-DE-EPOCA` | Epoch LXXXIII Grand Master Debugger | 1 | borrada | resumen de época sin prueba propia |
-| 2978 | `PENDIENTE` | Mount Point Path Resolution & Routing in VFS | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2979 | `PENDIENTE` | File Creation on Mounted Point | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2981 | `PENDIENTE` | Post-Unmount Path Cleanup & Target Restoration | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2983 | `PENDIENTE` | Mount Table Iteration (/proc/mounts) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2978 | `PENDIENTE` | Mount Point Path Resolution & Routing in VFS | 2 | borrada | ya la cubre TEST 5008 (mount por nodo, LABEL= y UUID= y uso del punto montado) y TEST 2977 |
+| 2979 | `PENDIENTE` | File Creation on Mounted Point | 2 | borrada | ya la cubre TEST 5008 (lo escrito en el punto montado llega al disco) |
+| 2981 | `PENDIENTE` | Post-Unmount Path Cleanup & Target Restoration | 2 | borrada | ya la cubre TEST 5008 y 5011 (umount2 vuelca y suelta el volumen; ocupado da EBUSY) |
+| 2983 | `PENDIENTE` | Mount Table Iteration (/proc/mounts) | 2 | borrada | ya la cubre TEST 492 y 4987 (/proc/mounts y mountinfo contra la tabla real) |
 | 2985 | `RESUMEN-DE-EPOCA` | Epoch LXXXIV Grand Master Mount | 1 | borrada | resumen de época sin prueba propia |
-| 2993 | `PENDIENTE` | Target Preservation after Removal | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2993 | `PENDIENTE` | Target Preservation after Removal | 2 | convertida | tras unlink del enlace /tmp/sh_symlink, lstat da ENOENT y /bin/sh sigue siendo un fichero regular |
 | 2995 | `RESUMEN-DE-EPOCA` | Epoch LXXXV Grand Master Symlinks | 1 | borrada | resumen de época sin prueba propia |
-| 2997 | `PENDIENTE` | Well-Known Port 23 Binding & Listening | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2998 | `PENDIENTE` | Telnet Protocol IAC Option Frames (RFC 854) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2999 | `PENDIENTE` | IAC WILL ECHO & SUPPRESS_GO_AHEAD Handshake | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3000 | `PENDIENTE` | User Auth against /etc/passwd | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3001 | `PENDIENTE` | PTY Master/Slave Allocation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3002 | `PENDIENTE` | Remote Shell Session Spawning | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2997 | `PENDIENTE` | Well-Known Port 23 Binding & Listening | 2 | borrada | ya la cubre el runner (httpd escucha y acepta en el bucle local: «HTTPS por bucle local IPv6»); telnetd no es un servicio: solo tiene --version y un --test |
+| 2998 | `PENDIENTE` | Telnet Protocol IAC Option Frames (RFC 854) | 2 | borrada | no existe en Portix: el protocolo telnet (telnetd no habla IAC) |
+| 2999 | `PENDIENTE` | IAC WILL ECHO & SUPPRESS_GO_AHEAD Handshake | 2 | borrada | no existe en Portix: la negociación WILL ECHO / SUPPRESS-GO-AHEAD de telnet |
+| 3000 | `PENDIENTE` | User Auth against /etc/passwd | 2 | borrada | no existe en Portix: autenticación de telnetd contra /etc/passwd |
+| 3001 | `PENDIENTE` | PTY Master/Slave Allocation | 2 | borrada | ya la cubre TEST 384, 387, 388 y 2730 (posix_openpt, TIOCGPTN y datos en los dos sentidos) |
+| 3002 | `PENDIENTE` | Remote Shell Session Spawning | 2 | borrada | no existe en Portix: sesiones remotas de shell por telnetd |
 | 3004 | `PENDIENTE` | Daemon Multi-Client Concurrency Preparedness | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3005 | `RESUMEN-DE-EPOCA` | Epoch LXXXVI Grand Master Telnetd | 1 | borrada | resumen de época sin prueba propia |
 | 3006 | `PENDIENTE` | In-OS Git Repository Workflow | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 3007 | `PENDIENTE` | In-OS Debugger Execution (dbg) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3007 | `PENDIENTE` | In-OS Debugger Execution (dbg) | 2 | borrada | ya la cubre el runner («Debugger: bufer de 32 B repartido entre DR0-DR3» y su identidad) |
 | 3008 | `PENDIENTE` | Dynamic Mount & Symlink Workspace | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3009 | `PENDIENTE` | Remote Network Telnetd Telemetry | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3010 | `PENDIENTE` | Native Toolchain Coexistence | 1 | borrada | título vago: no nombra un comportamiento comprobable |
@@ -246,44 +247,44 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3029 | `PENDIENTE` | Partition Type Identifiers (0x83 Linux, 0x0B FAT32) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3030 | `PENDIENTE` | Protective MBR Detection (0xEE Type Byte) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3031 | `PENDIENTE` | GUID Partition Table (GPT) \ | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3032 | `PENDIENTE` | Fdisk Binary Identity & Version | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3033 | `PENDIENTE` | Fdisk Non-Destructive Partition Query (-l) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3034 | `PENDIENTE` | Logical vs Physical Sector Geometry (512B) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3032 | `PENDIENTE` | Fdisk Binary Identity & Version | 2 | borrada | ya la cubre el runner («ELF: /bin/fdisk Partition Manager Identity») |
+| 3033 | `PENDIENTE` | Fdisk Non-Destructive Partition Query (-l) | 2 | borrada | ya la cubre el runner («ELF: /bin/fdisk avisa de lo que no hace»: fdisk -l) y TEST 5007 (particiones leídas de la MBR) |
+| 3034 | `PENDIENTE` | Logical vs Physical Sector Geometry (512B) | 2 | borrada | título vago: la geometría de 512 B no tiene comportamiento propio; la lectura por sectores la cubren TEST 5007 y 5008 |
 | 3035 | `RESUMEN-DE-EPOCA` | Epoch LXXXIX Grand Master Partition | 1 | borrada | resumen de época sin prueba propia |
-| 3036 | `PENDIENTE` | FAT32 Volume Boot Record (VBR) Jump Code (0xEB, 0x58, 0x90) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3037 | `PENDIENTE` | BIOS Parameter Block (BPB) Sector Size & Cluster Ratio | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3038 | `PENDIENTE` | FAT32 Reserved Sectors Count (32 Sectors) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3039 | `PENDIENTE` | FAT32 Dual Allocation Tables (NUM_FATS = 2) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3040 | `PENDIENTE` | FAT32 Root Cluster Pointer (Cluster 2) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3041 | `PENDIENTE` | FAT32 FSInfo Sector Struct & Signatures | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3042 | `PENDIENTE` | FAT32 Volume Label Serialization (11 Bytes) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3043 | `PENDIENTE` | Mkfs.fat Binary Identity | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3044 | `PENDIENTE` | Mkfs.fat File Image Formatting Execution | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3036 | `PENDIENTE` | FAT32 Volume Boot Record (VBR) Jump Code (0xEB, 0x58, 0x90) | 2 | borrada | mkfs.fat propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 3037 | `PENDIENTE` | BIOS Parameter Block (BPB) Sector Size & Cluster Ratio | 2 | borrada | mkfs.fat propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 3038 | `PENDIENTE` | FAT32 Reserved Sectors Count (32 Sectors) | 2 | borrada | mkfs.fat propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 3039 | `PENDIENTE` | FAT32 Dual Allocation Tables (NUM_FATS = 2) | 2 | borrada | mkfs.fat propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 3040 | `PENDIENTE` | FAT32 Root Cluster Pointer (Cluster 2) | 2 | borrada | mkfs.fat propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 3041 | `PENDIENTE` | FAT32 FSInfo Sector Struct & Signatures | 2 | borrada | mkfs.fat propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 3042 | `PENDIENTE` | FAT32 Volume Label Serialization (11 Bytes) | 2 | borrada | mkfs.fat propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 3043 | `PENDIENTE` | Mkfs.fat Binary Identity | 2 | borrada | ya la cubre el runner («ELF: /bin/mkfs.fat Formatter Identity») |
+| 3044 | `PENDIENTE` | Mkfs.fat File Image Formatting Execution | 2 | borrada | mkfs.fat propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
 | 3045 | `RESUMEN-DE-EPOCA` | Epoch XC Grand Master FAT32 | 1 | borrada | resumen de época sin prueba propia |
-| 3046 | `PENDIENTE` | Ext2 Superblock Offset & Size (Offset 1024, 1024 Bytes) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3047 | `PENDIENTE` | Ext2 Magic Number Verification (0xEF53) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3048 | `PENDIENTE` | Ext2 Total Inodes & Total Blocks Alignment | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3049 | `PENDIENTE` | Ext2 Block Size Calculation (1024 Bytes / 1KB) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3050 | `PENDIENTE` | Ext2 Filesystem State (EXT2_VALID_FS = 1) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3051 | `PENDIENTE` | Ext2 Block Group Descriptors Accounting | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3052 | `PENDIENTE` | Ext2 Root Inode (Inode 2) Special Allocation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3053 | `PENDIENTE` | Mkfs.ext2 Binary Identity | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3054 | `PENDIENTE` | Mkfs.ext2 Image Creation & Superblock Writing | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3046 | `PENDIENTE` | Ext2 Superblock Offset & Size (Offset 1024, 1024 Bytes) | 2 | borrada | mkfs.ext2 propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 3047 | `PENDIENTE` | Ext2 Magic Number Verification (0xEF53) | 2 | borrada | mkfs.ext2 propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 3048 | `PENDIENTE` | Ext2 Total Inodes & Total Blocks Alignment | 2 | borrada | mkfs.ext2 propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 3049 | `PENDIENTE` | Ext2 Block Size Calculation (1024 Bytes / 1KB) | 2 | borrada | mkfs.ext2 propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 3050 | `PENDIENTE` | Ext2 Filesystem State (EXT2_VALID_FS = 1) | 2 | borrada | mkfs.ext2 propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 3051 | `PENDIENTE` | Ext2 Block Group Descriptors Accounting | 2 | borrada | mkfs.ext2 propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 3052 | `PENDIENTE` | Ext2 Root Inode (Inode 2) Special Allocation | 2 | borrada | mkfs.ext2 propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
+| 3053 | `PENDIENTE` | Mkfs.ext2 Binary Identity | 2 | borrada | ya la cubre el runner («ELF: /bin/mkfs.ext2 Formatter Identity») |
+| 3054 | `PENDIENTE` | Mkfs.ext2 Image Creation & Superblock Writing | 2 | borrada | mkfs.ext2 propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
 | 3055 | `RESUMEN-DE-EPOCA` | Epoch XCI Grand Master Ext2 | 1 | borrada | resumen de época sin prueba propia |
-| 3056 | `PENDIENTE` | Fsck Binary Identity & Version | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3057 | `PENDIENTE` | Fsck FAT32 Boot Sector Validation Pass | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3058 | `PENDIENTE` | Fsck FAT1 & FAT2 Mirror Consistency Audit | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3059 | `PENDIENTE` | Fsck Root Directory Cluster Chain Integrity | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3060 | `PENDIENTE` | Fsck Ext2 Magic 0xEF53 Inode Verification Pass | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3061 | `PENDIENTE` | Fsck Block & Inode Bitmap Checksum Pass | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3062 | `PENDIENTE` | Fsck Read-Only Non-Destructive Inspection (-n) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3063 | `PENDIENTE` | Fsck Automatic Repair Clean Exit (-y) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3064 | `PENDIENTE` | Fsck Alias Compatibility | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3056 | `PENDIENTE` | Fsck Binary Identity & Version | 2 | borrada | ya la cubre el runner («ELF: /bin/fsck Integrity Checker Identity») |
+| 3057 | `PENDIENTE` | Fsck FAT32 Boot Sector Validation Pass | 2 | convertida | fsck lee el sector de arranque FAT32 de una imagen: coherente da rc 0 y con sectores/cluster que no es potencia de 2 da INCOHERENTE y rc 4 |
+| 3058 | `PENDIENTE` | Fsck FAT1 & FAT2 Mirror Consistency Audit | 2 | borrada | no existe en Portix: comparar FAT1 y FAT2 (fsck solo lee el sector de arranque) |
+| 3059 | `PENDIENTE` | Fsck Root Directory Cluster Chain Integrity | 2 | borrada | no existe en Portix: recorrer cadenas de clústeres (fsck solo lee el sector de arranque) |
+| 3060 | `PENDIENTE` | Fsck Ext2 Magic 0xEF53 Inode Verification Pass | 2 | convertida | fsck reconoce el superbloque ext2 (0xEF53) de una imagen y cuenta inodos y bloques en uso; con estado de error da rc 4 |
+| 3061 | `PENDIENTE` | Fsck Block & Inode Bitmap Checksum Pass | 2 | borrada | no existe en Portix: comprobar mapas de bits de ext2 (fsck solo lee el superbloque) |
+| 3062 | `PENDIENTE` | Fsck Read-Only Non-Destructive Inspection (-n) | 2 | convertida | fsck -n no modifica la imagen y lo que no es ext2 ni FAT32 da rc 8 |
+| 3063 | `PENDIENTE` | Fsck Automatic Repair Clean Exit (-y) | 2 | borrada | no existe en Portix: reparación (fsck -y no repara nada) |
+| 3064 | `PENDIENTE` | Fsck Alias Compatibility | 2 | borrada | título vago: no hay alias de fsck en /bin; la identidad la cubre el runner |
 | 3065 | `RESUMEN-DE-EPOCA` | Epoch XCII Grand Master Fsck | 1 | borrada | resumen de época sin prueba propia |
-| 3066 | `PENDIENTE` | closed-loop formatting pipeline (mkfs -> mount -> file) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3066 | `PENDIENTE` | closed-loop formatting pipeline (mkfs -> mount -> file) | 2 | borrada | mkfs propio es parcial y se retira (T-099, T-144); la prueba real será la de la herramienta de Debian en T-149 |
 | 3067 | `PENDIENTE` | Loop Device Mount & Read-Back Workflow | 1 | borrada | no existe en Portix: no hay dispositivos loop |
 | 3068 | `PENDIENTE` | In-OS Multi-FS Coexistence (FAT32, RamFS, Ext2) | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 3069 | `PENDIENTE` | Disk Partition Table & Filesystem Type Discovery | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3069 | `PENDIENTE` | Disk Partition Table & Filesystem Type Discovery | 2 | borrada | ya la cubre TEST 5007 (particiones de la MBR) y 5008 (ext2 encontrado por LABEL= y UUID=) |
 | 3070 | `PENDIENTE` | Native Storage Toolchain | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3071 | `PENDIENTE` | SMP Multi-Core Storage Stress Test | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3072 | `PENDIENTE` | Zero Memory Leaks Across Storage Syscalls & Ioctls | 1 | borrada | título vago: no nombra un comportamiento comprobable |
@@ -362,34 +363,34 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3184 | `PENDIENTE` | Standalone Independent OS Architecture with Complete Linux ABI | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3185 | `RESUMEN-DE-EPOCA` | Epoch CIV Grand Master 104-Epoch Triumph: Full Operating System | 1 | borrada | resumen de época sin prueba propia |
 | 3186 | `PENDIENTE` | rootfs footprint minimization and on-demand package layout | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 3187 | `PENDIENTE` | dynamic package registration via /var/pkg/installed.db verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3187 | `PENDIENTE` | dynamic package registration via /var/pkg/installed.db verified | 2 | borrada | ya la cubre el runner («Store: instalacion real reflejada desde /var/pkg/installed.db») |
 | 3188 | `PENDIENTE` | headless payload delivery protocol and repository manifest verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 3189 | `PENDIENTE` | sha256 cryptographic package integrity validation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3189 | `PENDIENTE` | sha256 cryptographic package integrity validation verified | 2 | borrada | ya la cubre el runner («PKG: paquete corrupto RECHAZADO por SHA-256 real») |
 | 3190 | `PENDIENTE` | lazy component loading and relocatable package boundaries verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3191 | `PENDIENTE` | modular runtime abi isolation for ring-3 application modules verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 3192 | `PENDIENTE` | dynamic symlink resolution for package binaries in /bin/ verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3193 | `PENDIENTE` | atomic package upgrade and transaction rollback state verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3192 | `PENDIENTE` | dynamic symlink resolution for package binaries in /bin/ verified | 2 | borrada | ya la cubre el runner (T-002: los enlaces simbólicos de musl-dev se siguen en el ext2 y tcc enlaza) |
+| 3193 | `PENDIENTE` | atomic package upgrade and transaction rollback state verified | 2 | borrada | no existe en Portix: transacciones y vuelta atrás en pkg |
 | 3194 | `PENDIENTE` | zero preinstalled payload invariant on default rootfs image verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3195 | `RESUMEN-DE-EPOCA` | Epoch CV Grand Master Modular Packaging & Footprint Decoupling verified | 1 | borrada | resumen de época sin prueba propia |
-| 3196 | `PENDIENTE` | non-blocking http get request dispatch via userspace curl verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3196 | `PENDIENTE` | non-blocking http get request dispatch via userspace curl verified | 2 | borrada | título vago: «non-blocking» sin comportamiento comprobable; las descargas de curl las cubre el runner |
 | 3197 | `PENDIENTE` | chunked transfer encoding stream parsing without buffer overflow verified | 1 | borrada | no existe en Portix: curl no entiende chunked |
-| 3198 | `PENDIENTE` | tls 1.3 frame serialization (rfc 8446 chacha20-poly1305) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3199 | `PENDIENTE` | payload streaming directly into vfs destination file verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3200 | `PENDIENTE` | http 1.1 keep-alive connection reuse across package fetches verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3201 | `PENDIENTE` | byte-range download resumption header (bytes=0- / 206 partial) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3202 | `PENDIENTE` | mime-type binary verification (application/octet-stream) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3203 | `PENDIENTE` | dns caching with ttl expiry and fast resolver fallback verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3204 | `PENDIENTE` | user-agent rfc header compliance (portix-curl/1.0 x86_64 rust) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3198 | `PENDIENTE` | tls 1.3 frame serialization (rfc 8446 chacha20-poly1305) verified | 2 | borrada | ya la cubre el runner («[CURL-TLS-OK] canal TLS 1.3 verificado: TLS_CHACHA20_POLY1305_SHA256») |
+| 3199 | `PENDIENTE` | payload streaming directly into vfs destination file verified | 2 | borrada | ya la cubre TEST 2867 y el runner (curl -o guarda en el ext2: «Python: script de la sonda descargado al ext2») |
+| 3200 | `PENDIENTE` | http 1.1 keep-alive connection reuse across package fetches verified | 2 | borrada | no existe en Portix: reutilizar conexiones HTTP (curl manda Connection: close) |
+| 3201 | `PENDIENTE` | byte-range download resumption header (bytes=0- / 206 partial) verified | 2 | borrada | no existe en Portix: reanudar descargas con Range |
+| 3202 | `PENDIENTE` | mime-type binary verification (application/octet-stream) verified | 2 | borrada | no existe en Portix: comprobar Content-Type en las descargas |
+| 3203 | `PENDIENTE` | dns caching with ttl expiry and fast resolver fallback verified | 2 | borrada | no existe en Portix: caché de DNS con TTL |
+| 3204 | `PENDIENTE` | user-agent rfc header compliance (portix-curl/1.0 x86_64 rust) verified | 2 | borrada | título vago: la cabecera User-Agent es una constante que ningún servidor de la suite lee |
 | 3205 | `RESUMEN-DE-EPOCA` | Epoch CVI Grand Master Userspace HTTP/HTTPS Ingest Pipeline verified | 1 | borrada | resumen de época sin prueba propia |
-| 3206 | `PENDIENTE` | on-demand c/c++ toolchain unpacking and elf execution permission verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3207 | `PENDIENTE` | clang/gcc compatibility engine argument parsing (-v, -o, -c) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3206 | `PENDIENTE` | on-demand c/c++ toolchain unpacking and elf execution permission verified | 2 | borrada | ya la cubre el runner (pkg install gcc-toolchain y gcc compila y el binario corre) |
+| 3207 | `PENDIENTE` | clang/gcc compatibility engine argument parsing (-v, -o, -c) verified | 2 | borrada | ya la cubre el runner (gcc -v, gcc -O2 -Wall -o y gcc -c rechazado con error) |
 | 3208 | `PENDIENTE` | rustc ast and mir compilation staging buffers in /tmp verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 3209 | `PENDIENTE` | cargo project manifest parsing (Cargo.toml [package] [dependencies]) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3210 | `PENDIENTE` | dynamic compiler invocation via sys_execve from shell verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3211 | `PENDIENTE` | relocatable compiler search prefix (/usr/bin, /usr/lib) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3212 | `PENDIENTE` | standard c library header inclusion paths (/usr/include) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3213 | `PENDIENTE` | static library linking (libc.a, libportix.a) with zero missing symbols verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3214 | `PENDIENTE` | out-of-tree userland project compilation and immediate execution verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3209 | `PENDIENTE` | cargo project manifest parsing (Cargo.toml [package] [dependencies]) verified | 2 | borrada | no existe en Portix: leer Cargo.toml (cargo-portix solo mira si existe) |
+| 3210 | `PENDIENTE` | dynamic compiler invocation via sys_execve from shell verified | 2 | borrada | ya la cubre el runner (make lanza gcc por /bin/sh -c: «ejecutada via /bin/sh») |
+| 3211 | `PENDIENTE` | relocatable compiler search prefix (/usr/bin, /usr/lib) verified | 2 | borrada | título vago: «prefijo reubicable» sin comportamiento comprobable |
+| 3212 | `PENDIENTE` | standard c library header inclusion paths (/usr/include) verified | 2 | borrada | ya la cubre el runner (T-003: gcc de Alpine con las cabeceras de musl-dev en /usr/include) |
+| 3213 | `PENDIENTE` | static library linking (libc.a, libportix.a) with zero missing symbols verified | 2 | borrada | ya la cubre el runner (T-003: gcc -static enlaza sin símbolos que falten y el ejecutable corre) |
+| 3214 | `PENDIENTE` | out-of-tree userland project compilation and immediate execution verified | 2 | borrada | ya la cubre el runner (T-005b: rustc compila hola.rs y el binario corre; PCC compila y ejecuta) |
 | 3215 | `RESUMEN-DE-EPOCA` | Epoch CVII Grand Master On-Demand Toolchain & Compiler Infrastructure verified | 1 | borrada | resumen de época sin prueba propia |
 | 3217 | `PENDIENTE` | subpixel font rendering anti-flicker double buffering verified | 1 | borrada | no existe en Portix: sin rasterizador de fuentes vectoriales ni composición por hardware |
 | 3218 | `PENDIENTE` | precise window border collision detection and dragging constraint verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
@@ -522,13 +523,13 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3361 | `PENDIENTE` | rock ridge symbolic link (sl) record resolution verified | 1 | borrada | no existe en Portix: sin Joliet ni Rock Ridge |
 | 3364 | `PENDIENTE` | 2048-byte sector read cache with multi-block continuous read optimization verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3365 | `RESUMEN-DE-EPOCA` | Epoch CXXII Grand Master ISO 9660 Joliet & Rock Ridge Extensions verified | 1 | borrada | resumen de época sin prueba propia |
-| 3368 | `PENDIENTE` | dual-boot partitioning scheme generation (mbr for bios / gpt for uefi) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3369 | `PENDIENTE` | esp fat32 (64 mb) & root filesystem partition creation and layout verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3370 | `PENDIENTE` | rootfs base directory hierarchy deployment (/bin, /etc, /usr, /lib, /var) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3371 | `PENDIENTE` | dual bootloader installer verification (boot.bin + stage2.bin & bootx64.efi) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3372 | `PENDIENTE` | system configuration synthesis (/etc/fstab, /etc/os-release, /etc/hostname) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3373 | `PENDIENTE` | non-destructive dry-run installation mode (--dry-run) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3374 | `PENDIENTE` | clean installation return code and completion banner verification verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3368 | `PENDIENTE` | dual-boot partitioning scheme generation (mbr for bios / gpt for uefi) verified | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
+| 3369 | `PENDIENTE` | esp fat32 (64 mb) & root filesystem partition creation and layout verified | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
+| 3370 | `PENDIENTE` | rootfs base directory hierarchy deployment (/bin, /etc, /usr, /lib, /var) verified | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
+| 3371 | `PENDIENTE` | dual bootloader installer verification (boot.bin + stage2.bin & bootx64.efi) verified | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
+| 3372 | `PENDIENTE` | system configuration synthesis (/etc/fstab, /etc/os-release, /etc/hostname) verified | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
+| 3373 | `PENDIENTE` | non-destructive dry-run installation mode (--dry-run) verified | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
+| 3374 | `PENDIENTE` | clean installation return code and completion banner verification verified | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
 | 3375 | `RESUMEN-DE-EPOCA` | Epoch CXXIII Grand Master Interactive Guided System Installer verified | 1 | borrada | resumen de época sin prueba propia |
 | 3376 | `PENDIENTE` | intel high definition audio (hda / azalia) controller reset (gctl.crst = 1) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3377 | `PENDIENTE` | hda command output ring buffer (corb) dma memory descriptor allocation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
@@ -801,12 +802,12 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3704 | `PENDIENTE` | vfs dynamic mount point /mnt/usb mounting usb fat32 storage volume verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3705 | `RESUMEN-DE-EPOCA` | Epoch CLVI Grand Master USB HID & SCSI Mass Storage Subsystem verified | 1 | borrada | resumen de época sin prueba propia |
 | 3707 | `PENDIENTE` | decentralized p2p package repository index discovery via local udp beacons verified | 1 | borrada | no existe en Portix: no hay red P2P ni lista de revocación de paquetes |
-| 3708 | `PENDIENTE` | cryptographic package signature verification using ed25519 maintainer public keys verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3708 | `PENDIENTE` | cryptographic package signature verification using ed25519 maintainer public keys verified | 2 | borrada | no existe en Portix: firmas Ed25519 de paquetes (pkg verifica SHA-256 y el InRelease de Debian con RSA; Ed25519 no se valida) |
 | 3709 | `PENDIENTE` | chunked p2p package payload transfer with per-block sha-256 integrity verification verified | 1 | borrada | no existe en Portix: no hay red P2P ni lista de revocación de paquetes |
 | 3710 | `PENDIENTE` | parallel block fetching across multiple peer nodes on local area network verified | 1 | borrada | no existe en Portix: no hay red P2P ni lista de revocación de paquetes |
-| 3711 | `PENDIENTE` | package dependency tree resolution and topological sort ordering verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3712 | `PENDIENTE` | atomic package unpack and payload extraction into /bin and /lib without filesystem corruption verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3713 | `PENDIENTE` | package registry database update in /var/pkg/installed.db with rollback support verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3711 | `PENDIENTE` | package dependency tree resolution and topological sort ordering verified | 2 | borrada | ya la cubre el runner (plan de dependencias de pkg deb-add para OpenJDK y rustc) |
+| 3712 | `PENDIENTE` | atomic package unpack and payload extraction into /bin and /lib without filesystem corruption verified | 2 | borrada | título vago: «sin corromper» no es comprobable; el despliegue real lo cubre el runner (deb-add, apk) |
+| 3713 | `PENDIENTE` | package registry database update in /var/pkg/installed.db with rollback support verified | 2 | borrada | ya la cubre el runner («Store: instalacion real reflejada desde /var/pkg/installed.db»); la vuelta atrás no existe |
 | 3714 | `PENDIENTE` | cryptographic package revocation list (crl) audit rejecting tampered packages verified | 1 | borrada | no existe en Portix: no hay red P2P ni lista de revocación de paquetes |
 | 3715 | `RESUMEN-DE-EPOCA` | Epoch CLVII Grand Master Decentralized P2P Package Manager verified | 1 | borrada | resumen de época sin prueba propia |
 | 3716 | `PENDIENTE` | linux software packaging repository metadata and multi-architecture specification verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
@@ -930,14 +931,14 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3903 | `PENDIENTE` | SMP scheduler thread queue count balancing and core load distribution verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3904 | `PENDIENTE` | SMP AP startup sequence and initialization flag synchronization verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3905 | `RESUMEN-DE-EPOCA` | Epoch CLXXVI Grand Master: Symmetric Multiprocessing SMP & Multi-Core Scheduler verified | 1 | borrada | resumen de época sin prueba propia |
-| 3906 | `PENDIENTE` | sovereign P2P App Store repository package catalogue initialization verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3908 | `PENDIENTE` | package Ed25519 digital signature and SHA-256 integrity metadata verification verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3909 | `PENDIENTE` | on-demand one-click package installation and VFS deployment to /var/pkg verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3910 | `PENDIENTE` | dynamic package state transitions between available and installed verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3911 | `PENDIENTE` | instant application launching and target window focus restoration on package open verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3906 | `PENDIENTE` | sovereign P2P App Store repository package catalogue initialization verified | 2 | borrada | no existe en Portix: tienda P2P (la Store lee el índice HTTPS de pkg update) |
+| 3908 | `PENDIENTE` | package Ed25519 digital signature and SHA-256 integrity metadata verification verified | 2 | borrada | ya la cubre el runner (SHA-256 por paquete); las firmas Ed25519 de paquetes no existen |
+| 3909 | `PENDIENTE` | on-demand one-click package installation and VFS deployment to /var/pkg verified | 2 | borrada | ya la cubre el runner («Store: boton Instalar -> /bin/pkg descarga por TLS 1.3 y verifica SHA-256») |
+| 3910 | `PENDIENTE` | dynamic package state transitions between available and installed verified | 2 | borrada | ya la cubre el runner (Instalar, Quitar y reinstalar desde la Store con el estado releído) |
+| 3911 | `PENDIENTE` | instant application launching and target window focus restoration on package open verified | 2 | borrada | no existe en Portix: abrir aplicaciones desde la Store |
 | 3912 | `PENDIENTE` | P2P distribution network swarm discovery and peer node replication tracking verified | 1 | borrada | no existe en Portix: no hay red P2P |
-| 3913 | `PENDIENTE` | persistent package database recording installed applications to /var/pkg/installed.db verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3914 | `PENDIENTE` | interactive App Store UI button hit-testing and responsive installation feedback verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3913 | `PENDIENTE` | persistent package database recording installed applications to /var/pkg/installed.db verified | 2 | borrada | ya la cubre el runner («Store: instalacion real reflejada desde /var/pkg/installed.db») |
+| 3914 | `PENDIENTE` | interactive App Store UI button hit-testing and responsive installation feedback verified | 2 | borrada | ya la cubre el runner (botones Instalar y Quitar de la Store, por teclado); el hit-test del ratón no tiene salida propia |
 | 3915 | `RESUMEN-DE-EPOCA` | Epoch CLXXVII Grand Master: P2P App Store, Dynamic Catalogue & Hot Deployment verified | 1 | borrada | resumen de época sin prueba propia |
 | 3916 | `PENDIENTE` | sovereign web browser dynamic multi-tab state management verified | 1 | borrada | no existe en Portix: no hay navegador |
 | 3917 | `PENDIENTE` | URL bar address parsing and protocol scheme handling for http, https and file verified | 1 | borrada | no existe en Portix: no hay navegador |
@@ -977,10 +978,10 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3953 | `PENDIENTE` | Page Cache sector invalidation on file mutation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3954 | `PENDIENTE` | VFS dynamic multi-filesystem mount table inspection (/mnt/ext2) verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3955 | `RESUMEN-DE-EPOCA` | Epoch CLXXXI Grand Master: Ext2/Ext4 Filesystem Driver & Page Cache Subsystem verified | 1 | borrada | resumen de época sin prueba propia |
-| 3960 | `PENDIENTE` | interactive shell stream filter grep pattern matching verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3961 | `PENDIENTE` | interactive shell stream filter wc line, word and byte accounting verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3962 | `PENDIENTE` | stream head and tail truncation filters verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3964 | `PENDIENTE` | standard stream append redirection to VFS file (>>) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3960 | `PENDIENTE` | interactive shell stream filter grep pattern matching verified | 2 | convertida | cat | grep filtra por la entrada estándar: dos líneas con coincidencia y rc 0; sin coincidencias, nada y rc 1 |
+| 3961 | `PENDIENTE` | interactive shell stream filter wc line, word and byte accounting verified | 2 | convertida | cat | wc cuenta líneas, palabras y bytes de la entrada estándar (3 3 20) |
+| 3962 | `PENDIENTE` | stream head and tail truncation filters verified | 2 | convertida | seq 1 10 | head -n 3 | tail -n 1 da 3 (head y tail leyendo de la tubería) |
+| 3964 | `PENDIENTE` | standard stream append redirection to VFS file (>>) verified | 2 | borrada | ya la cubre TEST 641 y 748 (>> añade y la salida exacta se comprueba) |
 | 3965 | `RESUMEN-DE-EPOCA` | Epoch CLXXXII Grand Master: Shell Pipelines, Stream Redirections & Filters verified | 1 | borrada | resumen de época sin prueba propia |
 | 3970 | `PENDIENTE` | JBD2 Journal Superblock Magic 0xC03B3998 Verified | 1 | borrada | no existe en Portix: no hay journaling (jbd2) |
 | 3971 | `PENDIENTE` | JBD2 Descriptor Block Transaction Sequence Verified | 1 | borrada | no existe en Portix: no hay journaling (jbd2) |
@@ -1124,8 +1125,8 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4173 | `PENDIENTE` | Microkernel Audio Server (audio-server) Low-Latency Ring Buffer | 1 | borrada | no existe en Portix: Portix es monolítico: no hay CSpace ni servidores IPC |
 | 4174 | `PENDIENTE` | Microservice Crash & Respawn Hot-Recovery (Self-Healing) | 1 | borrada | no existe en Portix: Portix es monolítico: no hay CSpace ni servidores IPC |
 | 4175 | `RESUMEN-DE-EPOCA` | Epoch CCIII Grand Master: Modular Microkernel & Capability IPC Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4176 | `PENDIENTE` | Self-Hosting Native Compiler Pipeline Verification (/bin/portix-cc) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4177 | `PENDIENTE` | Self-Hosting Dynamic Linker & Runtime Verification (/bin/ld-portix) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4176 | `PENDIENTE` | Self-Hosting Native Compiler Pipeline Verification (/bin/portix-cc) | 2 | borrada | ya la cubre el runner (PCC compila y ejecuta prueba_pcc.c y diagnostica errores) |
+| 4177 | `PENDIENTE` | Self-Hosting Dynamic Linker & Runtime Verification (/bin/ld-portix) | 2 | borrada | ya la cubre el runner («ELF: /bin/ld-portix Dynamic Linker Verification») |
 | 4178 | `PENDIENTE` | Autonomous In-Memory Compilation & Assembly of System Utilities | 1 | borrada | no existe en Portix: no hay compilación de utilidades en memoria |
 | 4179 | `PENDIENTE` | Binary Space Partitioning (BSP) Screen Tiling Geometry Calculation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 4180 | `PENDIENTE` | Dynamic Window Insertion & Split Direction (Horizontal vs Vertical) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
@@ -1193,14 +1194,14 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4253 | `PENDIENTE` | UEFI Boot Variable NextBoot Slot Pointer Update | 1 | borrada | no existe en Portix: sin particiones de 64 MB por slot, variable UEFI NextBoot ni escritura en vivo del slot pasivo |
 | 4254 | `PENDIENTE` | Zero-Downtime Live Background Image Writing to Passive Slot | 1 | borrada | no existe en Portix: sin particiones de 64 MB por slot, variable UEFI NextBoot ni escritura en vivo del slot pasivo |
 | 4255 | `RESUMEN-DE-EPOCA` | Epoch CCXI Grand Master: Atomic A/B Partitioning & Auto-Rollback Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4256 | `PENDIENTE` | Storage Target Device Discovery (ATA, AHCI, NVMe) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4256 | `PENDIENTE` | Storage Target Device Discovery (ATA, AHCI, NVMe) | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
 | 4257 | `PENDIENTE` | SHA-512 System Image Integrity Verification Hash | 1 | borrada | no existe en Portix: sin hash SHA-512 de la imagen, clonado en crudo ni instalación dual sin pérdida |
-| 4258 | `PENDIENTE` | Automatic Disk Partitioning Table Generation (MBR / GPT) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4258 | `PENDIENTE` | Automatic Disk Partitioning Table Generation (MBR / GPT) | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
 | 4259 | `PENDIENTE` | Fast-Block Direct Raw Disk Cloning Pipeline | 1 | borrada | no existe en Portix: sin hash SHA-512 de la imagen, clonado en crudo ni instalación dual sin pérdida |
-| 4260 | `PENDIENTE` | Target ESP FAT32 Formatter for UEFI Firmware Bootstrapping | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4260 | `PENDIENTE` | Target ESP FAT32 Formatter for UEFI Firmware Bootstrapping | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
 | 4262 | `PENDIENTE` | Non-Destructive Dual-Boot Side-by-Side Installation | 1 | borrada | no existe en Portix: sin hash SHA-512 de la imagen, clonado en crudo ni instalación dual sin pérdida |
-| 4263 | `PENDIENTE` | Post-Install Boot Sector Sync and BIOS Stage1 Pointers | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4264 | `PENDIENTE` | Guided Userland Installation Script & CLI Wrapper | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4263 | `PENDIENTE` | Post-Install Boot Sector Sync and BIOS Stage1 Pointers | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
+| 4264 | `PENDIENTE` | Guided Userland Installation Script & CLI Wrapper | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
 | 4265 | `RESUMEN-DE-EPOCA` | Epoch CCXII Grand Master: Autonomous Disk Installer & SHA-512 Verification Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4269 | `PENDIENTE` | Virtual Ethernet Pair (veth_host <-> eth0) Link Creation | 1 | borrada | no existe en Portix: no hay pares veth |
 | 4273 | `PENDIENTE` | sys_setns Closed Descriptor Rejection with -EBADF | 3 | borrada | no existe en Portix: setns (espacios de nombres; da ENOSYS) |

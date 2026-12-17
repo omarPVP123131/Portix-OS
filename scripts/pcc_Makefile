@@ -7,7 +7,7 @@ all: $(OUT)
 
 $(OUT): /usr/src/demo.c
 	$(CC) $(CFLAGS) $< -o $@
-	echo make-enlazo-$@
+	echo make-enlazo-$@ desde $^
 
 run: $(OUT)
 	$(OUT)

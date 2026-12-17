@@ -774,6 +774,8 @@ fn execute_command_line(raw_line: &str) -> i32 {
     let (mut ini, mut i) = (0usize, 0usize);
     while i < b.len() {
         if b[i] == b'&' && i + 1 < b.len() && b[i + 1] == b'&' { i += 2; continue; }
+        // `2>&1`: el '&' de una redirección no separa sentencias.
+        if b[i] == b'&' && i > 0 && b[i - 1] == b'>' { i += 1; continue; }
         if b[i] == b';' || b[i] == b'&' {
             sentencias.push((String::from(line[ini..i].trim()), b[i] == b'&'));
             i += 1; ini = i; continue;

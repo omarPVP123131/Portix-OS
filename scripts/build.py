@@ -1132,16 +1132,18 @@ def detectar_tautologias_test_posix(ruta):
     return malos
 
 def check_kernel_stack_budgets(elf):
-    """[T-244] Las rutas vigiladas caben en la pila de núcleo de un proceso (16 KiB, sin guarda).
+    """[T-244, T-251] Las rutas vigiladas caben en la pila de núcleo de un proceso (28 KiB
+    utilizables con una guarda debajo desde T-251).
 
     En alpha.14 la descompresión zstd de la ISO pedía 31 KiB y pisaba el PML4 del proceso;
     `scripts/stack_frames.py` mide la peor profundidad con el desensamblado y aquí se falla
-    antes de generar imágenes que se cuelgan.
+    antes de generar imágenes: la ruta de lectura del disco en RAM, las entradas de las
+    llamadas al sistema y los fallos, y una llamada al sistema con un #PF encima.
     """
     sys.path.insert(0, str(ROOT / "scripts"))
     import stack_frames
-    report = stack_frames.check_budgets(stack_frames.parse_disassembly(stack_frames.disassemble(elf)),
-                                        stack_frames.BUDGETS)
+    functions = stack_frames.parse_disassembly(stack_frames.disassemble(elf))
+    report = stack_frames.check_budgets(functions, stack_frames.BUDGETS) + [stack_frames.check_nesting(functions)]
     for line in report:
         log(f"        {line[:200]}")
     if any(line.startswith("[ERROR]") for line in report):

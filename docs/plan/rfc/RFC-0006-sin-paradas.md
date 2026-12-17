@@ -160,6 +160,14 @@ la tabla la genera una macro y los tipos impiden saltársela.
   de pila del núcleo» que esta RFC quiere convertir en un fallo con nombre. Las tablas pasan al
   montón y el build vigila la ruta (`scripts/stack_frames.py`); la página de guarda y el presupuesto
   de todas las llamadas al sistema, que ya llegan a unos 14 KiB, son T-251.
+- **2026-12-17 · T-251: el desbordamiento de la pila de núcleo ya es un fallo con nombre.** Cada
+  pila de núcleo es un bloque de 32 KiB con una página de guarda no presente en su base y 28 KiB
+  utilizables (`process/kernel_stack.rs`). Tocar la guarda da `#DF` en su pila IST1, que escribe
+  `[PILA-DESBORDADA]` con CR2, RSP y RIP antes de parar: sin memoria pisada. Hacía falta además
+  activar las sondas de pila del objetivo, que no estaban, para que un marco grande no se salte la
+  guarda. `build.py` falla si una llamada al sistema con un `#PF` encima no cabe en los 28 KiB.
+  Prueba: una arrancada aparte desborda a propósito la pila de un proceso y debe acabar en su
+  guarda (pasa con el disco y con la ISO; falla con la ISO de la alpha.16).
 
 ## Criterio de aceptación
 

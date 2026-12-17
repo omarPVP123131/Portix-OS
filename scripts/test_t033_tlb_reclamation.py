@@ -254,7 +254,7 @@ class CloneDuringExec(unittest.TestCase):
         self.assertLess(body.index("assert!(crate::arch::bkl::soy_dueno()"), check)
         self.assertLess(body.index("let _tabla_exec = PROCESS_TABLE.lock()"), check)
         self.assertLess(check, body.index("alloc_slot_and_pid()"))
-        self.assertLess(check, body.index("alloc::alloc::alloc_zeroed"))
+        self.assertLess(check, body.index("kernel_stack::allocate()"))  # [T-251] antes alloc_zeroed
         self.assertNotIn("soltar_todo()", body)
 
     def test_clone_and_clone3_propagate_eagain(self):
@@ -450,7 +450,7 @@ class ExitHandoffContract(unittest.TestCase):
         stack = body.index('process_exit would release its active kernel stack')
         self.assertLess(check, stack)
         self.assertLess(stack, body.index('(*ptr).state = ProcessState::Dead'))
-        self.assertLess(stack, body.index('alloc::alloc::dealloc('))
+        self.assertLess(stack, body.index('kernel_stack::release('))  # [T-251] antes dealloc
         self.assertLess(stack, body.index('forget_process(pid)'))
         self.assertIn('.map_or(true, |end| rsp >= base && rsp < end)', body)
 

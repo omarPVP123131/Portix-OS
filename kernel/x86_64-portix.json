@@ -9,6 +9,9 @@
   "linker": "rust-lld",
   "panic-strategy": "abort",
   "disable-redzone": true,
+  "stack-probes": {
+    "kind": "inline"
+  },
   "relocation-model": "static",
   "code-model": "kernel",
   "pre-link-args": {

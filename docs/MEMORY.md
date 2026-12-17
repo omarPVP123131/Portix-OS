@@ -51,7 +51,8 @@ El `stage2` de BIOS escribe las entradas E820 directamente en este formato.
   tabla de arriba o la mitad del núcleo.
 - Bits de las entradas: los de x86 (`PRESENT`, `WRITABLE`, `USER`, `NX`…) y los de software
   `COW_FLAG` (9), `DEMAND_PAGING_FLAG` (10), `SWAP_FLAG` (11), `COMPARTIDA_FLAG` (56) y
-  `COW_READ_ONLY` (57). `NX` solo se escribe si `EFER.NXE` está activo. Hoy no hay SMEP, SMAP ni
+  `COW_READ_ONLY` (57), y `KERNEL_STACK_GUARD_FLAG` (58) en la PTE no presente de la guarda de
+  una pila de núcleo (§3). `NX` solo se escribe si `EFER.NXE` está activo. Hoy no hay SMEP, SMAP ni
   ASLR: los añade la etapa C (RFC-0007).
 - **Copia al escribir:** tras `fork`, las páginas se comparten de solo lectura con `COW_FLAG`.
   `handle_cow_fault` (`mem/paging.rs:972`) copia la página, o la hace escribible sin copiar si el
@@ -72,6 +73,18 @@ El `stage2` de BIOS escribe las entradas E820 directamente en este formato.
   bits (`FREE_MAP`). Al liberar se fusiona con el compañero mientras esté libre.
 - Es el `#[global_allocator]` del núcleo: sirve tablas de páginas, pilas del núcleo y estructuras
   internas.
+- **Pilas de núcleo de los procesos (T-251, `process/kernel_stack.rs`):** bloques de 32 KiB
+  alineados a 32 KiB. La página más baja es una guarda: su PTE de las tablas compartidas de la
+  mitad superior queda no presente con `KERNEL_STACK_GUARD_FLAG` (partiendo la página de 2 MiB
+  del mapa directo, con shootdown de TLB), y quedan 28 KiB utilizables. Un desbordamiento toca la
+  guarda: el `#PF` no puede apilar su marco y la CPU da `#DF`, que corre en su pila IST1; los dos
+  manejadores reconocen la guarda y escriben `[PILA-DESBORDADA]` con CR2, RSP y RIP antes de
+  parar, sin haber pisado nada. El objetivo del núcleo lleva `stack-probes` en línea, así que un
+  marco de más de 4 KiB baja de página en página y no puede saltarse la guarda. Hasta 16 bloques
+  liberados se guardan con la guarda puesta para no pagar un shootdown en cada `fork`.
+  `build.py` mide con `scripts/stack_frames.py` las entradas de las llamadas al sistema
+  (15 KiB), los fallos `#PF`/`#GP` (13 KiB) y una llamada al sistema con un `#PF` encima, contra
+  los 28 KiB.
 - `AllocStats`: contadores atómicos (asignaciones, liberaciones, fallos, bloques libres por orden)
   que el escritorio lee sin cerrojo.
 - Con `debug_assertions`, cada asignación y liberación deja una traza por la serie.

@@ -889,6 +889,9 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
             }
             data.len() as i64
         }
+        // [T-251] Desborda a propósito la pila de núcleo de quien escribe (no vuelve si la
+        // guarda funciona). Solo root abre `/proc/dbg` para escribir (T-163).
+        ("dbg", "desbordar_pila") => crate::process::kernel_stack::exhaust_for_test(),
         ("dbg", "trace on") => { set_tracing(true); data.len() as i64 }
         ("dbg", "trace off") => { set_tracing(false); data.len() as i64 }
         _ => -22,

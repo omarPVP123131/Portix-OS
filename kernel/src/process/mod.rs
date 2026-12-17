@@ -1,14 +1,13 @@
-use core::alloc::Layout;
 use crate::arch::Spinlock;
 use crate::drivers::serial;
 use crate::mem::paging::{self, PAGE_SIZE};
 
 pub mod types;
 mod exit_status;
+pub mod kernel_stack;
 pub use types::*;
 
 pub const MAX_PROCS: usize = 64; // [b191] 16 ranuras no bastaban: el JVM arranca 11 hilos y la sonda Java 4 más (pthread_create EAGAIN)
-pub const KERNEL_STACK_SIZE: usize = 16384;
 pub const USER_STACK_SIZE: usize = 65536;
 pub const USER_STACK_TOP: usize = 0x7F00_0000_0000;
 /// [T-004] Pila de usuario extensible hasta 8 MiB (RLIMIT_STACK de Linux): los
@@ -3840,11 +3839,10 @@ pub fn process_create_into_args_auxv(
     if entry as usize >= USER_STACK_TOP { return None; }
     let (slot, pid) = alloc_slot_and_pid()?;
 
-    let ks_layout = Layout::from_size_align(KERNEL_STACK_SIZE, PAGE_SIZE).ok()?;
-    let ks_ptr = unsafe { alloc::alloc::alloc_zeroed(ks_layout) };
-    if ks_ptr.is_null() { return None; }
-    let ks_base = ks_ptr as usize;
-    let ks_top = ks_base + KERNEL_STACK_SIZE;
+    // [T-251] Pila de núcleo con página de guarda (process/kernel_stack.rs).
+    let kernel_stack = kernel_stack::allocate()?;
+    let ks_base = kernel_stack.base;
+    let ks_top = kernel_stack.top;
 
     // [Fase B.4] pila de usuario: marcos físicos contiguos del asignador de marcos
     let us_base = paging::asignar_marcos_usuario_contiguos(USER_STACK_SIZE / PAGE_SIZE)?;
@@ -4169,11 +4167,10 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
 
     let (slot, child_pid) = alloc_slot_and_pid()?;
 
-    let ks_layout = Layout::from_size_align(KERNEL_STACK_SIZE, PAGE_SIZE).ok()?;
-    let ks_ptr = unsafe { alloc::alloc::alloc_zeroed(ks_layout) };
-    if ks_ptr.is_null() { return None; }
-    let ks_base = ks_ptr as usize;
-    let ks_top = ks_base + KERNEL_STACK_SIZE;
+    // [T-251] Pila de núcleo con página de guarda (process/kernel_stack.rs).
+    let kernel_stack = kernel_stack::allocate()?;
+    let ks_base = kernel_stack.base;
+    let ks_top = kernel_stack.top;
 
     // [Fase B.4] pila de usuario: marcos físicos contiguos del asignador de marcos
     let us_base = paging::asignar_marcos_usuario_contiguos(USER_STACK_SIZE / PAGE_SIZE)?;
@@ -4608,7 +4605,7 @@ fn liberar_pila_huerfana_pendiente() {
         // trampolín de salida la deja en la ranura (`diferir_pila_propia`) y
         // acto seguido `process_exit`, aún sobre ella, llamaba aquí y la
         // devolvía al montículo. Si otra CPU creaba un hilo en ese instante
-        // (`alloc_zeroed` de 16 KiB = este mismo bloque) copiaba su frame
+        // (una pila nueva = este mismo bloque) copiaba su frame
         // encima y la CPU saliente retornaba a basura (#UD RIP=3 en `exit`
         // de un hilo mientras main creaba el siguiente). Se queda en la
         // ranura y la libera la siguiente salida en esta CPU.
@@ -4618,9 +4615,7 @@ fn liberar_pila_huerfana_pendiente() {
             ranura_pila_huerfana().store(ks, core::sync::atomic::Ordering::SeqCst);
             return;
         }
-        if let Ok(layout) = core::alloc::Layout::from_size_align(KERNEL_STACK_SIZE, PAGE_SIZE) {
-            unsafe { alloc::alloc::dealloc(ks as *mut u8, layout); }
-        }
+        kernel_stack::release(ks);
     }
 }
 
@@ -4634,9 +4629,7 @@ fn diferir_pila(ks: usize) {
         let rsp: usize;
         unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack)); }
         if !(rsp >= ks && rsp < ks + KERNEL_STACK_SIZE) {
-            if let Ok(layout) = core::alloc::Layout::from_size_align(KERNEL_STACK_SIZE, PAGE_SIZE) {
-                unsafe { alloc::alloc::dealloc(ks as *mut u8, layout); }
-            }
+            kernel_stack::release(ks);
         }
         return;
     }
@@ -5253,16 +5246,7 @@ pub fn process_exit(pid: u64, code: i32) {
     }
     liberar_pila_huerfana_pendiente();
 
-    if ks_base != 0 {
-        let layout = match core::alloc::Layout::from_size_align(KERNEL_STACK_SIZE, PAGE_SIZE) {
-            Ok(l) => l,
-            Err(_) => {
-                serial::write_str("[PROCESS] ERROR: invalid kernel stack layout during cleanup\n");
-                return;
-            }
-        };
-        unsafe { alloc::alloc::dealloc(ks_base as *mut u8, layout); }
-    }
+    kernel_stack::release(ks_base);
 
 
     // [2.2.0] Los `MAP_SHARED` de fichero que el proceso no desmapeó se escriben
@@ -5576,11 +5560,10 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
 
     let (slot, tid) = alloc_slot_and_pid()?;
 
-    let ks_layout = Layout::from_size_align(KERNEL_STACK_SIZE, PAGE_SIZE).ok()?;
-    let ks_ptr = unsafe { alloc::alloc::alloc_zeroed(ks_layout) };
-    if ks_ptr.is_null() { return None; }
-    let ks_base = ks_ptr as usize;
-    let ks_top = ks_base + KERNEL_STACK_SIZE;
+    // [T-251] Pila de núcleo con página de guarda (process/kernel_stack.rs).
+    let kernel_stack = kernel_stack::allocate()?;
+    let ks_base = kernel_stack.base;
+    let ks_top = kernel_stack.top;
 
     let child_kernel_rsp = unsafe {
         let frame_size = if parent.kernel_stack_top > (parent_rsp as usize)

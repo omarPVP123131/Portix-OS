@@ -1046,6 +1046,14 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     let cr2: u64;
     unsafe { core::arch::asm!("mov {r}, cr2", r = out(reg) cr2, options(nostack, preserves_flags)); }
 
+    // [T-251] Fallo del núcleo en la guarda de una pila de núcleo: la pila se desbordó.
+    // Antes que nada (el resto del manejador necesita pila); se para sin volver.
+    if ec & 4 == 0 && crate::process::kernel_stack::is_guard_address(cr2) {
+        let f = frame();
+        crate::process::kernel_stack::report_overflow("#PF", cr2, f.rip, f.rsp);
+        crate::arch::halt::halt_loop();
+    }
+
     // [Señales] Trampolín de retorno de manejador de señales (rt_sigreturn).
     // Se resuelve antes de cualquier otra estrategia de paginación: la página
     // del trampolín nunca debe mapearse ni resolverse por demanda.
@@ -1490,6 +1498,30 @@ extern "C" fn isr_gp_handler(ec: u64, marco: u64) -> u64 {
 #[no_mangle]
 extern "C" fn isr_double_fault(_ec: u64) {
     let f = frame();
+    // [T-251] Por serie, antes de la pantalla: el runner solo ve la serie. Con la pila de
+    // núcleo desbordada, el #PF de la guarda no pudo apilar su marco y acabó aquí (IST1):
+    // CR2 es la dirección de la guarda.
+    let cr2: u64;
+    // SAFETY: leer CR2 en ring 0 no tiene efectos.
+    unsafe { core::arch::asm!("mov {r}, cr2", r = out(reg) cr2, options(nostack, preserves_flags)); }
+    let line = crate::drivers::serial::bloque();
+    crate::drivers::serial::write_str("[EXCEPTION] #DF CR2=");
+    crate::drivers::serial::write_hex(cr2 as usize);
+    crate::drivers::serial::write_str(" RIP=");
+    crate::drivers::serial::write_hex(f.rip as usize);
+    crate::drivers::serial::write_str(" RSP=");
+    crate::drivers::serial::write_hex(f.rsp as usize);
+    crate::drivers::serial::write_str(" cpu=");
+    crate::drivers::serial::write_usize(crate::arch::percpu::indice_actual());
+    crate::drivers::serial::write_str(" pid=");
+    crate::drivers::serial::write_usize(crate::arch::percpu::pid_actual() as usize);
+    crate::drivers::serial::write_str(" valid=");
+    crate::drivers::serial::write_usize(f.valid as usize);
+    crate::drivers::serial::write_str("\n");
+    drop(line);
+    if crate::process::kernel_stack::is_guard_address(cr2) {
+        crate::process::kernel_stack::report_overflow("#DF", cr2, f.rip, f.rsp);
+    }
     if f.valid == 0 {
         unsafe {
             vga_error(

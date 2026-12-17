@@ -3,7 +3,10 @@
 // Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
 #![deny(clippy::undocumented_unsafe_blocks)]
 pub const MAX_PROCS: usize = 64; // [b191] 16 ranuras no bastaban: el JVM arranca 11 hilos y la sonda Java 4 más (pthread_create EAGAIN)
-pub const KERNEL_STACK_SIZE: usize = 16384;
+/// Bloque entero de la pila de núcleo de un proceso o hilo, con la página de guarda en su
+/// base (T-251; antes 16 KiB del montículo sin guarda). La pila utilizable es
+/// `kernel_stack::USABLE_SIZE`; los rangos «¿RSP está en esta pila?» miden el bloque entero.
+pub const KERNEL_STACK_SIZE: usize = super::kernel_stack::BLOCK_SIZE;
 pub const USER_STACK_SIZE: usize = 65536;
 pub const USER_STACK_TOP: usize = 0x7F00_0000_0000;
 pub const TIME_SLICE: u64 = 10; // 10 ticks = 100ms at 100Hz

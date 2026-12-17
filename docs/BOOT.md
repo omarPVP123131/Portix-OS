@@ -90,7 +90,8 @@ núcleo (`kernel/src/drivers/storage/ramdisk.rs`) como disco de la raíz.
   primera vez que se lee uno de sus bloques, en la pila de núcleo del proceso que lee: el
   decodificador guarda sus tablas en el montón y `build.py` falla si la lectura pide más de 6 KiB
   de pila (`scripts/stack_frames.py`; T-244: con las tablas en la pila pedía 31 KiB y pisaba el
-  PML4 del proceso). El compresor es `zstandard==0.26.0`
+  PML4 del proceso; desde T-251 la pila tiene una página de guarda, ver
+  [`MEMORY.md`](MEMORY.md) §3). El compresor es `zstandard==0.26.0`
   (`requirements-dev.txt`): otra versión puede dar otros bytes.
 
 **La FAT de la ISO** (`efi.img`) mide lo que ocupan sus ficheros más 1 MiB (T-235) y lleva

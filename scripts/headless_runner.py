@@ -1927,6 +1927,79 @@ class PortixHeadlessRunner:
             print(f"  {RED}✗{RESET} {etiqueta_deg} [FAIL]")
         self.results[etiqueta_deg] = ok_deg
 
+    KERNEL_STACK_LABEL = "T-251 pila de nucleo: desbordarla a proposito acaba en su guarda ([PILA-DESBORDADA]) sin pisar nada antes"
+
+    def check_kernel_stack_guard(self):
+        """[T-251] En una arrancada aparte (la prueba deja el núcleo parado), un proceso de root
+        escribe `desbordar_pila` en /proc/dbg: el núcleo recursa sobre la pila de núcleo de ese
+        proceso hasta desbordarla. Pasa si el primer acceso fuera de la pila es a su guarda:
+        `[PILA-DESBORDADA]` con CR2 dentro de la página de guarda de la MISMA pila que anunció
+        `[PILA-PRUEBA]` (base y tope), y ninguna otra excepción entre las dos líneas (otra
+        antes querría decir que algo se pisó primero). Sin guarda (antes de T-251) la recursión
+        escribía debajo de la pila y no salía ninguna de las dos garantías."""
+        label = self.KERNEL_STACK_LABEL
+        print("\n[*] Desbordamiento a proposito de una pila de nucleo (arranque aparte, T-251):")
+        ok = False
+        probe = None
+        idx = None
+        detail = ""
+        try:
+            probe = PortixHeadlessRunner(self._img_original, is_iso=self.is_iso, timeout=self.timeout,
+                                         verbose=False, silicon=False, conservar=False)
+            probe.start_qemu()
+            booted, _ = probe.wait_for_pattern("init process PID=1 registered", timeout=150.0)
+            if not booted:
+                raise RuntimeError("la arrancada aparte no llego a PID 1")
+            time.sleep(2.0)
+            with probe.log_lock:
+                idx = len(probe.log)
+            command = "run sh -c 'echo desbordar_pila > /proc/dbg'"
+            probe.send_command(command)
+            probe.wait_for_pattern("[PILA-DESBORDADA]", start_idx=idx, timeout=30.0, ignorar_eco=command)
+            time.sleep(1.0)
+            with probe.log_lock:
+                tail = probe.log[idx:]
+            ok, detail = self.kernel_stack_overflow_verdict(tail)
+        except Exception as exc:
+            tail = ""
+            if probe is not None:
+                with probe.log_lock:
+                    tail = probe.log[idx:] if idx is not None else probe.log
+            detail = f"excepcion: {exc}; cola={tail[-1200:]!r}"
+        finally:
+            if probe is not None:
+                probe.close()
+        if ok:
+            print(f"  {GREEN}✓{RESET} {label} [PASS] ({detail})")
+        else:
+            print(f"  {RED}✗{RESET} {label} [FAIL] ({detail})")
+        self.results[label] = ok
+
+    @staticmethod
+    def kernel_stack_overflow_verdict(tail):
+        """Juzga la serie de `check_kernel_stack_guard` desde la orden. Devuelve (ok, detalle)."""
+        import re as _re
+        start = _re.search(r"\[PILA-PRUEBA\] [^\n]*?base=0x([0-9a-fA-F]+) tope=0x([0-9a-fA-F]+)", tail)
+        if not start:
+            return False, f"sin [PILA-PRUEBA]; cola={tail[-800:]!r}"
+        report = _re.search(r"\[PILA-DESBORDADA\] [^\n]*?cr2=0x([0-9a-fA-F]+) guarda=\[0x([0-9a-fA-F]+),0x([0-9a-fA-F]+)\) rsp=0x([0-9a-fA-F]+)",
+                            tail[start.end():])
+        if not report:
+            return False, f"la recursion no acabo en una guarda (sin [PILA-DESBORDADA]); cola={tail[-800:]!r}"
+        base, top = int(start.group(1), 16), int(start.group(2), 16)
+        cr2, guard_lo, guard_hi, rsp = (int(report.group(i), 16) for i in (1, 2, 3, 4))
+        between = tail[start.end():start.end() + report.start()]
+        others = [l.strip() for l in between.splitlines() if "[EXCEPTION]" in l and "[EXCEPTION] #DF" not in l]
+        if top - base != 32 * 1024:
+            return False, f"la pila no es de 32 KiB: base=0x{base:x} tope=0x{top:x}"
+        if (guard_lo, guard_hi) != (base, base + 4096):
+            return False, f"la guarda [0x{guard_lo:x},0x{guard_hi:x}) no es la de esta pila (base=0x{base:x})"
+        if not guard_lo <= cr2 < guard_hi:
+            return False, f"CR2=0x{cr2:x} fuera de la guarda"
+        if others:
+            return False, f"otra excepcion antes de la guarda: {others[0][:200]}"
+        return True, f"CR2=0x{cr2:x} en la guarda [0x{guard_lo:x},0x{guard_hi:x}) de la pila 0x{base:x}-0x{top:x}, RSP=0x{rsp:x}"
+
     def verificar_ext2_anfitrion(self):
         """[CICLO 51 / L2] Extrae la particion ext2 (MBR tipo 0x83 con magia) de la
         imagen en uso y la somete a e2fsprogs del anfitrion. Falla si no hay
@@ -8889,6 +8962,12 @@ class PortixHeadlessRunner:
             self.results[etiqueta_neg] = False
 
         self.check_degraded_root()  # [T-001]; [T-245] omitida en la ISO
+
+        # ── [T-251] PILA DE NÚCLEO DESBORDADA A PROPÓSITO ─────────────────
+        # Arranque aparte (el núcleo queda parado). Con el disco y con la ISO: T-244 fue
+        # un desbordamiento en la ISO. Solo en el trozo base (o sin trozos).
+        if self.trozo in (None, "base"):
+            self.check_kernel_stack_guard()
 
         # ── [T-209] ARRANQUE CON LA RAÍZ EN NVMe ───────────────────────────
         # Copia de portix.img SOLO en un NVMe (sin disco IDE ni el resto del

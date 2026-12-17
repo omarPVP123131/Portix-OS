@@ -41,6 +41,12 @@ pub const COMPARTIDA_FLAG: u64 = 1 << 56;
 /// fallo de escritura tampoco debe copiar y conceder: acaba en señal, como en
 /// Linux. Bit 57, ignorado por el hardware en una PTE presente (sin PKU).
 pub const COW_READ_ONLY: u64 = 1 << 57;
+/// [T-251] Página de guarda de una pila de núcleo: PTE NO presente de la mitad superior que
+/// conserva la dirección del marco y los permisos, más esta marca. El hardware ignora todos
+/// los bits de una PTE no presente; la marca la lee el manejador de #PF/#DF para decir que el
+/// fallo es un desbordamiento de pila, y `clear_kernel_stack_guard` vuelve a hacerla presente
+/// con el mismo marco. Bit 58: libre (56 y 57 son de páginas de usuario presentes).
+pub const KERNEL_STACK_GUARD_FLAG: u64 = 1 << 58;
 
 pub static COW_FAULTS_TOTAL: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
 pub static COW_PAGES_CLONED: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
@@ -1281,6 +1287,82 @@ pub fn pte_cruda(cr3: u64, vaddr: usize) -> Option<u64> {
         if pde & PRESENT == 0 || pde & HUGE_PAGE != 0 { return None; }
         Some(read_entry(entry_paddr(pde), pt_index(vaddr)))
     }
+}
+
+/// [T-251] Cerrojo de las tablas COMPARTIDAS de la mitad superior que tocan las guardas de
+/// las pilas de núcleo: partir una página de 2 MiB del mapa directo y escribir su PTE es un
+/// leer-modificar-escribir, y dos CPU que partieran la misma acabarían con dos tablas y una
+/// guarda perdida. Se toma con las interrupciones abiertas: partir una página llama a
+/// `flush_tlb`, que puede esperar el acuse de las demás CPU, y una CPU que esperase este
+/// cerrojo con IF=0 no podría darlo. Ninguna interrupción lo toma.
+static KERNEL_GUARD_LOCK: crate::arch::spinlock::Spinlock<()> = crate::arch::spinlock::Spinlock::new(());
+
+/// [T-251] PTE de 4 KiB de `vaddr` (mitad superior) en las tablas del maestro, partiendo las
+/// páginas grandes de la ruta. Todos los espacios de direcciones comparten esas tablas: copian
+/// las entradas del PML4 del maestro (`new_address_space`), que apuntan a los mismos PDPT, así
+/// que lo que se cambia aquí lo ven todos. Devuelve la tabla de último nivel y el índice.
+fn kernel_leaf_entry(vaddr: usize) -> Option<(usize, usize)> {
+    if vaddr < KERNEL_VMA_OFFSET { return None; }
+    let root = master_pml4();
+    // SAFETY: `root` es el PML4 del maestro; se baja solo por entradas presentes, con índices
+    // < 512, y las páginas grandes se parten antes de tratarlas como tablas. Quien llama
+    // tiene `KERNEL_GUARD_LOCK`.
+    unsafe {
+        let pml4e = read_entry(root, pml4_index(vaddr));
+        if pml4e & PRESENT == 0 { return None; }
+        let pdpt = entry_paddr(pml4e);
+        let pdpte = read_entry(pdpt, pdpt_index(vaddr));
+        if pdpte & PRESENT == 0 { return None; }
+        if pdpte & HUGE_PAGE != 0 { split_huge_pdpt(pdpt, pdpt_index(vaddr))?; }
+        let pd = entry_paddr(read_entry(pdpt, pdpt_index(vaddr)));
+        let pde = read_entry(pd, pd_index(vaddr));
+        if pde & PRESENT == 0 { return None; }
+        if pde & HUGE_PAGE != 0 { split_huge_pde(pd, pd_index(vaddr))?; }
+        let pt = entry_paddr(read_entry(pd, pd_index(vaddr)));
+        Some((pt, pt_index(vaddr)))
+    }
+}
+
+/// [T-251] Quita del mapa la página `vaddr` (la más baja de una pila de núcleo) y la deja
+/// marcada como guarda. Invalida la TLB de todas las CPU: la página era del montículo y otra
+/// CPU puede tener la traducción (también la de 2 MiB anterior a la partición).
+pub fn set_kernel_stack_guard(vaddr: usize) -> Result<(), &'static str> {
+    if vaddr & (PAGE_SIZE - 1) != 0 { return Err("guarda sin alinear"); }
+    {
+        let _g = KERNEL_GUARD_LOCK.lock();
+        let (pt, idx) = kernel_leaf_entry(vaddr).ok_or("guarda sin tabla")?;
+        // SAFETY: `pt`/`idx` vienen de `kernel_leaf_entry` con el cerrojo tomado.
+        unsafe {
+            let pte = read_entry(pt, idx);
+            if pte & PRESENT == 0 { return Err("guarda sobre una pagina no presente"); }
+            write_entry(pt, idx, (pte & !PRESENT) | KERNEL_STACK_GUARD_FLAG);
+        }
+    }
+    flush_tlb_page(vaddr);
+    Ok(())
+}
+
+/// [T-251] Devuelve la guarda `vaddr` al mapa con su marco y permisos, antes de que el bloque
+/// vuelva al montículo. Una PTE no presente no está en ninguna TLB: no hace falta invalidar.
+pub fn clear_kernel_stack_guard(vaddr: usize) {
+    let _g = KERNEL_GUARD_LOCK.lock();
+    if let Some((pt, idx)) = kernel_leaf_entry(vaddr) {
+        // SAFETY: como en `set_kernel_stack_guard`.
+        unsafe {
+            let pte = read_entry(pt, idx);
+            if pte & PRESENT == 0 && pte & KERNEL_STACK_GUARD_FLAG != 0 {
+                write_entry(pt, idx, (pte & !KERNEL_STACK_GUARD_FLAG) | PRESENT);
+            }
+        }
+    }
+}
+
+/// [T-251] ¿`vaddr` cae en la guarda de una pila de núcleo? Sin cerrojos ni memoria
+/// dinámica: lo llama el manejador de #DF, que puede llegar con cualquier cerrojo tomado.
+pub fn is_kernel_stack_guard(vaddr: usize) -> bool {
+    if vaddr < KERNEL_VMA_OFFSET { return false; }
+    pte_cruda(master_pml4() as u64, vaddr)
+        .map_or(false, |pte| pte & PRESENT == 0 && pte & KERNEL_STACK_GUARD_FLAG != 0)
 }
 
 /// ¿`vaddr` pertenece al proceso (página de usuario presente o reserva perezosa)?

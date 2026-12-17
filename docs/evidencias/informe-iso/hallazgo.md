@@ -102,10 +102,44 @@ entera: 2815 de 2815. TEST 5011 hay que mirarlo: `/proc/mounts` da `/dev/ram0` c
 dice que no es un nodo. (Resuelto en T-245, §2: `/dev/ram0` sí es un nodo de bloque y la prueba
 solo aceptaba `/dev/sd*`.)
 
-**Lo que queda (T-251).** La pila de núcleo sigue sin guarda: otro desbordamiento pisaría en
+**Lo que quedaba (T-251).** La pila de núcleo seguía sin guarda: otro desbordamiento pisaría en
 silencio lo que haya debajo. Con el `kernel.elf` del arreglo, `stack_frames.py` da para las
 entradas de las llamadas al sistema, solo con llamadas directas, `linux_syscall_dispatch`
 14 072 B, `syscall_dispatch` 13 928 B, `sys_openat` 13 480 B y `sys_execve` 12 728 B, de 16 KiB.
+
+### Hecho (T-251)
+
+- **Pila con guarda.** `kernel/src/process/kernel_stack.rs`: bloques de 32 KiB alineados a 32 KiB
+  del montón; la página de abajo queda no presente en las tablas compartidas de la mitad superior
+  (`paging::set_kernel_stack_guard`, marca `KERNEL_STACK_GUARD_FLAG`, bit 58) y quedan 28 KiB
+  utilizables. Crear un proceso, `fork` y `clone` usan `kernel_stack::allocate`; `process_exit` y
+  la ranura diferida de cada CPU, `kernel_stack::release` (caché de 16 bloques con la guarda
+  puesta, para no pagar un shootdown de TLB en cada `fork`).
+- **Fallo con nombre.** Al tocar la guarda el `#PF` no puede apilar su marco en la misma pila y la
+  CPU da `#DF`, que corre en IST1. `isr_double_fault` escribe `[EXCEPTION] #DF CR2=… RIP=… RSP=…`
+  por la serie (antes solo por pantalla) y, si CR2 es una guarda, `[PILA-DESBORDADA]`; el `#PF` del
+  núcleo sobre una guarda hace lo mismo si llega a correr.
+- **Sondas de pila.** `kernel/x86_64-portix.json` no tenía `stack-probes`: un marco de más de
+  4 KiB bajaba RSP de una vez (`cmd_mv`, 66 KiB; `rust_main`, 20 KiB) y se habría saltado la
+  guarda hasta el bloque de al lado. Ahora `"stack-probes": {"kind": "inline"}`, y
+  `stack_frames.py` suma las sondas desenrolladas y el bucle (`sub $N,%r11`); sin eso medía 4 KiB
+  para `cmd_mv`.
+- **Presupuesto en el build.** `stack_frames.py` vigila `syscall_entry.stack_ok`,
+  `linux_syscall_dispatch` y `syscall_dispatch` (15 KiB), `isr_page_fault` e `isr_gp_handler`
+  (13 KiB; no tienen IST y corren en la pila del proceso) y la suma de la llamada al sistema más
+  honda con el fallo más hondo encima, contra los 28 KiB. Al cerrar: 14 152 B, 12 248 B y
+  26 400 B.
+
+| Prueba (`check_kernel_stack_guard`, arrancada aparte) | Resultado |
+|---|---|
+| disco, núcleo de T-251 | PASS: CR2=0xffffffff84cf8f98 en la guarda [0xffffffff84cf8000, 0xffffffff84cf9000) de la pila 0xffffffff84cf8000-0xffffffff84d00000; `#DF`, sin excepciones antes |
+| ISO, núcleo de T-251 | PASS: CR2=0xffffffff84d78f98 en la guarda [0xffffffff84d78000, 0xffffffff84d79000) de la pila 0xffffffff84d78000-0xffffffff84d80000 |
+| ISO publicada de la alpha.16 | FAIL: sin `[PILA-PRUEBA]` (el núcleo no tiene la prueba ni la guarda) |
+| suite rápida del disco con T-251 (local) | 2816 de 2816 (antes 2815: la nueva comprobación), sin `[EXCEPTION]` en la pasada principal |
+
+La primera versión escribía las direcciones con un `0x` de más (`serial::write_hex` ya lo pone) y
+en varias llamadas sueltas: con dos CPU en KVM otra puede quitarle el turno de la serie a mitad de
+línea. Las líneas van ahora dentro de `serial::bloque()`.
 
 ## 2. La CI no ejecuta nada sobre la ISO → T-245
 

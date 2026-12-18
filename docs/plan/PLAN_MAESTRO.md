@@ -106,7 +106,7 @@ Aprobada (RFC-0011):
 | [0024](rfc/RFC-0024-reglas-de-ingenieria.md) | Reglas de ingeniería: qué se exige a cada cambio | **Aprobada** | continua |
 | [0025](rfc/RFC-0025-credenciales.md) | Credenciales en las llamadas que actúan sobre otros (urgente) | **Aprobada** | 0 |
 
-**Tickets:** 213 en [`TICKETS.md`](TICKETS.md): 91 hechos, 27 listos, 92 en espera de su etapa,
+**Tickets:** 213 en [`TICKETS.md`](TICKETS.md): 92 hechos, 26 listos, 92 en espera de su etapa,
 3 del usuario y ninguno bloqueado (las 25 RFC están aprobadas; la pregunta 6 de RFC-0024, abierta,
 no bloquea ningún ticket).
 

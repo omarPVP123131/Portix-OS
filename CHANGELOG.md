@@ -8,6 +8,27 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 **Última actualización: 2026-12-18.** Camino de la 2.2.0, después de la 2.2.0-alpha.17. Lo que se añade aquí queda **no certificado** con la suite completa (**3185/3185/0** certificadas con `/bin/init` como pid 1, la ISO arreglada y la página de guarda de las pilas de núcleo, T-166, T-244, T-245, T-246 y T-251, run 49975020324, `99f93af`, la última; **3183/3183/0** con `// SAFETY:` en `syscall/` y `mem/`, T-224, run 49923784701, `85d27e2`; **3183/3183/0** con el fuzzer de syscalls y sus hallazgos, T-225, run 49893800178, `de51ac1`; **3183/3183/0** con la raíz de la ISO comprimida con zstd, T-239, run 49872581766, `5f87cfe`; **3183/3183/0** con `install` por piezas y probado en la CI, T-238, run 49744105068, `4c4fbc2`; **3183/3183/0** con una sola copia de la raíz en la ISO, T-236, run 49740652417, `adec8ca`; **3183/3183/0** con los conversores de glibc al mínimo, T-237, run 49738089116, `a74c6dd`; **3179/3179/0** con `chdir` y la ruta vacía con el errno de Linux, T-180, run 49731216870, `a1d6628`; **3178/3178/0** con las reglas de C medidas y la ISO 14 MiB más pequeña, T-217 y T-235, run 49727256002, `ece7ace`; **3178/3178/0** con lo que no corre en la CI fuera, T-222, run 49720848833, `8d71845`; **3178/3178/0** con bind como Linux, T-223 y T-188, run 49712933815, `292427a`; **3175/3175/0** con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
 
+**Escritorio: la lógica de ventanas de `portix-wm`, probada en el anfitrión (T-111, parte 1 de 3).** Evidencia en [`docs/evidencias/t111/L1.md`](docs/evidencias/t111/L1.md).
+- *Antes:* la lógica de ventanas estaba repartida por el bucle de `main.rs` y no tenía pruebas. T-105 L6 había borrado 15 títulos que la nombraban sin probarla. Estos fallos se veían en el uso:
+  - Tab cambiaba el foco pero no subía la ventana, así que se podía escribir en una ventana tapada.
+  - Abrir desde el menú dejaba varias ventanas activas a la vez. Al cerrar la activa, el teclado no iba a ninguna.
+  - Los círculos amarillo y verde se dibujaban pero no hacían nada.
+  - Al pulsar la pestaña de la ventana activa, esta desaparecía también de la barra de tareas y no se podía recuperar.
+  - Los clics en la barra de tareas elegían pestañas que no se dibujaban (detrás del reloj).
+  - El mosaico solo colocaba 4 ventanas; la quinta se solapaba.
+  - Salir del mosaico devolvía cada ventana a su posición inicial, no a donde la había dejado el usuario.
+  - Maximizar solo existía para los clientes Wayland (644×452 fijos).
+  - Un puntero con coordenadas negativas saltaba al borde derecho.
+- *Cambio:*
+  - Nuevo `userland/bin/portix-wm/src/ventanas.rs`, sin llamadas al sistema. Reúne las zonas de la barra, los botones y el cliente; el foco y el apilamiento (clic, Tab, menú, barra de tareas, cambio de escritorio); minimizar; maximizar y restaurar con `orig_*`; el mosaico para cualquier número de ventanas; el arrastre; el puntero; y el menú de inicio.
+  - `main.rs` lo usa en todos los caminos; `Window` guarda un `ventanas::Estado`.
+  - Al empezar hay una sola ventana activa: la Terminal, encima de las demás.
+  - Maximizar lleva la ventana al área útil, también con los clientes Wayland, a los que se pide ese tamaño.
+  - El botón OFF responde en los mismos 40 px que dibuja.
+- *Prueba:* `scripts/test_t111_ventanas_host.py` compila el mismo fichero en el anfitrión, con 19 pruebas que incluyen la mezcla alfa real de `portix-rt`. La suite vuelve a contar los 15 títulos en la sección de `portix-wm`, cada uno respaldado por sus pruebas.
+  - Contra la lógica de `ebb3427`, copiada con la misma API, fallan 11 de las 19 pruebas y 7 de los 15 títulos.
+- *Resultado:* la suite pasa de 3248 a 3263 comprobaciones. Faltan la terminal con pty (bash y nano) y la recuperación e instalación desde el menú (partes 2 y 3).
+
 **Escritorio: un cliente Wayland que no lee ya no congela `portix-wm` (T-249, P1; informe del usuario).** Evidencia en [`docs/evidencias/t249/antes-despues.md`](docs/evidencias/t249/antes-despues.md).
 - *Antes:* `send_all` esperaba hasta 1 s con `poll(POLLOUT)` por evento cuando el socket del cliente estaba lleno. Con el error, `pointer_input` no guardaba su estado y repetía el mismo `wl_pointer.leave` en cada vuelta. Un cliente parado congelaba el escritorio un segundo por cada movimiento del ratón o tecla, y nunca se desconectaba.
 - *Cambio:*

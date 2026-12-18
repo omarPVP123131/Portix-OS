@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3248  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3263  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -168,6 +168,12 @@ ESPERADAS = 3248  # comprobaciones de la suite completa (la release exige todas)
 # 3239 -> 3243: TEST 5019 (T-170, xattr por inodo con la regla de Linux), 5020 (T-206, la
 #   autocomprobación del VFS frente a mountinfo), 5021 (T-208, PR_SET_CHILD_SUBREAPER) y 5022
 #   (T-177, pkg del falla si no puede escribir su base de datos) (+4).
+# 3243 -> 3245: T-105 lote 6, TEST 5023 (cliente Wayland escrito a mano) y 5024 (ENOEXEC) (+2).
+# 3245 -> 3247: T-257 (TEST 5025, stat sigue enlaces de ramfs) y T-258 (TEST 5026, /api/uptime) (+2).
+# 3247 -> 3248: T-249, TEST 5027 (un cliente Wayland parado no congela portix-wm) (+1).
+# 3248 -> 3263: T-111 L1 devuelve los 15 títulos de la lógica de ventanas de portix-wm que borró
+#   T-105 L6 (3089, 3096-3098, 3101, 3102, 3104, 3218, 3221, 3867, 3869, 3875, 3940, 4181, 4582),
+#   ahora respaldados por las pruebas en el anfitrión de ventanas.rs (+15).
 
 
 def cargar_tablas():

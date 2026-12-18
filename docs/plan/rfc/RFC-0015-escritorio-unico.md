@@ -58,6 +58,12 @@ Ninguna abierta.
   de T-166); gana fuente TrueType suavizada (T-227), tema propio (T-228) y teclado en español y
   latinoamericano (T-229); después, navegador (T-230) y volumen real (T-231). Los escritorios de
   Linux (RFC-0018) vienen después. Va justo después de las preocupaciones (RFC-0003).
+- **2026-12-18 · T-111 en tres partes (decisión del usuario).** El editor que guarda es nano en la
+  Terminal de `portix-wm`, que pasa a ser una terminal de verdad (pty), y no un editor gráfico propio.
+  La recuperación e `install` van por un dispositivo del núcleo, `/dev/recuperacion` (solo root), con
+  el programa `recuperacion` y dos entradas del menú. Cada parte lleva su commit: L1, la lógica de
+  ventanas probada en el anfitrión (`ventanas.rs`, [evidencia](../../evidencias/t111/L1.md)); L2, la
+  terminal con pty (bash y nano); L3, recuperación e instalación desde el menú.
 
 ## Criterio de aceptación
 

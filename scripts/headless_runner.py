@@ -2073,6 +2073,22 @@ class PortixHeadlessRunner:
             return False, f"otra excepcion antes de la guarda: {others[0][:200]}"
         return True, f"CR2=0x{cr2:x} en la guarda [0x{guard_lo:x},0x{guard_hi:x}) de la pila 0x{base:x}-0x{top:x}, RSP=0x{rsp:x}"
 
+    def verificar_ventanas_anfitrion(self):
+        """[T-111] La lógica de ventanas de portix-wm (ventanas.rs) compilada y probada en el
+        anfitrión: 15 títulos (los que T-105 L6 borró por nombrarla sin probarla), cada uno con
+        sus pruebas de scripts/test_t111_ventanas_host.py. No usa la VM."""
+        if not self._seccion_activa():
+            return
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import test_t111_ventanas_host as _t111
+        estado, salida = _t111.resultados()
+        if estado is None:
+            print(f"  {RED}[T-111] el arnes de ventanas no corrio: {salida[-600:]}{RESET}")
+        for titulo, bien, detalle in _t111.por_titulo(estado):
+            marca = f"{GREEN}✓{RESET}" if bien else f"{RED}✗{RESET}"
+            print(f"  {marca} {titulo:42} [{'PASS' if bien else 'FAIL'}]  ({detalle})")
+            self.results[titulo] = bien
+
     def verificar_ext2_anfitrion(self):
         """[CICLO 51 / L2] Extrae la particion ext2 (MBR tipo 0x83 con magia) de la
         imagen en uso y la somete a e2fsprogs del anfitrion. Falla si no hay
@@ -3425,6 +3441,7 @@ class PortixHeadlessRunner:
         # portix-wm, tal como lo pinta, ya no la lista.
         self.execute_and_verify("run portix-wm", r"\[PORTIX-WM\] Menu de inicio: Terminal /bin/sh, Archivos, Portix-Store, Visor de texto, Calculadora, Monitor del Sistema\r?\n", "Ring-3 WM: menu de inicio sin la ventana Cliente externo (T-107)", regex=True)
         self.execute_and_verify("run portix-wm", "Sesion grafica finalizada", "Ring-3 Decoupled Window Server Clean Exit", timeout=12.0)
+        self.verificar_ventanas_anfitrion()  # [T-111] 15 títulos de la lógica de ventanas
 
         # [FRENTE B-3] Portix-Store REAL dentro de portix-wm: la tienda lee el
         # indice descargado por HTTPS y lanza /bin/pkg (fork+execve+waitpid).

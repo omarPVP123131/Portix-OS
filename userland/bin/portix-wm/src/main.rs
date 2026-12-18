@@ -7,6 +7,7 @@ extern crate alloc;
 
 mod font;
 mod store;
+mod ventanas;
 #[path = "../../portix-wl/src/real.rs"]
 mod wayland;
 use store::{Store, StoreHit};
@@ -362,26 +363,10 @@ const MENU_APPS: [(&str, u32, usize); 6] = [
 #[derive(Clone)]
 struct Window {
     id: usize,
-    x: usize,
-    y: usize,
-    target_x: usize,
-    target_y: usize,
-    width: usize,
-    height: usize,
-    orig_x: usize,
-    orig_y: usize,
-    orig_width: usize,
-    orig_height: usize,
+    /// Posición, tamaño, foco, apilamiento y estado (ventanas.rs, probado en el anfitrión).
+    e: ventanas::Estado,
     title: &'static str,
     dynamic_title: Option<alloc::string::String>,
-    active: bool,
-    /// Orden de apilamiento (mayor = más arriba). Decide quién recibe el clic y el orden de pintado.
-    z: usize,
-    visible: bool,
-    pub workspace: usize,
-    dragging: bool,
-    drag_dx: usize,
-    drag_dy: usize,
     // Interactive tabs / mode
     tab_idx: usize,
     metric_refresh_cnt: usize,
@@ -395,29 +380,38 @@ struct Window {
     pct_mem: usize,
 }
 
+impl core::ops::Deref for Window {
+    type Target = ventanas::Estado;
+    fn deref(&self) -> &ventanas::Estado {
+        &self.e
+    }
+}
+
+impl core::ops::DerefMut for Window {
+    fn deref_mut(&mut self) -> &mut ventanas::Estado {
+        &mut self.e
+    }
+}
+
+impl AsRef<ventanas::Estado> for Window {
+    fn as_ref(&self) -> &ventanas::Estado {
+        &self.e
+    }
+}
+
+impl AsMut<ventanas::Estado> for Window {
+    fn as_mut(&mut self) -> &mut ventanas::Estado {
+        &mut self.e
+    }
+}
+
 impl Window {
     fn new(id: usize, x: usize, y: usize, width: usize, height: usize, title: &'static str, active: bool, workspace: usize) -> Self {
         Self {
             id,
-            x,
-            y,
-            target_x: x,
-            target_y: y,
-            width,
-            height,
-            orig_x: x,
-            orig_y: y,
-            orig_width: width,
-            orig_height: height,
+            e: ventanas::Estado::nuevo(x, y, width, height, workspace, id, active),
             title,
             dynamic_title: None,
-            active,
-            z: id,
-            visible: true,
-            workspace,
-            dragging: false,
-            drag_dx: 0,
-            drag_dy: 0,
             tab_idx: 0,
             metric_refresh_cnt: 1,
             ruta: alloc::string::String::from("/"),
@@ -425,48 +419,6 @@ impl Window {
             entradas: alloc::vec::Vec::new(),
             pct_mem: 0,
         }
-    }
-
-    fn restore_floating(&mut self) {
-        self.x = self.orig_x;
-        self.y = self.orig_y;
-        self.target_x = self.orig_x;
-        self.target_y = self.orig_y;
-        self.width = self.orig_width;
-        self.height = self.orig_height;
-    }
-
-    fn update_physics(&mut self) -> bool {
-        let mut changed = false;
-        if self.x != self.target_x {
-            let diff = self.target_x as isize - self.x as isize;
-            let step = if diff.abs() <= 2 { diff } else { diff * 3 / 4 };
-            self.x = (self.x as isize + step) as usize;
-            changed = true;
-        }
-        if self.y != self.target_y {
-            let diff = self.target_y as isize - self.y as isize;
-            let step = if diff.abs() <= 2 { diff } else { diff * 3 / 4 };
-            self.y = (self.y as isize + step) as usize;
-            changed = true;
-        }
-        changed
-    }
-
-    fn contains_titlebar(&self, px: usize, py: usize) -> bool {
-        self.visible && px >= self.x && px < self.x + self.width && py >= self.y && py < self.y + 28
-    }
-
-    fn contains_close(&self, px: usize, py: usize) -> bool {
-        // macOS traffic light close (top-left) OR Windows classic close (top-right)
-        self.visible && (
-            (px >= self.x + 8 && px < self.x + 24 && py >= self.y + 6 && py < self.y + 22) ||
-            (px >= self.x + self.width - 26 && px < self.x + self.width - 4 && py >= self.y + 4 && py < self.y + 24)
-        )
-    }
-
-    fn contains_client_area(&self, px: usize, py: usize) -> bool {
-        self.visible && px >= self.x && px < self.x + self.width && py >= self.y + 28 && py < self.y + self.height
     }
 
     fn draw(&self, fb: &Framebuffer, calc: &Calculator, term: &InteractiveTerminal, store: &Store) {
@@ -980,10 +932,8 @@ fn draw_desktop_icons(fb: &Framebuffer) {
 
 fn draw_start_menu(fb: &Framebuffer, is_open: bool) {
     if !is_open { return; }
-    let sm_w = 260;
-    let sm_h = 320;
-    let sm_x = 16;
-    let sm_y = fb.height - 56 - sm_h;
+    let m = ventanas::menu_inicio(fb.height);
+    let (sm_x, sm_y, sm_w, sm_h) = (m.x, m.y, m.w, m.h);
 
     draw_soft_shadow(fb, sm_x, sm_y, sm_w, sm_h);
 
@@ -1013,100 +963,7 @@ fn draw_start_menu(fb: &Framebuffer, is_open: bool) {
 }
 
 fn apply_tiling_layout(wins: &mut [Window], current_ws: usize, screen_w: usize, screen_h: usize) {
-    let top_y = 10;
-    let bottom_y = screen_h.saturating_sub(55);
-    let left_x = 10;
-    let right_x = screen_w.saturating_sub(10);
-    let total_w = right_x.saturating_sub(left_x);
-    let total_h = bottom_y.saturating_sub(top_y);
-
-    let mut vis_count = 0;
-    let mut visible_indices = [0usize; 10];
-    for (i, w) in wins.iter().enumerate() {
-        if w.workspace == current_ws && w.visible {
-            if vis_count < 10 {
-                visible_indices[vis_count] = i;
-                vis_count += 1;
-            }
-        }
-    }
-
-    if vis_count == 0 {
-        return;
-    }
-
-    if vis_count == 1 {
-        let idx = visible_indices[0];
-        wins[idx].x = left_x;
-        wins[idx].y = top_y;
-        wins[idx].target_x = left_x;
-        wins[idx].target_y = top_y;
-        wins[idx].width = total_w;
-        wins[idx].height = total_h;
-    } else if vis_count == 2 {
-        let half_w = (total_w - 8) / 2;
-        let idx0 = visible_indices[0];
-        wins[idx0].x = left_x;
-        wins[idx0].y = top_y;
-        wins[idx0].target_x = left_x;
-        wins[idx0].target_y = top_y;
-        wins[idx0].width = half_w;
-        wins[idx0].height = total_h;
-
-        let idx1 = visible_indices[1];
-        wins[idx1].x = left_x + half_w + 8;
-        wins[idx1].y = top_y;
-        wins[idx1].target_x = left_x + half_w + 8;
-        wins[idx1].target_y = top_y;
-        wins[idx1].width = half_w;
-        wins[idx1].height = total_h;
-    } else if vis_count == 3 {
-        let half_w = (total_w - 8) / 2;
-        let half_h = (total_h - 8) / 2;
-
-        let idx0 = visible_indices[0];
-        wins[idx0].x = left_x;
-        wins[idx0].y = top_y;
-        wins[idx0].target_x = left_x;
-        wins[idx0].target_y = top_y;
-        wins[idx0].width = half_w;
-        wins[idx0].height = total_h;
-
-        let idx1 = visible_indices[1];
-        wins[idx1].x = left_x + half_w + 8;
-        wins[idx1].y = top_y;
-        wins[idx1].target_x = left_x + half_w + 8;
-        wins[idx1].target_y = top_y;
-        wins[idx1].width = half_w;
-        wins[idx1].height = half_h;
-
-        let idx2 = visible_indices[2];
-        wins[idx2].x = left_x + half_w + 8;
-        wins[idx2].y = top_y + half_h + 8;
-        wins[idx2].target_x = left_x + half_w + 8;
-        wins[idx2].target_y = top_y + half_h + 8;
-        wins[idx2].width = half_w;
-        wins[idx2].height = half_h;
-    } else {
-        let half_w = (total_w - 8) / 2;
-        let half_h = (total_h - 8) / 2;
-
-        let coords = [
-            (left_x, top_y),
-            (left_x + half_w + 8, top_y),
-            (left_x, top_y + half_h + 8),
-            (left_x + half_w + 8, top_y + half_h + 8),
-        ];
-
-        for (k, &idx) in visible_indices[..vis_count.min(4)].iter().enumerate() {
-            wins[idx].x = coords[k].0;
-            wins[idx].y = coords[k].1;
-            wins[idx].target_x = coords[k].0;
-            wins[idx].target_y = coords[k].1;
-            wins[idx].width = half_w;
-            wins[idx].height = half_h;
-        }
-    }
+    ventanas::aplicar_mosaico(wins, current_ws, screen_w, screen_h);
 }
 
 fn draw_taskbar(fb: &Framebuffer, wins: &[Window], start_open: bool, current_ws: usize, tiling: bool) {
@@ -1153,26 +1010,25 @@ fn draw_taskbar(fb: &Framebuffer, wins: &[Window], start_open: bool, current_ws:
     fb.draw_rect(tile_btn_x, bar_y + 6, 48, 30, t_border);
     font::draw_str(fb, tile_btn_x + 6, bar_y + 16, t_text, 0xffffff);
 
-    // Window tabs for current workspace
-    let mut tab_x = tile_btn_x + 54;
-    for win in wins.iter() {
-        if win.workspace != current_ws || !win.visible { continue; }
+    // Pestañas del escritorio: visibles y minimizadas (ventanas::pestanas, lo mismo que el clic).
+    for (i, tab_x) in ventanas::pestanas(wins, current_ws, bar_x, bar_w) {
+        let win = &wins[i];
         let bg = if win.active { 0x334155 } else { 0x1e293b };
-        let fg = if win.active { 0xffffff } else { 0x94a3b8 };
+        let fg = if win.active { 0xffffff } else if win.minimizada { 0x64748b } else { 0x94a3b8 };
         let border = if win.active { 0x38bdf8 } else { 0x475569 };
 
-        fb.fill_rect(tab_x, bar_y + 5, 114, 32, bg);
-        fb.draw_rect(tab_x, bar_y + 5, 114, 32, border);
+        fb.fill_rect(tab_x, bar_y + 5, ventanas::PESTANA_ANCHO, 32, bg);
+        fb.draw_rect(tab_x, bar_y + 5, ventanas::PESTANA_ANCHO, 32, border);
         let full_title = win.dynamic_title.as_deref().unwrap_or(win.title);
         let cut_end = full_title.char_indices().nth(11).map(|(i, _)| i).unwrap_or(full_title.len());
         let title_cut = &full_title[..cut_end];
         font::draw_str(fb, tab_x + 10, bar_y + 14, title_cut, fg);
 
-        let dot_col = if win.active { 0x38bdf8 } else { 0x64748b };
-        fb.fill_rect(tab_x + 52, bar_y + 32, 10, 2, dot_col);
-
-        tab_x += 120;
-        if tab_x + 110 >= bar_x + bar_w - 440 { break; }
+        // Raya bajo el título: activa en azul, abierta en gris; minimizada, sin raya.
+        if !win.minimizada {
+            let dot_col = if win.active { 0x38bdf8 } else { 0x64748b };
+            fb.fill_rect(tab_x + 52, bar_y + 32, 10, 2, dot_col);
+        }
     }
 
     let tray_x = bar_x + bar_w - 430;
@@ -1188,23 +1044,39 @@ fn draw_taskbar(fb: &Framebuffer, wins: &[Window], start_open: bool, current_ws:
     font::draw_str(fb, bar_x + bar_w - 38, bar_y + 16, "OFF", 0xffffff);
 }
 
+/// Lo que se hace con una ventana tras recorrerlas todas (cambia el foco de las demás).
+#[derive(Clone, Copy)]
+enum Accion {
+    Cerrar,
+    Minimizar,
+    Maximizar,
+}
+
+/// Una ventana Wayland dibuja su contenido al tamaño que elige el cliente: tras maximizar o
+/// restaurar se le pide el nuevo (xdg_toplevel.configure). El marco sigue después a la superficie.
+fn pedir_tamano_al_cliente(win: &Window, wayland: Option<&mut wayland::WaylandServer>) {
+    if !(11..=14).contains(&win.id) {
+        println!("[WM-RESIZE] ventana={} maximizada={} {}x{}", win.id, win.maximizada, win.width, win.height);
+        return;
+    }
+    let slot = win.id - 11;
+    let cw = win.width.saturating_sub(4) as u32;
+    let ch = win.height.saturating_sub(32) as u32;
+    match wayland.map(|server| server.request_resize_slot(slot, cw, ch)) {
+        Some(Ok(true)) => println!("[WM-RESIZE] slot={} -> {}x{} maximizada={}", slot, cw, ch, win.maximizada),
+        Some(Ok(false)) | None => println!("[WM-RESIZE] slot={} sin cliente", slot),
+        Some(Err(e)) => println!("[WM-RESIZE] slot={} rc={}", slot, e),
+    }
+}
+
 /// Índices de ventana ordenados de abajo arriba según `z` (orden de pintado).
 fn z_order(wins: &[Window]) -> alloc::vec::Vec<usize> {
-    let mut idx: alloc::vec::Vec<usize> = (0..wins.len()).collect();
-    idx.sort_by_key(|&i| wins[i].z);
-    idx
+    ventanas::orden_z(wins)
 }
 
 /// Ventana visible más alta (mayor `z`) del workspace que contiene el punto.
 fn top_window_at(wins: &[Window], ws: usize, px: usize, py: usize) -> Option<usize> {
-    let mut best: Option<usize> = None;
-    for (i, w) in wins.iter().enumerate() {
-        if !w.visible || w.workspace != ws { continue; }
-        if w.contains_titlebar(px, py) || w.contains_client_area(px, py) || w.contains_close(px, py) {
-            if best.map_or(true, |b| w.z > wins[b].z) { best = Some(i); }
-        }
-    }
-    best
+    ventanas::ventana_en(wins, ws, px, py)
 }
 
 fn draw_cursor(fb: &Framebuffer, mx: usize, my: usize) {
@@ -1461,6 +1333,10 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     let mut prev_lbtn = false;
     let mut prev_rbtn = false;
     let mut z_counter: usize = wins.len() + 1;
+    // Una sola ventana activa al empezar, y encima: la Terminal (si se ve; con clientes Wayland
+    // las propias están ocultas y el foco lo toma el primer cliente que pinta).
+    for w in wins.iter_mut() { w.active = false; }
+    if wins[1].visible { ventanas::enfocar(&mut wins, 1, &mut z_counter); }
     let wayland_had_frame = false;
     let wayland_pass_pending = false;
     // [HITO2] Estado por slot (ventanas 11..14 = indices 10..13).
@@ -1469,7 +1345,6 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     // [HITO2] Doble clic en barra de titulo de ventana Wayland = resize.
     let mut last_title_click_ms = 0u64;
     let mut last_title_click_win = 0usize;
-    let mut slot_maximized = [false; 4];
     // [FRENTE B-3] La sesion se cierra tras IDLE_EXIT_MS reales sin entrada
     // (CLOCK_MONOTONIC), no tras N vueltas de bucle: asi un operador (o la
     // suite por serial) tiene tiempo real para interactuar con Portix-Store.
@@ -1523,8 +1398,11 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                         if wins[wi].width != target_w || wins[wi].height != target_h {
                             wins[wi].width = target_w;
                             wins[wi].height = target_h;
-                            wins[wi].orig_width = target_w;
-                            wins[wi].orig_height = target_h;
+                            // Maximizada o en mosaico, orig_* guarda el tamaño flotante al que volver.
+                            if !wins[wi].maximizada && !tiling_mode {
+                                wins[wi].orig_width = target_w;
+                                wins[wi].orig_height = target_h;
+                            }
                             println!("[WM-SLOT] slot={} ventana={} x={} y={} w={} h={}", slot, wins[wi].id, wins[wi].x, wins[wi].y, target_w, target_h);
                             needs_redraw = true;
                         }
@@ -1540,10 +1418,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                     slot_had_frame[slot] = slot_frames[slot];
                     wins[wi].visible = slot_frames[slot];
                     if slot_frames[slot] {
-                        z_counter += 1;
-                        wins[wi].z = z_counter;
-                        for w in wins.iter_mut() { w.active = false; }
-                        wins[wi].active = true;
+                        ventanas::abrir(&mut wins, wi, &mut z_counter);
                         slot_pass_pending[slot] = true;
                         // Always announce the geometry when a slot maps its
                         // first frame: a surface whose size equals the slot's
@@ -1575,25 +1450,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             teclas_recibidas += 1;
             if ch == '\t' {
                 // Tab siempre pertenece al WM: permite dejar el foco Wayland y salir con q.
-                let mut first_vis = None;
-                let mut found_active = false;
-                let mut next_active = None;
-                for (idx, w) in wins.iter().enumerate() {
-                    if w.workspace == current_workspace && w.visible {
-                        if first_vis.is_none() { first_vis = Some(idx); }
-                        if found_active && next_active.is_none() {
-                            next_active = Some(idx);
-                        }
-                        if w.active {
-                            found_active = true;
-                        }
-                    }
-                }
-                let target = next_active.or(first_vis);
-                if let Some(t_idx) = target {
-                    for (idx, w) in wins.iter_mut().enumerate() {
-                        w.active = idx == t_idx;
-                    }
+                // La ventana enfocada sube encima: el teclado va a una ventana que se ve.
+                if ventanas::tab(&mut wins, current_workspace, &mut z_counter).is_some() {
                     needs_redraw = true;
                 }
             } else if wayland_focused {
@@ -1629,21 +1487,25 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                                 if tr == "tile" || tr == "tiling" {
                                     tiling_mode = !tiling_mode;
                                     if tiling_mode {
-                                        apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
+                                        ventanas::entrar_mosaico(&mut wins, current_workspace, fb.width, fb.height);
                                     } else {
-                                        for w in wins.iter_mut() { w.restore_floating(); }
+                                        ventanas::salir_mosaico(&mut wins);
                                     }
                                 } else if tr == "ws 1" {
                                     current_workspace = 1;
+                                    ventanas::cambiar_escritorio(&mut wins, current_workspace);
                                     if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
                                 } else if tr == "ws 2" {
                                     current_workspace = 2;
+                                    ventanas::cambiar_escritorio(&mut wins, current_workspace);
                                     if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
                                 } else if tr == "ws 3" {
                                     current_workspace = 3;
+                                    ventanas::cambiar_escritorio(&mut wins, current_workspace);
                                     if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
                                 } else if tr == "ws 4" {
                                     current_workspace = 4;
+                                    ventanas::cambiar_escritorio(&mut wins, current_workspace);
                                     if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
                                 }
                                 term.execute_command(cmd_str);
@@ -1671,8 +1533,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
         // 2. Process Mouse input
         if let Some(mouse) = get_mouse() {
-            let mx = (mouse.x as usize).min(fb.width.saturating_sub(1));
-            let my = (mouse.y as usize).min(fb.height.saturating_sub(1));
+            let (mx, my) = ventanas::limitar_puntero(mouse.x, mouse.y, fb.width, fb.height);
             let lbtn = mouse.buttons & 0x01 != 0;
             let lclick = lbtn && !prev_lbtn;
             let mut wayland_consumed = false;
@@ -1703,9 +1564,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             }
             if wayland_consumed && lclick {
                 let wi = IDX_WL0 + consumed_slot.unwrap_or(0);
-                for (idx, w) in wins.iter_mut().enumerate() { w.active = idx == wi; }
-                z_counter += 1;
-                wins[wi].z = z_counter;
+                ventanas::clic_ventana(&mut wins, wi, &mut z_counter);
                 needs_redraw = true;
             }
             // Z-order: sólo la ventana visible más alta bajo el puntero recibe el clic.
@@ -1742,7 +1601,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 if mx >= bar_x + 8 && mx <= bar_x + 118 {
                     start_menu_open = !start_menu_open;
                     needs_redraw = true;
-                } else if mx >= bar_x + bar_w - 48 && mx < bar_x + bar_w - 6 {
+                } else if mx >= bar_x + bar_w - 48 && mx < bar_x + bar_w - 8 {
                     // Click on OFF / Exit button
                     break;
                 } else if mx >= bar_x + 124 && mx < bar_x + 124 + 4 * 26 {
@@ -1750,6 +1609,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                     let target_ws = 1 + (mx - (bar_x + 124)) / 26;
                     if target_ws >= 1 && target_ws <= 4 {
                         current_workspace = target_ws;
+                        ventanas::cambiar_escritorio(&mut wins, current_workspace);
                         if tiling_mode {
                             apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
                         }
@@ -1759,68 +1619,43 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                     // Click on TILE / FLOAT toggle button
                     tiling_mode = !tiling_mode;
                     if tiling_mode {
-                        apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
+                        ventanas::entrar_mosaico(&mut wins, current_workspace, fb.width, fb.height);
                     } else {
-                        for win in wins.iter_mut() {
-                            win.restore_floating();
-                        }
+                        ventanas::salir_mosaico(&mut wins);
                     }
                     needs_redraw = true;
                 } else {
-                    // Click on Window Taskbar tabs
-                    let mut tab_x = bar_x + 124 + 4 * 26 + 58;
-                    for win in wins.iter_mut() {
-                        if win.workspace != current_workspace || !win.visible { continue; }
-                        if mx >= tab_x && mx < tab_x + 114 {
-                            if !win.visible {
-                                win.visible = true;
-                                win.active = true;
-                            } else if win.active {
-                                win.visible = false;
-                                win.active = false;
-                            } else {
-                                win.active = true;
-                            }
-                            if tiling_mode {
-                                apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
-                            }
-                            needs_redraw = true;
-                            break;
+                    // Pestañas: la misma lista que se dibuja (no hay clics detrás del reloj).
+                    if let Some(i) = ventanas::pestana_en(&wins, current_workspace, bar_x, bar_w, mx) {
+                        ventanas::clic_barra_tareas(&mut wins, i, &mut z_counter);
+                        if tiling_mode {
+                            apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
                         }
-                        tab_x += 120;
+                        needs_redraw = true;
                     }
                 }
             }
 
             // B. Check Start Menu Item Clicks
             if lclick && !wayland_consumed && start_menu_open {
-                let sm_w = 260;
-                let sm_h = 320;
-                let sm_x = 16;
-                let sm_y = fb.height - 56 - sm_h;
-
-                if mx >= sm_x && mx < sm_x + sm_w && my >= sm_y && my < sm_y + sm_h {
-                    let mut target_win = None;
-                    // Mismo orden que draw_start_menu (filas de 22 px desde sm_y + 76).
-                    if my >= sm_y + 76 && my < sm_y + 76 + 22 * MENU_APPS.len() {
-                        target_win = Some(MENU_APPS[(my - sm_y - 76) / 22].2);
-                    } else if my >= sm_y + 296 && my < sm_y + 320 {
-                        break;
-                    }
-
-                    if let Some(t_idx) = target_win {
+                // Mismo orden que draw_start_menu (ventanas::clic_menu).
+                match ventanas::clic_menu(mx, my, fb.height, MENU_APPS.len(), bar_y) {
+                    ventanas::ClicMenu::Abrir(fila) => {
+                        let t_idx = MENU_APPS[fila].2;
                         current_workspace = wins[t_idx].workspace;
-                        wins[t_idx].visible = true;
-                        wins[t_idx].active = true;
+                        ventanas::abrir(&mut wins, t_idx, &mut z_counter);
                         if tiling_mode {
                             apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
                         }
                         start_menu_open = false;
                         needs_redraw = true;
                     }
-                } else if my < bar_y {
-                    start_menu_open = false;
-                    needs_redraw = true;
+                    ventanas::ClicMenu::Salir => break,
+                    ventanas::ClicMenu::Cerrar => {
+                        start_menu_open = false;
+                        needs_redraw = true;
+                    }
+                    ventanas::ClicMenu::Nada => {}
                 }
             }
 
@@ -1860,11 +1695,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                             term.add_line("  run pkg deb-add libegl1 libgles2 libopengl0");
                             term.add_line("y despues vuelve a pulsar el icono DOOM.");
                             current_workspace = wins[1].workspace;
-                            wins[1].visible = true;
-                            for w in wins.iter_mut() { w.active = false; }
-                            wins[1].active = true;
-                            z_counter += 1;
-                            wins[1].z = z_counter;
+                            ventanas::abrir(&mut wins, 1, &mut z_counter);
                         }
                     }
                     needs_redraw = true;
@@ -1879,10 +1710,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 };
                 if let Some(t_idx) = target_win {
                     current_workspace = wins[t_idx].workspace;
-                    wins[t_idx].visible = true;
-                    wins[t_idx].active = true;
-                    z_counter += 1;
-                    wins[t_idx].z = z_counter;
+                    ventanas::abrir(&mut wins, t_idx, &mut z_counter);
                     if tiling_mode {
                         apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
                     }
@@ -1893,6 +1721,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             // D. Window Dragging & Client Area Interaction
             let mut clicked_win_idx = None;
             let mut need_tiling_recalc = false;
+            // Cerrar, minimizar y maximizar se aplican tras el bucle: cambian el foco de todas.
+            let mut accion: Option<(usize, Accion)> = None;
 
             for (w_idx, win) in wins.iter_mut().enumerate() {
                 if !win.visible || win.workspace != current_workspace { continue; }
@@ -1900,8 +1730,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
                 if lclick {
                     println!("[WM-DBG] clic w_idx={} id={} close={} px={} py={} win=({},{}) top_hit={:?}",
-                             w_idx, win.id, win.contains_close(mx, my), mx, my, win.x, win.y, top_hit);
-                    if win.contains_close(mx, my) {
+                             w_idx, win.id, win.en_cerrar(mx, my), mx, my, win.x, win.y, top_hit);
+                    if win.en_cerrar(mx, my) {
                         if (11..=14).contains(&win.id) {
                             if let Some(server) = wayland.as_mut() {
                                 match server.request_close_slot(win.id - 11) {
@@ -1913,46 +1743,37 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                         // Marcador estable que las sondas usan como veredicto
                         // del cierre por la boton X de la barra de titulo.
                         println!("[WM-CLOSE] slot={} visible=false", win.id.saturating_sub(11));
-                        win.visible = false;
-                        if tiling_mode {
-                            need_tiling_recalc = true;
-                        }
+                        accion = Some((w_idx, Accion::Cerrar));
                         needs_redraw = true;
                         continue;
-                    } else if win.contains_titlebar(mx, my) {
-                        // [HITO2] Doble clic en ventana Wayland: pedir resize
-                        // real al cliente (xdg_toplevel.configure).
-                        if (11..=14).contains(&win.id) {
-                            let ahora = mono_ms();
-                            if ahora.saturating_sub(last_title_click_ms) < 600 && last_title_click_win == win.id {
-                                let slot = win.id - 11;
-                                slot_maximized[slot] = !slot_maximized[slot];
-                                let (nw, nh) = if slot_maximized[slot] { (644usize, 452usize) } else { (win.orig_width, win.orig_height) };
-                                let cw = nw.saturating_sub(4) as u32;
-                                let ch = nh.saturating_sub(32) as u32;
-                                if let Some(server) = wayland.as_mut() {
-                                    match server.request_resize_slot(slot, cw, ch) {
-                                        Ok(true) => println!("[WM-RESIZE] slot={} -> {}x{}", slot, cw, ch),
-                                        Ok(false) => println!("[WM-RESIZE] slot={} sin cliente", slot),
-                                        Err(e) => println!("[WM-RESIZE] slot={} rc={}", slot, e),
-                                    }
-                                }
-                                last_title_click_ms = 0;
-                                needs_redraw = true;
-                                continue;
-                            }
-                            last_title_click_ms = ahora;
-                            last_title_click_win = win.id;
+                    } else if win.en_minimizar(mx, my) {
+                        println!("[WM-MIN] ventana={}", win.id);
+                        accion = Some((w_idx, Accion::Minimizar));
+                        needs_redraw = true;
+                        continue;
+                    } else if win.en_maximizar(mx, my) {
+                        accion = Some((w_idx, Accion::Maximizar));
+                        needs_redraw = true;
+                        continue;
+                    } else if win.en_barra(mx, my) {
+                        // Doble clic en la barra: maximizar o restaurar (como el botón verde).
+                        // En una ventana Wayland se pide el tamaño al cliente (xdg_toplevel.configure).
+                        let ahora = mono_ms();
+                        if ahora.saturating_sub(last_title_click_ms) < 600 && last_title_click_win == win.id {
+                            last_title_click_ms = 0;
+                            accion = Some((w_idx, Accion::Maximizar));
+                            needs_redraw = true;
+                            continue;
                         }
+                        last_title_click_ms = ahora;
+                        last_title_click_win = win.id;
                         if !tiling_mode {
-                            win.dragging = true;
-                            win.drag_dx = mx.saturating_sub(win.x);
-                            win.drag_dy = my.saturating_sub(win.y);
+                            win.empezar_arrastre(mx, my);
                         }
                         clicked_win_idx = Some(w_idx);
                         needs_redraw = true;
                         continue;
-                    } else if win.contains_client_area(mx, my) {
+                    } else if win.en_cliente(mx, my) {
                         clicked_win_idx = Some(w_idx);
 
                         // ── Interaction with Window 1: Monitor Tabs & Refresh ──
@@ -2053,27 +1874,37 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                         }
                     }
                 } else if lbtn && win.dragging && !tiling_mode {
-                    // Umbral de arrastre: un clic estatico en la barra de
-                    // titulo no debe mover la ventana (la calibracion del
-                    // puntero PS/2 del siguiente clic la arrastraba y los
-                    // clics de la sonda perdian su objetivo). Solo se mueve
-                    // cuando el puntero se aleja >4 px del punto de pulsacion.
-                    let px = win.x + win.drag_dx;
-                    let py = win.y + win.drag_dy;
-                    if mx.abs_diff(px) > 4 || my.abs_diff(py) > 4 {
-                        let new_x = mx.saturating_sub(win.drag_dx).min(fb.width.saturating_sub(win.width));
-                        let new_y = my.saturating_sub(win.drag_dy).min(fb.height.saturating_sub(win.height));
-                        win.target_x = new_x;
-                        win.target_y = new_y;
-                        if win.update_physics() {
-                            needs_redraw = true;
+                    // Umbral de arrastre (ventanas::UMBRAL_ARRASTRE): un clic quieto en la barra
+                    // no mueve la ventana (la calibración del puntero PS/2 del siguiente clic la
+                    // arrastraba y los clics de la sonda perdían su objetivo).
+                    if win.arrastrar(mx, my, fb.width, fb.height) {
+                        needs_redraw = true;
+                    }
+                } else if !lbtn && win.soltar() {
+                    needs_redraw = true;
+                }
+            }
+
+            if let Some((w_idx, a)) = accion {
+                match a {
+                    Accion::Cerrar => {
+                        ventanas::cerrar_ventana(&mut wins, w_idx);
+                        need_tiling_recalc = true;
+                    }
+                    Accion::Minimizar => {
+                        ventanas::minimizar_ventana(&mut wins, w_idx);
+                        need_tiling_recalc = true;
+                    }
+                    Accion::Maximizar => {
+                        ventanas::clic_ventana(&mut wins, w_idx, &mut z_counter);
+                        if tiling_mode {
+                            // En mosaico las posiciones las pone el mosaico: no se maximiza.
+                            println!("[WM-RESIZE] ventana={} en mosaico: sin cambios", wins[w_idx].id);
+                        } else {
+                            wins[w_idx].alternar_maximizar(fb.width, fb.height);
+                            pedir_tamano_al_cliente(&wins[w_idx], wayland.as_mut());
                         }
                     }
-                } else if !lbtn && win.dragging {
-                    win.dragging = false;
-                    win.x = win.target_x;
-                    win.y = win.target_y;
-                    needs_redraw = true;
                 }
             }
 
@@ -2083,12 +1914,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
             // Bring clicked window to active/front
             if let Some(w_idx) = clicked_win_idx {
-                for (i, win) in wins.iter_mut().enumerate() {
-                    win.active = i == w_idx;
-                }
-                // Elevar la ventana pulsada al frente.
-                z_counter += 1;
-                wins[w_idx].z = z_counter;
+                ventanas::clic_ventana(&mut wins, w_idx, &mut z_counter);
                 needs_redraw = true;
             }
 

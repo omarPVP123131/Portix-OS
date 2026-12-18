@@ -1,0 +1,126 @@
+
+running 19 tests
+test abrir_desde_el_menu_la_deja_activa_y_encima ... FAILED
+test area_de_cliente ... ok
+test arrastre_con_umbral_y_dentro_de_la_pantalla ... ok
+test barra_de_tareas_minimiza_y_devuelve ... FAILED
+test barra_de_titulo ... ok
+test botones_de_la_barra ... FAILED
+test cambiar_de_escritorio_enfoca_la_de_arriba ... FAILED
+test cerrar_la_activa_pasa_el_foco_a_la_de_arriba ... FAILED
+test el_clic_va_a_la_de_arriba_y_la_sube ... ok
+test maximizar_y_restaurar_con_orig ... FAILED
+test menu_de_inicio ... ok
+test mezcla_alfa ... ok
+test mezcla_alfa_por_capas ... ok
+test mosaico_sin_solapes_con_cualquier_numero ... FAILED
+test orden_de_pintado_y_de_clic ... ok
+test pestanas_solo_donde_se_dibujan ... FAILED
+test puntero_dentro_de_la_pantalla ... FAILED
+test salir_del_mosaico_vuelve_a_donde_estaba ... FAILED
+test tab_enfoca_la_siguiente_y_la_sube ... FAILED
+
+failures:
+
+---- abrir_desde_el_menu_la_deja_activa_y_encima stdout ----
+
+thread 'abrir_desde_el_menu_la_deja_activa_y_encima' (8314) panicked at /tmp/tmp4dru1rx3/t111_ventanas_host.rs:37:5:
+hay 2 ventanas activas a la vez: [0, 2]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- barra_de_tareas_minimiza_y_devuelve stdout ----
+
+thread 'barra_de_tareas_minimiza_y_devuelve' (8317) panicked at /tmp/tmp4dru1rx3/t111_ventanas_host.rs:208:5:
+assertion `left == right` failed: una ventana minimizada sigue en la barra de tareas
+  left: [0, 1]
+ right: [0, 1, 2]
+
+---- botones_de_la_barra stdout ----
+
+thread 'botones_de_la_barra' (8319) panicked at /tmp/tmp4dru1rx3/t111_ventanas_host.rs:78:5:
+el círculo amarillo se dibuja en x + 30: tiene que minimizar
+
+---- cambiar_de_escritorio_enfoca_la_de_arriba stdout ----
+
+thread 'cambiar_de_escritorio_enfoca_la_de_arriba' (8320) panicked at /tmp/tmp4dru1rx3/t111_ventanas_host.rs:192:5:
+assertion `left == right` failed: en el escritorio 4 el teclado va a su única ventana
+  left: Some(2)
+ right: Some(3)
+
+---- cerrar_la_activa_pasa_el_foco_a_la_de_arriba stdout ----
+
+thread 'cerrar_la_activa_pasa_el_foco_a_la_de_arriba' (8321) panicked at /tmp/tmp4dru1rx3/t111_ventanas_host.rs:180:5:
+assertion `left == right` failed: tras cerrar, el teclado va a la de más arriba
+  left: None
+ right: Some(1)
+
+---- maximizar_y_restaurar_con_orig stdout ----
+
+thread 'maximizar_y_restaurar_con_orig' (8323) panicked at /tmp/tmp4dru1rx3/t111_ventanas_host.rs:248:5:
+el botón verde / doble clic maximiza
+
+---- mosaico_sin_solapes_con_cualquier_numero stdout ----
+
+thread 'mosaico_sin_solapes_con_cualquier_numero' (8327) panicked at /tmp/tmp4dru1rx3/t111_ventanas_host.rs:315:17:
+n=5: se solapan las ventanas 0 Rect { x: 10, y: 10, w: 498, h: 347 } y 4 Rect { x: 32, y: 38, w: 300, h: 200 }
+
+---- pestanas_solo_donde_se_dibujan stdout ----
+
+thread 'pestanas_solo_donde_se_dibujan' (8329) panicked at /tmp/tmp4dru1rx3/t111_ventanas_host.rs:228:5:
+assertion `left == right` failed
+  left: [(0, 294), (1, 414), (2, 534), (3, 654), (4, 774), (5, 894), (6, 1014), (7, 1134)]
+ right: [(0, 294), (1, 414)]
+
+---- puntero_dentro_de_la_pantalla stdout ----
+
+thread 'puntero_dentro_de_la_pantalla' (8330) panicked at /tmp/tmp4dru1rx3/t111_ventanas_host.rs:299:5:
+assertion `left == right` failed: una coordenada negativa es el borde izquierdo/superior, no el derecho
+  left: (1023, 767)
+ right: (0, 0)
+
+---- salir_del_mosaico_vuelve_a_donde_estaba stdout ----
+
+thread 'salir_del_mosaico_vuelve_a_donde_estaba' (8331) panicked at /tmp/tmp4dru1rx3/t111_ventanas_host.rs:270:5:
+assertion `left == right` failed: al salir del mosaico cada ventana vuelve a su sitio, también la arrastrada
+  left: [Rect { x: 100, y: 100, w: 400, h: 300 }, Rect { x: 200, y: 150, w: 400, h: 300 }, Rect { x: 250, y: 180, w: 400, h: 300 }]
+ right: [Rect { x: 300, y: 250, w: 400, h: 300 }, Rect { x: 200, y: 150, w: 400, h: 300 }, Rect { x: 250, y: 180, w: 400, h: 300 }]
+
+---- tab_enfoca_la_siguiente_y_la_sube stdout ----
+
+thread 'tab_enfoca_la_siguiente_y_la_sube' (8332) panicked at /tmp/tmp4dru1rx3/t111_ventanas_host.rs:158:5:
+assertion `left == right` failed: con Tab la ventana enfocada queda encima: el teclado va a una ventana que se ve
+  left: Some(2)
+ right: Some(0)
+
+
+failures:
+    abrir_desde_el_menu_la_deja_activa_y_encima
+    barra_de_tareas_minimiza_y_devuelve
+    botones_de_la_barra
+    cambiar_de_escritorio_enfoca_la_de_arriba
+    cerrar_la_activa_pasa_el_foco_a_la_de_arriba
+    maximizar_y_restaurar_con_orig
+    mosaico_sin_solapes_con_cualquier_numero
+    pestanas_solo_donde_se_dibujan
+    puntero_dentro_de_la_pantalla
+    salir_del_mosaico_vuelve_a_donde_estaba
+    tab_enfoca_la_siguiente_y_la_sube
+
+test result: FAILED. 8 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+PASS TEST 3089: portix-wm compone capas con la mezcla alfa de portix-rt (anfitrion)  (mezcla_alfa_por_capas)
+PASS TEST 3096: portix-wm separa el area de cliente de la barra de titulo (anfitrion)  (area_de_cliente)
+PASS TEST 3097: portix-wm reconoce la barra de titulo como zona de arrastre (anfitrion)  (barra_de_titulo)
+FAIL TEST 3098: botones de la barra de portix-wm: cerrar, minimizar y maximizar sin solaparse (anfitrion)  (fallan: botones_de_la_barra)
+PASS TEST 3101: en portix-wm el clic sube y activa la ventana de mas arriba (anfitrion)  (el_clic_va_a_la_de_arriba_y_la_sube)
+FAIL TEST 3102: en portix-wm cerrar, minimizar o cambiar de escritorio pasa el foco a la de mas arriba (anfitrion)  (fallan: cerrar_la_activa_pasa_el_foco_a_la_de_arriba, cambiar_de_escritorio_enfoca_la_de_arriba)
+PASS TEST 3104: menu de inicio de portix-wm: filas, Salir y cierre con un clic fuera (anfitrion)  (menu_de_inicio)
+PASS TEST 3218: portix-wm arrastra con umbral de 4 px sin sacar la ventana de la pantalla (anfitrion)  (arrastre_con_umbral_y_dentro_de_la_pantalla)
+PASS TEST 3221: portix-wm pinta y reparte los clics por profundidad con varias ventanas (anfitrion)  (orden_de_pintado_y_de_clic)
+FAIL TEST 3867: en portix-wm Tab enfoca la siguiente ventana y la sube (anfitrion)  (fallan: tab_enfoca_la_siguiente_y_la_sube)
+FAIL TEST 3869: portix-wm maximiza y restaura con orig_*, tambien al salir del mosaico (anfitrion)  (fallan: maximizar_y_restaurar_con_orig, salir_del_mosaico_vuelve_a_donde_estaba)
+FAIL TEST 3875: el puntero de portix-wm no sale de la pantalla, tampoco con coordenadas negativas (anfitrion)  (fallan: puntero_dentro_de_la_pantalla)
+PASS TEST 3940: mezcla alfa de portix-rt canal a canal de 8 bits (anfitrion)  (mezcla_alfa)
+FAIL TEST 4181: mosaico de portix-wm sin solapes de 1 a 10 ventanas en 1024x768 (anfitrion)  (fallan: mosaico_sin_solapes_con_cualquier_numero)
+FAIL TEST 4582: portix-wm enfoca y sube al abrir desde el menu o la barra de tareas (anfitrion)  (fallan: abrir_desde_el_menu_la_deja_activa_y_encima, barra_de_tareas_minimiza_y_devuelve, pestanas_solo_donde_se_dibujan)

@@ -32,6 +32,8 @@ COMPROBACIONES = [
 # Líneas que explican un fallo: cabeceras de unittest (FAIL:/ERROR:), la
 # excepción final de cada traza y los [FAIL] de los verificadores.
 _MOTIVO = re.compile(r"^(FAIL|ERROR): |^\w*(Error|Exception)\b|^\[FAIL\] ")
+# Primera línea de un error de compilación de rustc (`error[E0425]: …`, `error: …`).
+_RUSTC = re.compile(r"^error(\[E\d+\])?: ")
 
 
 def anotar_fallo(nombre: str, salida: str) -> None:
@@ -43,7 +45,11 @@ def anotar_fallo(nombre: str, salida: str) -> None:
     if nombre.startswith("Pruebas unitarias"):
         # Los [FAIL] que imprimen las pruebas de los verificadores son esperados.
         motivos = [l for l in motivos if not l.startswith("[FAIL]")]
-    for linea in (motivos or salida.strip().splitlines()[-5:])[:9]:
+    # Los errores de rustc van primero y sin repetir: con varias pruebas que no
+    # compilan, sus FAIL/AssertionError llenaban el tope y la causa no se veía
+    # (CI de 30dbcde).
+    rustc = list(dict.fromkeys(l.strip() for l in salida.splitlines() if _RUSTC.search(l.strip())))
+    for linea in (rustc[:4] + motivos or salida.strip().splitlines()[-5:])[:9]:
         print(f"::error title=check_repo ({nombre})::{linea[:400]}")
 
 

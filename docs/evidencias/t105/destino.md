@@ -19,7 +19,8 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3 | Llamadas al sistema: de 91 `PENDIENTE`, 81 se borran y 10 pasan a contar (2743, 2823, 2839-2841, 4018, 4019, 4056-4058). Siete de las 98 del plan ya se habían borrado en el lote 1 | `0d178ef`. Suite local: 3195/3195/0; el runner da `test_posix: 1055 pruebas fuera del computo (PENDIENTE=481, SIN-SUSTRATO=574)` |
 | 2 | Herramientas y shell: de 166 `PENDIENTE`, 139 se borran, 23 pasan a contar en `test_posix` (2906-2912, 2914, 2927, 2928, 2930-2933, 2939, 2940, 2993, 3057, 3060, 3062, 3960-3962) y 4 pasan a seis comprobaciones de `make` en el runner (2898, 2901-2903) | `f36d5cd`. Suite local: 3224/3224/0; el runner da `test_posix: 889 pruebas fuera del computo (PENDIENTE=315, SIN-SUSTRATO=574)` |
 | 4 | Red, DNS, IPv6 y criptografía: de 79 `PENDIENTE`, 75 se borran, 3611 pasa a contar en `test_posix` y 3 pasan a cuatro comprobaciones del runner (2749 y 2750, DHCP; 4043, SNI) | `6371ae1`. Suite local: 3229/3229/0, con el arreglo de T-254 (antes de él, dos pasadas se colgaron en la prueba T-015 y la primera falló una vez en TEST 4937, que en esta pasa); el runner da `test_posix: 810 pruebas fuera del computo (PENDIENTE=236, SIN-SUSTRATO=574)` |
-| 5 | ELF dinámico, Python, discos y particiones, arranque, controladores, SMP y A/B: de 149 `PENDIENTE`, 143 se borran, 2718 se queda (ya cuenta con glibc instalada), 3031 pasa a contar en `test_posix` (una GPT de verdad en el namespace 3 del NVMe) y 4 pasan a seis comprobaciones del runner (2686-2688, `run python --test`; 3249, apagado ACPI S5) | este. Suite local: 3237/3237/0 (la primera pasada dio 3232/3236: `python --test` destapó un defecto del intérprete con las cadenas, ya arreglado, y faltaba la 2718, que contaba); el runner da `test_posix: 662 pruebas fuera del computo (PENDIENTE=88, SIN-SUSTRATO=574)` |
+| 5 | ELF dinámico, Python, discos y particiones, arranque, controladores, SMP y A/B: de 149 `PENDIENTE`, 143 se borran, 2718 se queda (ya cuenta con glibc instalada), 3031 pasa a contar en `test_posix` (una GPT de verdad en el namespace 3 del NVMe) y 4 pasan a seis comprobaciones del runner (2686-2688, `run python --test`; 3249, apagado ACPI S5) | `a035a92`. Suite local: 3237/3237/0 (la primera pasada dio 3232/3236: `python --test` destapó un defecto del intérprete con las cadenas, ya arreglado, y faltaba la 2718, que contaba); el runner da `test_posix: 662 pruebas fuera del computo (PENDIENTE=88, SIN-SUSTRATO=574)` |
+| 6 | Escritorio, Wayland, audio, consola y el resto: de las 88 `PENDIENTE` que quedaban, 71 se borran y 17 pasan a dos pruebas nuevas que cuentan: TEST 5023 (3587-3594, 3936-3938, 3943, 4127, 4128, 4130, 4131: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl`, y el runner exige que el servidor imprima el mismo hash de píxeles que calcula el cliente) y TEST 5024 (3720: `execve` da ENOEXEC con cinco cabeceras ELF estropeadas). De las borradas, 15 nombran lógica de `portix-wm` sin punto de entrada que se pueda probar y las trae T-111; 4 viven en la consola de texto del núcleo y las trae T-112; 3 de audio las trae T-184 (los tres tickets lo anotan). Hallazgo: `/api/uptime` de `httpd` da 4200 fijo (T-258). No queda ninguna `PENDIENTE`: solo la 2718 puede imprimirlo, si falta glibc | este. Suite local: 3245/3245/0; el runner da `test_posix: 574 pruebas fuera del computo (SIN-SUSTRATO=574)` |
 
 **Cómo se borra:**
 
@@ -29,7 +30,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 - Los resúmenes 2600 y 2660 cerraban descriptores de pruebas anteriores: el cierre se queda y se borra solo la línea.
 - Las cabeceras de época que ya no encabezan ninguna prueba se quitan.
 
-**Recuento:** borrada: 1483, convertida: 46, pendiente de triaje: 88, se queda: 1.
+**Recuento:** borrada: 1554, convertida: 63, se queda: 1.
 
 | TEST | Categoría | Título | Lote | Destino | Motivo o prueba |
 |---|---|---|---|---|---|
@@ -293,35 +294,35 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3073 | `PENDIENTE` | Unmodified Linux Toolchain Storage Conformance | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3074 | `PENDIENTE` | Full Freestanding OS Autonomous Storage Subsystem | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3075 | `RESUMEN-DE-EPOCA` | Epoch XCIII Grand Master Storage | 1 | borrada | resumen de época sin prueba propia |
-| 3077 | `PENDIENTE` | PDP ARGB32 Color Layout & Byte Order | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3078 | `PENDIENTE` | PDP Shared Buffer (SHM) Key Exchange (/tmp/wm/client.win) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3080 | `PENDIENTE` | PDP Damage Rect Tracking & Incremental Updates | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3082 | `PENDIENTE` | PDP Bidirectional Event Multiplexing (Pointer & Keyboard) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3077 | `PENDIENTE` | PDP ARGB32 Color Layout & Byte Order | 6 | borrada | Portix no tiene el protocolo PDP: solo una `Surface` en memoria en `portix-rt/src/gfx.rs`, sin IPC ni `/tmp/wm/client.win` |
+| 3078 | `PENDIENTE` | PDP Shared Buffer (SHM) Key Exchange (/tmp/wm/client.win) | 6 | borrada | Portix no tiene el protocolo PDP: solo una `Surface` en memoria en `portix-rt/src/gfx.rs`, sin IPC ni `/tmp/wm/client.win` |
+| 3080 | `PENDIENTE` | PDP Damage Rect Tracking & Incremental Updates | 6 | borrada | Portix no tiene el protocolo PDP: solo una `Surface` en memoria en `portix-rt/src/gfx.rs`, sin IPC ni `/tmp/wm/client.win` |
+| 3082 | `PENDIENTE` | PDP Bidirectional Event Multiplexing (Pointer & Keyboard) | 6 | borrada | Portix no tiene el protocolo PDP: solo una `Surface` en memoria en `portix-rt/src/gfx.rs`, sin IPC ni `/tmp/wm/client.win` |
 | 3084 | `PENDIENTE` | PDP Hardware Framebuffer Blit & Scaling | 1 | borrada | no existe en Portix: sin aceleración gráfica (escalado por hardware, desenfoque) |
 | 3085 | `RESUMEN-DE-EPOCA` | Epoch XCIV Grand Master Portix Display Protocol | 1 | borrada | resumen de época sin prueba propia |
-| 3086 | `PENDIENTE` | Text Glyph Bounding Box Accounting | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3088 | `PENDIENTE` | Dynamic Word Wrap & Line Breaking Prevention | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3089 | `PENDIENTE` | Multi-Layer Alpha Compositing (32-bit ARGB) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3090 | `PENDIENTE` | Drop Shadow Rendering without Degradation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3086 | `PENDIENTE` | Text Glyph Bounding Box Accounting | 6 | borrada | título vago: no nombra un comportamiento comprobable |
+| 3088 | `PENDIENTE` | Dynamic Word Wrap & Line Breaking Prevention | 6 | borrada | `portix-wm` no parte líneas por palabras |
+| 3089 | `PENDIENTE` | Multi-Layer Alpha Compositing (32-bit ARGB) | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
+| 3090 | `PENDIENTE` | Drop Shadow Rendering without Degradation | 6 | borrada | título de aspecto: no nombra un resultado comprobable |
 | 3091 | `PENDIENTE` | Translucent Taskbar & Blur Accent | 1 | borrada | no existe en Portix: sin aceleración gráfica (escalado por hardware, desenfoque) |
-| 3092 | `PENDIENTE` | Window Titlebar Gradient Blending | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3092 | `PENDIENTE` | Window Titlebar Gradient Blending | 6 | borrada | título de aspecto: no nombra un resultado comprobable |
 | 3093 | `PENDIENTE` | Offscreen Buffer Memory Protection | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3094 | `PENDIENTE` | Hardware Blit Throughput & Zero Artifacts | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3095 | `RESUMEN-DE-EPOCA` | Epoch XCV Grand Master Advanced Compositor | 1 | borrada | resumen de época sin prueba propia |
-| 3096 | `PENDIENTE` | Window Client Area vs Non-Client Geometry | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3097 | `PENDIENTE` | Hit-Testing Titlebar Drag Area | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3098 | `PENDIENTE` | Window Close [X] Button Boundary Hit Test | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3099 | `PENDIENTE` | Window Maximize [+] & Minimize [-] Hit Test | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3100 | `PENDIENTE` | Dock Boundary Collision & Screen Margin Restraints | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3101 | `PENDIENTE` | Z-Order Elevation on Window Click | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3102 | `PENDIENTE` | Focus Switching & Active Titlebar State | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3103 | `PENDIENTE` | Context Menu Sub-Item Coordinate Mapping | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3104 | `PENDIENTE` | Start Menu Hit Boundary & Auto-Dismiss | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3096 | `PENDIENTE` | Window Client Area vs Non-Client Geometry | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
+| 3097 | `PENDIENTE` | Hit-Testing Titlebar Drag Area | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
+| 3098 | `PENDIENTE` | Window Close [X] Button Boundary Hit Test | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
+| 3099 | `PENDIENTE` | Window Maximize [+] & Minimize [-] Hit Test | 6 | borrada | `portix-wm` no tiene botones de maximizar ni minimizar (maximiza con doble clic en la barra) |
+| 3100 | `PENDIENTE` | Dock Boundary Collision & Screen Margin Restraints | 6 | borrada | `portix-wm` no tiene dock |
+| 3101 | `PENDIENTE` | Z-Order Elevation on Window Click | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
+| 3102 | `PENDIENTE` | Focus Switching & Active Titlebar State | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
+| 3103 | `PENDIENTE` | Context Menu Sub-Item Coordinate Mapping | 6 | borrada | `portix-wm` no tiene menú contextual |
+| 3104 | `PENDIENTE` | Start Menu Hit Boundary & Auto-Dismiss | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
 | 3105 | `RESUMEN-DE-EPOCA` | Epoch XCVI Grand Master Geometric Precision | 1 | borrada | resumen de época sin prueba propia |
-| 3106 | `PENDIENTE` | Terminal Ring Buffer Geometry (History Tail Calculation) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3108 | `PENDIENTE` | Non-Destructive 2px Vertical Cursor Inversion | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3106 | `PENDIENTE` | Terminal Ring Buffer Geometry (History Tail Calculation) | 6 | borrada | el terminal propio de `portix-wm` (8 líneas, `InteractiveTerminal`) lo sustituye T-111 por bash en un pty |
+| 3108 | `PENDIENTE` | Non-Destructive 2px Vertical Cursor Inversion | 6 | borrada | título de aspecto: no nombra un resultado comprobable |
 | 3110 | `PENDIENTE` | Dynamic Command Dispatch | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 3112 | `PENDIENTE` | Input Buffer Line Editing & Backspace Handling | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3112 | `PENDIENTE` | Input Buffer Line Editing & Backspace Handling | 6 | borrada | el terminal propio de `portix-wm` (8 líneas, `InteractiveTerminal`) lo sustituye T-111 por bash en un pty |
 | 3114 | `PENDIENTE` | Zero Artifact Scrolling under Rapid Output | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3115 | `RESUMEN-DE-EPOCA` | Epoch XCVII Grand Master Flicker-Free Terminal | 1 | borrada | resumen de época sin prueba propia |
 | 3117 | `PENDIENTE` | E1M1 Hangar Map Matrix & Cell Types | 1 | borrada | título vago: no nombra un comportamiento comprobable (interioridades del motor de DOOM: no se ven desde fuera) |
@@ -339,12 +340,12 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3140 | `PENDIENTE` | sockaddr_un Path Resolution | 3 | borrada | ya la cubre TEST 3141 y 5015 (bind de AF_UNIX con ruta) |
 | 3145 | `RESUMEN-DE-EPOCA` | Epoch C Grand Master 100th Epoch Milestone: Advanced IPC & Sockets | 1 | borrada | resumen de época sin prueba propia |
 | 3155 | `RESUMEN-DE-EPOCA` | Epoch CI Grand Master Virtual Memory Subsystem | 1 | borrada | resumen de época sin prueba propia |
-| 3156 | `PENDIENTE` | PCM Audio Node (/dev/dsp) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3156 | `PENDIENTE` | PCM Audio Node (/dev/dsp) | 6 | borrada | `/dev/dsp` descarta las muestras; abrir y escribir ya lo cubren 2692, 2693 y 2723; el formato y la salida al HDA los trae T-184 (anotado en el ticket: hoy SNDCTL_DSP_SPEED y _CHANNELS no devuelven el valor elegido y un ioctl desconocido da 0) |
 | 3157 | `PENDIENTE` | Software Multi-Channel Audio Mixer (up to 8 channels) | 1 | borrada | no existe en Portix: no hay mezclador, síntesis ni ruta de audio (las muestras de /dev/dsp se descartan, T-184) |
 | 3158 | `PENDIENTE` | Linear Gain Volume Control & Logarithmic Attenuation | 1 | borrada | no existe en Portix: no hay mezclador, síntesis ni ruta de audio (las muestras de /dev/dsp se descartan, T-184) |
 | 3160 | `PENDIENTE` | Pure Synthesis Tone Generation (sine, square, noise) | 1 | borrada | no existe en Portix: no hay mezclador, síntesis ni ruta de audio (las muestras de /dev/dsp se descartan, T-184) |
 | 3161 | `PENDIENTE` | Sound Blaster 16 DSP Register Compatibility | 1 | borrada | no existe en Portix: no hay mezclador, síntesis ni ruta de audio (las muestras de /dev/dsp se descartan, T-184) |
-| 3162 | `PENDIENTE` | Audio Ioctls (SNDCTL_DSP_SPEED, SNDCTL_DSP_CHANNELS) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3162 | `PENDIENTE` | Audio Ioctls (SNDCTL_DSP_SPEED, SNDCTL_DSP_CHANNELS) | 6 | borrada | `/dev/dsp` descarta las muestras; abrir y escribir ya lo cubren 2692, 2693 y 2723; el formato y la salida al HDA los trae T-184 (anotado en el ticket: hoy SNDCTL_DSP_SPEED y _CHANNELS no devuelven el valor elegido y un ioctl desconocido da 0) |
 | 3164 | `PENDIENTE` | Buffer Underrun/Overrun Protection with Padding | 1 | borrada | no existe en Portix: no hay mezclador, síntesis ni ruta de audio (las muestras de /dev/dsp se descartan, T-184) |
 | 3165 | `RESUMEN-DE-EPOCA` | Epoch CII Grand Master Sound Subsystem & Audio Pipeline | 1 | borrada | resumen de época sin prueba propia |
 | 3166 | `PENDIENTE` | DNS Packet Framing (RFC 1035 header, question, answer) | 4 | borrada | ya la cubre TEST 2731 (DNS real contra 10.0.2.2:10053: dos registros A, CNAME con compresión y NXDOMAIN) |
@@ -359,9 +360,9 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3178 | `PENDIENTE` | In-OS Self-Hosting Capability | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3179 | `PENDIENTE` | Fast Syscall Dispatch Latency (< 200 cycles) | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3180 | `PENDIENTE` | Concurrent FS Stress Integrity | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 3181 | `PENDIENTE` | Clean Graphic-to-Text Console Mode Switching | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3182 | `PENDIENTE` | Zero Memory Leak Across 10,000 Process Spawn/Exit Cycles | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3183 | `PENDIENTE` | Segmentation Fault Recovery & Kernel Resilience | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3181 | `PENDIENTE` | Clean Graphic-to-Text Console Mode Switching | 6 | borrada | vive en la consola de texto del núcleo (`kernel/src/ui/terminal_r3.rs`), que la suite no abre; T-112 la convierte en la VT y trae sus pruebas (anotado en el ticket) |
+| 3182 | `PENDIENTE` | Zero Memory Leak Across 10,000 Process Spawn/Exit Cycles | 6 | borrada | ya la cubre la comprobación del runner «Procesos: sin fuga de marcos tras 100 fork+exec (/proc/frames estable)» |
+| 3183 | `PENDIENTE` | Segmentation Fault Recovery & Kernel Resilience | 6 | borrada | ya la cubren TEST 2737, 2864 y 4964 (el hijo muere por SIGSEGV y el padre sigue) |
 | 3184 | `PENDIENTE` | Standalone Independent OS Architecture with Complete Linux ABI | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3185 | `RESUMEN-DE-EPOCA` | Epoch CIV Grand Master 104-Epoch Triumph: Full Operating System | 1 | borrada | resumen de época sin prueba propia |
 | 3186 | `PENDIENTE` | rootfs footprint minimization and on-demand package layout | 1 | borrada | título vago: no nombra un comportamiento comprobable |
@@ -395,10 +396,10 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3214 | `PENDIENTE` | out-of-tree userland project compilation and immediate execution verified | 2 | borrada | ya la cubre el runner (T-005b: rustc compila hola.rs y el binario corre; PCC compila y ejecuta) |
 | 3215 | `RESUMEN-DE-EPOCA` | Epoch CVII Grand Master On-Demand Toolchain & Compiler Infrastructure verified | 1 | borrada | resumen de época sin prueba propia |
 | 3217 | `PENDIENTE` | subpixel font rendering anti-flicker double buffering verified | 1 | borrada | no existe en Portix: sin rasterizador de fuentes vectoriales ni composición por hardware |
-| 3218 | `PENDIENTE` | precise window border collision detection and dragging constraint verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3218 | `PENDIENTE` | precise window border collision detection and dragging constraint verified | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
 | 3219 | `PENDIENTE` | hardware-accelerated 32bpp alpha blending compositing algorithm verified | 1 | borrada | no existe en Portix: sin rasterizador de fuentes vectoriales ni composición por hardware |
-| 3220 | `PENDIENTE` | pdp (portix display protocol) ipc message passing between wm and clients verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3221 | `PENDIENTE` | multi-window z-order depth sorting and focus management verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3220 | `PENDIENTE` | pdp (portix display protocol) ipc message passing between wm and clients verified | 6 | borrada | Portix no tiene el protocolo PDP: solo una `Surface` en memoria en `portix-rt/src/gfx.rs`, sin IPC ni `/tmp/wm/client.win` |
+| 3221 | `PENDIENTE` | multi-window z-order depth sorting and focus management verified | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
 | 3222 | `PENDIENTE` | mouse cursor sprite overlay without background dirt artifacts verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3223 | `PENDIENTE` | clean vbe 1024x768 dirty rectangle update batching verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3224 | `PENDIENTE` | display refresh rate synchronization (60 hz vsync emulation) verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
@@ -497,16 +498,16 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3327 | `PENDIENTE` | subpixel antialiased text rendering with 8-bit coverage blending verified | 1 | borrada | no existe en Portix: sin rasterizador de fuentes vectoriales ni composición por hardware |
 | 3328 | `PENDIENTE` | horizontal font metric tables (advance width, left side bearing, kerning) verified | 1 | borrada | no existe en Portix: sin rasterizador de fuentes vectoriales ni composición por hardware |
 | 3329 | `PENDIENTE` | in-memory glyph cache for zero-latency 60 fps text rendering verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 3331 | `PENDIENTE` | gaussian drop shadows with soft edge gradient for active windows verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3332 | `PENDIENTE` | interactive gui button widget with normal, hover, and pressed states verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3333 | `PENDIENTE` | interactive gui text box widget with blinking text insertion cursor verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3334 | `PENDIENTE` | resizable window frame with edge grip collision and aspect ratio constraints verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3331 | `PENDIENTE` | gaussian drop shadows with soft edge gradient for active windows verified | 6 | borrada | título de aspecto: no nombra un resultado comprobable |
+| 3332 | `PENDIENTE` | interactive gui button widget with normal, hover, and pressed states verified | 6 | borrada | `portix-wm` no tiene widgets de botón ni de caja de texto |
+| 3333 | `PENDIENTE` | interactive gui text box widget with blinking text insertion cursor verified | 6 | borrada | `portix-wm` no tiene widgets de botón ni de caja de texto |
+| 3334 | `PENDIENTE` | resizable window frame with edge grip collision and aspect ratio constraints verified | 6 | borrada | `portix-wm` no redimensiona arrastrando el borde |
 | 3335 | `RESUMEN-DE-EPOCA` | Epoch CXIX Grand Master Vector Graphics & Next-Gen UI verified | 1 | borrada | resumen de época sin prueba propia |
 | 3336 | `PENDIENTE` | ansi truecolor 24-bit color sequence parsing verified | 1 | borrada | no existe en Portix: la consola no tiene color de 24 bits ni transparencia |
 | 3337 | `PENDIENTE` | direct rgb 16.7-million color depth rendering without 256-color truncation verified | 1 | borrada | no existe en Portix: la consola no tiene color de 24 bits ni transparencia |
-| 3338 | `PENDIENTE` | compound text attributes: simultaneous bold, italic, underline, strikethrough verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3340 | `PENDIENTE` | interactive mouse text selection and clipboard buffer copy/paste verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3341 | `PENDIENTE` | intelligent word-wrap with full word boundary preservation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3338 | `PENDIENTE` | compound text attributes: simultaneous bold, italic, underline, strikethrough verified | 6 | borrada | la fuente de `portix-wm` no tiene negrita, cursiva, subrayado ni tachado |
+| 3340 | `PENDIENTE` | interactive mouse text selection and clipboard buffer copy/paste verified | 6 | borrada | `portix-wm` no tiene selección de texto ni portapapeles propio |
+| 3341 | `PENDIENTE` | intelligent word-wrap with full word boundary preservation verified | 6 | borrada | `portix-wm` no parte líneas por palabras |
 | 3342 | `PENDIENTE` | terminal background variable transparency with composite layer pass-through verified | 1 | borrada | no existe en Portix: la consola no tiene color de 24 bits ni transparencia |
 | 3344 | `PENDIENTE` | sub-millisecond terminal render latency per text frame verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3345 | `RESUMEN-DE-EPOCA` | Epoch CXX Grand Master 24-Bit TrueColor Terminal verified | 1 | borrada | resumen de época sin prueba propia |
@@ -700,15 +701,15 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3583 | `PENDIENTE` | absolute system resilience: zero unhandled panics, zero descriptor leaks verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3584 | `PENDIENTE` | deterministic automated headless ci/cd pipeline execution without human intervention | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3585 | `RESUMEN-DE-EPOCA` | Epoch CXLIV Centennial Sovereign Grand Master: VirtIO-GPU Acceleration, Polyphonic MIDI Synth, Native VMX Hype | 1 | borrada | resumen de época sin prueba propia |
-| 3586 | `PENDIENTE` | Wayland Server Unix Socket | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3587 | `PENDIENTE` | wayland binary wire protocol message header format (32-bit object id, 16-bit opcode, 16-bit size) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3588 | `PENDIENTE` | dispatch of wl_display::get_registry requests and emission of global registry events verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3589 | `PENDIENTE` | binding of wl_compositor interface and dynamic allocation of wl_surface objects verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3590 | `PENDIENTE` | wl_shm shared memory management with support for argb8888 and xrgb8888 native color formats verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3591 | `PENDIENTE` | allocation and mapping of wl_shm_pool shared memory pools backed by posix shm file descriptors verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3592 | `PENDIENTE` | creation of wl_buffer objects with byte offset, width, height, and stride within shm pool verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3593 | `PENDIENTE` | atomic binding of buffers to surfaces via wl_surface::attach and commit synchronization verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3594 | `PENDIENTE` | damaged region notification via wl_surface::damage for differential screen blitting verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3586 | `PENDIENTE` | Wayland Server Unix Socket | 6 | borrada | título falso: no hay `/dev/shm/wayland-0`; `/tmp/wayland-0` ya lo usan 4988 y 5023 |
+| 3587 | `PENDIENTE` | wayland binary wire protocol message header format (32-bit object id, 16-bit opcode, 16-bit size) verified | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
+| 3588 | `PENDIENTE` | dispatch of wl_display::get_registry requests and emission of global registry events verified | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
+| 3589 | `PENDIENTE` | binding of wl_compositor interface and dynamic allocation of wl_surface objects verified | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
+| 3590 | `PENDIENTE` | wl_shm shared memory management with support for argb8888 and xrgb8888 native color formats verified | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
+| 3591 | `PENDIENTE` | allocation and mapping of wl_shm_pool shared memory pools backed by posix shm file descriptors verified | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
+| 3592 | `PENDIENTE` | creation of wl_buffer objects with byte offset, width, height, and stride within shm pool verified | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
+| 3593 | `PENDIENTE` | atomic binding of buffers to surfaces via wl_surface::attach and commit synchronization verified | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
+| 3594 | `PENDIENTE` | damaged region notification via wl_surface::damage for differential screen blitting verified | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
 | 3595 | `RESUMEN-DE-EPOCA` | Epoch CXLV Grand Master Native Wayland Surface & Shm Protocol verified | 1 | borrada | resumen de época sin prueba propia |
 | 3599 | `PENDIENTE` | rasterization state setup, z-buffer depth testing, and hardware alpha blending configuration verified | 1 | borrada | no existe en Portix: sin aceleración 3D (virgl) |
 | 3600 | `PENDIENTE` | hardware-accelerated triangle mesh rendering via VIRGL_CCMD_DRAW_VBO without cpu overhead verified | 1 | borrada | no existe en Portix: sin aceleración 3D (virgl) |
@@ -813,8 +814,8 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3714 | `PENDIENTE` | cryptographic package revocation list (crl) audit rejecting tampered packages verified | 1 | borrada | no existe en Portix: no hay red P2P ni lista de revocación de paquetes |
 | 3715 | `RESUMEN-DE-EPOCA` | Epoch CLVII Grand Master Decentralized P2P Package Manager verified | 1 | borrada | resumen de época sin prueba propia |
 | 3716 | `PENDIENTE` | linux software packaging repository metadata and multi-architecture specification verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 3720 | `PENDIENTE` | linux elf binary header validation (EI_OSABI, PT_LOAD, PT_DYNAMIC) for downloaded binaries verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3723 | `PENDIENTE` | sound driver audio buffer binding (/dev/dsp) for real-time sound effects verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3720 | `PENDIENTE` | linux elf binary header validation (EI_OSABI, PT_LOAD, PT_DYNAMIC) for downloaded binaries verified | 6 | convertida | TEST 5024: `execve` de una copia de /bin/true con la cabecera estropeada (texto sin #!, 40 bytes, ELFCLASS32, e_machine ARM, ET_REL) da ENOEXEC; la copia intacta sale con 0 |
+| 3723 | `PENDIENTE` | sound driver audio buffer binding (/dev/dsp) for real-time sound effects verified | 6 | borrada | `/dev/dsp` descarta las muestras; abrir y escribir ya lo cubren 2692, 2693 y 2723; el formato y la salida al HDA los trae T-184 (anotado en el ticket: hoy SNDCTL_DSP_SPEED y _CHANNELS no devuelven el valor elegido y un ioctl desconocido da 0) |
 | 3729 | `PENDIENTE` | deterministic lockstep network synchronization running at 35 tics per second verified | 1 | borrada | no existe en Portix: DOOM no tiene partidas en red |
 | 3731 | `PENDIENTE` | deathmatch and cooperative game mode packet negotiation over udp verified | 1 | borrada | no existe en Portix: DOOM no tiene partidas en red |
 | 3732 | `PENDIENTE` | packet loss detection and adaptive packet redundancy buffering verified | 1 | borrada | no existe en Portix: DOOM no tiene partidas en red |
@@ -895,24 +896,24 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3861 | `PENDIENTE` | atomic 32bpp (R, G, B) pixel write upon passing depth test verified | 1 | borrada | no existe en Portix: no hay rasterizador 3D por software |
 | 3863 | `PENDIENTE` | smooth Gouraud shading with color gradients across adjacent vertices verified | 1 | borrada | no existe en Portix: no hay rasterizador 3D por software |
 | 3865 | `PENDIENTE` | 100% Z-buffer precision coherence verified across 1000 simulation frames verified | 1 | borrada | no existe en Portix: no hay rasterizador 3D por software |
-| 3866 | `PENDIENTE` | desktop compositor initializes expanded catalog of 11 floating windows with Z-ordering verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3867 | `PENDIENTE` | Z-ordering manages bring_to_front elevation and Tab key focus cycle verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3868 | `PENDIENTE` | window minimization and restoration to bottom dock preserving geometry verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3869 | `PENDIENTE` | window maximization toggle preserving original coordinates (orig_x, orig_y, orig_w, orig_h) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3870 | `PENDIENTE` | modern taskbar with start button [PORTIX], quick launch pins and active window tabs verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3872 | `PENDIENTE` | two-column modern start menu with 11 executable applications directly launchable verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3873 | `PENDIENTE` | 11 styled desktop icons in clean grid layout with centered labels verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3874 | `PENDIENTE` | desktop right-click context menu with direct window launching options verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3875 | `PENDIENTE` | decoupled mouse and keyboard dispatch with smooth coordinate bounds clamping verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3876 | `PENDIENTE` | two-pane file explorer with left sidebar quick access (/ , /bin , /etc , /home , /tmp) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3877 | `PENDIENTE` | file explorer navigation toolbar with back, forward, up and reload buttons verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3878 | `PENDIENTE` | file explorer breadcrumb address bar (Portix > /bin) path display verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3879 | `PENDIENTE` | detailed multi-column file list with themed icons, format, size and UNIX permissions verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3880 | `PENDIENTE` | interactive directory navigation via sidebar clicks or file list item clicks verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3866 | `PENDIENTE` | desktop compositor initializes expanded catalog of 11 floating windows with Z-ordering verified | 6 | borrada | título vago: no nombra un comportamiento comprobable |
+| 3867 | `PENDIENTE` | Z-ordering manages bring_to_front elevation and Tab key focus cycle verified | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
+| 3868 | `PENDIENTE` | window minimization and restoration to bottom dock preserving geometry verified | 6 | borrada | `portix-wm` no tiene dock |
+| 3869 | `PENDIENTE` | window maximization toggle preserving original coordinates (orig_x, orig_y, orig_w, orig_h) verified | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
+| 3870 | `PENDIENTE` | modern taskbar with start button [PORTIX], quick launch pins and active window tabs verified | 6 | borrada | título de aspecto: no nombra un resultado comprobable |
+| 3872 | `PENDIENTE` | two-column modern start menu with 11 executable applications directly launchable verified | 6 | borrada | título de aspecto: no nombra un resultado comprobable |
+| 3873 | `PENDIENTE` | 11 styled desktop icons in clean grid layout with centered labels verified | 6 | borrada | título de aspecto: no nombra un resultado comprobable |
+| 3874 | `PENDIENTE` | desktop right-click context menu with direct window launching options verified | 6 | borrada | `portix-wm` no tiene menú contextual |
+| 3875 | `PENDIENTE` | decoupled mouse and keyboard dispatch with smooth coordinate bounds clamping verified | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
+| 3876 | `PENDIENTE` | two-pane file explorer with left sidebar quick access (/ , /bin , /etc , /home , /tmp) verified | 6 | borrada | el explorador de `portix-wm` no tiene barra lateral |
+| 3877 | `PENDIENTE` | file explorer navigation toolbar with back, forward, up and reload buttons verified | 6 | borrada | el explorador de `portix-wm` no tiene barra de navegación |
+| 3878 | `PENDIENTE` | file explorer breadcrumb address bar (Portix > /bin) path display verified | 6 | borrada | el explorador de `portix-wm` no tiene barra de direcciones |
+| 3879 | `PENDIENTE` | detailed multi-column file list with themed icons, format, size and UNIX permissions verified | 6 | borrada | título de aspecto: no nombra un resultado comprobable |
+| 3880 | `PENDIENTE` | interactive directory navigation via sidebar clicks or file list item clicks verified | 6 | borrada | el explorador de `portix-wm` no tiene barra lateral |
 | 3881 | `PENDIENTE` | graphic web browser with dynamic tab strip and close tab buttons verified | 1 | borrada | no existe en Portix: no hay navegador |
 | 3882 | `PENDIENTE` | web browser navigation toolbar with back, forward, reload and TLS 1.3 URL bar verified | 1 | borrada | no existe en Portix: no hay navegador |
 | 3883 | `PENDIENTE` | rich card-based web page layout rendering with gradients and structured typography verified | 1 | borrada | no existe en Portix: no hay navegador |
-| 3884 | `PENDIENTE` | seamless file explorer to code editor linkage opening text files automatically verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3884 | `PENDIENTE` | seamless file explorer to code editor linkage opening text files automatically verified | 6 | borrada | el explorador no abre ficheros en un editor; el editor que guarda lo trae T-111 |
 | 3885 | `RESUMEN-DE-EPOCA` | Epoch CLXXIV Grand Master: Vulkan 1.3, Modern Desktop, Two-Pane Explorer & Web Browser verified | 1 | borrada | resumen de época sin prueba propia |
 | 3886 | `PENDIENTE` | 8-channel stereo software audio mixer initialization at 44.1 kHz sampling rate verified | 1 | borrada | no existe en Portix: no hay mezclador ni síntesis de audio |
 | 3887 | `PENDIENTE` | independent per-channel PCM sample buffering and active playback tracking verified | 1 | borrada | no existe en Portix: no hay mezclador ni síntesis de audio |
@@ -945,7 +946,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3916 | `PENDIENTE` | sovereign web browser dynamic multi-tab state management verified | 1 | borrada | no existe en Portix: no hay navegador |
 | 3917 | `PENDIENTE` | URL bar address parsing and protocol scheme handling for http, https and file verified | 1 | borrada | no existe en Portix: no hay navegador |
 | 3918 | `PENDIENTE` | local HTTP server home page rendering and document parsing verified | 1 | borrada | no existe en Portix: no hay navegador |
-| 3920 | `PENDIENTE` | REST telemetry extraction of Portix OS version, memory usage, PIT ticks, and SMP cores verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3920 | `PENDIENTE` | REST telemetry extraction of Portix OS version, memory usage, PIT ticks, and SMP cores verified | 6 | borrada | `/api/status` solo lleva la versión (ya la comprueba el runner con TLS, T-232); memoria, ticks y núcleos no existen. Hallazgo: `/api/uptime` da 4200 fijo (T-258) |
 | 3921 | `PENDIENTE` | distributed package list endpoint http://p2p.portix.org/packages browser rendering verified | 1 | borrada | no existe en Portix: no hay navegador |
 | 3922 | `PENDIENTE` | official documentation portal https://portix.org/docs navigation and content layout verified | 1 | borrada | no existe en Portix: no hay navegador |
 | 3923 | `PENDIENTE` | interactive browser tab switching with real-time viewport update verified | 1 | borrada | no existe en Portix: no hay navegador |
@@ -961,14 +962,14 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3933 | `PENDIENTE` | SSH-2 Ed25519 host key authentication verification verified | 1 | borrada | no existe en Portix: no hay servidor SSH |
 | 3934 | `PENDIENTE` | SSH-2 interactive PTY pseudo-terminal channel multiplexing verified | 1 | borrada | no existe en Portix: no hay servidor SSH |
 | 3935 | `RESUMEN-DE-EPOCA` | Epoch CLXXIX Grand Master: Advanced Networking & Sovereign SSH-2 Suite verified | 1 | borrada | resumen de época sin prueba propia |
-| 3936 | `PENDIENTE` | Wayland protocol wl_display and registry dispatching verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3937 | `PENDIENTE` | wl_shm shared memory backing pool creation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3938 | `PENDIENTE` | zero-copy 32bpp ARGB shared buffer allocation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3940 | `PENDIENTE` | compositor alpha blending algorithm with 8-bit channel arithmetic verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3941 | `PENDIENTE` | modern Adwaita soft drop shadow geometry compositing verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3936 | `PENDIENTE` | Wayland protocol wl_display and registry dispatching verified | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
+| 3937 | `PENDIENTE` | wl_shm shared memory backing pool creation verified | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
+| 3938 | `PENDIENTE` | zero-copy 32bpp ARGB shared buffer allocation verified | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
+| 3940 | `PENDIENTE` | compositor alpha blending algorithm with 8-bit channel arithmetic verified | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
+| 3941 | `PENDIENTE` | modern Adwaita soft drop shadow geometry compositing verified | 6 | borrada | título de aspecto: no nombra un resultado comprobable |
 | 3942 | `PENDIENTE` | translucent window frame blending with desktop background verified | 1 | borrada | no existe en Portix: no hay translucidez de ventanas |
-| 3943 | `PENDIENTE` | Wayland surface commit and damage region redraw clipping verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3944 | `PENDIENTE` | asynchronous multi-client frame synchronization verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3943 | `PENDIENTE` | Wayland surface commit and damage region redraw clipping verified | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
+| 3944 | `PENDIENTE` | asynchronous multi-client frame synchronization verified | 6 | borrada | `portix-wl --serve` atiende a un cliente cada vez |
 | 3945 | `RESUMEN-DE-EPOCA` | Epoch CLXXX Grand Master: Wayland Compositor, SHM Buffers & Alpha Blending verified | 1 | borrada | resumen de época sin prueba propia |
 | 3946 | `PENDIENTE` | Ext2 superblock parsing and magic number 0xEF53 validation verified | 5 | borrada | ya la cubre el runner («L2: e2fsck -fn del anfitrion sobre el ext2 escrito por Portix (salida 0)» y T-001: indirecto triple) y TEST 4912; la raíz ext2 se monta en cada arranque |
 | 3947 | `PENDIENTE` | Ext2 block group descriptor table traversal verified | 5 | borrada | ya la cubre el runner («L2: e2fsck -fn del anfitrion sobre el ext2 escrito por Portix (salida 0)» y T-001: indirecto triple) y TEST 4912 |
@@ -1009,10 +1010,10 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4017 | `PENDIENTE` | PTY Slave Node Enumeration (/dev/pts/N) | 3 | borrada | ya la cubre TEST 1665 y 387 |
 | 4018 | `PENDIENTE` | Termios Flags & Canonical Line Buffering Mode | 3 | convertida | PTY en modo canónico (ICANON|ECHO): sin NL no hay nada que leer, VERASE borra, la línea llega entera y el eco vuelve al maestro |
 | 4019 | `PENDIENTE` | Termios Raw Mode & Single-Byte Dispatch | 3 | convertida | PTY en crudo (sin ICANON ni ECHO, VMIN=1): cada byte llega solo y sin eco |
-| 4021 | `PENDIENTE` | ANSI CSI Color Escape Sequence Parsing (30-37, 40-47) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4021 | `PENDIENTE` | ANSI CSI Color Escape Sequence Parsing (30-37, 40-47) | 6 | borrada | vive en la consola de texto del núcleo (`kernel/src/ui/terminal_r3.rs`), que la suite no abre; T-112 la convierte en la VT y trae sus pruebas (anotado en el ticket) |
 | 4022 | `PENDIENTE` | ANSI 256-Color & 24-bit TrueColor RGB Formatting | 1 | borrada | no existe en Portix: la consola no tiene color de 24 bits |
-| 4023 | `PENDIENTE` | ANSI Cursor Positioning (\\e[row;colH) & Relative Motion | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4024 | `PENDIENTE` | Screen Clearance (\\e[2J) & Line Erase (\\e[K) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4023 | `PENDIENTE` | ANSI Cursor Positioning (\\e[row;colH) & Relative Motion | 6 | borrada | vive en la consola de texto del núcleo (`kernel/src/ui/terminal_r3.rs`), que la suite no abre; T-112 la convierte en la VT y trae sus pruebas (anotado en el ticket) |
+| 4024 | `PENDIENTE` | Screen Clearance (\\e[2J) & Line Erase (\\e[K) | 6 | borrada | vive en la consola de texto del núcleo (`kernel/src/ui/terminal_r3.rs`), que la suite no abre; T-112 la convierte en la VT y trae sus pruebas (anotado en el ticket) |
 | 4025 | `RESUMEN-DE-EPOCA` | Epoch CLXXXVIII Grand Master: PTY Subsystem & ANSI/VT100 Terminal Engine Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4032 | `PENDIENTE` | Dynamic Tmpfs Memory Quota (16MB Hard Limit) | 1 | borrada | no existe en Portix: tmpfs no tiene cuota |
 | 4033 | `PENDIENTE` | Tmpfs Enospc Enforcement on Quota Overflow | 1 | borrada | no existe en Portix: tmpfs no tiene cuota |
@@ -1088,21 +1089,21 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4120 | `PENDIENTE` | Software Rollback to Previous Generation Snapshot | 1 | borrada | no existe en Portix: no hay almacén de paquetes por generaciones |
 | 4121 | `PENDIENTE` | CoW Subvolume Linkage with Package Store Generations | 1 | borrada | no existe en Portix: no hay sistema de ficheros CoW con instantáneas |
 | 4122 | `PENDIENTE` | Multi-Package Isolated Environmental Closures | 1 | borrada | no existe en Portix: no hay almacén de paquetes por generaciones |
-| 4123 | `PENDIENTE` | Cryptographic Signature Verification over Manifest | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4123 | `PENDIENTE` | Cryptographic Signature Verification over Manifest | 6 | borrada | ya la cubre T-004 en el runner (InRelease real aceptado y manipulado rechazado, firma OpenPGP) |
 | 4124 | `PENDIENTE` | Package Store Garbage Collection Unreferenced Sweeping | 1 | borrada | no existe en Portix: no hay almacén de paquetes por generaciones |
 | 4125 | `RESUMEN-DE-EPOCA` | Epoch CXCVIII Grand Master: Nix-Style Reproducible Package Engine Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4126 | `PENDIENTE` | Unix Domain Socket Wayland Endpoint /run/user/1000/wayland-0 | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4127 | `PENDIENTE` | Protocol Interface Registry Binding (wl_compositor & wl_shm) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4128 | `PENDIENTE` | XDG Shell Surface Lifecycle (xdg_wm_base & xdg_toplevel) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4129 | `PENDIENTE` | Toplevel Window State Transitions (Normal, Maximized, Fullscreen) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4130 | `PENDIENTE` | Shared Memory Buffer (wl_shm) Zero-Copy Frame Submission | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4131 | `PENDIENTE` | Compositor Damage Tracking & Frame Callback Synchronization | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4126 | `PENDIENTE` | Unix Domain Socket Wayland Endpoint /run/user/1000/wayland-0 | 6 | borrada | título falso: el socket es `/tmp/wayland-0`, no `/run/user/1000/wayland-0` |
+| 4127 | `PENDIENTE` | Protocol Interface Registry Binding (wl_compositor & wl_shm) | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
+| 4128 | `PENDIENTE` | XDG Shell Surface Lifecycle (xdg_wm_base & xdg_toplevel) | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
+| 4129 | `PENDIENTE` | Toplevel Window State Transitions (Normal, Maximized, Fullscreen) | 6 | borrada | `xdg_toplevel` de `portix-wl` ignora set_maximized y set_fullscreen |
+| 4130 | `PENDIENTE` | Shared Memory Buffer (wl_shm) Zero-Copy Frame Submission | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
+| 4131 | `PENDIENTE` | Compositor Damage Tracking & Frame Callback Synchronization | 6 | convertida | TEST 5023: un cliente Wayland escrito a mano abre una ventana wl_shm en `portix-wl --serve --once` (registro, formatos ARGB8888 y XRGB8888, pool por SCM_RIGHTS sobre un memfd, dos wl_buffer con desplazamiento y stride, attach, damage, frame callback y release en cada frame, el mismo hash de píxeles en el `[T006-FRAME]` del servidor y salida 0) |
 | 4135 | `RESUMEN-DE-EPOCA` | Epoch CXCIX Grand Master: Wayland Compositor & XWayland Architecture Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4136 | `PENDIENTE` | CFS Nice Priority to Weight Mapping (-20 to +19) | 1 | borrada | no existe en Portix: no hay CFS (vruntime, árbol rojinegro) ni robo de trabajo |
 | 4137 | `PENDIENTE` | Virtual Runtime (vruntime) Proportional Calculation | 1 | borrada | no existe en Portix: no hay CFS (vruntime, árbol rojinegro) ni robo de trabajo |
 | 4138 | `PENDIENTE` | Red-Black Tree Runqueue Minimum vruntime Selection | 1 | borrada | no existe en Portix: no hay CFS (vruntime, árbol rojinegro) ni robo de trabajo |
 | 4139 | `PENDIENTE` | Multi-Core SMP Work-Stealing Load Balancing | 1 | borrada | no existe en Portix: no hay CFS (vruntime, árbol rojinegro) ni robo de trabajo |
-| 4140 | `PENDIENTE` | Latency-Sensitive Interactive Thread Preemption | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4140 | `PENDIENTE` | Latency-Sensitive Interactive Thread Preemption | 6 | borrada | título vago: no nombra un comportamiento comprobable |
 | 4142 | `RESUMEN-DE-EPOCA` | RCU Quiescent State Detection & Grace Period Epoch | 1 | borrada | resumen de época sin prueba propia |
 | 4145 | `RESUMEN-DE-EPOCA` | Epoch CC Grand Master: Completely Fair Scheduler & Lockless RCU Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4146 | `PENDIENTE` | IPv6 Header Format & Version 6 Field (0x86DD) | 4 | borrada | ya la cubre el runner (ping6 real a fec0::3 y ::1) |
@@ -1114,7 +1115,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4155 | `RESUMEN-DE-EPOCA` | Epoch CCI Grand Master: IPv6, WireGuard VPN & XDP eBPF Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4157 | `PENDIENTE` | SPIR-V Stream Header Magic Number (0x07230203) & OpCode Dispatch | 1 | borrada | no existe en Portix: no hay Vulkan ni SPIR-V |
 | 4158 | `PENDIENTE` | SPIR-V MatrixTimesVector Transformation Evaluation | 1 | borrada | no existe en Portix: no hay Vulkan ni SPIR-V |
-| 4162 | `PENDIENTE` | Parametric Drop Shadow Alpha Attenuation on xdg_toplevel | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4162 | `PENDIENTE` | Parametric Drop Shadow Alpha Attenuation on xdg_toplevel | 6 | borrada | título de aspecto: no nombra un resultado comprobable |
 | 4163 | `PENDIENTE` | Cubic Ease-In-Out Animation Progress Formula (3t^2 - 2t^3) | 1 | borrada | no existe en Portix: no hay animaciones con easing |
 | 4165 | `RESUMEN-DE-EPOCA` | Epoch CCII Grand Master: Vulkan 1.3 ICD, SPIR-V & Wayland FX Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4166 | `PENDIENTE` | Capability Space (CSpace) Token Structure & Badge Authentication | 1 | borrada | no existe en Portix: Portix es monolítico: no hay CSpace ni servidores IPC |
@@ -1130,10 +1131,10 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4176 | `PENDIENTE` | Self-Hosting Native Compiler Pipeline Verification (/bin/portix-cc) | 2 | borrada | ya la cubre el runner (PCC compila y ejecuta prueba_pcc.c y diagnostica errores) |
 | 4177 | `PENDIENTE` | Self-Hosting Dynamic Linker & Runtime Verification (/bin/ld-portix) | 2 | borrada | ya la cubre el runner («ELF: /bin/ld-portix Dynamic Linker Verification») |
 | 4178 | `PENDIENTE` | Autonomous In-Memory Compilation & Assembly of System Utilities | 1 | borrada | no existe en Portix: no hay compilación de utilidades en memoria |
-| 4179 | `PENDIENTE` | Binary Space Partitioning (BSP) Screen Tiling Geometry Calculation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4180 | `PENDIENTE` | Dynamic Window Insertion & Split Direction (Horizontal vs Vertical) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4181 | `PENDIENTE` | Zero-Overlap Window Partitioning on 1024x768 Display | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4182 | `PENDIENTE` | Directional Focus Navigation Across Tiled Workspaces | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4179 | `PENDIENTE` | Binary Space Partitioning (BSP) Screen Tiling Geometry Calculation | 6 | borrada | el mosaico de `portix-wm` son cuatro disposiciones fijas, no BSP |
+| 4180 | `PENDIENTE` | Dynamic Window Insertion & Split Direction (Horizontal vs Vertical) | 6 | borrada | el mosaico de `portix-wm` son cuatro disposiciones fijas, no BSP |
+| 4181 | `PENDIENTE` | Zero-Overlap Window Partitioning on 1024x768 Display | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
+| 4182 | `PENDIENTE` | Directional Focus Navigation Across Tiled Workspaces | 6 | borrada | el mosaico de `portix-wm` no tiene foco direccional |
 | 4183 | `PENDIENTE` | Waybar / Portix-Bar Integrated System Telemetry (CPU, RAM, Workspaces) | 1 | borrada | no existe en Portix: no hay barra de telemetría ni portix-mux |
 | 4184 | `PENDIENTE` | Terminal Multiplexer (portix-mux) Split-Pane Virtual Terminals | 1 | borrada | no existe en Portix: no hay barra de telemetría ni portix-mux |
 | 4185 | `RESUMEN-DE-EPOCA` | Epoch CCIV Grand Master: Self-Hosting System & Sway/i3 Tiling Engine Verified | 1 | borrada | resumen de época sin prueba propia |
@@ -1421,8 +1422,8 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4579 | `PENDIENTE` | Acrylic Blur Radius and Modern Rounded Corners (10px) | 1 | borrada | no existe en Portix: sin temas, colores de acento, desenfoque ni fuentes vectoriales |
 | 4580 | `PENDIENTE` | Vector Font Subpixel Glyphs Rendering Smoothness | 1 | borrada | no existe en Portix: sin temas, colores de acento, desenfoque ni fuentes vectoriales |
 | 4581 | `PENDIENTE` | High-Contrast Theme for Accessibility Compliance | 1 | borrada | no existe en Portix: sin temas, colores de acento, desenfoque ni fuentes vectoriales |
-| 4582 | `PENDIENTE` | Multi-Window Z-Ordering and Focus Elevation Tracking | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4583 | `PENDIENTE` | Damage Tracking and Partial Dirty Rectangles Redraw | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4582 | `PENDIENTE` | Multi-Window Z-Ordering and Focus Elevation Tracking | 6 | borrada | la lógica existe en `portix-wm`, pero no tiene un punto de entrada que `test_posix` pueda llamar; T-111, que reescribe esa parte, trae sus pruebas en el anfitrión (anotado en el ticket) |
+| 4583 | `PENDIENTE` | Damage Tracking and Partial Dirty Rectangles Redraw | 6 | borrada | `portix-wm` no lleva cuenta de rectángulos dañados: repinta entero |
 | 4585 | `RESUMEN-DE-EPOCA` | Epoch CCXLIV Grand Master: Color Space Mapping (sRGB to Linear) | 1 | borrada | resumen de época sin prueba propia |
 | 4586 | `PENDIENTE` | Trackpad Two-Finger Inertial Scroll Physics | 1 | borrada | no existe en Portix: no hay gestos de trackpad |
 | 4587 | `PENDIENTE` | Pinch-to-Zoom Centroid and Scale Factor Calculation | 1 | borrada | no existe en Portix: no hay gestos de trackpad |

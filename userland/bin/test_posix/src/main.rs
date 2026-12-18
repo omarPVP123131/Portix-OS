@@ -1476,6 +1476,23 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Ok(r) => println!("[TEST 5022] pkg del falla si no puede escribir su base de datos: {}", r),
         Err(e) => println!("[TEST 5022] FAIL: {}", e),
     }
+    // [T-105, lote 6] TEST 5023: una ventana wl_shm de verdad. Cliente Wayland
+    // escrito a mano contra `portix-wl --serve --once`: wl_shm anuncia ARGB8888
+    // y XRGB8888; pool por SCM_RIGHTS sobre un memfd; dos wl_buffer con
+    // desplazamiento y stride; attach + damage + frame + commit dos veces, con
+    // wl_buffer.release antes del done de cada callback; el servidor sale con 0
+    // tras componer el frame no uniforme. El runner exige ademas que su
+    // [T006-FRAME] lleve el mismo hash de pixeles que calcula el cliente.
+    match t5023_ventana_shm() {
+        Ok((h, r)) => println!("[TEST 5023] portix-wl compone una ventana wl_shm de un cliente: registro, formatos, pool por SCM_RIGHTS, dos buffers, release y frame callback por frame, hash={} ({})", h, r),
+        Err(e) => println!("[TEST 5023] FAIL: {}", e),
+    }
+    // [T-105, lote 6] TEST 5024: execve valida la cabecera ELF (validate_elf):
+    // texto sin #!, 40 bytes, ELFCLASS32, e_machine ARM y ET_REL dan -ENOEXEC.
+    match t105_execve_rejects_bad_elf() {
+        Ok(r) => println!("[TEST 5024] execve rechaza cabeceras ELF malas con ENOEXEC: {}", r),
+        Err(e) => println!("[TEST 5024] FAIL: {}", e),
+    }
 
     // [T-162, RFC-0025] TEST 4953: kill con la regla de Linux. Como uid 1001,
     // kill, tgkill, rt_sigqueueinfo, rt_tgsigqueueinfo y pidfd_send_signal a un
@@ -40647,22 +40664,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3077. PDP ARGB32 Color Layout & Byte Order
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3077] PENDIENTE: PDP ARGB32 Color Layout & Byte Order (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3078. PDP Shared Buffer (SHM) Key Exchange (/tmp/wm/client.win)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3078] PENDIENTE: PDP Shared Buffer (SHM) Key Exchange (/tmp/wm/client.win) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3079. PDP Surface Alpha Blending Transparency (alpha_blend math)
     {
         let src = 0xFFFFFFFF; // White
@@ -40676,162 +40677,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3080. PDP Damage Rect Tracking & Incremental Updates
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3080] PENDIENTE: PDP Damage Rect Tracking & Incremental Updates (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
 
-    // 3082. PDP Bidirectional Event Multiplexing (Pointer & Keyboard)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3082] PENDIENTE: PDP Bidirectional Event Multiplexing (Pointer & Keyboard) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
 
-    // 3086. Text Glyph Bounding Box Accounting
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3086] PENDIENTE: Text Glyph Bounding Box Accounting (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3088. Dynamic Word Wrap & Line Breaking Prevention
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3088] PENDIENTE: Dynamic Word Wrap & Line Breaking Prevention (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3089. Multi-Layer Alpha Compositing (32-bit ARGB)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3089] PENDIENTE: Multi-Layer Alpha Compositing (32-bit ARGB) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3090. Drop Shadow Rendering without Degradation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3090] PENDIENTE: Drop Shadow Rendering without Degradation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3092. Window Titlebar Gradient Blending
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3092] PENDIENTE: Window Titlebar Gradient Blending (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3096. Window Client Area vs Non-Client Geometry
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3096] PENDIENTE: Window Client Area vs Non-Client Geometry (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3097. Hit-Testing Titlebar Drag Area
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3097] PENDIENTE: Hit-Testing Titlebar Drag Area (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3098. Window Close [X] Button Boundary Hit Test
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3098] PENDIENTE: Window Close [X] Button Boundary Hit Test (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3099. Window Maximize [+] & Minimize [-] Hit Test
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3099] PENDIENTE: Window Maximize [+] & Minimize [-] Hit Test (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3100. Dock Boundary Collision & Screen Margin Restraints
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3100] PENDIENTE: Dock Boundary Collision & Screen Margin Restraints (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3101. Z-Order Elevation on Window Click
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3101] PENDIENTE: Z-Order Elevation on Window Click (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3102. Focus Switching & Active Titlebar State
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3102] PENDIENTE: Focus Switching & Active Titlebar State (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3103. Context Menu Sub-Item Coordinate Mapping
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3103] PENDIENTE: Context Menu Sub-Item Coordinate Mapping (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3104. Start Menu Hit Boundary & Auto-Dismiss
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3104] PENDIENTE: Start Menu Hit Boundary & Auto-Dismiss (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3106. Terminal Ring Buffer Geometry (History Tail Calculation)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3106] PENDIENTE: Terminal Ring Buffer Geometry (History Tail Calculation) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3108. Non-Destructive 2px Vertical Cursor Inversion
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3108] PENDIENTE: Non-Destructive 2px Vertical Cursor Inversion (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3112. Input Buffer Line Editing & Backspace Handling
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3112] PENDIENTE: Input Buffer Line Editing & Backspace Handling (el sustrato existe: edición de línea y retroceso: kernel/src/console/terminal/editor.rs; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
 
 
     // =========================================================================
@@ -41270,25 +41119,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // EPOCH CII: HARDWARE ACCELERATION & SOUND PIPELINE
     // =========================================================================
 
-    // 3156. PCM Audio Node Structure (/dev/dsp, 44.1kHz 16-bit stereo)
-    {
-        println!("[TEST 3156] PENDIENTE: PCM Audio Node (/dev/dsp) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
     // 3159. Circular DMA Buffer for Glitch-Free Playback
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3159] SIN-SUSTRATO (T-184): Circular DMA Buffer for Glitch-Free Playback (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-
-    // 3162. Audio Ioctls (SNDCTL_DSP_SPEED, SNDCTL_DSP_CHANNELS)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3162] PENDIENTE: Audio Ioctls (SNDCTL_DSP_SPEED, SNDCTL_DSP_CHANNELS) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
 
@@ -41351,56 +41187,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // =========================================================================
 
 
-    // 3181. Clean Graphic-to-Text Console Mode Switching
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3181] PENDIENTE: Clean Graphic-to-Text Console Mode Switching (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3182. Zero Memory Leak Across 10,000 Process Spawn/Exit Cycles
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3182] PENDIENTE: Zero Memory Leak Across 10,000 Process Spawn/Exit Cycles (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3183. Segmentation Fault Recovery & Kernel Resilience
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3183] PENDIENTE: Segmentation Fault Recovery & Kernel Resilience (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
         // 3186. rootfs footprint minimization and on-demand package layout verified
 
-
-    // 3218. precise window border collision detection and dragging constraint verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3218] PENDIENTE: precise window border collision detection and dragging constraint verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3220. pdp (portix display protocol) ipc message passing between wm and clients verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3220] PENDIENTE: pdp (portix display protocol) ipc message passing between wm and clients verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3221. multi-window z-order depth sorting and focus management verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3221] PENDIENTE: multi-window z-order depth sorting and focus management verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
 
     // 3264. cross-device link rejection (exdev) across different mountpoints verified
@@ -41427,62 +41215,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 3331. gaussian drop shadows with soft edge gradient for active windows verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3331] PENDIENTE: gaussian drop shadows with soft edge gradient for active windows verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3332. interactive gui button widget with normal, hover, and pressed states verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3332] PENDIENTE: interactive gui button widget with normal, hover, and pressed states verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3333. interactive gui text box widget with blinking text insertion cursor verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3333] PENDIENTE: interactive gui text box widget with blinking text insertion cursor verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3334. resizable window frame with edge grip collision and aspect ratio constraints verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3334] PENDIENTE: resizable window frame with edge grip collision and aspect ratio constraints verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3338. compound text attributes: simultaneous bold, italic, underline, strikethrough verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3338] PENDIENTE: compound text attributes: simultaneous bold, italic, underline, strikethrough verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3340. interactive mouse text selection and clipboard buffer copy/paste verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3340] PENDIENTE: interactive mouse text selection and clipboard buffer copy/paste verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3341. intelligent word-wrap with full word boundary preservation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3341] PENDIENTE: intelligent word-wrap with full word boundary preservation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
 
     // 3362. posix file type mapping (regular, directory, symlink, block/char device) verified
@@ -41764,75 +41496,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 3586. creation and binding of wayland server unix domain socket (/tmp/wayland-0 and /dev/shm/wayland-0) verified
-    {
-        println!("[TEST 3586] PENDIENTE: Wayland Server Unix Socket (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3587. wayland binary wire protocol message header format (32-bit object id, 16-bit opcode, 16-bit size) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3587] PENDIENTE: wayland binary wire protocol message header format (32-bit object id, 16-bit opcode, 16-bit size) verified (el sustrato existe: protocolo Wayland en userland/bin/portix-wl/src/real.rs; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
-
-    // 3588. dispatch of wl_display::get_registry requests and emission of global registry events verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3588] PENDIENTE: dispatch of wl_display::get_registry requests and emission of global registry events verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3589. binding of wl_compositor interface and dynamic allocation of wl_surface objects verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3589] PENDIENTE: binding of wl_compositor interface and dynamic allocation of wl_surface objects verified (el sustrato existe: wl_compositor y wl_surface en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
-
-    // 3590. wl_shm shared memory management with support for argb8888 and xrgb8888 native color formats verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3590] PENDIENTE: wl_shm shared memory management with support for argb8888 and xrgb8888 native color formats verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3591. allocation and mapping of wl_shm_pool shared memory pools backed by posix shm file descriptors verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3591] PENDIENTE: allocation and mapping of wl_shm_pool shared memory pools backed by posix shm file descriptors verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3592. creation of wl_buffer objects with byte offset, width, height, and stride within shm pool verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3592] PENDIENTE: creation of wl_buffer objects with byte offset, width, height, and stride within shm pool verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3593. atomic binding of buffers to surfaces via wl_surface::attach and commit synchronization verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3593] PENDIENTE: atomic binding of buffers to surfaces via wl_surface::attach and commit synchronization verified (el sustrato existe: wl_surface attach/commit en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
-
-    // 3594. damaged region notification via wl_surface::damage for differential screen blitting verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3594] PENDIENTE: damaged region notification via wl_surface::damage for differential screen blitting verified (el sustrato existe: wl_surface damage en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
-
 
     // 3611. [T-105] SHA-384 con los vectores de FIPS 180-4 («abc» y el mensaje de
     // 112 bytes, que ocupa dos bloques) y la autoprueba ECDSA P-384 de la RFC 6979
@@ -41913,22 +41576,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 3720. linux elf binary header validation (EI_OSABI, PT_LOAD, PT_DYNAMIC) for downloaded binaries verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3720] PENDIENTE: linux elf binary header validation (EI_OSABI, PT_LOAD, PT_DYNAMIC) for downloaded binaries verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3723. sound driver audio buffer binding (/dev/dsp) for real-time sound effects verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3723] PENDIENTE: sound driver audio buffer binding (/dev/dsp) for real-time sound effects verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
 
     // 3757. kernel ring 0 ebpf register file (r0-r10) and 64-bit instruction interpreter verified
@@ -41981,198 +41628,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 3866. desktop compositor initializes expanded catalog of 11 floating windows with Z-ordering verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3866] PENDIENTE: desktop compositor initializes expanded catalog of 11 floating windows with Z-ordering verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3867. Z-ordering manages bring_to_front elevation and Tab key focus cycle verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3867] PENDIENTE: Z-ordering manages bring_to_front elevation and Tab key focus cycle verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3868. window minimization and restoration to bottom dock preserving geometry verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3868] PENDIENTE: window minimization and restoration to bottom dock preserving geometry verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3869. window maximization toggle preserving original coordinates (orig_x, orig_y, orig_w, orig_h) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3869] PENDIENTE: window maximization toggle preserving original coordinates (orig_x, orig_y, orig_w, orig_h) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3870. modern taskbar with start button [PORTIX], quick launch pins and active window tabs verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3870] PENDIENTE: modern taskbar with start button [PORTIX], quick launch pins and active window tabs verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3872. two-column modern start menu with 11 executable applications directly launchable verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3872] PENDIENTE: two-column modern start menu with 11 executable applications directly launchable verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3873. 11 styled desktop icons in clean grid layout with centered labels verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3873] PENDIENTE: 11 styled desktop icons in clean grid layout with centered labels verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3874. desktop right-click context menu with direct window launching options verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3874] PENDIENTE: desktop right-click context menu with direct window launching options verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3875. decoupled mouse and keyboard dispatch with smooth coordinate bounds clamping verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3875] PENDIENTE: decoupled mouse and keyboard dispatch with smooth coordinate bounds clamping verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3876. two-pane file explorer with left sidebar quick access (/ , /bin , /etc , /home , /tmp) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3876] PENDIENTE: two-pane file explorer with left sidebar quick access (/ , /bin , /etc , /home , /tmp) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3877. file explorer navigation toolbar with back, forward, up and reload buttons verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3877] PENDIENTE: file explorer navigation toolbar with back, forward, up and reload buttons verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3878. file explorer breadcrumb address bar (Portix > /bin) path display verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3878] PENDIENTE: file explorer breadcrumb address bar (Portix > /bin) path display verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3879. detailed multi-column file list with themed icons, format, size and UNIX permissions verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3879] PENDIENTE: detailed multi-column file list with themed icons, format, size and UNIX permissions verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3880. interactive directory navigation via sidebar clicks or file list item clicks verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3880] PENDIENTE: interactive directory navigation via sidebar clicks or file list item clicks verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3884. seamless file explorer to code editor linkage opening text files automatically verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3884] PENDIENTE: seamless file explorer to code editor linkage opening text files automatically verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
 
     // ── Época CLXXVIII: Navegador Web Soberano, Pestañas Dinámicas y API REST ──────────────────────────
 
 
-    // 3920. REST telemetry extraction of Portix OS version, memory usage, PIT ticks, and SMP cores verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3920] PENDIENTE: REST telemetry extraction of Portix OS version, memory usage, PIT ticks, and SMP cores verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
 
     // ── Época CLXXX: Servidor Wayland Desacoplado, Memoria Compartida (SHM) y Mezcla Alfa ─────────────
 
-    // 3936. Wayland protocol wl_display and registry dispatching verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3936] PENDIENTE: Wayland protocol wl_display and registry dispatching verified (el sustrato existe: wl_display y wl_registry en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
-
-    // 3937. wl_shm shared memory backing pool creation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3937] PENDIENTE: wl_shm shared memory backing pool creation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3938. zero-copy 32bpp ARGB shared buffer allocation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3938] PENDIENTE: zero-copy 32bpp ARGB shared buffer allocation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3940. compositor alpha blending algorithm with 8-bit channel arithmetic verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3940] PENDIENTE: compositor alpha blending algorithm with 8-bit channel arithmetic verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3941. modern Adwaita soft drop shadow geometry compositing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3941] PENDIENTE: modern Adwaita soft drop shadow geometry compositing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3943. Wayland surface commit and damage region redraw clipping verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3943] PENDIENTE: Wayland surface commit and damage region redraw clipping verified (el sustrato existe: commit y damage en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
-
-    // 3944. asynchronous multi-client frame synchronization verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3944] PENDIENTE: asynchronous multi-client frame synchronization verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
 
     // ── Época CLXXXII: Shell Avanzado con Tuberías (Pipes), Redirecciones y Filtros ────────────────────
@@ -42454,30 +41917,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 4021. ANSI CSI Color Escape Sequence Parsing (30-37, 40-47)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4021] PENDIENTE: ANSI CSI Color Escape Sequence Parsing (30-37, 40-47) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4023. ANSI Cursor Positioning (\\e[row;colH) & Relative Motion
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4023] PENDIENTE: ANSI Cursor Positioning (\\e[row;colH) & Relative Motion (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4024. Screen Clearance (\\e[2J) & Line Erase (\\e[K)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4024] PENDIENTE: Screen Clearance (\\e[2J) & Line Erase (\\e[K) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // ── ÉPOCA CLXXXIX: SISTEMA DE ARCHIVOS FUSE Y TMPFS DINÁMICO ──────────────
     // 4026. FUSE Kernel Device /dev/fuse Registration
     {
@@ -42749,64 +42188,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CXCVIII: Reproducible Nix-style Package Store & DAG (Tests 4116 to 4125) ──
 
-    // 4123. Cryptographic Signature Verification over Manifest
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4123] PENDIENTE: Cryptographic Signature Verification over Manifest (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // ── Época CXCIX: Wayland xdg-shell & XWayland Compatibility (Tests 4126 to 4135) ──
 
-
-    // 4126. Unix Domain Socket Wayland Endpoint /run/user/1000/wayland-0
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4126] PENDIENTE: Unix Domain Socket Wayland Endpoint /run/user/1000/wayland-0 (el sustrato existe: portix-wl escucha en el socket Unix /tmp/wayland-0, no en /run/user/1000; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
-
-    // 4127. Protocol Interface Registry Binding (wl_compositor & wl_shm)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4127] PENDIENTE: Protocol Interface Registry Binding (wl_compositor & wl_shm) (el sustrato existe: wl_compositor y wl_shm en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
-
-    // 4128. XDG Shell Surface Lifecycle (xdg_wm_base & xdg_toplevel)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4128] PENDIENTE: XDG Shell Surface Lifecycle (xdg_wm_base & xdg_toplevel) (el sustrato existe: xdg_wm_base y xdg_toplevel en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
-
-    // 4129. Toplevel Window State Transitions (Normal, Maximized, Fullscreen)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4129] PENDIENTE: Toplevel Window State Transitions (Normal, Maximized, Fullscreen) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4130. Shared Memory Buffer (wl_shm) Zero-Copy Frame Submission
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4130] PENDIENTE: Shared Memory Buffer (wl_shm) Zero-Copy Frame Submission (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4131. Compositor Damage Tracking & Frame Callback Synchronization
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4131] PENDIENTE: Compositor Damage Tracking & Frame Callback Synchronization (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 4132. XWayland X11 Socket Listening /tmp/.X11-unix/X0 (DISPLAY=:0)
     {
@@ -42833,14 +42216,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // ── Época CC: Completely Fair Scheduler (CFS) & RCU (Tests 4136 to 4145) ──
-
-    // 4140. Latency-Sensitive Interactive Thread Preemption
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4140] PENDIENTE: Latency-Sensitive Interactive Thread Preemption (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 4141. RCU Read-Side Critical Section Lockless Concurrency
     {
@@ -42888,48 +42263,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ── Época CCII: Vulkan 1.3 ICD, Shaders SPIR-V & Efectos Wayland (Tests 4156 to 4165) ──
 
 
-    // 4162. Parametric Drop Shadow Alpha Attenuation on xdg_toplevel
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4162] PENDIENTE: Parametric Drop Shadow Alpha Attenuation on xdg_toplevel (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
 
     // ── Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 4176 to 4185) ──
-
-    // 4179. Binary Space Partitioning (BSP) Screen Tiling Geometry Calculation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4179] PENDIENTE: Binary Space Partitioning (BSP) Screen Tiling Geometry Calculation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4180. Dynamic Window Insertion & Split Direction (Horizontal vs Vertical)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4180] PENDIENTE: Dynamic Window Insertion & Split Direction (Horizontal vs Vertical) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4181. Zero-Overlap Window Partitioning on 1024x768 Display
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4181] PENDIENTE: Zero-Overlap Window Partitioning on 1024x768 Display (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4182. Directional Focus Navigation Across Tiled Workspaces
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4182] PENDIENTE: Directional Focus Navigation Across Tiled Workspaces (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
 
     // ── ÉPOCA CCIX: E/S Asíncrona io_uring y Descriptores Modernos (#4226-#4235) ──
@@ -43251,12 +42586,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         println!("[TEST 4556] SIN-SUSTRATO (T-125): DRM/KMS Primary Connector Detection (eDP & HDMI) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4560] SIN-SUSTRATO (T-125): Primary and Hardware Cursor Plane PlaneType Multiplexing (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCXLIV: Toolkit GUI Reactivo Portix-UI & Temas Dinámicos ──
-    {
-        println!("[TEST 4582] PENDIENTE: Multi-Window Z-Ordering and Focus Elevation Tracking (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4583] PENDIENTE: Damage Tracking and Partial Dirty Rectangles Redraw (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings ──
@@ -47682,6 +47011,244 @@ fn t181_sonda_decoracion() -> Result<alloc::string::String, alloc::string::Strin
         let _ = sc::sys_waitpid(pid as i32, &mut st, 0);
     }
     r.map(|x| alloc::format!("{}; servidor terminado={}", x, salio))
+}
+
+// ── [T-105, lote 6] TEST 5023: una ventana wl_shm de verdad en portix-wl ───
+
+/// Sendmsg de un mensaje Wayland con un descriptor (SCM_RIGHTS), como hace
+/// libwayland con wl_shm.create_pool.
+fn t5023_enviar_con_fd(fd: i32, datos: &[u8], pasado: i32) -> Result<(), String> {
+    let iov = [datos.as_ptr() as usize, datos.len()];
+    let mut cmsg = [0u8; 24];
+    cmsg[0..8].copy_from_slice(&20u64.to_ne_bytes()); // CMSG_LEN(4)
+    cmsg[8..12].copy_from_slice(&1i32.to_ne_bytes());  // SOL_SOCKET
+    cmsg[12..16].copy_from_slice(&1i32.to_ne_bytes()); // SCM_RIGHTS
+    cmsg[16..20].copy_from_slice(&pasado.to_ne_bytes());
+    let hdr = portix_rt::syscall::MsgHdr { msg_name: 0, msg_namelen: 0, msg_iov: iov.as_ptr() as usize, msg_iovlen: 1, msg_control: cmsg.as_ptr() as usize, msg_controllen: 24, msg_flags: 0 };
+    let n = portix_rt::syscall::sys_sendmsg(fd, &hdr as *const _, 0);
+    if n != datos.len() as i64 { return Err(alloc::format!("sendmsg con SCM_RIGHTS={}", n)); }
+    Ok(())
+}
+
+/// Posicion del evento (objeto, opcode) en una tanda, si llego.
+fn t5023_pos(ev: &[(u32, u16, Vec<u8>)], obj: u32, op: u16) -> Option<usize> {
+    ev.iter().position(|(o, p, _)| *o == obj && *p == op)
+}
+
+/// FNV-1a sobre el byte azul de cada pixel, en el orden en que lo recorre
+/// `render` de portix-wl: si el servidor imprime el mismo, leyo esos pixeles.
+fn t5023_fnv_azul(px: &[u8], ancho: usize, alto: usize, stride: usize) -> u32 {
+    let mut h = 2_166_136_261u32;
+    for y in 0..alto {
+        for x in 0..ancho {
+            h ^= px[y * stride + x * 4] as u32;
+            h = h.wrapping_mul(16_777_619);
+        }
+    }
+    h
+}
+
+/// Cliente: registro, wl_shm con sus formatos, pool por SCM_RIGHTS con dos
+/// wl_buffer (uno en el desplazamiento 0 y otro en 16384), ventana xdg y dos
+/// frames con attach + damage + frame + commit. Devuelve el hash del segundo.
+fn t5023_cliente() -> Result<(u32, String), String> {
+    use portix_rt::syscall as sc;
+    use alloc::format;
+    const W: usize = 64;
+    const H: usize = 64;
+    const STRIDE: usize = W * 4;
+    const OFF_B: usize = 16384;
+    const POOL: usize = 32768;
+    let mut fd = -1i32;
+    for _ in 0..500 {
+        let s = sc::sys_socket(1, 1, 0);
+        if s < 0 { return Err(format!("socket={}", s)); }
+        let mut addr = [0u8; 110];
+        addr[0] = 1;
+        let ruta = b"/tmp/wayland-0";
+        addr[2..2 + ruta.len()].copy_from_slice(ruta);
+        if sc::sys_connect(s as i32, addr.as_ptr(), (2 + ruta.len() + 1) as u32) == 0 { fd = s as i32; break; }
+        let _ = sc::sys_close(s as i32);
+        t181_dormir_ms(10);
+    }
+    if fd < 0 { return Err(String::from("portix-wl no escucha en /tmp/wayland-0 en 5 s")); }
+    let mfd = sc::sys_memfd_create(b"t5023\0".as_ptr(), 0) as i32;
+    let r = (|| -> Result<(u32, String), String> {
+        // 1. Registro: wl_compositor, wl_shm y xdg_wm_base.
+        let mut out = Vec::new();
+        t181_msg(&mut out, 1, 1, &[2]);
+        t181_msg(&mut out, 1, 0, &[3]);
+        t181_enviar(fd, &out)?;
+        let ev = t181_leer_hasta(fd, 3)?;
+        let mut globales: Vec<(u32, String, u32)> = Vec::new();
+        for (o, op, a) in ev.iter() {
+            if *o != 2 || *op != 0 { continue; }
+            let len = t181_u32(a, 4) as usize;
+            if len == 0 || a.len() < 8 + len + 4 { continue; }
+            let iface: String = core::str::from_utf8(&a[8..8 + len - 1]).unwrap_or("").into();
+            globales.push((t181_u32(a, 0), iface, t181_u32(a, 8 + ((len + 3) & !3))));
+        }
+        let buscar = |n: &str| globales.iter().find(|(_, i, _)| i == n).map(|(nm, _, v)| (*nm, *v));
+        let (Some(comp), Some(shm), Some(wm)) = (buscar("wl_compositor"), buscar("wl_shm"), buscar("xdg_wm_base")) else {
+            return Err(format!("faltan wl_compositor, wl_shm o xdg_wm_base ({} globales)", globales.len()));
+        };
+        // 2. bind: wl_shm anuncia ARGB8888 (0) y XRGB8888 (1).
+        let mut out = Vec::new();
+        t181_bind(&mut out, comp.0, "wl_compositor", comp.1.min(4), 4);
+        t181_bind(&mut out, shm.0, "wl_shm", 1, 5);
+        t181_bind(&mut out, wm.0, "xdg_wm_base", wm.1.min(2), 6);
+        t181_msg(&mut out, 1, 0, &[7]);
+        t181_enviar(fd, &out)?;
+        let ev = t181_leer_hasta(fd, 7)?;
+        let formatos: Vec<u32> = ev.iter().filter(|(o, op, _)| *o == 5 && *op == 0).map(|(_, _, a)| t181_u32(a, 0)).collect();
+        if !formatos.contains(&0) || !formatos.contains(&1) {
+            return Err(format!("wl_shm.format: {:?} (se esperaban 0 y 1)", formatos));
+        }
+        // 3. Ventana xdg: el primer commit sin buffer recibe los configure.
+        let mut out = Vec::new();
+        t181_msg(&mut out, 4, 0, &[8]);     // create_surface -> 8
+        t181_msg(&mut out, 6, 2, &[9, 8]);  // get_xdg_surface -> 9
+        t181_msg(&mut out, 9, 1, &[10]);    // get_toplevel -> 10
+        t181_msg(&mut out, 8, 6, &[]);      // commit
+        t181_msg(&mut out, 1, 0, &[11]);
+        t181_enviar(fd, &out)?;
+        let ev = t181_leer_hasta(fd, 11)?;
+        let (Some(it), Some(ix)) = (t5023_pos(&ev, 10, 0), t5023_pos(&ev, 9, 0)) else {
+            return Err(format!("sin xdg_toplevel.configure y xdg_surface.configure tras el primer commit ({} eventos)", ev.len()));
+        };
+        if ix < it { return Err(String::from("xdg_surface.configure llego antes que xdg_toplevel.configure")); }
+        let serie = t181_u32(&ev[ix].2, 0);
+        // 4. Pool compartido: memfd con dos imagenes de 64x64 XRGB8888.
+        if mfd < 0 { return Err(format!("memfd_create={}", mfd)); }
+        if sc::sys_ftruncate(mfd, POOL as i64) != 0 { return Err(String::from("ftruncate del memfd")); }
+        let p = sc::sys_mmap_off(0, POOL, 3, 1, mfd, 0);
+        if p < 0 { return Err(format!("mmap del memfd={}", p)); }
+        // SAFETY: `p` es un mapeo MAP_SHARED de POOL bytes recien creado y
+        // solo este cliente lo escribe mientras vive el slice.
+        let px = unsafe { core::slice::from_raw_parts_mut(p as *mut u8, POOL) };
+        for i in 0..W * H { px[i * 4..i * 4 + 4].copy_from_slice(&[0x99, 0x66, 0x33, 0xFF]); }
+        for y in 0..H {
+            for x in 0..W {
+                let o = OFF_B + y * STRIDE + x * 4;
+                px[o..o + 4].copy_from_slice(&[((x * 4) ^ (y * 4)) as u8, (x * 4) as u8, (y * 4) as u8, 0xFF]);
+            }
+        }
+        let hash_b = t5023_fnv_azul(&px[OFF_B..], W, H, STRIDE);
+        let _ = sc::sys_munmap(p as usize, POOL);
+        let mut out = Vec::new();
+        t181_msg(&mut out, 9, 4, &[serie]);             // ack_configure
+        t181_msg(&mut out, 5, 0, &[12, POOL as u32]);  // create_pool(12, fd, size)
+        t5023_enviar_con_fd(fd, &out, mfd)?;
+        // 5. Dos wl_buffer del mismo pool y el primer frame (de un solo color).
+        let mut out = Vec::new();
+        t181_msg(&mut out, 12, 0, &[13, 0, W as u32, H as u32, STRIDE as u32, 1]);
+        t181_msg(&mut out, 12, 0, &[16, OFF_B as u32, W as u32, H as u32, STRIDE as u32, 1]);
+        t181_msg(&mut out, 8, 1, &[13, 0, 0]);                 // attach
+        t181_msg(&mut out, 8, 2, &[0, 0, W as u32, H as u32]); // damage
+        t181_msg(&mut out, 8, 3, &[14]);                       // frame -> 14
+        t181_msg(&mut out, 8, 6, &[]);                         // commit
+        t181_enviar(fd, &out)?;
+        let ev = t181_leer_hasta(fd, 14)?;
+        match (t5023_pos(&ev, 13, 0), t5023_pos(&ev, 14, 0)) {
+            (Some(r), Some(d)) if r < d => {}
+            _ => return Err(format!("frame 1: sin wl_buffer.release del buffer 13 antes del done del callback 14 ({:?})", ev.iter().map(|(o, p, _)| (*o, *p)).collect::<Vec<_>>())),
+        }
+        // 6. Segundo frame (no uniforme, desde el desplazamiento 16384).
+        let mut out = Vec::new();
+        t181_msg(&mut out, 8, 1, &[16, 0, 0]);
+        t181_msg(&mut out, 8, 2, &[0, 0, W as u32, H as u32]);
+        t181_msg(&mut out, 8, 3, &[17]);
+        t181_msg(&mut out, 8, 6, &[]);
+        t181_enviar(fd, &out)?;
+        let ev = t181_leer_hasta(fd, 17)?;
+        match (t5023_pos(&ev, 16, 0), t5023_pos(&ev, 17, 0)) {
+            (Some(r), Some(d)) if r < d => {}
+            _ => return Err(format!("frame 2: sin wl_buffer.release del buffer 16 antes del done del callback 17 ({:?})", ev.iter().map(|(o, p, _)| (*o, *p)).collect::<Vec<_>>())),
+        }
+        Ok((hash_b, format!("formatos {:?}, serial {}", formatos, serie)))
+    })();
+    if mfd >= 0 { let _ = sc::sys_close(mfd); }
+    let _ = sc::sys_close(fd);
+    r
+}
+
+/// Lanza `portix-wl --serve --once` y el cliente. Con --once el servidor
+/// termina con 0 tras componer el primer frame no uniforme ([T006-PASS]).
+fn t5023_ventana_shm() -> Result<(u32, String), String> {
+    use portix_rt::syscall as sc;
+    let pid = sc::sys_fork();
+    if pid == 0 {
+        let a0 = b"/bin/portix-wl\0";
+        let a1 = b"--serve\0";
+        let a2 = b"--once\0";
+        let argv: [*const u8; 4] = [a0.as_ptr(), a1.as_ptr(), a2.as_ptr(), core::ptr::null()];
+        let r = sc::sys_execve(a0.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
+        sc::sys_exit((100 - r) as i32);
+    }
+    if pid < 0 { return Err(alloc::format!("fork={}", pid)); }
+    let r = t5023_cliente();
+    let mut st = 0i32;
+    let mut salio = false;
+    for _ in 0..300 {
+        if sc::sys_waitpid(pid as i32, &mut st, 1) == pid { salio = true; break; }
+        t181_dormir_ms(10);
+    }
+    if !salio {
+        let _ = sc::sys_kill(pid as i32, 9);
+        let _ = sc::sys_waitpid(pid as i32, &mut st, 0);
+    }
+    let (hash, detalle) = r?;
+    if !salio || st & 0x7f != 0 || (st >> 8) & 0xff != 0 {
+        return Err(alloc::format!("portix-wl no termino con 0 tras el frame no uniforme (salio={}, estado={:#x})", salio, st));
+    }
+    Ok((hash, detalle))
+}
+
+// ── [T-105, lote 6] TEST 5024: execve rechaza cabeceras ELF malas ──────────
+
+/// execve de una copia de /bin/true con la cabecera estropeada de cinco
+/// maneras da -ENOEXEC y el proceso sigue; la copia intacta corre y sale con 0
+/// (asi el fallo viene de la cabecera, no de la ruta ni de los permisos).
+fn t105_execve_rejects_bad_elf() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    let original = portix_rt::fs::read("/bin/true").map_err(|_| String::from("no se pudo leer /bin/true"))?;
+    if original.len() < 64 || &original[..4] != b"\x7fELF" { return Err(String::from("/bin/true no es un ELF")); }
+    let probar = |ruta: &str, datos: &[u8]| -> Result<i64, String> {
+        if portix_rt::fs::write(ruta, datos).is_err() { return Err(alloc::format!("no se pudo escribir {}", ruta)); }
+        let mut c = Vec::from(ruta.as_bytes());
+        c.push(0);
+        if sc::sys_chmod(c.as_ptr(), 0o755) != 0 { return Err(alloc::format!("chmod {}", ruta)); }
+        let pid = sc::sys_fork();
+        if pid == 0 {
+            let argv: [*const u8; 2] = [c.as_ptr(), core::ptr::null()];
+            let r = sc::sys_execve(c.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
+            // -ENOEXEC -> 8; cualquier otro error -> 100 + errno.
+            sc::sys_exit(if r == -8 { 8 } else { (100 - r) as i32 });
+        }
+        if pid < 0 { return Err(alloc::format!("fork={}", pid)); }
+        let mut st = 0i32;
+        let _ = sc::sys_waitpid(pid as i32, &mut st, 0);
+        let _ = sc::sys_unlink(c.as_ptr());
+        if st & 0x7f != 0 { return Err(alloc::format!("{}: el hijo murio por la senal {}", ruta, st & 0x7f)); }
+        Ok(((st >> 8) & 0xff) as i64)
+    };
+    let mut fallos = String::new();
+    let intacta = probar("/tmp/t5024_ok", &original)?;
+    if intacta != 0 { fallos.push_str(&alloc::format!(" la copia intacta salio con {};", intacta)); }
+    let mut casos: Vec<(&str, Vec<u8>)> = Vec::new();
+    casos.push(("texto sin #!", Vec::from(&b"echo hola\n"[..])));
+    casos.push(("40 bytes", Vec::from(&original[..40])));
+    let mut v = original.clone(); v[4] = 1; casos.push(("ELFCLASS32", v));
+    let mut v = original.clone(); v[18] = 0x28; v[19] = 0; casos.push(("e_machine ARM", v));
+    let mut v = original.clone(); v[16] = 1; v[17] = 0; casos.push(("ET_REL", v));
+    for (nombre, datos) in casos.iter() {
+        match probar("/tmp/t5024_mal", datos)? {
+            8 => {}
+            otro => fallos.push_str(&alloc::format!(" {}: el hijo salio con {} (8 = -ENOEXEC);", nombre, otro)),
+        }
+    }
+    if !fallos.is_empty() { return Err(fallos); }
+    Ok(String::from("texto sin #!, 40 bytes, ELFCLASS32, e_machine ARM y ET_REL dan -ENOEXEC; la copia intacta sale con 0"))
 }
 
 // ── [T-185] Pruebas del dispositivo DRM (/dev/dri/card0) ────────────────────

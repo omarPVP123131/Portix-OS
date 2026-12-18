@@ -1641,13 +1641,101 @@ class PortixHeadlessRunner:
                            motivo=lambda: self._motivo_entrada_wm(idx, ready, 0.0))
         self.check_pattern("[T247-RESULTADO] wm_rc=0 bytes_robados_por_stdin=0 ''", self.STDIN_UNTOUCHED_LABEL,
                            start_idx=idx, timeout=10.0, motivo=lambda: self._t247_result_line(idx))
-        self.wait_for_pattern("root@portix:", start_idx=idx + 1, timeout=10.0)
+        self._esperar_shell_tras("[T247-RESULTADO]", idx, timeout=10.0)
 
     def _t247_result_line(self, idx):
         with self.log_lock:
             tail = self.log[idx:]
         m = re.search(r"\[T247-[A-Z]+\][^\r\n]*", tail)
         return m.group(0) if m else "sin [T247-RESULTADO]"
+
+    def _terminal_del_wm(self):
+        """[T-111 L2] La Terminal de portix-wm es bash en un pty con un emulador VT
+        (portix-wm/src/vt.rs). Lo tecleado va al pty; cada línea que bash deja en la
+        pantalla normal sale por la serie como «[WM-PTY] > …». Las órdenes van con un
+        solo \\r (Enter, como el teclado): el \\r\\n de send_command son dos Enter y
+        el segundo le llegaría a nano."""
+        if not self._seccion_activa():
+            self.omitidas += 8  # las 8 comprobaciones de abajo
+            return
+        idx_t = self.get_log_len()
+        t_run = time.monotonic()
+        self.send_command("run portix-wm")
+        listo, _ = self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx_t, timeout=12.0)
+        t_listo = time.monotonic() - t_run
+        self.wait_for_pattern("[WM-PTY] bash listo", start_idx=idx_t, timeout=20.0)
+        motivo = lambda: self._motivo_terminal_wm(idx_t, listo, t_listo)
+        idx_u = self.get_log_len()
+        self.send_raw("uname -a; echo rc=$?\r")
+        self.check_pattern("[WM-PTY] > Portix", "WM: la Terminal es bash en un pty: la salida de 'uname -a' se pinta en la ventana", start_idx=idx_u, timeout=15.0, motivo=motivo)
+        self.check_pattern("[WM-PTY] > rc=0", "WM: bash da el rc de la orden en la Terminal (echo rc=$?)", start_idx=idx_u, timeout=15.0, motivo=motivo)
+        # El tamaño que ve bash es el de la rejilla del VT (TIOCSWINSZ por pty, TEST 5028).
+        idx_s = self.get_log_len()
+        self.send_raw("stty size\r")
+        self.wait_for_pattern(r"\[WM-PTY\] > \d+ \d+\r?\n", start_idx=idx_s, timeout=10.0, regex=True)
+        with self.log_lock:
+            tramo_t, tramo_s = self.log[idx_t:], self.log[idx_s:]
+        rejillas = re.findall(r"\[WM-PTY\] rejilla (\d+)x(\d+)", tramo_t)
+        visto = re.search(r"\[WM-PTY\] > (\d+) (\d+)\r?\n", tramo_s)
+        etiqueta = "WM: bash ve el tamano real de la ventana (stty size = filas y columnas del VT)"
+        ok = bool(rejillas) and visto is not None and visto.groups() == rejillas[-1]
+        self._tramos.append((idx_s, etiqueta))
+        self.results[etiqueta] = ok
+        detalle = f"stty size={visto.groups() if visto else None} rejilla={rejillas[-1] if rejillas else None}"
+        print(f"  {GREEN if ok else RED}{'✓' if ok else '✗'}{RESET} {etiqueta} [{'PASS' if ok else 'FAIL'}] ({detalle})")
+        # La q, y cualquier tecla, son de bash: antes la q cerraba el escritorio.
+        idx_q = self.get_log_len()
+        self.send_raw("echo quiero-q\r")
+        self.check_pattern("[WM-PTY] > quiero-q", "WM: la q llega a bash (antes cerraba el escritorio)", start_idx=idx_q, timeout=10.0, motivo=motivo)
+        # Flecha arriba por el teclado PS/2 real (QMP): el historial de bash repite la orden.
+        idx_h = self.get_log_len()
+        self.qmp("human-monitor-command", {"command-line": "sendkey up"})
+        time.sleep(0.5)
+        self.send_raw("\r")
+        etiqueta = "WM: la flecha arriba del teclado llega a bash (historial)"
+        ok, _ = self.wait_for_pattern("[WM-PTY] > quiero-q", start_idx=idx_h, timeout=10.0)
+        self._tramos.append((idx_h, etiqueta))
+        self.results[etiqueta] = bool(ok)
+        print(f"  {GREEN if ok else RED}{'✓' if ok else '✗'}{RESET} {etiqueta} [{'PASS' if ok else 'FAIL'}]" + ("" if ok else f" ({motivo()})"))
+        # nano edita y guarda: Ctrl+O, Enter (nombre), Ctrl+X; cat lo lee después.
+        idx_n = self.get_log_len()
+        self.send_raw("nano /tmp/t111-nano.txt\r")
+        abierto, _ = self.wait_for_pattern("[WM-PTY] pantalla alterna activada", start_idx=idx_n, timeout=20.0)
+        time.sleep(1.5)
+        self.send_raw("hola desde nano")
+        time.sleep(0.5)
+        self.send_raw("\x0f")
+        time.sleep(1.5)
+        self.send_raw("\r")
+        time.sleep(1.5)
+        self.send_raw("\x18")
+        self.wait_for_pattern("[WM-PTY] pantalla alterna desactivada", start_idx=idx_n, timeout=15.0)
+        idx_c = self.get_log_len()
+        self.send_raw("cat /tmp/t111-nano.txt\r")
+        self.check_pattern("[WM-PTY] > hola desde nano", "WM: nano edita y guarda un fichero en la Terminal (Ctrl+O, Enter, Ctrl+X)", start_idx=idx_c, timeout=15.0,
+                           motivo=lambda: ("nano no abrio la pantalla alterna; " if not abierto else "") + motivo())
+        # Cierre por inactividad: bash recibe SIGHUP y se recoge.
+        self.check_pattern("Sesion grafica finalizada", "WM: cierre limpio tras la terminal real", start_idx=idx_c, timeout=20.0, motivo=motivo)
+        self.check_pattern("[WM-PTY] bash terminado", "WM: al cerrar, bash recibe SIGHUP y el WM lo recoge (sin procesos sueltos)", start_idx=idx_c, timeout=5.0, motivo=motivo)
+        self._esperar_shell_tras("Sesion grafica finalizada", idx_c)
+
+    def _esperar_shell_tras(self, marca, idx, timeout=5.0):
+        """[T-111 L2] Espera el prompt de la consola DESPUÉS de `marca` (la salida del WM). La
+        Terminal del WM es bash y repite sus líneas por la serie («[WM-PTY] > root@portix:~# …»):
+        buscar «root@portix:» desde antes daría por libre la consola con el WM aún abierto."""
+        if not self._seccion_activa():
+            return
+        with self.log_lock:
+            pos = self.log.rfind(marca, idx)
+        self.wait_for_pattern("root@portix:", start_idx=(pos + len(marca)) if pos >= 0 else idx, timeout=timeout)
+
+    def _motivo_terminal_wm(self, idx_t, listo, t_listo):
+        """[T-111 L2] Las últimas líneas de la Terminal (y la contabilidad de la entrada)
+        para ver qué recibió bash si una comprobación falla."""
+        with self.log_lock:
+            tramo = self.log[idx_t:]
+        lineas = re.findall(r"\[WM-(?:PTY|SH)\][^\r\n]*", tramo)[-4:]
+        return self._motivo_entrada_wm(idx_t, listo, t_listo) + " | " + " / ".join(lineas)
 
     def _motivo_entrada_wm(self, idx_t, listo, t_listo):
         """[2.2.0] Por qué el WM no ejecutó la orden (run 47016717290): ¿se envió
@@ -3439,21 +3527,28 @@ class PortixHeadlessRunner:
         print("\n[*] Validating Decoupled Ring-3 Window Protocol & Compositor:")
         # [T-107] La ventana «Cliente externo» y /bin/winclient se retiraron: el menú real de
         # portix-wm, tal como lo pinta, ya no la lista.
-        self.execute_and_verify("run portix-wm", r"\[PORTIX-WM\] Menu de inicio: Terminal /bin/sh, Archivos, Portix-Store, Visor de texto, Calculadora, Monitor del Sistema\r?\n", "Ring-3 WM: menu de inicio sin la ventana Cliente externo (T-107)", regex=True)
+        self.execute_and_verify("run portix-wm", r"\[PORTIX-WM\] Menu de inicio: Terminal, Archivos, Editor de texto, Portix-Store, Visor de texto, Calculadora, Monitor del Sistema\r?\n", "Ring-3 WM: menu de inicio sin la ventana Cliente externo (T-107)", regex=True)
         self.execute_and_verify("run portix-wm", "Sesion grafica finalizada", "Ring-3 Decoupled Window Server Clean Exit", timeout=12.0)
         self.verificar_ventanas_anfitrion()  # [T-111] 15 títulos de la lógica de ventanas
 
         # [FRENTE B-3] Portix-Store REAL dentro de portix-wm: la tienda lee el
         # indice descargado por HTTPS y lanza /bin/pkg (fork+execve+waitpid).
-        # Se conduce por teclado (serie): 'ws 4' en la terminal del WM abre el
-        # workspace de la Store; la tecla N instala/quita la fila N, la de make-utils
+        # Se conduce por teclado: F8 (teclado PS/2, QMP) abre el escritorio 4, el de la
+        # Store [T-111 L2: antes 'ws 4' en la terminal del WM, que ahora es bash];
+        # por la serie, la tecla N instala/quita la fila N, la de make-utils
         # según el orden del índice (self.fila_make_utils); 'u' = pkg update.
         print("\n[*] Validating Portix-Store (tienda grafica real sobre /bin/pkg):")
         self.execute_and_verify("run pkg remove make-utils", "make-utils", "Store: estado previo limpio (pkg remove make-utils)", timeout=10.0)
         idx0 = self.get_log_len()
         self.send_command("run portix-wm")
         self.check_pattern(f"Portix-Store: {self.idx_paquetes} paquetes en el indice (/var/pkg/index.txt (pkg update, HTTPS))", "Store: catalogo leido del indice HTTPS real (sin catalogo incrustado)", start_idx=idx0, timeout=12.0)
-        self.send_command("ws 4")
+        if self._seccion_activa():
+            # El WM se queda el teclado PS/2 en su primera lectura y descarta lo pulsado antes
+            # (T-247): «bash listo» sale ya dentro del bucle, con el teclado tomado.
+            self.wait_for_pattern("[WM-PTY] bash listo", start_idx=idx0, timeout=15.0)
+            idx_f8 = self.get_log_len()
+            self.qmp("human-monitor-command", {"command-line": "sendkey f8"})
+            self.wait_for_pattern("[WM-ESCRITORIO] 4", start_idx=idx_f8, timeout=10.0)
         idx1 = self.get_log_len()
         self.send_raw(self.fila_make_utils)
         self.check_pattern("[+] SHA-256 verificado:", "Store: boton Instalar -> /bin/pkg descarga por TLS 1.3 y verifica SHA-256", start_idx=idx1, timeout=40.0)
@@ -3468,26 +3563,14 @@ class PortixHeadlessRunner:
         self.send_raw("u")
         self.check_pattern(f"[STORE] pkg update -> rc=0 ({self.idx_paquetes} paquetes en el indice)", "Store: boton Actualizar -> pkg update por HTTPS (rc real del hijo)", start_idx=idx3, timeout=40.0)
         self.check_pattern("Sesion grafica finalizada", "Store: sesion del WM cerrada limpiamente tras la interaccion", start_idx=idx3, timeout=15.0)
-        self.wait_for_pattern("root@portix:", start_idx=idx3, timeout=5.0)
+        self._esperar_shell_tras("Sesion grafica finalizada", idx3)
         # Regresión kernel: argumento de execve en los últimos bytes de la página del heap.
         self.execute_and_verify("run forkargs", "ARG-AL-BORDE-OK", "Kernel: execve copia argv al borde de pagina del heap (regresion fork+exec)", timeout=10.0)
         self.execute_and_verify("run forkargs", "[FORKARGS-DONE] hijo rc=0", "Kernel: forkargs hijo termina con rc=0", timeout=10.0)
         self.execute_and_verify("run forkargs", "[MUNMAP-TEXT-PROTEGIDO]", "Kernel: munmap sobre el texto del programa rechazado (EINVAL)", timeout=10.0)
         self.execute_and_verify("run forkargs", "[WAIT-STATUS-POSIX-OK]", "Kernel: waitpid entrega estado POSIX (WIFEXITED/WEXITSTATUS)", timeout=10.0)
         self._rafaga_teclas_otra_cpu()
-        # Terminal del WM real: la orden tecleada se ejecuta con /bin/sh -c y su salida llega por tuberia.
-        idx_t = self.get_log_len()
-        t_run = time.monotonic()
-        self.send_command("run portix-wm")
-        listo, _ = self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx_t, timeout=12.0)
-        t_listo = time.monotonic() - t_run
-        idx_u = self.get_log_len()
-        self.send_command("uname -a")
-        motivo_wm = lambda: self._motivo_entrada_wm(idx_t, listo, t_listo)
-        self.check_pattern("[WM-SH] > Portix", "WM: terminal real -> /bin/sh -c 'uname -a' capturado por tuberia", start_idx=idx_u, timeout=15.0, motivo=motivo_wm)
-        self.check_pattern("[WM-SH] 'uname -a' rc=0", "WM: terminal real -> rc del hijo por waitpid", start_idx=idx_u, timeout=15.0, motivo=motivo_wm)
-        self.check_pattern("Sesion grafica finalizada", "WM: cierre limpio tras la terminal real", start_idx=idx_u, timeout=15.0, motivo=motivo_wm)
-        self.wait_for_pattern("root@portix:", start_idx=idx_u, timeout=5.0)
+        self._terminal_del_wm()
         self._wm_keyboard_with_stdin_reader()
         idx_b = self.get_log_len()
         self.execute_and_verify("run portix-bench alloc", "[BENCH 2/3] alloc+free x50000", "Ring 3: asignador con listas libres (portix-bench alloc)", timeout=30.0)
@@ -7259,6 +7342,8 @@ class PortixHeadlessRunner:
         ("[TEST 5025] stat sigue los enlaces simbolicos de ramfs", "TEST 5025: stat de un enlace de /tmp da el modo, tamano e inodo del destino (relativo, en cadena, a ext2, a un directorio, con ..), roto ENOENT, en bucle ELOOP; lstat ve el enlace; getxattr lee el destino (T-257)"),
         ("[TEST 5026] /api/uptime de httpd da el tiempo encendido", "TEST 5026: /api/uptime de httpd cae entre dos lecturas de /proc/uptime y dos respuestas separadas por 2 s difieren en lo medido por CLOCK_MONOTONIC (T-258)"),
         ("[TEST 5027] un cliente Wayland parado no frena el bucle del WM", "TEST 5027: con un cliente parado por SIGSTOP, otro cliente de portix-wl --simular-wm hace viajes wl_display.sync de menos de 500 ms, el servidor corta al parado por cola de salida llena y sigue atendiendo (T-249)"),
+        ("[TEST 5028] cada pty guarda su tamano de ventana", "TEST 5028: TIOCSWINSZ en el maestro lo lee el esclavo, otro pty no cambia y el grupo en primer plano recibe SIGWINCH (T-111)"),
+        ("[TEST 5029] OPOST y ONLCR en la salida del pty", "TEST 5029: con OPOST|ONLCR el salto de linea y el eco canonico salen como CR+LF; sin OPOST pasan tal cual (T-111)"),
         ("[TEST 4947] un solo nombre de dominio", "TEST 4947: uname y getdomainname con la misma fuente (T-103)"),
         ("[TEST 4948] ptrace con credenciales", "TEST 4948: ptrace solo sobre descendientes propios, PR_SET_PTRACER o root (T-159)"),
         ("[TEST 4949] pidfd_getfd y kcmp con credenciales", "TEST 4949: pidfd_getfd con la regla de ptrace y kcmp con la de lectura (T-159)"),

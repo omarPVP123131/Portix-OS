@@ -1,0 +1,17 @@
+# Suite completa T-111 L2 (log local /var/tmp/log_completa111l2.txt, comprimido en notas/t111/):
+#   TOTAL 3271 | PASSED 3267 | FAILED 4 — las 4 de Java (3 + el diagnóstico de hs_err, que solo existe
+#   cuando Java falla; sin él el total es 3270 = ESPERADAS).
+# Aborto de HotSpot justo tras T010-6, en T010-7: la firma de T-027 («HotSpot aborta a ratos», ~1/10).
+# Serie del invitado (build/headless_serial.log, líneas 38513-38596):
+T010-6: ok 100000 NPE implicitas capturadas en 200000 iteraciones (JIT activo)
+[SIG#9795] SIGSEGV entregado a manejador de usuario PID=1293 (page_fault) RIP=0x00003000124038C0 CR2=0x000030007109B266 EC=0x0000000000000006 PTE=0x0000000000000000
+#  SIGSEGV (0xb) at pc=0x00003000124038c0, pid=1292, tid=1293
+# JRE version: OpenJDK Runtime Environment (21.0.13+9) (build 21.0.13+9-1-deb13u2-Debian)
+# Java VM: OpenJDK 64-Bit Server VM (21.0.13+9-1-deb13u2-Debian, mixed mode, sharing, tiered, compressed oops, compressed class ptrs, serial gc, linux-amd64)
+# Problematic frame:
+# J 358 c1 java.lang.Integer.compareTo(Ljava/lang/Object;)I java.base@21.0.13 (9 bytes) @ 0x00003000124038c0 [0x00003000124038a0+0x0000000000000020]
+[SIG] Accion por defecto SIGABRT -> terminacion PID 1293
+PROC: exit PID=1304 name='Common-Cleaner' code=134 marcos_libres=89032/109782 pico=44011 respaldo_heap=0 liberados_ignorados=0
+# Mismo marco que el hs_err histórico de T-027 (J 389 c1 java.lang.Integer.compareTo, code=134).
+# El cambio de L2 en el núcleo solo toca los caminos de pty (write/splice al esclavo, eco, winsize,
+# pty_alloc) y sys_poll_key; la sonda Java corre desde la consola serie, sin pty.

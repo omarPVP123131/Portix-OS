@@ -1,0 +1,13 @@
+# T-111 L2 — antes (kernel y portix-wm de 98fa0d1 con las pruebas nuevas), --solo portix-store,posix
+    --> ACTUAL LOG: [TEST 5028] FAIL: el esclavo lee 25x80 (640x400 px) tras TIOCSWINSZ 37x101 (808x444 px) en el maestro
+    --> ACTUAL LOG: [TEST 5029] FAIL: con OPOST|ONLCR el terminal recibe "uno\ndos\n" (write rc=8)
+  ✗ TEST 5028: TIOCSWINSZ en el maestro lo lee el esclavo, otro pty no cambia y el grupo en primer plano recibe SIGWINCH (T-111) [FAIL]
+  ✗ TEST 5029: con OPOST|ONLCR el salto de linea y el eco canonico salen como CR+LF; sin OPOST pasan tal cual (T-111) [FAIL]
+  ✗ WM: al cerrar, bash recibe SIGHUP y el WM lo recoge (sin procesos sueltos) [FAIL] (listo a los 0.1 s; [WM-ENTRADA] teclas=1 a_terminal=1 sin_destino=0 foco=2 linea_pendiente=''; [FORK] tras run: 0 | )
+  ✗ WM: bash da el rc de la orden en la Terminal (echo rc=$?) [FAIL] (listo a los 0.1 s; [WM-ENTRADA] teclas=1 a_terminal=1 sin_destino=0 foco=2 linea_pendiente=''; [FORK] tras run: 0 | )
+  ✗ WM: bash ve el tamano real de la ventana (stty size = filas y columnas del VT) [FAIL] (stty size=None rejilla=None)
+  ✗ WM: cierre limpio tras la terminal real    [FAIL] (listo a los 0.1 s; [WM-ENTRADA] teclas=1 a_terminal=1 sin_destino=0 foco=2 linea_pendiente=''; [FORK] tras run: 0 | )
+  ✗ WM: la Terminal es bash en un pty: la salida de 'uname -a' se pinta en la ventana [FAIL] (listo a los 0.1 s; [WM-ENTRADA] teclas=1 a_terminal=1 sin_destino=0 foco=2 linea_pendiente=''; [FORK] tras run: 0 | )
+  ✗ WM: la flecha arriba del teclado llega a bash (historial) [FAIL] (listo a los 0.1 s; [WM-ENTRADA] teclas=1 a_terminal=1 sin_destino=0 foco=2 linea_pendiente=''; [FORK] tras run: 0 | )
+  ✗ WM: la q llega a bash (antes cerraba el escritorio) [FAIL] (listo a los 0.1 s; [WM-ENTRADA] teclas=1 a_terminal=1 sin_destino=0 foco=2 linea_pendiente=''; [FORK] tras run: 0 | )
+  ✗ WM: nano edita y guarda un fichero en la Terminal (Ctrl+O, Enter, Ctrl+X) [FAIL] (nano no abrio la pantalla alterna; listo a los 0.1 s; [WM-ENTRADA] teclas=1 a_terminal=1 sin_destino=0 foco=2 linea_pendiente=''; [FORK] tras run: 0 | )

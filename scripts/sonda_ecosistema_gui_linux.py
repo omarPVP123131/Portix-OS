@@ -152,7 +152,7 @@ def cerrar_sesion_wm(r: PortixHeadlessRunner, idx: int, timeout: float = 40.0) -
     como pulsaciones y envenena las fases siguientes (sonda de f6dfa29: el
     `run cat` del paso 4 cerró el WM con su `q` y el paso 5 se tragó las
     órdenes de SDL2 y EGL). Si el WM ya volvió a la consola no envía nada:
-    un `\tq` suelto quedaría en la línea del shell.
+    un F12 suelto no hace nada, pero una `q` quedaría en la línea del shell.
     """
     marca = "[RUN] de vuelta en la consola"
     with r.log_lock:
@@ -164,8 +164,9 @@ def cerrar_sesion_wm(r: PortixHeadlessRunner, idx: int, timeout: float = 40.0) -
     with r.log_lock:
         ya = marca in r.log[idx:]
     if not ya:
-        r.send_raw("\t")
-        r.send_raw("q")
+        # Desde T-111 L2 la Terminal es bash en un pty: con ella delante, Tab y q
+        # son de bash. F12 sale del escritorio con cualquier ventana delante.
+        hmp(r, "sendkey f12")
     ok, _ = r.wait_for_pattern(marca, start_idx=idx, timeout=timeout)
     if not ok:
         print("[WARN] la sesion de portix-wm no volvio a la consola", flush=True)

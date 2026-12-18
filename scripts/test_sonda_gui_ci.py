@@ -236,7 +236,7 @@ class SesionesDelWm(unittest.TestCase):
         r = self.Corredor("run portix-wm\n[T006-WM-READY]\n", vuelve=True)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertTrue(self.sonda.cerrar_sesion_wm(r, 0))
-        self.assertEqual(r.enviado, ["sendkey q", "\t", "q"])
+        self.assertEqual(r.enviado, ["sendkey q", "sendkey f12"])  # T-111 L2: Tab y q son de bash
 
     def test_cada_sesion_del_wm_se_cierra_sin_condicion(self):
         """Tras cada `run portix-wm`, antes de la orden siguiente, hay un

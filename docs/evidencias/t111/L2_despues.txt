@@ -1,0 +1,24 @@
+# T-111 L2 — después, --solo ingest,portix-store,decoupled,posix (log /var/tmp/log_despues_l2c.txt)
+  ✓ Ring-3 WM: menu de inicio sin la ventana Cliente externo (T-107) [PASS]
+  ✓ Store: boton Actualizar -> pkg update por HTTPS (rc real del hijo) [PASS]
+  ✓ Store: boton Instalar -> /bin/pkg descarga por TLS 1.3 y verifica SHA-256 [PASS]
+  ✓ Store: boton Quitar -> pkg remove real y estado releido [PASS]
+  ✓ Store: catalogo leido del indice HTTPS real (sin catalogo incrustado) [PASS]
+  ✓ Store: estado previo limpio (pkg remove make-utils) [PASS]
+  ✓ Store: instalacion real reflejada desde /var/pkg/installed.db [PASS]
+  ✓ Store: reinstalacion real desde la tienda (ciclo completo) [PASS]
+  ✓ Store: sesion del WM cerrada limpiamente tras la interaccion [PASS]
+  ✓ T-247: el lector de stdin bloqueado no se lleva ninguna tecla mientras portix-wm tiene el teclado [PASS]
+  ✓ T-247: portix-wm recibe entero el texto tecleado por el 8042 con un lector de stdin bloqueado [PASS]
+  ✓ TEST 5028: TIOCSWINSZ en el maestro lo lee el esclavo, otro pty no cambia y el grupo en primer plano recibe SIGWINCH (T-111) [PASS]
+  ✓ TEST 5029: con OPOST|ONLCR el salto de linea y el eco canonico salen como CR+LF; sin OPOST pasan tal cual (T-111) [PASS]
+  ✓ WM: al cerrar, bash recibe SIGHUP y el WM lo recoge (sin procesos sueltos) [PASS]
+  ✓ WM: bash da el rc de la orden en la Terminal (echo rc=$?) [PASS]
+  ✓ WM: bash ve el tamano real de la ventana (stty size = filas y columnas del VT) [PASS] (stty size=('32', '80') rejilla=('32', '80'))
+  ✓ WM: cierre limpio tras la terminal real    [PASS]
+  ✓ WM: la Terminal es bash en un pty: la salida de 'uname -a' se pinta en la ventana [PASS]
+  ✓ WM: la flecha arriba del teclado llega a bash (historial) [PASS]
+  ✓ WM: la q llega a bash (antes cerraba el escritorio) [PASS]
+  ✓ WM: nano edita y guarda un fichero en la Terminal (Ctrl+O, Enter, Ctrl+X) [PASS]
+  TOTAL: 2633 | PASSED: 2631 | FAILED: 2
+Fallan solo T-001 y L2b, que fallan siempre con --solo (necesitan secciones omitidas).

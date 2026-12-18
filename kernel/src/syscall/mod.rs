@@ -1992,13 +1992,14 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                         Some(pipe_id) => {
                             let mut kbuf = [0u8; 128];
                             let mut total = 0;
+                            let onlcr = process::pty_onlcr(id); // [T-111] OPOST|ONLCR
                             while total < count {
                                 let to_read = (count - total).min(128);
                                 if paging::copy_from_user(&mut kbuf[..to_read], buf + total, to_read).is_err() {
                                     break;
                                 }
                                 for i in 0..to_read {
-                                    if !process::pipe_write_byte(pipe_id, kbuf[i]) {
+                                    if !process::pty_salida_byte(pipe_id, kbuf[i], onlcr) {
                                         return if total == 0 { -11 } else { total as i64 };
                                     }
                                     total += 1;
@@ -8318,17 +8319,35 @@ fn sys_poll_key() -> i64 {
     // sale, y con otro dueño vivo no hay tecla para este proceso.
     if !claim_keyboard(process::current_pid()) { return -1; }
     while let Some(translated) = next_ring3_key() {
-        let ch: u8 = match translated {
-            Some(Key::Char(c)) => c,
-            Some(Key::Enter) => b'\n',
+        let codigo: i64 = match translated {
+            Some(Key::Char(c)) => c as i64,
+            Some(Key::Enter) => b'\n' as i64,
             Some(Key::Backspace) => 0x08,
-            Some(Key::Tab) => b'\t',
+            Some(Key::Tab) => b'\t' as i64,
             Some(Key::Escape) => 0x1B,
-            _ => 0,
+            // [T-111] Las teclas que no son un byte se entregan con códigos ≥ 0x100 (antes se
+            // perdían): la Terminal de portix-wm las traduce a secuencias xterm para bash y nano.
+            // `portix_rt::gfx::poll_key` las salta; `poll_tecla` las da.
+            Some(k) => tecla_especial(k),
+            None => 0,
         };
-        if ch != 0 { return ch as i64; }
+        if codigo != 0 { return codigo; }
     }
     -1
+}
+
+/// [T-111] Código ≥ 0x100 de una tecla especial para `sys_poll_key` (la tabla está en
+/// `portix_rt::gfx::teclas`, y la usa `portix-wm/src/vt.rs`).
+fn tecla_especial(k: Key) -> i64 {
+    match k {
+        Key::Up => 0x101, Key::Down => 0x102, Key::Left => 0x103, Key::Right => 0x104,
+        Key::Home => 0x105, Key::End => 0x106, Key::PageUp => 0x107, Key::PageDown => 0x108,
+        Key::Insert => 0x109, Key::Delete => 0x10A,
+        Key::F1 => 0x111, Key::F2 => 0x112, Key::F3 => 0x113, Key::F4 => 0x114,
+        Key::F5 => 0x115, Key::F6 => 0x116, Key::F7 => 0x117, Key::F8 => 0x118,
+        Key::F9 => 0x119, Key::F10 => 0x11A, Key::F11 => 0x11B, Key::F12 => 0x11C,
+        _ => 0,
+    }
 }
 
 fn check_fd_poll(proc: &process::Process, fd: i32, events: i16) -> i16 {
@@ -11447,15 +11466,16 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
                     }
                     // [TERM-R3] Con una sesión del terminal del escritorio, el tamaño
                     // real de la rejilla (readline y ncurses ajustan a él).
-                    let (filas, cols) = match &entry.fd_type {
-                        process::FdType::PtyMaster(_) | process::FdType::PtySlave(_) => (25, 80),
-                        _ => crate::ui::terminal_r3::tamano().unwrap_or((25, 80)),
-                    };
-                    let ws = WinSize {
-                        ws_row: filas,
-                        ws_col: cols,
-                        ws_xpixel: cols.saturating_mul(8),
-                        ws_ypixel: filas.saturating_mul(16),
+                    // [T-111] Un pty da el tamaño que le puso su emulador (TIOCSWINSZ).
+                    let ws = match &entry.fd_type {
+                        process::FdType::PtyMaster(id) | process::FdType::PtySlave(id) => {
+                            let [ws_row, ws_col, ws_xpixel, ws_ypixel] = process::pty_winsize(*id);
+                            WinSize { ws_row, ws_col, ws_xpixel, ws_ypixel }
+                        }
+                        _ => {
+                            let (filas, cols) = crate::ui::terminal_r3::tamano().unwrap_or((25, 80));
+                            WinSize { ws_row: filas, ws_col: cols, ws_xpixel: cols.saturating_mul(8), ws_ypixel: filas.saturating_mul(16) }
+                        }
                     };
                     let ws_bytes = crate::mem::plain::as_bytes(&ws);
                     if paging::copy_to_user(arg, ws_bytes).is_err() {
@@ -11471,6 +11491,14 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
                 process::FdType::Stdin | process::FdType::Stdout | process::FdType::Stderr | process::FdType::Device(_) | process::FdType::PtyMaster(_) | process::FdType::PtySlave(_) => {
                     if !verify_user_buffer(arg, core::mem::size_of::<WinSize>()) {
                         return -14; // -EFAULT
+                    }
+                    // [T-111] En un pty se guarda (por pty) y avisa con SIGWINCH; en la consola
+                    // el tamaño lo fija la pantalla y se acepta sin efecto, como antes.
+                    if let process::FdType::PtyMaster(id) | process::FdType::PtySlave(id) = &entry.fd_type {
+                        let mut b = [0u8; 8];
+                        if paging::copy_from_user(&mut b, arg, 8).is_err() { return -14; }
+                        let v = |i: usize| u16::from_le_bytes([b[2 * i], b[2 * i + 1]]);
+                        process::pty_set_winsize(*id, [v(0), v(1), v(2), v(3)]);
                     }
                     0
                 }
@@ -13178,8 +13206,9 @@ fn sys_splice(fd_in: i32, off_in_ptr: usize, fd_out: i32, off_out_ptr: usize, le
                 drop(ptab);
                 let mut wr = 0;
                 if let Some(pipe_id) = master_pipe {
+                    let onlcr = process::pty_onlcr(id); // [T-111] OPOST|ONLCR
                     for i in 0..n {
-                        if process::pipe_write_byte(pipe_id, chunk[i]) { wr += 1; } else { break; }
+                        if process::pty_salida_byte(pipe_id, chunk[i], onlcr) { wr += 1; } else { break; }
                     }
                 }
                 wr

@@ -408,13 +408,12 @@ def main() -> int:
                         args.screenshot.stem + "-after-click" + args.screenshot.suffix)
                     respuesta = r.qmp("screendump", {"filename": str(posterior.resolve()), "format": "png"})
                     print(f"[INFO] screendump_posterior={respuesta!r} archivo={posterior}", flush=True)
-                # Tab devuelve el foco al WM; q solo como reserva si el puntero
-                # no logró cerrar (si ya cerró, la 'q' se colaría en el shell
-                # serie y corrompería la verificación posterior).
+                # F12 cierra el escritorio solo como reserva si el puntero no
+                # logró cerrar. Desde T-111 L2, Tab y q irían a bash si la
+                # Terminal tiene el foco; F12 es del WM con cualquier ventana.
                 q_reserva = False
                 if not pointer_closed:
-                    r.send_raw("\t")
-                    r.send_raw("q")
+                    hmp(r, "sendkey f12")
                     q_reserva = True
                 else:
                     r.send_raw("\x15")  # limpia cualquier resto en el shell serie

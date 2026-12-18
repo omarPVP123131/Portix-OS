@@ -1518,6 +1518,23 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Ok(r) => println!("[TEST 5027] un cliente Wayland parado no frena el bucle del WM: {}", r),
         Err(e) => println!("[TEST 5027] FAIL: {}", e),
     }
+    // [T-111 L2, RFC-0015] TEST 5028: cada pty guarda su tamaño de ventana.
+    // TIOCSWINSZ en el maestro lo lee TIOCGWINSZ en el esclavo, otro pty no se
+    // entera y el grupo en primer plano recibe SIGWINCH. Antes TIOCSWINSZ no
+    // hacía nada y TIOCGWINSZ daba 25x80 fijo: bash y nano no sabían el tamaño
+    // de la ventana de la Terminal.
+    match t111_tamano_por_pty() {
+        Ok(r) => println!("[TEST 5028] cada pty guarda su tamano de ventana: {}", r),
+        Err(e) => println!("[TEST 5028] FAIL: {}", e),
+    }
+    // [T-111 L2, RFC-0015] TEST 5029: con OPOST|ONLCR el salto de línea que
+    // escribe el programa llega al terminal como CR+LF, también el eco del
+    // modo canónico; sin OPOST pasa tal cual (nano). Antes se ignoraba c_oflag
+    // y la salida de bash y de uname bajaba en escalera.
+    match t111_onlcr() {
+        Ok(r) => println!("[TEST 5029] OPOST y ONLCR en la salida del pty: {}", r),
+        Err(e) => println!("[TEST 5029] FAIL: {}", e),
+    }
 
     // [T-162, RFC-0025] TEST 4953: kill con la regla de Linux. Como uid 1001,
     // kill, tgkill, rt_sigqueueinfo, rt_tgsigqueueinfo y pidfd_send_signal a un
@@ -50517,4 +50534,161 @@ fn t249_cliente_parado() -> Result<String, String> {
         return Err(alloc::format!("portix-wl --simular-wm no termino con 0 (salio={}, estado={:#x}; {})", salio, st, detalle));
     }
     Ok(detalle)
+}
+
+// ── [T-111 L2] pty: tamaño de ventana por pty y salida con OPOST|ONLCR ──────────
+
+/// Abre un pty: (maestro, esclavo, ruta del esclavo sin el NUL).
+fn t111_abrir_pty() -> Result<(i32, i32, alloc::vec::Vec<u8>), String> {
+    use portix_rt::syscall as sc;
+    let m = sc::sys_posix_openpt(2) as i32;
+    if m < 0 { return Err(alloc::format!("posix_openpt rc={}", m)); }
+    let mut cero: i32 = 0;
+    let _ = sc::sys_ioctl(m, 0x40045431, &mut cero as *mut i32 as usize); // TIOCSPTLCK
+    let mut ruta = [0u8; 32];
+    let r = sc::sys_ptsname_r(m, ruta.as_mut_ptr(), ruta.len());
+    if r != 0 { let _ = sc::sys_close(m); return Err(alloc::format!("ptsname_r rc={}", r)); }
+    let n = ruta.iter().position(|&b| b == 0).unwrap_or(ruta.len() - 1);
+    let s = sc::sys_open(ruta.as_ptr(), 2) as i32;
+    if s < 0 { let _ = sc::sys_close(m); return Err(alloc::format!("open esclavo rc={}", s)); }
+    Ok((m, s, ruta[..n].to_vec()))
+}
+
+fn t111_leer_tamano(fd: i32) -> Result<(u16, u16, u16, u16), String> {
+    let mut ws = portix_rt::syscall::WinSize::default();
+    let r = portix_rt::syscall::sys_ioctl(fd, portix_rt::syscall::TIOCGWINSZ, &mut ws as *mut _ as usize);
+    if r != 0 { return Err(alloc::format!("TIOCGWINSZ(fd {}) rc={}", fd, r)); }
+    Ok((ws.ws_row, ws.ws_col, ws.ws_xpixel, ws.ws_ypixel))
+}
+
+fn t111_poner_tamano(fd: i32, filas: u16, cols: u16, xp: u16, yp: u16) -> Result<(), String> {
+    let ws = portix_rt::syscall::WinSize { ws_row: filas, ws_col: cols, ws_xpixel: xp, ws_ypixel: yp };
+    let r = portix_rt::syscall::sys_ioctl(fd, portix_rt::syscall::TIOCSWINSZ, &ws as *const _ as usize);
+    if r != 0 { return Err(alloc::format!("TIOCSWINSZ(fd {}) rc={}", fd, r)); }
+    Ok(())
+}
+
+/// Lee del maestro lo que haya (no bloquea) durante `ms` como mucho.
+fn t111_leer_maestro(m: i32, esperado: usize, ms: i64) -> alloc::vec::Vec<u8> {
+    let mut acc = alloc::vec::Vec::new();
+    let mut buf = [0u8; 128];
+    let mut t = 0;
+    while t <= ms {
+        let n = portix_rt::syscall::sys_read(m, buf.as_mut_ptr(), buf.len());
+        if n > 0 { acc.extend_from_slice(&buf[..n as usize]); if acc.len() >= esperado { break; } continue; }
+        t181_dormir_ms(10);
+        t += 10;
+    }
+    acc
+}
+
+fn t111_tamano_por_pty() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    use alloc::format;
+    let (m, s, ruta) = t111_abrir_pty()?;
+    let (m2, s2, _) = match t111_abrir_pty() { Ok(p) => p, Err(e) => { let _ = sc::sys_close(s); let _ = sc::sys_close(m); return Err(e); } };
+    let cerrar = |a: &[i32]| for &fd in a { let _ = sc::sys_close(fd); };
+    let r = (|| -> Result<String, String> {
+        let otro_antes = t111_leer_tamano(s2)?;
+        t111_poner_tamano(m, 37, 101, 808, 444)?;
+        let (f, c, xp, yp) = t111_leer_tamano(s)?;
+        if (f, c, xp, yp) != (37, 101, 808, 444) {
+            return Err(format!("el esclavo lee {}x{} ({}x{} px) tras TIOCSWINSZ 37x101 (808x444 px) en el maestro", f, c, xp, yp));
+        }
+        let en_maestro = t111_leer_tamano(m)?;
+        if (en_maestro.0, en_maestro.1) != (37, 101) {
+            return Err(format!("el maestro lee {}x{}", en_maestro.0, en_maestro.1));
+        }
+        let otro = t111_leer_tamano(s2)?;
+        if otro != otro_antes {
+            return Err(format!("el otro pty cambio de {}x{} a {}x{}", otro_antes.0, otro_antes.1, otro.0, otro.1));
+        }
+        // SIGWINCH: un hijo líder de sesión con este pty como terminal de control.
+        let mut ruta_nt = ruta.clone();
+        ruta_nt.push(0);
+        let hijo = sc::sys_fork();
+        if hijo == 0 {
+            let _ = sc::sys_setsid();
+            let fd = sc::sys_open(ruta_nt.as_ptr(), 2) as i32;
+            if fd < 0 { sc::sys_exit(10); }
+            if sc::sys_ioctl(fd, 0x540E, 0) != 0 { sc::sys_exit(11); } // TIOCSCTTY
+            // portix-rt: bit = número de señal (como TEST 160 con 1 << 15), no el n-1 de Linux.
+            let _ = portix_rt::sigprocmask(portix_rt::syscall::SIG_BLOCK, Some(1u64 << 28), None); // SIGWINCH
+            let listo = b"L";
+            let _ = sc::sys_write(fd, listo.as_ptr(), 1);
+            for _ in 0..300 {
+                if let Ok(p) = portix_rt::sigpending() { if p & (1u64 << 28) != 0 { sc::sys_exit(0); } }
+                t181_dormir_ms(10);
+            }
+            sc::sys_exit(3);
+        }
+        if hijo < 0 { return Err(format!("fork rc={}", hijo)); }
+        let visto = t111_leer_maestro(m, 1, 3000);
+        let mut st = 0i32;
+        if visto != b"L" {
+            let _ = sc::sys_kill(hijo as i32, 9);
+            let _ = sc::sys_waitpid(hijo as i32, &mut st, 0);
+            return Err(format!("el hijo no se preparo (leido {:?})", visto));
+        }
+        t111_poner_tamano(m, 40, 90, 720, 480)?;
+        let _ = sc::sys_waitpid(hijo as i32, &mut st, 0);
+        let rc = (st >> 8) & 0xff;
+        if st & 0x7f != 0 || rc != 0 {
+            return Err(format!("el grupo en primer plano no recibio SIGWINCH al cambiar a 40x90 (hijo rc={}, estado={:#x})", rc, st));
+        }
+        Ok(format!("37x101 (808x444 px) puesto en el maestro y leido en el esclavo; el otro pty sigue en {}x{}; SIGWINCH al grupo en primer plano al pasar a 40x90",
+                   otro_antes.0, otro_antes.1))
+    })();
+    cerrar(&[s2, m2, s, m]);
+    r
+}
+
+fn t111_onlcr() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    use alloc::format;
+    let (m, s, _) = t111_abrir_pty()?;
+    let r = (|| -> Result<String, String> {
+        let mut t = [0u8; 36];
+        if sc::sys_ioctl(s, sc::TCGETS, t.as_mut_ptr() as usize) != 0 { return Err(format!("TCGETS")); }
+        let poner = |t: &mut [u8; 36], off: usize, v: u32| t[off..off + 4].copy_from_slice(&v.to_le_bytes());
+        // 1. OPOST|ONLCR: "\n" sale como "\r\n".
+        poner(&mut t, 4, 0x1 | 0x4);
+        poner(&mut t, 12, 0);
+        if sc::sys_ioctl(s, sc::TCSETS, t.as_ptr() as usize) != 0 { return Err(format!("TCSETS")); }
+        let texto = b"uno\ndos\n";
+        let w = sc::sys_write(s, texto.as_ptr(), texto.len());
+        let visto = t111_leer_maestro(m, 10, 500);
+        if w != texto.len() as i64 || visto != b"uno\r\ndos\r\n" {
+            return Err(format!("con OPOST|ONLCR el terminal recibe {:?} (write rc={})", alloc::string::String::from_utf8_lossy(&visto), w));
+        }
+        // 2. Sin OPOST (como cfmakeraw, lo que hace nano): pasa tal cual.
+        poner(&mut t, 4, 0);
+        if sc::sys_ioctl(s, sc::TCSETS, t.as_ptr() as usize) != 0 { return Err(format!("TCSETS crudo")); }
+        let crudo = b"a\nb";
+        let _ = sc::sys_write(s, crudo.as_ptr(), crudo.len());
+        let visto = t111_leer_maestro(m, 3, 500);
+        if visto != b"a\nb" {
+            return Err(format!("sin OPOST el terminal recibe {:?}", alloc::string::String::from_utf8_lossy(&visto)));
+        }
+        // 3. Eco del modo canónico con ICRNL: se teclea "y\r"; el programa lee
+        //    "y\n" y el terminal ve el eco "y\r\n".
+        poner(&mut t, 0, 0o400);              // ICRNL
+        poner(&mut t, 4, 0x1 | 0x4);           // OPOST|ONLCR
+        poner(&mut t, 12, 0o2 | 0o10);         // ICANON|ECHO
+        if sc::sys_ioctl(s, sc::TCSETS, t.as_ptr() as usize) != 0 { return Err(format!("TCSETS canonico")); }
+        let tecleo = b"y\r";
+        let _ = sc::sys_write(m, tecleo.as_ptr(), tecleo.len());
+        let eco = t111_leer_maestro(m, 3, 500);
+        let mut leido = [0u8; 8];
+        let n = sc::sys_read(s, leido.as_mut_ptr(), leido.len());
+        if eco != b"y\r\n" || n != 2 || &leido[..2] != b"y\n" {
+            return Err(format!("eco {:?}, el programa lee {:?}",
+                               alloc::string::String::from_utf8_lossy(&eco),
+                               alloc::string::String::from_utf8_lossy(&leido[..n.max(0) as usize])));
+        }
+        Ok(format!("\"uno\\ndos\\n\" llega como \"uno\\r\\ndos\\r\\n\"; sin OPOST \"a\\nb\" pasa igual; el eco de \"y\\r\" es \"y\\r\\n\" y el programa lee \"y\\n\""))
+    })();
+    let _ = sc::sys_close(s);
+    let _ = sc::sys_close(m);
+    r
 }

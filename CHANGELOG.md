@@ -8,6 +8,31 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 **Última actualización: 2026-12-18.** Camino de la 2.2.0, después de la 2.2.0-alpha.17. Lo que se añade aquí queda **no certificado** con la suite completa (**3185/3185/0** certificadas con `/bin/init` como pid 1, la ISO arreglada y la página de guarda de las pilas de núcleo, T-166, T-244, T-245, T-246 y T-251, run 49975020324, `99f93af`, la última; **3183/3183/0** con `// SAFETY:` en `syscall/` y `mem/`, T-224, run 49923784701, `85d27e2`; **3183/3183/0** con el fuzzer de syscalls y sus hallazgos, T-225, run 49893800178, `de51ac1`; **3183/3183/0** con la raíz de la ISO comprimida con zstd, T-239, run 49872581766, `5f87cfe`; **3183/3183/0** con `install` por piezas y probado en la CI, T-238, run 49744105068, `4c4fbc2`; **3183/3183/0** con una sola copia de la raíz en la ISO, T-236, run 49740652417, `adec8ca`; **3183/3183/0** con los conversores de glibc al mínimo, T-237, run 49738089116, `a74c6dd`; **3179/3179/0** con `chdir` y la ruta vacía con el errno de Linux, T-180, run 49731216870, `a1d6628`; **3178/3178/0** con las reglas de C medidas y la ISO 14 MiB más pequeña, T-217 y T-235, run 49727256002, `ece7ace`; **3178/3178/0** con lo que no corre en la CI fuera, T-222, run 49720848833, `8d71845`; **3178/3178/0** con bind como Linux, T-223 y T-188, run 49712933815, `292427a`; **3175/3175/0** con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
 
+**Escritorio: la Terminal de `portix-wm` es bash en un pty, y el Editor de texto es nano (T-111, parte 2 de 3).** Evidencia en [`docs/evidencias/t111/L2.md`](docs/evidencias/t111/L2.md).
+- *Antes:*
+  - La «Terminal» de `portix-wm` era una línea de órdenes propia. Cada orden iba a `/bin/sh -c` y la salida se volcaba por una tubería. No podía correr programas interactivos (bash, nano, `less`) ni recibía teclas especiales, y la `q` cerraba el escritorio.
+  - En el núcleo, TIOCGWINSZ de un pty daba siempre 25×80 y TIOCSWINSZ no hacía nada (ni SIGWINCH).
+  - La salida de un pty no aplicaba OPOST|ONLCR, así que `printf 'a\nb'` dejaba la «b» en la columna de la «a».
+  - `sys_poll_key` tiraba las flechas, Inicio/Fin, RePág/AvPág, Supr y F1–F12.
+  - Un pty reutilizado heredaba el termios de quien lo tuvo antes.
+- *Cambio:*
+  - **Núcleo:** tamaño por pty (TIOCSWINSZ lo guarda y, si cambia, manda SIGWINCH al grupo en primer plano). OPOST|ONLCR en `write`, `splice` y el eco canónico; el CR LF entra entero en la tubería o no entra. `pty_alloc` reinicia tamaño, termios y línea. `sys_poll_key` entrega las teclas especiales con códigos ≥ 0x100, que `portix-rt` da con `poll_tecla()` (`poll_key()` las salta).
+  - **`portix-wm`:**
+    - `vt.rs` es el emulador VT100/xterm de `kernel/src/ui/terminal_r3.rs`, sin llamadas al sistema.
+    - `sesion.rs` lanza un programa en un pty: `setsid`, TIOCSCTTY, termios de `stty sane`, SIGHUP al cerrar y `waitpid`.
+    - La Terminal es bash (80×32). La rejilla sigue a la ventana al maximizar o en mosaico.
+    - El menú gana «Editor de texto», que es nano, y Archivos abre los ficheros con nano. Cerrar la ventana cierra el programa.
+  - **Teclado:** con la Terminal o el Editor delante, todas las teclas son del programa. El escritorio se queda F5–F8 (escritorio 1–4), F9 (mosaico), F11 (siguiente ventana) y F12 (salir). Las órdenes `ws N` y `tile` de la Terminal ya no existen.
+- *Prueba:*
+  - `scripts/test_t111_vt_host.py`: 10 pruebas del emulador en el anfitrión.
+  - TEST 5028: tamaño por pty y SIGWINCH.
+  - TEST 5029: ONLCR en la salida y en el eco.
+  - La suite pasa de 3 a 8 comprobaciones de la Terminal: bash en el pty, rc, `stty size` igual a la rejilla, la `q`, la flecha arriba del teclado PS/2 con el historial, nano guarda con Ctrl+O y Ctrl+X, cierre limpio y SIGHUP.
+  - La Store cambia de escritorio con F8 por QMP.
+  - Antes fallaban las 10; después pasan, con el menú, T-247 y la Store intactos.
+  - De paso queda medida la causa de que la Store fallara con `--solo`: sin la sección de `pkg update` el catálogo no coincide, la espera de 12 s supera la salida por inactividad del WM (8 s) y todo cae en cascada.
+- *Resultado:* la suite pasa de 3263 a 3270 comprobaciones. Falta la parte 3: recuperación e instalación desde el menú.
+
 **Escritorio: la lógica de ventanas de `portix-wm`, probada en el anfitrión (T-111, parte 1 de 3).** Evidencia en [`docs/evidencias/t111/L1.md`](docs/evidencias/t111/L1.md).
 - *Antes:* la lógica de ventanas estaba repartida por el bucle de `main.rs` y no tenía pruebas. T-105 L6 había borrado 15 títulos que la nombraban sin probarla. Estos fallos se veían en el uso:
   - Tab cambiaba el foco pero no subía la ventana, así que se podía escribir en una ventana tapada.

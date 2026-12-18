@@ -561,6 +561,23 @@ pub fn pipe_peek_bytes(pipe_id: u32, out: &mut [u8]) -> usize {
     to_read
 }
 
+/// [T-111] Escribe `datos` enteros o nada (no hay sitio, o la tubería no tiene lectores).
+pub fn pipe_write_atomico(pipe_id: u32, datos: &[u8]) -> bool {
+    let mut table = PIPE_TABLE.lock();
+    let p = match table.pipes.get_mut(pipe_id as usize) {
+        Some(p) if p.in_use && p.readers > 0 && PIPE_BUF_SIZE - p.count >= datos.len() => p,
+        _ => return false,
+    };
+    for &b in datos {
+        p.buf[p.head] = b;
+        p.head = (p.head + 1) % PIPE_BUF_SIZE;
+    }
+    p.count += datos.len();
+    p.total_in += datos.len() as u64;
+    PIPE_WRITE_SEQ.fetch_add(1, core::sync::atomic::Ordering::Release);
+    true
+}
+
 pub fn pipe_write_byte(pipe_id: u32, b: u8) -> bool {
     let mut table = PIPE_TABLE.lock();
     let p = match table.pipes.get_mut(pipe_id as usize) {
@@ -1144,7 +1161,22 @@ pub struct PtyEntry {
     pub linea_len: u16,
     /// VEOF pendiente: la próxima lectura del slave devuelve EOF (0 bytes).
     pub eof_pend: bool,
+    /// [T-111] Tamaño de la ventana de ESTE pty (struct winsize: filas, columnas, ancho y alto
+    /// en píxeles). Lo pone el emulador con TIOCSWINSZ y lo leen bash y nano con TIOCGWINSZ.
+    pub winsize: [u16; 4],
 }
+
+/// [T-111] Tamaño de un pty recién abierto: el 25x80 que TIOCGWINSZ daba siempre.
+pub const PTY_WINSIZE_INICIAL: [u16; 4] = [25, 80, 640, 400];
+/// Termios de un pty recién abierto: solo ISIG con VINTR=^C (ver `PTY_TABLE`).
+pub const PTY_TERMIOS_INICIAL: [u8; 36] = [
+    0, 0, 0, 0,
+    0, 0, 0, 0,
+    0xbf, 0x04, 0x00, 0x00,
+    0x01, 0x00, 0x00, 0x00,
+    0,
+    3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+];
 
 pub struct PtyTable {
     pub ptys: [PtyEntry; MAX_PTYS],
@@ -1164,17 +1196,11 @@ pub static PTY_TABLE: Spinlock<PtyTable> = Spinlock::new(PtyTable {
         // siempre; `stty sane`/tcsetattr activan ICANON/ECHO/etc.
         // Layout: iflag[0..4] oflag[4..8] cflag[8..12]=B38400|CS8|CREAD|HUPCL
         // lflag[12..16]=ISIG c_line[16] cc[17..36] (cc[0]=VINTR=3).
-        termios: [
-            0, 0, 0, 0,
-            0, 0, 0, 0,
-            0xbf, 0x04, 0x00, 0x00,
-            0x01, 0x00, 0x00, 0x00,
-            0,
-            3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        ],
+        termios: PTY_TERMIOS_INICIAL,
         linea: [0u8; 256],
         linea_len: 0,
         eof_pend: false,
+        winsize: PTY_WINSIZE_INICIAL,
     }; MAX_PTYS],
 });
 
@@ -1184,6 +1210,8 @@ pub const TTY_ICANON: u32 = 0o0002;
 pub const TTY_ECHO: u32 = 0o0010;
 pub const TTY_ECHOE: u32 = 0o0020;
 pub const TTY_ICRNL: u32 = 0o0400; // c_iflag: CR -> NL en la entrada
+pub const TTY_OPOST: u32 = 0o0001; // c_oflag: procesar la salida
+pub const TTY_ONLCR: u32 = 0o0004; // c_oflag: NL -> CR NL en la salida
 
 #[inline]
 fn termios_flags(t: &[u8; 36], off: usize) -> u32 {
@@ -1194,6 +1222,44 @@ fn termios_flags(t: &[u8; 36], off: usize) -> u32 {
 pub fn pty_termios(id: u32) -> [u8; 36] {
     let tabla = PTY_TABLE.lock();
     tabla.ptys.get(id as usize).map(|p| p.termios).unwrap_or([0u8; 36])
+}
+
+/// [T-111] ¿La salida del esclavo (y el eco) convierte NL en CR NL? OPOST|ONLCR en c_oflag,
+/// como el `stty sane` de Linux. Sin ello `printf 'a\nb'` deja la «b» en la columna de la «a».
+pub fn pty_onlcr(id: u32) -> bool {
+    let o = termios_flags(&pty_termios(id), 4);
+    o & TTY_OPOST != 0 && o & TTY_ONLCR != 0
+}
+
+/// [T-111] Un byte de salida hacia el maestro con ONLCR aplicado. El CR NL entra entero o no
+/// entra (tubería llena): así el reintento del escritor no duplica el CR.
+pub fn pty_salida_byte(pipe_id: u32, b: u8, onlcr: bool) -> bool {
+    if b == b'\n' && onlcr { pipe_write_atomico(pipe_id, b"\r\n") } else { pipe_write_byte(pipe_id, b) }
+}
+
+/// [T-111] Tamaño de la ventana del pty `id` (TIOCGWINSZ).
+pub fn pty_winsize(id: u32) -> [u16; 4] {
+    let tabla = PTY_TABLE.lock();
+    tabla.ptys.get(id as usize).map(|p| p.winsize).unwrap_or(PTY_WINSIZE_INICIAL)
+}
+
+/// [T-111] TIOCSWINSZ: guarda el tamaño y, si cambió, manda SIGWINCH al grupo en primer plano
+/// del pty (como Linux en `tty_do_resize`). bash y nano rehacen la pantalla al recibirla.
+pub fn pty_set_winsize(id: u32, ws: [u16; 4]) {
+    let pg = {
+        let mut tabla = PTY_TABLE.lock();
+        match tabla.ptys.get_mut(id as usize) {
+            Some(p) if p.in_use => {
+                if p.winsize == ws { return; }
+                p.winsize = ws;
+                p.fg_pgid
+            }
+            _ => return,
+        }
+    };
+    if pg != 0 {
+        let _ = crate::process::signals::kill_matching(-(pg as i64), crate::process::signals::SIGWINCH as i32, pg);
+    }
 }
 
 /// Actualiza el estado termios de un PTY (TCSETS).
@@ -1225,12 +1291,13 @@ pub fn pty_entrada_disiplina(id: u32, b: u8) -> bool {
                     t[17], t[18], t[19], t[20],     // vintr vquit verase vkill
                     t[21], t[27], t[28],            // veof vsusp veol
                     p.master_pipe, p.slave_pipe,
+                    { let o = termios_flags(t, 4); o & TTY_OPOST != 0 && o & TTY_ONLCR != 0 },
                 )
             }
             None => return true,
         }
     };
-    let (lflag, iflag, vintr, vquit, verase, vkill, veof, vsusp, veol, mr, sr) = estado;
+    let (lflag, iflag, vintr, vquit, verase, vkill, veof, vsusp, veol, mr, sr, onlcr) = estado;
 
     // ICRNL: CR -> NL en la entrada (sólo si se activó).
     let b = if b == b'\r' && iflag & TTY_ICRNL != 0 { b'\n' } else { b };
@@ -1253,7 +1320,8 @@ pub fn pty_entrada_disiplina(id: u32, b: u8) -> bool {
     }
 
     // Eco al master (el terminal pinta el carácter tecleado).
-    let eco_byte = |x: u8| { let _ = pipe_write_byte(mr, x); };
+    // [T-111] Con OPOST|ONLCR el eco del NL es CR NL, como la salida del programa.
+    let eco_byte = |x: u8| { let _ = pty_salida_byte(mr, x, onlcr); };
     let eco = lflag & TTY_ECHO != 0;
 
     if lflag & TTY_ICANON != 0 {
@@ -1354,6 +1422,12 @@ pub fn pty_alloc() -> Option<u32> {
             pty.ref_count = 1;
             pty.controlling_sid = 0;
             pty.fg_pgid = 0;
+            // [T-111] Un pty reutilizado empieza como uno nuevo: sin el tamaño, el termios ni la
+            // línea a medias de quien lo tuvo antes.
+            pty.winsize = PTY_WINSIZE_INICIAL;
+            pty.termios = PTY_TERMIOS_INICIAL;
+            pty.linea_len = 0;
+            pty.eof_pend = false;
             return Some(i as u32);
         }
     }

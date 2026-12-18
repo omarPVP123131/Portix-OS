@@ -1,13 +1,16 @@
 #![no_std]
 #![no_main]
 
-use portix_rt::{println, getpid, yield_now, Framebuffer, get_mouse, poll_key};
+use portix_rt::{println, getpid, yield_now, Framebuffer, get_mouse};
+use portix_rt::gfx::{poll_tecla, teclas};
 
 extern crate alloc;
 
 mod font;
+mod sesion;
 mod store;
 mod ventanas;
+mod vt;
 #[path = "../../portix-wl/src/real.rs"]
 mod wayland;
 use store::{Store, StoreHit};
@@ -142,126 +145,75 @@ impl Calculator {
     }
 }
 
-// ── Interactive Terminal Window State ────────────────────────────────────────
-struct InteractiveTerminal {
-    lines: [[u8; 64]; 8],
-    line_lens: [usize; 8],
-    count: usize,
-    input_buf: [u8; 48],
-    input_len: usize,
+// ── Terminal y Editor de texto: programas reales en un pty (T-111 L2) ──────────
+/// Alto de una celda de la rejilla en píxeles (fuente de 8x8 y 4 px de interlineado).
+pub const CEL_H: usize = 12;
+
+/// La Terminal (bash) y el Editor de texto (nano): cada uno en su pty (sesion.rs, vt.rs).
+struct Sesiones {
+    terminal: Option<sesion::Sesion>,
+    editor: Option<sesion::Sesion>,
+    /// Entorno del gestor, que heredan bash y nano.
+    envp: *const *const u8,
 }
 
-impl InteractiveTerminal {
-    fn new() -> Self {
-        let mut t = Self {
-            lines: [[0u8; 64]; 8],
-            line_lens: [0; 8],
-            count: 0,
-            input_buf: [0u8; 48],
-            input_len: 0,
-        };
-        t.add_line("Terminal de portix-wm: cada orden va a /bin/sh -c.");
-        t.add_line("Escribe help para ver las ordenes propias del WM.");
-        t
-    }
-
-    fn add_line(&mut self, s: &str) {
-        if self.count >= 8 {
-            for i in 1..8 {
-                self.lines[i - 1] = self.lines[i];
-                self.line_lens[i - 1] = self.line_lens[i];
-            }
-            self.count = 7;
-        }
-        let bytes = s.as_bytes();
-        let copy_len = bytes.len().min(63);
-        self.lines[self.count][..copy_len].copy_from_slice(&bytes[..copy_len]);
-        self.line_lens[self.count] = copy_len;
-        self.count += 1;
-    }
-
-    fn get_line(&self, idx: usize) -> &str {
-        if idx < self.count {
-            core::str::from_utf8(&self.lines[idx][..self.line_lens[idx]]).unwrap_or("")
-        } else {
-            ""
+impl Sesiones {
+    /// Abre bash en la Terminal si no hay uno vivo.
+    fn abrir_terminal(&mut self, win: &Window) {
+        if self.terminal.as_ref().map(|s| s.viva).unwrap_or(false) { return; }
+        if let Some(mut viejo) = self.terminal.take() { viejo.terminar(); }
+        let (filas, cols) = rejilla(win);
+        let args: [&[u8]; 2] = [buscar_programa(&[b"/bin/bash\0", b"/usr/bin/bash\0"]), b"-i"];
+        match sesion::Sesion::lanzar("WM-PTY", "bash", &args, self.envp, filas, cols) {
+            Ok(s) => self.terminal = Some(s),
+            Err(e) => println!("[WM-PTY] no se pudo abrir bash: {}", e),
         }
     }
 
-    fn clear(&mut self) {
-        self.count = 0;
-    }
-
-    fn execute_command(&mut self, cmd: &str) {
-        let trimmed = cmd.trim();
-        if trimmed.is_empty() { return; }
-
-        let mut echo_buf = [0u8; 64];
-        let prompt = "root@portix:~# ";
-        let p_len = prompt.len();
-        echo_buf[..p_len].copy_from_slice(prompt.as_bytes());
-        let t_len = trimmed.len().min(64 - p_len);
-        echo_buf[p_len..p_len + t_len].copy_from_slice(&trimmed.as_bytes()[..t_len]);
-        if let Ok(echo_str) = core::str::from_utf8(&echo_buf[..p_len + t_len]) {
-            self.add_line(echo_str);
+    /// Abre nano en el Editor de texto, con `ruta` si se da. Con un nano abierto no lanza otro.
+    fn abrir_editor(&mut self, win: &Window, ruta: Option<&str>) {
+        if self.editor.as_ref().map(|s| s.viva).unwrap_or(false) {
+            println!("[WM-EDITOR] ya hay un nano abierto: se muestra ese");
+            return;
         }
-
-        if trimmed == "help" {
-            self.add_line("Terminal real: cada orden se ejecuta con /bin/sh -c (salida por tuberia).");
-            self.add_line("Propias del WM: help, clear, tile, ws 1..4");
-        } else if trimmed == "clear" {
-            self.clear();
-        } else if trimmed == "tile" || trimmed == "tiling" || trimmed.starts_with("ws ") {
-            // Gestionados por el bucle principal del compositor.
-        } else {
-            self.run_shell(trimmed);
+        if let Some(mut viejo) = self.editor.take() { viejo.terminar(); }
+        let (filas, cols) = rejilla(win);
+        let r = ruta.map(|r| r.as_bytes()).unwrap_or(b"");
+        let args: [&[u8]; 2] = [buscar_programa(&[b"/usr/bin/nano\0", b"/bin/nano\0"]), r];
+        let n = if ruta.is_some() { 2 } else { 1 };
+        match sesion::Sesion::lanzar("WM-EDITOR", "nano", &args[..n], self.envp, filas, cols) {
+            Ok(s) => self.editor = Some(s),
+            Err(e) => println!("[WM-EDITOR] no se pudo abrir nano: {}", e),
         }
     }
 
-    /// [FRENTE B-3] Ejecuta la orden de verdad: `fork` + `pipe` + `dup2` +
-    /// `execve("/bin/sh", ["sh", "-c", cmd])`; la salida del hijo (stdout y
-    /// stderr) se captura por la tuberia y se vuelca en la ventana. No hay
-    /// respuestas en duro: lo que se ve es lo que /bin/sh imprimio.
-    fn run_shell(&mut self, cmd: &str) {
-        use portix_rt::syscall::{sys_fork, sys_execve, sys_waitpid, sys_exit, sys_read, sys_close};
-        let (r, w) = match portix_rt::fs::pipe() { Ok(p) => p, Err(e) => { self.add_line("[WM-SH] pipe() fallo"); println!("[WM-SH-FAIL] pipe {}", e); return; } };
-        let mut c = [0u8; 256];
-        let cb = cmd.as_bytes(); let cl = cb.len().min(255); c[..cl].copy_from_slice(&cb[..cl]);
-        let ruta = b"/bin/sh\0"; let a0 = b"sh\0"; let a1 = b"-c\0";
-        let argv: [*const u8; 4] = [a0.as_ptr(), a1.as_ptr(), c.as_ptr(), core::ptr::null()];
-        let pid = sys_fork();
-        if pid == 0 {
-            portix_rt::dup2(w, 1);
-            portix_rt::dup2(w, 2);
-            sys_close(r); sys_close(w);
-            sys_execve(ruta.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
-            sys_exit(127);
-        }
-        sys_close(w);
-        if pid < 0 { sys_close(r); self.add_line("[WM-SH] fork fallo"); println!("[WM-SH-FAIL] fork"); return; }
-        let mut acc: alloc::vec::Vec<u8> = alloc::vec::Vec::new();
-        let mut buf = [0u8; 256];
-        let mut status: i32 = 0;
-        let mut terminado = false;
-        loop {
-            let n = sys_read(r, buf.as_mut_ptr(), buf.len());
-            if n > 0 { acc.extend_from_slice(&buf[..n as usize]); continue; }
-            if terminado { break; }
-            if sys_waitpid(pid as i32, &mut status as *mut i32, 1) == pid { terminado = true; continue; }
-            yield_now();
-        }
-        sys_close(r);
-        let rc = if portix_rt::wifexited(status) { portix_rt::wexitstatus(status) } else { 128 + portix_rt::wtermsig(status) };
-        let texto = alloc::string::String::from_utf8_lossy(&acc).into_owned();
-        for l in texto.lines() {
-            let l = l.trim_end_matches('\r');
-            if l.is_empty() { continue; }
-            self.add_line(l);
-            println!("[WM-SH] > {}", l);
-        }
-        println!("[WM-SH] '{}' rc={} ({} bytes capturados por la tuberia)", cmd, rc, acc.len());
-        if rc != 0 { let m = alloc::format!("[rc={}]", rc); self.add_line(&m); }
+    fn de_ventana(&self, id: usize) -> Option<&sesion::Sesion> {
+        match id { 2 => self.terminal.as_ref(), 7 => self.editor.as_ref(), _ => None }
     }
+}
+
+/// La primera ruta que existe (terminadas en NUL); sin ninguna, la primera (execve dará el error).
+fn buscar_programa(rutas: &[&'static [u8]]) -> &'static [u8] {
+    for r in rutas {
+        let fd = portix_rt::syscall::sys_open(r.as_ptr(), 0);
+        if fd >= 0 {
+            let _ = portix_rt::syscall::sys_close(fd as i32);
+            return &r[..r.len() - 1];
+        }
+    }
+    &rutas[0][..rutas[0].len() - 1]
+}
+
+/// Filas y columnas de la rejilla que caben en el área de cliente de una ventana.
+fn rejilla(win: &Window) -> (usize, usize) {
+    let (x0, y0, w, h) = area_vt(win);
+    let _ = (x0, y0);
+    ((h / CEL_H).max(2), (w / 8).max(10))
+}
+
+/// Área de la rejilla dentro de la ventana: bajo la barra de título, con 6 px de margen.
+fn area_vt(win: &Window) -> (usize, usize, usize, usize) {
+    (win.x + 6, win.y + 32, win.width.saturating_sub(12), win.height.saturating_sub(38))
 }
 
 // ── Window Definition ────────────────────────────────────────────────────────
@@ -272,6 +224,9 @@ const IDX_ARCHIVOS: usize = 3;
 const IDX_VISOR: usize = 4;
 const IDX_STORE: usize = 5;
 const IDX_WL0: usize = 6; // primera de las cuatro ranuras Wayland (ids 11-14)
+const IDX_TERMINAL: usize = 1;
+/// [T-111 L2] Editor de texto (id 7): nano en su pty. Va detrás de las ranuras Wayland.
+const IDX_EDITOR: usize = 10;
 
 // ── [T-226] DOOM de Debian (RFC-0016) ─────────────────────────────────────────
 // No viene en la imagen: se instala dentro de Portix con `pkg deb-add chocolate-doom freedoom`
@@ -351,9 +306,10 @@ fn doom_argumentos(iwad: &'static [u8]) -> [&'static [u8]; 9] {
 }
 
 /// Aplicaciones del menú de inicio, en orden, con el índice de su ventana en `wins`.
-const MENU_APPS: [(&str, u32, usize); 6] = [
-    ("Terminal /bin/sh", 0x60a5fa, 1),
+const MENU_APPS: [(&str, u32, usize); 7] = [
+    ("Terminal", 0x60a5fa, IDX_TERMINAL),
     ("Archivos", 0xfbbf24, IDX_ARCHIVOS),
+    ("Editor de texto", 0xf0abfc, IDX_EDITOR),
     ("Portix-Store", 0x34d399, IDX_STORE),
     ("Visor de texto", 0x818cf8, IDX_VISOR),
     ("Calculadora", 0xa3e635, 2),
@@ -421,7 +377,7 @@ impl Window {
         }
     }
 
-    fn draw(&self, fb: &Framebuffer, calc: &Calculator, term: &InteractiveTerminal, store: &Store) {
+    fn draw(&self, fb: &Framebuffer, calc: &Calculator, sesiones: &Sesiones, store: &Store) {
         if !self.visible { return; }
 
         // Sombra volumétrica difusa (3D Ambient Occlusion Elevation)
@@ -464,7 +420,7 @@ impl Window {
         // Window Body Content based on window id
         match self.id {
             1 => self.draw_system_monitor(fb),
-            2 => self.draw_interactive_terminal(fb, term),
+            2 | 7 => self.draw_vt(fb, sesiones.de_ventana(self.id)),
             3 => self.draw_calculator(fb, calc),
             5 => self.draw_files_explorer(fb),
             6 => self.draw_text_editor(fb),
@@ -559,44 +515,30 @@ impl Window {
         }
     }
 
-    fn draw_interactive_terminal(&self, fb: &Framebuffer, term: &InteractiveTerminal) {
-        // Quick Action Buttons
-        let cmds = ["uname", "uptime", "free", "ps", "ls", "clear"];
-        for (i, &cmd) in cmds.iter().enumerate() {
-            let bx = self.x + 10 + i * 58;
-            let by = self.y + 30;
-            let bg = 0x1f2335;
-            let fg = 0x7aa2f7;
-            fb.fill_rect(bx, by, 54, 20, bg);
-            fb.draw_rect(bx, by, 54, 20, 0x414868);
-            font::draw_str(fb, bx + 5, by + 4, cmd, fg);
+    /// La rejilla del emulador de una sesión (Terminal o Editor), celda a celda.
+    fn draw_vt(&self, fb: &Framebuffer, sesion: Option<&sesion::Sesion>) {
+        let (x0, y0, w, h) = area_vt(self);
+        fb.fill_rect(x0, y0, w, h, vt::BG_DEF);
+        let Some(s) = sesion else {
+            let texto = if self.id == 2 { "bash no esta abierto: pulsa Intro" } else { "nano no esta abierto" };
+            font::draw_str(fb, x0 + 8, y0 + 8, texto, 0xe0af68);
+            return;
+        };
+        let v = &s.vt;
+        for y in 0..v.filas.min(h / CEL_H) {
+            for x in 0..v.cols.min(w / 8) {
+                let c = v.celda(x, y);
+                let (px, py) = (x0 + x * 8, y0 + y * CEL_H);
+                if c.bg != vt::BG_DEF { fb.fill_rect(px, py, 8, CEL_H, c.bg); }
+                if c.ch > b' ' && c.ch < 0x7F { font::draw_char(fb, px, py + 2, c.ch as char, c.fg); }
+            }
         }
-
-        // Terminal Console Area
-        let term_y = self.y + 54;
-        let term_h = self.height - 90;
-
-        fb.fill_rect(self.x + 10, term_y, self.width - 20, term_h, 0x16161e);
-        fb.draw_rect(self.x + 10, term_y, self.width - 20, term_h, 0x24283b);
-
-        // Render terminal output lines
-        let mut cur_y = term_y + 8;
-        for i in 0..term.count {
-            let line = term.get_line(i);
-            font::draw_str(fb, self.x + 16, cur_y, line, 0xc0caf5);
-            cur_y += 18;
+        if s.viva && v.cursor_visible && self.active && v.x < v.cols && v.y < v.filas {
+            let c = v.celda(v.x, v.y);
+            let (px, py) = (x0 + v.x * 8, y0 + v.y * CEL_H);
+            fb.fill_rect(px, py, 8, CEL_H, vt::FG_DEF);
+            if c.ch > b' ' && c.ch < 0x7F { font::draw_char(fb, px, py + 2, c.ch as char, vt::BG_DEF); }
         }
-
-        // Command Prompt Input Line
-        let prompt_y = self.y + self.height - 30;
-        fb.fill_rect(self.x + 10, prompt_y, self.width - 20, 24, 0x1f2335);
-        fb.draw_rect(self.x + 10, prompt_y, self.width - 20, 24, 0x3b4261);
-
-        font::draw_str(fb, self.x + 16, prompt_y + 6, "root@portix:~# ", 0x9ece6a);
-        let inp_str = core::str::from_utf8(&term.input_buf[..term.input_len]).unwrap_or("");
-        font::draw_str(fb, self.x + 130, prompt_y + 6, inp_str, 0xffffff);
-        // Blinking cursor placeholder
-        font::draw_str(fb, self.x + 130 + term.input_len * 8, prompt_y + 6, "_", 0x7aa2f7);
     }
 
     fn draw_calculator(&self, fb: &Framebuffer, calc: &Calculator) {
@@ -959,7 +901,7 @@ fn draw_start_menu(fb: &Framebuffer, is_open: bool) {
     }
 
     fb.fill_rect(sm_x + 12, sm_y + 296, sm_w - 24, 1, 0x334155);
-    font::draw_str(fb, sm_x + 16, sm_y + 304, "Salir al Shell [Q]", 0xf43f5e);
+    font::draw_str(fb, sm_x + 16, sm_y + 304, "Salir al Shell [F12]", 0xf43f5e);
 }
 
 fn apply_tiling_layout(wins: &mut [Window], current_ws: usize, screen_w: usize, screen_h: usize) {
@@ -1178,7 +1120,7 @@ fn argument_exec_multi<'a>(argc: i32, argv: *const *const u8) -> alloc::vec::Vec
 
 // ── Main Entry Point ────────────────────────────────────────────────────────
 #[no_mangle]
-pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
+pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8) -> i32 {
     let pid = getpid();
     println!("==========================================================");
     println!(" [PORTIX-WM] Iniciando Servidor de Ventanas Interactivo   ");
@@ -1265,9 +1207,12 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         }
     }
 
+    // [T-111 L2] Terminal y Editor de texto: 80x32 celdas si caben (8x12 px cada una).
+    let ancho_vt = (80 * 8 + 12).min(fb.width.saturating_sub(24));
+    let alto_vt = (32 * CEL_H + 38).min(fb.height.saturating_sub(100));
     let mut wins = [
         Window::new(1, 60, 45, 460, 310, "Monitor del Sistema (Ring 3)", false, 1),
-        Window::new(2, 530, 45, 470, 310, "Terminal Interactiva /bin/sh", true, 1),
+        Window::new(2, fb.width.saturating_sub(ancho_vt + 12), 40, ancho_vt, alto_vt, "Terminal", true, 1),
         Window::new(3, 60, 370, 420, 290, "Calculadora Nativa en Rust (Ring 3)", true, 1),
         Window::new(5, 70, 50, 480, 320, "Archivos", true, 2),
         Window::new(6, 560, 50, 440, 320, "Visor de texto", false, 2),
@@ -1276,6 +1221,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         Window::new(12, 620, 210, 254, 282, "Cliente Wayland 2 (wl_shm)", false, 1),
         Window::new(13, 60, 420, 254, 282, "Cliente Wayland 3 (wl_shm)", false, 1),
         Window::new(14, 620, 420, 254, 282, "Cliente Wayland 4 (wl_shm)", false, 1),
+        Window::new(7, 80, 60, ancho_vt, alto_vt, "Editor de texto", false, 1),
     ];
     for w in wins.iter_mut().skip(IDX_WL0) { w.visible = false; }
     wins[IDX_VISOR].ruta = alloc::string::String::from("/etc/os-release");
@@ -1301,7 +1247,9 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     let mut tiling_mode = false;
 
     let mut calc = Calculator::new();
-    let mut term = InteractiveTerminal::new();
+    let mut sesiones = Sesiones { terminal: None, editor: None, envp };
+    // La Terminal abierta al empezar es bash de verdad (sin clientes Wayland, que la ocultan).
+    if wins[IDX_TERMINAL].visible { sesiones.abrir_terminal(&wins[IDX_TERMINAL]); }
     let mut store = Store::new();
     println!("[PORTIX-WM] Portix-Store: {} paquetes en el indice ({}), {} instalados", store.pkgs.len(), store.index_source, store.pkgs.iter().filter(|p| p.installed).count());
     let mut start_menu_open = false;
@@ -1312,7 +1260,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     for i in z_order(&wins) {
         let win = &wins[i];
         if win.workspace == current_workspace {
-            win.draw(&fb, &calc, &term, &store);
+            win.draw(&fb, &calc, &sesiones, &store);
             if (11..=14).contains(&win.id) && win.visible {
                 if let Some(server) = wayland.as_ref() {
                     server.composite_slot_at(win.id - 11, &fb, win.x + 2, win.y + 30);
@@ -1444,12 +1392,82 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             }
         }
 
-        // 1. Process Keyboard input
-        if let Some(ch) = poll_key() {
+        // [T-111 L2] Lo que escriben bash y nano: al emulador (y se repinta). No cuenta como
+        // actividad del usuario: la sesión se cierra igual por inactividad.
+        if let Some(s) = sesiones.terminal.as_mut() {
+            let viva = s.viva;
+            if s.leer() { needs_redraw = true; }
+            if viva && !s.viva { s.aviso("bash ha terminado. Pulsa Intro para abrir otro."); }
+        }
+        if let Some(s) = sesiones.editor.as_mut() {
+            if s.leer() { needs_redraw = true; }
+            if !s.viva {
+                // Al salir nano (Ctrl+X) se cierra su ventana.
+                s.terminar();
+                sesiones.editor = None;
+                ventanas::cerrar_ventana(&mut wins, IDX_EDITOR);
+                needs_redraw = true;
+            }
+        }
+        // La rejilla sigue al tamaño de la ventana (maximizar, mosaico): TIOCSWINSZ y SIGWINCH.
+        for (idx, s) in [(IDX_TERMINAL, sesiones.terminal.as_mut()), (IDX_EDITOR, sesiones.editor.as_mut())] {
+            if let Some(s) = s {
+                let (f, c) = rejilla(&wins[idx]);
+                if (f, c) != (s.vt.filas, s.vt.cols) { s.redimensionar(f, c); needs_redraw = true; }
+            }
+        }
+
+        // 1. Teclado. Atajos del escritorio (con cualquier ventana delante, también la Terminal):
+        //    F5-F8 escritorio 1-4, F9 mosaico, F11 siguiente ventana, F12 salir al shell. Con la
+        //    Terminal o el Editor delante, todas las demás teclas (Tab, q, Esc, flechas, Ctrl+…)
+        //    son de bash o nano. Varias teclas por vuelta mientras vayan a una sesión.
+        let mut salir = false;
+        for _ in 0..32 {
+            let Some(cod) = poll_tecla() else { break };
             user_active = true;
             teclas_recibidas += 1;
+            let mut cambiar_esc = None;
+            match cod {
+                c if c == teclas::F1 + 11 => { salir = true; break; } // F12
+                c if c == teclas::F1 + 10 => { // F11
+                    if ventanas::tab(&mut wins, current_workspace, &mut z_counter).is_some() { needs_redraw = true; }
+                    break;
+                }
+                c if c == teclas::F1 + 8 => { // F9
+                    tiling_mode = !tiling_mode;
+                    if tiling_mode { ventanas::entrar_mosaico(&mut wins, current_workspace, fb.width, fb.height); }
+                    else { ventanas::salir_mosaico(&mut wins); }
+                    needs_redraw = true;
+                    break;
+                }
+                c if c >= teclas::F1 + 4 && c <= teclas::F1 + 7 => cambiar_esc = Some((c - teclas::F1 - 3) as usize),
+                _ => {}
+            }
+            if let Some(n) = cambiar_esc {
+                current_workspace = n;
+                ventanas::cambiar_escritorio(&mut wins, current_workspace);
+                if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
+                println!("[WM-ESCRITORIO] {}", n);
+                needs_redraw = true;
+                break;
+            }
+            let delante = |i: usize| wins[i].active && wins[i].visible && wins[i].workspace == current_workspace;
+            if delante(IDX_TERMINAL) {
+                teclas_a_terminal += 1;
+                match sesiones.terminal.as_mut() {
+                    Some(s) if s.viva => s.tecla(cod),
+                    _ => if cod == 0x0A || cod == 0x0D { sesiones.abrir_terminal(&wins[IDX_TERMINAL]); needs_redraw = true; },
+                }
+                continue;
+            }
+            if delante(IDX_EDITOR) {
+                if let Some(s) = sesiones.editor.as_mut() { if s.viva { s.tecla(cod); } }
+                continue;
+            }
+            if cod >= 0x100 { teclas_sin_destino += 1; break; }
+            let ch = cod as u8 as char;
             if ch == '\t' {
-                // Tab siempre pertenece al WM: permite dejar el foco Wayland y salir con q.
+                // Tab, fuera de la Terminal y el Editor, es del WM: deja el foco Wayland y sale con q.
                 // La ventana enfocada sube encima: el teclado va a una ventana que se ve.
                 if ventanas::tab(&mut wins, current_workspace, &mut z_counter).is_some() {
                     needs_redraw = true;
@@ -1464,72 +1482,20 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 }
             } else {
                 if ch == 'q' || ch == 'Q' || ch == '\x1B' {
+                    salir = true;
                     break;
                 }
                 // Teclado hacia Portix-Store (ventana 9) cuando esta visible y activa
-                if wins[IDX_STORE].active && wins[IDX_STORE].visible && wins[IDX_STORE].workspace == current_workspace {
+                if delante(IDX_STORE) {
                     if ch == 'u' { store.update(); needs_redraw = true; }
                     else if let Some(d) = ch.to_digit(10) { if d >= 1 { store.toggle((d - 1) as usize); needs_redraw = true; } }
-                }
-                let a_tienda = wins[IDX_STORE].active && wins[IDX_STORE].visible && wins[IDX_STORE].workspace == current_workspace;
-                let a_terminal = wins[1].active && wins[1].visible && wins[1].workspace == current_workspace;
-                if a_terminal { teclas_a_terminal += 1; } else if !a_tienda { teclas_sin_destino += 1; }
-                // Keyboard input directed to active terminal window (Window id 2)
-                if a_terminal {
-                    match ch {
-                        '\r' | '\n' => {
-                            let mut cmd_buf = [0u8; 48];
-                            let len = term.input_len;
-                            cmd_buf[..len].copy_from_slice(&term.input_buf[..len]);
-                            term.input_len = 0;
-                            if let Ok(cmd_str) = core::str::from_utf8(&cmd_buf[..len]) {
-                                let tr = cmd_str.trim();
-                                if tr == "tile" || tr == "tiling" {
-                                    tiling_mode = !tiling_mode;
-                                    if tiling_mode {
-                                        ventanas::entrar_mosaico(&mut wins, current_workspace, fb.width, fb.height);
-                                    } else {
-                                        ventanas::salir_mosaico(&mut wins);
-                                    }
-                                } else if tr == "ws 1" {
-                                    current_workspace = 1;
-                                    ventanas::cambiar_escritorio(&mut wins, current_workspace);
-                                    if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
-                                } else if tr == "ws 2" {
-                                    current_workspace = 2;
-                                    ventanas::cambiar_escritorio(&mut wins, current_workspace);
-                                    if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
-                                } else if tr == "ws 3" {
-                                    current_workspace = 3;
-                                    ventanas::cambiar_escritorio(&mut wins, current_workspace);
-                                    if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
-                                } else if tr == "ws 4" {
-                                    current_workspace = 4;
-                                    ventanas::cambiar_escritorio(&mut wins, current_workspace);
-                                    if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
-                                }
-                                term.execute_command(cmd_str);
-                            }
-                            needs_redraw = true;
-                        }
-                        '\x08' => {
-                            if term.input_len > 0 {
-                                term.input_len -= 1;
-                                needs_redraw = true;
-                            }
-                        }
-                        _ if ch >= ' ' && ch <= '~' => {
-                            if term.input_len < 47 {
-                                term.input_buf[term.input_len] = ch as u8;
-                                term.input_len += 1;
-                                needs_redraw = true;
-                            }
-                        }
-                        _ => {}
-                    }
+                } else {
+                    teclas_sin_destino += 1;
                 }
             }
+            break;
         }
+        if salir { break; }
 
         // 2. Process Mouse input
         if let Some(mouse) = get_mouse() {
@@ -1642,8 +1608,12 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 match ventanas::clic_menu(mx, my, fb.height, MENU_APPS.len(), bar_y) {
                     ventanas::ClicMenu::Abrir(fila) => {
                         let t_idx = MENU_APPS[fila].2;
+                        if t_idx == IDX_EDITOR { wins[IDX_EDITOR].workspace = current_workspace; }
                         current_workspace = wins[t_idx].workspace;
                         ventanas::abrir(&mut wins, t_idx, &mut z_counter);
+                        if t_idx == IDX_TERMINAL { sesiones.abrir_terminal(&wins[IDX_TERMINAL]); }
+                        if t_idx == IDX_EDITOR { sesiones.abrir_editor(&wins[IDX_EDITOR], None); }
+                        println!("[WM-MENU] {}", MENU_APPS[fila].0);
                         if tiling_mode {
                             apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
                         }
@@ -1682,7 +1652,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                                 }
                                 Err(e) => {
                                     println!("[WM-DOOM] no se pudo lanzar rc={}", e);
-                                    term.add_line("DOOM: no se pudo lanzar (ver la consola).");
+                                    if let Some(s) = sesiones.terminal.as_mut() { s.aviso("DOOM: no se pudo lanzar (ver la consola)."); }
                                 }
                             }
                         }
@@ -1690,18 +1660,18 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                             let falta = if doom_iwad().is_none() { DOOM_BIN } else { doom_falta_gl().unwrap_or(b"?") };
                             println!("[WM-DOOM] no instalado: falta {} (motor, IWAD de Freedoom o GL); {} && {}",
                                      core::str::from_utf8(falta).unwrap_or("?"), DOOM_INSTALAR, DOOM_INSTALAR_GL);
-                            term.add_line("DOOM no esta instalado. Con red, en la consola:");
-                            term.add_line("  run pkg deb-add chocolate-doom freedoom");
-                            term.add_line("  run pkg deb-add libegl1 libgles2 libopengl0");
-                            term.add_line("y despues vuelve a pulsar el icono DOOM.");
-                            current_workspace = wins[1].workspace;
-                            ventanas::abrir(&mut wins, 1, &mut z_counter);
+                            current_workspace = wins[IDX_TERMINAL].workspace;
+                            ventanas::abrir(&mut wins, IDX_TERMINAL, &mut z_counter);
+                            sesiones.abrir_terminal(&wins[IDX_TERMINAL]);
+                            if let Some(s) = sesiones.terminal.as_mut() {
+                                s.aviso(&alloc::format!("DOOM no esta instalado. Con red: {} && {}", DOOM_INSTALAR, DOOM_INSTALAR_GL));
+                            }
                         }
                     }
                     needs_redraw = true;
                 }
                 let target_win = match icon_idx {
-                    0 => Some(1), // Terminal
+                    0 => Some(IDX_TERMINAL),
                     1 => Some(IDX_ARCHIVOS),
                     2 => Some(2), // Calculadora
                     3 => Some(IDX_VISOR),
@@ -1711,6 +1681,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 if let Some(t_idx) = target_win {
                     current_workspace = wins[t_idx].workspace;
                     ventanas::abrir(&mut wins, t_idx, &mut z_counter);
+                    if t_idx == IDX_TERMINAL { sesiones.abrir_terminal(&wins[IDX_TERMINAL]); }
                     if tiling_mode {
                         apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
                     }
@@ -1723,6 +1694,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             let mut need_tiling_recalc = false;
             // Cerrar, minimizar y maximizar se aplican tras el bucle: cambian el foco de todas.
             let mut accion: Option<(usize, Accion)> = None;
+            let mut abrir_en_editor: Option<alloc::string::String> = None;
 
             for (w_idx, win) in wins.iter_mut().enumerate() {
                 if !win.visible || win.workspace != current_workspace { continue; }
@@ -1800,22 +1772,6 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                             }
                         }
 
-                        // ── Interaction with Window 2: Terminal Buttons ────────
-                        if win.id == 2 {
-                            let btns_y = win.y + 30;
-                            if my >= btns_y && my < btns_y + 20 {
-                                let cmds = ["uname", "uptime", "free", "ps", "ls", "clear"];
-                                for (i, &cmd) in cmds.iter().enumerate() {
-                                    let bx = win.x + 10 + i * 58;
-                                    if mx >= bx && mx < bx + 54 {
-                                        term.execute_command(cmd);
-                                        needs_redraw = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-
                         // ── Interaction with Window 3: Calculator Buttons ──────
                         if win.id == 3 {
                             let lcd_x = win.x + 20;
@@ -1855,11 +1811,19 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                                 needs_redraw = true;
                             } else if my >= win.y + 64 {
                                 let fila = (my - win.y - 64) / 18;
-                                if let Some((nombre, true)) = win.entradas.get(fila).cloned() {
-                                    let base = win.ruta.trim_end_matches('/');
-                                    win.ruta = alloc::format!("{}/{}", base, nombre);
-                                    win.refrescar();
-                                    needs_redraw = true;
+                                match win.entradas.get(fila).cloned() {
+                                    Some((nombre, true)) => {
+                                        let base = win.ruta.trim_end_matches('/');
+                                        win.ruta = alloc::format!("{}/{}", base, nombre);
+                                        win.refrescar();
+                                        needs_redraw = true;
+                                    }
+                                    // [T-111 L2] Un fichero se abre con nano en el Editor de texto.
+                                    Some((nombre, false)) => {
+                                        let base = win.ruta.trim_end_matches('/');
+                                        abrir_en_editor = Some(alloc::format!("{}/{}", base, nombre));
+                                    }
+                                    None => {}
                                 }
                             }
                         }
@@ -1885,9 +1849,20 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 }
             }
 
+            if let Some(ruta) = abrir_en_editor {
+                wins[IDX_EDITOR].workspace = current_workspace;
+                ventanas::abrir(&mut wins, IDX_EDITOR, &mut z_counter);
+                println!("[WM-EDITOR] abrir {}", ruta);
+                sesiones.abrir_editor(&wins[IDX_EDITOR], Some(&ruta));
+                needs_redraw = true;
+            }
+
             if let Some((w_idx, a)) = accion {
                 match a {
                     Accion::Cerrar => {
+                        // Cerrar la Terminal o el Editor cierra su programa (SIGHUP), como en Linux.
+                        if w_idx == IDX_TERMINAL { if let Some(mut t) = sesiones.terminal.take() { t.terminar(); } }
+                        if w_idx == IDX_EDITOR { if let Some(mut t) = sesiones.editor.take() { t.terminar(); } }
                         ventanas::cerrar_ventana(&mut wins, w_idx);
                         need_tiling_recalc = true;
                     }
@@ -1948,7 +1923,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 for i in z_order(&wins) {
                     let win = &wins[i];
                     if win.workspace == current_workspace {
-                        win.draw(&fb, &calc, &term, &store);
+                        win.draw(&fb, &calc, &sesiones, &store);
                         if (11..=14).contains(&win.id) && win.visible {
                             let slot = win.id - 11;
                             if let Some(server) = wayland.as_ref() {
@@ -1978,7 +1953,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     }
     {
         let foco = wins.iter().find(|w| w.active).map(|w| w.id).unwrap_or(0);
-        let pendiente = core::str::from_utf8(&term.input_buf[..term.input_len]).unwrap_or("?");
+        let pendiente = sesiones.terminal.as_ref().map(|s| s.pendiente.as_str()).unwrap_or("");
         println!("[WM-ENTRADA] teclas={} a_terminal={} sin_destino={} foco={} linea_pendiente='{}'",
                  teclas_recibidas, teclas_a_terminal, teclas_sin_destino, foco, pendiente);
     }
@@ -1990,6 +1965,9 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         let status = wayland::stop_child(doom_pid);
         println!("[WM-DOOM] detenido al cerrar la sesion status={}", status);
     }
+    // [T-111 L2] bash y nano reciben SIGHUP y se recogen: no quedan procesos sueltos.
+    if let Some(mut s) = sesiones.editor.take() { s.terminar(); }
+    if let Some(mut s) = sesiones.terminal.take() { s.terminar(); }
     if let Some(server) = wayland.as_mut() { server.shutdown(); }
     println!("[PORTIX-WM] Sesion grafica finalizada con exito.");
     0

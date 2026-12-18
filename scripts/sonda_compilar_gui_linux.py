@@ -329,8 +329,7 @@ def main() -> int:
             if not disc_wl:
                 hmp(r, "sendkey q")
                 r.wait_for_pattern("[T006-DISCONNECT]", start_idx=idx_q, timeout=20)
-            r.send_raw("\t")
-            r.send_raw("q")
+            hmp(r, "sendkey f12")  # T-111 L2: Tab y q irían a bash en la Terminal
             r.wait_for_pattern("[T006-WM-CLIENT] finalizado status=0",
                                start_idx=idx, timeout=30)
             r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=30)
@@ -378,8 +377,7 @@ def main() -> int:
             idx_gq = r.get_log_len()
             hmp(r, "sendkey q")
             r.wait_for_pattern("[T006-DISCONNECT]", start_idx=idx_gq, timeout=35)
-            r.send_raw("\t")
-            r.send_raw("q")
+            hmp(r, "sendkey f12")  # T-111 L2: Tab y q irían a bash en la Terminal
             r.wait_for_pattern("[T006-WM-CLIENT] finalizado status=0",
                                start_idx=idx, timeout=35)
             r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=30)

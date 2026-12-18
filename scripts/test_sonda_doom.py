@@ -80,7 +80,9 @@ class LanzadorDelEscritorio(unittest.TestCase):
         m = re.search(r'const DOOM_INSTALAR: &str = "([^"]+)";', wm())
         self.assertIsNotNone(m)
         self.assertEqual(m[1], f"pkg deb-add {sonda().PKGS_DOOM}")
-        self.assertIn(f"run pkg deb-add {sonda().PKGS_DOOM}", wm(), "lo que el icono dice que se teclee")
+        # Desde T-111 L2 el icono lo dice en la Terminal, que es bash: se teclea tal cual, sin `run`.
+        self.assertIn('s.aviso(&alloc::format!("DOOM no esta instalado. Con red: {} && {}", DOOM_INSTALAR, DOOM_INSTALAR_GL));',
+                      wm(), "lo que el icono dice que se teclee")
 
     def test_gl_de_mesa_exigido_e_instalado_como_dice_el_icono(self):
         # Sin EGL/GLES2, SDL2 por Wayland se cae en Wayland_DestroyWindow (run 49623144315).
@@ -88,9 +90,8 @@ class LanzadorDelEscritorio(unittest.TestCase):
         m = re.search(r'const DOOM_INSTALAR_GL: &str = "([^"]+)";', t)
         self.assertIsNotNone(m)
         self.assertEqual(m[1], f"pkg deb-add {s.PKGS_DOOM_GL}")
-        self.assertIn(f"run pkg deb-add {s.PKGS_DOOM_GL}", t, "segunda orden que da el icono")
-        for linea in ("run pkg deb-add " + s.PKGS_DOOM, "run pkg deb-add " + s.PKGS_DOOM_GL):
-            self.assertLessEqual(len("  " + linea), 63, "la terminal de portix-wm corta a 63 columnas")
+        self.assertIn("DOOM_INSTALAR, DOOM_INSTALAR_GL", t, "segunda orden que da el icono")
+        self.assertNotIn("run pkg deb-add", t, "la Terminal es bash: `run` es de la consola del núcleo")
         libs = re.search(r"const DOOM_LIBS_GL: \[&\[u8\]; \d+\] = \[(.*?)\];", t, re.S)
         self.assertIsNotNone(libs)
         self.assertEqual(tuple(re.findall(r'b"([^"]+)"', libs[1])), s.LIBS_GL)

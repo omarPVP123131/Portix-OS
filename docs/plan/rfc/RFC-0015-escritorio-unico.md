@@ -64,6 +64,11 @@ Ninguna abierta.
   el programa `recuperacion` y dos entradas del menú. Cada parte lleva su commit: L1, la lógica de
   ventanas probada en el anfitrión (`ventanas.rs`, [evidencia](../../evidencias/t111/L1.md)); L2, la
   terminal con pty (bash y nano); L3, recuperación e instalación desde el menú.
+- **2026-12-18 · T-111 L2 hecho.** La Terminal de `portix-wm` es bash en un pty (regla 3) y el
+  «Editor de texto» es nano ([evidencia](../../evidencias/t111/L2.md)). Con la Terminal o el Editor
+  delante todas las teclas son del programa. El escritorio usa las teclas de función: F5–F8
+  escritorios, F9 mosaico, F11 siguiente ventana y F12 salir. Las elige la implementación: no se
+  preguntaron.
 
 ## Criterio de aceptación
 

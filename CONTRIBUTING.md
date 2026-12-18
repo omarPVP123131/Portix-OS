@@ -72,21 +72,10 @@ La consola del núcleo no gana órdenes nuevas: se queda en consola de texto
 
 ### Dependencias
 
-Consulta [`PREREQUISITES.md`](PREREQUISITES.md) para la guía completa por sistema operativo.
-Resumen rápido:
-
-```sh
-# Rust: el nightly fijado en rust-toolchain.toml (T-219), con rust-src, clippy y rustfmt.
-# Dentro del repo, rustup lo lee solo; sin argumentos instala ese:
-rustup toolchain install
-
-# Herramientas (Debian/Ubuntu)
-sudo apt install nasm qemu-system-x86 qemu-utils binutils xorriso ovmf \
-  mtools dosfstools e2fsprogs openssl
-
-# Dependencias de build y pruebas
-python3 -m pip install -r requirements-dev.txt
-```
+Están en [`PREREQUISITES.md`](PREREQUISITES.md): un bloque por sistema que se copia entero desde la
+raíz del clon. Cada sección marcada **Probada** la ejecuta tal cual el job «Plataformas» de la CI en
+un contenedor limpio (o en un runner de macOS) hasta `build.py --no-run` (T-192), así que no se
+copia aquí un resumen que se quede atrás. En Windows, WSL 2 con la sección Debian/Ubuntu.
 
 ### Subir de nightly
 
@@ -251,7 +240,7 @@ Usa esta plantilla al reportar:
 
 ```
 **Versión de Portix:** (ej. v2.1.1; la muestra `uname` o el banner de arranque)
-**Sistema host:** (ej. Ubuntu 22.04 / Windows 11)
+**Sistema host:** (ej. Debian 13, Ubuntu 26.04 en WSL 2, macOS 15)
 **Modo de arranque:** (BIOS / UEFI / ambos)
 
 **Descripción del problema**

@@ -5,7 +5,7 @@
 - **Depende de:** RFC-0001
 - **Tickets:** T-052, T-053, T-054, T-055, T-140, T-141, T-148, T-150, T-192, T-193
 - **Sustituye / absorbe:** el punto «Documentación» de «Mantenimiento continuo» del ROADMAP y `PENDIENTES.md` línea 107
-- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-18
 
 ## Resumen
 
@@ -89,6 +89,12 @@ propagan, sin cabecera de estado, texto aspiracional, comprobaciones solo de for
   que existir (desde la raíz, desde `kernel/src/` o junto al documento) y las líneas, caber en él.
   No detecta una línea que se haya movido; sí un fichero renombrado o borrado. Las 162 citas que
   había ya cumplían.
+- **2026-12-18 · T-192 → cada sistema de `PREREQUISITES.md`, probado en la CI o fuera.** El job
+  «Plataformas» ejecuta el bloque de cada sección tal cual, en un contenedor limpio (Debian 13,
+  Ubuntu 26.04, Fedora, Arch, openSUSE Tumbleweed, Alpine) o en `macos-latest`, hasta
+  `build.py --no-run` y las tres imágenes; los siete pasaron en la run 50234429496. Se probaron en vez de
+  retirar todo lo que no fuera Debian/Ubuntu porque probar costaba un job y no cambiaba la guía. Windows nativo y Gentoo se retiran (WSL 2 con la sección Debian/Ubuntu).
+  `probar_prerequisitos.py --comprobar` mantiene guía y matriz iguales.
 ## Criterio de aceptación
 
 Ningún documento vigente contradice al plan maestro; `check_repo.py` falla si la versión o
@@ -106,4 +112,5 @@ el total no coinciden con `estado.json` o si un ticket no tiene RFC.
 | `5e8ca00` | T-150 hecho: los 15 documentos con «pendiente (T-150)» revisados contra el código en `99a44b4` (14 citan ese commit; `STORAGE.md` al histórico); convención de commits real en `CONTRIBUTING.md`; plataformas sin probar (T-192); `STORAGE.md` nuevo (T-193); `compilar.sh` con bash, probado en QEMU; certificado 3143/3143/0 en la run 48916698895 |
 | `893520e` | T-193 hecho: `STORAGE.md` nuevo, escrito desde el código de `1f8a3be` con `fichero:línea`, de vuelta en `docs.json`; `verificar_semantica.py` comprueba las citas `fichero:línea` de los documentos vigentes; hallazgos T-090 (adelantado a la etapa 0) y T-209; certificado 3159/3159/0 en la run 49034534561 |
 
+| `53a87d9` | T-192 (1/2): job «Plataformas» que ejecuta cada sección de `PREREQUISITES.md` hasta la build completa; Windows nativo y Gentoo retirados |
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

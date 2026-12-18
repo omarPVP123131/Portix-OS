@@ -32,7 +32,7 @@ Cada [release](https://github.com/omarPVP123131/Portix-OS/releases) adjunta `por
 comprobar que un fichero salió de este repositorio:
 `gh attestation verify portix.iso --repo omarPVP123131/Portix-OS`.
 
-Construir en local (Debian/Ubuntu; las demás plataformas están en [`PREREQUISITES.md`](PREREQUISITES.md)):
+Construir en local (Debian/Ubuntu; Fedora, Arch, openSUSE, Alpine y macOS están en [`PREREQUISITES.md`](PREREQUISITES.md), cada una probada en la CI):
 
 ```bash
 python3 scripts/build.py --no-run     # núcleo, userland, sistema base e imágenes

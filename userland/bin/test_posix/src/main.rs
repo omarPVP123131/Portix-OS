@@ -1510,6 +1510,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Ok(r) => println!("[TEST 5026] /api/uptime de httpd da el tiempo encendido: {}", r),
         Err(e) => println!("[TEST 5026] FAIL: {}", e),
     }
+    // [T-249, RFC-0018] TEST 5027: un cliente Wayland parado con SIGSTOP no
+    // frena el bucle del WM: otro cliente sigue con viajes de menos de 500 ms
+    // y el servidor corta al parado cuando se llena su cola de salida. Antes
+    // cada evento del puntero al cliente parado esperaba 1 s con poll(POLLOUT).
+    match t249_cliente_parado() {
+        Ok(r) => println!("[TEST 5027] un cliente Wayland parado no frena el bucle del WM: {}", r),
+        Err(e) => println!("[TEST 5027] FAIL: {}", e),
+    }
 
     // [T-162, RFC-0025] TEST 4953: kill con la regla de Linux. Como uid 1001,
     // kill, tgkill, rt_sigqueueinfo, rt_tgsigqueueinfo y pidfd_send_signal a un
@@ -50283,4 +50291,230 @@ fn t258_httpd_uptime() -> Result<String, String> {
             fallos, a.1, a.0, a.2, b.1, b.0, b.2, diferencia, minima, maxima));
     }
     Ok(alloc::format!("{}.{:02} s y {}.{:02} s, {} centesimas de diferencia con {}..{} medidas", a.1 / 100, a.1 % 100, b.1 / 100, b.1 % 100, diferencia, minima, maxima))
+}
+
+// ── [T-249] TEST 5027: un cliente Wayland parado no frena el bucle del WM ──
+
+fn t249_ms() -> i64 {
+    let mut ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
+    let _ = portix_rt::syscall::sys_clock_gettime(1, &mut ts);
+    ts.tv_sec * 1000 + ts.tv_nsec / 1_000_000
+}
+
+/// Conexion a /tmp/wayland-0; el servidor recien lanzado tarda en escuchar.
+fn t249_conectar() -> Result<i32, String> {
+    use portix_rt::syscall as sc;
+    for _ in 0..500 {
+        let s = sc::sys_socket(1, 1, 0);
+        if s < 0 { return Err(alloc::format!("socket={}", s)); }
+        let mut addr = [0u8; 110];
+        addr[0] = 1;
+        let ruta = b"/tmp/wayland-0";
+        addr[2..2 + ruta.len()].copy_from_slice(ruta);
+        if sc::sys_connect(s as i32, addr.as_ptr(), (2 + ruta.len() + 1) as u32) == 0 { return Ok(s as i32); }
+        let _ = sc::sys_close(s as i32);
+        t181_dormir_ms(10);
+    }
+    Err(String::from("portix-wl no escucha en /tmp/wayland-0 en 5 s"))
+}
+
+/// Ventana del cliente que despues se para: registro, wl_seat con wl_pointer,
+/// ventana xdg y un frame no uniforme. Desde ese frame el bucle del WM le
+/// manda el puntero en cada vuelta.
+fn t249_ventana(fd: i32) -> Result<(), String> {
+    use portix_rt::syscall as sc;
+    use alloc::format;
+    const W: usize = 64;
+    const H: usize = 64;
+    const STRIDE: usize = W * 4;
+    const POOL: usize = W * H * 4;
+    let mut out = Vec::new();
+    t181_msg(&mut out, 1, 1, &[2]);
+    t181_msg(&mut out, 1, 0, &[3]);
+    t181_enviar(fd, &out)?;
+    let ev = t181_leer_hasta(fd, 3)?;
+    let mut globales: Vec<(u32, String, u32)> = Vec::new();
+    for (o, op, a) in ev.iter() {
+        if *o != 2 || *op != 0 { continue; }
+        let len = t181_u32(a, 4) as usize;
+        if len == 0 || a.len() < 8 + len + 4 { continue; }
+        let iface: String = core::str::from_utf8(&a[8..8 + len - 1]).unwrap_or("").into();
+        globales.push((t181_u32(a, 0), iface, t181_u32(a, 8 + ((len + 3) & !3))));
+    }
+    let buscar = |n: &str| globales.iter().find(|(_, i, _)| i == n).map(|(nm, _, v)| (*nm, *v));
+    let (Some(comp), Some(shm), Some(wm), Some(seat)) =
+        (buscar("wl_compositor"), buscar("wl_shm"), buscar("xdg_wm_base"), buscar("wl_seat")) else {
+        return Err(format!("faltan globales ({} anunciados)", globales.len()));
+    };
+    let mut out = Vec::new();
+    t181_bind(&mut out, comp.0, "wl_compositor", comp.1.min(4), 4);
+    t181_bind(&mut out, shm.0, "wl_shm", 1, 5);
+    t181_bind(&mut out, wm.0, "xdg_wm_base", wm.1.min(2), 6);
+    t181_bind(&mut out, seat.0, "wl_seat", seat.1.min(5), 7);
+    t181_msg(&mut out, 7, 0, &[8]);     // wl_seat.get_pointer -> 8
+    t181_msg(&mut out, 4, 0, &[10]);    // create_surface -> 10
+    t181_msg(&mut out, 6, 2, &[11, 10]); // get_xdg_surface -> 11
+    t181_msg(&mut out, 11, 1, &[12]);   // get_toplevel -> 12
+    t181_msg(&mut out, 10, 6, &[]);     // commit
+    t181_msg(&mut out, 1, 0, &[13]);
+    t181_enviar(fd, &out)?;
+    let ev = t181_leer_hasta(fd, 13)?;
+    let Some(ix) = t5023_pos(&ev, 11, 0) else {
+        return Err(format!("sin xdg_surface.configure ({} eventos)", ev.len()));
+    };
+    let serie = t181_u32(&ev[ix].2, 0);
+    let mfd = sc::sys_memfd_create(b"t249\0".as_ptr(), 0) as i32;
+    if mfd < 0 { return Err(format!("memfd_create={}", mfd)); }
+    if sc::sys_ftruncate(mfd, POOL as i64) != 0 { let _ = sc::sys_close(mfd); return Err(String::from("ftruncate del memfd")); }
+    let p = sc::sys_mmap_off(0, POOL, 3, 1, mfd, 0);
+    if p < 0 { let _ = sc::sys_close(mfd); return Err(format!("mmap del memfd={}", p)); }
+    // SAFETY: `p` es un mapeo MAP_SHARED de POOL bytes recien creado y solo
+    // este cliente lo escribe mientras vive el slice.
+    let px = unsafe { core::slice::from_raw_parts_mut(p as *mut u8, POOL) };
+    for y in 0..H {
+        for x in 0..W {
+            let o = y * STRIDE + x * 4;
+            px[o..o + 4].copy_from_slice(&[(x * 4) as u8, (y * 4) as u8, 0x40, 0xFF]);
+        }
+    }
+    let _ = sc::sys_munmap(p as usize, POOL);
+    let mut out = Vec::new();
+    t181_msg(&mut out, 11, 4, &[serie]);            // ack_configure
+    t181_msg(&mut out, 5, 0, &[14, POOL as u32]);   // create_pool(14, fd, size)
+    let r = t5023_enviar_con_fd(fd, &out, mfd);
+    let _ = sc::sys_close(mfd);
+    r?;
+    let mut out = Vec::new();
+    t181_msg(&mut out, 14, 0, &[15, 0, W as u32, H as u32, STRIDE as u32, 1]);
+    t181_msg(&mut out, 10, 1, &[15, 0, 0]);                 // attach
+    t181_msg(&mut out, 10, 2, &[0, 0, W as u32, H as u32]); // damage
+    t181_msg(&mut out, 10, 3, &[16]);                       // frame -> 16
+    t181_msg(&mut out, 10, 6, &[]);                         // commit
+    t181_enviar(fd, &out)?;
+    t181_leer_hasta(fd, 16)?;
+    Ok(())
+}
+
+/// TEST 5027. `portix-wl --serve --simular-wm` corre el bucle del WM
+/// (WaylandServer) y mueve el puntero sobre cada ventana en cada vuelta. El
+/// cliente A abre una ventana y se para con SIGSTOP: deja de leer y el
+/// servidor sigue mandandole el puntero. Mientras, el cliente B hace viajes
+/// wl_display.sync: ninguno puede tardar 500 ms. El servidor tiene que cortar
+/// a A (cola de salida llena): este proceso guarda una copia del socket de A
+/// y ve el POLLHUP sin leer. Tras el corte, B sigue 20 viajes mas, y A, con
+/// SIGCONT, lee lo que quedaba y llega al fin de la conexion.
+fn t249_cliente_parado() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    use alloc::format;
+    let servidor = sc::sys_fork();
+    if servidor == 0 {
+        let a0 = b"/bin/portix-wl\0";
+        let a1 = b"--serve\0";
+        let a2 = b"--simular-wm\0";
+        let argv: [*const u8; 4] = [a0.as_ptr(), a1.as_ptr(), a2.as_ptr(), core::ptr::null()];
+        let r = sc::sys_execve(a0.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
+        sc::sys_exit((100 - r) as i32);
+    }
+    if servidor < 0 { return Err(format!("fork del servidor={}", servidor)); }
+    let servidor = servidor as i32;
+    let mut fd_a = -1i32;
+    let mut fd_b = -1i32;
+    let mut pid_a = -1i32;
+    let r = (|| -> Result<String, String> {
+        fd_a = t249_conectar()?;
+        let hijo = sc::sys_fork();
+        if hijo == 0 {
+            if let Err(e) = t249_ventana(fd_a) {
+                println!("[T249-A] {}", e);
+                sc::sys_exit(2);
+            }
+            let _ = sc::sys_kill(sc::sys_getpid() as i32, 19); // SIGSTOP
+            // Con SIGCONT: lo que quedaba en el socket y despues el fin.
+            let mut leidos = 0usize;
+            for _ in 0..1000 {
+                let mut p = sc::PollFd { fd: fd_a, events: sc::POLLIN, revents: 0 };
+                let _ = sc::sys_poll(&mut p, 1, 10);
+                let mut tmp = [0u8; 4096];
+                let n = sc::sys_read(fd_a, tmp.as_mut_ptr(), tmp.len());
+                if n == 0 { println!("[T249-A] fin de la conexion tras {} bytes", leidos); sc::sys_exit(0); }
+                if n > 0 { leidos += n as usize; continue; }
+                if n != -11 && n != -4 { println!("[T249-A] read={} tras {} bytes", n, leidos); sc::sys_exit(0); }
+            }
+            println!("[T249-A] la conexion sigue abierta tras 10 s ({} bytes)", leidos);
+            sc::sys_exit(3);
+        }
+        if hijo < 0 { return Err(format!("fork del cliente A={}", hijo)); }
+        pid_a = hijo as i32;
+        let mut st = 0i32;
+        let wp = sc::sys_waitpid(pid_a, &mut st, 2); // WUNTRACED
+        if wp != pid_a as i64 || st & 0xff != 0x7f || (st >> 8) & 0xff != 19 {
+            pid_a = -1;
+            return Err(format!("el cliente A no llego a pararse (waitpid={}, estado={:#x})", wp, st));
+        }
+        fd_b = t249_conectar()?;
+        let inicio = t249_ms();
+        let mut id = 2u32;
+        let mut viajes = 0u32;
+        let mut tras_corte = 0u32;
+        let mut peor = 0i64;
+        let mut corte: Option<i64> = None;
+        while tras_corte < 20 {
+            let t0 = t249_ms();
+            if t0 - inicio > 20_000 { break; }
+            let mut out = Vec::new();
+            t181_msg(&mut out, 1, 0, &[id]); // wl_display.sync
+            t181_enviar(fd_b, &out)?;
+            t181_leer_hasta(fd_b, id).map_err(|e| format!("cliente B, viaje {}: {}", viajes + 1, e))?;
+            let lat = t249_ms() - t0;
+            if lat > peor { peor = lat; }
+            viajes += 1;
+            id += 1;
+            if corte.is_some() { tras_corte += 1; continue; }
+            let mut p = sc::PollFd { fd: fd_a, events: 0, revents: 0 };
+            let _ = sc::sys_poll(&mut p, 1, 0);
+            if p.revents & (sc::POLLHUP | sc::POLLERR) != 0 { corte = Some(t249_ms() - inicio); }
+        }
+        let _ = sc::sys_kill(pid_a, 18); // SIGCONT
+        let mut salio = false;
+        for _ in 0..1200 {
+            if sc::sys_waitpid(pid_a, &mut st, 1) == pid_a as i64 { salio = true; break; }
+            t181_dormir_ms(10);
+        }
+        if !salio {
+            let _ = sc::sys_kill(pid_a, 9);
+            let _ = sc::sys_waitpid(pid_a, &mut st, 0);
+        }
+        pid_a = -1;
+        let mut fallos = 0u32;
+        if corte.is_none() { fallos |= 1; }
+        if peor >= 500 { fallos |= 2; }
+        if tras_corte < 20 { fallos |= 4; }
+        if !salio || st & 0x7f != 0 || (st >> 8) & 0xff != 0 { fallos |= 8; }
+        let detalle = format!("{} viajes de B, el peor {} ms; A cortado {}; {} viajes tras el corte; A sale con estado {:#x}",
+            viajes, peor, match corte { Some(ms) => format!("a los {} ms", ms), None => String::from("nunca") }, tras_corte, st);
+        if fallos != 0 { return Err(format!("fallos={:#x} ({})", fallos, detalle)); }
+        Ok(detalle)
+    })();
+    if pid_a > 0 {
+        let _ = sc::sys_kill(pid_a, 9);
+        let mut st = 0i32;
+        let _ = sc::sys_waitpid(pid_a, &mut st, 0);
+    }
+    if fd_a >= 0 { let _ = sc::sys_close(fd_a); }
+    if fd_b >= 0 { let _ = sc::sys_close(fd_b); }
+    let mut st = 0i32;
+    let mut salio = false;
+    for _ in 0..500 {
+        if sc::sys_waitpid(servidor, &mut st, 1) == servidor as i64 { salio = true; break; }
+        t181_dormir_ms(10);
+    }
+    if !salio {
+        let _ = sc::sys_kill(servidor, 9);
+        let _ = sc::sys_waitpid(servidor, &mut st, 0);
+    }
+    let detalle = r?;
+    if !salio || st & 0x7f != 0 || (st >> 8) & 0xff != 0 {
+        return Err(alloc::format!("portix-wl --simular-wm no termino con 0 (salio={}, estado={:#x}; {})", salio, st, detalle));
+    }
+    Ok(detalle)
 }

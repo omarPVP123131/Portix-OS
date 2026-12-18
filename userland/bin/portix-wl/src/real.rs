@@ -14,7 +14,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use portix_rt::{Framebuffer, println, yield_now};
 use portix_rt::fs::{self, F_SETFL, O_NONBLOCK};
-use portix_rt::syscall::{self, IoVec, MsgHdr, PollFd, POLLIN, POLLOUT, POLLERR, POLLHUP, POLLNVAL};
+use portix_rt::syscall::{self, IoVec, MsgHdr, PollFd, POLLIN, POLLOUT};
 
 const SOCKET_PATH: &[u8] = b"/tmp/wayland-0";
 const WL_DISPLAY: u32 = 1;
@@ -190,10 +190,10 @@ fn put_string(out: &mut Vec<u8>, text: &str) {
     out.push(0);
     while out.len() & 3 != 0 { out.push(0); }
 }
-fn send_all(fd: i32, bytes: &[u8]) -> Result<(), i64> {
-    // [DIAG-TX] Cabeceras de cada mensaje saliente: en el serial se ve
-    // exactamente que (id, opcode, tamaño) recibió el cliente justo antes
-    // de abortar (caso GDK "Error reading events: Invalid argument").
+/// [DIAG-TX] Cabeceras de cada mensaje saliente: en el serial se ve
+/// exactamente que (id, opcode, tamaño) recibió el cliente justo antes de
+/// abortar (caso GDK "Error reading events: Invalid argument").
+fn log_txh(fd: i32, bytes: &[u8]) {
     let mut off = 0usize;
     while off + 8 <= bytes.len() {
         let id = u32::from_ne_bytes(bytes[off..off + 4].try_into().unwrap());
@@ -207,27 +207,22 @@ fn send_all(fd: i32, bytes: &[u8]) -> Result<(), i64> {
         println!("[TXH] fd={} id={} op={} sz={}", fd, id, op, sz);
         off += sz;
     }
-    let mut done = 0usize;
-    while done < bytes.len() {
-        let mut iov = [IoVec { iov_base: bytes[done..].as_ptr() as *mut u8, iov_len: bytes.len() - done }];
-        let mut msg = MsgHdr::default();
-        msg.msg_iov = iov.as_mut_ptr() as usize;
-        msg.msg_iovlen = 1;
-        let n = syscall::sys_sendmsg(fd, &msg, 0);
-        if n > 0 { done += n as usize; continue; }
-        if n == -11 {
-            let mut p = PollFd { fd, events: POLLOUT, revents: 0 };
-            let rc = syscall::sys_poll(&mut p, 1, 1000);
-            if rc < 0 && rc != -4 { return Err(rc as i64); }
-            if p.revents & (POLLERR | POLLHUP | POLLNVAL) != 0 { return Err(-32); }
-            if rc == 0 { return Err(-11); }
-            continue;
-        }
-        if n == -4 { continue; }
-        return Err(if n < 0 { n } else { -32 });
-    }
-    Ok(())
 }
+
+/// [T-249] Cola de salida por cliente. El bucle del WM no espera nunca a un
+/// cliente: cada evento se encola y se escribe lo que quepa en el socket
+/// (no bloqueante); el resto sale en las vueltas siguientes. Antes `send_all`
+/// esperaba hasta 1 s con poll(POLLOUT) por evento cuando el cliente no leía,
+/// y el escritorio se congelaba un segundo con cada movimiento del ratón.
+/// 64 KiB son unos 3000 movimientos del puntero: un cliente ocupado unos
+/// segundos no se pierde nada; uno parado se desconecta.
+const COLA_SALIDA_MAX: usize = 64 * 1024;
+/// -ENOBUFS: la cola de salida del cliente está llena.
+const COLA_LLENA: i64 = -105;
+
+/// Un mensaje (o tanda) pendiente; `fd` viaja con su primer byte (SCM_RIGHTS)
+/// y es propiedad de la cola hasta que se envía.
+struct Pendiente { datos: Vec<u8>, hecho: usize, fd: i32 }
 
 #[repr(C)]
 struct OneFdControl {
@@ -238,36 +233,30 @@ struct OneFdControl {
     pad: u32,
 }
 
-/// Un único evento con SCM_RIGHTS. El kernel duplica el fd antes de que el
-/// emisor lo cierre, igual que en el camino memfd del cliente.
-fn send_with_fd(sock: i32, bytes: &[u8], fd: i32) -> Result<(), i64> {
-    loop {
-        let mut iov = [IoVec { iov_base: bytes.as_ptr() as *mut u8, iov_len: bytes.len() }];
-        let mut control = OneFdControl {
-            len: 20, // CMSG_LEN(sizeof(int)) en x86_64
-            level: 1, // SOL_SOCKET
-            kind: 1,  // SCM_RIGHTS
-            fd,
-            pad: 0,
-        };
-        let mut msg = MsgHdr::default();
-        msg.msg_iov = iov.as_mut_ptr() as usize;
-        msg.msg_iovlen = 1;
+/// Un sendmsg no bloqueante de `bytes`, con `fd` (SCM_RIGHTS) si es >= 0. El
+/// núcleo duplica el fd en cuanto acepta el primer byte, así que tras un
+/// envío parcial el emisor ya puede cerrarlo.
+fn send_once(sock: i32, bytes: &[u8], fd: i32) -> i64 {
+    let mut iov = [IoVec { iov_base: bytes.as_ptr() as *mut u8, iov_len: bytes.len() }];
+    let mut control = OneFdControl {
+        len: 20, // CMSG_LEN(sizeof(int)) en x86_64
+        level: 1, // SOL_SOCKET
+        kind: 1,  // SCM_RIGHTS
+        fd,
+        pad: 0,
+    };
+    let mut msg = MsgHdr::default();
+    msg.msg_iov = iov.as_mut_ptr() as usize;
+    msg.msg_iovlen = 1;
+    if fd >= 0 {
         msg.msg_control = (&mut control as *mut OneFdControl) as usize;
         msg.msg_controllen = core::mem::size_of::<OneFdControl>();
-        let n = syscall::sys_sendmsg(sock, &msg, 0);
-        if n == bytes.len() as i64 { return Ok(()); }
-        if n == -11 {
-            let mut p = PollFd { fd: sock, events: POLLOUT, revents: 0 };
-            let _ = syscall::sys_poll(&mut p, 1, 1000);
-            continue;
-        }
-        if n == -4 { continue; }
-        return Err(if n < 0 { n } else { -5 }); // EIO: fd parcial no es reintentable
     }
+    syscall::sys_sendmsg(sock, &msg, MSG_DONTWAIT)
 }
 
-fn send_keymap(sock: i32, keyboard: u32) -> Result<(), i64> {
+/// memfd con la keymap XKB y el evento wl_keyboard.keymap que lo acompaña.
+fn keymap_memfd(keyboard: u32) -> Result<(i32, Vec<u8>), i64> {
     let fd = syscall::sys_memfd_create(b"portix-wayland-keymap\0".as_ptr(), 0);
     if fd < 0 { return Err(fd); }
     let fd = fd as i32;
@@ -286,24 +275,20 @@ fn send_keymap(sock: i32, keyboard: u32) -> Result<(), i64> {
         let n = syscall::sys_write(fd, nul.as_ptr(), 1);
         if n != 1 { result = Err(if n < 0 { n } else { -5 }); }
     }
-    if result.is_ok() {
-        let mut event = Vec::new();
-        // wl_keyboard.keymap(format: uint, fd: fd, size: uint) = 8 + 12 = 20.
-        // La palabra del fd (indice SCM_RIGHTS) es OBLIGATORIA en el cuerpo:
-        // sin ella el cliente interpretaba `size` como indice de fd, no
-        // recibia keymap valido y xkbcommon descartaba TODAS las teclas
-        // (GTK4/SDL2/Qt6 no generaban eventos; solo EGL, que usa codigos
-        // crudos, reaccionaba).
-        header(&mut event, keyboard, 0, 20); // wl_keyboard.keymap(uint, fd, uint)
-        put32(&mut event, 1); // WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1
-        put32(&mut event, 0); // slot 0 del fd en el SCM_RIGHTS
-        put32(&mut event, size as u32);
-        result = send_with_fd(sock, &event, fd);
-    }
-    let _ = syscall::sys_close(fd);
-    result?;
+    if let Err(e) = result { let _ = syscall::sys_close(fd); return Err(e); }
+    let mut event = Vec::new();
+    // wl_keyboard.keymap(format: uint, fd: fd, size: uint) = 8 + 12 = 20.
+    // La palabra del fd (indice SCM_RIGHTS) es OBLIGATORIA en el cuerpo:
+    // sin ella el cliente interpretaba `size` como indice de fd, no
+    // recibia keymap valido y xkbcommon descartaba TODAS las teclas
+    // (GTK4/SDL2/Qt6 no generaban eventos; solo EGL, que usa codigos
+    // crudos, reaccionaba).
+    header(&mut event, keyboard, 0, 20); // wl_keyboard.keymap(uint, fd, uint)
+    put32(&mut event, 1); // WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1
+    put32(&mut event, 0); // slot 0 del fd en el SCM_RIGHTS
+    put32(&mut event, size as u32);
     println!("[T006-KEYMAP] keyboard={} bytes={} formato=xkb_v1", keyboard, size);
-    Ok(())
+    Ok((fd, event))
 }
 
 fn ascii_to_evdev(ch: char) -> Option<(u32, u32)> {
@@ -437,6 +422,10 @@ struct Client {
     data_device: u32,
     data_sources: Vec<(u32, Vec<String>)>,
     next_offer: u32,
+    // [T-249] Cola de salida acotada (ver COLA_SALIDA_MAX).
+    tx: alloc::collections::VecDeque<Pendiente>,
+    tx_bytes: usize,
+    desbordado: bool,
 }
 
 impl Client {
@@ -457,6 +446,7 @@ impl Client {
             // (índice 1 con count=0) hacía fallar wl_map_insert_at con EINVAL
             // silencioso → create_proxies → GDK "Error reading events".
             viewports: Vec::new(), data_device: 0, data_sources: Vec::new(), next_offer: 0xff000000,
+            tx: alloc::collections::VecDeque::new(), tx_bytes: 0, desbordado: false,
         }
     }
 
@@ -481,7 +471,58 @@ impl Client {
         for fd in self.fds.drain(..) {
             if fd >= 0 { let _ = syscall::sys_close(fd); }
         }
+        for p in self.tx.drain(..) {
+            if p.fd >= 0 { let _ = syscall::sys_close(p.fd); }
+        }
+        self.tx_bytes = 0;
     }
+
+    /// [T-249] Encola `bytes` y escribe lo que quepa. Nunca espera: si la
+    /// cola pasaría de COLA_SALIDA_MAX, el cliente queda marcado como
+    /// desbordado, se devuelve COLA_LLENA y quien lo atiende lo desconecta.
+    fn encolar(&mut self, bytes: &[u8]) -> Result<(), i64> {
+        self.encolar_fd(bytes, -1)
+    }
+
+    /// Como `encolar`, con un descriptor que viaja con el primer byte. La
+    /// cola se queda con `fd` (lo cierra al enviarlo o al descartarlo).
+    fn encolar_fd(&mut self, bytes: &[u8], fd: i32) -> Result<(), i64> {
+        log_txh(self.fd, bytes);
+        if self.desbordado || self.tx_bytes + bytes.len() > COLA_SALIDA_MAX {
+            if !self.desbordado {
+                println!("[T249-COLA-LLENA] fd={} pendientes={} nuevos={} limite={}",
+                         self.fd, self.tx_bytes, bytes.len(), COLA_SALIDA_MAX);
+            }
+            self.desbordado = true;
+            if fd >= 0 { let _ = syscall::sys_close(fd); }
+            return Err(COLA_LLENA);
+        }
+        self.tx_bytes += bytes.len();
+        self.tx.push_back(Pendiente { datos: bytes.to_vec(), hecho: 0, fd });
+        self.vaciar()
+    }
+
+    /// Escribe lo encolado hasta que el socket no admita más (EAGAIN). Un
+    /// error del socket (el cliente cerró) se devuelve tal cual.
+    fn vaciar(&mut self) -> Result<(), i64> {
+        while let Some(p) = self.tx.front_mut() {
+            let n = send_once(self.fd, &p.datos[p.hecho..], p.fd);
+            if n > 0 {
+                let n = n as usize;
+                p.hecho += n;
+                self.tx_bytes -= n;
+                if p.fd >= 0 { let _ = syscall::sys_close(p.fd); p.fd = -1; }
+                if p.hecho >= p.datos.len() { self.tx.pop_front(); }
+                continue;
+            }
+            if n == -4 { continue; }
+            if n == -11 || n == 0 { return Ok(()); }
+            return Err(n);
+        }
+        Ok(())
+    }
+
+    fn pendiente(&self) -> bool { !self.tx.is_empty() }
 
     fn kind(&self, id: u32) -> Option<Kind> {
         self.objects.iter().find(|o| o.id == id).map(|o| o.kind)
@@ -829,7 +870,7 @@ impl Client {
         put32(&mut out, offer);
         println!("[WL-CLIPBOARD] seleccion->fd={} device={} offer={} mimes={}", self.fd, self.data_device, offer, mimes.len());
         println!("[CLIP-TX] fd={} bytes={} hash={}", self.fd, out.len(), hash_bytes(&out));
-        send_all(self.fd, &out)?;
+        self.encolar(&out)?;
         Ok(true)
     }
 
@@ -844,7 +885,7 @@ impl Client {
             self.focused = false;
             clip().enfocados.retain(|f| *f != self.fd);
             println!("[T006-FOCUS] enter=0 surface={}", self.focus_surface);
-            send_all(self.fd, &out)?;
+            self.encolar(&out)?;
             return Ok(true);
         }
         if self.focused || self.keyboard == 0 || self.valid_frames == 0 { return Ok(false); }
@@ -862,8 +903,8 @@ impl Client {
             self.focus_surface = surface;
             self.focused = true;
             println!("[T006-FOCUS] enter=1 fd={} surface={} keyboard={}", self.fd, surface, self.keyboard);
-        send_all(self.fd, &out)?;
         { let c = clip(); if !c.enfocados.contains(&self.fd) { c.enfocados.push(self.fd); } }
+        self.encolar(&out)?;
         let _ = self.entregar_seleccion()?;
         Ok(true)
     }
@@ -896,10 +937,12 @@ impl Client {
         if modifiers & 4 != 0 { self.push_key(&mut out, now, 29, 0); }
         if modifiers & 1 != 0 { self.push_key(&mut out, now, 42, 0); }
         if modifiers != 0 { self.push_modifiers(&mut out, 0); }
-        send_all(self.fd, &out)?;
+        // [T-249] El estado se actualiza antes de encolar: si la cola se
+        // llena, el cliente se desconecta, pero nada se reenvía.
         self.keys_sent = self.keys_sent.wrapping_add(1);
         self.input_frame_baseline = Some((self.keys_sent, self.frames, self.last_frame_hash));
         println!("[T006-KEY] fd={} ascii={} key={} modificadores={} secuencia={}", self.fd, ch as u32, key, modifiers, self.keys_sent);
+        self.encolar(&out)?;
         Ok(true)
     }
 
@@ -986,11 +1029,14 @@ impl Client {
             focus = false;
             println!("[T006-POINTER] enter=0 surface={}", surface);
         }
-        if !out.is_empty() { send_all(self.fd, &out)?; }
+        // [T-249] Primero el estado y después el envío: antes un fallo de
+        // send_all dejaba pointer_inside sin tocar y la vuelta siguiente
+        // repetía el mismo wl_pointer.leave para siempre.
         self.pointer_inside = focus;
         self.pointer_down = left && (inside || was_down);
         self.pointer_x = lx;
         self.pointer_y = ly;
+        if !out.is_empty() { self.encolar(&out)?; }
         Ok(inside || was_down)
     }
 
@@ -1600,7 +1646,11 @@ impl Client {
                 let keyboard = a.u32()?;
                 self.add(keyboard, Kind::Keyboard);
                 self.keyboard = keyboard;
-                if let Err(e) = send_keymap(self.fd, keyboard) {
+                let enviado = match keymap_memfd(keyboard) {
+                    Ok((fd, event)) => self.encolar_fd(&event, fd),
+                    Err(e) => Err(e),
+                };
+                if let Err(e) = enviado {
                     println!("[T006-FAIL] keymap rc={}", e);
                     self.failed = true;
                     return None;
@@ -1664,7 +1714,7 @@ impl Client {
             };
             if !out.is_empty() {
                 if self.frames == 0 { println!("[T006-TX] bytes={} hash={}", out.len(), hash_bytes(&out)); }
-                send_all(self.fd, &out)?;
+                self.encolar(&out)?;
             }
             if self.done || self.failed { return Ok(true); }
         }
@@ -1920,6 +1970,29 @@ impl WaylandServer {
         }
     }
 
+    /// [T-249] Corta a un cliente al que no se le puede escribir (cola de
+    /// salida llena o socket roto) y deja el motivo en el serial. El WM sigue
+    /// con los demás.
+    fn desconectar_por_envio(&mut self, n: usize, rc: i64) {
+        let (fd, pendientes, desbordado) = match self.clients.get(n).and_then(|c| c.as_ref()) {
+            Some(c) => (c.fd, c.tx_bytes, c.desbordado),
+            None => return,
+        };
+        let motivo = if desbordado || rc == COLA_LLENA { "cola de salida llena" } else { "error al escribir" };
+        println!("[T249-WL-DESCONECTA] slot={} fd={} motivo={} rc={} pendientes={} limite={}",
+                 n, fd, motivo, rc, pendientes, COLA_SALIDA_MAX);
+        self.close_slot(n);
+    }
+
+    /// Resultado de un envío del WM a un cliente: un error desconecta a ese
+    /// cliente y no se propaga al bucle.
+    fn tras_envio(&mut self, n: usize, r: Result<bool, i64>) -> Result<bool, i64> {
+        match r {
+            Ok(v) => Ok(v),
+            Err(e) => { self.desconectar_por_envio(n, e); Ok(false) }
+        }
+    }
+
     fn launch_debian(&self, path: &'static [u8], arg0: &'static [u8], gtk4: bool) -> Result<i32, i64> {
         spawn_wayland_process(self.listener, path, &[arg0], gtk4, false)
     }
@@ -1952,6 +2025,18 @@ impl WaylandServer {
     /// Procesa como máximo una tanda ya disponible. Nunca espera por red/input.
     pub fn poll(&mut self, fb: &Framebuffer) -> Result<bool, i64> {
         let mut changed = false;
+        // [T-249] Lo que quedó en las colas de salida, sin esperar a nadie.
+        for slot in 0..self.clients.len() {
+            let r = match self.clients[slot].as_mut() {
+                Some(c) if c.desbordado => Err(COLA_LLENA),
+                Some(c) if c.pendiente() => c.vaciar(),
+                _ => Ok(()),
+            };
+            if let Err(e) = r {
+                self.desconectar_por_envio(slot, e);
+                changed = true;
+            }
+        }
         // Aceptar en un slot libre.
         if self.clients.iter().any(|c| c.is_none()) {
             let mut p = PollFd { fd: self.listener, events: POLLIN, revents: 0 };
@@ -1992,6 +2077,12 @@ impl WaylandServer {
                 }
             }
             if let Err(-32) = outcome { disconnected = true; }
+            let desbordado = self.clients[slot].as_ref().map(|c| c.desbordado).unwrap_or(false);
+            if desbordado || outcome == Err(COLA_LLENA) {
+                self.desconectar_por_envio(slot, COLA_LLENA);
+                changed = true;
+                continue;
+            }
             if disconnected {
                 println!("[T006-DISCONNECT] cliente Wayland slot={}", slot);
                 self.close_slot(slot);
@@ -2005,7 +2096,8 @@ impl WaylandServer {
             changed = true;
         }
         // [HITO2] wl_data_source.cancelled pendiente a la fuente anterior
-        // (otro cliente tomo el portapapeles). send_all deja rastro TXH.
+        // (otro cliente tomo el portapapeles). encolar deja rastro TXH; si la
+        // cola se llena, la vuelta siguiente desconecta al cliente.
         loop {
             let item = { let c = clip(); if c.cancel_pend.is_empty() { None } else { Some(c.cancel_pend.remove(0)) } };
             let Some((fd, src)) = item else { break };
@@ -2014,7 +2106,7 @@ impl WaylandServer {
                 if slot.fd == fd {
                     let mut out = Vec::new();
                     header(&mut out, src, 2, 8); // wl_data_source.cancelled
-                    if send_all(slot.fd, &out).is_ok() {
+                    if slot.encolar(&out).is_ok() {
                         println!("[WL-CLIPBOARD] cancelled source={} ->fd={}", src, fd);
                         enviado = true;
                     }
@@ -2041,14 +2133,17 @@ impl WaylandServer {
                         // el receptor se quedaba sin datos — fase 5b).
                         header(&mut out, source, 1, (8 + ev.len()) as u16);
                         out.extend_from_slice(&ev);
-                    if send_with_fd(slot.fd, &out, fd).is_ok() {
+                    // La cola se queda con el fd y lo cierra al enviarlo.
+                    if slot.encolar_fd(&out, fd).is_ok() {
                         println!("[WL-CLIPBOARD] transfer mime={} ->fd={}", mime, owner_fd);
                         entregado = true;
                     }
                     break;
                 }
             }
-            let _ = syscall::sys_close(fd);
+            if !entregado && !self.clients.iter().flatten().any(|c| c.fd == owner_fd) {
+                let _ = syscall::sys_close(fd);
+            }
             if !entregado { println!("[WL-CLIPBOARD] dueno ausente, transfer descartado"); }
             changed = true;
             let _ = entregado;
@@ -2096,23 +2191,25 @@ impl WaylandServer {
         self.set_slot_focus(0, active)
     }
     pub fn set_slot_focus(&mut self, n: usize, active: bool) -> Result<bool, i64> {
-        match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
+        let r = match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
             Some(c) => c.set_focus(active),
             None => Ok(false),
-        }
+        };
+        self.tras_envio(n, r)
     }
 
     pub fn key_char(&mut self, ch: char) -> Result<bool, i64> {
         self.slot_key_char(0, ch)
     }
     pub fn slot_key_char(&mut self, n: usize, ch: char) -> Result<bool, i64> {
-        match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
+        let r = match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
             Some(c) => c.key_char(ch),
             None => {
                 println!("[T006-KEY-DROP] slot={} ascii={} sin cliente", n, ch as u32);
                 Ok(false)
             }
-        }
+        };
+        self.tras_envio(n, r)
     }
 
     /// Usado por las pruebas internas del WM (T-006); el bucle principal
@@ -2136,14 +2233,19 @@ impl WaylandServer {
     }
     pub fn slot_pointer_input(&mut self, n: usize, mx: i32, my: i32, x0: i32, y0: i32,
                               left: bool, enabled: bool) -> Result<bool, i64> {
-        match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
+        let r = match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
             Some(c) => c.pointer_input(mx, my, x0, y0, left, enabled),
             None => Ok(false),
-        }
+        };
+        self.tras_envio(n, r)
     }
 
     /// Cierre limpio pedido por el WM (boton X): xdg_toplevel.close.
     pub fn request_close_slot(&mut self, n: usize) -> Result<bool, i64> {
+        let r = self.request_close_slot_sin_corte(n);
+        self.tras_envio(n, r)
+    }
+    fn request_close_slot_sin_corte(&mut self, n: usize) -> Result<bool, i64> {
         let c = match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
             Some(c) => c, None => return Ok(false),
         };
@@ -2152,7 +2254,7 @@ impl WaylandServer {
             Some(t) => {
                 let mut out = Vec::new();
                 header(&mut out, t, 1, 8); // xdg_toplevel.close
-                send_all(c.fd, &out)?;
+                c.encolar(&out)?;
                 println!("[WM-CLOSE] slot={} toplevel={}", n, t);
                 Ok(true)
             }
@@ -2165,6 +2267,10 @@ impl WaylandServer {
 
     /// Redimension pedido por el WM (agarre): configure con el tamano nuevo.
     pub fn request_resize_slot(&mut self, n: usize, w: u32, h: u32) -> Result<bool, i64> {
+        let r = self.request_resize_slot_sin_corte(n, w, h);
+        self.tras_envio(n, r)
+    }
+    fn request_resize_slot_sin_corte(&mut self, n: usize, w: u32, h: u32) -> Result<bool, i64> {
         let c = match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
             Some(c) => c, None => return Ok(false),
         };
@@ -2181,7 +2287,7 @@ impl WaylandServer {
                 put32(&mut out, 0); // states[]
                 header(&mut out, xdg, 0, 12); // xdg_surface.configure
                 put32(&mut out, serial);
-                send_all(c.fd, &out)?;
+                c.encolar(&out)?;
                 println!("[T006-RESIZE] slot={} {}x{}", n, w, h);
                 Ok(true)
             }
@@ -2270,9 +2376,24 @@ fn serve(listener: i32, fb: Framebuffer, once: bool) -> i32 {
         }
 
         let fd = client.as_ref().unwrap().fd;
-        let mut p = PollFd { fd, events: POLLIN, revents: 0 };
+        // [T-249] Con salida pendiente también se espera a POLLOUT. Este
+        // servidor sólo atiende a un cliente, así que esperarle no frena a
+        // nadie más (el WM usa WaylandServer::poll, que no espera nunca).
+        let pendiente = client.as_ref().unwrap().pendiente();
+        let mut p = PollFd { fd, events: if pendiente { POLLIN | POLLOUT } else { POLLIN }, revents: 0 };
         let rc = syscall::sys_poll(&mut p, 1, 1000);
         if rc < 0 && rc != -4 { return 1; }
+        if pendiente {
+            let c = client.as_mut().unwrap();
+            if let Err(e) = c.vaciar() {
+                println!("[T006-FAIL] envio rc={}", e);
+                c.cleanup();
+                let _ = syscall::sys_close(c.fd);
+                if once { let _ = syscall::sys_close(listener); return 1; }
+                client = None;
+                continue;
+            }
+        }
         if rc == 0 { yield_now(); continue; }
         let c = client.as_mut().unwrap();
         match c.receive() {
@@ -2303,6 +2424,13 @@ fn serve(listener: i32, fb: Framebuffer, once: bool) -> i32 {
         }
         if c.done {
             println!("[T006-PASS] ventana wl_shm real compuesta frames={}", c.valid_frames);
+            // Las últimas respuestas (release, frame done) salen antes de
+            // cerrar: hasta 1 s si el cliente tarda en leerlas.
+            for _ in 0..100 {
+                if !c.pendiente() || c.vaciar().is_err() { break; }
+                let mut p = PollFd { fd: c.fd, events: POLLOUT, revents: 0 };
+                let _ = syscall::sys_poll(&mut p, 1, 10);
+            }
             c.cleanup();
             let _ = syscall::sys_close(c.fd);
             let _ = syscall::sys_close(listener);
@@ -2424,4 +2552,61 @@ pub fn run_exec_gl(once: bool, exec_cmd: Option<(&[u8], &[&[u8]])>, launch_defau
         return 1;
     }
     rc
+}
+
+/// [T-249] Banco del bucle del WM sin pantalla ni ratón: `WaylandServer` (el
+/// mismo código que embebe `portix-wm`) con hasta 4 clientes. En cada vuelta
+/// atiende a los clientes y mueve el puntero un píxel sobre cada ventana, como
+/// hace el WM con el ratón. Termina 300 ms después de quedarse sin clientes
+/// (tope de 60 s). La prueba del sistema para un cliente con SIGSTOP y mide,
+/// con otro cliente, si el bucle sigue contestando.
+pub fn run_wm_sim() -> i32 {
+    let fb = match Framebuffer::acquire() {
+        Some(fb) => fb,
+        None => { println!("[T249-SIM] sin framebuffer"); return 1; }
+    };
+    let mut server = match WaylandServer::new() {
+        Ok(s) => s,
+        Err(e) => { println!("[T249-SIM] socket rc={}", e); return 1; }
+    };
+    let inicio = monotonic_ms();
+    let mut anterior = inicio;
+    let mut vuelta_max = 0u32;
+    let mut vueltas = 0u64;
+    let mut tuvo_clientes = false;
+    let mut vacio_desde: Option<u32> = None;
+    loop {
+        if let Err(e) = server.poll(&fb) {
+            println!("[T249-SIM] protocolo rc={}", e);
+        }
+        let x = 10 + (vueltas & 1) as i32;
+        for slot in 0..4usize {
+            if let Err(e) = server.slot_pointer_input(slot, x, 10, 0, 0, false, true) {
+                println!("[T249-SIM] puntero slot={} rc={}", slot, e);
+            }
+        }
+        vueltas += 1;
+        let ahora = monotonic_ms();
+        vuelta_max = vuelta_max.max(ahora.wrapping_sub(anterior));
+        anterior = ahora;
+        if server.has_client() {
+            tuvo_clientes = true;
+            vacio_desde = None;
+        } else if tuvo_clientes {
+            match vacio_desde {
+                None => vacio_desde = Some(ahora),
+                Some(t) if ahora.wrapping_sub(t) >= 300 => break,
+                Some(_) => {}
+            }
+        }
+        if ahora.wrapping_sub(inicio) > 60_000 {
+            println!("[T249-SIM] tope de 60 s vueltas={} vuelta_max_ms={}", vueltas, vuelta_max);
+            server.shutdown();
+            return 1;
+        }
+        yield_now();
+    }
+    println!("[T249-SIM] fin vueltas={} vuelta_max_ms={}", vueltas, vuelta_max);
+    server.shutdown();
+    0
 }

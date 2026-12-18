@@ -302,6 +302,9 @@ Eso explica la ráfaga del registro: `[T006-POINTER] enter=0 surface=30` (es el 
 vez. También explica las teclas (`op=2`, `op=3`, `tecla Wayland rc=-11`). Cada evento del ratón
 o del teclado bloquea el escritorio un segundo, y ningún cliente atascado se desconecta.
 
+Arreglado el 2026-12-18 con una cola de salida por cliente que no espera nunca (TEST 5027). Antes y
+después en [`docs/evidencias/t249/antes-despues.md`](../t249/antes-despues.md).
+
 ## 7. Ctrl+Z y el final de la sesión → T-250
 
 `^Z` dejó `[1]+ Stopped portix-wm`, y la consola siguió recibiendo líneas del escritorio. También

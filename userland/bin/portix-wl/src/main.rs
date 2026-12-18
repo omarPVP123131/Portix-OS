@@ -25,6 +25,7 @@ fn uso() {
     println!("  --once    termina cuando se cierra el primer cliente");
     println!("  --client  lanza el cliente de prueba interno");
     println!("  --exec    lanza <ruta> como cliente");
+    println!("  --simular-wm  bucle del WM sin pantalla (prueba T-249)");
 }
 
 #[no_mangle]
@@ -34,6 +35,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
     let mut gl = false;
     let mut once = false;
     let mut client = false;
+    let mut simular_wm = false;
     let mut exec_args: Vec<&[u8]> = Vec::new();
     let mut index = 1isize;
     while index < argc {
@@ -49,6 +51,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
             b"--gl" => gl = true,
             b"--once" => once = true,
             b"--client" => client = true,
+            b"--simular-wm" => simular_wm = true,
             b"--exec" => {
                 index += 1;
                 while index < argc {
@@ -69,6 +72,9 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
             }
         }
         index += 1;
+    }
+    if serve && simular_wm {
+        return real::run_wm_sim() as isize;
     }
     if serve {
         if !exec_args.is_empty() {

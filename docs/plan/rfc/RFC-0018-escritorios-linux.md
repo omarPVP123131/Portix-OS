@@ -32,6 +32,10 @@ Ninguna abierta.
 - **2026-12-07** · incorporada al plan maestro sin cambios (commit `a5db771`).
 - **2026-12-15 · Después de pulir `portix-wm` (decisión del usuario).** El escritorio va por alcance:
   primero `portix-wm` (RFC-0015, T-227…T-231) y después los de Linux, empezando por labwc.
+- **2026-12-18 · T-249 hecho antes de su etapa.** Lo adelanta la decisión del 2026-12-15 del plan
+  maestro (después de la etapa 0, el escritorio y DOOM): un cliente Wayland parado congelaba `portix-wm`.
+  El servidor de `real.rs`, que comparten `portix-wl` y `portix-wm`, ya no espera a ningún cliente
+  (TEST 5027, [`docs/evidencias/t249/antes-despues.md`](../../evidencias/t249/antes-despues.md)).
 
 ## Criterio de aceptación
 

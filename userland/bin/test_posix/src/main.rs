@@ -1449,6 +1449,33 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Ok(r) => println!("[TEST 5017] chdir y la ruta vacia con el errno de Linux: {}", r),
         Err(e) => println!("[TEST 5017] FAIL:{}", e),
     }
+    // [T-170, RFC-0025] TEST 5019: atributos extendidos por inodo con la regla
+    // de Linux. Antes la clave era un hash de la ruta (o el numero de fd) y no
+    // se miraba ningun permiso: uid 1001 ponia trusted.* en ficheros de root.
+    match t170_xattr_by_inode() {
+        Ok(r) => println!("[TEST 5019] atributos extendidos por inodo con la regla de Linux: {}", r),
+        Err(e) => println!("[TEST 5019] FAIL: {}", e),
+    }
+    // [T-206, RFC-0014] TEST 5020: la linea del VFS de /proc/certification
+    // cuenta los montajes de mountinfo y nombra el tipo de su raiz. Antes
+    // contaba un «/ fat32» fijo y no podia fallar.
+    match t206_certification_matches_mountinfo() {
+        Ok(r) => println!("[TEST 5020] la autocomprobacion del VFS coincide con mountinfo: {}", r),
+        Err(e) => println!("[TEST 5020] FAIL: {}", e),
+    }
+    // [T-208, RFC-0014] TEST 5021: prctl(PR_SET_CHILD_SUBREAPER). Con la marca,
+    // el nieto huerfano pasa al subreaper (getppid, waitpid, SIGCHLD); sin
+    // ella, al pid 1.
+    match t208_child_subreaper() {
+        Ok(r) => println!("[TEST 5021] un subreaper adopta a sus descendientes huerfanos: {}", r),
+        Err(e) => println!("[TEST 5021] FAIL: {}", e),
+    }
+    // [T-177, RFC-0014] TEST 5022: pkg del no da OK si no puede reescribir su
+    // base de datos. Antes ignoraba el error e imprimia [APK-OK] con rc 0.
+    match t177_pkg_reports_database_failure() {
+        Ok(r) => println!("[TEST 5022] pkg del falla si no puede escribir su base de datos: {}", r),
+        Err(e) => println!("[TEST 5022] FAIL: {}", e),
+    }
 
     // [T-162, RFC-0025] TEST 4953: kill con la regla de Linux. Como uid 1001,
     // kill, tgkill, rt_sigqueueinfo, rt_tgsigqueueinfo y pidfd_send_signal a un
@@ -14985,9 +15012,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 831. sys_setxattr sets extended attribute on /etc/hostname returns 0
+    // 831. sys_setxattr sets extended attribute on its own file returns 0
     {
-        let p = b"/etc/hostname\0";
+        let p = xattr_fixture_path();
         let name = b"user.portix.security\0";
         let val = b"enforcing\0";
         let ret = portix_rt::syscall::sys_setxattr(p.as_ptr(), name.as_ptr(), val.as_ptr(), val.len(), 0);
@@ -15000,7 +15027,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 832. sys_getxattr queries attribute size with size=0 returns positive length
     {
-        let p = b"/etc/hostname\0";
+        let p = xattr_fixture_path();
         let name = b"user.portix.security\0";
         let sz = portix_rt::syscall::sys_getxattr(p.as_ptr(), name.as_ptr(), core::ptr::null_mut(), 0);
         if sz == 10 { // "enforcing\0".len()
@@ -15012,7 +15039,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 833. sys_getxattr retrieves attribute value matches written content
     {
-        let p = b"/etc/hostname\0";
+        let p = xattr_fixture_path();
         let name = b"user.portix.security\0";
         let mut buf = [0u8; 32];
         let n = portix_rt::syscall::sys_getxattr(p.as_ptr(), name.as_ptr(), buf.as_mut_ptr(), buf.len());
@@ -15025,7 +15052,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 834. sys_getxattr with undersized buffer rejected with -ERANGE
     {
-        let p = b"/etc/hostname\0";
+        let p = xattr_fixture_path();
         let name = b"user.portix.security\0";
         let mut buf = [0u8; 4];
         let ret = portix_rt::syscall::sys_getxattr(p.as_ptr(), name.as_ptr(), buf.as_mut_ptr(), buf.len());
@@ -15038,7 +15065,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 835. sys_getxattr for nonexistent attribute rejected with -ENODATA
     {
-        let p = b"/etc/hostname\0";
+        let p = xattr_fixture_path();
         let name = b"user.nonexistent.attr\0";
         let mut buf = [0u8; 32];
         let ret = portix_rt::syscall::sys_getxattr(p.as_ptr(), name.as_ptr(), buf.as_mut_ptr(), buf.len());
@@ -15076,7 +15103,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 838. sys_listxattr with size=0 queries total length of attribute names
     {
-        let p = b"/etc/hostname\0";
+        let p = xattr_fixture_path();
         let sz = portix_rt::syscall::sys_listxattr(p.as_ptr(), core::ptr::null_mut(), 0);
         if sz > 0 {
             println!("[TEST 838] sys_listxattr size=0 queried list length successfully: sz={}", sz);
@@ -15087,7 +15114,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 839. sys_listxattr retrieves null-separated attribute names
     {
-        let p = b"/etc/hostname\0";
+        let p = xattr_fixture_path();
         let mut list_buf = [0u8; 64];
         let n = portix_rt::syscall::sys_listxattr(p.as_ptr(), list_buf.as_mut_ptr(), list_buf.len());
         if n > 0 && list_buf.iter().any(|&b| b == b'p') {
@@ -15099,7 +15126,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 840. sys_listxattr with undersized buffer rejected with -ERANGE
     {
-        let p = b"/etc/hostname\0";
+        let p = xattr_fixture_path();
         let mut list_buf = [0u8; 2];
         let ret = portix_rt::syscall::sys_listxattr(p.as_ptr(), list_buf.as_mut_ptr(), list_buf.len());
         if ret == -34 {
@@ -15111,7 +15138,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 841. sys_setxattr with XATTR_CREATE on existing attribute rejected with -EEXIST
     {
-        let p = b"/etc/hostname\0";
+        let p = xattr_fixture_path();
         let name = b"user.portix.security\0";
         let val = b"permissive\0";
         let ret = portix_rt::syscall::sys_setxattr(p.as_ptr(), name.as_ptr(), val.as_ptr(), val.len(), 1); // XATTR_CREATE = 1
@@ -15124,7 +15151,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 842. sys_setxattr with XATTR_REPLACE updates attribute value
     {
-        let p = b"/etc/hostname\0";
+        let p = xattr_fixture_path();
         let name = b"user.portix.security\0";
         let val = b"permissive\0";
         let ret = portix_rt::syscall::sys_setxattr(p.as_ptr(), name.as_ptr(), val.as_ptr(), val.len(), 2); // XATTR_REPLACE = 2
@@ -15137,7 +15164,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 843. sys_removexattr deletes attribute returns 0
     {
-        let p = b"/etc/hostname\0";
+        let p = xattr_fixture_path();
         let name = b"user.portix.security\0";
         let ret = portix_rt::syscall::sys_removexattr(p.as_ptr(), name.as_ptr());
         if ret == 0 {
@@ -15149,7 +15176,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 844. sys_removexattr on deleted attribute rejected with -ENODATA
     {
-        let p = b"/etc/hostname\0";
+        let p = xattr_fixture_path();
         let name = b"user.portix.security\0";
         let ret = portix_rt::syscall::sys_removexattr(p.as_ptr(), name.as_ptr());
         if ret == -61 {
@@ -15160,7 +15187,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // 845. sys_fsetxattr sets attribute on open file descriptor returns 0
-    let f_fd = portix_rt::syscall::sys_open(b"/etc/hostname\0".as_ptr(), 0);
+    let f_fd = portix_rt::syscall::sys_open(xattr_fixture_path().as_ptr(), 0);
     if f_fd >= 0 {
         let name = b"user.fd_attr\0";
         let val = b"fd_val\0";
@@ -15239,7 +15266,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 851. sys_lsetxattr & sys_lgetxattr
     {
-        let path = b"/etc/hostname\0";
+        let path = xattr_fixture_path();
         let name = b"user.link\0";
         let val = b"symlink_attr";
         let set_res = portix_rt::syscall::sys_lsetxattr(path.as_ptr(), name.as_ptr(), val.as_ptr(), val.len(), 0);
@@ -15254,7 +15281,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 852. sys_llistxattr
     {
-        let path = b"/etc/hostname\0";
+        let path = xattr_fixture_path();
         let sz = portix_rt::syscall::sys_llistxattr(path.as_ptr(), core::ptr::null_mut(), 0);
         let mut list_buf = [0u8; 128];
         let n = portix_rt::syscall::sys_llistxattr(path.as_ptr(), list_buf.as_mut_ptr(), list_buf.len());
@@ -15267,7 +15294,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 853. sys_lremovexattr
     {
-        let path = b"/etc/hostname\0";
+        let path = xattr_fixture_path();
         let name = b"user.link\0";
         let res = portix_rt::syscall::sys_lremovexattr(path.as_ptr(), name.as_ptr());
         if res == 0 {
@@ -15279,7 +15306,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 854. sys_lgetxattr after removal
     {
-        let path = b"/etc/hostname\0";
+        let path = xattr_fixture_path();
         let name = b"user.link\0";
         let mut gbuf = [0u8; 32];
         let res = portix_rt::syscall::sys_lgetxattr(path.as_ptr(), name.as_ptr(), gbuf.as_mut_ptr(), gbuf.len());
@@ -15317,7 +15344,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 857. sys_flistxattr query length
     {
-        let fd = portix_rt::syscall::sys_open(b"/etc/passwd\0".as_ptr(), 0) as i32;
+        let fd = portix_rt::syscall::sys_open(xattr_fixture_path().as_ptr(), 0) as i32;
         if fd >= 0 {
             let _ = portix_rt::syscall::sys_fsetxattr(fd, b"user.desc\0".as_ptr(), b"desc_val\0".as_ptr(), 8, 0);
             let len = portix_rt::syscall::sys_flistxattr(fd, core::ptr::null_mut(), 0);
@@ -15334,7 +15361,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 858. sys_flistxattr list retrieval
     {
-        let fd = portix_rt::syscall::sys_open(b"/etc/passwd\0".as_ptr(), 0) as i32;
+        let fd = portix_rt::syscall::sys_open(xattr_fixture_path().as_ptr(), 0) as i32;
         if fd >= 0 {
             let mut lbuf = [0u8; 64];
             let n = portix_rt::syscall::sys_flistxattr(fd, lbuf.as_mut_ptr(), lbuf.len());
@@ -15352,7 +15379,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 859. sys_flistxattr undersized buffer
     {
-        let fd = portix_rt::syscall::sys_open(b"/etc/passwd\0".as_ptr(), 0) as i32;
+        let fd = portix_rt::syscall::sys_open(xattr_fixture_path().as_ptr(), 0) as i32;
         if fd >= 0 {
             let mut lbuf = [0u8; 2];
             let res = portix_rt::syscall::sys_flistxattr(fd, lbuf.as_mut_ptr(), lbuf.len());
@@ -15379,7 +15406,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 861. sys_fremovexattr
     {
-        let fd = portix_rt::syscall::sys_open(b"/etc/passwd\0".as_ptr(), 0) as i32;
+        let fd = portix_rt::syscall::sys_open(xattr_fixture_path().as_ptr(), 0) as i32;
         if fd >= 0 {
             let res = portix_rt::syscall::sys_fremovexattr(fd, b"user.desc\0".as_ptr());
             portix_rt::syscall::sys_close(fd);
@@ -15395,7 +15422,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 862. sys_fremovexattr deleted
     {
-        let fd = portix_rt::syscall::sys_open(b"/etc/passwd\0".as_ptr(), 0) as i32;
+        let fd = portix_rt::syscall::sys_open(xattr_fixture_path().as_ptr(), 0) as i32;
         if fd >= 0 {
             let res = portix_rt::syscall::sys_fremovexattr(fd, b"user.desc\0".as_ptr());
             portix_rt::syscall::sys_close(fd);
@@ -17732,10 +17759,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1047. Extended attributes lifecycle
     {
-        let set_res = portix_rt::syscall::sys_setxattr(b"/etc/hostname\0".as_ptr(), b"user.tag\0".as_ptr(), b"test_val\0".as_ptr(), 8, 0);
+        let set_res = portix_rt::syscall::sys_setxattr(xattr_fixture_path().as_ptr(), b"user.tag\0".as_ptr(), b"test_val\0".as_ptr(), 8, 0);
         let mut xbuf = [0u8; 32];
-        let get_res = portix_rt::syscall::sys_getxattr(b"/etc/hostname\0".as_ptr(), b"user.tag\0".as_ptr(), xbuf.as_mut_ptr(), 32);
-        let rm_res = portix_rt::syscall::sys_removexattr(b"/etc/hostname\0".as_ptr(), b"user.tag\0".as_ptr());
+        let get_res = portix_rt::syscall::sys_getxattr(xattr_fixture_path().as_ptr(), b"user.tag\0".as_ptr(), xbuf.as_mut_ptr(), 32);
+        let rm_res = portix_rt::syscall::sys_removexattr(xattr_fixture_path().as_ptr(), b"user.tag\0".as_ptr());
         if set_res == 0 && get_res == 8 && rm_res == 0 {
             println!("[TEST 1047] sys_setxattr, getxattr, removexattr lifecycle verified");
         } else {
@@ -24445,7 +24472,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1501. sys_setxattr creates new attribute returns 0
     {
-        let r = portix_rt::syscall::sys_setxattr(b"/etc/hostname\0".as_ptr(), b"user.portix_1501\0".as_ptr(), b"val_1501\0".as_ptr(), 9, 0);
+        let r = portix_rt::syscall::sys_setxattr(xattr_fixture_path().as_ptr(), b"user.portix_1501\0".as_ptr(), b"val_1501\0".as_ptr(), 9, 0);
         if r == 0 {
             println!("[TEST 1501] sys_setxattr create new attribute verified");
         } else {
@@ -24455,7 +24482,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1502. sys_getxattr query size with size = 0 returns attribute length
     {
-        let sz = portix_rt::syscall::sys_getxattr(b"/etc/hostname\0".as_ptr(), b"user.portix_1501\0".as_ptr(), core::ptr::null_mut(), 0);
+        let sz = portix_rt::syscall::sys_getxattr(xattr_fixture_path().as_ptr(), b"user.portix_1501\0".as_ptr(), core::ptr::null_mut(), 0);
         if sz == 9 {
             println!("[TEST 1502] sys_getxattr size query verified");
         } else {
@@ -24466,7 +24493,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 1503. sys_getxattr reads attribute content into buffer
     {
         let mut buf = [0u8; 16];
-        let sz = portix_rt::syscall::sys_getxattr(b"/etc/hostname\0".as_ptr(), b"user.portix_1501\0".as_ptr(), buf.as_mut_ptr(), 16);
+        let sz = portix_rt::syscall::sys_getxattr(xattr_fixture_path().as_ptr(), b"user.portix_1501\0".as_ptr(), buf.as_mut_ptr(), 16);
         if sz == 9 && &buf[..9] == b"val_1501\0" {
             println!("[TEST 1503] sys_getxattr content retrieval verified");
         } else {
@@ -24477,7 +24504,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 1504. sys_getxattr buffer too small returns -ERANGE (-34)
     {
         let mut buf = [0u8; 4];
-        let r = portix_rt::syscall::sys_getxattr(b"/etc/hostname\0".as_ptr(), b"user.portix_1501\0".as_ptr(), buf.as_mut_ptr(), 4);
+        let r = portix_rt::syscall::sys_getxattr(xattr_fixture_path().as_ptr(), b"user.portix_1501\0".as_ptr(), buf.as_mut_ptr(), 4);
         if r == -34 {
             println!("[TEST 1504] sys_getxattr small buffer returns -ERANGE verified");
         } else {
@@ -24488,7 +24515,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 1505. sys_getxattr nonexistent attribute returns -ENODATA (-61)
     {
         let mut buf = [0u8; 16];
-        let r = portix_rt::syscall::sys_getxattr(b"/etc/hostname\0".as_ptr(), b"user.nonexistent_1505\0".as_ptr(), buf.as_mut_ptr(), 16);
+        let r = portix_rt::syscall::sys_getxattr(xattr_fixture_path().as_ptr(), b"user.nonexistent_1505\0".as_ptr(), buf.as_mut_ptr(), 16);
         if r == -61 {
             println!("[TEST 1505] sys_getxattr nonexistent returns -ENODATA verified");
         } else {
@@ -24498,7 +24525,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1506. sys_setxattr XATTR_CREATE on existing attribute returns -EEXIST (-17)
     {
-        let r = portix_rt::syscall::sys_setxattr(b"/etc/hostname\0".as_ptr(), b"user.portix_1501\0".as_ptr(), b"val2\0".as_ptr(), 5, 1);
+        let r = portix_rt::syscall::sys_setxattr(xattr_fixture_path().as_ptr(), b"user.portix_1501\0".as_ptr(), b"val2\0".as_ptr(), 5, 1);
         if r == -17 {
             println!("[TEST 1506] sys_setxattr XATTR_CREATE on existing returns -EEXIST verified");
         } else {
@@ -24508,7 +24535,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1507. sys_setxattr XATTR_REPLACE on nonexistent attribute returns -ENODATA (-61)
     {
-        let r = portix_rt::syscall::sys_setxattr(b"/etc/hostname\0".as_ptr(), b"user.nonexistent_1507\0".as_ptr(), b"val2\0".as_ptr(), 5, 2);
+        let r = portix_rt::syscall::sys_setxattr(xattr_fixture_path().as_ptr(), b"user.nonexistent_1507\0".as_ptr(), b"val2\0".as_ptr(), 5, 2);
         if r == -61 {
             println!("[TEST 1507] sys_setxattr XATTR_REPLACE nonexistent returns -ENODATA verified");
         } else {
@@ -24518,7 +24545,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1508. sys_setxattr XATTR_REPLACE on existing attribute updates value returns 0
     {
-        let r = portix_rt::syscall::sys_setxattr(b"/etc/hostname\0".as_ptr(), b"user.portix_1501\0".as_ptr(), b"new_val1508\0".as_ptr(), 12, 2);
+        let r = portix_rt::syscall::sys_setxattr(xattr_fixture_path().as_ptr(), b"user.portix_1501\0".as_ptr(), b"new_val1508\0".as_ptr(), 12, 2);
         if r == 0 {
             println!("[TEST 1508] sys_setxattr XATTR_REPLACE update verified");
         } else {
@@ -24528,7 +24555,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1509. sys_listxattr query size with size = 0 returns list length > 0
     {
-        let len = portix_rt::syscall::sys_listxattr(b"/etc/hostname\0".as_ptr(), core::ptr::null_mut(), 0);
+        let len = portix_rt::syscall::sys_listxattr(xattr_fixture_path().as_ptr(), core::ptr::null_mut(), 0);
         if len > 0 {
             println!("[TEST 1509] sys_listxattr size query verified");
         } else {
@@ -24539,7 +24566,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 1510. sys_listxattr retrieves list containing attribute name
     {
         let mut list_buf = [0u8; 64];
-        let len = portix_rt::syscall::sys_listxattr(b"/etc/hostname\0".as_ptr(), list_buf.as_mut_ptr(), 64);
+        let len = portix_rt::syscall::sys_listxattr(xattr_fixture_path().as_ptr(), list_buf.as_mut_ptr(), 64);
         if len > 0 {
             println!("[TEST 1510] sys_listxattr list retrieval verified");
         } else {
@@ -24549,7 +24576,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1511. sys_removexattr removes attribute returns 0
     {
-        let r = portix_rt::syscall::sys_removexattr(b"/etc/hostname\0".as_ptr(), b"user.portix_1501\0".as_ptr());
+        let r = portix_rt::syscall::sys_removexattr(xattr_fixture_path().as_ptr(), b"user.portix_1501\0".as_ptr());
         if r == 0 {
             println!("[TEST 1511] sys_removexattr deletion verified");
         } else {
@@ -24559,7 +24586,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1512. sys_removexattr on already removed attribute returns -ENODATA (-61)
     {
-        let r = portix_rt::syscall::sys_removexattr(b"/etc/hostname\0".as_ptr(), b"user.portix_1501\0".as_ptr());
+        let r = portix_rt::syscall::sys_removexattr(xattr_fixture_path().as_ptr(), b"user.portix_1501\0".as_ptr());
         if r == -61 {
             println!("[TEST 1512] sys_removexattr nonexistent returns -ENODATA verified");
         } else {
@@ -24569,7 +24596,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1513. sys_fsetxattr on file descriptor returns 0
     {
-        let fd = portix_rt::syscall::sys_open(b"/etc/hostname\0".as_ptr(), 0);
+        let fd = portix_rt::syscall::sys_open(xattr_fixture_path().as_ptr(), 0);
         if fd >= 0 {
             let r = portix_rt::syscall::sys_fsetxattr(fd as i32, b"user.fd_attr\0".as_ptr(), b"val_fd\0".as_ptr(), 7, 0);
             if r == 0 {
@@ -24585,7 +24612,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1514. sys_fgetxattr on file descriptor retrieves content
     {
-        let fd = portix_rt::syscall::sys_open(b"/etc/hostname\0".as_ptr(), 0);
+        let fd = portix_rt::syscall::sys_open(xattr_fixture_path().as_ptr(), 0);
         if fd >= 0 {
             let _ = portix_rt::syscall::sys_fsetxattr(fd as i32, b"user.fd_attr2\0".as_ptr(), b"val_fd\0".as_ptr(), 7, 0);
             let mut buf = [0u8; 16];
@@ -24614,7 +24641,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1516. sys_flistxattr on file descriptor returns list length > 0
     {
-        let fd = portix_rt::syscall::sys_open(b"/etc/hostname\0".as_ptr(), 0);
+        let fd = portix_rt::syscall::sys_open(xattr_fixture_path().as_ptr(), 0);
         if fd >= 0 {
             let _ = portix_rt::syscall::sys_fsetxattr(fd as i32, b"user.fd_attr3\0".as_ptr(), b"v\0".as_ptr(), 2, 0);
             let mut buf = [0u8; 128];
@@ -24632,7 +24659,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1517. sys_fremovexattr on file descriptor removes attribute returns 0
     {
-        let fd = portix_rt::syscall::sys_open(b"/etc/hostname\0".as_ptr(), 0);
+        let fd = portix_rt::syscall::sys_open(xattr_fixture_path().as_ptr(), 0);
         if fd >= 0 {
             let _ = portix_rt::syscall::sys_fsetxattr(fd as i32, b"user.fd_attr4\0".as_ptr(), b"v\0".as_ptr(), 2, 0);
             let r = portix_rt::syscall::sys_fremovexattr(fd as i32, b"user.fd_attr4\0".as_ptr());
@@ -25005,10 +25032,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1550. Epoch XXVIII Grand Master POSIX Extended Attributes, Signals & System Invariance
     {
-        let xattr_set = portix_rt::syscall::sys_setxattr(b"/etc/hostname\0".as_ptr(), b"user.gm_1550\0".as_ptr(), b"gm_ok\0".as_ptr(), 6, 0) == 0;
+        let xattr_set = portix_rt::syscall::sys_setxattr(xattr_fixture_path().as_ptr(), b"user.gm_1550\0".as_ptr(), b"gm_ok\0".as_ptr(), 6, 0) == 0;
         let mut xbuf = [0u8; 16];
-        let xattr_get = portix_rt::syscall::sys_getxattr(b"/etc/hostname\0".as_ptr(), b"user.gm_1550\0".as_ptr(), xbuf.as_mut_ptr(), 16) == 6;
-        let xattr_rm = portix_rt::syscall::sys_removexattr(b"/etc/hostname\0".as_ptr(), b"user.gm_1550\0".as_ptr()) == 0;
+        let xattr_get = portix_rt::syscall::sys_getxattr(xattr_fixture_path().as_ptr(), b"user.gm_1550\0".as_ptr(), xbuf.as_mut_ptr(), 16) == 6;
+        let xattr_rm = portix_rt::syscall::sys_removexattr(xattr_fixture_path().as_ptr(), b"user.gm_1550\0".as_ptr()) == 0;
 
         let sel_tv = [0i64; 2];
         let sel_ok = portix_rt::syscall::sys_select(0, 0, 0, 0, sel_tv.as_ptr() as usize) == 0;
@@ -29431,7 +29458,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1922. xattr: setxattr guarda el valor y getxattr devuelve los mismos bytes
     {
-        let path = b"/etc/hostname\0";
+        let path = xattr_fixture_path();
         let val = b"PortixCluster\0";
         let sres = portix_rt::syscall::sys_setxattr(path.as_ptr(), b"user.cluster\0".as_ptr(), val.as_ptr(), val.len(), 0);
         let mut out = [0u8; 32];
@@ -30872,51 +30899,56 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2035. sys_fsetxattr on stdout verified
+    // 2035-2039. xattr sobre stdout (un dispositivo de caracteres). Como en
+    // Linux, `user.*` solo vale en ficheros regulares y directorios: cambiarlo
+    // da EPERM, leerlo ENODATA, y la lista sale vacía (T-170).
+    // 2035. sys_fsetxattr user.* on stdout returns -EPERM
     {
         let res = portix_rt::syscall::sys_fsetxattr(1, b"user.tag\0".as_ptr(), b"testval\0".as_ptr(), 7, 0);
-        if res == 0 {
-            println!("[TEST 2035] sys_fsetxattr on stdout verified");
+        if res == -1 {
+            println!("[TEST 2035] sys_fsetxattr user.* on stdout returns -EPERM verified");
         } else {
-            println!("[TEST 2035] sys_fsetxattr failed: {}", res);
+            println!("[TEST 2035] sys_fsetxattr on stdout unexpected: {}", res);
         }
     }
 
-    // 2036. sys_fgetxattr on stdout verified
+    // 2036. sys_fgetxattr user.* on stdout returns -ENODATA
     {
         let mut val_buf = [0u8; 16];
         let res = portix_rt::syscall::sys_fgetxattr(1, b"user.tag\0".as_ptr(), val_buf.as_mut_ptr(), val_buf.len());
-        if res == 7 && &val_buf[..7] == b"testval" {
-            println!("[TEST 2036] sys_fgetxattr on stdout verified");
+        if res == -61 {
+            println!("[TEST 2036] sys_fgetxattr user.* on stdout returns -ENODATA verified");
         } else {
-            println!("[TEST 2036] sys_fgetxattr failed: {}", res);
+            println!("[TEST 2036] sys_fgetxattr on stdout unexpected: {}", res);
         }
     }
 
-    // 2037. sys_flistxattr on stdout verified
+    // 2037. sys_flistxattr on stdout returns an empty list
     {
         let mut list_buf = [0u8; 64];
         let res = portix_rt::syscall::sys_flistxattr(1, list_buf.as_mut_ptr(), list_buf.len());
-        if res > 0 {
-            println!("[TEST 2037] sys_flistxattr on stdout verified: len={}", res);
+        if res == 0 {
+            println!("[TEST 2037] sys_flistxattr on stdout returns an empty list verified");
         } else {
-            println!("[TEST 2037] sys_flistxattr failed: {}", res);
+            println!("[TEST 2037] sys_flistxattr on stdout unexpected: {}", res);
         }
     }
 
-    // 2038. sys_fremovexattr on stdout verified
+    // 2038. sys_fremovexattr user.* on stdout returns -EPERM
     {
         let res = portix_rt::syscall::sys_fremovexattr(1, b"user.tag\0".as_ptr());
-        if res == 0 {
-            println!("[TEST 2038] sys_fremovexattr on stdout verified");
+        if res == -1 {
+            println!("[TEST 2038] sys_fremovexattr user.* on stdout returns -EPERM verified");
         } else {
-            println!("[TEST 2038] sys_fremovexattr failed: {}", res);
+            println!("[TEST 2038] sys_fremovexattr on stdout unexpected: {}", res);
         }
     }
 
     // 2039. sys_fremovexattr nonexistent returns -ENODATA
     {
-        let res = portix_rt::syscall::sys_fremovexattr(1, b"user.tag\0".as_ptr());
+        let fd = portix_rt::syscall::sys_open(xattr_fixture_path().as_ptr(), 0) as i32;
+        let res = portix_rt::syscall::sys_fremovexattr(fd, b"user.tag_2039\0".as_ptr());
+        let _ = portix_rt::syscall::sys_close(fd);
         if res == -61 {
             println!("[TEST 2039] sys_fremovexattr nonexistent returns -ENODATA verified");
         } else {
@@ -30924,43 +30956,43 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2040. sys_lsetxattr on /etc/passwd verified
+    // 2040. sys_lsetxattr on its own file verified
     {
-        let res = portix_rt::syscall::sys_lsetxattr(b"/etc/passwd\0".as_ptr(), b"user.ltag\0".as_ptr(), b"lval\0".as_ptr(), 4, 0);
+        let res = portix_rt::syscall::sys_lsetxattr(xattr_fixture_path().as_ptr(), b"user.ltag\0".as_ptr(), b"lval\0".as_ptr(), 4, 0);
         if res == 0 {
-            println!("[TEST 2040] sys_lsetxattr on /etc/passwd verified");
+            println!("[TEST 2040] sys_lsetxattr on its own file verified");
         } else {
             println!("[TEST 2040] sys_lsetxattr failed: {}", res);
         }
     }
 
-    // 2041. sys_lgetxattr on /etc/passwd verified
+    // 2041. sys_lgetxattr on its own file verified
     {
         let mut val_buf = [0u8; 16];
-        let res = portix_rt::syscall::sys_lgetxattr(b"/etc/passwd\0".as_ptr(), b"user.ltag\0".as_ptr(), val_buf.as_mut_ptr(), val_buf.len());
+        let res = portix_rt::syscall::sys_lgetxattr(xattr_fixture_path().as_ptr(), b"user.ltag\0".as_ptr(), val_buf.as_mut_ptr(), val_buf.len());
         if res == 4 && &val_buf[..4] == b"lval" {
-            println!("[TEST 2041] sys_lgetxattr on /etc/passwd verified");
+            println!("[TEST 2041] sys_lgetxattr on its own file verified");
         } else {
             println!("[TEST 2041] sys_lgetxattr failed: {}", res);
         }
     }
 
-    // 2042. sys_llistxattr on /etc/passwd verified
+    // 2042. sys_llistxattr on its own file verified
     {
         let mut list_buf = [0u8; 64];
-        let res = portix_rt::syscall::sys_llistxattr(b"/etc/passwd\0".as_ptr(), list_buf.as_mut_ptr(), list_buf.len());
+        let res = portix_rt::syscall::sys_llistxattr(xattr_fixture_path().as_ptr(), list_buf.as_mut_ptr(), list_buf.len());
         if res > 0 {
-            println!("[TEST 2042] sys_llistxattr on /etc/passwd verified: len={}", res);
+            println!("[TEST 2042] sys_llistxattr on its own file verified: len={}", res);
         } else {
             println!("[TEST 2042] sys_llistxattr failed: {}", res);
         }
     }
 
-    // 2043. sys_lremovexattr on /etc/passwd verified
+    // 2043. sys_lremovexattr on its own file verified
     {
-        let res = portix_rt::syscall::sys_lremovexattr(b"/etc/passwd\0".as_ptr(), b"user.ltag\0".as_ptr());
+        let res = portix_rt::syscall::sys_lremovexattr(xattr_fixture_path().as_ptr(), b"user.ltag\0".as_ptr());
         if res == 0 {
-            println!("[TEST 2043] sys_lremovexattr on /etc/passwd verified");
+            println!("[TEST 2043] sys_lremovexattr on its own file verified");
         } else {
             println!("[TEST 2043] sys_lremovexattr failed: {}", res);
         }
@@ -34787,7 +34819,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // =========================================================================
 
     // 2401. setxattr creates attribute
-    let xattr_path = b"/etc/passwd\0";
+    let xattr_path = xattr_fixture_path();
     let xattr_name = b"user.author\0";
     let xattr_val = b"portix\0";
     {
@@ -34893,48 +34925,51 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2411. fsetxattr stdout creates attribute
+    // 2411-2414. Los mismos atributos sobre stdout, un dispositivo de
+    // caracteres: `user.*` no vale ahí (T-170, regla de Linux).
+    // 2411. fsetxattr stdout returns -EPERM
     let ntag = b"user.tag\0";
     let vtag = b"v1\0";
     {
         let res = portix_rt::syscall::sys_fsetxattr(1, ntag.as_ptr(), vtag.as_ptr(), 2, 0);
-        if res == 0 {
-            println!("[TEST 2411] fsetxattr stdout creates attribute verified");
+        if res == -1 {
+            println!("[TEST 2411] fsetxattr stdout returns -EPERM verified");
         } else {
-            println!("[TEST 2411] fsetxattr failed: {}", res);
+            println!("[TEST 2411] fsetxattr stdout unexpected: {}", res);
         }
     }
 
-    // 2412. fgetxattr retrieves value v1
+    // 2412. fgetxattr stdout returns -ENODATA
     {
         let mut fval = [0u8; 8];
         let len = portix_rt::syscall::sys_fgetxattr(1, ntag.as_ptr(), fval.as_mut_ptr(), 8);
-        if len == 2 && &fval[..2] == b"v1" {
-            println!("[TEST 2412] fgetxattr retrieves value v1 verified");
+        if len == -61 {
+            println!("[TEST 2412] fgetxattr stdout returns -ENODATA verified");
         } else {
-            println!("[TEST 2412] fgetxattr failed: len={}", len);
+            println!("[TEST 2412] fgetxattr stdout unexpected: len={}", len);
         }
     }
 
-    // 2413. flistxattr query size
+    // 2413. flistxattr stdout query size returns 0
     {
         let flen = portix_rt::syscall::sys_flistxattr(1, core::ptr::null_mut(), 0);
-        if flen > 0 {
-            println!("[TEST 2413] flistxattr query size verified");
+        if flen == 0 {
+            println!("[TEST 2413] flistxattr stdout query size returns 0 verified");
         } else {
-            println!("[TEST 2413] flistxattr failed: {}", flen);
+            println!("[TEST 2413] flistxattr stdout unexpected: {}", flen);
         }
     }
 
-    // 2414. fremovexattr removes attribute
+    // 2414. fremovexattr stdout returns -EPERM
     {
         let res = portix_rt::syscall::sys_fremovexattr(1, ntag.as_ptr());
-        if res == 0 {
-            println!("[TEST 2414] fremovexattr removes attribute verified");
+        if res == -1 {
+            println!("[TEST 2414] fremovexattr stdout returns -EPERM verified");
         } else {
-            println!("[TEST 2414] fremovexattr failed: {}", res);
+            println!("[TEST 2414] fremovexattr stdout unexpected: {}", res);
         }
     }
+
 
     // 2415. fgetxattr bad fd returns -EBADF
     {
@@ -50138,4 +50173,378 @@ fn stream_filter_probe() -> u32 {
     let rc_head_tail = ejecutar_sh("seq 1 10 | head -n 3 | tail -n 1 > /tmp/t105_head_tail.txt");
     if rc_head_tail != 0 || leer_texto("/tmp/t105_head_tail.txt") != "3\n" { failures |= 1 << 4; }
     failures
+}
+
+// ── [T-170] TEST 5019: atributos extendidos por inodo ───────────────────────
+const T170_ROOT_FILE: &[u8] = b"/tmp/t170_root\0";
+const T170_USER_FILE: &[u8] = b"/tmp/t170_user\0";
+const T170_ENODATA: i64 = -61;
+
+/// Crea (o vacia) `path` con `mode` y dueno `owner`:1002.
+fn t170_create(path: &[u8], mode: u32, owner: u32) -> bool {
+    use portix_rt::syscall as sc;
+    let fd = sc::sys_open(path.as_ptr(), 0x241); // O_WRONLY | O_CREAT | O_TRUNC
+    if fd < 0 { return false; }
+    let _ = sc::sys_close(fd as i32);
+    sc::sys_chmod(path.as_ptr(), mode) == 0 && sc::sys_chown(path.as_ptr(), owner, 1002) == 0
+}
+
+fn t170_set(path: &[u8], name: &[u8], value: &[u8]) -> i32 {
+    portix_rt::syscall::sys_setxattr(path.as_ptr(), name.as_ptr(), value.as_ptr(), value.len(), 0)
+}
+
+/// Valor de `name` en `path` (o el errno negativo).
+fn t170_get(path: &[u8], name: &[u8]) -> Result<Vec<u8>, i64> {
+    let mut buf = [0u8; 32];
+    let n = portix_rt::syscall::sys_getxattr(path.as_ptr(), name.as_ptr(), buf.as_mut_ptr(), buf.len());
+    if n < 0 { Err(n) } else { Ok(buf[..n as usize].to_vec()) }
+}
+
+fn t170_inode(path: &[u8]) -> Option<u64> {
+    let mut st = portix_rt::fs::Stat::default();
+    if portix_rt::syscall::sys_stat(path.as_ptr(), &mut st as *mut _ as *mut u8) != 0 { return None; }
+    Some(st.st_ino)
+}
+
+fn t170_cleanup() {
+    use portix_rt::syscall as sc;
+    for path in [&b"/tmp/t170_root\0"[..], b"/tmp/t170_user\0", b"/tmp/t170_a\0", b"/tmp/t170_b\0",
+                 b"/tmp/t170_c\0", b"/var/tmp/t170_l\0", b"/var/tmp/t170_s\0", b"/var/tmp/t170_u\0",
+                 b"/var/tmp/t170_h\0"] {
+        let _ = sc::sys_unlink(path.as_ptr());
+    }
+    let _ = sc::sys_rmdir(b"/tmp/t170_d\0".as_ptr());
+}
+
+/// Como uid 1001 (gid 1002): T170_ROOT_FILE es de root (0644) y
+/// T170_USER_FILE suyo (0644). Bits en `t170_xattr_by_inode`.
+fn t170_unprivileged_probe() -> u32 {
+    let mut failures = 0u32;
+    if t170_set(T170_ROOT_FILE, b"user.k\0", b"x") != -13 { failures |= 1 << 0; }
+    if t170_set(T170_ROOT_FILE, b"trusted.k\0", b"x") != -1 { failures |= 1 << 1; }
+    if t170_set(T170_USER_FILE, b"trusted.k\0", b"x") != -1 { failures |= 1 << 2; }
+    if t170_set(T170_USER_FILE, b"security.k\0", b"x") != -1 { failures |= 1 << 3; }
+    if t170_set(T170_USER_FILE, b"user.k\0", b"x") != 0 { failures |= 1 << 4; }
+    if t170_get(T170_ROOT_FILE, b"trusted.t170\0") != Err(T170_ENODATA) { failures |= 1 << 5; }
+    if t170_get(T170_ROOT_FILE, b"security.t170\0").as_deref() != Ok(&b"label"[..]) { failures |= 1 << 6; }
+    let mut list = [0u8; 128];
+    let n = portix_rt::syscall::sys_listxattr(T170_ROOT_FILE.as_ptr(), list.as_mut_ptr(), list.len());
+    let names: Vec<&[u8]> = if n > 0 { list[..n as usize].split(|&b| b == 0).filter(|s| !s.is_empty()).collect() } else { Vec::new() };
+    if !names.contains(&&b"security.t170"[..]) || names.contains(&&b"trusted.t170"[..]) { failures |= 1 << 7; }
+    if portix_rt::syscall::sys_removexattr(T170_ROOT_FILE.as_ptr(), b"security.t170\0".as_ptr()) != -1 { failures |= 1 << 8; }
+    failures
+}
+
+/// TEST 5019. Como root: trusted.* y security.* en un fichero de root, otro
+/// prefijo EOPNOTSUPP y «user.» vacio EINVAL. Como uid 1001: la regla de Linux
+/// (sonda). El mismo numero de fd en dos procesos sobre ficheros distintos no
+/// comparte atributos. Renombrar los conserva; por un enlace simbolico se ven
+/// los del destino y lsetxattr de user.* sobre el enlace da EPERM. Borrar el
+/// ultimo enlace los borra (en ext2, aunque el inodo nuevo reciba el mismo
+/// numero); un enlace duro ve los mismos y los conserva al borrar el otro;
+/// rmdir tambien los borra.
+fn t170_xattr_by_inode() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    t170_cleanup();
+    if !t170_create(T170_ROOT_FILE, 0o644, 0) || !t170_create(T170_USER_FILE, 0o644, 1001) {
+        return Err("montaje: ficheros de /tmp".into());
+    }
+    let trusted = t170_set(T170_ROOT_FILE, b"trusted.t170\0", b"root");
+    let security = t170_set(T170_ROOT_FILE, b"security.t170\0", b"label");
+    let unknown = t170_set(T170_ROOT_FILE, b"other.t170\0", b"x");
+    let empty = t170_set(T170_ROOT_FILE, b"user.\0", b"x");
+    if trusted != 0 || security != 0 || unknown != -95 || empty != -22 {
+        t170_cleanup();
+        return Err(alloc::format!("root: trusted.*={} security.*={} (0 y 0), otro prefijo={} (EOPNOTSUPP), user. vacio={} (EINVAL)", trusted, security, unknown, empty));
+    }
+    let probe = t187_como(1001, 1001, t170_unprivileged_probe);
+    if probe != 0 {
+        t170_cleanup();
+        return Err(alloc::format!("uid 1001: f={:#x} (bits: 0 user.* en fichero de root sin EACCES, 1 trusted.* en fichero de root sin EPERM, 2 trusted.* en el suyo sin EPERM, 3 security.* en el suyo sin EPERM, 4 user.* en el suyo fallo, 5 trusted.* de root visible, 6 security.* de root no legible, 7 listxattr no oculta trusted.* o no trae security.*, 8 quitar security.* sin EPERM)", probe));
+    }
+    if t170_get(T170_ROOT_FILE, b"trusted.t170\0").as_deref() != Ok(&b"root"[..]) {
+        t170_cleanup();
+        return Err("trusted.t170 de root cambio tras la sonda de uid 1001".into());
+    }
+    let mut report = alloc::string::String::from("root pone trusted.* y security.*; uid 1001 recibe EACCES en user.* ajeno y EPERM en trusted.* y security.*, y no ve trusted.*");
+
+    // El mismo numero de fd en otro proceso, sobre otro fichero.
+    let fd = sc::sys_open(b"/tmp/t170_a\0".as_ptr(), 0x42) as i32; // O_RDWR | O_CREAT
+    if fd < 0 || sc::sys_fsetxattr(fd, b"user.fd\0".as_ptr(), b"A".as_ptr(), 1, 0) != 0 {
+        t170_cleanup();
+        return Err(alloc::format!("montaje: fsetxattr en /tmp/t170_a (fd {})", fd));
+    }
+    let child = sc::sys_fork();
+    if child == 0 {
+        let _ = sc::sys_close(fd);
+        let other = sc::sys_open(b"/tmp/t170_b\0".as_ptr(), 0x42) as i32;
+        if other != fd { sc::sys_exit(2); }
+        let mut buf = [0u8; 8];
+        let n = sc::sys_fgetxattr(other, b"user.fd\0".as_ptr(), buf.as_mut_ptr(), buf.len());
+        sc::sys_exit(if n == T170_ENODATA { 0 } else { 1 });
+    }
+    let mut status = 0i32;
+    let _ = sc::sys_waitpid(child as i32, &mut status, 0);
+    let _ = sc::sys_close(fd);
+    if child <= 0 || status != 0 {
+        t170_cleanup();
+        return Err(alloc::format!("fd {} en otro proceso sobre /tmp/t170_b: estado {:#x} (1 = ve el atributo de /tmp/t170_a, 2 = otro numero de fd)", fd, status));
+    }
+    report.push_str(&alloc::format!("; el fd {} de otro proceso no los comparte", fd));
+
+    // Renombrar los conserva.
+    let renamed = sc::sys_rename(b"/tmp/t170_a\0".as_ptr(), b"/tmp/t170_c\0".as_ptr());
+    let after_rename = t170_get(b"/tmp/t170_c\0", b"user.fd\0");
+    let old_name = t170_get(b"/tmp/t170_a\0", b"user.fd\0");
+    if renamed != 0 || after_rename.as_deref() != Ok(&b"A"[..]) || old_name != Err(-2) {
+        t170_cleanup();
+        return Err(alloc::format!("rename={}: el nombre nuevo da {:?} (debe dar A) y el viejo {:?} (ENOENT)", renamed, after_rename, old_name));
+    }
+    // Un enlace simbolico lleva a los del destino. En /var/tmp (ext2): en
+    // ramfs, stat no sigue los enlaces (T-257) y getxattr veria los del enlace.
+    let link_target = b"/var/tmp/t170_s\0";
+    if !t170_create(link_target, 0o644, 0) || t170_set(link_target, b"user.fd\0", b"A") != 0 {
+        t170_cleanup();
+        return Err("montaje: /var/tmp/t170_s".into());
+    }
+    let linked = sc::sys_symlink(link_target.as_ptr(), b"/var/tmp/t170_l\0".as_ptr());
+    let through_link = t170_get(b"/var/tmp/t170_l\0", b"user.fd\0");
+    let on_link = sc::sys_lsetxattr(b"/var/tmp/t170_l\0".as_ptr(), b"user.l\0".as_ptr(), b"x".as_ptr(), 1, 0);
+    if linked != 0 || through_link.as_deref() != Ok(&b"A"[..]) || on_link != -1 {
+        t170_cleanup();
+        return Err(alloc::format!("enlace simbolico ({}): getxattr por el enlace {:?} (A), lsetxattr user.* sobre el enlace {} (EPERM)", linked, through_link, on_link));
+    }
+    report.push_str("; renombrar los conserva y el enlace simbolico lleva a los del destino");
+
+    // Borrar el ultimo enlace los borra (/var/tmp: ext2 reutiliza inodos).
+    let unlinked_path = b"/var/tmp/t170_u\0";
+    if !t170_create(unlinked_path, 0o644, 0) || t170_set(unlinked_path, b"user.k\0", b"old") != 0 {
+        t170_cleanup();
+        return Err("montaje: /var/tmp/t170_u".into());
+    }
+    let first_inode = t170_inode(unlinked_path);
+    let _ = sc::sys_unlink(unlinked_path.as_ptr());
+    let recreated = t170_create(unlinked_path, 0o644, 0);
+    let second_inode = t170_inode(unlinked_path);
+    let inherited = t170_get(unlinked_path, b"user.k\0");
+    if !recreated || inherited != Err(T170_ENODATA) {
+        t170_cleanup();
+        return Err(alloc::format!("borrado y recreado (inodo {:?} -> {:?}): getxattr da {:?} (ENODATA)", first_inode, second_inode, inherited));
+    }
+    report.push_str(&alloc::format!("; borrar el fichero los borra (inodo {} {:?} -> {:?})",
+        if first_inode == second_inode { "reutilizado" } else { "nuevo" }, first_inode, second_inode));
+
+    // Un enlace duro de verdad (mismo inodo) ve los mismos y los conserva.
+    let hard_path = b"/var/tmp/t170_h\0";
+    let _ = t170_set(unlinked_path, b"user.k\0", b"new");
+    if sc::sys_link(unlinked_path.as_ptr(), hard_path.as_ptr()) == 0 && t170_inode(hard_path) == second_inode {
+        let shared = t170_get(hard_path, b"user.k\0");
+        let _ = sc::sys_unlink(unlinked_path.as_ptr());
+        let kept = t170_get(hard_path, b"user.k\0");
+        if shared.as_deref() != Ok(&b"new"[..]) || kept.as_deref() != Ok(&b"new"[..]) {
+            t170_cleanup();
+            return Err(alloc::format!("enlace duro: ve {:?} y tras borrar el otro nombre {:?} (new y new)", shared, kept));
+        }
+        report.push_str("; un enlace duro los comparte y los conserva al borrar el otro nombre");
+    } else {
+        report.push_str("; sin enlaces duros de verdad en /var/tmp");
+    }
+
+    // rmdir tambien los borra.
+    let dir = b"/tmp/t170_d\0";
+    let made = sc::sys_mkdir(dir.as_ptr(), 0o755);
+    let on_dir = t170_set(dir, b"user.k\0", b"d");
+    let _ = sc::sys_rmdir(dir.as_ptr());
+    let _ = sc::sys_mkdir(dir.as_ptr(), 0o755);
+    let after_rmdir = t170_get(dir, b"user.k\0");
+    t170_cleanup();
+    if made != 0 || on_dir != 0 || after_rmdir != Err(T170_ENODATA) {
+        return Err(alloc::format!("directorio: mkdir={} setxattr user.*={} y tras rmdir y mkdir {:?} (ENODATA)", made, on_dir, after_rmdir));
+    }
+    report.push_str("; rmdir tambien");
+    Ok(report)
+}
+
+// ── [T-206] TEST 5020: la autocomprobacion del VFS frente a mountinfo ──────
+fn t206_certification_matches_mountinfo() -> Result<String, String> {
+    let certification = portix_rt::fs::read_to_string("/proc/certification").map_err(|e| alloc::format!("/proc/certification: errno {}", e))?;
+    let vfs_line = certification.lines().find(|l| l.contains("VFS: sistemas de archivos montados"))
+        .ok_or("/proc/certification sin la linea del VFS")?;
+    let mountinfo = portix_rt::fs::read_to_string("/proc/self/mountinfo").map_err(|e| alloc::format!("mountinfo: errno {}", e))?;
+    let mount_count = mountinfo.lines().filter(|l| !l.trim().is_empty()).count();
+    // `ID PADRE MAJ:MIN RAIZ PUNTO OPCIONES - TIPO ORIGEN OPCIONES_SB`
+    let root_type = mountinfo.lines()
+        .find(|l| l.split(' ').nth(4) == Some("/"))
+        .and_then(|l| l.split(" - ").nth(1))
+        .and_then(|rest| rest.split(' ').next())
+        .ok_or("mountinfo sin la raiz")?;
+    let expected = alloc::format!("{} montajes, raiz {} en ", mount_count, root_type);
+    if !vfs_line.contains(" OK ") || !vfs_line.contains(&expected) {
+        return Err(alloc::format!("la linea del VFS dice '{}' y mountinfo tiene {} montajes con la raiz en {} (se espera OK y '{}')", vfs_line.trim(), mount_count, root_type, expected));
+    }
+    Ok(alloc::format!("OK con {} montajes y la raiz en {}, como mountinfo", mount_count, root_type))
+}
+
+// ── [T-208] TEST 5021: PR_SET_CHILD_SUBREAPER ───────────────────────────────
+const T208_PR_SET_CHILD_SUBREAPER: i32 = 36;
+const T208_PR_GET_CHILD_SUBREAPER: i32 = 37;
+const T208_SIGCHLD_MASK: u64 = 1 << 17;
+
+fn t208_read_u64(fd: i32) -> Option<u64> {
+    let mut b = [0u8; 8];
+    let mut n = 0usize;
+    while n < 8 {
+        let r = portix_rt::syscall::sys_read(fd, b[n..].as_mut_ptr(), 8 - n);
+        if r <= 0 { return None; }
+        n += r as usize;
+    }
+    Some(u64::from_le_bytes(b))
+}
+
+fn t208_subreaper_flag() -> i32 {
+    let mut value = -1i32;
+    let r = portix_rt::syscall::sys_prctl(T208_PR_GET_CHILD_SUBREAPER, &mut value as *mut i32 as u64, 0, 0, 0);
+    if r != 0 { r as i32 - 100 } else { value }
+}
+
+/// Corre en el hijo S de test_posix (con la marca si `as_subreaper`): S crea M,
+/// M crea al nieto G y sale. G espera la orden de S, escribe su getppid y sale
+/// con 7. Devuelve los fallos en bits: 0 PR_SET fallo, 1 PR_GET no da 1 en S,
+/// 2 PR_GET no da 0 en M (no se hereda), 3 montaje, 4 getppid de G no es el
+/// esperado, 5 waitpid(G) desde S no lo recoge con 7, 6 sin SIGCHLD en S al
+/// morir G, 7 SIGCHLD de M sin descartar.
+fn t208_orphan_probe(as_subreaper: bool) -> u32 {
+    use portix_rt::syscall as sc;
+    let mut failures = 0u32;
+    if as_subreaper {
+        if sc::sys_prctl(T208_PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0 { failures |= 1 << 0; }
+        if t208_subreaper_flag() != 1 { failures |= 1 << 1; }
+    }
+    let (mut to_parent, mut go) = ([-1i32; 2], [-1i32; 2]);
+    if sc::sys_pipe(to_parent.as_mut_ptr()) != 0 || sc::sys_pipe(go.as_mut_ptr()) != 0 { return failures | 1 << 3; }
+    let middle = sc::sys_fork();
+    if middle == 0 {
+        let inherited = t208_subreaper_flag();
+        let grandchild = sc::sys_fork();
+        if grandchild == 0 {
+            let mut b = [0u8; 1];
+            let _ = sc::sys_read(go[0], b.as_mut_ptr(), 1);
+            let ppid = sc::sys_getppid() as u64;
+            let _ = sc::sys_write(to_parent[1], ppid.to_le_bytes().as_ptr(), 8);
+            sc::sys_exit(7);
+        }
+        let _ = sc::sys_write(to_parent[1], (grandchild as u64).to_le_bytes().as_ptr(), 8);
+        sc::sys_exit(if inherited == 0 { 0 } else { 1 });
+    }
+    let _ = sc::sys_close(to_parent[1]);
+    let _ = sc::sys_close(go[0]);
+    let mut status = 0i32;
+    let _ = sc::sys_waitpid(middle as i32, &mut status, 0);
+    if portix_rt::wexitstatus(status) != 0 { failures |= 1 << 2; }
+    let grandchild = match t208_read_u64(to_parent[0]) { Some(g) if g > 0 && middle > 0 => g as i32, _ => return failures | 1 << 3 };
+    // El SIGCHLD de M ya se descarto (acción por defecto); ahora se bloquea para verlo pendiente.
+    let block = T208_SIGCHLD_MASK;
+    let _ = sc::sys_sigprocmask(0, &block, core::ptr::null_mut()); // SIG_BLOCK
+    let mut pending = 0u64;
+    let _ = sc::sys_sigpending(&mut pending);
+    if pending & T208_SIGCHLD_MASK != 0 { failures |= 1 << 7; }
+    let _ = sc::sys_write(go[1], b"g".as_ptr(), 1);
+    let expected_ppid = if as_subreaper { sc::sys_getpid() as u64 } else { 1 };
+    if t208_read_u64(to_parent[0]) != Some(expected_ppid) { failures |= 1 << 4; }
+    if as_subreaper {
+        let mut got_sigchld = false;
+        for _ in 0..50 {
+            let _ = sc::sys_sigpending(&mut pending);
+            if pending & T208_SIGCHLD_MASK != 0 { got_sigchld = true; break; }
+            sc::sys_sleep(2);
+        }
+        if !got_sigchld { failures |= 1 << 6; }
+        let mut grandchild_status = 0i32;
+        let reaped = sc::sys_waitpid(grandchild, &mut grandchild_status, 0);
+        if reaped != grandchild as i64 || portix_rt::wexitstatus(grandchild_status) != 7 { failures |= 1 << 5; }
+    } else {
+        // Lo recoge el pid 1: desde S no es un hijo (ECHILD).
+        let mut grandchild_status = 0i32;
+        if sc::sys_waitpid(grandchild, &mut grandchild_status, 0) != -10 { failures |= 1 << 5; }
+    }
+    let _ = sc::sys_close(to_parent[0]);
+    let _ = sc::sys_close(go[1]);
+    failures
+}
+
+fn t208_run_in_child(as_subreaper: bool) -> u32 {
+    use portix_rt::syscall as sc;
+    let mut result = [-1i32; 2];
+    if sc::sys_pipe(result.as_mut_ptr()) != 0 { return u32::MAX; }
+    let child = sc::sys_fork();
+    if child == 0 {
+        let _ = sc::sys_close(result[0]);
+        let failures = t208_orphan_probe(as_subreaper);
+        let _ = sc::sys_write(result[1], failures.to_le_bytes().as_ptr(), 4);
+        sc::sys_exit(0);
+    }
+    let _ = sc::sys_close(result[1]);
+    let mut b = [0u8; 4];
+    let got = sc::sys_read(result[0], b.as_mut_ptr(), 4);
+    let _ = sc::sys_close(result[0]);
+    let mut status = 0i32;
+    if child > 0 { let _ = sc::sys_waitpid(child as i32, &mut status, 0); }
+    if got == 4 { u32::from_le_bytes(b) } else { u32::MAX }
+}
+
+/// TEST 5021. Bits de cada caso en `t208_orphan_probe`.
+fn t208_child_subreaper() -> Result<String, String> {
+    let with_flag = t208_run_in_child(true);
+    let without_flag = t208_run_in_child(false);
+    if with_flag != 0 || without_flag != 0 {
+        return Err(alloc::format!("con la marca f={:#x}, sin ella f={:#x} (bits: 0 PR_SET_CHILD_SUBREAPER fallo, 1 PR_GET no da 1, 2 el hijo hereda la marca, 3 montaje, 4 getppid del nieto no es el subreaper o 1, 5 waitpid del nieto, 6 sin SIGCHLD al morir el nieto adoptado, 7 SIGCHLD previo sin descartar)", with_flag, without_flag));
+    }
+    Ok("con la marca el nieto huerfano pasa al subreaper (getppid, waitpid con 7 y SIGCHLD) y el hijo no la hereda; sin ella lo adopta el pid 1 (ECHILD desde el abuelo)".into())
+}
+
+// ── [T-177] TEST 5022: pkg del con la base de datos sin escribir ────────────
+/// Paquete apk falso con un fichero; `/var/pkg/apk/installed` pasa a ser un
+/// directorio (escribirlo da EISDIR) y `pkg del` debe dar [APK-FAIL] y rc 1.
+/// Al final se deja todo como estaba.
+fn t177_pkg_reports_database_failure() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    const DATABASE: &str = "/var/pkg/apk/installed";
+    let _ = ejecutar_sh("mkdir -p /var/pkg/apk/files");
+    if portix_rt::fs::write("/tmp/t177_payload", b"x").is_err()
+        || portix_rt::fs::write("/var/pkg/apk/files/t177-probe", b"/tmp/t177_payload").is_err() {
+        return Err("montaje: paquete falso".into());
+    }
+    let had_database = portix_rt::fs::read(DATABASE).is_ok();
+    if had_database && sc::sys_rename(b"/var/pkg/apk/installed\0".as_ptr(), b"/var/pkg/apk/installed.t177\0".as_ptr()) != 0 {
+        return Err("montaje: no se pudo apartar la base de datos".into());
+    }
+    let made_dir = sc::sys_mkdir(b"/var/pkg/apk/installed\0".as_ptr(), 0o755);
+    let rc = ejecutar_sh("/bin/pkg del t177-probe > /tmp/t177_out.txt");
+    let output = leer_texto("/tmp/t177_out.txt");
+    let _ = sc::sys_rmdir(b"/var/pkg/apk/installed\0".as_ptr());
+    if had_database { let _ = sc::sys_rename(b"/var/pkg/apk/installed.t177\0".as_ptr(), b"/var/pkg/apk/installed\0".as_ptr()); }
+    let restored = !had_database || portix_rt::fs::read(DATABASE).is_ok();
+    let _ = sc::sys_unlink(b"/var/pkg/apk/files/t177-probe\0".as_ptr());
+    let _ = sc::sys_unlink(b"/tmp/t177_payload\0".as_ptr());
+    if made_dir != 0 || !restored {
+        return Err(alloc::format!("montaje: mkdir de la base de datos={} restaurada={}", made_dir, restored));
+    }
+    let first_line = output.lines().find(|l| l.starts_with("[APK-")).unwrap_or("").trim();
+    if rc == 0 || !first_line.starts_with("[APK-FAIL]") || output.contains("[APK-OK]") {
+        return Err(alloc::format!("rc={} y '{}' (se espera rc distinto de 0 y [APK-FAIL])", rc, first_line));
+    }
+    Ok(alloc::format!("rc={} y '{}'", rc, first_line))
+}
+
+// Fichero propio para las pruebas de xattr. Antes usaban /etc/hostname y
+// /etc/passwd, que son de root: desde T-170 `user.*` pide permiso de escritura
+// sobre el fichero, así que un proceso con euid 1001 recibiría EACCES.
+const XATTR_FIXTURE: &[u8] = b"/tmp/xattr_fixture\0";
+
+fn xattr_fixture_path() -> &'static [u8] {
+    let fd = portix_rt::syscall::sys_open(XATTR_FIXTURE.as_ptr(), 0x0042);
+    if fd >= 0 {
+        let _ = portix_rt::syscall::sys_close(fd as i32);
+    }
+    XATTR_FIXTURE
 }

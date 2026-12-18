@@ -655,8 +655,13 @@ pub fn montajes() -> Vec<Montaje> {
         }
     }
     drop(guard);
-    // La raíz primero, como en Linux.
-    tabla.sort_by_key(|(_, _, p, _)| if p == "/" { 0 } else { 1 });
+    // La raíz primero, como en Linux; los demás conservan su orden. [T-206]
+    // Sin `sort_by_key`: su ordenación estable reserva 4 KiB de pila y la
+    // autocomprobación del VFS llega aquí desde el cierre de un fd al salir
+    // (stat de /proc/certification), en la pila de la syscall.
+    let (mut raices, resto): (Vec<_>, Vec<_>) = tabla.into_iter().partition(|(_, _, p, _)| p == "/");
+    raices.extend(resto);
+    let tabla = raices;
     let mut v: Vec<Montaje> = Vec::new();
     let disp = DISPOSITIVOS.lock().clone();
     for (i, id, p, t) in tabla {
@@ -763,24 +768,6 @@ pub fn create_symlink_universal(target: &str, linkpath: &str) -> bool {
 
 pub fn readlink_universal(linkpath: &str) -> Option<String> {
     VFS.lock().readlink(linkpath)
-}
-
-pub fn list_mounts() -> Vec<(String, &'static str)> {
-    let guard = VFS.lock();
-    let mut list = Vec::new();
-    list.push((String::from("/"), "fat32"));
-    for i in 0..guard.count {
-        let plen = guard.table[i].path_len;
-        if let Ok(p) = core::str::from_utf8(&guard.table[i].path[..plen]) {
-            let tname = match guard.table[i].fs_type {
-                FsType::Fat32 => "fat32",
-                FsType::RamFs => "ramfs",
-                FsType::Ext2  => "ext2",
-            };
-            list.push((String::from(p), tname));
-        }
-    }
-    list
 }
 
 pub fn resolve_fs(path: &str) -> (FsType, usize) {

@@ -357,7 +357,9 @@ pub fn instalar(p: &Paquete) -> Result<usize, String> {
         }
     }
     mkdir_p(&alloc::format!("{}/files", BASE));
-    let _ = portix_rt::fs::write(&alloc::format!("{}/files/{}", BASE, p.nombre), lista.join("\n").as_bytes());
+    // [T-177] Sin la lista de ficheros `pkg del` no puede borrarlo: es un fallo.
+    let lista_ruta = alloc::format!("{}/files/{}", BASE, p.nombre);
+    portix_rt::fs::write(&lista_ruta, lista.join("\n").as_bytes()).map_err(|e| alloc::format!("{}: errno {}", lista_ruta, -e))?;
     let mut inst = instalados(); inst.retain(|(nm, _)| nm != &p.nombre); inst.push((p.nombre.clone(), p.version.clone()));
     // nombres virtuales que este paquete provee (para que `awk` cuente como instalado si está mawk)
     for v in &p.provee { if !inst.iter().any(|(nm, _)| nm == v) { inst.push((v.clone(), alloc::format!("virtual:{}", p.nombre))); } }

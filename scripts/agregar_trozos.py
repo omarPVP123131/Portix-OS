@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3239  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3243  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -165,6 +165,9 @@ ESPERADAS = 3239  # comprobaciones de la suite completa (la release exige todas)
 # 3236 -> 3237: T-255 mide el coste medio de sched_yield en portix-bench (+1).
 # 3237 -> 3239: T-247 teclea por el 8042 con portix-wm abierto y un lector de stdin bloqueado:
 #   el WM recibe el texto entero y el lector no se lleva ninguna tecla (+2).
+# 3239 -> 3243: TEST 5019 (T-170, xattr por inodo con la regla de Linux), 5020 (T-206, la
+#   autocomprobación del VFS frente a mountinfo), 5021 (T-208, PR_SET_CHILD_SUBREAPER) y 5022
+#   (T-177, pkg del falla si no puede escribir su base de datos) (+4).
 
 
 def cargar_tablas():

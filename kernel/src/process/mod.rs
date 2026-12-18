@@ -1797,43 +1797,6 @@ pub fn inotify_close(id: u32) {
     }
 }
 
-// ── Extended Attributes (XATTR) Subsystem ──────────────────────────────────
-
-pub const MAX_XATTR_ENTRIES: usize = 64;
-pub const MAX_XATTR_NAME_LEN: usize = 64;
-pub const MAX_XATTR_VAL_LEN: usize = 128;
-
-#[derive(Copy, Clone)]
-pub struct XattrEntry {
-    pub in_use: bool,
-    pub path_hash: u64,
-    pub name: [u8; MAX_XATTR_NAME_LEN],
-    pub name_len: usize,
-    pub value: [u8; MAX_XATTR_VAL_LEN],
-    pub value_len: usize,
-}
-
-impl XattrEntry {
-    pub const fn empty() -> Self {
-        Self {
-            in_use: false,
-            path_hash: 0,
-            name: [0u8; MAX_XATTR_NAME_LEN],
-            name_len: 0,
-            value: [0u8; MAX_XATTR_VAL_LEN],
-            value_len: 0,
-        }
-    }
-}
-
-pub struct XattrTable {
-    pub entries: [XattrEntry; MAX_XATTR_ENTRIES],
-}
-
-pub static XATTR_TABLE: Spinlock<XattrTable> = Spinlock::new(XattrTable {
-    entries: [XattrEntry::empty(); MAX_XATTR_ENTRIES],
-});
-
 fn alloc_slot_and_pid() -> Option<(usize, u64)> {
     let mut guard = PROCESS_TABLE.lock();
     let slot = guard.find_slot()?;
@@ -4102,6 +4065,7 @@ pub fn process_create_into_args_auxv(
     proc.ptrace_traced = false;
     proc.ptrace_tracer = 0;
     proc.ptracer_autorizado = 0;
+    proc.child_subreaper = false;
     proc.ptrace_singlestep = false;
     proc.stop_signal = 0;
     proc.stop_reported = false;
@@ -4459,6 +4423,7 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     child.ptrace_traced = false;
     child.ptrace_tracer = 0;
     child.ptracer_autorizado = 0;
+    child.child_subreaper = false;
     child.ptrace_singlestep = false;
     child.ptrace_engaged = false;
     child.stop_signal = 0;
@@ -4831,6 +4796,8 @@ pub fn mark_init_adopts_orphans() {
 /// T-190: los vivos pasan a `ppid` 0 y el trampolín de salida los recoge solos,
 /// y los Zombie se recogen aquí mismo. Los DETENIDOS reciben SIGHUP y SIGCONT
 /// (POSIX, grupo huérfano con miembros parados) para no quedarse congelados.
+/// [T-208] Si un antepasado pidió `PR_SET_CHILD_SUBREAPER`, el más cercano
+/// vivo los adopta en lugar del pid 1 (ver `orphan_reaper`), aunque init no corra.
 /// Requiere el BKL, que serializa esto con los trampolines de los hijos: o el
 /// hijo ya publicó su Zombie y se trata aquí, o leerá el `ppid` nuevo.
 pub fn recoger_huerfanos(pid: u64) {
@@ -4865,7 +4832,7 @@ pub fn recoger_huerfanos(pid: u64) {
                         stopped[stopped_count] = (*child).pid;
                         stopped_count += 1;
                     }
-                    (*child).ppid = if reaper.is_null() { 0 } else { INIT_PID };
+                    (*child).ppid = if reaper.is_null() { 0 } else { (*reaper).pid };
                 }
             }
             // SAFETY: `reaper` apunta a una ranura estática de la tabla, que sigue tomada.
@@ -4892,9 +4859,15 @@ pub fn recoger_huerfanos(pid: u64) {
     }
 }
 
-/// [T-166] Ranura del pid 1 si adopta a los huérfanos de `dying`; nula si no
-/// (init no corre, ya no vive, o el que muere es él).
+/// [T-166, T-208] Ranura del proceso que adopta a los huérfanos de `dying`:
+/// el subreaper vivo más cercano entre sus antepasados (`find_new_reaper` de
+/// Linux) o, si no hay, el pid 1; nula si tampoco (init no corre, ya no vive,
+/// o el que muere es él).
 fn orphan_reaper(table: &ProcessTable, dying: u64) -> *mut Process {
+    let subreaper = nearest_subreaper(table, dying);
+    if !subreaper.is_null() {
+        return subreaper;
+    }
     if dying == INIT_PID || !INIT_ADOPTS_ORPHANS.load(core::sync::atomic::Ordering::SeqCst) {
         return core::ptr::null_mut();
     }
@@ -4907,6 +4880,72 @@ fn orphan_reaper(table: &ProcessTable, dying: u64) -> *mut Process {
         if alive { return p; }
     }
     core::ptr::null_mut()
+}
+
+/// [T-208] Ranura de `pid` en la tabla (nula si no está).
+fn slot_of_pid(table: &ProcessTable, pid: u64) -> *mut Process {
+    for slot in &table.processes {
+        let p = slot.as_ptr() as *mut Process;
+        // SAFETY: ranura estática de la tabla, leída con el cerrojo tomado por el llamador.
+        if unsafe { (*p).pid == pid && (*p).state != ProcessState::Dead } {
+            return p;
+        }
+    }
+    core::ptr::null_mut()
+}
+
+/// [T-208] El antepasado vivo más cercano de `dying` cuyo grupo pidió
+/// `PR_SET_CHILD_SUBREAPER`; nula si ninguno lo hizo antes de llegar al pid 1.
+fn nearest_subreaper(table: &ProcessTable, dying: u64) -> *mut Process {
+    let dying_slot = slot_of_pid(table, dying);
+    if dying_slot.is_null() {
+        return core::ptr::null_mut();
+    }
+    // SAFETY: ranura estática de la tabla, con el cerrojo tomado por el llamador.
+    let mut ancestor = unsafe { (*dying_slot).ppid };
+    // El tope corta un ciclo de `ppid` que no debería existir.
+    for _ in 0..table.processes.len() {
+        if ancestor == 0 || ancestor == INIT_PID || ancestor == dying {
+            break;
+        }
+        let p = slot_of_pid(table, ancestor);
+        if p.is_null() {
+            break;
+        }
+        // SAFETY: `p` y el líder de su grupo son ranuras estáticas de la tabla,
+        // con el cerrojo tomado por el llamador.
+        unsafe {
+            let leader = slot_of_pid(table, (*p).tgid);
+            let marked = (*p).child_subreaper || (!leader.is_null() && (*leader).child_subreaper);
+            if marked && (*p).state != ProcessState::Zombie {
+                return p;
+            }
+            ancestor = (*p).ppid;
+        }
+    }
+    core::ptr::null_mut()
+}
+
+/// [T-208] `prctl(PR_SET_CHILD_SUBREAPER)`: marca (o desmarca) el grupo del
+/// proceso actual.
+pub fn set_child_subreaper(enabled: bool) -> bool {
+    let Some(p) = current_process() else { return false };
+    let tgid = p.tgid;
+    match process_by_pid(tgid) {
+        Some(leader) if leader.state != ProcessState::Dead => leader.child_subreaper = enabled,
+        _ => p.child_subreaper = enabled,
+    }
+    true
+}
+
+/// [T-208] `prctl(PR_GET_CHILD_SUBREAPER)`: ¿está marcado el grupo actual?
+pub fn is_child_subreaper() -> bool {
+    let Some(p) = current_process() else { return false };
+    let tgid = p.tgid;
+    match process_by_pid(tgid) {
+        Some(leader) if leader.state != ProcessState::Dead => leader.child_subreaper,
+        _ => p.child_subreaper,
+    }
 }
 
 /// [T-166] SIGCHLD al padre de un Zombie que acaba de recibir y, si dormía,
@@ -5753,6 +5792,7 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.ptrace_traced = false;
     child.ptrace_tracer = 0;
     child.ptracer_autorizado = 0;
+    child.child_subreaper = false;
     child.ptrace_singlestep = false;
     child.ptrace_engaged = false;
     child.stop_signal = 0;
@@ -6047,6 +6087,9 @@ pub fn execve_desde_hilo(token: u64) -> Result<bool, i64> {
     crate::syscall::futex::retirar(tgid); // el líder dormía en un futex bajo su pid
     let l = lider_raw(cur);
     let tabla_identidad = PROCESS_TABLE.lock();
+    // SAFETY: `l` (el líder) y `cur` son ranuras estáticas de la tabla de
+    // procesos; se tocan con su cerrojo tomado (`tabla_identidad`), solo si no
+    // son nulas ni la misma, y la transacción de exec impide que el líder cambie.
     unsafe {
         if l != cur && !l.is_null() {
             assert!((*l).pid == tgid && (*l).exec_transaccion == token, "exec identity owner changed");
@@ -6092,6 +6135,7 @@ pub fn execve_desde_hilo(token: u64) -> Result<bool, i64> {
             temporizadores::borrar_todos(lp);
             cp.ptrace_traced = lp.ptrace_traced; cp.ptrace_tracer = lp.ptrace_tracer;
             cp.ptracer_autorizado = lp.ptracer_autorizado;
+            cp.child_subreaper = lp.child_subreaper;
             cp.registered_ports = lp.registered_ports; cp.registered_port_count = lp.registered_port_count;
             // El líder antiguo pasa a ser un hilo cualquiera con el tid viejo.
             lp.exec_retirando = false;

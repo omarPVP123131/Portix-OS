@@ -82,7 +82,7 @@ impl SistemaDeFicheros for RamFs {
             uid: f.uid,
             gid: f.gid,
             tam,
-            ino: (idx as u64) + 2,
+            ino: f.ino, // [T-170] estable (antes el índice + 2)
             nlink: if f.is_dir { 2 } else { 1 },
             mtime: f.mtime as u64,
             atime: f.atime as u64,
@@ -174,7 +174,7 @@ impl SistemaDeFicheros for RamFs {
         }
         let mut salida = Vec::new();
         let pref = if c == "/" { String::from("/") } else { alloc::format!("{}/", c) };
-        for (i, f) in self.files.iter().enumerate() {
+        for f in self.files.iter() {
             let nombre = match core::str::from_utf8(&f.name[..f.name_len]) { Ok(s) => s.trim_end_matches('/'), Err(_) => continue };
             if !nombre.starts_with(pref.as_str()) || nombre.len() == pref.len() { continue; }
             let resto = &nombre[pref.len()..];
@@ -188,7 +188,7 @@ impl SistemaDeFicheros for RamFs {
             }
             if salida.iter().any(|e: &EntradaDir| e.nombre == resto) { continue; }
             let tam = if f.is_dir { 4096 } else { f.data.len() as u64 };
-            salida.push(EntradaDir { nombre: String::from(resto), modo: f.mode, tam, ino: (i as u64) + 2 });
+            salida.push(EntradaDir { nombre: String::from(resto), modo: f.mode, tam, ino: f.ino });
         }
         Ok(salida)
     }

@@ -31,9 +31,6 @@ pub const MAX_FANOTIFY_INSTANCES: usize = 8;
 pub const MAX_FANOTIFY_MARKS: usize = 16;
 pub const MAX_INOTIFY_INSTANCES: usize = 16;
 pub const MAX_INOTIFY_WATCHES: usize = 32;
-pub const MAX_XATTR_ENTRIES: usize = 64;
-pub const MAX_XATTR_NAME_LEN: usize = 64;
-pub const MAX_XATTR_VAL_LEN: usize = 128;
 
 /// [CICLO 51] Descriptor de fichero de cualquier sistema bajo el contrato
 /// `fs::SistemaDeFicheros` (ramfs hoy, ext2 en el lote 2): guarda la ruta
@@ -302,16 +299,6 @@ pub struct InotifyInstance {
     pub ref_count: u32,
     pub next_wd: i32,
     pub pending_events: u32,
-}
-
-#[derive(Copy, Clone)]
-pub struct XattrEntry {
-    pub path_hash: u64,
-    pub name: [u8; MAX_XATTR_NAME_LEN],
-    pub name_len: usize,
-    pub val: [u8; MAX_XATTR_VAL_LEN],
-    pub val_len: usize,
-    pub in_use: bool,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -583,6 +570,11 @@ pub struct Process {
     /// aunque no sea su antepasado. 0 = nadie; u64::MAX = cualquiera
     /// (`PR_SET_PTRACER_ANY`). No se hereda en fork; execve lo conserva.
     pub ptracer_autorizado: u64,
+    /// [T-208] `prctl(PR_SET_CHILD_SUBREAPER)`, guardado en el líder del grupo:
+    /// los descendientes que se quedan huérfanos pasan a este proceso (el más
+    /// cercano con la marca) en vez de al pid 1. No se hereda en fork; execve
+    /// lo conserva.
+    pub child_subreaper: bool,
     /// [CICLO v6.x] Verdadero en cuanto el trazador ejecuta una operación REAL
     /// de depuración (ATTACH, CONT, SINGLESTEP, GETREGS, PEEK/POKE...) sobre
     /// OTRO proceso. Un proceso que únicamente se declaró trazable con

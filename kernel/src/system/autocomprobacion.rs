@@ -250,11 +250,20 @@ pub fn run_certification() -> (u32, u32) {
     }
 
     // ── 3. VFS: sistemas de archivos montados ───────────────────────────────
+    // [T-206] La tabla única de montajes (T-158), la misma de la que salen
+    // `mountinfo`, `/proc/mounts`, `statmount` y `listmount`. Exige raíz: sin
+    // ella, FALLO (AVISO en modo degradado, que arranca sin raíz a propósito).
+    // Antes leía `vfs::list_mounts()`, que añadía un «/ fat32» fijo: la lista
+    // nunca estaba vacía y la comprobación no podía fallar.
     {
-        let mounts = crate::drivers::storage::vfs::list_mounts();
-        push_check(&mut c, "Almacenamiento", "VFS: sistemas de archivos montados y accesibles",
-            if !mounts.is_empty() { CheckState::Pass } else { CheckState::Fail },
-            &format!("{} punto(s) de montaje activos", mounts.len()));
+        let mounts = crate::drivers::storage::vfs::montajes();
+        let degraded = crate::drivers::storage::vfs::en_modo_degradado();
+        let (state, detail) = match mounts.iter().find(|m| m.punto == "/") {
+            Some(root) => (CheckState::Pass, format!("{} montajes, raiz {} en {}", mounts.len(), root.tipo, root.origen)),
+            None if degraded => (CheckState::Warn, format!("{} montajes, sin raiz (modo degradado)", mounts.len())),
+            None => (CheckState::Fail, format!("{} montajes, sin raiz", mounts.len())),
+        };
+        push_check(&mut c, "Almacenamiento", "VFS: sistemas de archivos montados y accesibles", state, &detail);
     }
 
     // ── 4. Almacenamiento de bloques: dispositivo de arranque ───────────────

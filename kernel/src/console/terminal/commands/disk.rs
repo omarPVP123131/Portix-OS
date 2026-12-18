@@ -1023,9 +1023,13 @@ pub fn cmd_rm(t: &mut Terminal, args: &[u8]) {
     // shell del nucleo solo sabia de RamFS y FAT; sobre / decia "no encontrado".
     if crate::drivers::storage::vfs::es_ruta_fs(abs_str) && !crate::drivers::storage::vfs::is_ramfs_path(abs_str) {
         let es_dir = crate::drivers::storage::vfs::es_dir_fs(abs_str);
+        // [T-170] ext2 reutiliza los números de inodo: los atributos extendidos
+        // del borrado no pasan al siguiente fichero que reciba el suyo.
+        let dying = crate::syscall::xattr::inode_dying_with(abs_str);
         let r = crate::drivers::storage::vfs::con_fs(abs_str, |fs| if es_dir { fs.eliminar_directorio(abs_str) } else { fs.eliminar(abs_str) });
         match r {
             Some(Ok(())) => {
+                crate::syscall::xattr::forget_removed_inode(dying);
                 let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
                 append_str(&mut buf, &mut pos, b"  [OK] Eliminado: ");
                 let nl = args.len().min(TERM_COLS - pos);

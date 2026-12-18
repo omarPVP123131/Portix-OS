@@ -6,7 +6,7 @@ extern crate alloc;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use portix_rt::{
-    println, File, O_WRONLY, O_CREAT, O_TRUNC, O_APPEND
+    println, File, O_WRONLY, O_CREAT, O_APPEND
 };
 use portix_rt::syscall::{sys_fork, sys_execve, sys_waitpid, sys_exit};
 
@@ -201,7 +201,7 @@ fn directorio_cache() -> &'static str {
 fn is_installed(name: &str) -> bool {
     // [CICLO 50] la base de datos ya supera los 4 KB (musl-dev registra 222 rutas):
     // se lee completa; un bufer fijo truncaba entradas y "desinstalaba" paquetes.
-    if let Ok(data) = portix_rt::fs::read("/var/pkg/installed.db") {
+    if let Ok(data) = portix_rt::fs::read(INSTALLED_DB) {
         let text = core::str::from_utf8(&data).unwrap_or("");
         for line in text.lines() {
             if line.trim() == name || line.starts_with(&alloc::format!("{}:", name)) {
@@ -218,17 +218,25 @@ fn is_installed(name: &str) -> bool {
 // `mark_installed_files`, que permite a `remove` borrar de verdad los ficheros.
 
 
+const INSTALLED_DB: &str = "/var/pkg/installed.db";
+
 /// Registro `nombre:version:/ruta1,/ruta2` para que `remove` borre de verdad.
-fn mark_installed_files(name: &str, version: &str, files: &[String]) {
-    if let Ok(f) = File::open("/var/pkg/installed.db", O_WRONLY | O_CREAT | O_APPEND) {
-        let entry = alloc::format!("{}:{}:{}\n", name, version, files.join(","));
-        let _ = f.write(entry.as_bytes());
+/// [T-177] Devuelve el errno si no pudo añadirlo entero.
+fn mark_installed_files(name: &str, version: &str, files: &[String]) -> Result<(), i64> {
+    let f = File::open(INSTALLED_DB, O_WRONLY | O_CREAT | O_APPEND)?;
+    let entry = alloc::format!("{}:{}:{}\n", name, version, files.join(","));
+    let mut written = 0usize;
+    while written < entry.len() {
+        let n = f.write(&entry.as_bytes()[written..])?;
+        if n == 0 { return Err(-5); }
+        written += n;
     }
+    Ok(())
 }
 
 fn archivos_instalados(name: &str) -> Vec<String> {
     let mut out = Vec::new();
-    if let Ok(data) = portix_rt::fs::read("/var/pkg/installed.db") {
+    if let Ok(data) = portix_rt::fs::read(INSTALLED_DB) {
         let text = core::str::from_utf8(&data).unwrap_or("");
         for line in text.lines() {
             let mut it = line.splitn(3, ':');
@@ -242,10 +250,11 @@ fn archivos_instalados(name: &str) -> Vec<String> {
     out
 }
 
-fn mark_removed(name: &str) {
+/// [T-177] Devuelve el errno si no pudo reescribir la base de datos.
+fn mark_removed(name: &str) -> Result<(), i64> {
     let mut new_content = String::new();
     let prefijo = alloc::format!("{}:", name);
-    if let Ok(data) = portix_rt::fs::read("/var/pkg/installed.db") {
+    if let Ok(data) = portix_rt::fs::read(INSTALLED_DB) {
         let text = core::str::from_utf8(&data).unwrap_or("");
         for line in text.lines() {
             // Coincidencia exacta del nombre: quitar `musl` no debe borrar `musl-dev`.
@@ -255,9 +264,7 @@ fn mark_removed(name: &str) {
             }
         }
     }
-    if let Ok(f) = File::open("/var/pkg/installed.db", O_WRONLY | O_CREAT | O_TRUNC) {
-        let _ = f.write(new_content.as_bytes());
-    }
+    portix_rt::fs::write(INSTALLED_DB, new_content.as_bytes())
 }
 
 fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
@@ -502,20 +509,31 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                     if path_str == "/bin/gcc" {
                         // Solo `cc`: no hay compilador de C++ en Portix, asi que no se
                         // instalan alias g++/c++ que inviten a creer lo contrario.
-                        let _ = escribir_instalado("/bin/cc", data_slice);
+                        if escribir_instalado("/bin/cc", data_slice) {
+                            println!("    FAT installed alias /bin/cc");
+                        } else {
+                            println!("    [!] FALLO al escribir el alias /bin/cc");
+                            fallos_escritura += 1;
+                        }
                         instalados.push("/bin/cc".to_string());
-                        println!("    FAT installed alias /bin/cc");
                     } else if path_str == "/bin/cargo-portix" {
-                        let _ = escribir_instalado("/bin/cargo", data_slice);
+                        if escribir_instalado("/bin/cargo", data_slice) {
+                            println!("    FAT installed alias /bin/cargo");
+                        } else {
+                            println!("    [!] FALLO al escribir el alias /bin/cargo");
+                            fallos_escritura += 1;
+                        }
                         instalados.push("/bin/cargo".to_string());
-                        println!("    FAT installed alias /bin/cargo");
                     }
                 }
             } else {
                 println!("[PKG-FORMAT-FAIL] '{}' no tiene cabecera PORTIXPKG", pkg.name);
                 return 1;
             }
-            mark_installed_files(pkg.name, pkg.version, &instalados);
+            if let Err(e) = mark_installed_files(pkg.name, pkg.version, &instalados) {
+                println!("[PKG-FAIL] Paquete '{}': no se pudo registrar en {}: errno {}", pkg.name, INSTALLED_DB, -e);
+                return 1;
+            }
             if fallos_escritura > 0 {
                 // Instalación incompleta: no se declara éxito ni rc 0.
                 println!("[PKG-FAIL] Paquete '{}': {} fichero(s) no se pudieron escribir", pkg.name, fallos_escritura);
@@ -546,7 +564,10 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 else { println!("    no se pudo eliminar {}", ruta); }
             }
             println!("[+] {} archivos eliminados", borrados);
-            mark_removed(pkg.name);
+            if let Err(e) = mark_removed(pkg.name) {
+                println!("[PKG-FAIL] Paquete '{}': archivos borrados, pero no se pudo reescribir {}: errno {}", pkg.name, INSTALLED_DB, -e);
+                return 1;
+            }
             println!("[OK] Paquete '{}' desinstalado exitosamente.", pkg.name);
             return 0;
         } else {
@@ -571,6 +592,6 @@ fn escribir_instalado(ruta: &str, datos: &[u8]) -> bool {
     if portix_rt::fs::write(ruta, datos).is_err() { return false; }
     let ejecutable = ["/bin/", "/lib/", "/usr/bin/", "/sbin/"].iter().any(|d| ruta.starts_with(d))
         || datos.starts_with(b"\x7fELF") || datos.starts_with(b"#!");
-    if ejecutable { let _ = portix_rt::fs::chmod(ruta, 0o755); }
-    true
+    // [T-177] Un ejecutable que se queda sin el bit x tampoco está instalado.
+    !ejecutable || portix_rt::fs::chmod(ruta, 0o755).is_ok()
 }

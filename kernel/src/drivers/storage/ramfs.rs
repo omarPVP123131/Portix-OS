@@ -27,6 +27,11 @@ pub struct RamFile {
     /// [T-172] último acceso y último cambio del nodo (época UNIX).
     pub atime: u32,
     pub ctime: u32,
+    /// [T-170] Número de inodo estable: se asigna al crear el nodo y no cambia
+    /// al renombrarlo ni al borrar otros (antes era su índice en `files` + 2,
+    /// que se corría con cada borrado y rompía todo lo que usa (st_dev,
+    /// st_ino) como identidad: atributos extendidos, cerrojos, la caché de ELF).
+    pub ino: u64,
 }
 
 fn ahora_epoch() -> u32 {
@@ -36,6 +41,8 @@ fn ahora_epoch() -> u32 {
 
 pub struct RamFs {
     pub files: Vec<RamFile>,
+    /// [T-170] Siguiente número de inodo libre (el 1 es la raíz del montaje).
+    next_ino: u64,
     /// [CICLO 51] prefijo de montaje para el contrato `SistemaDeFicheros`.
     prefijo: [u8; 64],
     prefijo_len: usize,
@@ -50,12 +57,21 @@ impl RamFs {
         self.prefijo[..n].copy_from_slice(&p.as_bytes()[..n]);
         self.prefijo_len = n;
     }
+    /// [T-170] Reserva un número de inodo nuevo; nunca se reutiliza.
+    fn allocate_ino(&mut self) -> u64 {
+        let ino = self.next_ino;
+        self.next_ino += 1;
+        ino
+    }
+
     pub fn new() -> Self {
-        let mut fs = RamFs { files: Vec::new(), prefijo: [0u8; 64], prefijo_len: 0 };
+        let mut fs = RamFs { files: Vec::new(), next_ino: 2, prefijo: [0u8; 64], prefijo_len: 0 };
         fs.fijar_prefijo_montaje("/tmp");
         let mut root_name = [0u8; MAX_NAME];
         root_name[0] = b'/';
+        let ino = 1;
         fs.files.push(RamFile {
+            ino,
             name: root_name,
             name_len: 1,
             is_dir: true,
@@ -101,7 +117,9 @@ impl RamFs {
         let umask = crate::process::current_umask();
         let euid = crate::process::current_fsuid();
         let egid = crate::process::current_fsgid();
+        let ino = self.allocate_ino();
         self.files.push(RamFile {
+            ino,
             name: {
                 let mut n = [0u8; MAX_NAME];
                 n[..name_len].copy_from_slice(&name_bytes[..name_len]);
@@ -149,7 +167,9 @@ impl RamFs {
         let umask = crate::process::current_umask();
         let euid = crate::process::current_fsuid();
         let egid = crate::process::current_fsgid();
+        let ino = self.allocate_ino();
         self.files.push(RamFile {
+            ino,
             name: {
                 let mut n = [0u8; MAX_NAME];
                 n[..name_len].copy_from_slice(&name_bytes[..name_len]);
@@ -429,7 +449,9 @@ impl RamFs {
         let name_len = name_bytes.len().min(MAX_NAME);
         let mut new_name = [0u8; MAX_NAME];
         new_name[..name_len].copy_from_slice(&name_bytes[..name_len]);
+        let ino = self.allocate_ino();
         self.files.push(RamFile {
+            ino,
             name: new_name,
             name_len,
             is_dir: false,
@@ -464,7 +486,9 @@ impl RamFs {
         let name_len = name_bytes.len().min(MAX_NAME);
         let euid = crate::process::current_fsuid();
         let egid = crate::process::current_fsgid();
+        let ino = self.allocate_ino();
         self.files.push(RamFile {
+            ino,
             name: {
                 let mut n = [0u8; MAX_NAME];
                 n[..name_len].copy_from_slice(&name_bytes[..name_len]);

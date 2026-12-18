@@ -257,7 +257,9 @@ pub fn instalar(p: &Paquete) -> Result<usize, String> {
     if let Some(e) = desp.error.take() { return Err(e); }
     let lista = desp.lista; let n = desp.n;
     mkdir_p(&alloc::format!("{}/files", BASE));
-    let _ = portix_rt::fs::write(&alloc::format!("{}/files/{}", BASE, p.nombre), lista.join("\n").as_bytes());
+    // [T-177] Sin la lista de ficheros `pkg del` no puede borrarlo: es un fallo.
+    let lista_ruta = alloc::format!("{}/files/{}", BASE, p.nombre);
+    portix_rt::fs::write(&lista_ruta, lista.join("\n").as_bytes()).map_err(|e| alloc::format!("{}: errno {}", lista_ruta, -e))?;
     let mut inst = instalados(); inst.retain(|(nm, _)| nm != &p.nombre); inst.push((p.nombre.clone(), p.version.clone()));
     let txt: String = inst.iter().map(|(a, b)| alloc::format!("{} {}\n", a, b)).collect();
     portix_rt::fs::write(&alloc::format!("{}/installed", BASE), txt.as_bytes()).map_err(|e| alloc::format!("base de datos: errno {}", e))?;
@@ -389,14 +391,27 @@ pub fn anadir(objetivos: &[String]) -> i32 {
     0
 }
 
+/// [T-177] Si no puede reescribir la base de datos o borrar la lista de
+/// ficheros, lo dice con [APK-FAIL] y rc 1 (antes ignoraba los dos errores y
+/// daba [APK-OK]). La lista se borra la ultima: si la base de datos falla,
+/// sigue ahi y `pkg del` puede repetirse.
 pub fn eliminar(nombre: &str) -> i32 {
-    let lista = match portix_rt::fs::read(&alloc::format!("{}/files/{}", BASE, nombre)) { Ok(t) => t, Err(_) => { println!("[APK-FAIL] '{}' no esta instalado", nombre); return 1; } };
+    let list_path = alloc::format!("{}/files/{}", BASE, nombre);
+    let lista = match portix_rt::fs::read(&list_path) { Ok(t) => t, Err(_) => { println!("[APK-FAIL] '{}' no esta instalado", nombre); return 1; } };
     let mut n = 0;
     for l in String::from_utf8_lossy(&lista).lines().rev() { if portix_rt::fs::unlink(l) == 0 { n += 1; } }
-    let _ = portix_rt::fs::unlink(&alloc::format!("{}/files/{}", BASE, nombre));
     let inst: Vec<(String, String)> = instalados().into_iter().filter(|(nm, _)| nm != nombre).collect();
     let txt: String = inst.iter().map(|(a, b)| alloc::format!("{} {}\n", a, b)).collect();
-    let _ = portix_rt::fs::write(&alloc::format!("{}/installed", BASE), txt.as_bytes());
+    let database = alloc::format!("{}/installed", BASE);
+    if let Err(e) = portix_rt::fs::write(&database, txt.as_bytes()) {
+        println!("[APK-FAIL] {}: {} ficheros borrados, pero no se pudo reescribir {}: errno {}", nombre, n, database, -e);
+        return 1;
+    }
+    let rc = portix_rt::fs::unlink(&list_path);
+    if rc != 0 {
+        println!("[APK-FAIL] {}: no se pudo borrar {}: errno {}", nombre, list_path, -rc);
+        return 1;
+    }
     println!("[APK-OK] {} eliminado ({} ficheros)", nombre, n);
     0
 }

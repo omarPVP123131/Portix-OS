@@ -56,6 +56,11 @@ pub mod raiz;
 pub mod vm_remoto;
 pub mod acceso_proceso;
 pub mod montaje;
+pub mod xattr;
+use xattr::{
+    sys_fgetxattr, sys_flistxattr, sys_fremovexattr, sys_fsetxattr, sys_getxattr, sys_lgetxattr,
+    sys_listxattr, sys_llistxattr, sys_lremovexattr, sys_lsetxattr, sys_removexattr, sys_setxattr,
+};
 
 pub use numbers::*;
 pub use types::*;
@@ -7029,8 +7034,14 @@ fn sys_unlink(path_ptr: usize) -> i32 {
     let r = permiso_borrar(&Credencial::ficheros(), path); // [T-189]
     if r != 0 { return r; }
     if vfs::es_ruta_fs(path) {
+        // [T-170] Con el último enlace se van los atributos extendidos del inodo.
+        let dying = xattr::inode_dying_with(path);
         // [CICLO 51] contrato `SistemaDeFicheros`: ENOENT / EISDIR exactos
-        return match vfs::con_fs(path, |fs| fs.eliminar(path)) { Some(Ok(())) => 0, Some(Err(e)) => -e, None => -2 };
+        return match vfs::con_fs(path, |fs| fs.eliminar(path)) {
+            Some(Ok(())) => { xattr::forget_removed_inode(dying); 0 }
+            Some(Err(e)) => -e,
+            None => -2,
+        };
     }
 
     // [T-001] Sin raiz montada bajo el contrato no hay sistema de ficheros
@@ -7437,7 +7448,15 @@ fn sys_rename(old_ptr: usize, new_ptr: usize) -> i32 {
         // antes que `may_delete`/`may_create`).
         let r = permiso_renombrar(old_path, new_path);
         if r != 0 { return r; }
-        return match vfs::con_fs(old_path, |fs| fs.renombrar(old_path, new_path)) { Some(Ok(())) => 0, Some(Err(e)) => -e, None => -2 };
+        // [T-170] El origen conserva su inodo (y sus atributos extendidos); un
+        // destino que existía y pierde su último enlace se lleva los suyos.
+        let source = lstat_path_internal(old_path).ok().map(|st| (st.st_dev, st.st_ino));
+        let replaced = xattr::inode_dying_with(new_path).filter(|id| Some(*id) != source);
+        return match vfs::con_fs(old_path, |fs| fs.renombrar(old_path, new_path)) {
+            Some(Ok(())) => { xattr::forget_removed_inode(replaced); 0 }
+            Some(Err(e)) => -e,
+            None => -2,
+        };
     }
 
     sin_raiz(old_path);
@@ -7591,8 +7610,13 @@ fn sys_rmdir(path_ptr: usize) -> i32 {
     if r != 0 { return r; }
 
     if vfs::es_ruta_fs(path) {
+        let dying = xattr::inode_dying_with(path); // [T-170]
         // [CICLO 51] contrato `SistemaDeFicheros`: ENOENT / ENOTDIR / ENOTEMPTY exactos
-        return match vfs::con_fs(path, |fs| fs.eliminar_directorio(path)) { Some(Ok(())) => 0, Some(Err(e)) => -e, None => -2 };
+        return match vfs::con_fs(path, |fs| fs.eliminar_directorio(path)) {
+            Some(Ok(())) => { xattr::forget_removed_inode(dying); 0 }
+            Some(Err(e)) => -e,
+            None => -2,
+        };
     }
 
     // [T-001] Sin raiz montada bajo el contrato no hay sistema de ficheros
@@ -9857,6 +9881,19 @@ fn sys_prctl(option: i32, arg2: u64, _arg3: u64, _arg4: u64, _arg5: u64) -> i64 
             match process::process_by_pid(tgid) {
                 Some(l) if l.state != process::ProcessState::Dead => l.ptracer_autorizado = valor,
                 _ => p.ptracer_autorizado = valor,
+            }
+            0
+        }
+        // [T-208] PR_SET_CHILD_SUBREAPER: los descendientes huérfanos pasan a
+        // este proceso en vez de al pid 1 (ver `process::recoger_huerfanos`).
+        36 => if process::set_child_subreaper(arg2 != 0) { 0 } else { -3 },
+        // [T-208] PR_GET_CHILD_SUBREAPER: escribe 0 o 1 en el `int *` de arg2.
+        37 => {
+            let value = process::is_child_subreaper() as i32;
+            if !verify_user_buffer(arg2 as usize, 4)
+                || paging::copy_to_user(arg2 as usize, &value.to_ne_bytes()).is_err()
+            {
+                return -14; // -EFAULT
             }
             0
         }
@@ -16264,366 +16301,6 @@ fn sys_inotify_rm_watch(fd: i32, wd: i32) -> i32 {
     };
     let id = match inotify_id_de(proc, fd) { Ok(i) => i, Err(e) => return e };
     process::inotify_rm_watch(id, wd)
-}
-
-fn xattr_hash(s: &str) -> u64 {
-    let mut h: u64 = 0xcbf29ce484222325;
-    for b in s.bytes() {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x100000001b3);
-    }
-    h
-}
-
-fn sys_setxattr(path_ptr: usize, name_ptr: usize, val_ptr: usize, size: usize, flags: i32) -> i32 {
-    if path_ptr == 0 || name_ptr == 0 || !verify_user_string(path_ptr, 256) || !verify_user_string(name_ptr, 64) {
-        return -14; // -EFAULT
-    }
-    if size > 128 {
-        return -22; // -EINVAL
-    }
-    if size > 0 && (val_ptr == 0 || !verify_user_buffer(val_ptr, size)) {
-        return -14; // -EFAULT
-    }
-    let mut buf = [0u8; 256];
-    let path = match read_user_path(path_ptr, &mut buf) {
-        Some(s) => s,
-        None => return -14,
-    };
-    if !path_exists_check(path) {
-        return -2; // -ENOENT
-    }
-    let mut nbuf = [0u8; 256];
-    let name = match read_user_path(name_ptr, &mut nbuf) {
-        Some(s) => s,
-        None => return -14,
-    };
-
-    let p_hash = xattr_hash(path);
-    let mut table = process::XATTR_TABLE.lock();
-
-    let existing_idx = table.entries.iter().position(|e| e.in_use && e.path_hash == p_hash && e.name_len == name.len() && &e.name[..name.len()] == name.as_bytes());
-
-    if flags == 1 && existing_idx.is_some() { // XATTR_CREATE
-        return -17; // -EEXIST
-    }
-    if flags == 2 && existing_idx.is_none() { // XATTR_REPLACE
-        return -61; // -ENODATA
-    }
-
-    let target_idx = match existing_idx {
-        Some(idx) => idx,
-        None => match table.entries.iter().position(|e| !e.in_use) {
-            Some(free_idx) => free_idx,
-            None => return -28, // -ENOSPC
-        },
-    };
-
-    let entry = &mut table.entries[target_idx];
-    entry.in_use = true;
-    entry.path_hash = p_hash;
-    entry.name_len = name.len();
-    entry.name[..name.len()].copy_from_slice(name.as_bytes());
-    entry.value_len = size;
-    if size > 0 {
-        let _ = paging::copy_from_user(&mut entry.value[..size], val_ptr, size);
-    }
-    0
-}
-
-fn sys_getxattr(path_ptr: usize, name_ptr: usize, val_ptr: usize, size: usize) -> i64 {
-    if path_ptr == 0 || name_ptr == 0 || !verify_user_string(path_ptr, 256) || !verify_user_string(name_ptr, 64) {
-        return -14; // -EFAULT
-    }
-    let mut buf = [0u8; 256];
-    let path = match read_user_path(path_ptr, &mut buf) {
-        Some(s) => s,
-        None => return -14,
-    };
-    if !path_exists_check(path) {
-        return -2; // -ENOENT
-    }
-    let mut nbuf = [0u8; 256];
-    let name = match read_user_path(name_ptr, &mut nbuf) {
-        Some(s) => s,
-        None => return -14,
-    };
-
-    let p_hash = xattr_hash(path);
-    let table = process::XATTR_TABLE.lock();
-    let entry = match table.entries.iter().find(|e| e.in_use && e.path_hash == p_hash && e.name_len == name.len() && &e.name[..name.len()] == name.as_bytes()) {
-        Some(e) => e,
-        None => return -61, // -ENODATA
-    };
-
-    if size == 0 {
-        return entry.value_len as i64;
-    }
-    if size < entry.value_len {
-        return -34; // -ERANGE
-    }
-    if val_ptr == 0 || !verify_user_buffer(val_ptr, entry.value_len) {
-        return -14;
-    }
-    if paging::copy_to_user(val_ptr, &entry.value[..entry.value_len]).is_err() {
-        return -14;
-    }
-    entry.value_len as i64
-}
-
-fn sys_listxattr(path_ptr: usize, list_ptr: usize, size: usize) -> i64 {
-    if path_ptr == 0 || !verify_user_string(path_ptr, 256) {
-        return -14; // -EFAULT
-    }
-    let mut buf = [0u8; 256];
-    let path = match read_user_path(path_ptr, &mut buf) {
-        Some(s) => s,
-        None => return -14,
-    };
-    if !path_exists_check(path) {
-        return -2; // -ENOENT
-    }
-
-    let p_hash = xattr_hash(path);
-    let table = process::XATTR_TABLE.lock();
-    let mut total_len = 0;
-    for e in table.entries.iter() {
-        if e.in_use && e.path_hash == p_hash {
-            total_len += e.name_len + 1; // name + null byte
-        }
-    }
-
-    if size == 0 {
-        return total_len as i64;
-    }
-    if size < total_len {
-        return -34; // -ERANGE
-    }
-    if list_ptr == 0 || !verify_user_buffer(list_ptr, total_len) {
-        return -14;
-    }
-
-    let mut offset = 0;
-    for e in table.entries.iter() {
-        if e.in_use && e.path_hash == p_hash {
-            let _ = paging::copy_to_user(list_ptr + offset, &e.name[..e.name_len]);
-            offset += e.name_len;
-            let _ = paging::copy_to_user(list_ptr + offset, &[0u8]);
-            offset += 1;
-        }
-    }
-    total_len as i64
-}
-
-fn sys_removexattr(path_ptr: usize, name_ptr: usize) -> i32 {
-    if path_ptr == 0 || name_ptr == 0 || !verify_user_string(path_ptr, 256) || !verify_user_string(name_ptr, 64) {
-        return -14; // -EFAULT
-    }
-    let mut buf = [0u8; 256];
-    let path = match read_user_path(path_ptr, &mut buf) {
-        Some(s) => s,
-        None => return -14,
-    };
-    if !path_exists_check(path) {
-        return -2; // -ENOENT
-    }
-    let mut nbuf = [0u8; 256];
-    let name = match read_user_path(name_ptr, &mut nbuf) {
-        Some(s) => s,
-        None => return -14,
-    };
-
-    let p_hash = xattr_hash(path);
-    let mut table = process::XATTR_TABLE.lock();
-    for e in table.entries.iter_mut() {
-        if e.in_use && e.path_hash == p_hash && e.name_len == name.len() && &e.name[..name.len()] == name.as_bytes() {
-            e.in_use = false;
-            return 0;
-        }
-    }
-    -61 // -ENODATA
-}
-
-fn sys_fsetxattr(fd: i32, name_ptr: usize, val_ptr: usize, size: usize, flags: i32) -> i32 {
-    if fd < 0 || fd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(proc, fd as usize).is_none() {
-        return -9; // -EBADF
-    }
-
-    let p_hash = 0x8000_0000_0000_0000 | (fd as u64);
-    if name_ptr == 0 || !verify_user_string(name_ptr, 64) {
-        return -14;
-    }
-    if size > 128 {
-        return -22;
-    }
-    if size > 0 && (val_ptr == 0 || !verify_user_buffer(val_ptr, size)) {
-        return -14;
-    }
-    let mut nbuf = [0u8; 256];
-    let name = match read_user_path(name_ptr, &mut nbuf) {
-        Some(s) => s,
-        None => return -14,
-    };
-
-    let mut table = process::XATTR_TABLE.lock();
-    let existing_idx = table.entries.iter().position(|e| e.in_use && e.path_hash == p_hash && e.name_len == name.len() && &e.name[..name.len()] == name.as_bytes());
-
-    if flags == 1 && existing_idx.is_some() { return -17; }
-    if flags == 2 && existing_idx.is_none() { return -61; }
-
-    let target_idx = match existing_idx {
-        Some(idx) => idx,
-        None => match table.entries.iter().position(|e| !e.in_use) {
-            Some(free_idx) => free_idx,
-            None => return -28,
-        },
-    };
-
-    let entry = &mut table.entries[target_idx];
-    entry.in_use = true;
-    entry.path_hash = p_hash;
-    entry.name_len = name.len();
-    entry.name[..name.len()].copy_from_slice(name.as_bytes());
-    entry.value_len = size;
-    if size > 0 {
-        let _ = paging::copy_from_user(&mut entry.value[..size], val_ptr, size);
-    }
-    0
-}
-
-fn sys_fgetxattr(fd: i32, name_ptr: usize, val_ptr: usize, size: usize) -> i64 {
-    if fd < 0 || fd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(proc, fd as usize).is_none() {
-        return -9; // -EBADF
-    }
-    let p_hash = 0x8000_0000_0000_0000 | (fd as u64);
-    if name_ptr == 0 || !verify_user_string(name_ptr, 64) {
-        return -14;
-    }
-    let mut nbuf = [0u8; 256];
-    let name = match read_user_path(name_ptr, &mut nbuf) {
-        Some(s) => s,
-        None => return -14,
-    };
-
-    let table = process::XATTR_TABLE.lock();
-    let entry = match table.entries.iter().find(|e| e.in_use && e.path_hash == p_hash && e.name_len == name.len() && &e.name[..name.len()] == name.as_bytes()) {
-        Some(e) => e,
-        None => return -61,
-    };
-
-    if size == 0 {
-        return entry.value_len as i64;
-    }
-    if size < entry.value_len {
-        return -34;
-    }
-    if val_ptr == 0 || !verify_user_buffer(val_ptr, entry.value_len) {
-        return -14;
-    }
-    if paging::copy_to_user(val_ptr, &entry.value[..entry.value_len]).is_err() {
-        return -14;
-    }
-    entry.value_len as i64
-}
-
-fn sys_lsetxattr(path_ptr: usize, name_ptr: usize, val_ptr: usize, size: usize, flags: i32) -> i32 {
-    sys_setxattr(path_ptr, name_ptr, val_ptr, size, flags)
-}
-
-fn sys_lgetxattr(path_ptr: usize, name_ptr: usize, val_ptr: usize, size: usize) -> i64 {
-    sys_getxattr(path_ptr, name_ptr, val_ptr, size)
-}
-
-fn sys_llistxattr(path_ptr: usize, list_ptr: usize, size: usize) -> i64 {
-    sys_listxattr(path_ptr, list_ptr, size)
-}
-
-fn sys_lremovexattr(path_ptr: usize, name_ptr: usize) -> i32 {
-    sys_removexattr(path_ptr, name_ptr)
-}
-
-fn sys_flistxattr(fd: i32, list_ptr: usize, size: usize) -> i64 {
-    if fd < 0 || fd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(proc, fd as usize).is_none() {
-        return -9; // -EBADF
-    }
-    let p_hash = 0x8000_0000_0000_0000 | (fd as u64);
-    let table = process::XATTR_TABLE.lock();
-    let mut total_len = 0;
-    for e in table.entries.iter() {
-        if e.in_use && e.path_hash == p_hash {
-            total_len += e.name_len + 1;
-        }
-    }
-    if size == 0 {
-        return total_len as i64;
-    }
-    if size < total_len {
-        return -34;
-    }
-    if list_ptr == 0 || !verify_user_buffer(list_ptr, total_len) {
-        return -14;
-    }
-    let mut offset = 0;
-    for e in table.entries.iter() {
-        if e.in_use && e.path_hash == p_hash {
-            let _ = paging::copy_to_user(list_ptr + offset, &e.name[..e.name_len]);
-            offset += e.name_len;
-            let _ = paging::copy_to_user(list_ptr + offset, &[0u8]);
-            offset += 1;
-        }
-    }
-    total_len as i64
-}
-
-fn sys_fremovexattr(fd: i32, name_ptr: usize) -> i32 {
-    if fd < 0 || fd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(proc, fd as usize).is_none() {
-        return -9; // -EBADF
-    }
-    let p_hash = 0x8000_0000_0000_0000 | (fd as u64);
-    if name_ptr == 0 || !verify_user_string(name_ptr, 64) {
-        return -14;
-    }
-    let mut nbuf = [0u8; 256];
-    let name = match read_user_path(name_ptr, &mut nbuf) {
-        Some(s) => s,
-        None => return -14,
-    };
-    let mut table = process::XATTR_TABLE.lock();
-    for e in table.entries.iter_mut() {
-        if e.in_use && e.path_hash == p_hash && e.name_len == name.len() && &e.name[..name.len()] == name.as_bytes() {
-            e.in_use = false;
-            return 0;
-        }
-    }
-    -61 // -ENODATA
 }
 
 fn sys_mknodat(dfd: i32, path_ptr: usize, mode: u32, _dev: u64) -> i32 {

@@ -438,134 +438,133 @@ b4bdb2ed6d60ae23	kernel/src/process/mod.rs:585	unsafe {
 73a5664e505f06ea	kernel/src/process/mod.rs:778	let proc = unsafe { &*(p.as_ptr() as *const Process) };
 a2037304a803d63b	kernel/src/process/mod.rs:791	let proc = unsafe { &mut *(p.as_ptr() as *mut Process) };
 17ffc22044ed2f45	kernel/src/process/mod.rs:1427	let group_found = guard.processes.iter().any(|p| unsafe {
-fcc7465cf3047af7	kernel/src/process/mod.rs:1843	unsafe {
-8a64800bc84231ba	kernel/src/process/mod.rs:1864	let p = unsafe { scheduler::buscar_por_pid_actual(pid) };
-69ec53c1e4a740af	kernel/src/process/mod.rs:1865	if !p.is_null() { return Some(unsafe { &mut *p }); }
-8a64800bc84231ba	kernel/src/process/mod.rs:1872	if pid != 0 && !unsafe { scheduler::buscar_por_pid_actual(pid) }.is_null() { return pid; }
-83089066784ae85f	kernel/src/process/mod.rs:1889	unsafe {
-66b1e0002975f151	kernel/src/process/mod.rs:1927	unsafe {
-7733c981b88c66b3	kernel/src/process/mod.rs:1964	unsafe {
-f3ec501fe47df683	kernel/src/process/mod.rs:1974	unsafe {
-e2d39c0a778233c0	kernel/src/process/mod.rs:1994	unsafe {
-70858d23fe6a8d7a	kernel/src/process/mod.rs:2013	unsafe {
-94f15c53ade339e5	kernel/src/process/mod.rs:2069	unsafe {
-005d2c6f63c3a655	kernel/src/process/mod.rs:2089	unsafe {
-2ca865817d6e889f	kernel/src/process/mod.rs:2136	unsafe {
-6138e022a5bec68c	kernel/src/process/mod.rs:2188	unsafe {
-96c32a5fd9c614bd	kernel/src/process/mod.rs:2215	unsafe {
-b5dc42c46e5cfd3f	kernel/src/process/mod.rs:2233	unsafe {
-221c6effef5cb5d7	kernel/src/process/mod.rs:2247	unsafe {
-53f2d35a9b32fe77	kernel/src/process/mod.rs:2262	unsafe {
-3fd8468418ee9878	kernel/src/process/mod.rs:2344	unsafe { TTY_RX[h] = b; }
-aa09eadcb134ac86	kernel/src/process/mod.rs:2356	let b = unsafe { TTY_RX[t] };
-34e4eb67438ca7f1	kernel/src/process/mod.rs:2373	let sin_shell = guard.processes.iter().all(|p| unsafe {
-e20aee48da639c8d	kernel/src/process/mod.rs:2385	unsafe {
-d94380ab19284341	kernel/src/process/mod.rs:2440	unsafe {
-c8dd05c3f128c7a1	kernel/src/process/mod.rs:2473	let tabla = unsafe { &*PROCESS_TABLE.as_mut_ptr() };
-73a5664e505f06ea	kernel/src/process/mod.rs:2475	let q = unsafe { &*(p.as_ptr() as *const Process) };
-625d5a6de4564773	kernel/src/process/mod.rs:2496	unsafe {
-68086ce295b86ecf	kernel/src/process/mod.rs:2507	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
-2c8003f71bb3d7ed	kernel/src/process/mod.rs:2527	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
-b21c555ff2ca4266	kernel/src/process/mod.rs:2531	unsafe { let cur = current_raw(); if !cur.is_null() && (*cur).state == ProcessState::Ready
-619ae0f285943382	kernel/src/process/mod.rs:2537	unsafe { let cur = current_raw(); if !cur.is_null() { crate::arch::debug_regs::apply_for(&
-524169f9947f793f	kernel/src/process/mod.rs:2543	unsafe { let cur = current_raw(); !cur.is_null() && (*cur).state == ProcessState::Stopped 
-bfc4f38b8c815adf	kernel/src/process/mod.rs:2552	unsafe {
-5286e71e7cb0997e	kernel/src/process/mod.rs:2562	let (interesado, es_hijo) = unsafe {
-be92c6cb10d94c0f	kernel/src/process/mod.rs:2593	unsafe {
-f45980c6dd61308b	kernel/src/process/mod.rs:2609	unsafe {
-92f1f524248ee007	kernel/src/process/mod.rs:2631	unsafe {
-83e368d1d1b20225	kernel/src/process/mod.rs:2646	unsafe {
-d8d1b17f2b586f10	kernel/src/process/mod.rs:2664	unsafe {
-30a9778c71a07257	kernel/src/process/mod.rs:2760	unsafe {
-266384d4a91704b8	kernel/src/process/mod.rs:2797	unsafe {
-66f6bba304e02a15	kernel/src/process/mod.rs:2824	let proc = unsafe { &*p.as_ptr() };
-87e48f1796421738	kernel/src/process/mod.rs:2844	unsafe {
-b9ede90950c545cc	kernel/src/process/mod.rs:2986	unsafe {
-7b3a286205d1396e	kernel/src/process/mod.rs:3022	unsafe {
-124e7befe8def5c0	kernel/src/process/mod.rs:3058	unsafe {
-215e309b5cef8ed1	kernel/src/process/mod.rs:3078	unsafe {
-228d234805e6f3cb	kernel/src/process/mod.rs:3110	unsafe {
-8100af9bcc877444	kernel/src/process/mod.rs:3182	unsafe {
-29fbc34f7e6ea4b0	kernel/src/process/mod.rs:3202	unsafe {
-44cbdb2d94e4376d	kernel/src/process/mod.rs:3219	unsafe {
-da03d83461822b07	kernel/src/process/mod.rs:3234	unsafe {
-2cc28d621348a59c	kernel/src/process/mod.rs:3253	unsafe {
-19534ea9e9105a7f	kernel/src/process/mod.rs:3268	unsafe {
-aa0fbf0008d9e2c4	kernel/src/process/mod.rs:3287	unsafe {
-f0a9069d35f8c5c8	kernel/src/process/mod.rs:3309	unsafe {
-0e032e49c3005d00	kernel/src/process/mod.rs:3324	unsafe {
-0f7b65500643e4c3	kernel/src/process/mod.rs:3535	unsafe {
-e8552ee26a612463	kernel/src/process/mod.rs:3553	unsafe {
-a95affe6206f7a9d	kernel/src/process/mod.rs:3565	unsafe {
-ae8c3e289272170a	kernel/src/process/mod.rs:3615	unsafe {
-71a22b50f0da64ac	kernel/src/process/mod.rs:3696	unsafe {
-a072b01c55c53c07	kernel/src/process/mod.rs:3857	let (user_rsp_va, proc) = unsafe {
-827ca26904e0c1a1	kernel/src/process/mod.rs:4162	let parent_ptr = unsafe { current_raw() };
-9b1f0756e57df5c6	kernel/src/process/mod.rs:4164	let parent = unsafe { &*parent_ptr };
-e9dc9e7b8266527a	kernel/src/process/mod.rs:4167	let mem: &Process = unsafe { &*lider_raw(parent_ptr) };
-bb00efe72b70d386	kernel/src/process/mod.rs:4179	unsafe {
-ddba2ca8a15696af	kernel/src/process/mod.rs:4265	unsafe {
-ddba2ca8a15696af	kernel/src/process/mod.rs:4281	unsafe { core::ptr::copy_nonoverlapping(paging::phys_to_virt(paddr) as *const u8, child_p 
-58e129eb933cc5ef	kernel/src/process/mod.rs:4331	let child_kernel_rsp = unsafe {
-f027446f96ff8c96	kernel/src/process/mod.rs:4354	let child = unsafe { &mut *guard.processes[slot].as_mut_ptr() };
-8e954bf4274de99b	kernel/src/process/mod.rs:4357	unsafe { crate::arch::fpu::heredar(child); }
-ffc99495efafe136	kernel/src/process/mod.rs:4547	unsafe {
-a70b2ac7c22ab29d	kernel/src/process/mod.rs:4557	if target.is_null() || unsafe { (*target).retiro_reclamando } {
-daf8d6187568cf8f	kernel/src/process/mod.rs:4565	unsafe {
-760b156eab76f671	kernel/src/process/mod.rs:4574	unsafe {
-362da436361e269a	kernel/src/process/mod.rs:4615	unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack)); }
-362da436361e269a	kernel/src/process/mod.rs:4632	unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack)); }
-aeddd9483f1db4ac	kernel/src/process/mod.rs:4652	unsafe {
-827ca26904e0c1a1	kernel/src/process/mod.rs:4691	let cur = unsafe { current_raw() };
-5d75a46c6a472d05	kernel/src/process/mod.rs:4695	let group = unsafe { if (*cur).es_hilo { (*cur).tgid } else { (*cur).pid } };
-c33e8da3e7b4a13d	kernel/src/process/mod.rs:4740	unsafe { if (*p).pid == t && (*p).state != ProcessState::Dead {
-153296b364e5f02a	kernel/src/process/mod.rs:4746	unsafe {
-3a0e4e8c9795435d	kernel/src/process/mod.rs:4775	let p = unsafe { &*slot.as_ptr() };
-623b1f0ec8e3eaed	kernel/src/process/mod.rs:4965	guard.processes.iter().any(|p| unsafe {
-e1f9c1d5c8dd0a1e	kernel/src/process/mod.rs:5021	unsafe {
-c61e961ee8f8d0e1	kernel/src/process/mod.rs:5102	unsafe {
-8b06d952cf23aff4	kernel/src/process/mod.rs:5135	unsafe {
-01276557a6596665	kernel/src/process/mod.rs:5153	unsafe {
-cd14775621402011	kernel/src/process/mod.rs:5163	unsafe {
-05e9a1ac854dfb7b	kernel/src/process/mod.rs:5343	let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
-68086ce295b86ecf	kernel/src/process/mod.rs:5345	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
-692437ee30908223	kernel/src/process/mod.rs:5349	if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
-388084ad78e146f1	kernel/src/process/mod.rs:5426	unsafe {
-827ca26904e0c1a1	kernel/src/process/mod.rs:5458	let cur = unsafe { current_raw() };
-264a82a70478d7bf	kernel/src/process/mod.rs:5460	Some(unsafe { &mut *lider_raw(cur) })
-6ccf076c297c6038	kernel/src/process/mod.rs:5468	unsafe { &mut (*lider_raw(p)).fds }
-beebff8c42611812	kernel/src/process/mod.rs:5511	unsafe {
-78ee8ee63d3a74e7	kernel/src/process/mod.rs:5566	unsafe {
-54197a59506fdbd5	kernel/src/process/mod.rs:5582	unsafe {
-827ca26904e0c1a1	kernel/src/process/mod.rs:5601	let parent_ptr = unsafe { current_raw() };
-9b1f0756e57df5c6	kernel/src/process/mod.rs:5603	let parent = unsafe { &*parent_ptr };
-e9dc9e7b8266527a	kernel/src/process/mod.rs:5604	let lider = unsafe { &*lider_raw(parent_ptr) };
-801ba5cf7226b27a	kernel/src/process/mod.rs:5616	unsafe { (*lider_raw(parent_ptr)).cr3_compartido = parent.cr3; }
-a61b8a88f64aff29	kernel/src/process/mod.rs:5625	let child_kernel_rsp = unsafe {
-f027446f96ff8c96	kernel/src/process/mod.rs:5647	let child = unsafe { &mut *guard.processes[slot].as_mut_ptr() };
-8e954bf4274de99b	kernel/src/process/mod.rs:5650	unsafe { crate::arch::fpu::heredar(child); }
-ee369f85651da7dc	kernel/src/process/mod.rs:5795	unsafe {
-3a0e4e8c9795435d	kernel/src/process/mod.rs:5826	let p = unsafe { &*slot.as_ptr() };
-05e9a1ac854dfb7b	kernel/src/process/mod.rs:5850	let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
-68086ce295b86ecf	kernel/src/process/mod.rs:5852	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
-692437ee30908223	kernel/src/process/mod.rs:5858	if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
-e7fb0b98ecc4d41f	kernel/src/process/mod.rs:5873	unsafe { if (*p).exec_transaccion == self.token { (*p).exec_transaccion = 0; } }
-3a0e4e8c9795435d	kernel/src/process/mod.rs:5883	let p = unsafe { &*slot.as_ptr() };
-0a5557087a14cecc	kernel/src/process/mod.rs:5891	unsafe { if (*p).pid == grupo && !(*p).es_hilo && (*p).state != ProcessState::Dead {
-827ca26904e0c1a1	kernel/src/process/mod.rs:5916	let cur = unsafe { current_raw() };
-24aa0eac43f03d06	kernel/src/process/mod.rs:5920	unsafe { (*l).exec_transaccion != 0 }
-97fd5690ac08e0fc	kernel/src/process/mod.rs:5940	unsafe {
-c824a8161d2e2776	kernel/src/process/mod.rs:5965	unsafe { if (*l).pid == tgid {
-cb46494046780d1f	kernel/src/process/mod.rs:5989	unsafe { if (*l).pid == tgid {
-827ca26904e0c1a1	kernel/src/process/mod.rs:6011	let cur = unsafe { current_raw() };
-e67ec38056aeb259	kernel/src/process/mod.rs:6013	if unsafe { !(*cur).es_hilo } {
-b6a0fbe530e1e1b3	kernel/src/process/mod.rs:6017	let (pid, cr3) = unsafe { ((*cur).pid, (*cur).cr3) };
-fe878453edc66ed7	kernel/src/process/mod.rs:6027	let (tid, tgid) = unsafe { ((*cur).pid, (*cur).tgid) };
-6644d791110823e3	kernel/src/process/mod.rs:6048	unsafe {
-3e64deb8bdd7ab2d	kernel/src/process/mod.rs:6205	unsafe {
-66f6bba304e02a15	kernel/src/process/mod.rs:6229	let proc = unsafe { &*p.as_ptr() };
-916b2a12774fb15b	kernel/src/process/mod.rs:6381	unsafe {
-2311e5866bdcfb9b	kernel/src/process/mod.rs:6397	unsafe {
+fcc7465cf3047af7	kernel/src/process/mod.rs:1806	unsafe {
+8a64800bc84231ba	kernel/src/process/mod.rs:1827	let p = unsafe { scheduler::buscar_por_pid_actual(pid) };
+69ec53c1e4a740af	kernel/src/process/mod.rs:1828	if !p.is_null() { return Some(unsafe { &mut *p }); }
+8a64800bc84231ba	kernel/src/process/mod.rs:1835	if pid != 0 && !unsafe { scheduler::buscar_por_pid_actual(pid) }.is_null() { return pid; }
+83089066784ae85f	kernel/src/process/mod.rs:1852	unsafe {
+66b1e0002975f151	kernel/src/process/mod.rs:1890	unsafe {
+7733c981b88c66b3	kernel/src/process/mod.rs:1927	unsafe {
+f3ec501fe47df683	kernel/src/process/mod.rs:1937	unsafe {
+e2d39c0a778233c0	kernel/src/process/mod.rs:1957	unsafe {
+70858d23fe6a8d7a	kernel/src/process/mod.rs:1976	unsafe {
+94f15c53ade339e5	kernel/src/process/mod.rs:2032	unsafe {
+005d2c6f63c3a655	kernel/src/process/mod.rs:2052	unsafe {
+2ca865817d6e889f	kernel/src/process/mod.rs:2099	unsafe {
+6138e022a5bec68c	kernel/src/process/mod.rs:2151	unsafe {
+96c32a5fd9c614bd	kernel/src/process/mod.rs:2178	unsafe {
+b5dc42c46e5cfd3f	kernel/src/process/mod.rs:2196	unsafe {
+221c6effef5cb5d7	kernel/src/process/mod.rs:2210	unsafe {
+53f2d35a9b32fe77	kernel/src/process/mod.rs:2225	unsafe {
+3fd8468418ee9878	kernel/src/process/mod.rs:2307	unsafe { TTY_RX[h] = b; }
+aa09eadcb134ac86	kernel/src/process/mod.rs:2319	let b = unsafe { TTY_RX[t] };
+34e4eb67438ca7f1	kernel/src/process/mod.rs:2336	let sin_shell = guard.processes.iter().all(|p| unsafe {
+e20aee48da639c8d	kernel/src/process/mod.rs:2348	unsafe {
+d94380ab19284341	kernel/src/process/mod.rs:2403	unsafe {
+c8dd05c3f128c7a1	kernel/src/process/mod.rs:2436	let tabla = unsafe { &*PROCESS_TABLE.as_mut_ptr() };
+73a5664e505f06ea	kernel/src/process/mod.rs:2438	let q = unsafe { &*(p.as_ptr() as *const Process) };
+625d5a6de4564773	kernel/src/process/mod.rs:2459	unsafe {
+68086ce295b86ecf	kernel/src/process/mod.rs:2470	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+2c8003f71bb3d7ed	kernel/src/process/mod.rs:2490	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+b21c555ff2ca4266	kernel/src/process/mod.rs:2494	unsafe { let cur = current_raw(); if !cur.is_null() && (*cur).state == ProcessState::Ready
+619ae0f285943382	kernel/src/process/mod.rs:2500	unsafe { let cur = current_raw(); if !cur.is_null() { crate::arch::debug_regs::apply_for(&
+524169f9947f793f	kernel/src/process/mod.rs:2506	unsafe { let cur = current_raw(); !cur.is_null() && (*cur).state == ProcessState::Stopped 
+bfc4f38b8c815adf	kernel/src/process/mod.rs:2515	unsafe {
+5286e71e7cb0997e	kernel/src/process/mod.rs:2525	let (interesado, es_hijo) = unsafe {
+be92c6cb10d94c0f	kernel/src/process/mod.rs:2556	unsafe {
+f45980c6dd61308b	kernel/src/process/mod.rs:2572	unsafe {
+92f1f524248ee007	kernel/src/process/mod.rs:2594	unsafe {
+83e368d1d1b20225	kernel/src/process/mod.rs:2609	unsafe {
+d8d1b17f2b586f10	kernel/src/process/mod.rs:2627	unsafe {
+30a9778c71a07257	kernel/src/process/mod.rs:2723	unsafe {
+266384d4a91704b8	kernel/src/process/mod.rs:2760	unsafe {
+66f6bba304e02a15	kernel/src/process/mod.rs:2787	let proc = unsafe { &*p.as_ptr() };
+87e48f1796421738	kernel/src/process/mod.rs:2807	unsafe {
+b9ede90950c545cc	kernel/src/process/mod.rs:2949	unsafe {
+7b3a286205d1396e	kernel/src/process/mod.rs:2985	unsafe {
+124e7befe8def5c0	kernel/src/process/mod.rs:3021	unsafe {
+215e309b5cef8ed1	kernel/src/process/mod.rs:3041	unsafe {
+228d234805e6f3cb	kernel/src/process/mod.rs:3073	unsafe {
+8100af9bcc877444	kernel/src/process/mod.rs:3145	unsafe {
+29fbc34f7e6ea4b0	kernel/src/process/mod.rs:3165	unsafe {
+44cbdb2d94e4376d	kernel/src/process/mod.rs:3182	unsafe {
+da03d83461822b07	kernel/src/process/mod.rs:3197	unsafe {
+2cc28d621348a59c	kernel/src/process/mod.rs:3216	unsafe {
+19534ea9e9105a7f	kernel/src/process/mod.rs:3231	unsafe {
+aa0fbf0008d9e2c4	kernel/src/process/mod.rs:3250	unsafe {
+f0a9069d35f8c5c8	kernel/src/process/mod.rs:3272	unsafe {
+0e032e49c3005d00	kernel/src/process/mod.rs:3287	unsafe {
+0f7b65500643e4c3	kernel/src/process/mod.rs:3498	unsafe {
+e8552ee26a612463	kernel/src/process/mod.rs:3516	unsafe {
+a95affe6206f7a9d	kernel/src/process/mod.rs:3528	unsafe {
+ae8c3e289272170a	kernel/src/process/mod.rs:3578	unsafe {
+71a22b50f0da64ac	kernel/src/process/mod.rs:3659	unsafe {
+a072b01c55c53c07	kernel/src/process/mod.rs:3820	let (user_rsp_va, proc) = unsafe {
+827ca26904e0c1a1	kernel/src/process/mod.rs:4126	let parent_ptr = unsafe { current_raw() };
+9b1f0756e57df5c6	kernel/src/process/mod.rs:4128	let parent = unsafe { &*parent_ptr };
+e9dc9e7b8266527a	kernel/src/process/mod.rs:4131	let mem: &Process = unsafe { &*lider_raw(parent_ptr) };
+bb00efe72b70d386	kernel/src/process/mod.rs:4143	unsafe {
+ddba2ca8a15696af	kernel/src/process/mod.rs:4229	unsafe {
+ddba2ca8a15696af	kernel/src/process/mod.rs:4245	unsafe { core::ptr::copy_nonoverlapping(paging::phys_to_virt(paddr) as *const u8, child_p 
+58e129eb933cc5ef	kernel/src/process/mod.rs:4295	let child_kernel_rsp = unsafe {
+f027446f96ff8c96	kernel/src/process/mod.rs:4318	let child = unsafe { &mut *guard.processes[slot].as_mut_ptr() };
+8e954bf4274de99b	kernel/src/process/mod.rs:4321	unsafe { crate::arch::fpu::heredar(child); }
+ffc99495efafe136	kernel/src/process/mod.rs:4512	unsafe {
+a70b2ac7c22ab29d	kernel/src/process/mod.rs:4522	if target.is_null() || unsafe { (*target).retiro_reclamando } {
+daf8d6187568cf8f	kernel/src/process/mod.rs:4530	unsafe {
+760b156eab76f671	kernel/src/process/mod.rs:4539	unsafe {
+362da436361e269a	kernel/src/process/mod.rs:4580	unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack)); }
+362da436361e269a	kernel/src/process/mod.rs:4597	unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack)); }
+aeddd9483f1db4ac	kernel/src/process/mod.rs:4617	unsafe {
+827ca26904e0c1a1	kernel/src/process/mod.rs:4656	let cur = unsafe { current_raw() };
+5d75a46c6a472d05	kernel/src/process/mod.rs:4660	let group = unsafe { if (*cur).es_hilo { (*cur).tgid } else { (*cur).pid } };
+c33e8da3e7b4a13d	kernel/src/process/mod.rs:4705	unsafe { if (*p).pid == t && (*p).state != ProcessState::Dead {
+153296b364e5f02a	kernel/src/process/mod.rs:4711	unsafe {
+3a0e4e8c9795435d	kernel/src/process/mod.rs:4740	let p = unsafe { &*slot.as_ptr() };
+623b1f0ec8e3eaed	kernel/src/process/mod.rs:5004	guard.processes.iter().any(|p| unsafe {
+e1f9c1d5c8dd0a1e	kernel/src/process/mod.rs:5060	unsafe {
+c61e961ee8f8d0e1	kernel/src/process/mod.rs:5141	unsafe {
+8b06d952cf23aff4	kernel/src/process/mod.rs:5176	unsafe {
+01276557a6596665	kernel/src/process/mod.rs:5194	unsafe {
+cd14775621402011	kernel/src/process/mod.rs:5204	unsafe {
+05e9a1ac854dfb7b	kernel/src/process/mod.rs:5384	let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
+68086ce295b86ecf	kernel/src/process/mod.rs:5386	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+692437ee30908223	kernel/src/process/mod.rs:5390	if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
+388084ad78e146f1	kernel/src/process/mod.rs:5467	unsafe {
+827ca26904e0c1a1	kernel/src/process/mod.rs:5499	let cur = unsafe { current_raw() };
+264a82a70478d7bf	kernel/src/process/mod.rs:5501	Some(unsafe { &mut *lider_raw(cur) })
+6ccf076c297c6038	kernel/src/process/mod.rs:5509	unsafe { &mut (*lider_raw(p)).fds }
+beebff8c42611812	kernel/src/process/mod.rs:5552	unsafe {
+78ee8ee63d3a74e7	kernel/src/process/mod.rs:5607	unsafe {
+54197a59506fdbd5	kernel/src/process/mod.rs:5623	unsafe {
+827ca26904e0c1a1	kernel/src/process/mod.rs:5642	let parent_ptr = unsafe { current_raw() };
+9b1f0756e57df5c6	kernel/src/process/mod.rs:5644	let parent = unsafe { &*parent_ptr };
+e9dc9e7b8266527a	kernel/src/process/mod.rs:5645	let lider = unsafe { &*lider_raw(parent_ptr) };
+801ba5cf7226b27a	kernel/src/process/mod.rs:5657	unsafe { (*lider_raw(parent_ptr)).cr3_compartido = parent.cr3; }
+a61b8a88f64aff29	kernel/src/process/mod.rs:5666	let child_kernel_rsp = unsafe {
+f027446f96ff8c96	kernel/src/process/mod.rs:5688	let child = unsafe { &mut *guard.processes[slot].as_mut_ptr() };
+8e954bf4274de99b	kernel/src/process/mod.rs:5691	unsafe { crate::arch::fpu::heredar(child); }
+ee369f85651da7dc	kernel/src/process/mod.rs:5837	unsafe {
+3a0e4e8c9795435d	kernel/src/process/mod.rs:5868	let p = unsafe { &*slot.as_ptr() };
+05e9a1ac854dfb7b	kernel/src/process/mod.rs:5892	let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
+68086ce295b86ecf	kernel/src/process/mod.rs:5894	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+692437ee30908223	kernel/src/process/mod.rs:5900	if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
+e7fb0b98ecc4d41f	kernel/src/process/mod.rs:5915	unsafe { if (*p).exec_transaccion == self.token { (*p).exec_transaccion = 0; } }
+3a0e4e8c9795435d	kernel/src/process/mod.rs:5925	let p = unsafe { &*slot.as_ptr() };
+0a5557087a14cecc	kernel/src/process/mod.rs:5933	unsafe { if (*p).pid == grupo && !(*p).es_hilo && (*p).state != ProcessState::Dead {
+827ca26904e0c1a1	kernel/src/process/mod.rs:5958	let cur = unsafe { current_raw() };
+24aa0eac43f03d06	kernel/src/process/mod.rs:5962	unsafe { (*l).exec_transaccion != 0 }
+97fd5690ac08e0fc	kernel/src/process/mod.rs:5982	unsafe {
+c824a8161d2e2776	kernel/src/process/mod.rs:6007	unsafe { if (*l).pid == tgid {
+cb46494046780d1f	kernel/src/process/mod.rs:6031	unsafe { if (*l).pid == tgid {
+827ca26904e0c1a1	kernel/src/process/mod.rs:6053	let cur = unsafe { current_raw() };
+e67ec38056aeb259	kernel/src/process/mod.rs:6055	if unsafe { !(*cur).es_hilo } {
+b6a0fbe530e1e1b3	kernel/src/process/mod.rs:6059	let (pid, cr3) = unsafe { ((*cur).pid, (*cur).cr3) };
+fe878453edc66ed7	kernel/src/process/mod.rs:6069	let (tid, tgid) = unsafe { ((*cur).pid, (*cur).tgid) };
+3e64deb8bdd7ab2d	kernel/src/process/mod.rs:6251	unsafe {
+66f6bba304e02a15	kernel/src/process/mod.rs:6275	let proc = unsafe { &*p.as_ptr() };
+916b2a12774fb15b	kernel/src/process/mod.rs:6427	unsafe {
+2311e5866bdcfb9b	kernel/src/process/mod.rs:6443	unsafe {
 bdbbad4481a5e40e	kernel/src/process/scheduler.rs:21	unsafe {
 f2a4335f632586e4	kernel/src/process/scheduler.rs:47	unsafe {
 64ca8a499e6b47eb	kernel/src/process/scheduler.rs:105	unsafe {

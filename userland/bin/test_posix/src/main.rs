@@ -1493,6 +1493,23 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Ok(r) => println!("[TEST 5024] execve rechaza cabeceras ELF malas con ENOEXEC: {}", r),
         Err(e) => println!("[TEST 5024] FAIL: {}", e),
     }
+    // [T-257, RFC-0014] TEST 5025: stat sigue los enlaces simbolicos de ramfs
+    // (/tmp): modo, tamano e inodo del destino, tambien en otro montaje, en
+    // cadena y con «..»; roto ENOENT, en bucle ELOOP; lstat sigue viendo el
+    // enlace y getxattr por el enlace lee el destino. Antes stat daba los del
+    // propio enlace, como lstat.
+    match t257_stat_follows_ramfs_links() {
+        Ok(r) => println!("[TEST 5025] stat sigue los enlaces simbolicos de ramfs: {}", r),
+        Err(e) => println!("[TEST 5025] FAIL: {}", e),
+    }
+    // [T-258, RFC-0014] TEST 5026: /api/uptime de httpd da los segundos de
+    // /proc/uptime: cada respuesta cae entre las lecturas de /proc/uptime de
+    // antes y de despues, y dos separadas por una espera medida difieren en
+    // ella. Antes daba 4200 fijo.
+    match t258_httpd_uptime() {
+        Ok(r) => println!("[TEST 5026] /api/uptime de httpd da el tiempo encendido: {}", r),
+        Err(e) => println!("[TEST 5026] FAIL: {}", e),
+    }
 
     // [T-162, RFC-0025] TEST 4953: kill con la regla de Linux. Como uid 1001,
     // kill, tgkill, rt_sigqueueinfo, rt_tgsigqueueinfo y pidfd_send_signal a un
@@ -50114,4 +50131,156 @@ fn xattr_fixture_path() -> &'static [u8] {
         let _ = portix_rt::syscall::sys_close(fd as i32);
     }
     XATTR_FIXTURE
+}
+
+// ── [T-257] TEST 5025: stat sigue los enlaces simbolicos de ramfs ──────────
+const T257_PATHS: [&[u8]; 9] = [
+    b"/tmp/t257_l\0", b"/tmp/t257_c\0", b"/tmp/t257_x\0", b"/tmp/t257_dl\0", b"/tmp/t257_up\0",
+    b"/tmp/t257_r\0", b"/tmp/t257_a\0", b"/tmp/t257_b\0", b"/tmp/t257_f\0",
+];
+
+fn t257_cleanup() {
+    use portix_rt::syscall as sc;
+    for p in T257_PATHS { let _ = sc::sys_unlink(p.as_ptr()); }
+    let _ = sc::sys_rmdir(b"/tmp/t257_d\0".as_ptr());
+}
+
+fn t257_stat(path: &[u8]) -> Result<portix_rt::fs::Stat, i64> {
+    let mut st = portix_rt::fs::Stat::default();
+    let r = portix_rt::syscall::sys_stat(path.as_ptr(), &mut st as *mut _ as *mut u8);
+    if r == 0 { Ok(st) } else { Err(r) }
+}
+
+fn t257_lstat(path: &[u8]) -> Result<portix_rt::fs::Stat, i64> {
+    let mut st = portix_rt::fs::Stat::default();
+    let r = portix_rt::syscall::sys_lstat(path.as_ptr(), &mut st);
+    if r == 0 { Ok(st) } else { Err(r) }
+}
+
+/// TEST 5025. En /tmp (ramfs): `t257_f` (7 bytes, 0640) y enlaces a el. Cada
+/// bit de `fallos` es un caso: 0 stat del enlace relativo no da el modo,
+/// tamano e inodo de `t257_f`; 1 lstat no da el enlace (S_IFLNK, 6 bytes,
+/// otro inodo); 2 cadena absoluta -> relativo; 3 a /etc/passwd (ext2) no da
+/// su inodo; 4 a un directorio no da S_IFDIR; 5 "../tmp/t257_f"; 6 roto no da
+/// ENOENT; 7 lstat del roto no da el enlace; 8 bucle no da ELOOP; 9 getxattr
+/// por el enlace no lee el atributo del destino.
+fn t257_stat_follows_ramfs_links() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    const S_IFMT: u32 = 0o170000;
+    t257_cleanup();
+    let fd = sc::sys_open(b"/tmp/t257_f\0".as_ptr(), 0x241); // O_WRONLY | O_CREAT | O_TRUNC
+    if fd < 0 { return Err(alloc::format!("crear /tmp/t257_f: {}", fd)); }
+    let w = sc::sys_write(fd as i32, b"portix\n".as_ptr(), 7);
+    let _ = sc::sys_close(fd as i32);
+    if w != 7 || sc::sys_chmod(b"/tmp/t257_f\0".as_ptr(), 0o640) != 0 {
+        t257_cleanup();
+        return Err(alloc::format!("escribir o chmod /tmp/t257_f: {}", w));
+    }
+    let prep = [
+        sc::sys_mkdir(b"/tmp/t257_d\0".as_ptr(), 0o755),
+        sc::sys_symlink(b"t257_f\0".as_ptr(), b"/tmp/t257_l\0".as_ptr()) as i64,
+        sc::sys_symlink(b"/tmp/t257_l\0".as_ptr(), b"/tmp/t257_c\0".as_ptr()) as i64,
+        sc::sys_symlink(b"/etc/passwd\0".as_ptr(), b"/tmp/t257_x\0".as_ptr()) as i64,
+        sc::sys_symlink(b"t257_d\0".as_ptr(), b"/tmp/t257_dl\0".as_ptr()) as i64,
+        sc::sys_symlink(b"../tmp/t257_f\0".as_ptr(), b"/tmp/t257_up\0".as_ptr()) as i64,
+        sc::sys_symlink(b"/tmp/t257_nada\0".as_ptr(), b"/tmp/t257_r\0".as_ptr()) as i64,
+        sc::sys_symlink(b"t257_b\0".as_ptr(), b"/tmp/t257_a\0".as_ptr()) as i64,
+        sc::sys_symlink(b"t257_a\0".as_ptr(), b"/tmp/t257_b\0".as_ptr()) as i64,
+        sc::sys_setxattr(b"/tmp/t257_f\0".as_ptr(), b"user.t257\0".as_ptr(), b"destino".as_ptr(), 7, 0) as i64,
+    ];
+    if prep.iter().any(|&r| r != 0) {
+        t257_cleanup();
+        return Err(alloc::format!("preparacion: {:?}", prep));
+    }
+    let f = match t257_stat(b"/tmp/t257_f\0") { Ok(st) => st, Err(e) => { t257_cleanup(); return Err(alloc::format!("stat /tmp/t257_f: {}", e)); } };
+    let es_f = |r: &Result<portix_rt::fs::Stat, i64>| matches!(r, Ok(st) if st.st_mode == 0o100640 && st.st_size == 7 && st.st_ino == f.st_ino);
+    let mut fallos = 0u32;
+    if !es_f(&t257_stat(b"/tmp/t257_l\0")) { fallos |= 1 << 0; }
+    match t257_lstat(b"/tmp/t257_l\0") {
+        Ok(st) if st.st_mode & S_IFMT == 0o120000 && st.st_size == 6 && st.st_ino != f.st_ino => {}
+        _ => fallos |= 1 << 1,
+    }
+    if !es_f(&t257_stat(b"/tmp/t257_c\0")) { fallos |= 1 << 2; }
+    match (t257_stat(b"/tmp/t257_x\0"), t257_stat(b"/etc/passwd\0")) {
+        (Ok(a), Ok(b)) if a.st_ino == b.st_ino && a.st_dev == b.st_dev && a.st_mode & S_IFMT == 0o100000 => {}
+        _ => fallos |= 1 << 3,
+    }
+    if !matches!(t257_stat(b"/tmp/t257_dl\0"), Ok(st) if st.st_mode & S_IFMT == 0o040000) { fallos |= 1 << 4; }
+    if !es_f(&t257_stat(b"/tmp/t257_up\0")) { fallos |= 1 << 5; }
+    if t257_stat(b"/tmp/t257_r\0").err() != Some(-2) { fallos |= 1 << 6; }
+    if !matches!(t257_lstat(b"/tmp/t257_r\0"), Ok(st) if st.st_mode & S_IFMT == 0o120000) { fallos |= 1 << 7; }
+    if t257_stat(b"/tmp/t257_a\0").err() != Some(-40) { fallos |= 1 << 8; }
+    let mut buf = [0u8; 16];
+    let n = sc::sys_getxattr(b"/tmp/t257_l\0".as_ptr(), b"user.t257\0".as_ptr(), buf.as_mut_ptr(), buf.len());
+    if n != 7 || &buf[..7] != b"destino" { fallos |= 1 << 9; }
+    let stat_l = t257_stat(b"/tmp/t257_l\0").map(|st| (st.st_mode, st.st_size));
+    t257_cleanup();
+    if fallos != 0 {
+        return Err(alloc::format!("fallos={:#x} (stat del enlace: {:?}, getxattr: {})", fallos, stat_l, n));
+    }
+    Ok(String::from("relativo, absoluto en cadena, a ext2, a un directorio y con .. dan el destino; roto ENOENT, bucle ELOOP; lstat ve el enlace; getxattr lee el destino"))
+}
+
+// ── [T-258] TEST 5026: /api/uptime de httpd da el tiempo encendido ─────────
+/// Primer campo de /proc/uptime en centesimas.
+fn t258_proc_uptime() -> Option<u64> {
+    t258_centesimas(leer_texto("/proc/uptime").split_whitespace().next()?)
+}
+
+/// «123.45» -> 12345 (con 0, 1 o 2 decimales).
+fn t258_centesimas(t: &str) -> Option<u64> {
+    let (e, d) = t.split_once('.').unwrap_or((t, ""));
+    if d.len() > 2 { return None; }
+    let entera: u64 = e.parse().ok()?;
+    let mut dec: u64 = if d.is_empty() { 0 } else { d.parse().ok()? };
+    if d.len() == 1 { dec *= 10; }
+    Some(entera * 100 + dec)
+}
+
+/// Monotonico en centesimas.
+fn t258_monotonico() -> u64 {
+    let mut ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
+    let _ = portix_rt::syscall::sys_clock_gettime(1, &mut ts); // CLOCK_MONOTONIC
+    ts.tv_sec as u64 * 100 + ts.tv_nsec as u64 / 10_000_000
+}
+
+/// Una peticion: (/proc/uptime antes, uptime_seconds, /proc/uptime despues,
+/// monotonico antes, monotonico despues), todo en centesimas.
+fn t258_peticion(salida: &str) -> Result<(u64, u64, u64, u64, u64), String> {
+    let m0 = t258_monotonico();
+    let p0 = t258_proc_uptime().ok_or("no se lee /proc/uptime")?;
+    let rc = ejecutar_sh(&alloc::format!("/bin/httpd --get /api/uptime > {}", salida));
+    let p1 = t258_proc_uptime().ok_or("no se lee /proc/uptime")?;
+    let m1 = t258_monotonico();
+    let json = leer_texto(salida);
+    let _ = portix_rt::syscall::sys_unlink(alloc::format!("{}\0", salida).as_ptr());
+    if rc != 0 { return Err(alloc::format!("httpd --get /api/uptime salio con {}: {}", rc, json.trim())); }
+    let valor = json.split("\"uptime_seconds\":").nth(1)
+        .and_then(|r| r.split(|c| c == ',' || c == '}').next())
+        .and_then(t258_centesimas)
+        .ok_or_else(|| alloc::format!("sin uptime_seconds en {}", json.trim()))?;
+    Ok((p0, valor, p1, m0, m1))
+}
+
+/// TEST 5026. Dos peticiones a /api/uptime con 2 s de espera entre ellas.
+/// Cada valor cae entre las lecturas de /proc/uptime de antes y de despues
+/// (bits 0 y 1); la diferencia entre los dos cae entre lo minimo y lo maximo
+/// que midio el reloj monotonico, con una centesima de redondeo (bit 2).
+fn t258_httpd_uptime() -> Result<String, String> {
+    let a = t258_peticion("/tmp/t258_a.json")?;
+    let espera = portix_rt::syscall::Timespec { tv_sec: 2, tv_nsec: 0 };
+    let _ = portix_rt::syscall::sys_nanosleep(&espera, core::ptr::null_mut());
+    let b = t258_peticion("/tmp/t258_b.json")?;
+    let mut fallos = 0u32;
+    if a.1 + 1 < a.0 || a.1 > a.2 + 1 { fallos |= 1 << 0; }
+    if b.1 + 1 < b.0 || b.1 > b.2 + 1 { fallos |= 1 << 1; }
+    let diferencia = b.1 as i64 - a.1 as i64;
+    let minima = b.3 as i64 - a.4 as i64;
+    let maxima = b.4 as i64 - a.3 as i64;
+    if diferencia + 2 < minima || diferencia > maxima + 2 { fallos |= 1 << 2; }
+    if fallos != 0 {
+        return Err(alloc::format!("fallos={:#x} (en centesimas: primera {} entre {} y {}, segunda {} entre {} y {}; diferencia {}, medida entre {} y {})",
+            fallos, a.1, a.0, a.2, b.1, b.0, b.2, diferencia, minima, maxima));
+    }
+    Ok(alloc::format!("{}.{:02} s y {}.{:02} s, {} centesimas de diferencia con {}..{} medidas", a.1 / 100, a.1 % 100, b.1 / 100, b.1 % 100, diferencia, minima, maxima))
 }

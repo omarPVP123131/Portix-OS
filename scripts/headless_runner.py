@@ -7239,6 +7239,8 @@ class PortixHeadlessRunner:
         ("[TEST 5022] pkg del falla si no puede escribir su base de datos", "TEST 5022: pkg del da [APK-FAIL] y rc distinto de 0 si no puede reescribir /var/pkg/apk/installed (T-177)"),
         ("[TEST 5023] portix-wl compone una ventana wl_shm de un cliente", "TEST 5023: portix-wl compone la ventana wl_shm de un cliente escrito a mano: formatos, pool por SCM_RIGHTS, dos buffers, release y frame callback, el mismo hash de pixeles en [T006-FRAME] y salida 0 (T-105)"),
         ("[TEST 5024] execve rechaza cabeceras ELF malas con ENOEXEC", "TEST 5024: execve da ENOEXEC con texto sin #!, 40 bytes, ELFCLASS32, e_machine ARM y ET_REL; la copia intacta de /bin/true sale con 0 (T-105)"),
+        ("[TEST 5025] stat sigue los enlaces simbolicos de ramfs", "TEST 5025: stat de un enlace de /tmp da el modo, tamano e inodo del destino (relativo, en cadena, a ext2, a un directorio, con ..), roto ENOENT, en bucle ELOOP; lstat ve el enlace; getxattr lee el destino (T-257)"),
+        ("[TEST 5026] /api/uptime de httpd da el tiempo encendido", "TEST 5026: /api/uptime de httpd cae entre dos lecturas de /proc/uptime y dos respuestas separadas por 2 s difieren en lo medido por CLOCK_MONOTONIC (T-258)"),
         ("[TEST 4947] un solo nombre de dominio", "TEST 4947: uname y getdomainname con la misma fuente (T-103)"),
         ("[TEST 4948] ptrace con credenciales", "TEST 4948: ptrace solo sobre descendientes propios, PR_SET_PTRACER o root (T-159)"),
         ("[TEST 4949] pidfd_getfd y kcmp con credenciales", "TEST 4949: pidfd_getfd con la regla de ptrace y kcmp con la de lectura (T-159)"),

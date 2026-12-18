@@ -6696,7 +6696,53 @@ fn lstat_path_internal(path: &str) -> Result<Stat, i32> {
     stat_path_internal(path)
 }
 
+/// [T-257] Lo que encuentra `stat_un_nodo`: los metadatos del nodo, o la
+/// ruta global a la que apunta el enlace simbólico que el sistema de ficheros
+/// no siguió (ramfs guarda nodos por ruta y no puede seguir un enlace que
+/// salga de su montaje).
+enum NodoStat {
+    Hecho(Stat),
+    Enlace(alloc::string::String),
+}
+
+/// [T-257] Ruta global del destino `destino` del enlace `enlace` (ruta global
+/// normalizada): los relativos desde el directorio del enlace, los absolutos
+/// desde la raíz del proceso, y «..» no sube por encima de ella.
+fn destino_de_enlace(enlace: &str, destino: &str) -> alloc::string::String {
+    let raiz = raiz::raiz_actual();
+    let vista = match &raiz {
+        Some(r) => raiz::vista_de(r, enlace).unwrap_or_else(|| alloc::string::String::from(enlace)),
+        None => alloc::string::String::from(enlace),
+    };
+    let unida = if destino.starts_with('/') {
+        alloc::string::String::from(destino)
+    } else {
+        let dir = match vista.rfind('/') { Some(0) | None => "/", Some(i) => &vista[..i] };
+        alloc::format!("{}/{}", dir, destino)
+    };
+    let n = vfs::normalize_path(&unida);
+    match &raiz { Some(r) => raiz::colgar(r, &n), None => n }
+}
+
+/// stat(2) de una ruta: sigue los enlaces simbólicos, también el último.
+/// [T-257] ext2 los sigue dentro de su montaje; los que devuelve un sistema
+/// como enlace (ramfs: `/tmp`, `/dev/shm`) se siguen aquí, por el VFS, así que
+/// el destino puede estar en otro montaje. Más de 40 saltos: ELOOP, como
+/// `MAXSYMLINKS` de Linux. Antes `stat` de un enlace de `/tmp` daba los
+/// metadatos del propio enlace, como `lstat`.
 pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
+    let mut siguiente: Option<alloc::string::String> = None;
+    for _salto in 0..=40 {
+        let ruta = siguiente.as_deref().unwrap_or(path);
+        match stat_un_nodo(ruta)? {
+            NodoStat::Hecho(st) => return Ok(st),
+            NodoStat::Enlace(destino) => siguiente = Some(destino),
+        }
+    }
+    Err(-40) // -ELOOP
+}
+
+fn stat_un_nodo(path: &str) -> Result<NodoStat, i32> {
     if path.is_empty() {
         return Err(-2); // -ENOENT: empty path
     }
@@ -6724,10 +6770,10 @@ pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
         st.st_blksize = 512;
         st.st_blocks = 8;
         st.st_nlink = 2;
-        return Ok(st);
+        return Ok(NodoStat::Hecho(st));
     }
     if crate::drivers::storage::procfs::is_procfs_path(path) {
-        return crate::drivers::storage::procfs::stat_proc(path);
+        return crate::drivers::storage::procfs::stat_proc(path).map(NodoStat::Hecho);
     }
     // [CICLO 47] devfs: /dev es un directorio y sus nodos informan S_IFCHR o
     // S_IFBLK reales (antes stat("/dev/null") devolvia ENOENT y st_mode=0).
@@ -6739,17 +6785,17 @@ pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
             st.st_mode = 0o040755;
             st.st_size = 4096;
             st.st_nlink = 2;
-            return Ok(st);
+            return Ok(NodoStat::Hecho(st));
         }
         if let Some(n) = path.strip_prefix("/dev/").and_then(crate::drivers::storage::bloques::buscar) {
             identidad_bloque(&mut st, &n);
-            return Ok(st);
+            return Ok(NodoStat::Hecho(st));
         }
         return match vfs::resolve_devfs(path) {
             Some(nombre) => {
                 st.st_mode = 0o020666;
                 identidad_devfs(&mut st, nombre);
-                Ok(st)
+                Ok(NodoStat::Hecho(st))
             }
             None => Err(-2),
         };
@@ -6759,9 +6805,20 @@ pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
     // [2.2.0] Con el VFS compartido si el sistema lo admite (`vfs::metadatos_de`).
     if let Some(r) = vfs::metadatos_de(path, true) {
         return match r {
+            Some(Ok(m)) if m.modo & 0o170000 == 0o120000 => {
+                // [T-257] El sistema no lo siguió: se lee el destino y se
+                // vuelve a resolver desde el VFS.
+                match vfs::con_fs(path, |fs| fs.leer_enlace(path)) {
+                    Some(Ok(d)) if !d.is_empty() => Ok(NodoStat::Enlace(destino_de_enlace(path, &d))),
+                    Some(Ok(_)) => Err(-2), // destino vacío: ENOENT, como Linux
+                    Some(Err(e)) => Err(-e),
+                    None if crate::arch::bkl::intento_abortado() => Err(-11),
+                    None => Err(-2),
+                }
+            }
             Some(Ok(m)) => {
                 stat_de_metadatos(&mut st, path, &m);
-                Ok(st)
+                Ok(NodoStat::Hecho(st))
             }
             Some(Err(e)) => Err(-e),
             None => Err(-2),

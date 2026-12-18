@@ -100,9 +100,10 @@ Ninguna abierta.
   con la TEST 5020, que cruza la línea con `mountinfo`.
 - **2026-12-18 · Hallazgo de T-170 → T-257 (P2, etapa 0).** En ramfs, `stat` no sigue los enlaces
   simbólicos (`RamFs::metadatos` da los del enlace): `getxattr` por un enlace de `/tmp` veía los
-  atributos del enlace. La TEST 5019 hace esa parte en `/var/tmp` (ext2).
+  atributos del enlace. La TEST 5019 hace esa parte en `/var/tmp` (ext2). Hecho el 2026-12-18:
+  `stat_path_internal` sigue el enlace por el VFS (TEST 5025).
 - **2026-12-18 · Hallazgo de T-105 → T-258 (P3, etapa 0).** `/api/uptime` de `httpd` responde
-  `{"uptime_seconds":4200}` fijo. Salió al triar la TEST 3920 en el lote 6, que cierra T-105: de las
+  `{"uptime_seconds":4200}` fijo (hecho el 2026-12-18: los segundos de `/proc/uptime`, TEST 5026). Salió al triar la TEST 3920 en el lote 6, que cierra T-105: de las
   1618 `PENDIENTE` y `RESUMEN-DE-EPOCA`, 1554 se borraron, 63 se convirtieron y 1 se queda.
 - **2026-12-12 · Hallazgos de T-190 → T-207 (P1) y T-208 (P3), etapa 0.** Un Zombie de Portix
   conserva todo su espacio de direcciones hasta que lo recogen (en Linux se libera al salir). Con los

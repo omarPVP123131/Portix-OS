@@ -204,9 +204,19 @@ impl HttpServer {
         }
 
         // Endpoint REST API: /api/uptime
+        // [T-258] Los segundos desde el arranque, los de /proc/uptime (antes
+        // 4200 fijo). Sin /proc/uptime, 503: no se inventa un número.
         if req.path == "/api/uptime" {
-            let json = "{\"uptime_seconds\":4200,\"status\":\"healthy\"}\n";
-            return HttpResponse::ok_json(json.as_bytes().to_vec());
+            return match segundos_encendido() {
+                Some(s) => HttpResponse::ok_json(format!("{{\"uptime_seconds\":{},\"status\":\"healthy\"}}\n", s).into_bytes()),
+                None => HttpResponse {
+                    status_code: 503,
+                    status_text: "Service Unavailable",
+                    content_type: "application/json",
+                    body: b"{\"status\":\"error\",\"error\":\"no se pudo leer /proc/uptime\"}\n".to_vec(),
+                    keep_alive: false,
+                },
+            };
         }
 
         // Archivos Estáticos: Document Root
@@ -295,6 +305,16 @@ impl HttpServer {
 
         Ok(sock)
     }
+}
+
+/// [T-258] Primer campo de /proc/uptime («6892.93»), tal cual: ya es un número
+/// JSON. `None` si no se puede leer o no tiene esa forma.
+fn segundos_encendido() -> Option<String> {
+    let texto = portix_rt::fs::read_to_string("/proc/uptime").ok()?;
+    let campo = texto.split_whitespace().next()?;
+    let (entera, decimales) = campo.split_once('.').unwrap_or((campo, "0"));
+    let digitos = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    if digitos(entera) && digitos(decimales) { Some(String::from(campo)) } else { None }
 }
 
 // ── Suite de Autodiagnóstico del Servidor Web ──────────────────────────────────
@@ -472,6 +492,25 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             let s = core::str::from_utf8(&resp.body).unwrap_or("{}");
             println!("{}", s.trim());
             0
+        }
+        Some("--get") => {
+            // [T-258] `httpd --get RUTA`: la respuesta de `handle_request` a un
+            // GET de RUTA (cuerpo por stdout); sale con 0 si es 200. Para probar
+            // los endpoints sin red.
+            let ruta = get_arg(2, argc, argv).unwrap_or_else(|| String::from("/"));
+            let server = HttpServer::new("/var/www/html", 80);
+            let req = HttpRequest {
+                method: HttpMethod::Get,
+                path: ruta,
+                version: String::from("HTTP/1.1"),
+                host: String::from("127.0.0.1"),
+                connection_keep_alive: false,
+                content_length: 0,
+                body: Vec::new(),
+            };
+            let resp = server.handle_request(&req);
+            println!("{}", core::str::from_utf8(&resp.body).unwrap_or("").trim_end());
+            if resp.status_code == 200 { 0 } else { 1 }
         }
         Some("--single-request") => {
             let server = HttpServer::new("/var/www/html", 80);

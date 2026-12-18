@@ -1442,6 +1442,69 @@ fn file_write_breakdown(mib: usize, vueltas: u32) -> i32 {
     0
 }
 
+/// [T-247] Un lector de stdin bloqueado mientras `portix-wm` tiene el teclado.
+/// Antes los dos sacaban scancodes del mismo anillo del 8042, cada uno con su
+/// propio `KeyboardState`: el WM perdía letras, Mayúsculas se quedaba pegada y
+/// lo robado acababa en la consola. Aquí un hijo se queda en `read(0)` y
+/// reenvía por una tubería todo lo que reciba; el padre lanza el WM, espera a
+/// que cierre (por inactividad, tras las teclas que el runner envía con
+/// `sendkey`) y cuenta los bytes que se llevó el lector.
+fn wm_keyboard_with_stdin_reader() -> i32 {
+    use portix_rt::syscall::{sys_pipe, sys_read, sys_write, sys_close, sys_kill, sys_nanosleep, Timespec};
+    let mut stolen_pipe = [0i32; 2];
+    if sys_pipe(stolen_pipe.as_mut_ptr()) != 0 {
+        println!("[T247-FALLO] pipe");
+        return 1;
+    }
+    let reader = sys_fork();
+    if reader == 0 {
+        let _ = sys_close(stolen_pipe[0]);
+        println!("[T247] lector de stdin bloqueado en read(0)");
+        let mut buf = [0u8; 64];
+        loop {
+            let n = sys_read(0, buf.as_mut_ptr(), buf.len());
+            if n <= 0 { break; }
+            let _ = sys_write(stolen_pipe[1], buf.as_ptr(), n as usize);
+        }
+        sys_exit(0);
+    }
+    if reader < 0 {
+        println!("[T247-FALLO] fork del lector rc={}", reader);
+        return 1;
+    }
+    let _ = sys_close(stolen_pipe[1]);
+    // Medio segundo para que el lector llegue a dormir en read(0).
+    let pause = Timespec { tv_sec: 0, tv_nsec: 500_000_000 };
+    let _ = sys_nanosleep(&pause, core::ptr::null_mut());
+    let path = b"/bin/portix-wm\0";
+    let argv: [*const u8; 2] = [path.as_ptr(), core::ptr::null()];
+    let wm = sys_fork();
+    if wm == 0 {
+        sys_execve(path.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
+        sys_exit(127);
+    }
+    let mut status: i32 = 0;
+    let wm_rc = if wm > 0 {
+        let _ = sys_waitpid(wm as i32, &mut status as *mut i32, 0);
+        (status >> 8) & 0xff
+    } else { -1 };
+    let _ = sys_kill(reader as i32, 9);
+    let _ = sys_waitpid(reader as i32, &mut status as *mut i32, 0);
+    // El LF de la orden `run …` llega por la serie (la consola ejecuta con el
+    // CR) y es del lector, no del teclado del WM: los saltos de línea no cuentan.
+    let mut stolen = Vec::new();
+    let mut buf = [0u8; 64];
+    loop {
+        let n = sys_read(stolen_pipe[0], buf.as_mut_ptr(), buf.len());
+        if n <= 0 { break; }
+        stolen.extend(buf[..n as usize].iter().copied().filter(|&b| b != b'\n' && b != b'\r'));
+    }
+    let _ = sys_close(stolen_pipe[0]);
+    println!("[T247-RESULTADO] wm_rc={} bytes_robados_por_stdin={} '{}'", wm_rc, stolen.len(),
+             core::str::from_utf8(&stolen).unwrap_or("?"));
+    if wm_rc == 0 && stolen.is_empty() { 0 } else { 1 }
+}
+
 #[no_mangle]
 pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const u8) -> i32 {
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "cpu" {
@@ -1456,6 +1519,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "teclas" {
         let n = if _argc >= 3 { arg_str(_argv, 2).parse::<usize>().unwrap_or(512) } else { 512 };
         return rafaga_teclas(n.clamp(1, 8192));
+    }
+    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "wm-teclado" {
+        return wm_keyboard_with_stdin_reader();
     }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "tuberia" {
         let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(2000) } else { 2000 };
@@ -1498,7 +1564,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ─────────────────────────────────────────────────────────────────────
     println!("======================================================================");
     println!("  PORTIX-BENCH — mediciones TSC desde Ring 3 (sin estimaciones)");
-    println!("  modos: portix-bench [cpu [s]] [forkexec [N] [ruta [args]]] [teclas [N]] [tuberia [N] [cruzada]] [syscall [N]] [meta [N] [dir] [stat|abrir|crear]] [fichero [MiB] [vueltas]] [escala [N]]");
+    println!("  modos: portix-bench [cpu [s]] [forkexec [N] [ruta [args]]] [teclas [N]] [wm-teclado] [tuberia [N] [cruzada]] [syscall [N]] [meta [N] [dir] [stat|abrir|crear]] [fichero [MiB] [vueltas]] [escala [N]]");
     println!("======================================================================\n");
 
     // 1. Ida y vuelta de syscall (100 000 getpid)

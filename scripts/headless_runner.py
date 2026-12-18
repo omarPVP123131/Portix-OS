@@ -1595,6 +1595,60 @@ class PortixHeadlessRunner:
             print(f"  {RED}✗{RESET} {etiqueta} [FAIL] ({motivo[:180]})")
         self.wait_for_pattern("root@portix:", start_idx=idx + 1, timeout=10.0)
 
+    # [T-247] Texto que se teclea por el 8042 con `portix-wm` abierto: lleva
+    # Mayúsculas (una suelta que se llevara otro lector la dejaba pegada).
+    WM_TYPED_TEXT = "pkg deb-add Chocolate-DOOM freedoom"
+    WM_TEXT_LABEL = "T-247: portix-wm recibe entero el texto tecleado por el 8042 con un lector de stdin bloqueado"
+    STDIN_UNTOUCHED_LABEL = "T-247: el lector de stdin bloqueado no se lleva ninguna tecla mientras portix-wm tiene el teclado"
+
+    @staticmethod
+    def sendkey_names(text):
+        """Nombres de `sendkey` (monitor de QEMU) para teclear `text` con un teclado US."""
+        special = {" ": "spc", "-": "minus"}
+        names = []
+        for ch in text:
+            if ch in special:
+                names.append(special[ch])
+            elif ch.isupper():
+                names.append(f"shift-{ch.lower()}")
+            elif ch.isalnum():
+                names.append(ch)
+            else:
+                raise ValueError(f"sin tecla para {ch!r}")
+        return names
+
+    def _type_on_ps2_keyboard(self, text, pause=0.15):
+        """Teclea por el controlador 8042 emulado (IRQ1), no por la serie."""
+        for name in self.sendkey_names(text):
+            self.qmp("human-monitor-command", {"command-line": f"sendkey {name}"})
+            time.sleep(pause)
+
+    def _wm_keyboard_with_stdin_reader(self):
+        """[T-247] Un solo dueño del teclado: con `portix-wm` abierto y un lector
+        de stdin bloqueado en `read(0)`, todo lo tecleado por el 8042 llega al WM
+        y nada al lector. Antes los dos sacaban scancodes del mismo anillo con
+        traducciones distintas (el WM recibió `'run kg e-a codo feoo'`)."""
+        if not self._seccion_activa():
+            self.omitidas += 2
+            return
+        idx = self.get_log_len()
+        self.send_command("run portix-bench wm-teclado")
+        ready, _ = self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx, timeout=15.0)
+        if ready:
+            self._type_on_ps2_keyboard(self.WM_TYPED_TEXT)
+        expected = f"linea_pendiente='{self.WM_TYPED_TEXT}'"
+        self.check_pattern(expected, self.WM_TEXT_LABEL, start_idx=idx, timeout=30.0,
+                           motivo=lambda: self._motivo_entrada_wm(idx, ready, 0.0))
+        self.check_pattern("[T247-RESULTADO] wm_rc=0 bytes_robados_por_stdin=0 ''", self.STDIN_UNTOUCHED_LABEL,
+                           start_idx=idx, timeout=10.0, motivo=lambda: self._t247_result_line(idx))
+        self.wait_for_pattern("root@portix:", start_idx=idx + 1, timeout=10.0)
+
+    def _t247_result_line(self, idx):
+        with self.log_lock:
+            tail = self.log[idx:]
+        m = re.search(r"\[T247-[A-Z]+\][^\r\n]*", tail)
+        return m.group(0) if m else "sin [T247-RESULTADO]"
+
     def _motivo_entrada_wm(self, idx_t, listo, t_listo):
         """[2.2.0] Por qué el WM no ejecutó la orden (run 47016717290): ¿se envió
         antes de que estuviera listo?, ¿le llegaron las teclas?, ¿con el foco
@@ -3417,6 +3471,7 @@ class PortixHeadlessRunner:
         self.check_pattern("[WM-SH] 'uname -a' rc=0", "WM: terminal real -> rc del hijo por waitpid", start_idx=idx_u, timeout=15.0, motivo=motivo_wm)
         self.check_pattern("Sesion grafica finalizada", "WM: cierre limpio tras la terminal real", start_idx=idx_u, timeout=15.0, motivo=motivo_wm)
         self.wait_for_pattern("root@portix:", start_idx=idx_u, timeout=5.0)
+        self._wm_keyboard_with_stdin_reader()
         idx_b = self.get_log_len()
         self.execute_and_verify("run portix-bench alloc", "[BENCH 2/3] alloc+free x50000", "Ring 3: asignador con listas libres (portix-bench alloc)", timeout=30.0)
         import re as _re

@@ -2898,7 +2898,6 @@ fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: process::FsFileI
 // suele haber sido drenada ya por la IRQ al anillo TTY, por eso rx_ready() por
 // sí solo no describe la disponibilidad real de caracteres.
 struct StdinState {
-    kbd: KeyboardState,
     buf: [u8; 256],
     head: usize,
     tail: usize,
@@ -2912,7 +2911,7 @@ struct StdinState {
     eco_pend_n: usize,
 }
 static STDIN: Spinlock<StdinState> = Spinlock::new(StdinState {
-    kbd: KeyboardState::new(), buf: [0; 256], head: 0, tail: 0,
+    buf: [0; 256], head: 0, tail: 0,
     linea: [0; 256], linea_len: 0, eof: false, eco_pend: [0; 64], eco_pend_n: 0,
 });
 
@@ -2927,6 +2926,65 @@ impl StdinState {
 }
 
 const ECO_MAX: usize = 64;
+
+// [T-247, RFC-0014] Un solo dueño del anillo Ring 3 del teclado y una sola
+// traducción de scancodes. Antes lo vaciaban dos lectores, `sys_poll_key`
+// (`portix-wm`) y el stdin de la consola, cada uno con su `KeyboardState`:
+// cada scancode se lo llevaba el primero que llegara, se perdían letras y una
+// pulsación de Mayúsculas cuya suelta recibía el otro se quedaba pegada.
+
+/// Pid del proceso que lee el teclado con `poll_key` (0: nadie). Mientras haya
+/// dueño, el stdin de la consola no saca scancodes del anillo.
+static KEYBOARD_OWNER: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// La única traducción de scancodes del anillo Ring 3. Se saca y se traduce
+/// bajo este cerrojo: dos lectores no pueden partirse un scancode ni leer el
+/// mismo dos veces (el anillo es de un solo consumidor).
+static RING3_KEYBOARD: Spinlock<KeyboardState> = Spinlock::new(KeyboardState::new());
+
+/// Saca el siguiente scancode del anillo y lo traduce: `None` con el anillo
+/// vacío, `Some(None)` si el scancode no completa una tecla (prefijo o suelta).
+fn next_ring3_key() -> Option<Option<Key>> {
+    let mut keyboard = RING3_KEYBOARD.lock();
+    let scancode = pop_ring3_scancode()?;
+    Some(keyboard.feed_byte(scancode))
+}
+
+/// Descarta lo pendiente en el anillo y olvida modificadores a medias.
+fn discard_ring3_keys() {
+    let mut keyboard = RING3_KEYBOARD.lock();
+    while pop_ring3_scancode().is_some() {}
+    *keyboard = KeyboardState::new();
+}
+
+/// `sys_poll_key` toma el teclado para `pid`: si no tiene dueño, si ya es suyo
+/// o si el dueño anterior ya no existe. Con otro dueño vivo devuelve false.
+fn claim_keyboard(pid: u64) -> bool {
+    use core::sync::atomic::Ordering;
+    let owner = KEYBOARD_OWNER.load(Ordering::Acquire);
+    if owner == pid { return true; }
+    if owner != 0 && process::with_process(owner, |_| ()).is_some() { return false; }
+    if KEYBOARD_OWNER.compare_exchange(owner, pid, Ordering::AcqRel, Ordering::Acquire).is_err() {
+        return KEYBOARD_OWNER.load(Ordering::Acquire) == pid;
+    }
+    // Lo que se tecleó antes no es para el nuevo dueño.
+    discard_ring3_keys();
+    true
+}
+
+/// Lo llama `process_exit`: si `pid` tenía el teclado lo suelta y vacía el
+/// anillo, para que nada de lo tecleado en su sesión llegue después a la consola.
+pub fn release_keyboard(pid: u64) {
+    use core::sync::atomic::Ordering;
+    if pid != 0 && KEYBOARD_OWNER.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+        discard_ring3_keys();
+    }
+}
+
+/// Pid del dueño del teclado (0: nadie, la consola puede leerlo).
+pub fn keyboard_owner() -> u64 {
+    KEYBOARD_OWNER.load(core::sync::atomic::Ordering::Acquire)
+}
 
 /// Bombea scancodes del anillo Ring 3 al búfer de stdin. Sin sesión del
 /// terminal del escritorio el comportamiento es el histórico (sólo caracteres,
@@ -2946,11 +3004,12 @@ fn bombear_teclado(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut u
     let eco_byte = |b: u8, eco: &mut [u8; ECO_MAX], neco: &mut usize| {
         if *neco < ECO_MAX { eco[*neco] = b; *neco += 1; }
     };
+    // [T-247] Con un dueño del teclado (`portix-wm`) la consola no saca nada.
+    if keyboard_owner() != 0 { return; }
     loop {
         let next = (guard.head + 1) % guard.buf.len();
         if next == guard.tail { break; }
-        let sc = match pop_ring3_scancode() { Some(sc) => sc, None => break };
-        let Some(key) = guard.kbd.feed_byte(sc) else { continue };
+        let key = match next_ring3_key() { Some(Some(key)) => key, Some(None) => continue, None => break };
         if !sesion {
             let ch = match key {
                 Key::Char(c) => c, Key::Enter => b'\n', Key::Backspace => 0x08,
@@ -3064,9 +3123,8 @@ fn stdin_tiene_datos() -> bool {
 /// búfer y línea canónica). Lo usa el terminal del escritorio al abrir y
 /// cerrar una sesión para que no se cuelen teclas pulsadas en el escritorio.
 pub fn vaciar_stdin() {
-    while pop_ring3_scancode().is_some() {}
     let mut g = STDIN.lock();
-    g.kbd = KeyboardState::new();
+    if keyboard_owner() == 0 { discard_ring3_keys(); }
     g.tail = g.head;
     g.linea_len = 0;
     g.eof = false;
@@ -8175,24 +8233,19 @@ fn sys_poll_key() -> i64 {
         let ch = if b == b'\r' { b'\n' } else { b };
         return ch as i64;
     }
-    // 2. Check keyboard scancode ring buffer
-    if let Some(sc) = crate::arch::isr_handlers::pop_ring3_scancode() {
-        static KBD: crate::arch::spinlock::Spinlock<crate::drivers::input::keyboard::KeyboardState> =
-            crate::arch::spinlock::Spinlock::new(crate::drivers::input::keyboard::KeyboardState::new());
-        let mut kbd = KBD.lock();
-        if let Some(key) = kbd.feed_byte(sc) {
-            let ch: u8 = match key {
-                crate::drivers::input::keyboard::Key::Char(c)   => c,
-                crate::drivers::input::keyboard::Key::Enter     => b'\n',
-                crate::drivers::input::keyboard::Key::Backspace => 0x08,
-                crate::drivers::input::keyboard::Key::Tab       => b'\t',
-                crate::drivers::input::keyboard::Key::Escape    => 0x1B,
-                _ => 0,
-            };
-            if ch != 0 {
-                return ch as i64;
-            }
-        }
+    // 2. Anillo del teclado: [T-247] quien lo lee se queda con él hasta que
+    // sale, y con otro dueño vivo no hay tecla para este proceso.
+    if !claim_keyboard(process::current_pid()) { return -1; }
+    while let Some(translated) = next_ring3_key() {
+        let ch: u8 = match translated {
+            Some(Key::Char(c)) => c,
+            Some(Key::Enter) => b'\n',
+            Some(Key::Backspace) => 0x08,
+            Some(Key::Tab) => b'\t',
+            Some(Key::Escape) => 0x1B,
+            _ => 0,
+        };
+        if ch != 0 { return ch as i64; }
     }
     -1
 }

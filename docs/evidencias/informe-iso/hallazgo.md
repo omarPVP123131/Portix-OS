@@ -247,6 +247,42 @@ en el búfer de stdin hasta que bash lo leyó. El resumen del WM cuadra con esto
 `[WM-ENTRADA] teclas=90 a_terminal=90 sin_destino=0`. Llegaron 90 teclas de las que se pulsaron,
 y ninguna se perdió dentro del WM.
 
+### Hecho (T-247)
+
+El teclado tiene ahora un solo dueño y una sola traducción (`kernel/src/syscall/mod.rs`):
+
+- `sys_poll_key` toma el teclado para el proceso que llama (`claim_keyboard`, pid en
+  `KEYBOARD_OWNER`). Con otro dueño vivo devuelve «sin tecla». Al tomarlo se descarta lo que se
+  tecleó antes.
+- Mientras hay dueño, `bombear_teclado` (el stdin de la consola: `read`, `poll`, `select` y el
+  bombeo desde el temporizador) no saca nada del anillo.
+- `process_exit` llama a `release_keyboard`: el dueño que sale suelta el teclado y vacía el anillo,
+  así que nada de lo tecleado en su sesión llega después a bash.
+- Hay un solo `KeyboardState` para el anillo Ring 3 (`RING3_KEYBOARD`). El scancode se saca y se
+  traduce bajo su cerrojo, así que dos lectores tampoco pueden partirse una pulsación ni leer el
+  mismo scancode dos veces (el anillo es de un solo consumidor). Desaparecen `STDIN.kbd` y el
+  `KeyboardState` estático de `sys_poll_key`.
+
+La prueba es `portix-bench wm-teclado` en el trozo lenguajes (sección Portix-Store). Un hijo se
+queda bloqueado en `read(0)` y reenvía por una tubería lo que reciba. El padre lanza `portix-wm`,
+y el runner teclea `pkg deb-add Chocolate-DOOM freedoom` por el 8042 emulado (`sendkey` del
+monitor de QEMU, una tecla cada 150 ms). Son dos comprobaciones: el `[WM-ENTRADA]` del WM tiene
+que acabar con esa línea entera, y el lector no se lleva ninguna tecla. El LF de la orden `run`
+llega por la serie y es del lector, así que los saltos de línea no cuentan.
+
+| `--solo ingest,portix-store` | `[WM-ENTRADA]` | Lector de stdin |
+|---|---|---|
+| sin el arreglo | `teclas=32 ... linea_pendiente='kg deb-ad CHOCOLAT_DOOM FREEDOOM'` | 4 bytes (3 teclas y el LF de la orden) |
+| con el arreglo | `teclas=35 ... linea_pendiente='pkg deb-add Chocolate-DOOM freedoom'` | 0 bytes |
+
+Sin el arreglo sale el fallo del informe: faltan letras y Mayúsculas se queda pegada desde la
+`C` (`-` pasa a `_` y todo lo demás a mayúsculas). Las otras tres comprobaciones que fallan en las
+dos pasadas son de debugfs y dependen de secciones que `--solo` no ejecuta.
+
+Queda fuera, a propósito: mientras `portix-wm` vive, un hijo suyo que lea stdin no recibe
+teclas del 8042. Hoy no pasa, porque `run_shell` captura la salida y bloquea el WM (T-248), y
+el teclado de esos hijos llegará con la pty de T-111.
+
 ## 5. La ayuda de DOOM manda escribir una orden que esa terminal no tiene → T-248
 
 `[WM-DOOM] no instalado; falta /usr/games/chocolate-doom` es correcto: DOOM se instala con red

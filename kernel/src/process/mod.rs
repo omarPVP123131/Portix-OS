@@ -5127,6 +5127,8 @@ pub fn process_exit(pid: u64, code: i32) {
     // tabla: recorrer las tablas de páginas no debe retener su spinlock).
     let rss_final = with_process(pid, |p| if p.es_hilo { 0 } else { p.cr3 })
         .map(paginas_residentes).unwrap_or(0);
+    // [T-247] Si tenía el teclado (`poll_key`), lo suelta y vacía el anillo.
+    crate::syscall::release_keyboard(pid);
     let guard = PROCESS_TABLE.lock();
     let (es_hilo, cr3, ks_base, us_phys, end_break, mmap_end, slot, image_end_fin) = {
         let mut ptr: *mut Process = core::ptr::null_mut();

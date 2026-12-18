@@ -26,6 +26,7 @@ COMPROBACIONES = [
     ("Código vivo: cada .rs con su mod, cada guion en la CI (RFC-0024, regla 11)", [PYTHON, "scripts/codigo_vivo.py"]),
     ("Tabla de nombres de syscalls de Linux", [PYTHON, "scripts/generar_nombres_linux.py", "--comprobar"]),
     ("Nightly de Rust fijado (T-219)", [PYTHON, "scripts/toolchain.py", "--comprobar"]),
+    ("PREREQUISITES.md: cada sistema probado por el job Plataformas o dice que no (T-192)", [PYTHON, "scripts/probar_prerequisitos.py", "--comprobar"]),
 ]
 
 

@@ -84,24 +84,28 @@ en cada tag `v*`.
 ## Prerrequisitos
 
 Ver `PREREQUISITES.md` en la raíz del proyecto para las instrucciones de
-instalación. Sólo Debian/Ubuntu está verificado (es lo que usa la CI); la
-columna de Windows no se prueba (T-192).
+instalación por sistema. Cada sección que dice «probada» la ejecuta tal cual el
+job «Plataformas» (`.github/workflows/plataformas.yml`, T-192) en un contenedor
+limpio, o en un runner de macOS, hasta `build.py --no-run`. Windows nativo y
+Gentoo se retiraron (en Windows, WSL 2 con la sección Debian/Ubuntu).
 
 ### Resumen rápido
 
-| Herramienta          | Requerida    | Instalar (Windows)              | Instalar (Linux)           |
-|----------------------|--------------|---------------------------------|----------------------------|
-| Python 3             | Sí           | python.org                      | `apt install python3`      |
-| Rust nightly fijado (`rust-toolchain.toml`) | Sí | rustup.rs            | `rustup toolchain install` |
-| NASM                 | Sí           | nasm.us                         | `apt install nasm`         |
-| QEMU                 | Sí           | qemu.org                        | `apt install qemu-system-x86` |
-| objcopy (binutils)   | Sí           | MSYS2 mingw64                   | `apt install binutils`     |
-| xorriso              | Sí, salvo con `--no-iso` (o `genisoimage`/`mkisofs`) | MSYS2: `pacman -S libisoburn` | `apt install xorriso` |
-| pyfatfs              | Sí           | `pip install pyfatfs`           | `pip install pyfatfs`      |
-| OVMF                 | Probar UEFI  | Carpeta share de QEMU (OVMF.fd) | `apt install ovmf`         |
-| e2fsprogs (`mke2fs`, `debugfs`) | Sí | sin fuente conocida (T-192) | `apt install e2fsprogs` |
-| zstd                 | Para el sistema base (sin él, la imagen sale sin bash) | sin probar | `apt install zstd` |
-| OpenSSL ≥ 3.4        | Sí           | MSYS2: `mingw-w64-x86_64-openssl` | `apt install openssl` (Debian 13, Ubuntu 26.04) |
+| Herramienta          | Requerida    | Debian / Ubuntu            |
+|----------------------|--------------|----------------------------|
+| Python 3 (con `venv`) | Sí          | `apt install python3 python3-venv` |
+| Rust nightly fijado (`rust-toolchain.toml`) | Sí | `rustup toolchain install` dentro del repo |
+| Compilador de C (`cc`) | Sí (build scripts de cargo) | `apt install gcc libc6-dev` |
+| NASM                 | Sí           | `apt install nasm`         |
+| QEMU                 | Sí           | `apt install qemu-system-x86 qemu-utils` |
+| objcopy (binutils)   | Sí           | `apt install binutils`     |
+| xorriso              | Sí, salvo con `--no-iso` (o `genisoimage`/`mkisofs`) | `apt install xorriso` |
+| pyfatfs y demás (`requirements-dev.txt`) | Sí | `pip install -r requirements-dev.txt` en un `.venv` |
+| OVMF                 | Probar UEFI  | `apt install ovmf`         |
+| e2fsprogs (`mke2fs`, `debugfs`) | Sí | `apt install e2fsprogs` |
+| zstd                 | Para el sistema base (sin él, la imagen sale sin bash) | `apt install zstd` |
+| gpgv                 | Para verificar la firma del sistema base (sin él sólo se avisa) | `apt install gpgv` |
+| OpenSSL ≥ 3.4        | Sí           | `apt install openssl` (Debian 13, Ubuntu 26.04) |
 
 > **Nota**: las ISO necesitan `xorriso` (o `genisoimage`/`mkisofs` como
 > alternativa). La ISO lleva la raíz empaquetada (`rootfs.pxr`, sólo los

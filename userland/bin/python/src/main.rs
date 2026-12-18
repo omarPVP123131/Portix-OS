@@ -185,12 +185,16 @@ impl<'a> PyEvaluator<'a> {
         if trimmed == "True" { return Ok(PyValue::Bool(true)); }
         if trimmed == "False" { return Ok(PyValue::Bool(false)); }
 
-        // Strings con comillas
-        if (trimmed.starts_with('"') && trimmed.ends_with('"')) ||
-           (trimmed.starts_with('\'') && trimmed.ends_with('\'')) {
-            if trimmed.len() >= 2 {
+        // Strings con comillas. [T-105] Es un único literal solo si la comilla
+        // de apertura no vuelve a salir dentro: `'hola ' + 'portix'` empieza y
+        // acaba por comilla pero son dos literales, y antes daba la cadena
+        // «hola ' + 'portix» (lo destapó `python --test` al pasar a contar).
+        if let Some(quote) = trimmed.chars().next().filter(|c| *c == '"' || *c == '\'') {
+            if trimmed.len() >= 2 && trimmed.ends_with(quote) {
                 let content = &trimmed[1..trimmed.len() - 1];
-                return Ok(PyValue::Str(String::from(content)));
+                if !content.contains(quote) {
+                    return Ok(PyValue::Str(String::from(content)));
+                }
             }
         }
 
@@ -1047,13 +1051,19 @@ fn run_self_diagnostic() -> i32 {
     let _ = interp.execute_code("s = 'hola ' + 'portix'\nl = [10, 20, 30]\nd = {'lenguaje': 'Python', 'version': 3}").unwrap();
     let s = interp.env.get("s").unwrap();
     let l = interp.env.get("l").unwrap();
-    let _d_val = interp.env.get("d").unwrap();
+    let dict = interp.env.get("d").unwrap();
+    // [T-105] El diccionario también se compara: antes se leía y se descartaba.
+    let expected_dict = PyValue::Dict(vec![
+        (String::from("lenguaje"), PyValue::Str(String::from("Python"))),
+        (String::from("version"), PyValue::Int(3)),
+    ]);
     if s != PyValue::Str(String::from("hola portix")) ||
-       l != PyValue::List(vec![PyValue::Int(10), PyValue::Int(20), PyValue::Int(30)]) {
-        println!("  [FAIL] Test 2: Estructuras falló: s={:?} l={:?}", s, l);
+       l != PyValue::List(vec![PyValue::Int(10), PyValue::Int(20), PyValue::Int(30)]) ||
+       dict != expected_dict {
+        println!("  [FAIL] Test 2: Estructuras falló: s={:?} l={:?} d={:?}", s, l, dict);
         return 1;
     }
-    println!("  [OK] Test 2: Cadenas, listas y diccionarios nativos verificados");
+    println!("  [OK] Test 2: Cadenas, listas y diccionarios nativos verificados ('hola portix', [10, 20, 30], {{lenguaje: Python, version: 3}})");
 
     // 3. Funciones definidas por el usuario
     let code_func = "def duplicar(x):\n    return x * 2\nres = duplicar(21)";

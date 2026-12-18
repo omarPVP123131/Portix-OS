@@ -40,12 +40,19 @@ VERSION = _version_portix()
 # T-232: el JSON de /api/status de httpd lleva la versión dos veces («version» y «web_server»):
 # 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.17»).
 _LONGITUD_API_STATUS = 165 + 2 * len(VERSION)
+# [T-105, lote 5] Comprobación del apagado ACPI S5 (en el arranque con la raíz en NVMe).
+SHUTDOWN_S5_LABEL = "Apagado ACPI S5: poweroff para la maquina y QEMU sale solo con codigo 0 (T-105)"
+# [T-255] Media de ciclos por sched_yield en portix-bench (normal ~16 000 en TCG; un
+# tick entero son decenas de millones): por encima de esto alguien roba la CPU.
+MAX_YIELD_CYCLES = 500_000
+YIELD_COST_LABEL = "Ring 3: sched_yield < 500000 ciclos de media sin nadie mas listo (T-255)"
 
 if __package__:
     from .verificaciones_b203 import (verificar_libstdcpp, paginas_desde_fichero,
                                       verificar_delta, verificar_mapeos_java)
     from .rutas_imagenes import (DISCOS_SILICIO, copia_privada, conservar_exclusivo,
-                                 crear_disco_patron, crear_disco_t090, crear_disco_t209, dentro_de_dist)
+                                 crear_disco_patron, crear_disco_t090, crear_disco_t209,
+                                 create_t105_gpt_disk, dentro_de_dist)
     from .verificaciones_t029 import ejecutar_busybox, registrar_paquete_busybox
     from .qmp_seguro import consultar_qmp
     from . import ntp_suite
@@ -55,7 +62,8 @@ else:
     from verificaciones_b203 import (verificar_libstdcpp, paginas_desde_fichero,
                                      verificar_delta, verificar_mapeos_java)
     from rutas_imagenes import (DISCOS_SILICIO, copia_privada, conservar_exclusivo,
-                               crear_disco_patron, crear_disco_t090, crear_disco_t209, dentro_de_dist)
+                               crear_disco_patron, crear_disco_t090, crear_disco_t209,
+                               create_t105_gpt_disk, dentro_de_dist)
     from verificaciones_t029 import ejecutar_busybox, registrar_paquete_busybox
     from qmp_seguro import consultar_qmp
     import ntp_suite
@@ -698,6 +706,17 @@ class PortixHeadlessRunner:
             args += ["-drive", f"file={self._disco_t209},format=raw,if=none,id=drive-nvme1",
                      "-device", "nvme-ns,bus=nvme0,nsid=2,drive=drive-nvme1,"
                                 "logical_block_size=4096,physical_block_size=4096"]
+        # [T-105, lote 5] Namespace 3 del NVMe: disco GPT con MBR protectora y
+        # las entradas 1 y 5 (el kernel lo ve como /dev/nvme0n3; TEST 3031).
+        if getattr(self, "_gpt_disk", None) is None:
+            try:
+                self._gpt_disk = create_t105_gpt_disk()
+            except (OSError, ValueError) as e:
+                print(f"[T-105] sin disco GPT de prueba: {e}")
+                self._gpt_disk = None
+        if self._gpt_disk:
+            args += ["-drive", f"file={self._gpt_disk},format=raw,if=none,id=drive-nvme2",
+                     "-device", "nvme-ns,bus=nvme0,nsid=3,drive=drive-nvme2"]
         return args
 
     def qmp(self, cmd, args=None):
@@ -2142,6 +2161,13 @@ class PortixHeadlessRunner:
                 self._disco_t209 = None
             except OSError:
                 pass
+        gpt_disk = getattr(self, "_gpt_disk", None)
+        if gpt_disk and terminado:
+            try:
+                os.unlink(gpt_disk)
+                self._gpt_disk = None
+            except OSError:
+                pass
         copia = getattr(self, "_img_copia", None)
         retirar = terminado
         if copia and terminado and self.conservar and os.environ.get("PORTIX_CONSERVAR_IMG"):
@@ -2233,6 +2259,25 @@ class PortixHeadlessRunner:
                 idx = len(nv.log)
             nv.send_command("echo RAIZ-NVME-VIVA")
             viva, _ = nv.wait_for_pattern("RAIZ-NVME-VIVA", start_idx=idx, timeout=15.0, ignorar_eco="echo RAIZ-NVME-VIVA")
+            # [T-105, lote 5] Apagado ACPI S5 (antes marcador PENDIENTE 3249): `poweroff`
+            # escribe SLP_EN en PM1a y QEMU sale por si solo con codigo 0. Esta maquina
+            # no lleva -no-reboot: un triple fallo la reiniciaria y QEMU seguiria vivo.
+            powered_off, shutdown_reason = False, "la consola no respondio antes del apagado"
+            if viva:
+                with nv.log_lock:
+                    idx = len(nv.log)
+                nv.send_command("poweroff")
+                shutdown_deadline = time.monotonic() + 20.0
+                while nv.proc.poll() is None and time.monotonic() < shutdown_deadline:
+                    time.sleep(0.2)
+                qemu_rc = nv.proc.poll()
+                with nv.log_lock:
+                    announced = "Apagando el sistema..." in nv.log[idx:]
+                powered_off = qemu_rc == 0 and announced
+                shutdown_reason = f"codigo de QEMU {qemu_rc}, aviso={announced}"
+            self.results[SHUTDOWN_S5_LABEL] = powered_off
+            print(f"  {GREEN}✓{RESET} {SHUTDOWN_S5_LABEL} [PASS]" if powered_off else
+                  f"  {RED}✗{RESET} {SHUTDOWN_S5_LABEL} [FAIL]  ({shutdown_reason})")
             with nv.log_lock:
                 log_nv = nv.log
             nv.close()
@@ -2641,6 +2686,15 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run python --version", f"portix-python {VERSION}", "ELF: /bin/python Toolchain Identity")
         self.execute_and_verify("run python /usr/src/demo.py", "Python 3 estandar ejecutado con exito", "ELF: /bin/python Standard Script Execution")
         self.execute_and_verify("run python /home/user/calculadora.py", "Calculadora Python ejecutada exitosamente", "ELF: /bin/python User Project Execution")
+        # [T-105, lote 5] Autodiagnostico del interprete (antes marcadores PENDIENTE 2686-2688
+        # de test_posix): cada prueba compara el valor que calcula el interprete con el esperado
+        # y la linea final solo sale si pasan las cinco.
+        python_test_idx = self.get_log_len()
+        self.execute_and_verify("run python --test", "42+58=100, 12*12=144, 2**10=1024", "Python --test: aritmetica y precedencia (42+58, 12*12, 2**10) (T-105)", timeout=10.0)
+        self.check_pattern("[10, 20, 30], {lenguaje: Python, version: 3})", "Python --test: cadenas, listas y diccionarios con su valor exacto (T-105)", start_idx=python_test_idx, timeout=5.0)
+        self.check_pattern("Test 3: Funciones de usuario 'def duplicar(x): return x * 2' -> 42", "Python --test: funcion de usuario def duplicar(21) da 42 (T-105)", start_idx=python_test_idx, timeout=5.0)
+        self.check_pattern("math.sqrt(144)=12.0, math.factorial(6)=720", "Python --test: modulo math, raiz y factorial (T-105)", start_idx=python_test_idx, timeout=5.0)
+        self.check_pattern("TODAS LAS PRUEBAS DE CONFORMIDAD DE PYTHON SUPERADAS [100% PASS]", "Python --test: las cinco pruebas del autodiagnostico pasan (T-105)", start_idx=python_test_idx, timeout=5.0)
         self.execute_and_verify("run ld-portix --verify /bin/hello", "ESTADO: Binario dinamico listo", "ELF: /bin/ld-portix Dynamic Linker Verification")
         self.execute_and_verify("run ldd /bin/hello", "libc.so.6 =>", "ELF: /bin/ldd Shared Library Dependency Query")
         self.execute_and_verify("run aplay --tone 440", "Tono reproducido con exito", "ELF: /bin/aplay PCM Audio Playback (440Hz)")
@@ -3373,6 +3427,19 @@ class PortixHeadlessRunner:
         self._tramos.append((idx_b, _label))
         self.results[_label] = _ciclos < 5000
         print(f"  {GREEN if _ciclos < 5000 else RED}{'✓' if _ciclos < 5000 else '✗'}{RESET} {_label:42} [{'PASS' if _ciclos < 5000 else 'FAIL'}] ({_ciclos} ciclos/op)")
+        # [T-255] Coste de sched_yield sin nadie más listo: unos 16 000 ciclos en TCG.
+        # Con init aparcado como Running en la espera de rt_sigsuspend cada cesión le
+        # daba la CPU hasta el siguiente tick (26 M ciclos de media: 10 000 cesiones
+        # tardaron 260 s y la consola quedó sorda para las comprobaciones siguientes).
+        self.wait_for_pattern("[PORTIX-BENCH-", start_idx=idx_b, timeout=30.0)
+        with self.log_lock:
+            m_yield = _re.search(r"sched_yield x10000: total=\d+ ciclos, media=(\d+) ciclos/cesion", self.log[idx_b:])
+        yield_cycles = int(m_yield.group(1)) if m_yield else None
+        yield_ok = yield_cycles is not None and yield_cycles < MAX_YIELD_CYCLES
+        self._tramos.append((idx_b, YIELD_COST_LABEL))
+        self.results[YIELD_COST_LABEL] = yield_ok
+        print(f"  {GREEN if yield_ok else RED}{'✓' if yield_ok else '✗'}{RESET} {YIELD_COST_LABEL} "
+              f"[{'PASS' if yield_ok else 'FAIL'}] ({yield_cycles if yield_cycles is not None else 'sin medida en 30 s'} ciclos/cesion)")
 
         # Phase 3.8b: Desktop Window Manager & Real User Interaction Simulation
         print("\n[*] Validating Desktop Window Manager & Interactive Content:")
@@ -6637,11 +6704,6 @@ class PortixHeadlessRunner:
         ("[TEST 2680] linux abi sys_futex: WAKE sin esperadores 0", "TEST 2680: Linux ABI futex WAKE/WAIT/Timeout"),
         ("[TEST 2681] pure rust tls 1.3 cryptographic primitives verified", "TEST 2681: Pure Rust TLS 1.3 Cryptographic Primitives"),
         ("[TEST 2682] x25519 rfc 7748 test vectors verified", "TEST 2682: X25519 RFC 7748 (vectores oficiales)"),
-        ("[TEST 2686] python 3 basic arithmetic evaluation verified", "TEST 2686: Python 3 Arithmetic & Variables Evaluation"),
-        ("[TEST 2687] python 3 data structures & function execution verified", "TEST 2687: Python 3 Data Structures & User Functions"),
-        ("[TEST 2688] python 3 math module verified", "TEST 2688: Python 3 Math Standard Module"),
-        ("[TEST 2689] elf64 dynamic linker & ldd utility inspection verified", "TEST 2689: ELF64 Dynamic Linker & ldd Inspection"),
-        ("[TEST 2691] elf64 amd64 system v dynamic relocations table verified", "TEST 2691: ELF64 AMD64 Dynamic Relocations Table"),
         ("[TEST 2692] /dev/dsp se abre para lectura y escritura", "TEST 2692: /dev/dsp Opens Read-Write"),
         ("[TEST 2693] /dev/dsp acepta una escritura de 256 bytes", "TEST 2693: /dev/dsp Accepts a 256-Byte Write (Discarded)"),
         ("[TEST 2696] x509 ca certificate store & pem decoding verified", "TEST 2696: X.509 CA Certificate Store & PEM Decoding"),
@@ -6658,14 +6720,10 @@ class PortixHeadlessRunner:
         ("[TEST 2713] ecdsa p-256 verify (vector rfc 6979, firma alterada rechazada) verified", "TEST 2713: ECDSA P-256 real (vector RFC 6979 + firma alterada rechazada)"),
         ("[TEST 2714] x509 chain server.crt -> 'Portix Repo CA' validated against", "TEST 2714: Cadena X.509 real server.crt -> Portix Repo CA (RSA PKCS#1) contra el almacen de raices"),
         ("TEST 2715] comprobado con llamadas reales: ", "TEST 2715: sched_getaffinity"),
-        ("[TEST 2716] linux auxiliary vector (auxv) inspection and validation verified", "TEST 2716: Linux Auxiliary Vector auxv Inspection & Validation"),
-        ("[TEST 2717] dynamic elf pie (et_dyn) format validation and load bias verified", "TEST 2717: Dynamic ELF PIE Format Validation & Load Bias"),
         ("[TEST 2718] pt_interp dynamic linker resolution and standard shared objects verified", "TEST 2718: PT_INTERP Dynamic Linker Resolution & Shared Objects"),
         ("[TEST 2719] linux x86_64 abi gettimeofday and sysinfo syscalls verified", "TEST 2719: Linux x86_64 ABI gettimeofday & sysinfo Syscalls"),
         ("[TEST 2720] linux x86_64 abi sigaltstack and prlimit64 resource controls verified", "TEST 2720: Linux x86_64 ABI sigaltstack & prlimit64 Controls"),
         ("[TEST 2723] /dev/dsp abierto con O_WRONLY acepta 128 bytes", "TEST 2723: /dev/dsp Write-Only Accepts 128 Bytes (Discarded)"),
-        ("[TEST 2726] dynamic elf got/plt amd64 relocation types verified", "TEST 2726: Dynamic ELF GOT/PLT AMD64 Relocation Types"),
-        ("[TEST 2727] standard c dynamic library symbol resolution verified", "TEST 2727: Standard C Dynamic Library Symbol Resolution"),
         ("[TEST 2728] posix pseudo-terminal (pty) master device allocation via /dev/ptmx verified", "TEST 2728: POSIX PTY Master Device Allocation via /dev/ptmx"),
         ("[TEST 2729] pty ioctl window size and termios configuration verified", "TEST 2729: PTY IOCTL Window Size & Termios Configuration"),
         ("[TEST 2730] bidirectional pty master/slave pipe data streaming verified", "TEST 2730: Bidirectional PTY Master/Slave Pipe Data Streaming"),
@@ -6809,12 +6867,7 @@ class PortixHeadlessRunner:
         ("[TEST 3016] sin dispositivos loop: /dev/loop0 y /dev/loop-control dan ENOENT", "TEST 3016: sin dispositivos loop (T-098)"),
         ("[TEST 3018] ioctl LOOP_* devuelven ENOTTY (5 de 5) y no tocan el buffer", "TEST 3018: ioctl LOOP_* dan ENOTTY (T-098)"),
         ("[TEST 3022] /bin/losetup retirado: open da ENOENT", "TEST 3022: /bin/losetup retirado (T-098)"),
-        ("[TEST 3026] master boot record (mbr) 512-byte sector layout verified", "TEST 3026: MBR 512-Byte Sector Layout"),
-        ("[TEST 3027] mbr partition signature verification (0x55, 0xaa) verified", "TEST 3027: MBR Partition Signature (0x55AA)"),
-        ("[TEST 3028] mbr 4-entry partition table offset (0x1be) verified", "TEST 3028: MBR 4-Entry Table Offset (0x1BE)"),
-        ("[TEST 3029] partition type identifiers (0x83 linux, 0x0b fat32) verified", "TEST 3029: Partition Type Identifiers"),
-        ("[TEST 3030] protective mbr detection (0xee type byte) verified", "TEST 3030: Protective MBR Detection (0xEE)"),
-        ("[TEST 3031] guid partition table (gpt) \"efi part\" signature verified", "TEST 3031: GPT \"EFI PART\" Signature"),
+        ("[TEST 3031] gpt con mbr protectora: nvme0n3p1 y nvme0n3p5 salen de las entradas 1 y 5", "TEST 3031: tabla GPT real con MBR protectora (entradas 1 y 5, limites exactos) (T-105)"),
         ("[TEST 3057] fsck valida el sector de arranque FAT32: coherente da rc 0 y con 3 sectores por cluster da INCOHERENTE y rc 4", "TEST 3057: fsck: sector de arranque FAT32 (T-105)"),
         ("[TEST 3060] fsck reconoce el superbloque ext2 (0xEF53) y cuenta 14/64 inodos y 24/1024 bloques en uso", "TEST 3060: fsck: superbloque ext2 (T-105)"),
         ("[TEST 3062] fsck -n deja la imagen identica y lo que no es ext2 ni FAT32 da rc 8", "TEST 3062: fsck -n y formato desconocido (T-105)"),
@@ -6869,41 +6922,8 @@ class PortixHeadlessRunner:
         ('[TEST 3218] precise window border collision detection and dragging constraint verified', 'TEST 3218: Window Collision & Drag Constraint'),
         ('[TEST 3220] pdp (portix display protocol) ipc message passing between wm and clients verified', 'TEST 3220: PDP Protocol Display IPC'),
         ('[TEST 3221] multi-window z-order depth sorting and focus management verified', 'TEST 3221: Multi-Window Z-Order & Focus'),
-        ('[TEST 3226] unified portixbootinfo structure contract between bios and uefi verified', 'TEST 3226: Unified BootInfo Contract'),
-        ('[TEST 3227] contiguous block i/o disk sector reading for kernel.bin verified', 'TEST 3227: Contiguous Block I/O Disk Read'),
-        ('[TEST 3228] clean 8gb identity page table initialization in uefi loader verified', 'TEST 3228: Clean 8GB Identity Map in UEFI'),
-        ('[TEST 3229] exitbootservices memory map transition and runtime reclamation verified', 'TEST 3229: ExitBootServices Transition'),
-        ('[TEST 3230] acpi rsdp / xsdt table discovery across firmware types verified', 'TEST 3230: ACPI RSDP/XSDT Discovery'),
-        ('[TEST 3231] dual gpt and mbr partition scheme coexistence and esp detection verified', 'TEST 3231: Dual GPT/MBR & ESP Detection'),
-        ('[TEST 3232] linear framebuffer detection via gop and vbe interfaces verified', 'TEST 3232: Linear Framebuffer GOP/VBE'),
-        ('[TEST 3249] s5 software poweroff acpi shutdown sequence via pm1a control port verified', 'TEST 3249: S5 Software Poweroff Sequence'),
-        ('[TEST 3250] real-time clock (rtc) cmos alarm interrupts and periodic ticks verified', 'TEST 3250: RTC CMOS Alarm & Periodic Ticks'),
-        ('[TEST 3257] fat mirroring consistency check between fat1 and fat2 verified', 'TEST 3257: FAT Mirroring Consistency Check'),
-        ('[TEST 3258] lfn (long file name) directory entry checksum verification verified', 'TEST 3258: LFN Checksum Verification'),
-        ('[TEST 3259] ext2 superblock revision 1 inode allocation bitmap integrity verified', 'TEST 3259: Ext2 Superblock & Inode Bitmap'),
-        ('[TEST 3260] dirty buffer cache flushing on sys_sync syscall verified', 'TEST 3260: Dirty Buffer Cache Flush sys_sync'),
-        ('[TEST 3262] file truncation with cluster deallocation accounting verified', 'TEST 3262: File Truncation Deallocation'),
-        ('[TEST 3263] sparse file hole punching and non-allocated cluster reads verified', 'TEST 3263: Sparse File Hole Punching'),
         ('[TEST 3264] rename /tmp -> /home rechazado con EXDEV (-18) y el origen sigue intacto verified', 'TEST 3264: Cross-Device Link Rejection (EXDEV)'),
         ('[TEST 3270] seccomp-style syscall filtering table and bpf filter validation verified', 'TEST 3270: SECCOMP Syscall Filter Validation'),
-        ("TEST 3286] ahci sata hba controller probe & pci capability identification verified", "TEST 3286: AHCI HBA Controller Probe"),
-        ("TEST 3287] ahci generic host control (ghc) & abar mmio memory register mapping verified", "TEST 3287: AHCI GHC & ABAR MMIO"),
-        ("TEST 3288] ahci enable (ghc.ae = 1) & hba reset (ghc.hr = 1) handshake verified", "TEST 3288: AHCI GHC Enable & Reset"),
-        ("TEST 3289] frame information structure (fis) command h2d (0x27) construction verified", "TEST 3289: FIS Command H2D Framing"),
-        ("TEST 3290] physical region descriptor table (prdt) 64-bit dma descriptor allocation verified", "TEST 3290: PRDT 64-bit DMA Descriptors"),
-        ("TEST 3291] ahci command list header 32-slot command issue & completion tracking verified", "TEST 3291: AHCI 32-Slot Command Tracking"),
-        ("TEST 3292] sata identify device (0xec) data buffer parsing verified", "TEST 3292: SATA IDENTIFY DEVICE Parsing"),
-        ("TEST 3293] sata read dma ext (0x25) 48-bit lba high-speed block reading verified", "TEST 3293: SATA READ DMA EXT Block Read"),
-        ("TEST 3294] sata write dma ext (0x35) block commit & fis d2h acknowledge verified", "TEST 3294: SATA WRITE DMA EXT Block Commit"),
-        ("TEST 3296] nvme pcie express controller detection (class 0x01, subclass 0x08) verified", "TEST 3296: NVMe PCIe Controller Detection"),
-        ("TEST 3297] nvme mmio register layout (cap, vs, cc, csts, aqa, asq, acq) verified", "TEST 3297: NVMe MMIO Register Layout"),
-        ("TEST 3298] nvme admin submission queue & admin completion queue setup verified", "TEST 3298: NVMe Admin Queue ASQ & ACQ"),
-        ("TEST 3299] nvme doorbell register stride & submission tracking verified", "TEST 3299: NVMe Doorbell Register Stride"),
-        ("TEST 3300] nvme identify controller (0x06) command execution & capability parse verified", "TEST 3300: NVMe IDENTIFY Controller"),
-        ("TEST 3301] nvme i/o queue pair creation (create i/o cq & create i/o sq) verified", "TEST 3301: NVMe I/O Queue Pair Creation"),
-        ("TEST 3302] nvme block read command with physical region page (prp1/prp2) verified", "TEST 3302: NVMe Block READ with PRP Pages"),
-        ("TEST 3303] nvme block write command with completion queue phase tag verified", "TEST 3303: NVMe Block WRITE with CQ Phase"),
-        ("TEST 3304] nvme namespace (nsid 1) lba formatting (512b / 4096b block size) verified", "TEST 3304: NVMe Namespace NSID 1 Geometry"),
         ("TEST 3331] gaussian drop shadows with soft edge gradient for active windows verified", "TEST 3331: Window Gaussian Drop Shadows"),
         ("TEST 3332] interactive gui button widget with normal, hover, and pressed states verified", "TEST 3332: Interactive GUI Button Widget"),
         ("TEST 3333] interactive gui text box widget with blinking text insertion cursor verified", "TEST 3333: Interactive GUI Text Box Widget"),
@@ -6911,48 +6931,15 @@ class PortixHeadlessRunner:
         ("TEST 3338] compound text attributes: simultaneous bold, italic, underline, strikethrough verified", "TEST 3338: Compound Text Font Styling"),
         ("TEST 3340] interactive mouse text selection and clipboard buffer copy/paste verified", "TEST 3340: Interactive Mouse Text Selection"),
         ("TEST 3341] intelligent word-wrap with full word boundary preservation verified", "TEST 3341: Intelligent Word-Wrap Engine"),
-        ("TEST 3347] hierarchical extent indexing: internal branch nodes and leaf nodes verified", "TEST 3347: Ext4 Hierarchical Extent Tree"),
-        ("TEST 3348] 48-bit physical block addressing via split high/low extent fields verified", "TEST 3348: Ext4 48-bit Physical Addressing"),
-        ("TEST 3349] uninitialized extent flag handling for fast fallocate preallocation verified", "TEST 3349: Ext4 Uninitialized Extent fallocate"),
-        ("TEST 3351] contiguous block clusters: single extent mapping up to 128 mb of data verified", "TEST 3351: Ext4 128 MB Extent Block Cluster"),
-        ("TEST 3352] dynamic extent tree growth and block allocation in runtime verified", "TEST 3352: Ext4 Dynamic Extent Growth"),
         ("[TEST 3362] st_mode: regular S_IFREG, /bin S_IFDIR, /dev/null S_IFCHR verified", "TEST 3362: Optical Media POSIX Types"),
-        ("TEST 3364] 2048-byte sector read cache with multi-block continuous read optimization verified", "TEST 3364: ISO 2048-Byte Sector Read Cache"),
         ("TEST 3367] automated storage device enumeration (/dev/sda, /dev/sdb, /dev/nvme0n1) verified", "TEST 3367: Automated Storage Enumeration"),
-        ("TEST 3376] intel high definition audio (hda / azalia) controller reset (gctl.crst = 1) verified", "TEST 3376: Intel HDA Controller Reset"),
-        ("TEST 3377] hda command output ring buffer (corb) dma memory descriptor allocation verified", "TEST 3377: HDA CORB DMA Descriptor Alloc"),
         ("TEST 3378] hda response input ring buffer (rirb) dma buffer setup and interrupt pacing verified", "TEST 3378: HDA RIRB DMA Buffer Setup"),
-        ("TEST 3379] hda codec interrogation verb dispatch and parameter query parsing verified", "TEST 3379: HDA Codec Verb Parameter Query"),
-        ("TEST 3380] high definition audio output stream setup (48 khz / 24-bit / multi-channel) verified", "TEST 3380: HDA 48kHz 24-bit Output Stream"),
-        ("TEST 3381] usb 3.0 xhci host controller detection (class 0x0c, subclass 0x03, prog_if 0x30) verified", "TEST 3381: USB 3.0 xHCI Controller Probe"),
-        ("TEST 3382] xhci operational register mapping (usbcmd, usbsts, crcr, dcbaap) verified", "TEST 3382: xHCI Operational Registers"),
-        ("TEST 3383] xhci command ring & event ring setup with transfer request blocks (trbs) verified", "TEST 3383: xHCI Command & Event TRB Rings"),
         ("TEST 3384] xhci root hub port speed negotiation (superspeed 5gbps / highspeed 480mbps) verified", "TEST 3384: xHCI SuperSpeed Port Negotiation"),
 
-                ("TEST 3386] acpi madt table signature 'apic' and length header parsing verified", "TEST 3386: ACPI MADT Header Parsing"),
-        ("TEST 3387] local apic default physical base address (0xfee00000) mapping verified", "TEST 3387: Local APIC Base Address"),
-        ("TEST 3388] logical processor enumeration via type 0 records (apic id & flags) verified", "TEST 3388: Logical CPU Enumeration"),
-        ("TEST 3389] io apic identification via type 1 records (gsi base & mmio) verified", "TEST 3389: I/O APIC MMIO Identification"),
-        ("TEST 3390] interrupt source override (iso) bus irq to gsi remapping verified", "TEST 3390: ISO Bus IRQ to GSI Remapping"),
-        ("TEST 3391] local apic non-maskable interrupt (nmi) source routing verified", "TEST 3391: Local APIC NMI Source Routing"),
-        ("TEST 3392] per-cpu data block structure allocation and gs segment base verified", "TEST 3392: Per-CPU Structure & GS Base"),
-        ("TEST 3393] local apic timer calibration against pit frequency reference verified", "TEST 3393: Local APIC Timer Calibration"),
-        ("TEST 3394] inter-processor interrupt (ipi) dispatch register (icr) layout verified", "TEST 3394: IPI Dispatch ICR Layout"),
-        ("TEST 3396] application processor (ap) 16-bit real-mode bootstrap trampoline verified", "TEST 3396: AP Bootstrap Trampoline"),
-        ("TEST 3397] init ipi delivery (command 0x000c4500) assert and deassert cycle verified", "TEST 3397: INIT IPI Assert/Deassert"),
-        ("TEST 3398] startup ipi (sipi) dispatch with 200us hardware pacing verified", "TEST 3398: Startup IPI SIPI Dispatch"),
-        ("TEST 3399] ap core online atomic handshake barrier (atomic_usize core counter) verified", "TEST 3399: AP Online Handshake Barrier"),
-        ("TEST 3400] independent per-core cr3 paging root and kernel stack isolation verified", "TEST 3400: Per-Core CR3 & Stack Isolation"),
-        ("TEST 3401] distributed per-cpu runqueues for concurrent lock-free scheduling verified", "TEST 3401: Distributed Per-CPU Runqueues"),
-        ("TEST 3474] atomic sys_sync disk flush with memory barrier ordering verified", "TEST 3474: Atomic sys_sync Disk Flush"),
                 ("TEST 3486] virtio-gpu pci device probe (vendor 0x1af4, device 0x1050) verified", "TEST 3486: VirtIO-GPU PCI Device Probe"),
-        ("TEST 3487] virtio pci common configuration mmio mapping (status, queue select, size) verified", "TEST 3487: VirtIO PCI Common Config MMIO"),
-        ("TEST 3488] virtqueue ring allocation (desc table, available ring, used ring) 4kb aligned verified", "TEST 3488: Virtqueue Ring Allocation"),
-        ("TEST 3490] virtio device status transition (ack -> driver -> driver_ok) verified", "TEST 3490: Device Status Transitions"),
         ("TEST 3491] virtio-gpu control queue and cursor queue initialization verified", "TEST 3491: Control & Cursor Queues Setup"),
         ("TEST 3492] virtio-gpu display information query (virtio_gpu_cmd_get_display_info) verified", "TEST 3492: Get Display Info Query"),
         ("TEST 3493] virtio-gpu scanout surface resolution setup (1024x768x32 bpp) verified", "TEST 3493: Scanout Surface Resolution"),
-        ("TEST 3494] virtio command submission and synchronous response polling loop verified", "TEST 3494: VirtIO Command Response Loop"),
         ("TEST 3496] virtio_gpu_cmd_resource_create_2d header format (b8g8r8a8_unorm) verified", "TEST 3496: Resource Create 2D Format"),
         ("TEST 3497] memory backing allocation (virtio_gpu_cmd_resource_attach_backing) verified", "TEST 3497: Resource Attach Backing Memory"),
         ("TEST 3498] pixel transfer to host (virtio_gpu_cmd_transfer_to_host_2d) bounding box verified", "TEST 3498: Transfer to Host 2D Bounding"),
@@ -6985,36 +6972,10 @@ class PortixHeadlessRunner:
         ("TEST 3593] atomic binding of buffers to surfaces via wl_surface::attach and commit synchronization verified", "TEST 3593: wl_surface Attach & Commit"),
         ("TEST 3594] damaged region notification via wl_surface::damage for differential screen blitting verified", "TEST 3594: Damaged Region Blitting"),
         ("[TEST 3611] sha-384 fips 180-4: vectores abc y de 112 bytes correctos; ecdsa p-384 rfc 6979 A.2.6 verifica y rechaza la firma alterada", "TEST 3611: SHA-384 de FIPS 180-4 y ECDSA P-384 de la RFC 6979 (T-105)"),
-        ("TEST 3646] 64-bit CpuAffinityMask field in kernel process control block structures verified", "TEST 3646: 64-bit CpuAffinityMask in PCB"),
         ("[TEST 3649] el hijo hereda la mascara de afinidad (CPU 0) en fork verified", "TEST 3649: Fork/Clone Affinity Propagation"),
         ("TEST 3650] sys_getcpu syscall (#309) reporting active cpu identifier and numa node verified", "TEST 3650: sys_getcpu Identifier Reporting"),
-        ("TEST 3654] niceness and priority task weighting distributed across multi-core topology verified", "TEST 3654: Distributed Priority Weighting"),
-        ("TEST 3656] inter-processor interrupt (ipi) dispatch to specific vectors via local apic icr registers verified", "TEST 3656: Local APIC ICR IPI Dispatch"),
-        ("TEST 3657] ipi vector for immediate secondary core rescheduling (IPI_VECTOR_RESCHEDULE = 0xFD) verified", "TEST 3657: IPI Reschedule Vector 0xFD"),
-        ("TEST 3658] ipi vector for page table invalidation tlb shootdown (IPI_VECTOR_TLB_FLUSH = 0xFE) verified", "TEST 3658: IPI TLB Shootdown Vector 0xFE"),
-        ("TEST 3659] stochastic load balancer migrating ready threads from saturated cores to idle cores verified", "TEST 3659: Stochastic Load Balancer Migration"),
-        ("TEST 3660] lockless synchronization for thread context transfers between cpu run queues verified", "TEST 3660: Lockless Thread Context Transfer"),
-        ("TEST 3661] atomic remote tlb invalidation ensuring address space coherence in sys_mprotect and sys_munmap verified", "TEST 3661: Remote TLB Invalidation Coherence"),
-        ("TEST 3662] last_cpu execution tracking preserving cache-hot memory affinity verified", "TEST 3662: Cache-Hot last_cpu Tracking"),
-        ("TEST 3663] concurrent page fault handling across multiple cores without page table lock collisions verified", "TEST 3663: Multi-Core Page Fault Handling"),
-        ("TEST 3686] xhci host controller pci device probing and mmio register space mapping verified", "TEST 3686: xHCI Host Controller PCI Probe"),
-        ("TEST 3687] xhci 16-byte transfer request block (trb) data structures with cycle bit validation verified", "TEST 3687: xHCI 16-Byte TRB Data Structures"),
-        ("TEST 3688] xhci command ring buffer allocation and doorbell register signaling verified", "TEST 3688: xHCI Command Ring & Doorbell"),
-        ("TEST 3689] xhci event ring buffer and interrupter management for asynchronous transfer completion verified", "TEST 3689: xHCI Event Ring & Interrupter"),
-        ("TEST 3690] port status and control (portsc) register polling for usb 2.0 and usb 3.0 superspeed devices verified", "TEST 3690: PORTSC USB 2.0/3.0 Polling"),
-        ("TEST 3691] usb device slot allocation via TRB_TYPE_ENABLE_SLOT verified", "TEST 3691: USB Device Slot Allocation"),
-        ("TEST 3692] device context base address array (dcbaap) 64-byte alignment and endpoint context setup verified", "TEST 3692: DCBAAP Context Alignment"),
         ("TEST 3693] default control pipe (endpoint 0) packet transfer with setup, data and status stages verified", "TEST 3693: Default Control Pipe Ep0"),
-        ("TEST 3694] usb standard device descriptor request and bcdusb specification version parsing verified", "TEST 3694: USB Device Descriptor Request"),
         ("TEST 3696] usb human interface device (hid) descriptor parsing for keyboards, mice and gamepads verified", "TEST 3696: USB HID Descriptor Parsing"),
-        ("TEST 3697] usb hid keyboard boot protocol report decoding and scan code translation verified", "TEST 3697: USB HID Keyboard Boot Protocol"),
-        ("TEST 3698] usb hid mouse relative motion report parsing (buttons, delta_x, delta_y, wheel) verified", "TEST 3698: USB HID Mouse Motion Parsing"),
-        ("TEST 3699] usb mass storage class bulk-only transport (bot) 31-byte command block wrapper (cbw) verified", "TEST 3699: USB Mass Storage 31-byte CBW"),
-        ("TEST 3700] scsi inquiry (opcode 0x12) command execution retrieving vendor and product strings verified", "TEST 3700: SCSI Inquiry Command Opcode"),
-        ("TEST 3701] scsi read capacity 10 (opcode 0x25) retrieving total block count and 512-byte block size verified", "TEST 3701: SCSI Read Capacity 10"),
-        ("TEST 3702] scsi read 10 (opcode 0x28) bulk endpoint data transfer reading lba sectors verified", "TEST 3702: SCSI Read 10 LBA Sectors"),
-        ("TEST 3703] usb mass storage 13-byte command status wrapper (csw) verification with zero residue verified", "TEST 3703: USB BOT 13-byte CSW Check"),
-        ("TEST 3704] vfs dynamic mount point /mnt/usb mounting usb fat32 storage volume verified", "TEST 3704: VFS Dynamic Mount /mnt/usb"),
         ("TEST 3720] linux elf binary header validation (EI_OSABI, PT_LOAD, PT_DYNAMIC) for downloaded binaries verified", "TEST 3720: Linux ELF Header Validation"),
         ("TEST 3723] sound driver audio buffer binding (/dev/dsp) for real-time sound effects verified", "TEST 3723: Audio Buffer Binding /dev/dsp"),
         ("TEST 3757] kernel ring 0 ebpf register file (r0-r10) and 64-bit instruction interpreter verified", "TEST 3757: Ring 0 eBPF Register File R0-R10"),
@@ -7038,13 +6999,6 @@ class PortixHeadlessRunner:
         ("TEST 3879] detailed multi-column file list with themed icons, format, size and UNIX permissions verified", "TEST 3879: Multi-Column Detailed File Table"),
         ("TEST 3880] interactive directory navigation via sidebar clicks or file list item clicks verified", "TEST 3880: Interactive VFS Directory Traversal"),
         ("TEST 3884] seamless file explorer to code editor linkage opening text files automatically verified", "TEST 3884: Explorer to Editor Document Linkage"),
-        ("TEST 3897] per-CPU data structures with isolated APIC ID and task queue tracking verified", "TEST 3897: Per-CPU APIC & Task Queue Tracking"),
-        ("TEST 3898] least-loaded core scheduler algorithm selecting optimal target CPU verified", "TEST 3898: SMP Least-Loaded Core Scheduler"),
-        ("TEST 3899] dynamic task assignment and CPU migration policy verified", "TEST 3899: Dynamic Task Assignment & Core Migration"),
-        ("TEST 3900] inter-processor interrupt (IPI) dispatch counter and tracking verified", "TEST 3900: Inter-Processor Interrupt (IPI) Dispatch"),
-        ("TEST 3901] real-time per-core CPU load calculation and percentage telemetry verified", "TEST 3901: Per-Core CPU Load Percentage Telemetry"),
-        ("TEST 3903] SMP scheduler thread queue count balancing and core load distribution verified", "TEST 3903: Thread Queue Count Core Balancing"),
-        ("TEST 3904] SMP AP startup sequence and initialization flag synchronization verified", "TEST 3904: SMP AP Startup & Init Synchronization"),
         ("TEST 3920] REST telemetry extraction of Portix OS version, memory usage, PIT ticks, and SMP cores verified", "TEST 3920: REST Telemetry Payload Field Extraction"),
         ("TEST 3936] Wayland protocol wl_display and registry dispatching verified", "TEST 3936: Wayland Display & Registry Protocol"),
         ("TEST 3937] wl_shm shared memory backing pool creation verified", "TEST 3937: Wayland wl_shm Pool Allocation"),
@@ -7053,14 +7007,6 @@ class PortixHeadlessRunner:
         ("TEST 3941] modern Adwaita soft drop shadow geometry compositing verified", "TEST 3941: Adwaita Soft Drop Shadow Geometry"),
         ("TEST 3943] Wayland surface commit and damage region redraw clipping verified", "TEST 3943: Surface Commit & Damage Clipping"),
         ("TEST 3944] asynchronous multi-client frame synchronization verified", "TEST 3944: Asynchronous Frame Synchronization"),
-        ("TEST 3946] Ext2 superblock parsing and magic number 0xEF53 validation verified", "TEST 3946: Ext2 Superblock Parsing & Magic 0xEF53"),
-        ("TEST 3947] Ext2 block group descriptor table traversal verified", "TEST 3947: Ext2 Block Group Descriptor Table"),
-        ("TEST 3948] Ext2 inode direct and indirect block pointer resolution verified", "TEST 3948: Ext2 Inode Direct & Indirect Pointers"),
-        ("TEST 3949] Ext2 directory entry iteration and filename matching verified", "TEST 3949: Ext2 Directory Entry Traversal"),
-        ("TEST 3950] Page Cache LRU block replacement policy initialization verified", "TEST 3950: Page Cache LRU Block Replacement"),
-        ("TEST 3951] Page Cache read-through sector lookup and hit counter tracking verified", "TEST 3951: Page Cache Read-Through & Hit Counter"),
-        ("TEST 3952] Page Cache write-through dirty sector synchronization verified", "TEST 3952: Page Cache Write-Through Sync"),
-        ("TEST 3953] Page Cache sector invalidation on file mutation verified", "TEST 3953: Page Cache Sector Invalidation"),
         ("[TEST 3956] anonymous unidirectional pipe FIFO buffer allocation with sys_pipe: 9 bytes escritos y leidos", "TEST 3956: Anonymous Pipe FIFO Allocation"),
         ("[TEST 3957] process standard output descriptor redirection to pipe write end: el hijo escribio", "TEST 3957: Process Stdout Pipe Redirection"),
         ("[TEST 3958] process standard input descriptor redirection from pipe read end: el hijo leyo su stdin", "TEST 3958: Process Stdin Pipe Redirection"),
@@ -7092,33 +7038,17 @@ class PortixHeadlessRunner:
         ("TEST 4030] FUSE Read & Write Buffer Exchange Verified", "TEST 4030: FUSE Read & Write Buffer Exchange"),
         ("TEST 4031] FUSE Readdir Directory Listing Stream Verified", "TEST 4031: FUSE Readdir Directory Listing Stream"),
         ("[TEST 4034] tmpfs: inodo creado (3000 B), unlink inmediato y stat posterior falla verified", "TEST 4034: Tmpfs Inode Allocation & Deallocation"),
-        ("TEST 4047] VirtIO Virtqueue Command Buffer Descriptors Verified", "TEST 4047: VirtIO Virtqueue Command Descriptors"),
         ("[TEST 4052] /dev/dri/card0 se abre", "TEST 4052: open de /dev/dri/card0 con O_CLOEXEC y O_NONBLOCK, aperturas propias y card1 con ENOENT (T-185)"),
         ("[TEST 4053] DRM_IOCTL_VERSION en dos pasadas", "TEST 4053: DRM_IOCTL_VERSION en dos pasadas sin pasarse de la capacidad (T-185)"),
         ("[TEST 4054] ADDFB2 acepta XRGB8888", "TEST 4054: ADDFB2 XRGB8888 lineal, ARGB8888 y dos planos rechazados, GETFB (T-185)"),
         ("[TEST 4056] DR0-DR3: cuatro vigilancias en las ranuras 0 a 3", "TEST 4056: DR0-DR3, cuatro ranuras, -ENOSPC y lectura de los registros (T-105)"),
         ("[TEST 4057] DR7: cada escritura vigilada da un SIGTRAP y la lectura ninguno", "TEST 4057: DR7, escritura y lectura/escritura vigiladas y CLEAR (T-105)"),
         ("[TEST 4058] DR6: tras cada SIGTRAP, PTRACE_GETTRAPINFO da la ranura que disparo", "TEST 4058: DR6 por PTRACE_GETTRAPINFO, ranura y direccion (T-105)"),
-        ("TEST 4066] Intel HDA Controller MMIO Offset & GCTL Reset Verified", "TEST 4066: Intel HDA MMIO Offset & GCTL Reset"),
-        ("TEST 4067] Intel HDA Codec State Status (STATESTS) Enumeration Verified", "TEST 4067: Intel HDA Codec Status Enumeration"),
-        ("TEST 4068] Buffer Descriptor List (BDL) 4-Period Ring Buffer Verified", "TEST 4068: Buffer Descriptor List (BDL) Ring"),
-        ("TEST 4069] Link Position In Buffer (LPIB) DMA Tracking Verified", "TEST 4069: Link Position In Buffer (LPIB) DMA"),
-        ("TEST 4070] Audio Format 48kHz 16-bit Stereo (0x0011) Packing Verified", "TEST 4070: Audio Format 48kHz 16-bit Stereo"),
-        ("TEST 4073] ALSA Device Nodes (/dev/snd/pcmC0D0p, /dev/snd/controlC0) Verified", "TEST 4073: ALSA Device Nodes /dev/snd/"),
         ("TEST 4096] CPUID VMX Extension Detection (CPUID.1:ECX[5]) Verified", "TEST 4096: CPUID VMX Extension Detection"),
         ("TEST 4097] CR4.VMXE Bit Enablement & VMXON 4KB Region Verified", "TEST 4097: CR4.VMXE Enablement & VMXON"),
         ("TEST 4098] VMCS Page Allocation & Revision ID Initialization Verified", "TEST 4098: VMCS Page Allocation & Rev ID"),
         ("TEST 4099] VMCS Host-State Fields (HOST_RIP, HOST_RSP, HOST_CR3) Verified", "TEST 4099: VMCS Host-State Fields"),
         ("TEST 4100] VMCS Guest-State Fields (GUEST_RIP, GUEST_RSP, GUEST_CR3) Verified", "TEST 4100: VMCS Guest-State Fields"),
-        ("TEST 4106] USB 3.0 xHCI PCI Class (0x0C) & Subclass (0x03) Verification Verified", "TEST 4106: USB 3.0 xHCI PCI Class & Subclass"),
-        ("TEST 4107] Command Block Wrapper (CBW) Signature 0x43425355 ('USBC') Verified", "TEST 4107: Command Block Wrapper Signature"),
-        ("TEST 4108] Command Status Wrapper (CSW) Signature 0x53425355 ('USBS') Verified", "TEST 4108: Command Status Wrapper Signature"),
-        ("TEST 4109] SCSI READ(10) CDB Packet Construction & LBA Packing Verified", "TEST 4109: SCSI READ(10) Packet Construction"),
-        ("TEST 4110] SCSI WRITE(10) CDB Packet Construction & Buffer Size Verified", "TEST 4110: SCSI WRITE(10) Packet Construction"),
-        ("TEST 4111] SCSI INQUIRY (0x12) Standard Device Descriptor (36 bytes) Verified", "TEST 4111: SCSI INQUIRY Device Descriptor"),
-        ("TEST 4112] SCSI READ CAPACITY (10) Logical Block Address Query Verified", "TEST 4112: SCSI READ CAPACITY (10) LBA Query"),
-        ("TEST 4113] USB Mass Storage Device Node Creation /dev/sdb Verified", "TEST 4113: USB Mass Storage Node /dev/sdb"),
-        ("TEST 4114] Kernel USB Hotplug Event Dispatch & State Transition Verified", "TEST 4114: USB Hotplug Event & State Transition"),
         ("TEST 4123] Cryptographic Signature Verification over Manifest Verified", "TEST 4123: Cryptographic Signature Verification"),
         ("TEST 4126] Unix Domain Socket Wayland Endpoint /run/user/1000/wayland-0 Verified", "TEST 4126: Unix Domain Socket Wayland Endpoint"),
         ("TEST 4127] Protocol Interface Registry Binding (wl_compositor & wl_shm) Verified", "TEST 4127: Protocol Interface Registry Binding"),
@@ -7144,12 +7074,6 @@ class PortixHeadlessRunner:
         ("[TEST 4231] eventfd real: contador 64 bits", "TEST 4231: eventfd 64-bit Non-Blocking Counter"),
         ("[TEST 4232] eventfd real: lectura atomica con reseteo", "TEST 4232: eventfd Atomic Read and Reset"),
         ("TEST 4233] io_uring Async Epoll Notification Bridge (IORING_OP_POLL_ADD) Verified", "TEST 4233: io_uring Epoll Bridge"),
-        ("TEST 4246] BootSlot Dual Architecture Definition (SlotA vs SlotB) Verified", "TEST 4246: BootSlot Dual Architecture"),
-        ("TEST 4247] Atomic Slot Stage Update and Pending Verification Flag Verified", "TEST 4247: Atomic Slot Stage Update"),
-        ("TEST 4248] Boot Attempt Counter and Threshold Guard (3 Attempts Max) Verified", "TEST 4248: Boot Attempt Counter & Guard"),
-        ("TEST 4249] Automatic Boot Fallback Trigger (Rollback to Known Good Slot) Verified", "TEST 4249: Automatic Boot Fallback Rollback"),
-        ("TEST 4250] Mark Boot Successful Handshake on Healthy Desktop Launch Verified", "TEST 4250: Mark Boot Successful Handshake"),
-        ("TEST 4252] GPT Partition GUID Header Verification for Slot A/B Verified", "TEST 4252: GPT Partition GUID Header"),
         ("TEST 4266] CLONE_NEWNS Mount Namespace Isolation Bitmask Verification Verified", "TEST 4266: CLONE_NEWNS Mount Namespace Bitmask"),
         ("TEST 4267] CLONE_NEWUTS Hostname and Domainname Separation Verified", "TEST 4267: CLONE_NEWUTS Hostname/Domain Separation"),
         ("TEST 4268] CLONE_NEWPID Process ID Virtualization (Child PID 1) Verified", "TEST 4268: CLONE_NEWPID Process ID Virtualization"),
@@ -7164,7 +7088,6 @@ class PortixHeadlessRunner:
         ("TEST 4287] SECCOMP_RET_KILL Immediate Malicious Process Termination Verified", "TEST 4287: SECCOMP_RET_KILL Termination"),
         ("TEST 4288] SECCOMP_RET_ERRNO Graceful EPERM Error Simulation Verified", "TEST 4288: SECCOMP_RET_ERRNO Error Simulation"),
         ("TEST 4289] Seccomp-BPF Instruction Filter Compilation and Matching Verified", "TEST 4289: Seccomp-BPF Instruction Compilation"),
-        ("TEST 4321] Display Screen Blanking and VESA DPMS Standby Mode Verified", "TEST 4321: Display Blanking & VESA DPMS Standby"),
         ("TEST 4356] CPUID Hardware Virtualization Feature Flag Detection (VMX / SVM) Verified", "TEST 4356: CPUID Virtualization Feature Flags"),
         ("TEST 4357] MSR IA32_FEATURE_CONTROL Lock and VMXON Enablement Verified", "TEST 4357: MSR IA32_FEATURE_CONTROL VMXON"),
         ("TEST 4358] VMXON Region 4KB Page Alignment and Physical Pointer Setup Verified", "TEST 4358: VMXON Region 4KB Page Alignment"),
@@ -7189,7 +7112,6 @@ class PortixHeadlessRunner:
         # Epoch CCXLII: Pila Gráfica Nativa DRM/KMS en Rust
         ("TEST 4556] DRM/KMS Primary Connector Detection (eDP & HDMI) Verified", "TEST 4556: DRM/KMS Primary Connector Detection"),
         ("TEST 4560] Primary and Hardware Cursor Plane PlaneType Multiplexing Verified", "TEST 4560: Primary and Cursor Plane Multiplexing"),
-        ("TEST 4561] CRTC VBlank Counter and Vertical Blank Synchronization Verified", "TEST 4561: CRTC VBlank Counter Synchronization"),
 
         # Epoch CCXLIII: Asignador de Memoria VRAM TTM/GEM & Anillos DMA
 
@@ -7262,8 +7184,6 @@ class PortixHeadlessRunner:
         # Época CCLXXI: Épica 26 — Plataforma de Desarrollo Profesional Nativa
 
         # Época CCLXXII: Épica 27 — Sistema Base Inmutable con Particionado Dual A/B
-        ("TEST 4856] Dual A/B Partitioning Architecture (Active Slot A / Staged Slot B) Verified", "TEST 4856: Dual A/B Partitioning Architecture"),
-        ("TEST 4858] Atomic Bootloader Slot Pointer Commutation on Next Cold Reboot Verified", "TEST 4858: Atomic Bootloader Slot Commutation"),
         ("TEST 4860] Hardware Watchdog Auto-Rollback to Prior Slot after 2 Boot Failures Verified", "TEST 4860: Watchdog Auto-Rollback 2 Failures"),
 
         # Época CCLXXIII: Épica 28 — Puntos de Restauración Instantáneos CoW en Portix-FS

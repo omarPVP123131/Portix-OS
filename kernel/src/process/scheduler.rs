@@ -738,7 +738,12 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         if crate::time::pit::IRQ0_HUECO_NUEVO.swap(0, core::sync::atomic::Ordering::Relaxed) != 0 {
             crate::time::pit::IRQ0_SITIO_RIP.store(sample_rip, core::sync::atomic::Ordering::Relaxed);
         }
-        if pid != 0 && (in_user || sample_rip >= 0x1000) && crate::arch::smp::is_bsp() {
+        // [T-256] Cada CPU muestrea a su proceso actual. Antes sólo el BSP: un
+        // proceso que corría entero en un AP no dejaba ni una muestra (la CI vio
+        // `n=0/0` con el TSC midiendo 78 % para quemar_fnv). `sample` y la
+        // atribución de símbolos sólo usan `try_lock`: desde el tick de un AP
+        // pierden la muestra si el cerrojo está ocupado, nunca esperan.
+        if pid != 0 && (in_user || sample_rip >= 0x1000) {
             crate::system::devsuite::sample(pid, sample_rip, sample_rsp, in_user);
         }
     }

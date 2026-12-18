@@ -1413,6 +1413,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Ok(r) => println!("[TEST 5013] una ext2 de 1 KiB monta y escribe en un namespace NVMe de 4 KiB: {}", r),
         Err(e) => println!("[TEST 5013] FAIL:{}", e),
     }
+    // [T-105, lote 5] TEST 3031: el namespace 3 del NVMe es un disco GPT
+    // (MBR protectora, entradas 1 y 5): nodos, menores y limites exactos.
+    match t105_gpt_partitions() {
+        Ok(r) => println!("[TEST 3031] gpt con mbr protectora: nvme0n3p1 y nvme0n3p5 salen de las entradas 1 y 5: {}", r),
+        Err(e) => println!("[TEST 3031] FAIL:{}", e),
+    }
     // [T-223, RFC-0014] TEST 5014 y 5015: bind de AF_UNIX crea el nodo como
     // Linux (ruta relativa al cwd, EADDRINUSE con la ruta ocupada, EACCES sin
     // escritura en el directorio, modo con umask, error si el nodo no se crea),
@@ -38067,48 +38073,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2686. Python 3 Ring-3 Interpreter: Basic Arithmetic & Variables
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2686] PENDIENTE: Python 3 Ring-3 Interpreter: Basic Arithmetic & Variables (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 2687. Python 3 Ring-3 Interpreter: Data Structures & User Functions
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2687] PENDIENTE: Python 3 Ring-3 Interpreter: Data Structures & User Functions (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 2688. Python 3 Ring-3 Interpreter: Math Module & Factorials
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2688] PENDIENTE: Python 3 Ring-3 Interpreter: Math Module & Factorials (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 2689. ELF64 Dynamic Linker: DT_NEEDED & PT_DYNAMIC Parsing
-    {
-        println!("[TEST 2689] PENDIENTE: ELF64 Dynamic Linker & ldd Inspection (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-
-    // 2691. ELF64 Dynamic Linker: AMD64 System V Relocations (GLOB_DAT, JUMP_SLOT, RELATIVE)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2691] PENDIENTE: ELF64 Dynamic Linker: AMD64 System V Relocations (GLOB_DAT, JUMP_SLOT, RELATIVE) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
     // 2692. /dev/dsp se abre para lectura y escritura
     // [T-151] Antes decía «verified (44.1kHz 16-bit Stereo)»: solo comprueba el open.
     {
@@ -38419,22 +38383,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2716. Linux Auxiliary Vector (auxv) Inspection & Validation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2716] PENDIENTE: Linux Auxiliary Vector (auxv) Inspection & Validation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2717. Dynamic ELF PIE (ET_DYN) Format Validation & Load Bias
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2717] PENDIENTE: Dynamic ELF PIE (ET_DYN) Format Validation & Load Bias (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 2718. PT_INTERP Dynamic Linker Resolution & Standard Shared Objects
     {
         // [T-004] Antes bastaba con que existieran dos stubs de 512 B. Ahora se exige que
@@ -38524,22 +38472,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-
-    // 2726. Dynamic ELF GOT/PLT AMD64 Relocation Types
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2726] PENDIENTE: Dynamic ELF GOT/PLT AMD64 Relocation Types (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2727. Standard C Dynamic Library Symbol Resolution
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2727] PENDIENTE: Standard C Dynamic Library Symbol Resolution (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 2728. POSIX Pseudo-Terminal (PTY) Master Device Allocation via /dev/ptmx
     {
@@ -40651,54 +40583,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3026. Master Boot Record (MBR) 512-Byte Sector Layout
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3026] PENDIENTE: Master Boot Record (MBR) 512-Byte Sector Layout (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3027. MBR Partition Signature Verification (0x55, 0xAA)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3027] PENDIENTE: MBR Partition Signature Verification (0x55, 0xAA) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3028. MBR 4-Entry Partition Table Offset (0x1BE)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3028] PENDIENTE: MBR 4-Entry Partition Table Offset (0x1BE) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3029. Partition Type Identifiers (0x83 Linux, 0x0B FAT32)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3029] PENDIENTE: Partition Type Identifiers (0x83 Linux, 0x0B FAT32) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3030. Protective MBR Detection (0xEE Type Byte)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3030] PENDIENTE: Protective MBR Detection (0xEE Type Byte) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3031. GUID Partition Table (GPT) "EFI PART" Signature
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3031] PENDIENTE: GUID Partition Table (GPT) \"EFI PART\" Signature (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3057, 3060, 3062. [T-105] fsck de Portix sobre imagenes escritas aqui: un
     // superbloque ext2 y un sector de arranque FAT32, cada uno bien y mal formado.
     // fsck solo lee esas estructuras (no recorre inodos ni FAT) y no escribe nada.
@@ -41483,127 +41367,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3221] PENDIENTE: multi-window z-order depth sorting and focus management verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3226. unified portixbootinfo structure contract between bios and uefi verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3226] PENDIENTE: unified portixbootinfo structure contract between bios and uefi verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3227. contiguous block i/o disk sector reading for kernel.bin verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3227] PENDIENTE: contiguous block i/o disk sector reading for kernel.bin verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3228. clean 8gb identity page table initialization in uefi loader verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3228] PENDIENTE: clean 8gb identity page table initialization in uefi loader verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3229. exitbootservices memory map transition and runtime reclamation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3229] PENDIENTE: exitbootservices memory map transition and runtime reclamation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3230. acpi rsdp / xsdt table discovery across firmware types verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3230] PENDIENTE: acpi rsdp / xsdt table discovery across firmware types verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3231. dual gpt and mbr partition scheme coexistence and esp detection verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3231] PENDIENTE: dual gpt and mbr partition scheme coexistence and esp detection verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3232. linear framebuffer detection via gop and vbe interfaces verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3232] PENDIENTE: linear framebuffer detection via gop and vbe interfaces verified (el sustrato existe: detección del framebuffer lineal VBE en stage2; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
-
-
-    // 3249. s5 software poweroff acpi shutdown sequence via pm1a control port verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3249] PENDIENTE: s5 software poweroff acpi shutdown sequence via pm1a control port verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3250. real-time clock (rtc) cmos alarm interrupts and periodic ticks verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3250] PENDIENTE: real-time clock (rtc) cmos alarm interrupts and periodic ticks verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3257. fat mirroring consistency check between fat1 and fat2 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3257] PENDIENTE: fat mirroring consistency check between fat1 and fat2 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3258. lfn (long file name) directory entry checksum verification verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3258] PENDIENTE: lfn (long file name) directory entry checksum verification verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3259. ext2 superblock revision 1 inode allocation bitmap integrity verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3259] PENDIENTE: ext2 superblock revision 1 inode allocation bitmap integrity verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3260. dirty buffer cache flushing on sys_sync syscall verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3260] PENDIENTE: dirty buffer cache flushing on sys_sync syscall verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3262. file truncation with cluster deallocation accounting verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3262] PENDIENTE: file truncation with cluster deallocation accounting verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3263. sparse file hole punching and non-allocated cluster reads verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3263] PENDIENTE: sparse file hole punching and non-allocated cluster reads verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3264. cross-device link rejection (exdev) across different mountpoints verified
     {
@@ -41626,150 +41389,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3270] SIN-SUSTRATO (T-079): seccomp-style syscall filtering table and bpf filter validation verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-
-    // 3286. ahci sata hba controller probe & pci capability identification verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3286] PENDIENTE: ahci sata hba controller probe & pci capability identification verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3287. ahci generic host control (ghc) & abar mmio memory register mapping verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3287] PENDIENTE: ahci generic host control (ghc) & abar mmio memory register mapping verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3288. ahci enable (ghc.ae = 1) & hba reset (ghc.hr = 1) handshake verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3288] PENDIENTE: ahci enable (ghc.ae = 1) & hba reset (ghc.hr = 1) handshake verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3289. frame information structure (fis) command h2d (0x27) construction verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3289] PENDIENTE: frame information structure (fis) command h2d (0x27) construction verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3290. physical region descriptor table (prdt) 64-bit dma descriptor allocation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3290] PENDIENTE: physical region descriptor table (prdt) 64-bit dma descriptor allocation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3291. ahci command list header 32-slot command issue & completion tracking verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3291] PENDIENTE: ahci command list header 32-slot command issue & completion tracking verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3292. sata identify device (0xec) data buffer parsing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3292] PENDIENTE: sata identify device (0xec) data buffer parsing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3293. sata read dma ext (0x25) 48-bit lba high-speed block reading verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3293] PENDIENTE: sata read dma ext (0x25) 48-bit lba high-speed block reading verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3294. sata write dma ext (0x35) block commit & fis d2h acknowledge verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3294] PENDIENTE: sata write dma ext (0x35) block commit & fis d2h acknowledge verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3296. nvme pcie express controller detection (class 0x01, subclass 0x08) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3296] PENDIENTE: nvme pcie express controller detection (class 0x01, subclass 0x08) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3297. nvme mmio register layout (cap, vs, cc, csts, aqa, asq, acq) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3297] PENDIENTE: nvme mmio register layout (cap, vs, cc, csts, aqa, asq, acq) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3298. nvme admin submission queue & admin completion queue setup verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3298] PENDIENTE: nvme admin submission queue & admin completion queue setup verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3299. nvme doorbell register stride & submission tracking verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3299] PENDIENTE: nvme doorbell register stride & submission tracking verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3300. nvme identify controller (0x06) command execution & capability parse verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3300] PENDIENTE: nvme identify controller (0x06) command execution & capability parse verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3301. nvme i/o queue pair creation (create i/o cq & create i/o sq) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3301] PENDIENTE: nvme i/o queue pair creation (create i/o cq & create i/o sq) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3302. nvme block read command with physical region page (prp1/prp2) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3302] PENDIENTE: nvme block read command with physical region page (prp1/prp2) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3303. nvme block write command with completion queue phase tag verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3303] PENDIENTE: nvme block write command with completion queue phase tag verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3304. nvme namespace (nsid 1) lba formatting (512b / 4096b block size) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3304] PENDIENTE: nvme namespace (nsid 1) lba formatting (512b / 4096b block size) verified (el sustrato existe: driver NVMe real (kernel/src/drivers/storage/nvme.rs, [SILICIO-NVME-LBA0] en la suite); prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
 
@@ -41831,48 +41450,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 3347. hierarchical extent indexing: internal branch nodes and leaf nodes verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3347] PENDIENTE: hierarchical extent indexing: internal branch nodes and leaf nodes verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3348. 48-bit physical block addressing via split high/low extent fields verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3348] PENDIENTE: 48-bit physical block addressing via split high/low extent fields verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3349. uninitialized extent flag handling for fast fallocate preallocation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3349] PENDIENTE: uninitialized extent flag handling for fast fallocate preallocation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3351. contiguous block clusters: single extent mapping up to 128 mb of data verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3351] PENDIENTE: contiguous block clusters: single extent mapping up to 128 mb of data verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3352. dynamic extent tree growth and block allocation in runtime verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3352] PENDIENTE: dynamic extent tree growth and block allocation in runtime verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
     // 3362. posix file type mapping (regular, directory, symlink, block/char device) verified
     {
         // [CICLO 47] Prueba REAL que sustituye a la tautologica retirada en el ciclo 46.
@@ -41890,15 +41467,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 3362] file type failed: reg={:o} dir={:o} chr={:o}", reg, dir, chr);
         }
-    }
-
-
-    // 3364. 2048-byte sector read cache with multi-block continuous read optimization verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3364] PENDIENTE: 2048-byte sector read cache with multi-block continuous read optimization verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
 
@@ -41932,22 +41500,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3376. intel high definition audio (hda / azalia) controller reset (gctl.crst = 1) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3376] PENDIENTE: intel high definition audio (hda / azalia) controller reset (gctl.crst = 1) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3377. hda command output ring buffer (corb) dma memory descriptor allocation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3377] PENDIENTE: hda command output ring buffer (corb) dma memory descriptor allocation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3378. hda response input ring buffer (rirb) dma buffer setup and interrupt pacing verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -41956,181 +41508,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3378] SIN-SUSTRATO (T-184): hda response input ring buffer (rirb) dma buffer setup and interrupt pacing verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3379. hda codec interrogation verb dispatch and parameter query parsing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3379] PENDIENTE: hda codec interrogation verb dispatch and parameter query parsing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3380. high definition audio output stream setup (48 khz / 24-bit / multi-channel) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3380] PENDIENTE: high definition audio output stream setup (48 khz / 24-bit / multi-channel) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3381. usb 3.0 xhci host controller detection (class 0x0c, subclass 0x03, prog_if 0x30) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3381] PENDIENTE: usb 3.0 xhci host controller detection (class 0x0c, subclass 0x03, prog_if 0x30) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3382. xhci operational register mapping (usbcmd, usbsts, crcr, dcbaap) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3382] PENDIENTE: xhci operational register mapping (usbcmd, usbsts, crcr, dcbaap) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3383. xhci command ring & event ring setup with transfer request blocks (trbs) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3383] PENDIENTE: xhci command ring & event ring setup with transfer request blocks (trbs) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3384. xhci root hub port speed negotiation (superspeed 5gbps / highspeed 480mbps) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3384] SIN-SUSTRATO (T-203): xhci root hub port speed negotiation (superspeed 5gbps / highspeed 480mbps) (el driver xHCI del nucleo lee la velocidad de PORTSC, pero ninguna prueba lo ejecuta con un dispositivo USB conectado)");
-    }
-
-    // 3386. acpi madt table signature 'apic' and length header parsing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3386] PENDIENTE: acpi madt table signature 'apic' and length header parsing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3387. local apic default physical base address (0xfee00000) mapping verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3387] PENDIENTE: local apic default physical base address (0xfee00000) mapping verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3388. logical processor enumeration via type 0 records (apic id & flags) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3388] PENDIENTE: logical processor enumeration via type 0 records (apic id & flags) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3389. io apic identification via type 1 records (gsi base & mmio) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3389] PENDIENTE: io apic identification via type 1 records (gsi base & mmio) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3390. interrupt source override (iso) bus irq to gsi remapping verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3390] PENDIENTE: interrupt source override (iso) bus irq to gsi remapping verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3391. local apic non-maskable interrupt (nmi) source routing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3391] PENDIENTE: local apic non-maskable interrupt (nmi) source routing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3392. per-cpu data block structure allocation and gs segment base verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3392] PENDIENTE: per-cpu data block structure allocation and gs segment base verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3393. local apic timer calibration against pit frequency reference verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3393] PENDIENTE: local apic timer calibration against pit frequency reference verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3394. inter-processor interrupt (ipi) dispatch register (icr) layout verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3394] PENDIENTE: inter-processor interrupt (ipi) dispatch register (icr) layout verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3396. application processor (ap) 16-bit real-mode bootstrap trampoline verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3396] PENDIENTE: application processor (ap) 16-bit real-mode bootstrap trampoline verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3397. init ipi delivery (command 0x000c4500) assert and deassert cycle verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3397] PENDIENTE: init ipi delivery (command 0x000c4500) assert and deassert cycle verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3398. startup ipi (sipi) dispatch with 200us hardware pacing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3398] PENDIENTE: startup ipi (sipi) dispatch with 200us hardware pacing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3399. ap core online atomic handshake barrier (atomic_usize core counter) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3399] PENDIENTE: ap core online atomic handshake barrier (atomic_usize core counter) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3400. independent per-core cr3 paging root and kernel stack isolation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3400] PENDIENTE: independent per-core cr3 paging root and kernel stack isolation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3401. distributed per-cpu runqueues for concurrent lock-free scheduling verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3401] PENDIENTE: distributed per-cpu runqueues for concurrent lock-free scheduling verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3474. atomic sys_sync disk flush with memory barrier ordering verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3474] PENDIENTE: atomic sys_sync disk flush with memory barrier ordering verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
 
@@ -42142,30 +41525,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3486] SIN-SUSTRATO (T-125): virtio-gpu pci device probe (vendor 0x1af4, device 0x1050) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3487. virtio pci common configuration mmio mapping (status, queue select, size) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3487] PENDIENTE: virtio pci common configuration mmio mapping (status, queue select, size) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3488. virtqueue ring allocation (desc table, available ring, used ring) 4kb aligned verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3488] PENDIENTE: virtqueue ring allocation (desc table, available ring, used ring) 4kb aligned verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3490. virtio device status transition (ack -> driver -> driver_ok) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3490] PENDIENTE: virtio device status transition (ack -> driver -> driver_ok) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3491. virtio-gpu control queue and cursor queue initialization verified
     {
@@ -42189,14 +41548,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3493] SIN-SUSTRATO (T-125): virtio-gpu scanout surface resolution setup (1024x768x32 bpp) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-
-    // 3494. virtio command submission and synchronous response polling loop verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3494] PENDIENTE: virtio command submission and synchronous response polling loop verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3496. virtio_gpu_cmd_resource_create_2d header format (b8g8r8a8_unorm) verified
@@ -42479,14 +41830,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3646. 64-bit CpuAffinityMask field in kernel process control block structures verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3646] PENDIENTE: 64-bit CpuAffinityMask field in kernel process control block structures verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3649. inherited cpu affinity mask propagation during sys_fork and sys_clone verified
     {
         // [CICLO 47] Prueba REAL que sustituye a la tautologica retirada en el ciclo 46.
@@ -42518,148 +41861,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3650] SIN-SUSTRATO (T-202): sys_getcpu syscall (#309) reporting active cpu identifier and numa node verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3654. niceness and priority task weighting distributed across multi-core topology verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3654] PENDIENTE: niceness and priority task weighting distributed across multi-core topology verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3656. inter-processor interrupt (ipi) dispatch to specific vectors via local apic icr registers verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3656] PENDIENTE: inter-processor interrupt (ipi) dispatch to specific vectors via local apic icr registers verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3657. ipi vector for immediate secondary core rescheduling (IPI_VECTOR_RESCHEDULE = 0xFD) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3657] PENDIENTE: ipi vector for immediate secondary core rescheduling (IPI_VECTOR_RESCHEDULE = 0xFD) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3658. ipi vector for page table invalidation tlb shootdown (IPI_VECTOR_TLB_FLUSH = 0xFE) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3658] PENDIENTE: ipi vector for page table invalidation tlb shootdown (IPI_VECTOR_TLB_FLUSH = 0xFE) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3659. stochastic load balancer migrating ready threads from saturated cores to idle cores verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3659] PENDIENTE: stochastic load balancer migrating ready threads from saturated cores to idle cores verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3660. lockless synchronization for thread context transfers between cpu run queues verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3660] PENDIENTE: lockless synchronization for thread context transfers between cpu run queues verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3661. atomic remote tlb invalidation ensuring address space coherence in sys_mprotect and sys_munmap verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3661] PENDIENTE: atomic remote tlb invalidation ensuring address space coherence in sys_mprotect and sys_munmap verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3662. last_cpu execution tracking preserving cache-hot memory affinity verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3662] PENDIENTE: last_cpu execution tracking preserving cache-hot memory affinity verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3663. concurrent page fault handling across multiple cores without page table lock collisions verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3663] PENDIENTE: concurrent page fault handling across multiple cores without page table lock collisions verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3686. xhci host controller pci device probing and mmio register space mapping verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3686] PENDIENTE: xhci host controller pci device probing and mmio register space mapping verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3687. xhci 16-byte transfer request block (trb) data structures with cycle bit validation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3687] PENDIENTE: xhci 16-byte transfer request block (trb) data structures with cycle bit validation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3688. xhci command ring buffer allocation and doorbell register signaling verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3688] PENDIENTE: xhci command ring buffer allocation and doorbell register signaling verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3689. xhci event ring buffer and interrupter management for asynchronous transfer completion verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3689] PENDIENTE: xhci event ring buffer and interrupter management for asynchronous transfer completion verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3690. port status and control (portsc) register polling for usb 2.0 and usb 3.0 superspeed devices verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3690] PENDIENTE: port status and control (portsc) register polling for usb 2.0 and usb 3.0 superspeed devices verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3691. usb device slot allocation via TRB_TYPE_ENABLE_SLOT verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3691] PENDIENTE: usb device slot allocation via TRB_TYPE_ENABLE_SLOT verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3692. device context base address array (dcbaap) 64-byte alignment and endpoint context setup verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3692] PENDIENTE: device context base address array (dcbaap) 64-byte alignment and endpoint context setup verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
 
     // 3693. default control pipe (endpoint 0) packet transfer with setup, data and status stages verified
     {
         // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
         println!("[TEST 3693] SIN-SUSTRATO (T-203): default control pipe (endpoint 0) packet transfer with setup, data and status stages (el driver xHCI del nucleo hace la transferencia de control por EP0, pero ninguna prueba lo ejecuta con un dispositivo USB conectado)");
-    }
-
-    // 3694. usb standard device descriptor request and bcdusb specification version parsing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3694] PENDIENTE: usb standard device descriptor request and bcdusb specification version parsing verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
 
@@ -42669,70 +41875,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3696] SIN-SUSTRATO (T-203): usb human interface device (hid) descriptor parsing for keyboards, mice and gamepads (no hay driver HID USB: el xHCI solo atiende almacenamiento masivo)");
-    }
-
-    // 3697. usb hid keyboard boot protocol report decoding and scan code translation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3697] PENDIENTE: usb hid keyboard boot protocol report decoding and scan code translation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3698. usb hid mouse relative motion report parsing (buttons, delta_x, delta_y, wheel) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3698] PENDIENTE: usb hid mouse relative motion report parsing (buttons, delta_x, delta_y, wheel) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3699. usb mass storage class bulk-only transport (bot) 31-byte command block wrapper (cbw) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3699] PENDIENTE: usb mass storage class bulk-only transport (bot) 31-byte command block wrapper (cbw) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3700. scsi inquiry (opcode 0x12) command execution retrieving vendor and product strings verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3700] PENDIENTE: scsi inquiry (opcode 0x12) command execution retrieving vendor and product strings verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3701. scsi read capacity 10 (opcode 0x25) retrieving total block count and 512-byte block size verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3701] PENDIENTE: scsi read capacity 10 (opcode 0x25) retrieving total block count and 512-byte block size verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3702. scsi read 10 (opcode 0x28) bulk endpoint data transfer reading lba sectors verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3702] PENDIENTE: scsi read 10 (opcode 0x28) bulk endpoint data transfer reading lba sectors verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3703. usb mass storage 13-byte command status wrapper (csw) verification with zero residue verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3703] PENDIENTE: usb mass storage 13-byte command status wrapper (csw) verification with zero residue verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3704. vfs dynamic mount point /mnt/usb mounting usb fat32 storage volume verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3704] PENDIENTE: vfs dynamic mount point /mnt/usb mounting usb fat32 storage volume verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
 
@@ -42926,65 +42068,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // ── Época CLXXVI: Multiprocesamiento Simétrico (SMP), Balanceo de Carga e IPI Inter-Core ───────────
-
-    // 3897. per-CPU data structures with isolated APIC ID and task queue tracking verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3897] PENDIENTE: per-CPU data structures with isolated APIC ID and task queue tracking verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3898. least-loaded core scheduler algorithm selecting optimal target CPU verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3898] PENDIENTE: least-loaded core scheduler algorithm selecting optimal target CPU verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3899. dynamic task assignment and CPU migration policy verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3899] PENDIENTE: dynamic task assignment and CPU migration policy verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3900. inter-processor interrupt (IPI) dispatch counter and tracking verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3900] PENDIENTE: inter-processor interrupt (IPI) dispatch counter and tracking verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3901. real-time per-core CPU load calculation and percentage telemetry verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3901] PENDIENTE: real-time per-core CPU load calculation and percentage telemetry verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3903. SMP scheduler thread queue count balancing and core load distribution verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3903] PENDIENTE: SMP scheduler thread queue count balancing and core load distribution verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3904. SMP AP startup sequence and initialization flag synchronization verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3904] PENDIENTE: SMP AP startup sequence and initialization flag synchronization verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
     // ── Época CLXXVIII: Navegador Web Soberano, Pestañas Dinámicas y API REST ──────────────────────────
 
 
@@ -43056,71 +42139,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3944] PENDIENTE: asynchronous multi-client frame synchronization verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // ── Época CLXXXI: Sistema de Archivos Ext2/Ext4 y Caché de Páginas (Page Cache) ───────────────────
-
-    // 3946. Ext2 superblock parsing and magic number 0xEF53 validation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3946] PENDIENTE: Ext2 superblock parsing and magic number 0xEF53 validation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3947. Ext2 block group descriptor table traversal verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3947] PENDIENTE: Ext2 block group descriptor table traversal verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3948. Ext2 inode direct and indirect block pointer resolution verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3948] PENDIENTE: Ext2 inode direct and indirect block pointer resolution verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3949. Ext2 directory entry iteration and filename matching verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3949] PENDIENTE: Ext2 directory entry iteration and filename matching verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3950. Page Cache LRU block replacement policy initialization verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3950] PENDIENTE: Page Cache LRU block replacement policy initialization verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3951. Page Cache read-through sector lookup and hit counter tracking verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3951] PENDIENTE: Page Cache read-through sector lookup and hit counter tracking verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3952. Page Cache write-through dirty sector synchronization verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3952] PENDIENTE: Page Cache write-through dirty sector synchronization verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3953. Page Cache sector invalidation on file mutation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3953] PENDIENTE: Page Cache sector invalidation on file mutation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // ── Época CLXXXII: Shell Avanzado con Tuberías (Pipes), Redirecciones y Filtros ────────────────────
 
@@ -43494,14 +42512,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── ÉPOCA CXCI: DRIVER VIRTIO-GPU 3D, VIRGL Y DRM/KMS ─────────────────────
 
-    // 4047. VirtIO Virtqueue Command Buffer Descriptors
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4047] PENDIENTE: VirtIO Virtqueue Command Buffer Descriptors (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
 
     // [T-185] El dispositivo DRM (/dev/dri/card0, drivers/gpu/drm_device.rs)
     // con pruebas que cuentan. Antes: 4052 PENDIENTE, 4053 y 4054 SIN-SUSTRATO
@@ -43658,57 +42668,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // ── Época CXCIII: Intel HDA & PipeWire Audio Mixer (Tests 4066 to 4075) ──
-
-    // 4066. Intel HDA Controller MMIO Offset & GCTL Reset
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4066] PENDIENTE: Intel HDA Controller MMIO Offset & GCTL Reset (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4067. Intel HDA Codec State Status (STATESTS) Enumeration
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4067] PENDIENTE: Intel HDA Codec State Status (STATESTS) Enumeration (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4068. Buffer Descriptor List (BDL) 4-Period Ring Buffer
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4068] PENDIENTE: Buffer Descriptor List (BDL) 4-Period Ring Buffer (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4069. Link Position In Buffer (LPIB) DMA Tracking
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4069] PENDIENTE: Link Position In Buffer (LPIB) DMA Tracking (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4070. Audio Format 48kHz 16-bit Stereo (0x0011) Packing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4070] PENDIENTE: Audio Format 48kHz 16-bit Stereo (0x0011) Packing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 4073. ALSA Device Nodes (/dev/snd/pcmC0D0p, /dev/snd/controlC0)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4073] PENDIENTE: ALSA Device Nodes (/dev/snd/pcmC0D0p, /dev/snd/controlC0) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
 
     // ── Época CXCVI: MicroVM Native x86-64 Hypervisor & VMX (Tests 4096 to 4105) ──
 
@@ -43752,79 +42711,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4100] SIN-SUSTRATO (T-130): VMCS Guest-State Fields (GUEST_RIP, GUEST_RSP, GUEST_CR3) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // ── Época CXCVII: USB 3.0 xHCI, BOT SCSI & Automount (Tests 4106 to 4115) ──
-
-    // 4106. USB 3.0 xHCI PCI Class (0x0C) & Subclass (0x03) Verification
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4106] PENDIENTE: USB 3.0 xHCI PCI Class (0x0C) & Subclass (0x03) Verification (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4107. Command Block Wrapper (CBW) Signature 0x43425355 ('USBC')
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4107] PENDIENTE: Command Block Wrapper (CBW) Signature 0x43425355 ('USBC') (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4108. Command Status Wrapper (CSW) Signature 0x53425355 ('USBS')
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4108] PENDIENTE: Command Status Wrapper (CSW) Signature 0x53425355 ('USBS') (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4109. SCSI READ(10) CDB Packet Construction & LBA Packing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4109] PENDIENTE: SCSI READ(10) CDB Packet Construction & LBA Packing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4110. SCSI WRITE(10) CDB Packet Construction & Buffer Size
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4110] PENDIENTE: SCSI WRITE(10) CDB Packet Construction & Buffer Size (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4111. SCSI INQUIRY (0x12) Standard Device Descriptor (36 bytes)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4111] PENDIENTE: SCSI INQUIRY (0x12) Standard Device Descriptor (36 bytes) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4112. SCSI READ CAPACITY (10) Logical Block Address Query
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4112] PENDIENTE: SCSI READ CAPACITY (10) Logical Block Address Query (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4113. USB Mass Storage Device Node Creation /dev/sdb
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4113] PENDIENTE: USB Mass Storage Device Node Creation /dev/sdb (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4114. Kernel USB Hotplug Event Dispatch & State Transition
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4114] PENDIENTE: Kernel USB Hotplug Event Dispatch & State Transition (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // ── Época CXCVIII: Reproducible Nix-style Package Store & DAG (Tests 4116 to 4125) ──
 
@@ -44095,56 +42981,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // ── ÉPOCA CCXI: Particionado Dual y Actualizaciones Atómicas A/B (#4246-#4255) ──
-    // 4246. BootSlot Dual Architecture Definition (SlotA vs SlotB)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4246] PENDIENTE: BootSlot Dual Architecture Definition (SlotA vs SlotB) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4247. Atomic Slot Stage Update and Pending Verification Flag
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4247] PENDIENTE: Atomic Slot Stage Update and Pending Verification Flag (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4248. Boot Attempt Counter and Threshold Guard (3 Attempts Max)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4248] PENDIENTE: Boot Attempt Counter and Threshold Guard (3 Attempts Max) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4249. Automatic Boot Fallback Trigger (Rollback to Known Good Slot)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4249] PENDIENTE: Automatic Boot Fallback Trigger (Rollback to Known Good Slot) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4250. Mark Boot Successful Handshake on Healthy Desktop Launch
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4250] PENDIENTE: Mark Boot Successful Handshake on Healthy Desktop Launch (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4252. GPT Partition GUID Header Verification for Slot A/B
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4252] PENDIENTE: GPT Partition GUID Header Verification for Slot A/B (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
     // ── ÉPOCA CCXIII: Espacios de Nombres del Kernel (Mount, Net veth, UTS, PID) y Syscalls unshare/setns/pivot_root (#4266-#4275) ──
     // 4266. CLONE_NEWNS Mount Namespace Isolation Bitmask Verification
     {
@@ -44247,16 +43083,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4289] SIN-SUSTRATO (T-079): Seccomp-BPF Instruction Filter Compilation and Matching (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-
-
-    // ── ÉPOCA CCXVIII: Gestion de Pantalla, Brillo PWM de Display y Modo Inactividad Dinamica (#4316-#4325) ──
-    // 4321. Display Screen Blanking and VESA DPMS Standby Mode
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4321] PENDIENTE: Display Screen Blanking and VESA DPMS Standby Mode (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
 
@@ -44390,7 +43216,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         println!("[TEST 4556] SIN-SUSTRATO (T-125): DRM/KMS Primary Connector Detection (eDP & HDMI) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4560] SIN-SUSTRATO (T-125): Primary and Hardware Cursor Plane PlaneType Multiplexing (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4561] PENDIENTE: CRTC VBlank Counter and Vertical Blank Synchronization (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCXLIV: Toolkit GUI Reactivo Portix-UI & Temas Dinámicos ──
@@ -44435,8 +43260,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CCLXXII: Épica 27 — Sistema Base Inmutable con Particionado Dual A/B ──
     {
-        println!("[TEST 4856] PENDIENTE: Dual A/B Partitioning Architecture (Active Slot A / Staged Slot B) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4858] PENDIENTE: Atomic Bootloader Slot Pointer Commutation on Next Cold Reboot (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4860] SIN-SUSTRATO (T-009): Hardware Watchdog Auto-Rollback to Prior Slot after 2 Boot Failures (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
     }
 
@@ -50413,6 +49236,65 @@ fn t209_identidad(ruta: &str) -> Result<(u32, u64, u64), i64> {
     let st = portix_rt::fs::stat(ruta).map_err(|e| e as i64)?;
     let rdev = st.st_rdev;
     Ok((st.st_mode & 0o170000, (rdev >> 8) & 0xfff, (rdev & 0xff) | ((rdev >> 12) & !0xff)))
+}
+
+/// Firmas que el runner escribe en el disco GPT de prueba (scripts/rutas_imagenes.py).
+const T105_GPT_P1_HEAD: &[u8] = b"PORTIX-T105-GPT-P1-INICIO";
+const T105_GPT_P1_TAIL: &[u8] = b"PORTIX-T105-GPT-P1-FIN";
+const T105_GPT_P5_HEAD: &[u8] = b"PORTIX-T105-GPT-P5-INICIO";
+const T105_GPT_P5_TAIL: &[u8] = b"PORTIX-T105-GPT-P5-FIN";
+const T105_GPT_OUTSIDE: &[u8] = b"PORTIX-T105-GPT-FUERA";
+const T105_GPT_P1_BYTES: usize = 2048 * 512;
+const T105_GPT_P5_BYTES: usize = 128 * 512;
+
+/// TEST 3031 (T-105, lote 5): una tabla GPT de verdad. El namespace 3 del NVMe
+/// lleva una MBR protectora (una entrada 0xEE sobre todo el disco) y una GPT
+/// con las entradas 1 (1 MiB desde el LBA 2048) y 5 (64 KiB desde el LBA 4096)
+/// y las 2-4 vacias. Si el nucleo leyera la MBR saldria una sola particion
+/// desde el LBA 1; con la GPT salen nvme0n3p1 y nvme0n3p5 con los menores de su
+/// entrada (32 + 1 y 32 + 5) y ninguna otra. Cada nodo empieza en su primer
+/// sector (firma de inicio), llega al ultimo (firma de fin) y se acaba ahi: la
+/// lectura no ve lo que hay detras (la particion siguiente o una marca).
+fn t105_gpt_partitions() -> Result<String, String> {
+    let mut failures = String::new();
+    for (path, minor) in [("/dev/nvme0n3", 32u64), ("/dev/nvme0n3p1", 33), ("/dev/nvme0n3p5", 37)] {
+        match t209_identidad(path) {
+            Ok((mode, major, found)) if mode == 0o060000 && major == 259 && found == minor => {}
+            other => failures.push_str(&alloc::format!(" {}: {:?} (se esperaba S_IFBLK 259:{});", path, other, minor)),
+        }
+    }
+    for path in ["/dev/nvme0n3p2", "/dev/nvme0n3p3", "/dev/nvme0n3p4", "/dev/nvme0n3p6"] {
+        if portix_rt::fs::stat(path).is_ok() {
+            failures.push_str(&alloc::format!(" {} existe y su entrada de la GPT esta vacia;", path));
+        }
+    }
+    if t209_diskstats("nvme0n3") != Some((259, 32)) {
+        failures.push_str(&alloc::format!(" /proc/diskstats nvme0n3: {:?} (se esperaba 259 32);", t209_diskstats("nvme0n3")));
+    }
+    match t090_leer_nodo("/dev/nvme0n3", 1024) {
+        Ok(b) if b.len() == 1024 && b[0x1BE + 4] == 0xEE && b[510] == 0x55 && b[511] == 0xAA && &b[512..520] == b"EFI PART" => {}
+        other => failures.push_str(&alloc::format!(" /dev/nvme0n3 no empieza por la MBR protectora y la cabecera GPT: {:?};", other.map(|v| v.len()))),
+    }
+    for (path, head) in [("/dev/nvme0n3p1", T105_GPT_P1_HEAD), ("/dev/nvme0n3p5", T105_GPT_P5_HEAD)] {
+        match t090_leer_nodo(path, 512) {
+            Ok(b) if b.starts_with(head) => {}
+            other => failures.push_str(&alloc::format!(" {} no empieza por su firma: {:?};", path, other.map(|v| v.len()))),
+        }
+    }
+    for (path, tail, size) in [("/dev/nvme0n3p1", T105_GPT_P1_TAIL, T105_GPT_P1_BYTES), ("/dev/nvme0n3p5", T105_GPT_P5_TAIL, T105_GPT_P5_BYTES)] {
+        let (found, read) = t090_buscar_en_nodo(path, tail);
+        if !found || read != size {
+            failures.push_str(&alloc::format!(" {}: firma de fin hallada={} tras {} bytes (se esperaba en el ultimo sector de {});", path, found, read, size));
+        }
+    }
+    for (path, beyond, size) in [("/dev/nvme0n3p1", T105_GPT_P5_HEAD, T105_GPT_P1_BYTES), ("/dev/nvme0n3p5", T105_GPT_OUTSIDE, T105_GPT_P5_BYTES)] {
+        let (found, read) = t090_buscar_en_nodo(path, beyond);
+        if found || read != size {
+            failures.push_str(&alloc::format!(" {}: lee {} bytes y ve lo de detras={} (se esperaba {} y nada mas);", path, read, found, size));
+        }
+    }
+    if !failures.is_empty() { return Err(failures); }
+    Ok(String::from("nvme0n3 259:32, nvme0n3p1 259:33 (1 MiB) y nvme0n3p5 259:37 (64 KiB), sin p2-p4 ni p6; cada una empieza y acaba donde dice su entrada"))
 }
 
 /// Linea de /proc/diskstats del disco `nombre`: (mayor, menor).

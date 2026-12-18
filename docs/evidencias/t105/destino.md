@@ -18,7 +18,8 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 1 | Se borran los `RESUMEN-DE-EPOCA`, los títulos vagos y lo que Portix no tiene | `72f603c`. Suite local: 3185/3185/0; el runner da `test_posix: 1146 pruebas fuera del computo (PENDIENTE=572, SIN-SUSTRATO=574)` |
 | 3 | Llamadas al sistema: de 91 `PENDIENTE`, 81 se borran y 10 pasan a contar (2743, 2823, 2839-2841, 4018, 4019, 4056-4058). Siete de las 98 del plan ya se habían borrado en el lote 1 | `0d178ef`. Suite local: 3195/3195/0; el runner da `test_posix: 1055 pruebas fuera del computo (PENDIENTE=481, SIN-SUSTRATO=574)` |
 | 2 | Herramientas y shell: de 166 `PENDIENTE`, 139 se borran, 23 pasan a contar en `test_posix` (2906-2912, 2914, 2927, 2928, 2930-2933, 2939, 2940, 2993, 3057, 3060, 3062, 3960-3962) y 4 pasan a seis comprobaciones de `make` en el runner (2898, 2901-2903) | `f36d5cd`. Suite local: 3224/3224/0; el runner da `test_posix: 889 pruebas fuera del computo (PENDIENTE=315, SIN-SUSTRATO=574)` |
-| 4 | Red, DNS, IPv6 y criptografía: de 79 `PENDIENTE`, 75 se borran, 3611 pasa a contar en `test_posix` y 3 pasan a cuatro comprobaciones del runner (2749 y 2750, DHCP; 4043, SNI) | este. Suite local: 3229/3229/0, con el arreglo de T-254 (antes de él, dos pasadas se colgaron en la prueba T-015 y la primera falló una vez en TEST 4937, que en esta pasa); el runner da `test_posix: 810 pruebas fuera del computo (PENDIENTE=236, SIN-SUSTRATO=574)` |
+| 4 | Red, DNS, IPv6 y criptografía: de 79 `PENDIENTE`, 75 se borran, 3611 pasa a contar en `test_posix` y 3 pasan a cuatro comprobaciones del runner (2749 y 2750, DHCP; 4043, SNI) | `6371ae1`. Suite local: 3229/3229/0, con el arreglo de T-254 (antes de él, dos pasadas se colgaron en la prueba T-015 y la primera falló una vez en TEST 4937, que en esta pasa); el runner da `test_posix: 810 pruebas fuera del computo (PENDIENTE=236, SIN-SUSTRATO=574)` |
+| 5 | ELF dinámico, Python, discos y particiones, arranque, controladores, SMP y A/B: de 149 `PENDIENTE`, 143 se borran, 2718 se queda (ya cuenta con glibc instalada), 3031 pasa a contar en `test_posix` (una GPT de verdad en el namespace 3 del NVMe) y 4 pasan a seis comprobaciones del runner (2686-2688, `run python --test`; 3249, apagado ACPI S5) | este. Suite local: 3237/3237/0 (la primera pasada dio 3232/3236: `python --test` destapó un defecto del intérprete con las cadenas, ya arreglado, y faltaba la 2718, que contaba); el runner da `test_posix: 662 pruebas fuera del computo (PENDIENTE=88, SIN-SUSTRATO=574)` |
 
 **Cómo se borra:**
 
@@ -28,7 +29,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 - Los resúmenes 2600 y 2660 cerraban descriptores de pruebas anteriores: el cierre se queda y se borra solo la línea.
 - Las cabeceras de época que ya no encabezan ninguna prueba se quitan.
 
-**Recuento:** borrada: 1340, convertida: 41, pendiente de triaje: 236, se queda: 1.
+**Recuento:** borrada: 1483, convertida: 46, pendiente de triaje: 88, se queda: 1.
 
 | TEST | Categoría | Título | Lote | Destino | Motivo o prueba |
 |---|---|---|---|---|---|
@@ -56,11 +57,11 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 2683 | `PENDIENTE` | Standard User Project Directory Structure | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2684 | `PENDIENTE` | Standard Rust Calculator Project Execution Simulation | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2685 | `RESUMEN-DE-EPOCA` | Epoch LIV Grand Master Linux Concurrency ABI, TLS 1.3 & Self-Hosting | 1 | borrada | resumen de época sin prueba propia |
-| 2686 | `PENDIENTE` | Python 3 Ring-3 Interpreter: Basic Arithmetic & Variables | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2687 | `PENDIENTE` | Python 3 Ring-3 Interpreter: Data Structures & User Functions | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2688 | `PENDIENTE` | Python 3 Ring-3 Interpreter: Math Module & Factorials | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2689 | `PENDIENTE` | ELF64 Dynamic Linker & ldd Inspection | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2691 | `PENDIENTE` | ELF64 Dynamic Linker: AMD64 System V Relocations (GLOB_DAT, JUMP_SLOT, RELATIVE) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2686 | `PENDIENTE` | Python 3 Ring-3 Interpreter: Basic Arithmetic & Variables | 5 | convertida | comprobación del runner: «Python --test: aritmetica y precedencia (42+58, 12*12, 2**10)» y «las cinco pruebas del autodiagnostico pasan» (run python --test) |
+| 2687 | `PENDIENTE` | Python 3 Ring-3 Interpreter: Data Structures & User Functions | 5 | convertida | comprobación del runner: «Python --test: cadenas, listas, diccionarios y funciones de usuario» (run python --test) |
+| 2688 | `PENDIENTE` | Python 3 Ring-3 Interpreter: Math Module & Factorials | 5 | convertida | comprobación del runner: «Python --test: modulo math, raiz y factorial» (run python --test) |
+| 2689 | `PENDIENTE` | ELF64 Dynamic Linker & ldd Inspection | 5 | borrada | ya la cubre el runner («ELF: /bin/ldd Shared Library Dependency Query» y «ELF: /bin/ld-portix Dynamic Linker Verification») |
+| 2691 | `PENDIENTE` | ELF64 Dynamic Linker: AMD64 System V Relocations (GLOB_DAT, JUMP_SLOT, RELATIVE) | 5 | borrada | ya la cubre el runner (T1b: busybox dinámico (PIE) de Alpine arranca vía ld-musl por PT_INTERP; T-003 y T1c: binarios dinámicos compilados por gcc y tcc corren vía ld-musl); las reubicaciones GLOB_DAT, JUMP_SLOT y RELATIVE las resuelve ld-musl en espacio de usuario |
 | 2695 | `RESUMEN-DE-EPOCA` | Epoch LV Grand Master Python 3, Dynamic Linker, Audio & Ext4 | 1 | borrada | resumen de época sin prueba propia |
 | 2699 | `PENDIENTE` | HTTP/1.1 Request Header & Method Parser (GET /index.html) | 4 | borrada | ya la cubre el runner (httpd atiende el GET /api/status de curl por IPv4 e IPv6 y el de OpenSSL desde el host) |
 | 2701 | `PENDIENTE` | HTTP/1.1 200 OK Response Serialization (RFC 7230) | 4 | borrada | ya la cubre el runner (curl recibe «HTTP/1.1 200 OK» de httpd con su Content-Length) |
@@ -68,11 +69,11 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 2703 | `PENDIENTE` | HTTP REST API Telemetry Endpoint /api/status (JSON) | 4 | borrada | ya la cubre el runner (curl y OpenSSL piden /api/status a httpd; el cliente del host exige el JSON con "os":"Portix OS") |
 | 2705 | `RESUMEN-DE-EPOCA` | Epoch LVI Grand Master TLS PKI, HTTP Daemon & SMP | 1 | borrada | resumen de época sin prueba propia |
 | 2712 | `PENDIENTE` | HTTPS TLS 1.3 Server Cert & Key Presence | 4 | borrada | ya la cubre TEST 2714 (cadena real server.crt -> Portix Repo CA); y el runner (httpd sirve HTTPS con ese certificado y su clave) |
-| 2716 | `PENDIENTE` | Linux Auxiliary Vector (auxv) Inspection & Validation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2717 | `PENDIENTE` | Dynamic ELF PIE (ET_DYN) Format Validation & Load Bias | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2718 | `PENDIENTE` | glibc no instalada en esta imagen (/lib64/ld-linux-x86-64.so.2 ausente); se verifica tras `pkg deb-add libc6` | — | se queda | ya es una prueba real: cuenta si glibc está instalada (lo está en la CI) y solo sale PENDIENTE sin ella |
-| 2726 | `PENDIENTE` | Dynamic ELF GOT/PLT AMD64 Relocation Types | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2727 | `PENDIENTE` | Standard C Dynamic Library Symbol Resolution | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2716 | `PENDIENTE` | Linux Auxiliary Vector (auxv) Inspection & Validation | 5 | borrada | ya la cubre el runner («T1: sh -c anidado (execve con auxv real)») y el runner (T1b: busybox dinámico (PIE) de Alpine arranca vía ld-musl por PT_INTERP; T-003 y T1c: binarios dinámicos compilados por gcc y tcc corren vía ld-musl); ld-musl necesita AT_PHDR, AT_ENTRY y AT_BASE para arrancar |
+| 2717 | `PENDIENTE` | Dynamic ELF PIE (ET_DYN) Format Validation & Load Bias | 5 | borrada | ya la cubre el runner («T1b: ld-musl mapeado en INTERP_LOAD_BASE (sesgo correcto)») y el runner (T1b: busybox dinámico (PIE) de Alpine arranca vía ld-musl por PT_INTERP; T-003 y T1c: binarios dinámicos compilados por gcc y tcc corren vía ld-musl) |
+| 2718 | `PENDIENTE` | glibc no instalada en esta imagen (/lib64/ld-linux-x86-64.so.2 ausente); se verifica tras `pkg deb-add libc6` | 5 | se queda | ya es una prueba real que cuenta: TEST 2718 exige que /lib64/ld-linux-x86-64.so.2 sea un ELF64 ET_DYN x86-64 y que exista libc.so.6 de glibc (pasa en la suite: glibc la instala T-004 antes); solo imprime PENDIENTE si falta glibc |
+| 2726 | `PENDIENTE` | Dynamic ELF GOT/PLT AMD64 Relocation Types | 5 | borrada | ya la cubre el runner (T1b: busybox dinámico (PIE) de Alpine arranca vía ld-musl por PT_INTERP; T-003 y T1c: binarios dinámicos compilados por gcc y tcc corren vía ld-musl); las entradas GOT/PLT las rellena ld-musl |
+| 2727 | `PENDIENTE` | Standard C Dynamic Library Symbol Resolution | 5 | borrada | ya la cubre el runner (T1b: busybox dinámico (PIE) de Alpine arranca vía ld-musl por PT_INTERP; T-003 y T1c: binarios dinámicos compilados por gcc y tcc corren vía ld-musl); los símbolos de libc los resuelve ld-musl |
 | 2735 | `RESUMEN-DE-EPOCA` | Epoch LIX Grand Master Dynamic Linking, PTYs, DNS & JBD2 | 1 | borrada | resumen de época sin prueba propia |
 | 2736 | `PENDIENTE` | Copy-On-Write (COW) Page Protection Bit (Bit 9) & Fault Handling | 3 | borrada | ya la cubre TEST 2741, 3151 y 4904 (COW real en fork, con su refcount) |
 | 2742 | `PENDIENTE` | Hardware No-Execute (NX Bit 63) Enforcement | 3 | borrada | ya la cubre TEST 4909 (NX en datos y pila, PROT_EXEC por mprotect) |
@@ -242,12 +243,12 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3014 | `PENDIENTE` | Free Standing OS Self-Contained Ecosystem | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3015 | `RESUMEN-DE-EPOCA` | Epoch LXXXVII Grand Master 6-Epoch | 1 | borrada | resumen de época sin prueba propia |
 | 3025 | `RESUMEN-DE-EPOCA` | Epoch LXXXVIII Grand Master Loop | 1 | borrada | resumen de época sin prueba propia |
-| 3026 | `PENDIENTE` | Master Boot Record (MBR) 512-Byte Sector Layout | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3027 | `PENDIENTE` | MBR Partition Signature Verification (0x55, 0xAA) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3028 | `PENDIENTE` | MBR 4-Entry Partition Table Offset (0x1BE) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3029 | `PENDIENTE` | Partition Type Identifiers (0x83 Linux, 0x0B FAT32) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3030 | `PENDIENTE` | Protective MBR Detection (0xEE Type Byte) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3031 | `PENDIENTE` | GUID Partition Table (GPT) \ | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3026 | `PENDIENTE` | Master Boot Record (MBR) 512-Byte Sector Layout | 5 | borrada | ya la cubre TEST 5007 (los nodos sdX1..3 salen de la MBR del disco T-090 con su LBA y tamaño) |
+| 3027 | `PENDIENTE` | MBR Partition Signature Verification (0x55, 0xAA) | 5 | borrada | ya la cubre TEST 5007 (una MBR sin 0x55AA no daría particiones) |
+| 3028 | `PENDIENTE` | MBR 4-Entry Partition Table Offset (0x1BE) | 5 | borrada | ya la cubre TEST 5007 (las tres entradas de 0x1BE dan sdX1..3 y la cuarta, vacía, no da sdX4) |
+| 3029 | `PENDIENTE` | Partition Type Identifiers (0x83 Linux, 0x0B FAT32) | 5 | borrada | no existe en Portix: interpretación del tipo de partición (el núcleo solo salta las entradas vacías y los contenedores extendidos; el tipo 0x0B no se usa) |
+| 3030 | `PENDIENTE` | Protective MBR Detection (0xEE Type Byte) | 5 | borrada | ya la cubre TEST 3031 (la MBR protectora 0xEE manda al camino GPT: por la MBR saldría una sola partición desde el LBA 1) |
+| 3031 | `PENDIENTE` | GUID Partition Table (GPT) \ | 5 | convertida | TEST 3031: disco GPT del runner en el namespace NVMe 3 (MBR protectora, entradas 1 y 5): nodos 259:33 y 259:37, sin p2-p4 ni p6, y cada nodo empieza y acaba donde dice su entrada |
 | 3032 | `PENDIENTE` | Fdisk Binary Identity & Version | 2 | borrada | ya la cubre el runner («ELF: /bin/fdisk Partition Manager Identity») |
 | 3033 | `PENDIENTE` | Fdisk Non-Destructive Partition Query (-l) | 2 | borrada | ya la cubre el runner («ELF: /bin/fdisk avisa de lo que no hace»: fdisk -l) y TEST 5007 (particiones leídas de la MBR) |
 | 3034 | `PENDIENTE` | Logical vs Physical Sector Geometry (512B) | 2 | borrada | título vago: la geometría de 512 B no tiene comportamiento propio; la lectura por sectores la cubren TEST 5007 y 5008 |
@@ -402,13 +403,13 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3223 | `PENDIENTE` | clean vbe 1024x768 dirty rectangle update batching verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3224 | `PENDIENTE` | display refresh rate synchronization (60 hz vsync emulation) verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3225 | `RESUMEN-DE-EPOCA` | Epoch CVIII Grand Master Modern Window Compositor & PDP Protocol verified | 1 | borrada | resumen de época sin prueba propia |
-| 3226 | `PENDIENTE` | unified portixbootinfo structure contract between bios and uefi verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3227 | `PENDIENTE` | contiguous block i/o disk sector reading for kernel.bin verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3228 | `PENDIENTE` | clean 8gb identity page table initialization in uefi loader verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3229 | `PENDIENTE` | exitbootservices memory map transition and runtime reclamation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3230 | `PENDIENTE` | acpi rsdp / xsdt table discovery across firmware types verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3231 | `PENDIENTE` | dual gpt and mbr partition scheme coexistence and esp detection verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3232 | `PENDIENTE` | linear framebuffer detection via gop and vbe interfaces verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3226 | `PENDIENTE` | unified portixbootinfo structure contract between bios and uefi verified | 5 | borrada | ya la cubre scripts/ci_arranque.py (CI: portix.img y portix.iso arrancan en BIOS y en UEFI hasta PID 1 con la raíz ext2) |
+| 3227 | `PENDIENTE` | contiguous block i/o disk sector reading for kernel.bin verified | 5 | borrada | ya la cubre scripts/ci_arranque.py (CI: portix.img y portix.iso arrancan en BIOS y en UEFI hasta PID 1 con la raíz ext2); el cargador UEFI lee kernel.bin por Block I/O |
+| 3228 | `PENDIENTE` | clean 8gb identity page table initialization in uefi loader verified | 5 | borrada | ya la cubre scripts/ci_arranque.py (CI: portix.img y portix.iso arrancan en BIOS y en UEFI hasta PID 1 con la raíz ext2); las tablas de páginas del cargador son un detalle interno: sin ellas no se llega a PID 1 |
+| 3229 | `PENDIENTE` | exitbootservices memory map transition and runtime reclamation verified | 5 | borrada | ya la cubre scripts/ci_arranque.py (CI: portix.img y portix.iso arrancan en BIOS y en UEFI hasta PID 1 con la raíz ext2); el núcleo corre después de ExitBootServices |
+| 3230 | `PENDIENTE` | acpi rsdp / xsdt table discovery across firmware types verified | 5 | borrada | ya la cubre el runner («T-025: la MADT lista exactamente N LAPIC») y TEST 2704 (/proc/cpuinfo con una entrada por CPU); el núcleo encuentra la MADT desde el RSDP |
+| 3231 | `PENDIENTE` | dual gpt and mbr partition scheme coexistence and esp detection verified | 5 | borrada | ya la cubre TEST 5007 (MBR) y TEST 3031 (GPT); la ESP solo se busca al arrancar de un disco GPT, que la imagen no usa |
+| 3232 | `PENDIENTE` | linear framebuffer detection via gop and vbe interfaces verified | 5 | borrada | ya la cubre el runner («VBE LFB modo real (1024x768, bpp/pitch del HW)»); el camino GOP lo ejerce el arranque UEFI de scripts/ci_arranque.py |
 | 3233 | `PENDIENTE` | cr3 paging isolation from firmware table corruption verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3234 | `PENDIENTE` | virtualbox and qemu dual-firmware resilience and recovery verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3235 | `RESUMEN-DE-EPOCA` | Epoch CIX Grand Master Dual Bootloader Architecture (BIOS + UEFI) verified | 1 | borrada | resumen de época sin prueba propia |
@@ -423,19 +424,19 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3246 | `PENDIENTE` | acpi dsdt and ssdt bytecode table parsing and header validation verified | 1 | borrada | no existe en Portix: no hay intérprete de AML |
 | 3247 | `PENDIENTE` | aml (acpi machine language) opcode execution environment verified | 1 | borrada | no existe en Portix: no hay intérprete de AML |
 | 3248 | `PENDIENTE` | cpu c-states (c0-c3) halt instruction and idle scheduler loop verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 3249 | `PENDIENTE` | s5 software poweroff acpi shutdown sequence via pm1a control port verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3250 | `PENDIENTE` | real-time clock (rtc) cmos alarm interrupts and periodic ticks verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3249 | `PENDIENTE` | s5 software poweroff acpi shutdown sequence via pm1a control port verified | 5 | convertida | comprobación del runner: «Apagado ACPI S5: poweroff para la maquina y QEMU sale solo con codigo 0» (arranque con la raíz en NVMe, sin -no-reboot: un triple fallo reiniciaría) |
+| 3250 | `PENDIENTE` | real-time clock (rtc) cmos alarm interrupts and periodic ticks verified | 5 | borrada | no existe en Portix: alarma y tick periódico del RTC (time/rtc.rs solo lee la hora del CMOS) |
 | 3253 | `PENDIENTE` | apic timer recalibration on power state change verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3254 | `PENDIENTE` | pci power management (d0-d3) device state transitions verified | 1 | borrada | no existe en Portix: sin gestión de energía PCI |
 | 3255 | `RESUMEN-DE-EPOCA` | Epoch CXI Grand Master ACPI Power Management & Thermal Control verified | 1 | borrada | resumen de época sin prueba propia |
 | 3256 | `PENDIENTE` | cluster chain allocation atomic commit and rollback protection verified | 1 | borrada | no existe en Portix: FAT sin transacciones; no hay dcache |
-| 3257 | `PENDIENTE` | fat mirroring consistency check between fat1 and fat2 verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3258 | `PENDIENTE` | lfn (long file name) directory entry checksum verification verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3259 | `PENDIENTE` | ext2 superblock revision 1 inode allocation bitmap integrity verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3260 | `PENDIENTE` | dirty buffer cache flushing on sys_sync syscall verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3257 | `PENDIENTE` | fat mirroring consistency check between fat1 and fat2 verified | 5 | borrada | no existe en Portix: escritura observable en una FAT (la de /boot es de solo lectura, vfat no se monta en dispositivos, T-212, y fsck no compara las FAT) |
+| 3258 | `PENDIENTE` | lfn (long file name) directory entry checksum verification verified | 5 | borrada | no existe en Portix: comprobación de la suma de las entradas LFN (el lector FAT no la verifica) |
+| 3259 | `PENDIENTE` | ext2 superblock revision 1 inode allocation bitmap integrity verified | 5 | borrada | ya la cubre el runner («L2: e2fsck -fn del anfitrion sobre el ext2 escrito por Portix (salida 0)» y T-001: indirecto triple) y TEST 4912 |
+| 3260 | `PENDIENTE` | dirty buffer cache flushing on sys_sync syscall verified | 5 | borrada | ya la cubre TEST 4941 (volcado diferido: los datos esperan en memoria hasta sync/fsync y entonces bajan a disco) |
 | 3261 | `PENDIENTE` | directory traversal cache (dcache) lru eviction policy verified | 1 | borrada | no existe en Portix: FAT sin transacciones; no hay dcache |
-| 3262 | `PENDIENTE` | file truncation with cluster deallocation accounting verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3263 | `PENDIENTE` | sparse file hole punching and non-allocated cluster reads verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3262 | `PENDIENTE` | file truncation with cluster deallocation accounting verified | 5 | borrada | ya la cubre el runner («T-001: truncar libera todo el arbol triple») y TEST 4912 (ftruncate) |
+| 3263 | `PENDIENTE` | sparse file hole punching and non-allocated cluster reads verified | 5 | borrada | no existe en Portix: FALLOC_FL_PUNCH_HOLE (fallocate solo admite KEEP_SIZE); la lectura de huecos la cubre «T-001: fichero disperso de 4,5 GiB con solo 4 bloques» |
 | 3265 | `RESUMEN-DE-EPOCA` | Epoch CXII Grand Master Filesystem Integrity & Transactional Storage verified | 1 | borrada | resumen de época sin prueba propia |
 | 3266 | `PENDIENTE` | process capability sets (cap_sys_admin, cap_net_raw) enforcement verified | 3 | borrada | no existe en Portix: capacidades por separado (capset da ENOSYS; el privilegio es euid 0) |
 | 3267 | `PENDIENTE` | chroot jail filesystem path isolation and escape prevention verified | 3 | borrada | ya la cubre TEST 4930 (chroot real: «..» no sube de la raíz) |
@@ -456,25 +457,25 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3283 | `PENDIENTE` | deterministic headless ci verification suite with zero test failures verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3284 | `PENDIENTE` | standalone independent operating system identity and sovereignty verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3285 | `RESUMEN-DE-EPOCA` | Epoch CXIV Grand Master 114-Epoch Sovereign Operating System Triumph verified | 1 | borrada | resumen de época sin prueba propia |
-| 3286 | `PENDIENTE` | ahci sata hba controller probe & pci capability identification verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3287 | `PENDIENTE` | ahci generic host control (ghc) & abar mmio memory register mapping verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3288 | `PENDIENTE` | ahci enable (ghc.ae = 1) & hba reset (ghc.hr = 1) handshake verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3289 | `PENDIENTE` | frame information structure (fis) command h2d (0x27) construction verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3290 | `PENDIENTE` | physical region descriptor table (prdt) 64-bit dma descriptor allocation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3291 | `PENDIENTE` | ahci command list header 32-slot command issue & completion tracking verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3292 | `PENDIENTE` | sata identify device (0xec) data buffer parsing verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3293 | `PENDIENTE` | sata read dma ext (0x25) 48-bit lba high-speed block reading verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3294 | `PENDIENTE` | sata write dma ext (0x35) block commit & fis d2h acknowledge verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3286 | `PENDIENTE` | ahci sata hba controller probe & pci capability identification verified | 5 | borrada | ya la cubre el runner («Silicio SATA: disco real operado por DMA» y «firma del bloque 0 COINCIDE») |
+| 3287 | `PENDIENTE` | ahci generic host control (ghc) & abar mmio memory register mapping verified | 5 | borrada | ya la cubre el runner («Silicio SATA: disco real operado por DMA» y «firma del bloque 0 COINCIDE») |
+| 3288 | `PENDIENTE` | ahci enable (ghc.ae = 1) & hba reset (ghc.hr = 1) handshake verified | 5 | borrada | ya la cubre el runner («Silicio SATA: disco real operado por DMA» y «firma del bloque 0 COINCIDE») |
+| 3289 | `PENDIENTE` | frame information structure (fis) command h2d (0x27) construction verified | 5 | borrada | ya la cubre el runner («Silicio SATA: disco real operado por DMA» y «firma del bloque 0 COINCIDE») |
+| 3290 | `PENDIENTE` | physical region descriptor table (prdt) 64-bit dma descriptor allocation verified | 5 | borrada | ya la cubre el runner («Silicio SATA: disco real operado por DMA» y «firma del bloque 0 COINCIDE») |
+| 3291 | `PENDIENTE` | ahci command list header 32-slot command issue & completion tracking verified | 5 | borrada | ya la cubre el runner («Silicio SATA: disco real operado por DMA» y «firma del bloque 0 COINCIDE») |
+| 3292 | `PENDIENTE` | sata identify device (0xec) data buffer parsing verified | 5 | borrada | ya la cubre el runner («Silicio SATA: disco real operado por DMA» y «firma del bloque 0 COINCIDE») |
+| 3293 | `PENDIENTE` | sata read dma ext (0x25) 48-bit lba high-speed block reading verified | 5 | borrada | ya la cubre el runner («Silicio SATA: disco real operado por DMA» y «firma del bloque 0 COINCIDE») |
+| 3294 | `PENDIENTE` | sata write dma ext (0x35) block commit & fis d2h acknowledge verified | 5 | borrada | ya la cubre el runner («Silicio SATA: disco real operado por DMA» y «firma del bloque 0 COINCIDE») y TEST 5008 (mount escribe en la ext2 del disco AHCI y umount2 la vuelca) |
 | 3295 | `RESUMEN-DE-EPOCA` | Epoch CXV Grand Master AHCI SATA Storage Architecture verified | 1 | borrada | resumen de época sin prueba propia |
-| 3296 | `PENDIENTE` | nvme pcie express controller detection (class 0x01, subclass 0x08) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3297 | `PENDIENTE` | nvme mmio register layout (cap, vs, cc, csts, aqa, asq, acq) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3298 | `PENDIENTE` | nvme admin submission queue & admin completion queue setup verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3299 | `PENDIENTE` | nvme doorbell register stride & submission tracking verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3300 | `PENDIENTE` | nvme identify controller (0x06) command execution & capability parse verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3301 | `PENDIENTE` | nvme i/o queue pair creation (create i/o cq & create i/o sq) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3302 | `PENDIENTE` | nvme block read command with physical region page (prp1/prp2) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3303 | `PENDIENTE` | nvme block write command with completion queue phase tag verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3304 | `PENDIENTE` | nvme namespace (nsid 1) lba formatting (512b / 4096b block size) verified (el sustrato existe: driver NVMe rea | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3296 | `PENDIENTE` | nvme pcie express controller detection (class 0x01, subclass 0x08) verified | 5 | borrada | ya la cubre el runner («Silicio NVMe: bloque 0 leído por DMA» y «escritura y relectura reales») |
+| 3297 | `PENDIENTE` | nvme mmio register layout (cap, vs, cc, csts, aqa, asq, acq) verified | 5 | borrada | ya la cubre el runner («Silicio NVMe: bloque 0 leído por DMA» y «escritura y relectura reales») |
+| 3298 | `PENDIENTE` | nvme admin submission queue & admin completion queue setup verified | 5 | borrada | ya la cubre el runner («Silicio NVMe: bloque 0 leído por DMA» y «escritura y relectura reales») |
+| 3299 | `PENDIENTE` | nvme doorbell register stride & submission tracking verified | 5 | borrada | ya la cubre el runner («Silicio NVMe: bloque 0 leído por DMA» y «escritura y relectura reales») |
+| 3300 | `PENDIENTE` | nvme identify controller (0x06) command execution & capability parse verified | 5 | borrada | ya la cubre el runner («Silicio NVMe: bloque 0 leído por DMA» y «escritura y relectura reales») |
+| 3301 | `PENDIENTE` | nvme i/o queue pair creation (create i/o cq & create i/o sq) verified | 5 | borrada | ya la cubre el runner («Silicio NVMe: bloque 0 leído por DMA» y «escritura y relectura reales») |
+| 3302 | `PENDIENTE` | nvme block read command with physical region page (prp1/prp2) verified | 5 | borrada | ya la cubre el runner («Silicio NVMe: bloque 0 leído por DMA» y «escritura y relectura reales») |
+| 3303 | `PENDIENTE` | nvme block write command with completion queue phase tag verified | 5 | borrada | ya la cubre el runner («Silicio NVMe: bloque 0 leído por DMA» y «escritura y relectura reales») |
+| 3304 | `PENDIENTE` | nvme namespace (nsid 1) lba formatting (512b / 4096b block size) verified (el sustrato existe: driver NVMe rea | 5 | borrada | ya la cubre el runner («Silicio NVMe: bloque 0 leído por DMA» y «escritura y relectura reales») y TEST 5012/5013 (namespace de 4096 B junto al de 512 B) |
 | 3305 | `RESUMEN-DE-EPOCA` | Epoch CXVI Grand Master NVMe PCIe Storage Architecture verified | 1 | borrada | resumen de época sin prueba propia |
 | 3306 | `PENDIENTE` | ipv6 40-byte fixed header validation (version 6, hop limit, flow label) verified | 4 | borrada | ya la cubre el runner (ping6 real a fec0::3 y ::1) |
 | 3307 | `PENDIENTE` | ipv6 128-bit address manipulation and zero-compressed string formatting verified | 4 | borrada | ya la cubre el runner (fec0::5054:ff:fe12:3456/64 impresa comprimida por ip6) |
@@ -509,11 +510,11 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3342 | `PENDIENTE` | terminal background variable transparency with composite layer pass-through verified | 1 | borrada | no existe en Portix: la consola no tiene color de 24 bits ni transparencia |
 | 3344 | `PENDIENTE` | sub-millisecond terminal render latency per text frame verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3345 | `RESUMEN-DE-EPOCA` | Epoch CXX Grand Master 24-Bit TrueColor Terminal verified | 1 | borrada | resumen de época sin prueba propia |
-| 3347 | `PENDIENTE` | hierarchical extent indexing: internal branch nodes and leaf nodes verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3348 | `PENDIENTE` | 48-bit physical block addressing via split high/low extent fields verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3349 | `PENDIENTE` | uninitialized extent flag handling for fast fallocate preallocation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3351 | `PENDIENTE` | contiguous block clusters: single extent mapping up to 128 mb of data verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3352 | `PENDIENTE` | dynamic extent tree growth and block allocation in runtime verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3347 | `PENDIENTE` | hierarchical extent indexing: internal branch nodes and leaf nodes verified | 5 | borrada | no existe en Portix: extents de ext4 (el ext2 de Portix no monta un volumen con extents: TEST 5009 exige EINVAL en la p2 ext4) |
+| 3348 | `PENDIENTE` | 48-bit physical block addressing via split high/low extent fields verified | 5 | borrada | no existe en Portix: extents de ext4 (el ext2 de Portix no monta un volumen con extents) |
+| 3349 | `PENDIENTE` | uninitialized extent flag handling for fast fallocate preallocation verified | 5 | borrada | no existe en Portix: extents de ext4 sin inicializar (no hay extents; fallocate lo cubre TEST 394) |
+| 3351 | `PENDIENTE` | contiguous block clusters: single extent mapping up to 128 mb of data verified | 5 | borrada | no existe en Portix: extents de ext4 (el ext2 de Portix no monta un volumen con extents) |
+| 3352 | `PENDIENTE` | dynamic extent tree growth and block allocation in runtime verified | 5 | borrada | no existe en Portix: extents de ext4 (el ext2 de Portix no monta un volumen con extents) |
 | 3353 | `PENDIENTE` | jbd2 journaling block parsing (descriptor, commit, and revoke blocks) verified | 1 | borrada | no existe en Portix: no hay journaling (jbd2) |
 | 3355 | `RESUMEN-DE-EPOCA` | Epoch CXXI Grand Master Modern Ext4 Filesystem verified | 1 | borrada | resumen de época sin prueba propia |
 | 3356 | `PENDIENTE` | iso 9660 supplementary volume descriptor (svd) detection at sector 17 verified | 1 | borrada | no existe en Portix: sin Joliet ni Rock Ridge |
@@ -522,7 +523,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3359 | `PENDIENTE` | system use sharing protocol (susp) record discovery in directory entries verified | 1 | borrada | no existe en Portix: sin Joliet ni Rock Ridge |
 | 3360 | `PENDIENTE` | rock ridge interchange protocol (rrip) nm & px parsing verified | 1 | borrada | no existe en Portix: sin Joliet ni Rock Ridge |
 | 3361 | `PENDIENTE` | rock ridge symbolic link (sl) record resolution verified | 1 | borrada | no existe en Portix: sin Joliet ni Rock Ridge |
-| 3364 | `PENDIENTE` | 2048-byte sector read cache with multi-block continuous read optimization verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3364 | `PENDIENTE` | 2048-byte sector read cache with multi-block continuous read optimization verified | 5 | borrada | no existe en Portix: caché de lectura de sectores ATAPI (atapi.rs lee cada sector del CD bajo demanda) |
 | 3365 | `RESUMEN-DE-EPOCA` | Epoch CXXII Grand Master ISO 9660 Joliet & Rock Ridge Extensions verified | 1 | borrada | resumen de época sin prueba propia |
 | 3368 | `PENDIENTE` | dual-boot partitioning scheme generation (mbr for bios / gpt for uefi) verified | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
 | 3369 | `PENDIENTE` | esp fat32 (64 mb) & root filesystem partition creation and layout verified | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
@@ -532,30 +533,30 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3373 | `PENDIENTE` | non-destructive dry-run installation mode (--dry-run) verified | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
 | 3374 | `PENDIENTE` | clean installation return code and completion banner verification verified | 2 | borrada | no existe en Portix: un instalador en disco (no hay ninguno en userland ni en el WM) |
 | 3375 | `RESUMEN-DE-EPOCA` | Epoch CXXIII Grand Master Interactive Guided System Installer verified | 1 | borrada | resumen de época sin prueba propia |
-| 3376 | `PENDIENTE` | intel high definition audio (hda / azalia) controller reset (gctl.crst = 1) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3377 | `PENDIENTE` | hda command output ring buffer (corb) dma memory descriptor allocation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3379 | `PENDIENTE` | hda codec interrogation verb dispatch and parameter query parsing verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3380 | `PENDIENTE` | high definition audio output stream setup (48 khz / 24-bit / multi-channel) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3381 | `PENDIENTE` | usb 3.0 xhci host controller detection (class 0x0c, subclass 0x03, prog_if 0x30) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3382 | `PENDIENTE` | xhci operational register mapping (usbcmd, usbsts, crcr, dcbaap) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3383 | `PENDIENTE` | xhci command ring & event ring setup with transfer request blocks (trbs) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3376 | `PENDIENTE` | intel high definition audio (hda / azalia) controller reset (gctl.crst = 1) verified | 5 | borrada | ya la cubre el runner («Silicio HDA: identidad del códec por verbos» y «VendorID real del códec»: hacen falta el reset del controlador, el CORB/RIRB y STATESTS) |
+| 3377 | `PENDIENTE` | hda command output ring buffer (corb) dma memory descriptor allocation verified | 5 | borrada | ya la cubre el runner («Silicio HDA: identidad del códec por verbos» y «VendorID real del códec»: hacen falta el reset del controlador, el CORB/RIRB y STATESTS) |
+| 3379 | `PENDIENTE` | hda codec interrogation verb dispatch and parameter query parsing verified | 5 | borrada | ya la cubre el runner («Silicio HDA: identidad del códec por verbos» y «VendorID real del códec»: hacen falta el reset del controlador, el CORB/RIRB y STATESTS) |
+| 3380 | `PENDIENTE` | high definition audio output stream setup (48 khz / 24-bit / multi-channel) verified | 5 | borrada | no existe en Portix: salida de audio PCM (setup_bdl_ring reserva el anillo pero write_pcm_samples no tiene llamadas; /dev/dsp descarta las muestras, T-184) |
+| 3381 | `PENDIENTE` | usb 3.0 xhci host controller detection (class 0x0c, subclass 0x03, prog_if 0x30) verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 3382 | `PENDIENTE` | xhci operational register mapping (usbcmd, usbsts, crcr, dcbaap) verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 3383 | `PENDIENTE` | xhci command ring & event ring setup with transfer request blocks (trbs) verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
 | 3385 | `RESUMEN-DE-EPOCA` | Epoch CXXIV Centennial Grand Master Triumph of Portix OS: Modern Storage, Dual-Stack Net, Vector UI & Sovereig | 1 | borrada | resumen de época sin prueba propia |
-| 3386 | `PENDIENTE` | acpi madt table signature 'apic' and length header parsing verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3387 | `PENDIENTE` | local apic default physical base address (0xfee00000) mapping verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3388 | `PENDIENTE` | logical processor enumeration via type 0 records (apic id & flags) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3389 | `PENDIENTE` | io apic identification via type 1 records (gsi base & mmio) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3390 | `PENDIENTE` | interrupt source override (iso) bus irq to gsi remapping verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3391 | `PENDIENTE` | local apic non-maskable interrupt (nmi) source routing verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3392 | `PENDIENTE` | per-cpu data block structure allocation and gs segment base verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3393 | `PENDIENTE` | local apic timer calibration against pit frequency reference verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3394 | `PENDIENTE` | inter-processor interrupt (ipi) dispatch register (icr) layout verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3386 | `PENDIENTE` | acpi madt table signature 'apic' and length header parsing verified | 5 | borrada | ya la cubre el runner («T-025: la MADT lista exactamente N LAPIC») y TEST 2704 (/proc/cpuinfo con una entrada por CPU) |
+| 3387 | `PENDIENTE` | local apic default physical base address (0xfee00000) mapping verified | 5 | borrada | ya la cubre el runner («T-025: N nucleos en linea (BSP + AP arrancados de verdad)» y «el AP 1 leyo su propio APIC ID»); el AP lee su APIC ID por la LAPIC en 0xFEE00000 |
+| 3388 | `PENDIENTE` | logical processor enumeration via type 0 records (apic id & flags) verified | 5 | borrada | ya la cubre el runner («T-025: la MADT lista exactamente N LAPIC») y TEST 2704 (/proc/cpuinfo con una entrada por CPU) |
+| 3389 | `PENDIENTE` | io apic identification via type 1 records (gsi base & mmio) verified | 5 | borrada | no existe en Portix: IO APIC (las interrupciones externas van por el PIC 8259 al BSP) |
+| 3390 | `PENDIENTE` | interrupt source override (iso) bus irq to gsi remapping verified | 5 | borrada | no existe en Portix: remapeo por Interrupt Source Override (no hay IO APIC) |
+| 3391 | `PENDIENTE` | local apic non-maskable interrupt (nmi) source routing verified | 5 | borrada | no existe en Portix: enrutado de NMI por la LAPIC (LINT0/LINT1 quedan enmascarados) |
+| 3392 | `PENDIENTE` | per-cpu data block structure allocation and gs segment base verified | 5 | borrada | ya la cubre el runner («T-025 E3a: invariante swapgs/GS por CPU intacto» y «T-025 E3b: N TSS distintas, una por CPU») |
+| 3393 | `PENDIENTE` | local apic timer calibration against pit frequency reference verified | 5 | borrada | ya la cubre el runner («T-025 E3b: temporizador LAPIC de cada AP a 100 Hz frente al PIT del BSP») |
+| 3394 | `PENDIENTE` | inter-processor interrupt (ipi) dispatch register (icr) layout verified | 5 | borrada | ya la cubre el runner («T-025: IPI 0xF0 atendida por el AP» y «segunda IPI, el contador del AP avanza otra vez (2 -> 3)») |
 | 3395 | `RESUMEN-DE-EPOCA` | Epoch CXXV Grand Master Multiprocessor Hardware Discovery verified | 1 | borrada | resumen de época sin prueba propia |
-| 3396 | `PENDIENTE` | application processor (ap) 16-bit real-mode bootstrap trampoline verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3397 | `PENDIENTE` | init ipi delivery (command 0x000c4500) assert and deassert cycle verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3398 | `PENDIENTE` | startup ipi (sipi) dispatch with 200us hardware pacing verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3399 | `PENDIENTE` | ap core online atomic handshake barrier (atomic_usize core counter) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3400 | `PENDIENTE` | independent per-core cr3 paging root and kernel stack isolation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3401 | `PENDIENTE` | distributed per-cpu runqueues for concurrent lock-free scheduling verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3396 | `PENDIENTE` | application processor (ap) 16-bit real-mode bootstrap trampoline verified | 5 | borrada | ya la cubre el runner («T-025: N nucleos en linea (BSP + AP arrancados de verdad)» y «el AP 1 leyo su propio APIC ID») |
+| 3397 | `PENDIENTE` | init ipi delivery (command 0x000c4500) assert and deassert cycle verified | 5 | borrada | ya la cubre el runner («T-025: N nucleos en linea (BSP + AP arrancados de verdad)» y «el AP 1 leyo su propio APIC ID») |
+| 3398 | `PENDIENTE` | startup ipi (sipi) dispatch with 200us hardware pacing verified | 5 | borrada | ya la cubre el runner («T-025: N nucleos en linea (BSP + AP arrancados de verdad)» y «el AP 1 leyo su propio APIC ID») |
+| 3399 | `PENDIENTE` | ap core online atomic handshake barrier (atomic_usize core counter) verified | 5 | borrada | ya la cubre el runner («T-025: N nucleos en linea (BSP + AP arrancados de verdad)» y «el AP 1 leyo su propio APIC ID») |
+| 3400 | `PENDIENTE` | independent per-core cr3 paging root and kernel stack isolation verified | 5 | borrada | ya la cubre el runner («T-025 E3b: N TSS distintas» y «T-025 E3c: fork+execve+waitpid con smp on»); cada proceso tiene su CR3 y su pila de núcleo |
+| 3401 | `PENDIENTE` | distributed per-cpu runqueues for concurrent lock-free scheduling verified | 5 | borrada | no existe en Portix: la planificación usa la tabla global de procesos bajo el cerrojo grande (arch/bkl.rs): no hay colas por CPU |
 | 3402 | `PENDIENTE` | work-stealing algorithm for automatic load rebalancing between cores verified | 1 | borrada | no existe en Portix: sin robo de trabajo ni spinlocks de ticket |
 | 3403 | `PENDIENTE` | posix process cpu affinity control (sched_setaffinity & sched_getaffinity) verified | 3 | borrada | ya la cubre TEST 521 a 527 |
 | 3404 | `PENDIENTE` | fine-grained ticket spinlock synchronization for shared kernel structures verified | 1 | borrada | no existe en Portix: sin robo de trabajo ni spinlocks de ticket |
@@ -624,7 +625,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3471 | `PENDIENTE` | orphan block garbage collection upon snapshot deletion verified | 1 | borrada | no existe en Portix: no hay sistema de ficheros CoW (subvolúmenes, instantáneas, sumas por bloque) |
 | 3472 | `PENDIENTE` | storage quota enforcement and live space accounting per subvolume verified | 1 | borrada | no existe en Portix: no hay sistema de ficheros CoW (subvolúmenes, instantáneas, sumas por bloque) |
 | 3473 | `PENDIENTE` | incremental snapshot difference stream (send/receive delta) generation verified | 1 | borrada | no existe en Portix: no hay sistema de ficheros CoW (subvolúmenes, instantáneas, sumas por bloque) |
-| 3474 | `PENDIENTE` | atomic sys_sync disk flush with memory barrier ordering verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3474 | `PENDIENTE` | atomic sys_sync disk flush with memory barrier ordering verified | 5 | borrada | ya la cubre TEST 1348 (sync tras una ráfaga de escrituras) y TEST 4941 (volcado diferido) |
 | 3475 | `RESUMEN-DE-EPOCA` | Epoch CXXXIII Grand Master Atomic Transactions & Snapshot Subvolumes verified | 1 | borrada | resumen de época sin prueba propia |
 | 3476 | `PENDIENTE` | cryptographic sha256 checksum computation per 4kb block on write verified | 1 | borrada | no existe en Portix: no hay sistema de ficheros CoW (subvolúmenes, instantáneas, sumas por bloque) |
 | 3477 | `PENDIENTE` | silent bit rot detection via automatic checksum verification on read verified | 1 | borrada | no existe en Portix: no hay sistema de ficheros CoW (subvolúmenes, instantáneas, sumas por bloque) |
@@ -634,10 +635,10 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3482 | `PENDIENTE` | multiprocessor synchronized shared file descriptors across cores verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3484 | `PENDIENTE` | zero external dependencies and zero unhandled panics kernel invariant verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3485 | `RESUMEN-DE-EPOCA` | Epoch CXXXIV Centennial Sovereign Grand Master: SMP Multicore, AArch64 Dual Architecture, Native Web Browser & | 1 | borrada | resumen de época sin prueba propia |
-| 3487 | `PENDIENTE` | virtio pci common configuration mmio mapping (status, queue select, size) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3488 | `PENDIENTE` | virtqueue ring allocation (desc table, available ring, used ring) 4kb aligned verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3490 | `PENDIENTE` | virtio device status transition (ack -> driver -> driver_ok) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3494 | `PENDIENTE` | virtio command submission and synchronous response polling loop verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3487 | `PENDIENTE` | virtio pci common configuration mmio mapping (status, queue select, size) verified | 5 | borrada | no existe en Portix: configuración común MMIO de virtio 1.0 (los controladores usan la interfaz legacy por BAR0 de E/S, que cubre TEST 4940 (virtio-console: vring legacy con descriptores, anillos disponible y usado, estado ACK -> DRIVER -> DRIVER_OK, envío y cola de recepción)) |
+| 3488 | `PENDIENTE` | virtqueue ring allocation (desc table, available ring, used ring) 4kb aligned verified | 5 | borrada | ya la cubre TEST 4940 (virtio-console: vring legacy con descriptores, anillos disponible y usado, estado ACK -> DRIVER -> DRIVER_OK, envío y cola de recepción) |
+| 3490 | `PENDIENTE` | virtio device status transition (ack -> driver -> driver_ok) verified | 5 | borrada | ya la cubre TEST 4940 (virtio-console: vring legacy con descriptores, anillos disponible y usado, estado ACK -> DRIVER -> DRIVER_OK, envío y cola de recepción) |
+| 3494 | `PENDIENTE` | virtio command submission and synchronous response polling loop verified | 5 | borrada | ya la cubre TEST 4940 (virtio-console: vring legacy con descriptores, anillos disponible y usado, estado ACK -> DRIVER -> DRIVER_OK, envío y cola de recepción) |
 | 3495 | `RESUMEN-DE-EPOCA` | Epoch CXXXV Grand Master VirtIO-GPU PCI Initialization verified | 1 | borrada | resumen de época sin prueba propia |
 | 3502 | `PENDIENTE` | double-buffered hardware swap chain (front/back buffer) zero-flicker verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3505 | `RESUMEN-DE-EPOCA` | Epoch CXXXVI Grand Master VirtIO-GPU 2D/3D Rendering Engine verified | 1 | borrada | resumen de época sin prueba propia |
@@ -753,22 +754,22 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3643 | `PENDIENTE` | clean interactive channel shutdown sequence with ssh_msg_channel_eof and ssh_msg_channel_close verified | 1 | borrada | no existe en Portix: no hay servidor SSH |
 | 3644 | `PENDIENTE` | background execution of /bin/sshd daemon listening on tcp port 22 verified | 1 | borrada | no existe en Portix: no hay servidor SSH |
 | 3645 | `RESUMEN-DE-EPOCA` | Epoch CL Grand Master Interactive SSH-2 PTY Multiplexing & Daemon verified | 1 | borrada | resumen de época sin prueba propia |
-| 3646 | `PENDIENTE` | 64-bit CpuAffinityMask field in kernel process control block structures verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3646 | `PENDIENTE` | 64-bit CpuAffinityMask field in kernel process control block structures verified | 5 | borrada | ya la cubre TEST 4936 (sched_setaffinity migra la tarea en ejecución) |
 | 3647 | `PENDIENTE` | sys_sched_setaffinity syscall (#203) validating user bitmask descriptors verified | 3 | borrada | ya la cubre TEST 525 a 527 y 2707 |
 | 3648 | `PENDIENTE` | sys_sched_getaffinity syscall (#204) returning allowed cpu bitmask for target pid verified | 3 | borrada | ya la cubre TEST 521 a 524 y 2707 |
 | 3651 | `PENDIENTE` | independent per-cpu run queues minimizing spinlock contention in SMP scheduler verified | 3 | borrada | título vago: detalle interno del planificador sin efecto comprobable |
 | 3652 | `PENDIENTE` | preemptive round-robin multi-core task scheduling adhering to affinity bitmasks verified | 3 | borrada | ya la cubre TEST 4936 (getcpu da la CPU de la máscara justo después y durante 30 ms de cálculo) |
 | 3653 | `PENDIENTE` | strict single-core pinned affinity execution (mask = 1 << N) verified | 3 | borrada | ya la cubre TEST 4936 |
-| 3654 | `PENDIENTE` | niceness and priority task weighting distributed across multi-core topology verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3654 | `PENDIENTE` | niceness and priority task weighting distributed across multi-core topology verified | 5 | borrada | título vago: no dice qué reparto se espera (nice real lo cubre TEST 4945) |
 | 3655 | `RESUMEN-DE-EPOCA` | Epoch CLI Grand Master Multi-Core Scheduler & CPU Affinity Enforcement verified | 1 | borrada | resumen de época sin prueba propia |
-| 3656 | `PENDIENTE` | inter-processor interrupt (ipi) dispatch to specific vectors via local apic icr registers verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3657 | `PENDIENTE` | ipi vector for immediate secondary core rescheduling (IPI_VECTOR_RESCHEDULE = 0xFD) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3658 | `PENDIENTE` | ipi vector for page table invalidation tlb shootdown (IPI_VECTOR_TLB_FLUSH = 0xFE) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3659 | `PENDIENTE` | stochastic load balancer migrating ready threads from saturated cores to idle cores verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3660 | `PENDIENTE` | lockless synchronization for thread context transfers between cpu run queues verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3661 | `PENDIENTE` | atomic remote tlb invalidation ensuring address space coherence in sys_mprotect and sys_munmap verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3662 | `PENDIENTE` | last_cpu execution tracking preserving cache-hot memory affinity verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3663 | `PENDIENTE` | concurrent page fault handling across multiple cores without page table lock collisions verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3656 | `PENDIENTE` | inter-processor interrupt (ipi) dispatch to specific vectors via local apic icr registers verified | 5 | borrada | ya la cubre el runner («T-025: IPI 0xF0 atendida por el AP» y «segunda IPI, el contador del AP avanza otra vez (2 -> 3)») |
+| 3657 | `PENDIENTE` | ipi vector for immediate secondary core rescheduling (IPI_VECTOR_RESCHEDULE = 0xFD) verified | 5 | borrada | título vago: el vector no es el de Portix (0xF2) y la IPI de replanificación no tiene efecto observable propio: sin ella el AP despierta en su tick de 10 ms |
+| 3658 | `PENDIENTE` | ipi vector for page table invalidation tlb shootdown (IPI_VECTOR_TLB_FLUSH = 0xFE) verified | 5 | borrada | ya la cubre el runner («T-025 E2: TLB shootdown por IPI 0xF1 acusado por todos los AP»); el vector es 0xF1, no 0xFE |
+| 3659 | `PENDIENTE` | stochastic load balancer migrating ready threads from saturated cores to idle cores verified | 5 | borrada | no existe en Portix: equilibrador de carga (la planificación usa la tabla global de procesos bajo el cerrojo grande (arch/bkl.rs): no hay colas por CPU) |
+| 3660 | `PENDIENTE` | lockless synchronization for thread context transfers between cpu run queues verified | 5 | borrada | no existe en Portix: traspaso sin cerrojo entre colas por CPU (la planificación usa la tabla global de procesos bajo el cerrojo grande (arch/bkl.rs): no hay colas por CPU) |
+| 3661 | `PENDIENTE` | atomic remote tlb invalidation ensuring address space coherence in sys_mprotect and sys_munmap verified | 5 | borrada | ya la cubre el runner («T-025 E2: TLB shootdown por IPI 0xF1 acusado por todos los AP» y «T-025 85a: ningun TLB shootdown sin acuse en 500 ms»); mem/paging.rs lo pide al cambiar o quitar mapeos |
+| 3662 | `PENDIENTE` | last_cpu execution tracking preserving cache-hot memory affinity verified | 5 | borrada | no existe en Portix: afinidad de caché por last_cpu (el campo solo se anota y se muestra; no guía la elección) |
+| 3663 | `PENDIENTE` | concurrent page fault handling across multiple cores without page table lock collisions verified | 5 | borrada | no existe en Portix: fallos de página concurrentes sin cerrojo (el cerrojo grande los serializa) |
 | 3664 | `PENDIENTE` | secondary cpu hot-unplug resilience and thread evacuation to remaining cores verified | 1 | borrada | no existe en Portix: sin desconexión en caliente de CPU |
 | 3665 | `RESUMEN-DE-EPOCA` | Epoch CLII Grand Master Lockless IPIs, Dynamic Thread Migration & TLB Shootdown verified | 1 | borrada | resumen de época sin prueba propia |
 | 3666 | `PENDIENTE` | simultaneous execution of portix-wl on cpu 0 and sshd on cpu 1 via affinity pinning verified | 1 | borrada | no existe en Portix: no hay servidor SSH |
@@ -784,23 +785,23 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3683 | `PENDIENTE` | physical memory allocation efficiency: buddy allocator maintaining zero fragmentation verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3684 | `RESUMEN-DE-EPOCA` | complete backwards compatibility preservation across all 143 preceding epochs (#1 to #3585) verified | 1 | borrada | resumen de época sin prueba propia |
 | 3685 | `RESUMEN-DE-EPOCA` | Epoch CLIV Centennial Sovereign Grand Master: Native 3D Wayland Compositor, Pure Rust TLS 1.3, Full SSH-2 Suit | 1 | borrada | resumen de época sin prueba propia |
-| 3686 | `PENDIENTE` | xhci host controller pci device probing and mmio register space mapping verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3687 | `PENDIENTE` | xhci 16-byte transfer request block (trb) data structures with cycle bit validation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3688 | `PENDIENTE` | xhci command ring buffer allocation and doorbell register signaling verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3689 | `PENDIENTE` | xhci event ring buffer and interrupter management for asynchronous transfer completion verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3690 | `PENDIENTE` | port status and control (portsc) register polling for usb 2.0 and usb 3.0 superspeed devices verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3691 | `PENDIENTE` | usb device slot allocation via TRB_TYPE_ENABLE_SLOT verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3692 | `PENDIENTE` | device context base address array (dcbaap) 64-byte alignment and endpoint context setup verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3694 | `PENDIENTE` | usb standard device descriptor request and bcdusb specification version parsing verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3686 | `PENDIENTE` | xhci host controller pci device probing and mmio register space mapping verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 3687 | `PENDIENTE` | xhci 16-byte transfer request block (trb) data structures with cycle bit validation verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 3688 | `PENDIENTE` | xhci command ring buffer allocation and doorbell register signaling verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 3689 | `PENDIENTE` | xhci event ring buffer and interrupter management for asynchronous transfer completion verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 3690 | `PENDIENTE` | port status and control (portsc) register polling for usb 2.0 and usb 3.0 superspeed devices verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 3691 | `PENDIENTE` | usb device slot allocation via TRB_TYPE_ENABLE_SLOT verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 3692 | `PENDIENTE` | device context base address array (dcbaap) 64-byte alignment and endpoint context setup verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 3694 | `PENDIENTE` | usb standard device descriptor request and bcdusb specification version parsing verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
 | 3695 | `RESUMEN-DE-EPOCA` | Epoch CLV Grand Master USB 3.0 xHCI Controller & TRB Ring Engine verified | 1 | borrada | resumen de época sin prueba propia |
-| 3697 | `PENDIENTE` | usb hid keyboard boot protocol report decoding and scan code translation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3698 | `PENDIENTE` | usb hid mouse relative motion report parsing (buttons, delta_x, delta_y, wheel) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3699 | `PENDIENTE` | usb mass storage class bulk-only transport (bot) 31-byte command block wrapper (cbw) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3700 | `PENDIENTE` | scsi inquiry (opcode 0x12) command execution retrieving vendor and product strings verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3701 | `PENDIENTE` | scsi read capacity 10 (opcode 0x25) retrieving total block count and 512-byte block size verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3702 | `PENDIENTE` | scsi read 10 (opcode 0x28) bulk endpoint data transfer reading lba sectors verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3703 | `PENDIENTE` | usb mass storage 13-byte command status wrapper (csw) verification with zero residue verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3704 | `PENDIENTE` | vfs dynamic mount point /mnt/usb mounting usb fat32 storage volume verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3697 | `PENDIENTE` | usb hid keyboard boot protocol report decoding and scan code translation verified | 5 | borrada | no existe en Portix: teclado USB HID (UsbHidKeyboardReport está declarado y nada lo usa) |
+| 3698 | `PENDIENTE` | usb hid mouse relative motion report parsing (buttons, delta_x, delta_y, wheel) verified | 5 | borrada | no existe en Portix: ratón USB HID (UsbHidMouseReport está declarado y nada lo usa) |
+| 3699 | `PENDIENTE` | usb mass storage class bulk-only transport (bot) 31-byte command block wrapper (cbw) verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 3700 | `PENDIENTE` | scsi inquiry (opcode 0x12) command execution retrieving vendor and product strings verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 3701 | `PENDIENTE` | scsi read capacity 10 (opcode 0x25) retrieving total block count and 512-byte block size verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 3702 | `PENDIENTE` | scsi read 10 (opcode 0x28) bulk endpoint data transfer reading lba sectors verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 3703 | `PENDIENTE` | usb mass storage 13-byte command status wrapper (csw) verification with zero residue verified | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 3704 | `PENDIENTE` | vfs dynamic mount point /mnt/usb mounting usb fat32 storage volume verified | 5 | borrada | no existe en Portix: montaje de un USB FAT32 (el almacenamiento USB no es un disco del registro (DriveType no tiene variante USB): no hay /dev/sdX para él; vfat no se monta en dispositivos, T-212) |
 | 3705 | `RESUMEN-DE-EPOCA` | Epoch CLVI Grand Master USB HID & SCSI Mass Storage Subsystem verified | 1 | borrada | resumen de época sin prueba propia |
 | 3707 | `PENDIENTE` | decentralized p2p package repository index discovery via local udp beacons verified | 1 | borrada | no existe en Portix: no hay red P2P ni lista de revocación de paquetes |
 | 3708 | `PENDIENTE` | cryptographic package signature verification using ed25519 maintainer public keys verified | 2 | borrada | no existe en Portix: firmas Ed25519 de paquetes (pkg verifica SHA-256 y el InRelease de Debian con RSA; Ed25519 no se valida) |
@@ -923,14 +924,14 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3893 | `PENDIENTE` | interactive top bar volume quick-settings rotation cycling (100-75-50-25-0) verified | 1 | borrada | no existe en Portix: no hay mezclador ni síntesis de audio |
 | 3895 | `RESUMEN-DE-EPOCA` | Epoch CLXXV Grand Master: Multichannel Audio Mixer, Volume Gating & FM Synthesis verified | 1 | borrada | resumen de época sin prueba propia |
 | 3896 | `PENDIENTE` | SMP multi-core topology detection up to 8 logical cores verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 3897 | `PENDIENTE` | per-CPU data structures with isolated APIC ID and task queue tracking verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3898 | `PENDIENTE` | least-loaded core scheduler algorithm selecting optimal target CPU verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3899 | `PENDIENTE` | dynamic task assignment and CPU migration policy verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3900 | `PENDIENTE` | inter-processor interrupt (IPI) dispatch counter and tracking verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3901 | `PENDIENTE` | real-time per-core CPU load calculation and percentage telemetry verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3897 | `PENDIENTE` | per-CPU data structures with isolated APIC ID and task queue tracking verified | 5 | borrada | no existe en Portix: colas de tareas por CPU (la planificación usa la tabla global de procesos bajo el cerrojo grande (arch/bkl.rs): no hay colas por CPU) |
+| 3898 | `PENDIENTE` | least-loaded core scheduler algorithm selecting optimal target CPU verified | 5 | borrada | no existe en Portix: elección del núcleo menos cargado (cada CPU toma de la tabla global) |
+| 3899 | `PENDIENTE` | dynamic task assignment and CPU migration policy verified | 5 | borrada | ya la cubre TEST 4936 (sched_setaffinity migra la tarea); y el runner («T-025 E3c: algun hijo corrio en la CPU 1») |
+| 3900 | `PENDIENTE` | inter-processor interrupt (IPI) dispatch counter and tracking verified | 5 | borrada | ya la cubre el runner («T-025: IPI 0xF0 atendida por el AP» y «segunda IPI, el contador del AP avanza otra vez (2 -> 3)») |
+| 3901 | `PENDIENTE` | real-time per-core CPU load calculation and percentage telemetry verified | 5 | borrada | ya la cubre TEST 4934 (/proc/stat con una línea cpuN por CPU, loadavg y uptime reales) |
 | 3902 | `PENDIENTE` | resource monitor UI multi-core CPU bar graphs rendering verified | 1 | borrada | no existe en Portix: no hay monitor de recursos |
-| 3903 | `PENDIENTE` | SMP scheduler thread queue count balancing and core load distribution verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3904 | `PENDIENTE` | SMP AP startup sequence and initialization flag synchronization verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3903 | `PENDIENTE` | SMP scheduler thread queue count balancing and core load distribution verified | 5 | borrada | no existe en Portix: equilibrado de colas (la planificación usa la tabla global de procesos bajo el cerrojo grande (arch/bkl.rs): no hay colas por CPU) |
+| 3904 | `PENDIENTE` | SMP AP startup sequence and initialization flag synchronization verified | 5 | borrada | ya la cubre el runner («T-025: N nucleos en linea (BSP + AP arrancados de verdad)» y «el AP 1 leyo su propio APIC ID») |
 | 3905 | `RESUMEN-DE-EPOCA` | Epoch CLXXVI Grand Master: Symmetric Multiprocessing SMP & Multi-Core Scheduler verified | 1 | borrada | resumen de época sin prueba propia |
 | 3906 | `PENDIENTE` | sovereign P2P App Store repository package catalogue initialization verified | 2 | borrada | no existe en Portix: tienda P2P (la Store lee el índice HTTPS de pkg update) |
 | 3908 | `PENDIENTE` | package Ed25519 digital signature and SHA-256 integrity metadata verification verified | 2 | borrada | ya la cubre el runner (SHA-256 por paquete); las firmas Ed25519 de paquetes no existen |
@@ -969,14 +970,14 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3943 | `PENDIENTE` | Wayland surface commit and damage region redraw clipping verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3944 | `PENDIENTE` | asynchronous multi-client frame synchronization verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3945 | `RESUMEN-DE-EPOCA` | Epoch CLXXX Grand Master: Wayland Compositor, SHM Buffers & Alpha Blending verified | 1 | borrada | resumen de época sin prueba propia |
-| 3946 | `PENDIENTE` | Ext2 superblock parsing and magic number 0xEF53 validation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3947 | `PENDIENTE` | Ext2 block group descriptor table traversal verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3948 | `PENDIENTE` | Ext2 inode direct and indirect block pointer resolution verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3949 | `PENDIENTE` | Ext2 directory entry iteration and filename matching verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3950 | `PENDIENTE` | Page Cache LRU block replacement policy initialization verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3951 | `PENDIENTE` | Page Cache read-through sector lookup and hit counter tracking verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3952 | `PENDIENTE` | Page Cache write-through dirty sector synchronization verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3953 | `PENDIENTE` | Page Cache sector invalidation on file mutation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3946 | `PENDIENTE` | Ext2 superblock parsing and magic number 0xEF53 validation verified | 5 | borrada | ya la cubre el runner («L2: e2fsck -fn del anfitrion sobre el ext2 escrito por Portix (salida 0)» y T-001: indirecto triple) y TEST 4912; la raíz ext2 se monta en cada arranque |
+| 3947 | `PENDIENTE` | Ext2 block group descriptor table traversal verified | 5 | borrada | ya la cubre el runner («L2: e2fsck -fn del anfitrion sobre el ext2 escrito por Portix (salida 0)» y T-001: indirecto triple) y TEST 4912 |
+| 3948 | `PENDIENTE` | Ext2 inode direct and indirect block pointer resolution verified | 5 | borrada | ya la cubre el runner («L2: e2fsck -fn del anfitrion sobre el ext2 escrito por Portix (salida 0)» y T-001: indirecto triple) y TEST 4912; TEST 4912 escribe y relee 300000 B por el indirecto doble |
+| 3949 | `PENDIENTE` | Ext2 directory entry iteration and filename matching verified | 5 | borrada | ya la cubre el runner («L2: e2fsck -fn del anfitrion sobre el ext2 escrito por Portix (salida 0)» y T-001: indirecto triple) y TEST 4912; cada open por ruta recorre los directorios |
+| 3950 | `PENDIENTE` | Page Cache LRU block replacement policy initialization verified | 5 | borrada | ya la cubre el runner («[T-011] bench del nucleo»: la segunda pasada sale de la caché de bloques con aciertos); la caché es asociativa por conjuntos con expulsión LRU |
+| 3951 | `PENDIENTE` | Page Cache read-through sector lookup and hit counter tracking verified | 5 | borrada | ya la cubre el runner («[T-011] bench del nucleo»: aciertos y fallos de la caché de bloques medidos) |
+| 3952 | `PENDIENTE` | Page Cache write-through dirty sector synchronization verified | 5 | borrada | ya la cubre TEST 4941 (Portix escribe en diferido, no write-through: Dirty sube y sync lo baja) |
+| 3953 | `PENDIENTE` | Page Cache sector invalidation on file mutation verified | 5 | borrada | ya la cubre TEST 4912 (escribir y releer da lo escrito); y el runner (L2: debugfs lee la huella exacta que escribió Portix) |
 | 3954 | `PENDIENTE` | VFS dynamic multi-filesystem mount table inspection (/mnt/ext2) verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3955 | `RESUMEN-DE-EPOCA` | Epoch CLXXXI Grand Master: Ext2/Ext4 Filesystem Driver & Page Cache Subsystem verified | 1 | borrada | resumen de época sin prueba propia |
 | 3960 | `PENDIENTE` | interactive shell stream filter grep pattern matching verified | 2 | convertida | cat | grep filtra por la entrada estándar: dos líneas con coincidencia y rc 0; sin coincidencias, nada y rc 1 |
@@ -1026,7 +1027,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4043 | `PENDIENTE` | TLS 1.3 ClientHello Packet Construction & SNI | 4 | convertida | comprobación del runner: httpd lee el SNI localhost del ClientHello de OpenSSL; curl ya no manda una IP literal en el SNI (RFC 6066) |
 | 4044 | `PENDIENTE` | TLS 1.3 Session Key Derivation & Handshake | 4 | borrada | ya la cubre el runner (curl contra openssl s_server: «ELF: /bin/curl HTTPS real: TLS 1.3 (X25519 + ChaCha20-Poly1305) con cadena X.509 validada» y el GET descifrado) |
 | 4045 | `RESUMEN-DE-EPOCA` | Epoch CXC Grand Master: Sovereign TLS 1.3 & Curve25519 Cryptographic Suite Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4047 | `PENDIENTE` | VirtIO Virtqueue Command Buffer Descriptors | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4047 | `PENDIENTE` | VirtIO Virtqueue Command Buffer Descriptors | 5 | borrada | ya la cubre TEST 4940 (virtio-console: vring legacy con descriptores, anillos disponible y usado, estado ACK -> DRIVER -> DRIVER_OK, envío y cola de recepción) |
 | 4051 | `PENDIENTE` | Host Transfer & Flush Synchronization (TRANSFER_TO_HOST_3D) | 1 | borrada | no existe en Portix: sin aceleración 3D (virgl) |
 | 4055 | `RESUMEN-DE-EPOCA` | Epoch CXCI Grand Master: VirtIO-GPU 3D Virgl Hardware Acceleration Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4056 | `PENDIENTE` | x86-64 Debug Register DR0-DR3 Linear Address Mapping | 3 | convertida | cuatro vigilancias por hardware (DR0-DR3): ranuras 0 a 3, la quinta -ENOSPC, GETWATCHPOINTS lee las direcciones de los registros y CLEAR las quita |
@@ -1039,13 +1040,13 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4063 | `PENDIENTE` | GDB Remote Serial Protocol (RSP) Packet Framing ($data#checksum) | 1 | borrada | no existe en Portix: no hay stub del protocolo remoto de GDB |
 | 4064 | `PENDIENTE` | GDB RSP Breakpoint Insertion & Query Commands (Z0, Z1, ?) | 1 | borrada | no existe en Portix: no hay stub del protocolo remoto de GDB |
 | 4065 | `RESUMEN-DE-EPOCA` | Epoch CXCII Grand Master: Runtime Debugger, Ptrace & Hardware Breakpoints Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4066 | `PENDIENTE` | Intel HDA Controller MMIO Offset & GCTL Reset | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4067 | `PENDIENTE` | Intel HDA Codec State Status (STATESTS) Enumeration | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4068 | `PENDIENTE` | Buffer Descriptor List (BDL) 4-Period Ring Buffer | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4069 | `PENDIENTE` | Link Position In Buffer (LPIB) DMA Tracking | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4070 | `PENDIENTE` | Audio Format 48kHz 16-bit Stereo (0x0011) Packing | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4066 | `PENDIENTE` | Intel HDA Controller MMIO Offset & GCTL Reset | 5 | borrada | ya la cubre el runner («Silicio HDA: identidad del códec por verbos» y «VendorID real del códec»: hacen falta el reset del controlador, el CORB/RIRB y STATESTS) |
+| 4067 | `PENDIENTE` | Intel HDA Codec State Status (STATESTS) Enumeration | 5 | borrada | ya la cubre el runner («Silicio HDA: identidad del códec por verbos» y «VendorID real del códec»: hacen falta el reset del controlador, el CORB/RIRB y STATESTS) |
+| 4068 | `PENDIENTE` | Buffer Descriptor List (BDL) 4-Period Ring Buffer | 5 | borrada | no existe en Portix: salida de audio PCM (setup_bdl_ring reserva el anillo pero write_pcm_samples no tiene llamadas; /dev/dsp descarta las muestras, T-184) |
+| 4069 | `PENDIENTE` | Link Position In Buffer (LPIB) DMA Tracking | 5 | borrada | no existe en Portix: salida de audio PCM (setup_bdl_ring reserva el anillo pero write_pcm_samples no tiene llamadas; /dev/dsp descarta las muestras, T-184) |
+| 4070 | `PENDIENTE` | Audio Format 48kHz 16-bit Stereo (0x0011) Packing | 5 | borrada | no existe en Portix: salida de audio PCM (setup_bdl_ring reserva el anillo pero write_pcm_samples no tiene llamadas; /dev/dsp descarta las muestras, T-184) |
 | 4071 | `PENDIENTE` | Real-time Audio Mixer Channel Multiplexing | 1 | borrada | no existe en Portix: no hay mezclador ni síntesis de audio |
-| 4073 | `PENDIENTE` | ALSA Device Nodes (/dev/snd/pcmC0D0p, /dev/snd/controlC0) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4073 | `PENDIENTE` | ALSA Device Nodes (/dev/snd/pcmC0D0p, /dev/snd/controlC0) | 5 | borrada | no existe en Portix: nodos ALSA (/dev/snd); salida de audio PCM (setup_bdl_ring reserva el anillo pero write_pcm_samples no tiene llamadas; /dev/dsp descarta las muestras, T-184) |
 | 4074 | `PENDIENTE` | Per-Client Volume Attenuation & Pan Control | 1 | borrada | no existe en Portix: no hay mezclador ni síntesis de audio |
 | 4075 | `RESUMEN-DE-EPOCA` | Epoch CXCIII Grand Master: Intel HDA & Low-Latency Audio Mixer Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4077 | `PENDIENTE` | Cryptographic Salt & HMAC Key Derivation | 1 | borrada | no existe en Portix: no hay cifrado de disco (dm-crypt) |
@@ -1070,15 +1071,15 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4103 | `PENDIENTE` | MicroVM Instance Creation & Memory Allocation | 1 | borrada | no existe en Portix: no hay hipervisor (VMX) |
 | 4104 | `PENDIENTE` | vCPU Execution Cycle Dispatch & Trap Handling | 1 | borrada | no existe en Portix: no hay hipervisor (VMX) |
 | 4105 | `RESUMEN-DE-EPOCA` | Epoch CXCVI Grand Master: Sovereign x86-64 MicroVM & Hardware Virtualization Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4106 | `PENDIENTE` | USB 3.0 xHCI PCI Class (0x0C) & Subclass (0x03) Verification | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4107 | `PENDIENTE` | Command Block Wrapper (CBW) Signature 0x43425355 ('USBC') | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4108 | `PENDIENTE` | Command Status Wrapper (CSW) Signature 0x53425355 ('USBS') | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4109 | `PENDIENTE` | SCSI READ(10) CDB Packet Construction & LBA Packing | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4110 | `PENDIENTE` | SCSI WRITE(10) CDB Packet Construction & Buffer Size | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4111 | `PENDIENTE` | SCSI INQUIRY (0x12) Standard Device Descriptor (36 bytes) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4112 | `PENDIENTE` | SCSI READ CAPACITY (10) Logical Block Address Query | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4113 | `PENDIENTE` | USB Mass Storage Device Node Creation /dev/sdb | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4114 | `PENDIENTE` | Kernel USB Hotplug Event Dispatch & State Transition | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4106 | `PENDIENTE` | USB 3.0 xHCI PCI Class (0x0C) & Subclass (0x03) Verification | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 4107 | `PENDIENTE` | Command Block Wrapper (CBW) Signature 0x43425355 ('USBC') | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 4108 | `PENDIENTE` | Command Status Wrapper (CSW) Signature 0x53425355 ('USBS') | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 4109 | `PENDIENTE` | SCSI READ(10) CDB Packet Construction & LBA Packing | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 4110 | `PENDIENTE` | SCSI WRITE(10) CDB Packet Construction & Buffer Size | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 4111 | `PENDIENTE` | SCSI INQUIRY (0x12) Standard Device Descriptor (36 bytes) | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 4112 | `PENDIENTE` | SCSI READ CAPACITY (10) Logical Block Address Query | 5 | borrada | ya la cubre el runner («Silicio USB: descriptor leído por EP0», «almacenamiento masivo verificado» y «escritura y relectura por Bulk-Only») |
+| 4113 | `PENDIENTE` | USB Mass Storage Device Node Creation /dev/sdb | 5 | borrada | no existe en Portix: el almacenamiento USB no es un disco del registro (DriveType no tiene variante USB): no hay /dev/sdX para él (/dev/sdb es el disco SATA) |
+| 4114 | `PENDIENTE` | Kernel USB Hotplug Event Dispatch & State Transition | 5 | borrada | no existe en Portix: conexión en caliente USB (el xHCI enumera los puertos solo al arrancar) |
 | 4115 | `RESUMEN-DE-EPOCA` | Epoch CXCVII Grand Master: Native USB 3.0 xHCI & SCSI BOT Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4116 | `PENDIENTE` | Immutable Store Path Hierarchy /var/pkg/store/<hash>-name | 1 | borrada | no existe en Portix: no hay almacén de paquetes por generaciones |
 | 4117 | `PENDIENTE` | SHA-512 Package Content Hash Integrity Calculation | 1 | borrada | no existe en Portix: no hay almacén de paquetes por generaciones |
@@ -1185,13 +1186,13 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4240 | `PENDIENTE` | Performance Maximum CPU Frequency Governor (4400 MHz Target) | 1 | borrada | no existe en Portix: no hay perfiles de energía, adaptador de CA ni gobernador de frecuencia |
 | 4241 | `PENDIENTE` | CFS Scheduler Tick Modulation based on Power Profile | 1 | borrada | no existe en Portix: no hay perfiles de energía, adaptador de CA ni gobernador de frecuencia |
 | 4245 | `RESUMEN-DE-EPOCA` | Epoch CCX Grand Master: ACPI Power Management & Dynamic Profiles Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4246 | `PENDIENTE` | BootSlot Dual Architecture Definition (SlotA vs SlotB) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4247 | `PENDIENTE` | Atomic Slot Stage Update and Pending Verification Flag | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4248 | `PENDIENTE` | Boot Attempt Counter and Threshold Guard (3 Attempts Max) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4249 | `PENDIENTE` | Automatic Boot Fallback Trigger (Rollback to Known Good Slot) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4250 | `PENDIENTE` | Mark Boot Successful Handshake on Healthy Desktop Launch | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4246 | `PENDIENTE` | BootSlot Dual Architecture Definition (SlotA vs SlotB) | 5 | borrada | no existe en Portix: arranque A/B (T-009, En espera): ab_slot cuenta intentos y cambia el número de slot, pero no hay segundo slot ni cargador que lo lea y commit_arranque nunca se llama |
+| 4247 | `PENDIENTE` | Atomic Slot Stage Update and Pending Verification Flag | 5 | borrada | no existe en Portix: arranque A/B (T-009, En espera): ab_slot cuenta intentos y cambia el número de slot, pero no hay segundo slot ni cargador que lo lea y commit_arranque nunca se llama |
+| 4248 | `PENDIENTE` | Boot Attempt Counter and Threshold Guard (3 Attempts Max) | 5 | borrada | no existe en Portix: arranque A/B (T-009, En espera): ab_slot cuenta intentos y cambia el número de slot, pero no hay segundo slot ni cargador que lo lea y commit_arranque nunca se llama |
+| 4249 | `PENDIENTE` | Automatic Boot Fallback Trigger (Rollback to Known Good Slot) | 5 | borrada | no existe en Portix: arranque A/B (T-009, En espera): ab_slot cuenta intentos y cambia el número de slot, pero no hay segundo slot ni cargador que lo lea y commit_arranque nunca se llama |
+| 4250 | `PENDIENTE` | Mark Boot Successful Handshake on Healthy Desktop Launch | 5 | borrada | no existe en Portix: arranque A/B (T-009, En espera): ab_slot cuenta intentos y cambia el número de slot, pero no hay segundo slot ni cargador que lo lea y commit_arranque nunca se llama |
 | 4251 | `PENDIENTE` | Partition LBA Boundary Isolation (64 MB Per System Slot) | 1 | borrada | no existe en Portix: sin particiones de 64 MB por slot, variable UEFI NextBoot ni escritura en vivo del slot pasivo |
-| 4252 | `PENDIENTE` | GPT Partition GUID Header Verification for Slot A/B | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4252 | `PENDIENTE` | GPT Partition GUID Header Verification for Slot A/B | 5 | borrada | no existe en Portix: arranque A/B (T-009, En espera): ab_slot cuenta intentos y cambia el número de slot, pero no hay segundo slot ni cargador que lo lea y commit_arranque nunca se llama |
 | 4253 | `PENDIENTE` | UEFI Boot Variable NextBoot Slot Pointer Update | 1 | borrada | no existe en Portix: sin particiones de 64 MB por slot, variable UEFI NextBoot ni escritura en vivo del slot pasivo |
 | 4254 | `PENDIENTE` | Zero-Downtime Live Background Image Writing to Passive Slot | 1 | borrada | no existe en Portix: sin particiones de 64 MB por slot, variable UEFI NextBoot ni escritura en vivo del slot pasivo |
 | 4255 | `RESUMEN-DE-EPOCA` | Epoch CCXI Grand Master: Atomic A/B Partitioning & Auto-Rollback Verified | 1 | borrada | resumen de época sin prueba propia |
@@ -1233,7 +1234,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4318 | `PENDIENTE` | Ambient Light Sensor Reading and Dynamic Brightness Adjustment | 1 | borrada | no existe en Portix: no hay control de brillo, sensor de luz ni atenuación por inactividad |
 | 4319 | `PENDIENTE` | User Inactivity Idle Counter Tracking (Keyboard / Mouse) | 1 | borrada | no existe en Portix: no hay control de brillo, sensor de luz ni atenuación por inactividad |
 | 4320 | `PENDIENTE` | Auto-Dimming Power Save State (20% PWM after 5 minutes) | 1 | borrada | no existe en Portix: no hay control de brillo, sensor de luz ni atenuación por inactividad |
-| 4321 | `PENDIENTE` | Display Screen Blanking and VESA DPMS Standby Mode | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4321 | `PENDIENTE` | Display Screen Blanking and VESA DPMS Standby Mode | 5 | borrada | no existe en Portix: DPMS y apagado de pantalla (drm_device no los implementa) |
 | 4325 | `RESUMEN-DE-EPOCA` | Epoch CCXVIII Grand Master: Display Backlight PWM & Idle Guard Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4327 | `PENDIENTE` | CPU Architectural Register Context Snapshot (RAX..R15, RSP, RIP) | 1 | borrada | no existe en Portix: no hay suspensión S3 ni hibernación |
 | 4328 | `PENDIENTE` | CR0, CR3 and CR4 Control Register State Preservation | 1 | borrada | no existe en Portix: no hay suspensión S3 ni hibernación |
@@ -1402,7 +1403,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4555 | `RESUMEN-DE-EPOCA` | Epoch CCXLI Grand Master: Non-Temporal Memory Streaming (movntdq) | 1 | borrada | resumen de época sin prueba propia |
 | 4557 | `PENDIENTE` | Dynamic Display Modes Enumeration (1080p@144Hz & 4K@120Hz) | 1 | borrada | no existe en Portix: sin modos múltiples, modesetting atómico, multimonitor, LUT de gamma, GEM/TTM ni framework de UI reactiva |
 | 4559 | `PENDIENTE` | Atomic Modesetting Commit Property Transaction | 1 | borrada | no existe en Portix: sin modos múltiples, modesetting atómico, multimonitor, LUT de gamma, GEM/TTM ni framework de UI reactiva |
-| 4561 | `PENDIENTE` | CRTC VBlank Counter and Vertical Blank Synchronization | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4561 | `PENDIENTE` | CRTC VBlank Counter and Vertical Blank Synchronization | 5 | borrada | no existe en Portix: contador de VBlank (no hay interrupción vblank: el evento de page flip sale sin ella) |
 | 4562 | `PENDIENTE` | Direct Scanout Pipeline for Fullscreen Workloads | 1 | borrada | no existe en Portix: sin modos múltiples, modesetting atómico, multimonitor, LUT de gamma, GEM/TTM ni framework de UI reactiva |
 | 4563 | `PENDIENTE` | Multimonitor Display Matrix Coordinate Translation | 1 | borrada | no existe en Portix: sin modos múltiples, modesetting atómico, multimonitor, LUT de gamma, GEM/TTM ni framework de UI reactiva |
 | 4564 | `PENDIENTE` | Gamma 256-Entry LUT Hardware Correction Curve | 1 | borrada | no existe en Portix: sin modos múltiples, modesetting atómico, multimonitor, LUT de gamma, GEM/TTM ni framework de UI reactiva |
@@ -1617,9 +1618,9 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4853 | `PENDIENTE` | C/C++ Modern Toolchains (GCC 14, Clang 19, Mold Linker, ThinLTO) | 1 | borrada | no existe en Portix: sin cadenas de herramientas Go/Node/Clang/mold, LSP ni DWARF5 en pvi |
 | 4854 | `PENDIENTE` | In-Memory LSP Language Server Protocol (<8ms Diagnostics Latency) | 1 | borrada | no existe en Portix: sin cadenas de herramientas Go/Node/Clang/mold, LSP ni DWARF5 en pvi |
 | 4855 | `RESUMEN-DE-EPOCA` | Epoch CCLXXI Grand Master: Epic 26 - Professional Developer Platform | 1 | borrada | resumen de época sin prueba propia |
-| 4856 | `PENDIENTE` | Dual A/B Partitioning Architecture (Active Slot A / Staged Slot B) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4856 | `PENDIENTE` | Dual A/B Partitioning Architecture (Active Slot A / Staged Slot B) | 5 | borrada | no existe en Portix: arranque A/B (T-009, En espera): ab_slot cuenta intentos y cambia el número de slot, pero no hay segundo slot ni cargador que lo lea y commit_arranque nunca se llama |
 | 4857 | `PENDIENTE` | Zero-Downtime Background Atomic OS Update Staging | 1 | borrada | no existe en Portix: sin raíz inmutable, verificación criptográfica de slots, dm-verity, overlay ni restablecimiento |
-| 4858 | `PENDIENTE` | Atomic Bootloader Slot Pointer Commutation on Next Cold Reboot | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4858 | `PENDIENTE` | Atomic Bootloader Slot Pointer Commutation on Next Cold Reboot | 5 | borrada | no existe en Portix: arranque A/B (T-009, En espera): ab_slot cuenta intentos y cambia el número de slot, pero no hay segundo slot ni cargador que lo lea y commit_arranque nunca se llama |
 | 4859 | `PENDIENTE` | Cryptographic Ed25519 Image Signature & Merkle Tree Integrity | 1 | borrada | no existe en Portix: sin raíz inmutable, verificación criptográfica de slots, dm-verity, overlay ni restablecimiento |
 | 4861 | `PENDIENTE` | Read-Only Root Filesystem with dm-verity Hardware Tamper Proofing | 1 | borrada | no existe en Portix: sin raíz inmutable, verificación criptográfica de slots, dm-verity, overlay ni restablecimiento |
 | 4862 | `PENDIENTE` | Ephemeral OverlayFS Layering for /etc Configuration Diffs | 1 | borrada | no existe en Portix: sin raíz inmutable, verificación criptográfica de slots, dm-verity, overlay ni restablecimiento |

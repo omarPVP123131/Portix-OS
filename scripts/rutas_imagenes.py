@@ -245,3 +245,101 @@ def crear_disco_t209(directorio=None):
         except OSError:
             pass
         raise
+
+
+# [T-105, lote 5] Disco GPT de prueba: el kernel lo ve como el namespace 3 del
+# NVMe (/dev/nvme0n3). MBR protectora (una entrada 0xEE sobre todo el disco) y
+# GPT primaria y de respaldo con sus CRC32, como las deja una herramienta. Se
+# usan las entradas 1 y 5 y las 2-4 quedan vacías: una MBR no puede tener una
+# primaria 5 y, si el kernel leyera la MBR en vez de la GPT, saldría una sola
+# partición desde el LBA 1. Cada partición lleva una firma en su primer sector
+# («…-INICIO») y otra en el último («…-FIN»); justo detrás de la 5 hay una marca
+# que su nodo no debe dejar ver. Solo se lee: no hace falta mke2fs.
+T105_GPT_MIB = 4
+T105_GPT_ENTRY_COUNT = 128
+T105_GPT_ENTRY_SIZE = 128
+# (índice de la entrada, primer LBA, sectores, firma)
+T105_GPT_PARTITIONS = (
+    (0, 2048, 2048, b"PORTIX-T105-GPT-P1"),
+    (4, 4096, 128, b"PORTIX-T105-GPT-P5"),
+)
+T105_GPT_OUTSIDE = b"PORTIX-T105-GPT-FUERA"
+T105_GPT_DISK_GUID = "6c1f0d2e-7a3b-4c59-9e10-5b2d8f4a1c73"
+LINUX_FILESYSTEM_GUID = "0fc63daf-8483-4772-8e79-3d69d8477de4"
+
+
+def build_t105_gpt_image():
+    """Bytes del disco GPT de prueba (determinista: mismos bytes en cada pasada)."""
+    import struct
+    import uuid
+    import zlib
+    sector = 512
+    sectors = T105_GPT_MIB * 1024 * 1024 // sector
+    entry_sectors = T105_GPT_ENTRY_COUNT * T105_GPT_ENTRY_SIZE // sector
+    first_usable = 2 + entry_sectors
+    last_usable = sectors - 2 - entry_sectors
+    image = bytearray(sectors * sector)
+
+    protective = bytearray(sector)
+    o = 0x1BE
+    protective[o + 1:o + 4] = b"\x00\x02\x00"          # CHS del LBA 1
+    protective[o + 4] = 0xEE
+    protective[o + 5:o + 8] = b"\xff\xff\xff"
+    protective[o + 8:o + 16] = struct.pack("<II", 1, min(sectors - 1, 0xFFFFFFFF))
+    protective[510:512] = b"\x55\xaa"
+    image[0:sector] = protective
+
+    entries = bytearray(T105_GPT_ENTRY_COUNT * T105_GPT_ENTRY_SIZE)
+    for slot, first, count, signature in T105_GPT_PARTITIONS:
+        o = slot * T105_GPT_ENTRY_SIZE
+        entries[o:o + 16] = uuid.UUID(LINUX_FILESYSTEM_GUID).bytes_le
+        entries[o + 16:o + 32] = uuid.uuid5(uuid.NAMESPACE_URL, f"portix-t105-gpt-{slot + 1}").bytes_le
+        entries[o + 32:o + 48] = struct.pack("<QQ", first, first + count - 1)
+        name = f"portix-t105-p{slot + 1}".encode("utf-16-le")
+        entries[o + 56:o + 56 + len(name)] = name
+        assert first_usable <= first and first + count - 1 <= last_usable
+        image[first * sector:first * sector + len(signature) + 7] = signature + b"-INICIO"
+        last = (first + count - 1) * sector
+        image[last:last + len(signature) + 4] = signature + b"-FIN"
+    entries_crc = zlib.crc32(entries)
+
+    def header(current, backup, entries_lba):
+        h = bytearray(92)
+        struct.pack_into("<8sIIIIQQQQ16sQIII", h, 0, b"EFI PART", 0x00010000, 92, 0, 0,
+                         current, backup, first_usable, last_usable,
+                         uuid.UUID(T105_GPT_DISK_GUID).bytes_le, entries_lba,
+                         T105_GPT_ENTRY_COUNT, T105_GPT_ENTRY_SIZE, entries_crc)
+        struct.pack_into("<I", h, 16, zlib.crc32(h))
+        return bytes(h)
+
+    backup_entries = sectors - 1 - entry_sectors
+    image[sector:sector + 92] = header(1, sectors - 1, 2)
+    image[2 * sector:2 * sector + len(entries)] = entries
+    image[backup_entries * sector:backup_entries * sector + len(entries)] = entries
+    image[(sectors - 1) * sector:(sectors - 1) * sector + 92] = header(sectors - 1, 1, backup_entries)
+
+    slot, first, count, _ = T105_GPT_PARTITIONS[-1]
+    outside = (first + count) * sector
+    image[outside:outside + len(T105_GPT_OUTSIDE)] = T105_GPT_OUTSIDE
+    return bytes(image)
+
+
+def create_t105_gpt_disk(directory=None):
+    """Escribe el disco GPT de prueba (copia privada de la pasada, en build/dist)
+    y devuelve su ruta."""
+    directory = Path(directory or RUN)
+    if not dentro_de_dist(directory):
+        raise ValueError("el disco GPT de T-105 debe quedar dentro de build/dist")
+    directory.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=f"t105-gpt-{os.getpid()}-", suffix=".img", dir=directory)
+    path = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(build_t105_gpt_image())
+        return path
+    except BaseException:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        raise

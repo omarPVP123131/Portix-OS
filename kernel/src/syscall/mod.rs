@@ -9214,16 +9214,22 @@ fn esperar_senal(current_rsp: u64, filtrar_ignoradas: bool) -> (i64, u64) {
             (*p).sig_pending & !(*p).sig_blocked != 0
         };
         if interrumpe(cur) { return (-4, 0); }
-        (*cur).state = process::ProcessState::Blocked;
         let cs = saved_cs_from_rsp(current_rsp);
-        let owner_cr3 = paging::read_cr3();
-        let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
-        if new_rsp != 0 {
-            let restart = rewind_syscall_entry(current_rsp, owner_cr3);
-            if restart { note_eintr_restart(cur, current_rsp); }
-            return (if restart { SYSCALL_RESTART } else { -4 }, new_rsp);
-        }
-        (*cur).state = process::ProcessState::Running;
+        // Bloquea el proceso y cede la CPU si hay otro listo; si no hay nadie,
+        // lo deja otra vez en Running y devuelve None.
+        let block_and_switch = move || -> Option<(i64, u64)> {
+            (*cur).state = process::ProcessState::Blocked;
+            let owner_cr3 = paging::read_cr3();
+            let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
+            if new_rsp != 0 {
+                let restart = rewind_syscall_entry(current_rsp, owner_cr3);
+                if restart { note_eintr_restart(cur, current_rsp); }
+                return Some((if restart { SYSCALL_RESTART } else { -4 }, new_rsp));
+            }
+            (*cur).state = process::ProcessState::Running;
+            None
+        };
+        if let Some(result) = block_and_switch() { return result; }
         loop {
             if interrumpe(cur) { break; }
             process::wait_hlt_preemptible();
@@ -9232,6 +9238,14 @@ fn esperar_senal(current_rsp: u64, filtrar_ignoradas: bool) -> (i64, u64) {
             // Si mientras dormíamos nos marcaron Ready/Blocked, volvemos a Running:
             // el proceso sigue en su propio contexto de núcleo.
             if (*cur).state != process::ProcessState::Running { (*cur).state = process::ProcessState::Running; }
+            if interrumpe(cur) { break; }
+            // [T-255] Si ahora hay otro proceso listo, esta espera pasa a ser un
+            // bloqueo de verdad. En el bucle de `hlt` el proceso sigue Running:
+            // el temporizador lo expropia y vuelve a elegirlo, y cada sched_yield
+            // de otro proceso le regalaba una rodaja entera (init en
+            // rt_sigsuspend: 26 M ciclos por cesión de portix-bench en lugar de
+            // 15 000, y la consola lenta hasta la siguiente señal de init).
+            if let Some(result) = block_and_switch() { return result; }
         }
         (-4, 0)
     }

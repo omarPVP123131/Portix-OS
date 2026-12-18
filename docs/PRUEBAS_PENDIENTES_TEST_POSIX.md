@@ -1,10 +1,10 @@
 # Pruebas de `/bin/test_posix` fuera del cómputo (segunda pasada de credibilidad, ciclo 47)
 
-Total fuera del cómputo: **810** (2.2.0, T-105 lote 4, red, DNS, IPv6 y criptografía: de 79 `PENDIENTE`, 75 se borran, 1 pasa a contar en `test_posix` y 3 pasan a comprobaciones del runner; recuento del runner: PENDIENTE 236, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 0) (2.2.0, total anterior **889**: T-105 lote 2, herramientas y shell: de 166 `PENDIENTE`, 139 se borran, 23 pasan a contar en `test_posix` y 4 pasan a comprobaciones de `make` en el runner; recuento del runner: PENDIENTE 315, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 0) (2.2.0, total anterior **1055**: T-105 lote 3, llamadas al sistema: de 91 `PENDIENTE`, 81 se borran y 10 pasan a contar; recuento del runner: PENDIENTE 481, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 0) (2.2.0, total anterior **1146**: T-105 lote 1: se borran los 219 `RESUMEN-DE-EPOCA` y 826 `PENDIENTE` vagas o de cosas que Portix no tiene; recuento del runner: PENDIENTE 572, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 0; la tabla de destino de cada una está en [`docs/evidencias/t105/destino.md`](evidencias/t105/destino.md)) (2.2.0, total anterior **2191**: 2.2.0, T-209: 3367 `PENDIENTE` pasa a contar con los discos NVMe del registro; recuento del runner: PENDIENTE 1398, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 219) (2.2.0, T-185: 4052 `PENDIENTE` y 4053 y 4054 `SIN-SUSTRATO` de T-125 pasan a contar con el dispositivo DRM; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 219) (2.2.0, tras T-154: 7 de las retiradas vuelven con dueño, 6 `SIN-SUSTRATO` y 1 `PENDIENTE`; recuento del runner: PENDIENTE 1400, SIN-SUSTRATO 576, RESUMEN-DE-EPOCA 219) (2.2.0, T-154: 276 menos al retirar las `SIN-SUSTRATO` genéricas que ningún ticket del plan recoge, y 21 pasan a `PENDIENTE` porque el sustrato existe; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 570, RESUMEN-DE-EPOCA 219) (2.2.0: 6 menos al retirar los dispositivos loop, T-098; 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDIENTE 1378, SIN-SUSTRATO 867, RESUMEN-DE-EPOCA 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
+Total fuera del cómputo: **662** (2.2.0, T-105 lote 5, ELF dinámico, Python, discos, arranque, controladores, SMP y A/B: de 149 `PENDIENTE`, 143 se borran, 2718 se queda (cuenta con glibc instalada; el listado la incluye porque imprime `PENDIENTE` si falta), 1 pasa a contar en `test_posix` y 4 pasan a comprobaciones del runner; recuento del runner: PENDIENTE 88, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 0) (2.2.0, total anterior **810**: T-105 lote 4, red, DNS, IPv6 y criptografía: de 79 `PENDIENTE`, 75 se borran, 1 pasa a contar en `test_posix` y 3 pasan a comprobaciones del runner; recuento del runner: PENDIENTE 236, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 0) (2.2.0, total anterior **889**: T-105 lote 2, herramientas y shell: de 166 `PENDIENTE`, 139 se borran, 23 pasan a contar en `test_posix` y 4 pasan a comprobaciones de `make` en el runner; recuento del runner: PENDIENTE 315, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 0) (2.2.0, total anterior **1055**: T-105 lote 3, llamadas al sistema: de 91 `PENDIENTE`, 81 se borran y 10 pasan a contar; recuento del runner: PENDIENTE 481, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 0) (2.2.0, total anterior **1146**: T-105 lote 1: se borran los 219 `RESUMEN-DE-EPOCA` y 826 `PENDIENTE` vagas o de cosas que Portix no tiene; recuento del runner: PENDIENTE 572, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 0; la tabla de destino de cada una está en [`docs/evidencias/t105/destino.md`](evidencias/t105/destino.md)) (2.2.0, total anterior **2191**: 2.2.0, T-209: 3367 `PENDIENTE` pasa a contar con los discos NVMe del registro; recuento del runner: PENDIENTE 1398, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 219) (2.2.0, T-185: 4052 `PENDIENTE` y 4053 y 4054 `SIN-SUSTRATO` de T-125 pasan a contar con el dispositivo DRM; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 219) (2.2.0, tras T-154: 7 de las retiradas vuelven con dueño, 6 `SIN-SUSTRATO` y 1 `PENDIENTE`; recuento del runner: PENDIENTE 1400, SIN-SUSTRATO 576, RESUMEN-DE-EPOCA 219) (2.2.0, T-154: 276 menos al retirar las `SIN-SUSTRATO` genéricas que ningún ticket del plan recoge, y 21 pasan a `PENDIENTE` porque el sustrato existe; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 570, RESUMEN-DE-EPOCA 219) (2.2.0: 6 menos al retirar los dispositivos loop, T-098; 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDIENTE 1378, SIN-SUSTRATO 867, RESUMEN-DE-EPOCA 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
 
 | Categoría | Cantidad | Significado |
 |---|---|---|
-| `PENDIENTE` | 236 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar o borrarla si ya la cubre una que cuenta (T-105). |
+| `PENDIENTE` | 88 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar o borrarla si ya la cubre una que cuenta (T-105). |
 | `SIN-SUSTRATO` | 574 | Falta en Portix el subsistema que comprueban. **No verificables** hasta que llegue. Cada una lleva en el mensaje el ticket que lo traerá (`SIN-SUSTRATO (T-NNN):`); `scripts/verificar_sin_sustrato.py` falla si falta, si el ticket no existe o si ya está Hecho (T-154). |
 | `RESUMEN-DE-EPOCA` | 0 | Bloques «Grand Master/Epoch» sin prueba propia. Los 219 se borraron en T-105; el avance de una época lo certifican sus pruebas individuales. |
 
@@ -805,22 +805,7 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 2648 | `SIN-SUSTRATO` (T-200) | etapa 2c: usa el descriptor de sys_bpf, que ya no se crea: | close bpf fd 0 |
 | 2649 | `SIN-SUSTRATO` (T-198) | etapa 2c: sys_quotactl_fd | quotactl_fd Bad FD EBADF |
 | 2650 | `SIN-SUSTRATO` (T-198) | etapa 2c: sys_quotactl_fd | quotactl_fd, getuid, getgid |
-| 2686 | `PENDIENTE` | Época XXXVI: Pruebas 1901 a 1950 (KCMP Comparison, Vmsplice, TimeOfDay, | Python 3 Ring-3 Interpreter: Basic Arithmetic & Variables |
-| 2687 | `PENDIENTE` | Época XXXVI: Pruebas 1901 a 1950 (KCMP Comparison, Vmsplice, TimeOfDay, | Python 3 Ring-3 Interpreter: Data Structures & User Functions |
-| 2688 | `PENDIENTE` | Época XXXVI: Pruebas 1901 a 1950 (KCMP Comparison, Vmsplice, TimeOfDay, | Python 3 Ring-3 Interpreter: Math Module & Factorials |
-| 2689 | `PENDIENTE` | Época XXXVI: Pruebas 1901 a 1950 (KCMP Comparison, Vmsplice, TimeOfDay | ELF64 Dynamic Linker & ldd Inspection |
-| 2691 | `PENDIENTE` | Época XXXVI: Pruebas 1901 a 1950 (KCMP Comparison, Vmsplice, TimeOfDay, | ELF64 Dynamic Linker: AMD64 System V Relocations (GLOB_DAT, JUMP_SLOT, RELATIVE) |
-| 2716 | `PENDIENTE` | Época XXXVI: Pruebas 1901 a 1950 (KCMP Comparison, Vmsplice, TimeOfDay, | Linux Auxiliary Vector (auxv) Inspection & Validation |
-| 2717 | `PENDIENTE` | Época XXXVI: Pruebas 1901 a 1950 (KCMP Comparison, Vmsplice, TimeOfDay, | Dynamic ELF PIE (ET_DYN) Format Validation & Load Bias |
 | 2718 | `PENDIENTE` | Época XXXVI: Pruebas 1901 a 1950 (KCMP Comparison, Vmsplice, TimeOfDay | glibc no instalada en esta imagen (/lib64/ld-linux-x86-64.so.2 ausente); se verifica tras `pkg deb-a |
-| 2726 | `PENDIENTE` | Época XXXVI: Pruebas 1901 a 1950 (KCMP Comparison, Vmsplice, TimeOfDay, | Dynamic ELF GOT/PLT AMD64 Relocation Types |
-| 2727 | `PENDIENTE` | Época XXXVI: Pruebas 1901 a 1950 (KCMP Comparison, Vmsplice, TimeOfDay, | Standard C Dynamic Library Symbol Resolution |
-| 3026 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Master Boot Record (MBR) 512-Byte Sector Layout |
-| 3027 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | MBR Partition Signature Verification (0x55, 0xAA) |
-| 3028 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | MBR 4-Entry Partition Table Offset (0x1BE) |
-| 3029 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Partition Type Identifiers (0x83 Linux, 0x0B FAT32) |
-| 3030 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Protective MBR Detection (0xEE Type Byte) |
-| 3031 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | GUID Partition Table (GPT) "EFI PART" Signature |
 | 3077 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | PDP ARGB32 Color Layout & Byte Order |
 | 3078 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | PDP Shared Buffer (SHM) Key Exchange (/tmp/wm/client.win) |
 | 3080 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | PDP Damage Rect Tracking & Incremental Updates |
@@ -851,40 +836,7 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 3218 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | precise window border collision detection and dragging constraint verified |
 | 3220 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | pdp (portix display protocol) ipc message passing between wm and clients verified |
 | 3221 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | multi-window z-order depth sorting and focus management verified |
-| 3226 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | unified portixbootinfo structure contract between bios and uefi verified |
-| 3227 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | contiguous block i/o disk sector reading for kernel.bin verified |
-| 3228 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | clean 8gb identity page table initialization in uefi loader verified |
-| 3229 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | exitbootservices memory map transition and runtime reclamation verified |
-| 3230 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | acpi rsdp / xsdt table discovery across firmware types verified |
-| 3231 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | dual gpt and mbr partition scheme coexistence and esp detection verified |
-| 3232 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | linear framebuffer detection via gop and vbe interfaces verified |
-| 3249 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | s5 software poweroff acpi shutdown sequence via pm1a control port verified |
-| 3250 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | real-time clock (rtc) cmos alarm interrupts and periodic ticks verified |
-| 3257 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | fat mirroring consistency check between fat1 and fat2 verified |
-| 3258 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | lfn (long file name) directory entry checksum verification verified |
-| 3259 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ext2 superblock revision 1 inode allocation bitmap integrity verified |
-| 3260 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | dirty buffer cache flushing on sys_sync syscall verified |
-| 3262 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | file truncation with cluster deallocation accounting verified |
-| 3263 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sparse file hole punching and non-allocated cluster reads verified |
 | 3270 | `SIN-SUSTRATO` (T-079) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | seccomp-style syscall filtering table and bpf filter validation verified |
-| 3286 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ahci sata hba controller probe & pci capability identification verified |
-| 3287 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ahci generic host control (ghc) & abar mmio memory register mapping verified |
-| 3288 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ahci enable (ghc.ae = 1) & hba reset (ghc.hr = 1) handshake verified |
-| 3289 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | frame information structure (fis) command h2d (0x27) construction verified |
-| 3290 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | physical region descriptor table (prdt) 64-bit dma descriptor allocation verified |
-| 3291 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ahci command list header 32-slot command issue & completion tracking verified |
-| 3292 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sata identify device (0xec) data buffer parsing verified |
-| 3293 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sata read dma ext (0x25) 48-bit lba high-speed block reading verified |
-| 3294 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sata write dma ext (0x35) block commit & fis d2h acknowledge verified |
-| 3296 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | nvme pcie express controller detection (class 0x01, subclass 0x08) verified |
-| 3297 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | nvme mmio register layout (cap, vs, cc, csts, aqa, asq, acq) verified |
-| 3298 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | nvme admin submission queue & admin completion queue setup verified |
-| 3299 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | nvme doorbell register stride & submission tracking verified |
-| 3300 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | nvme identify controller (0x06) command execution & capability parse verified |
-| 3301 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | nvme i/o queue pair creation (create i/o cq & create i/o sq) verified |
-| 3302 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | nvme block read command with physical region page (prp1/prp2) verified |
-| 3303 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | nvme block write command with completion queue phase tag verified |
-| 3304 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | nvme namespace (nsid 1) lba formatting (512b / 4096b block size) verified |
 | 3331 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | gaussian drop shadows with soft edge gradient for active windows verified |
 | 3332 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | interactive gui button widget with normal, hover, and pressed states verified |
 | 3333 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | interactive gui text box widget with blinking text insertion cursor verified |
@@ -892,45 +844,12 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 3338 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | compound text attributes: simultaneous bold, italic, underline, strikethrough verified |
 | 3340 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | interactive mouse text selection and clipboard buffer copy/paste verified |
 | 3341 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | intelligent word-wrap with full word boundary preservation verified |
-| 3347 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | hierarchical extent indexing: internal branch nodes and leaf nodes verified |
-| 3348 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | 48-bit physical block addressing via split high/low extent fields verified |
-| 3349 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | uninitialized extent flag handling for fast fallocate preallocation verified |
-| 3351 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | contiguous block clusters: single extent mapping up to 128 mb of data verified |
-| 3352 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | dynamic extent tree growth and block allocation in runtime verified |
-| 3364 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | 2048-byte sector read cache with multi-block continuous read optimization verified |
-| 3376 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | intel high definition audio (hda / azalia) controller reset (gctl.crst = 1) verified |
-| 3377 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | hda command output ring buffer (corb) dma memory descriptor allocation verified |
 | 3378 | `SIN-SUSTRATO` (T-184) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | hda response input ring buffer (rirb) dma buffer setup and interrupt pacing verified |
-| 3379 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | hda codec interrogation verb dispatch and parameter query parsing verified |
-| 3380 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | high definition audio output stream setup (48 khz / 24-bit / multi-channel) verified |
-| 3381 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb 3.0 xhci host controller detection (class 0x0c, subclass 0x03, prog_if 0x30) verified |
-| 3382 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | xhci operational register mapping (usbcmd, usbsts, crcr, dcbaap) verified |
-| 3383 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | xhci command ring & event ring setup with transfer request blocks (trbs) verified |
 | 3384 | `SIN-SUSTRATO` (T-203) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | xhci root hub port speed negotiation (superspeed 5gbps / highspeed 480mbps) verified |
-| 3386 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | acpi madt table signature 'apic' and length header parsing verified |
-| 3387 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | local apic default physical base address (0xfee00000) mapping verified |
-| 3388 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | logical processor enumeration via type 0 records (apic id & flags) verified |
-| 3389 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | io apic identification via type 1 records (gsi base & mmio) verified |
-| 3390 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | interrupt source override (iso) bus irq to gsi remapping verified |
-| 3391 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | local apic non-maskable interrupt (nmi) source routing verified |
-| 3392 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | per-cpu data block structure allocation and gs segment base verified |
-| 3393 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | local apic timer calibration against pit frequency reference verified |
-| 3394 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | inter-processor interrupt (ipi) dispatch register (icr) layout verified |
-| 3396 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | application processor (ap) 16-bit real-mode bootstrap trampoline verified |
-| 3397 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | init ipi delivery (command 0x000c4500) assert and deassert cycle verified |
-| 3398 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | startup ipi (sipi) dispatch with 200us hardware pacing verified |
-| 3399 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ap core online atomic handshake barrier (atomic_usize core counter) verified |
-| 3400 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | independent per-core cr3 paging root and kernel stack isolation verified |
-| 3401 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | distributed per-cpu runqueues for concurrent lock-free scheduling verified |
-| 3474 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | atomic sys_sync disk flush with memory barrier ordering verified |
 | 3486 | `SIN-SUSTRATO` (T-125) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | virtio-gpu pci device probe (vendor 0x1af4, device 0x1050) verified |
-| 3487 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | virtio pci common configuration mmio mapping (status, queue select, size) verified |
-| 3488 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | virtqueue ring allocation (desc table, available ring, used ring) 4kb aligned verified |
-| 3490 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | virtio device status transition (ack -> driver -> driver_ok) verified |
 | 3491 | `SIN-SUSTRATO` (T-125) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | virtio-gpu control queue and cursor queue initialization verified |
 | 3492 | `SIN-SUSTRATO` (T-125) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | virtio-gpu display information query (virtio_gpu_cmd_get_display_info) verified |
 | 3493 | `SIN-SUSTRATO` (T-125) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | virtio-gpu scanout surface resolution setup (1024x768x32 bpp) verified |
-| 3494 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | virtio command submission and synchronous response polling loop verified |
 | 3496 | `SIN-SUSTRATO` (T-125) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | virtio_gpu_cmd_resource_create_2d header format (b8g8r8a8_unorm) verified |
 | 3497 | `SIN-SUSTRATO` (T-125) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | memory backing allocation (virtio_gpu_cmd_resource_attach_backing) verified |
 | 3498 | `SIN-SUSTRATO` (T-125) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | pixel transfer to host (virtio_gpu_cmd_transfer_to_host_2d) bounding box verified |
@@ -962,35 +881,9 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 3592 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | creation of wl_buffer objects with byte offset, width, height, and stride within shm pool verified |
 | 3593 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | atomic binding of buffers to surfaces via wl_surface::attach and commit synchronization verified |
 | 3594 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | damaged region notification via wl_surface::damage for differential screen blitting verified |
-| 3646 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | 64-bit CpuAffinityMask field in kernel process control block structures verified |
 | 3650 | `SIN-SUSTRATO` (T-202) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sys_getcpu syscall (#309) reporting active cpu identifier and numa node verified |
-| 3654 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | niceness and priority task weighting distributed across multi-core topology verified |
-| 3656 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | inter-processor interrupt (ipi) dispatch to specific vectors via local apic icr registers verified |
-| 3657 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ipi vector for immediate secondary core rescheduling (IPI_VECTOR_RESCHEDULE = 0xFD) verified |
-| 3658 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ipi vector for page table invalidation tlb shootdown (IPI_VECTOR_TLB_FLUSH = 0xFE) verified |
-| 3659 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | stochastic load balancer migrating ready threads from saturated cores to idle cores verified |
-| 3660 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | lockless synchronization for thread context transfers between cpu run queues verified |
-| 3661 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | atomic remote tlb invalidation ensuring address space coherence in sys_mprotect and sys_munmap verified |
-| 3662 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | last_cpu execution tracking preserving cache-hot memory affinity verified |
-| 3663 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | concurrent page fault handling across multiple cores without page table lock collisions verified |
-| 3686 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | xhci host controller pci device probing and mmio register space mapping verified |
-| 3687 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | xhci 16-byte transfer request block (trb) data structures with cycle bit validation verified |
-| 3688 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | xhci command ring buffer allocation and doorbell register signaling verified |
-| 3689 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | xhci event ring buffer and interrupter management for asynchronous transfer completion verified |
-| 3690 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | port status and control (portsc) register polling for usb 2.0 and usb 3.0 superspeed devices verified |
-| 3691 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb device slot allocation via TRB_TYPE_ENABLE_SLOT verified |
-| 3692 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | device context base address array (dcbaap) 64-byte alignment and endpoint context setup verified |
 | 3693 | `SIN-SUSTRATO` (T-203) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | default control pipe (endpoint 0) packet transfer with setup, data and status stages |
-| 3694 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb standard device descriptor request and bcdusb specification version parsing verified |
 | 3696 | `SIN-SUSTRATO` (T-203) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb human interface device (hid) descriptor parsing for keyboards, mice and gamepads verified |
-| 3697 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb hid keyboard boot protocol report decoding and scan code translation verified |
-| 3698 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb hid mouse relative motion report parsing (buttons, delta_x, delta_y, wheel) verified |
-| 3699 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb mass storage class bulk-only transport (bot) 31-byte command block wrapper (cbw) verified |
-| 3700 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | scsi inquiry (opcode 0x12) command execution retrieving vendor and product strings verified |
-| 3701 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | scsi read capacity 10 (opcode 0x25) retrieving total block count and 512-byte block size verified |
-| 3702 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | scsi read 10 (opcode 0x28) bulk endpoint data transfer reading lba sectors verified |
-| 3703 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb mass storage 13-byte command status wrapper (csw) verification with zero residue verified |
-| 3704 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | vfs dynamic mount point /mnt/usb mounting usb fat32 storage volume verified |
 | 3720 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | linux elf binary header validation (EI_OSABI, PT_LOAD, PT_DYNAMIC) for downloaded binaries verified |
 | 3723 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sound driver audio buffer binding (/dev/dsp) for real-time sound effects verified |
 | 3757 | `SIN-SUSTRATO` (T-200) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | kernel ring 0 ebpf register file (r0-r10) and 64-bit instruction interpreter verified |
@@ -1014,13 +907,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 3879 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | detailed multi-column file list with themed icons, format, size and UNIX permissions verified |
 | 3880 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | interactive directory navigation via sidebar clicks or file list item clicks verified |
 | 3884 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | seamless file explorer to code editor linkage opening text files automatically verified |
-| 3897 | `PENDIENTE` | Época CLXXVI: Multiprocesamiento Simétrico (SMP), Balanceo de Carga e IPI Inter-Core | per-CPU data structures with isolated APIC ID and task queue tracking verified |
-| 3898 | `PENDIENTE` | Época CLXXVI: Multiprocesamiento Simétrico (SMP), Balanceo de Carga e IPI Inter-Core | least-loaded core scheduler algorithm selecting optimal target CPU verified |
-| 3899 | `PENDIENTE` | Época CLXXVI: Multiprocesamiento Simétrico (SMP), Balanceo de Carga e IPI Inter-Core | dynamic task assignment and CPU migration policy verified |
-| 3900 | `PENDIENTE` | Época CLXXVI: Multiprocesamiento Simétrico (SMP), Balanceo de Carga e IPI Inter-Core | inter-processor interrupt (IPI) dispatch counter and tracking verified |
-| 3901 | `PENDIENTE` | Época CLXXVI: Multiprocesamiento Simétrico (SMP), Balanceo de Carga e IPI Inter-Core | real-time per-core CPU load calculation and percentage telemetry verified |
-| 3903 | `PENDIENTE` | Época CLXXVI: Multiprocesamiento Simétrico (SMP), Balanceo de Carga e IPI Inter-Core | SMP scheduler thread queue count balancing and core load distribution verified |
-| 3904 | `PENDIENTE` | Época CLXXVI: Multiprocesamiento Simétrico (SMP), Balanceo de Carga e IPI Inter-Core | SMP AP startup sequence and initialization flag synchronization verified |
 | 3920 | `PENDIENTE` | Época CLXXVIII: Navegador Web Soberano, Pestañas Dinámicas y API REST | REST telemetry extraction of Portix OS version, memory usage, PIT ticks, and SMP cores verified |
 | 3936 | `PENDIENTE` | Época CLXXX: Servidor Wayland Desacoplado, Memoria Compartida (SHM) y Mezcla Alfa | Wayland protocol wl_display and registry dispatching verified |
 | 3937 | `PENDIENTE` | Época CLXXX: Servidor Wayland Desacoplado, Memoria Compartida (SHM) y Mezcla Alfa | wl_shm shared memory backing pool creation verified |
@@ -1029,14 +915,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 3941 | `PENDIENTE` | Época CLXXX: Servidor Wayland Desacoplado, Memoria Compartida (SHM) y Mezcla Alfa | modern Adwaita soft drop shadow geometry compositing verified |
 | 3943 | `PENDIENTE` | Época CLXXX: Servidor Wayland Desacoplado, Memoria Compartida (SHM) y Mezcla Alfa | Wayland surface commit and damage region redraw clipping verified |
 | 3944 | `PENDIENTE` | Época CLXXX: Servidor Wayland Desacoplado, Memoria Compartida (SHM) y Mezcla Alfa | asynchronous multi-client frame synchronization verified |
-| 3946 | `PENDIENTE` | Época CLXXXI: Sistema de Archivos Ext2/Ext4 y Caché de Páginas (Page Cache) | Ext2 superblock parsing and magic number 0xEF53 validation verified |
-| 3947 | `PENDIENTE` | Época CLXXXI: Sistema de Archivos Ext2/Ext4 y Caché de Páginas (Page Cache) | Ext2 block group descriptor table traversal verified |
-| 3948 | `PENDIENTE` | Época CLXXXI: Sistema de Archivos Ext2/Ext4 y Caché de Páginas (Page Cache) | Ext2 inode direct and indirect block pointer resolution verified |
-| 3949 | `PENDIENTE` | Época CLXXXI: Sistema de Archivos Ext2/Ext4 y Caché de Páginas (Page Cache) | Ext2 directory entry iteration and filename matching verified |
-| 3950 | `PENDIENTE` | Época CLXXXI: Sistema de Archivos Ext2/Ext4 y Caché de Páginas (Page Cache) | Page Cache LRU block replacement policy initialization verified |
-| 3951 | `PENDIENTE` | Época CLXXXI: Sistema de Archivos Ext2/Ext4 y Caché de Páginas (Page Cache) | Page Cache read-through sector lookup and hit counter tracking verified |
-| 3952 | `PENDIENTE` | Época CLXXXI: Sistema de Archivos Ext2/Ext4 y Caché de Páginas (Page Cache) | Page Cache write-through dirty sector synchronization verified |
-| 3953 | `PENDIENTE` | Época CLXXXI: Sistema de Archivos Ext2/Ext4 y Caché de Páginas (Page Cache) | Page Cache sector invalidation on file mutation verified |
 | 3986 | `SIN-SUSTRATO` (T-201) | Época CLXXXV (Tests #3986 - #3995): Namespaces y Contenedores Ligeros (Aislamiento y Cgrou | Linux CLONE_NEWPID Flag & Virtual PID 1 Namespace Mapping Verified |
 | 3987 | `SIN-SUSTRATO` (T-201) | Época CLXXXV (Tests #3986 - #3995): Namespaces y Contenedores Ligeros (Aislamiento y Cgrou | Linux CLONE_NEWNS Flag & Private Mount VFS Table Isolation Verified |
 | 3988 | `SIN-SUSTRATO` (T-201) | Época CLXXXV (Tests #3986 - #3995): Namespaces y Contenedores Ligeros (Aislamiento y Cgrou | Linux CLONE_NEWNET Flag & Isolated Network Loopback Interface Verified |
@@ -1054,27 +932,11 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 4029 | `SIN-SUSTRATO` (T-198) | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | FUSE Lookup & Getattr Request Dispatching |
 | 4030 | `SIN-SUSTRATO` (T-198) | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | FUSE Read & Write Buffer Exchange |
 | 4031 | `SIN-SUSTRATO` (T-198) | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | FUSE Readdir Directory Listing Stream |
-| 4047 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | VirtIO Virtqueue Command Buffer Descriptors |
-| 4066 | `PENDIENTE` | Época CXCIII: Intel HDA & PipeWire Audio Mixer (Tests 4066 to 4075) | Intel HDA Controller MMIO Offset & GCTL Reset |
-| 4067 | `PENDIENTE` | Época CXCIII: Intel HDA & PipeWire Audio Mixer (Tests 4066 to 4075) | Intel HDA Codec State Status (STATESTS) Enumeration |
-| 4068 | `PENDIENTE` | Época CXCIII: Intel HDA & PipeWire Audio Mixer (Tests 4066 to 4075) | Buffer Descriptor List (BDL) 4-Period Ring Buffer |
-| 4069 | `PENDIENTE` | Época CXCIII: Intel HDA & PipeWire Audio Mixer (Tests 4066 to 4075) | Link Position In Buffer (LPIB) DMA Tracking |
-| 4070 | `PENDIENTE` | Época CXCIII: Intel HDA & PipeWire Audio Mixer (Tests 4066 to 4075) | Audio Format 48kHz 16-bit Stereo (0x0011) Packing |
-| 4073 | `PENDIENTE` | Época CXCIII: Intel HDA & PipeWire Audio Mixer (Tests 4066 to 4075) | ALSA Device Nodes (/dev/snd/pcmC0D0p, /dev/snd/controlC0) |
 | 4096 | `SIN-SUSTRATO` (T-130) | Época CXCVI: MicroVM Native x86-64 Hypervisor & VMX (Tests 4096 to 4105) | CPUID VMX Extension Detection (CPUID.1:ECX[5]) |
 | 4097 | `SIN-SUSTRATO` (T-130) | Época CXCVI: MicroVM Native x86-64 Hypervisor & VMX (Tests 4096 to 4105) | CR4.VMXE Bit Enablement & VMXON 4KB Region |
 | 4098 | `SIN-SUSTRATO` (T-130) | Época CXCVI: MicroVM Native x86-64 Hypervisor & VMX (Tests 4096 to 4105) | VMCS Page Allocation & Revision ID Initialization |
 | 4099 | `SIN-SUSTRATO` (T-130) | Época CXCVI: MicroVM Native x86-64 Hypervisor & VMX (Tests 4096 to 4105) | VMCS Host-State Fields (HOST_RIP, HOST_RSP, HOST_CR3) |
 | 4100 | `SIN-SUSTRATO` (T-130) | Época CXCVI: MicroVM Native x86-64 Hypervisor & VMX (Tests 4096 to 4105) | VMCS Guest-State Fields (GUEST_RIP, GUEST_RSP, GUEST_CR3) |
-| 4106 | `PENDIENTE` | Época CXCVII: USB 3.0 xHCI, BOT SCSI & Automount (Tests 4106 to 4115) | USB 3.0 xHCI PCI Class (0x0C) & Subclass (0x03) Verification |
-| 4107 | `PENDIENTE` | Época CXCVII: USB 3.0 xHCI, BOT SCSI & Automount (Tests 4106 to 4115) | Command Block Wrapper (CBW) Signature 0x43425355 ('USBC') |
-| 4108 | `PENDIENTE` | Época CXCVII: USB 3.0 xHCI, BOT SCSI & Automount (Tests 4106 to 4115) | Command Status Wrapper (CSW) Signature 0x53425355 ('USBS') |
-| 4109 | `PENDIENTE` | Época CXCVII: USB 3.0 xHCI, BOT SCSI & Automount (Tests 4106 to 4115) | SCSI READ(10) CDB Packet Construction & LBA Packing |
-| 4110 | `PENDIENTE` | Época CXCVII: USB 3.0 xHCI, BOT SCSI & Automount (Tests 4106 to 4115) | SCSI WRITE(10) CDB Packet Construction & Buffer Size |
-| 4111 | `PENDIENTE` | Época CXCVII: USB 3.0 xHCI, BOT SCSI & Automount (Tests 4106 to 4115) | SCSI INQUIRY (0x12) Standard Device Descriptor (36 bytes) |
-| 4112 | `PENDIENTE` | Época CXCVII: USB 3.0 xHCI, BOT SCSI & Automount (Tests 4106 to 4115) | SCSI READ CAPACITY (10) Logical Block Address Query |
-| 4113 | `PENDIENTE` | Época CXCVII: USB 3.0 xHCI, BOT SCSI & Automount (Tests 4106 to 4115) | USB Mass Storage Device Node Creation /dev/sdb |
-| 4114 | `PENDIENTE` | Época CXCVII: USB 3.0 xHCI, BOT SCSI & Automount (Tests 4106 to 4115) | Kernel USB Hotplug Event Dispatch & State Transition |
 | 4123 | `PENDIENTE` | Época CXCVIII: Reproducible Nix-style Package Store & DAG (Tests 4116 to 4125) | Cryptographic Signature Verification over Manifest |
 | 4126 | `PENDIENTE` | Época CXCIX: Wayland xdg-shell & XWayland Compatibility (Tests 4126 to 4135) | Unix Domain Socket Wayland Endpoint /run/user/1000/wayland-0 |
 | 4127 | `PENDIENTE` | Época CXCIX: Wayland xdg-shell & XWayland Compatibility (Tests 4126 to 4135) | Protocol Interface Registry Binding (wl_compositor & wl_shm) |
@@ -1098,12 +960,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 4182 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Directional Focus Navigation Across Tiled Workspaces |
 | 4226 | `SIN-SUSTRATO` (T-195) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | io_uring Submission & Completion Queue Ring Buffers Memory Mapping |
 | 4233 | `SIN-SUSTRATO` (T-195) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | io_uring Async Epoll Notification Bridge (IORING_OP_POLL_ADD) |
-| 4246 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | BootSlot Dual Architecture Definition (SlotA vs SlotB) |
-| 4247 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Atomic Slot Stage Update and Pending Verification Flag |
-| 4248 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Boot Attempt Counter and Threshold Guard (3 Attempts Max) |
-| 4249 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Automatic Boot Fallback Trigger (Rollback to Known Good Slot) |
-| 4250 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Mark Boot Successful Handshake on Healthy Desktop Launch |
-| 4252 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | GPT Partition GUID Header Verification for Slot A/B |
 | 4266 | `SIN-SUSTRATO` (T-201) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | CLONE_NEWNS Mount Namespace Isolation Bitmask Verification |
 | 4267 | `SIN-SUSTRATO` (T-201) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | CLONE_NEWUTS Hostname and Domainname Separation |
 | 4268 | `SIN-SUSTRATO` (T-201) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | CLONE_NEWPID Process ID Virtualization (Child PID 1) |
@@ -1118,7 +974,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 4287 | `SIN-SUSTRATO` (T-079) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | SECCOMP_RET_KILL Immediate Malicious Process Termination |
 | 4288 | `SIN-SUSTRATO` (T-079) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | SECCOMP_RET_ERRNO Graceful EPERM Error Simulation |
 | 4289 | `SIN-SUSTRATO` (T-079) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Seccomp-BPF Instruction Filter Compilation and Matching |
-| 4321 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Display Screen Blanking and VESA DPMS Standby Mode |
 | 4356 | `SIN-SUSTRATO` (T-130) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | CPUID Hardware Virtualization Feature Flag Detection (VMX / SVM) |
 | 4357 | `SIN-SUSTRATO` (T-130) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | MSR IA32_FEATURE_CONTROL Lock and VMXON Enablement |
 | 4358 | `SIN-SUSTRATO` (T-130) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | VMXON Region 4KB Page Alignment and Physical Pointer Setup |
@@ -1139,7 +994,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 4547 | `SIN-SUSTRATO` (T-204) | Época CCXLI: Ultra-Rendimiento Microarquitectónico de CPU & HugePages | Massive 1GB HugePages Continuous Allocation |
 | 4556 | `SIN-SUSTRATO` (T-125) | Época CCXLII: Pila Gráfica Nativa DRM/KMS en Rust | DRM/KMS Primary Connector Detection (eDP & HDMI) |
 | 4560 | `SIN-SUSTRATO` (T-125) | Época CCXLII: Pila Gráfica Nativa DRM/KMS en Rust | Primary and Hardware Cursor Plane PlaneType Multiplexing |
-| 4561 | `PENDIENTE` | Época CCXLII: Pila Gráfica Nativa DRM/KMS en Rust | CRTC VBlank Counter and Vertical Blank Synchronization |
 | 4582 | `PENDIENTE` | Época CCXLIV: Toolkit GUI Reactivo Portix-UI & Temas Dinámicos | Multi-Window Z-Ordering and Focus Elevation Tracking |
 | 4583 | `PENDIENTE` | Época CCXLIV: Toolkit GUI Reactivo Portix-UI & Temas Dinámicos | Damage Tracking and Partial Dirty Rectangles Redraw |
 | 4609 | `SIN-SUSTRATO` (T-155) | Época CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings | Interactive Process Table CFS Priority Nice Adjustment |
@@ -1152,6 +1006,4 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 4762 | `SIN-SUSTRATO` (T-155) | Época CCLXII: futex_waitv (FUTEX2) & Sincronización Proton Gaming | Real-time Mutex Priority Inheritance Protocol Enforcement |
 | 4766 | `SIN-SUSTRATO` (T-195) | Época CCLXIII: io_uring de Alto Rendimiento & Netlink AF_NETLINK | io_uring_setup Submission and Completion Queue Rings (SQ/CQ) |
 | 4774 | `SIN-SUSTRATO` (T-125) | Época CCLXIII: io_uring de Alto Rendimiento & Netlink AF_NETLINK | /sys/class/drm Hardware Connector and Mode Introspection |
-| 4856 | `PENDIENTE` | Época CCLXXII: Épica 27 — Sistema Base Inmutable con Particionado Dual A/B | Dual A/B Partitioning Architecture (Active Slot A / Staged Slot B) |
-| 4858 | `PENDIENTE` | Época CCLXXII: Épica 27 — Sistema Base Inmutable con Particionado Dual A/B | Atomic Bootloader Slot Pointer Commutation on Next Cold Reboot |
 | 4860 | `SIN-SUSTRATO` (T-009) | Época CCLXXII: Épica 27 — Sistema Base Inmutable con Particionado Dual A/B | Hardware Watchdog Auto-Rollback to Prior Slot after 2 Boot Failures |

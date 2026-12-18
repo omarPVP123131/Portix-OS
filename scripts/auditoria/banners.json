@@ -318,6 +318,12 @@
     "guardas": [
      "if portix_rt::wifexited(st2) && portix_rt::wexitstatus(st2) == 3 {"
     ]
+   },
+   "TODAS LAS PRUEBAS DE CONFORMIDAD DE PYTHON SUPERADAS [100% PASS]": {
+    "fichero": "userland/bin/python/src/main.rs",
+    "guardas": [
+     "if sq != PyValue::Float(12.0) || fact != PyValue::Int(720) {"
+    ]
    }
   },
   "comprobaciones": {
@@ -421,7 +427,8 @@
     "valores": 6
    },
    "Python: el script termina con [T009-PASS]": "condicional",
-   "Java: la sonda termina con [T010-PASS]": "condicional"
+   "Java: la sonda termina con [T010-PASS]": "condicional",
+   "Python --test: las cinco pruebas del autodiagnostico pasan (T-105)": "condicional"
   }
  }
 }

@@ -1,0 +1,231 @@
+# Glosario del código: de los nombres en español a los nombres en inglés
+
+> **Estado:** vigente · **Depende de:** [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md), [RFC-0026](plan/rfc/RFC-0026-orden-del-codigo.md) · **Revisado:** `a14989d`
+
+Fija cómo se traduce cada término al renombrar el código (RFC-0026, etapa R). Así dos zonas no traducen
+lo mismo de dos formas. Aplica la regla 12 de RFC-0024: **los nombres del código van en inglés**
+(funciones, tipos, variables, constantes, módulos, ficheros de código, *crates* y etiquetas de
+ensamblador). **Los comentarios, la documentación y los textos que ve el usuario siguen en español.**
+
+`scripts/code_order.py` (T-260) lee este documento:
+
+- Las palabras de la columna «Español» de «Términos» cuentan como español, además de las de
+  `scripts/spanish_words.txt`.
+- Las de «Palabras permitidas» no cuentan aunque estén en el léxico.
+
+Un identificador nuevo con una palabra en español hace fallar `check_repo.py`. Los que ya había están
+congelados en `scripts/deuda_nombres.txt` y salen cuando su zona se renombra.
+
+## Qué no se traduce
+
+- **Trazas por la serie** y **etiquetas de las comprobaciones** (`[T249-COLA-LLENA]`, «Escritorio: …»):
+  la suite y las sondas las buscan literalmente. Son cadenas y el comprobador no las mira.
+- **Textos de pantalla** (consola, menús, ayuda, mensajes de error): RFC-0015.
+- **Nombres de programas** que el usuario escribe (`recuperacion`, `escritorio`, `paralelo`…) y las
+  órdenes de la consola.
+- **La ABI**: números de llamada, estructuras de Linux con sus nombres de Linux (`st_ino`, `sa_handler`).
+- **Las opciones de los guiones** (`--comprobar`, `--actualizar-deuda`): son interfaz, como los textos.
+- **Las evidencias de tickets cerrados**: son históricas.
+
+## Reglas de estilo
+
+- Nombres completos y claros: `buffer_length`, no `buf_len2`; `wait_for_child`, no `esp_hijo`.
+- Una función hace una cosa y su nombre la dice con un verbo: `read_block`, `release_frame`.
+- Tipos en `CamelCase`, funciones y variables en `snake_case`, constantes en `SCREAMING_SNAKE_CASE`.
+- Los predicados empiezan por `is_`, `has_` o `can_` (`es_marco` → `is_frame`).
+- Los nombres de pruebas de Python pasan al inglés con su zona. Su texto (el docstring) sigue en español.
+
+## Términos
+
+Cuando un término tiene dos traducciones según el contexto, la columna «Notas» dice cuándo va cada una.
+
+| Español | Inglés | Notas |
+|---|---|---|
+| abrir | open | |
+| activo, activa | active | |
+| ahora | now | |
+| analizar | parse | analizar texto o bytes; «medir» es `measure` |
+| anillo | ring | Ring 3 → `ring3` |
+| anotar | record | |
+| antes | before | |
+| anterior | previous | |
+| arbol | tree | |
+| archivo | archive | un .tar o .apk; un fichero suelto es `file` |
+| arnés | harness | |
+| arrancar, arranque | boot | arrancar un programa es `start` |
+| asignar | allocate | asignar memoria o un marco; asignar un valor es `assign` |
+| aviso | notice | aviso al usuario; aviso de un dispositivo es `notification` |
+| bandera | flag | |
+| binario | binary | |
+| bloque | block | |
+| bloqueo | blocking | estar bloqueado; un cerrojo es `lock` |
+| borrar | delete | borrar un fichero; borrar la pantalla es `clear` |
+| bucle | loop | |
+| buscar | find | `search` cuando recorre un índice |
+| cabecera | header | |
+| cadena | string | |
+| campo | field | |
+| captura | capture | |
+| carga | load | |
+| cargar | load | |
+| celda | cell | |
+| cerrar | close | |
+| cerrojo | lock | |
+| ciclo | cycle | |
+| clave | key | |
+| cliente | client | |
+| codigo, código | code | |
+| cola | queue | |
+| comando, orden | command | la orden que escribe el usuario |
+| comprobar | check | |
+| comprobación | check | |
+| condición | condition | |
+| consola | console | |
+| contador | counter | |
+| contenido | content | |
+| copia, copiar | copy | |
+| crear | create | |
+| cuenta | count | cuenta de usuario es `account` |
+| cuerpo | body | |
+| datos, dato | data | |
+| desplazamiento | offset | |
+| despertar | wake | |
+| destino | destination | |
+| deuda | debt | |
+| dirección | address | dirección de memoria o de red |
+| directorio | directory | |
+| disco | disk | |
+| dispositivo | device | |
+| dueño | owner | |
+| ejecutar | execute | `run` para un programa o una prueba |
+| enlace | link | |
+| entrada | entry | entrada de una tabla; entrada de datos es `input` |
+| enviar | send | |
+| escribir, escritura | write | |
+| escritorio | desktop | |
+| espera, esperar | wait | |
+| esperado | expected | |
+| estado | state | estado de salida de un proceso es `status` |
+| etiqueta | label | |
+| evento | event | |
+| fallo | failure | fallo de página es `fault` |
+| falla | fails | en nombres de pruebas |
+| fase | phase | |
+| fecha | date | |
+| fichero | file | |
+| fijar | pin | fijar a una CPU; fijar un valor es `set` |
+| fila | row | |
+| fin | end | |
+| firma | signature | |
+| física | physical | memoria física |
+| fuente | source | código fuente; fuente de letra es `font` |
+| grupo | group | |
+| guardar | save | |
+| guion | script | |
+| hijo | child | |
+| hilo | thread | |
+| huella | fingerprint | |
+| hueco | gap | |
+| imagen | image | |
+| índice | index | |
+| inicio | start | |
+| instalar | install | |
+| intento | attempt | |
+| leer, lectura | read | |
+| liberar | release | memoria o un marco: `free` |
+| libre | free | |
+| límite | limit | |
+| limpiar | clear | |
+| línea | line | |
+| lista | list | |
+| listo | ready | |
+| llamada | call | |
+| lote | batch | |
+| marca | mark | |
+| marco | frame | marco de página o de pila |
+| memoria | memory | |
+| modo | mode | |
+| montaje, montar | mount | |
+| motivo | reason | |
+| nivel | level | |
+| nodo | node | |
+| nombre | name | |
+| núcleo | kernel | núcleo de CPU es `core` |
+| nuevo | new | |
+| objetivo | target | |
+| ocioso | idle | |
+| orden | order | orden de clasificación; la orden del usuario es `command` |
+| origen | source | |
+| padre | parent | |
+| página | page | |
+| pantalla | screen | |
+| paquete | package | paquete de red es `packet` |
+| parte | part | |
+| pendiente | pending | |
+| perezoso | lazy | |
+| perfil | profile | |
+| pila | stack | |
+| plazo | deadline | |
+| prefijo | prefix | |
+| preparar | prepare | |
+| proceso | process | |
+| prueba | test | |
+| puerto | port | |
+| punto | point | |
+| rango | range | |
+| raíz | root | |
+| recuperación | recovery | |
+| registro | log | registro de la CPU es `register` |
+| resolver | resolve | |
+| resultado | result | |
+| ruta | path | |
+| salida | output | salida de un proceso es `exit` |
+| sección | section | |
+| señal | signal | |
+| serie | serial | el puerto serie |
+| sesión | session | |
+| siguiente | next | |
+| sonda | probe | |
+| sueño | sleep | |
+| suma, sumar | sum | |
+| tabla | table | |
+| tamaño | size | |
+| tecla | key | |
+| teclado | keyboard | |
+| texto | text | |
+| tiempo | time | |
+| tipo | kind | `type` es palabra clave de Rust |
+| título | title | |
+| tope | cap | |
+| trabajo | job | |
+| tramo | span | |
+| traza | trace | |
+| trozo | chunk | los trozos de la suite |
+| tubería | pipe | |
+| último | last | |
+| uso | usage | |
+| usuario | user | |
+| vaciar | drain | vaciar una cola; vaciar un búfer es `flush` |
+| vacío | empty | |
+| valor | value | |
+| ventana | window | |
+| verificar | verify | |
+| viejo | old | |
+| vuelta | round | vuelta de un bucle es `iteration` |
+
+## Palabras permitidas
+
+Están en el léxico porque también son palabras del español, pero en el código son otra cosa.
+`scripts/code_order.py` no las cuenta:
+
+- Instrucciones y registros de ensamblador: `sal`, `jne`, `nop`, `popa`.
+- Siglas y abreviaturas técnicas: `seg`, `cgt`, `prd`, `mty`, `fch`, `hch`, `tdt`, `lpm`, `sres`, `dic`,
+  `cel`, `vals`, `algo`, `ver`.
+- Constantes de Linux y nombres propios: `sol`, `debian`.
+- Palabras inglesas: `cargo`, `locales`, `temporal`.
+
+## Identificadores permitidos
+
+Nombres enteros que tienen una palabra del léxico pero no están en español:
+
+- `DosDateTime`: la fecha de MS-DOS en las entradas de FAT.

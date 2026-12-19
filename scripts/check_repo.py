@@ -24,6 +24,7 @@ COMPROBACIONES = [
     ("C del repo con -Werror (RFC-0024, regla 9)", [PYTHON, "scripts/c_del_repo.py"]),
     ("Reglas de C medidas: cadenas con límite, malloc con free, guardas, stdint (RFC-0024, regla 10)", [PYTHON, "scripts/reglas_c.py"]),
     ("Código vivo: cada .rs con su mod, cada guion en la CI (RFC-0024, regla 11)", [PYTHON, "scripts/codigo_vivo.py"]),
+    ("Orden del código: nombres nuevos en inglés y ficheros de 800 líneas como mucho (RFC-0026, T-260)", [PYTHON, "scripts/code_order.py"]),
     ("Tabla de nombres de syscalls de Linux", [PYTHON, "scripts/generar_nombres_linux.py", "--comprobar"]),
     ("Nightly de Rust fijado (T-219)", [PYTHON, "scripts/toolchain.py", "--comprobar"]),
     ("PREREQUISITES.md: cada sistema probado por el job Plataformas o dice que no (T-192)", [PYTHON, "scripts/probar_prerequisitos.py", "--comprobar"]),

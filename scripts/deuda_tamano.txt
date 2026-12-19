@@ -1,0 +1,44 @@
+# Deuda congelada de tamaño (T-260, RFC-0026): ficheros de más de 800 líneas, con las que
+# tenían al congelarse. No pueden crecer; salen de aquí cuando su zona se reordena
+# (scripts/code_order.py --actualizar-deuda).
+50823 userland/bin/test_posix/src/main.rs
+17476 kernel/src/syscall/mod.rs
+8311 scripts/headless_runner.py
+6553 kernel/src/process/mod.rs
+3143 scripts/build.py
+3031 kernel/src/mem/paging.rs
+2867 userland/crates/portix-rt/src/syscall.rs
+2749 userland/bin/dbg/src/main.rs
+2612 userland/bin/portix-wl/src/real.rs
+2507 kernel/src/fs/ext2.rs
+2137 kernel/src/arch/isr_handlers.rs
+2136 userland/bin/portix-wm/src/main.rs
+2069 boot/stage2.asm
+2049 kernel/src/console/terminal/commands/disk.rs
+1800 kernel/src/process/signals.rs
+1611 userland/bin/portix-bench/src/main.rs
+1516 kernel/src/arch/smp.rs
+1432 kernel/src/drivers/bus/xhci.rs
+1416 kernel/src/drivers/storage/ata.rs
+1248 boot/efi/src/main.rs
+1231 kernel/src/process/scheduler.rs
+1211 userland/bin/python/src/main.rs
+1200 kernel/src/drivers/storage/vfs.rs
+1186 kernel/src/net/tcp.rs
+1134 userland/crates/portix-rt/src/tls13/mod.rs
+1100 kernel/src/net/ipv6.rs
+1085 kernel/src/graphics/driver/framebuffer.rs
+1058 kernel/src/drivers/storage/nvme.rs
+1055 kernel/src/drivers/storage/procfs.rs
+1055 kernel/src/system/devsuite.rs
+991 kernel/src/console/terminal/editor.rs
+939 userland/bin/sh/src/main.rs
+928 scripts/linea_base.py
+903 userland/crates/portix-rt/src/fs.rs
+902 kernel/src/main.rs
+898 kernel/src/drivers/storage/zstd.rs
+840 kernel/src/arch/isr.asm
+825 kernel/src/drivers/storage/ahci.rs
+824 kernel/src/drivers/virtio_console.rs
+816 kernel/src/drivers/storage/fat32.rs
+805 kernel/src/process/types.rs

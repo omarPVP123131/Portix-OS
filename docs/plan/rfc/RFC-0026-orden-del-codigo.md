@@ -69,6 +69,15 @@ apunta como ticket aparte. Se exige:
 de un diff introduce un identificador en español (lista de palabras y raíces del glosario, más tildes y eñes
 en identificadores), y si un fichero de la deuda de tamaño crece.
 
+*Cómo quedó (T-260):* `scripts/code_order.py`, en `check_repo`. En vez de leer el diff, congela por fichero los
+identificadores en español que ya había (`scripts/deuda_nombres.txt`, 11 903 en 392 ficheros) y los ficheros de
+más de 800 líneas (`scripts/deuda_tamano.txt`, 41), y falla con un identificador en español que no esté
+congelado en ningún fichero o con un fichero que pasa del tope o de su tamaño congelado. Así da lo mismo de
+dónde venga el cambio (un commit, un PR, una rama larga), y una línea nueva puede llamar a una función en
+español de una zona que aún no se ha renombrado. El léxico (`scripts/spanish_words.txt`) y el
+[glosario](../../GLOSARIO_CODIGO.md) dicen qué es español. Las deudas solo bajan: `--actualizar-deuda` quita lo
+arreglado y nunca añade.
+
 **5. Troceado: un ticket P1 por zona, en partes.** Cada parte es un commit con `[suite completa]`. El orden va
 del núcleo hacia fuera, y el runner al final, para no mover la red de seguridad mientras se mueve lo que vigila:
 
@@ -130,3 +139,4 @@ Ninguna abierta. T-273 traerá la pregunta del orden de la arquitectura cuando l
 | Commit | Cambio |
 |---|---|
 | — | RFC nueva y aprobada con las decisiones del usuario del 2026-12-19; tickets T-259 … T-273 y T-076 |
+| — | T-260 hecho: `scripts/code_order.py`, glosario y las dos deudas congeladas (nombres y tamaño) |

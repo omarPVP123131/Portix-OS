@@ -83,11 +83,14 @@ si no hay disco de persistencia.
 ## Estado ahora
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
-- **Último total certificado:** **3185/3185/0** en la run
-  [49975020324](https://github.com/omarPVP123131/Portix-OS/actions/runs/49975020324) (`99f93af`).
+- **Último total certificado:** **3293/3293/0** en la run
+  [50546905084](https://github.com/omarPVP123131/Portix-OS/actions/runs/50546905084) (`9bd3367`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** la 2.2.0-alpha.17 (certificada con 3185). La ISO vuelve a ejecutar programas: desde la
+- **Lo último:** el escritorio se abre al arrancar y Ctrl+Alt+F1/F2 cambian entre el escritorio y
+  la consola (T-112); la Terminal es un terminal de verdad y el menú tiene «Consola de recuperación» e
+  «Instalar en un disco» (T-111). Certificado con 3293 en `9bd3367`, sin preversión nueva: el código
+  sigue diciendo 2.2.0-alpha.17. Antes, la 2.2.0-alpha.17 (certificada con 3185). La ISO vuelve a ejecutar programas: desde la
   alpha.14 la primera orden externa desbordaba la pila de núcleo del proceso al descomprimir la raíz
   (T-244); la CI pasa ahora la suite rápida arrancando desde la ISO y sin ella no hay release (T-245),
   el runner corta la pasada si el núcleo se para (T-246) y las pilas de núcleo tienen página de

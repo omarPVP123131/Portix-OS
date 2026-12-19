@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Pruebas de scripts/code_order.py (T-260): nombres en inglés y ficheros de 800 líneas como mucho."""
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import code_order as co  # noqa: E402
+
+GLOSSARY = """# Glosario
+
+## Términos
+
+| Español | Inglés | Notas |
+|---|---|---|
+| pantalla | screen | |
+| recuperación | recovery | |
+
+## Palabras permitidas
+
+- Ensamblador: `sal`, `popa`.
+
+## Identificadores permitidos
+
+- `DosDateTime`: fecha de FAT.
+"""
+
+
+def make_tree(files: dict[str, str], lexicon: str = "proceso\ntabla\nleer\nhijo\nde\nfin\nsal\n") -> Path:
+    root = Path(tempfile.mkdtemp(prefix="code_order_"))
+    (root / "scripts").mkdir()
+    (root / "docs").mkdir()
+    (root / co.LEXICON_FILE).write_text("# léxico\n" + lexicon, encoding="utf-8")
+    (root / co.GLOSSARY_FILE).write_text(GLOSSARY, encoding="utf-8")
+    for rel, text in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return root
+
+
+class Words(unittest.TestCase):
+    def test_snake_and_camel_case_split(self):
+        self.assertEqual(co.words_of("tabla_de_procesos"), ["tabla", "de", "procesos"])
+        self.assertEqual(co.words_of("TablaDeProcesos2"), ["tabla", "de", "procesos"])
+        self.assertEqual(co.words_of("HTTPServidor"), ["http", "servidor"])
+        self.assertEqual(co.words_of("MAX_PROCESOS"), ["max", "procesos"])
+        self.assertEqual(co.words_of("señal_pendiente"), ["señal", "pendiente"])
+
+    def test_accent_or_enye_is_spanish_without_lexicon(self):
+        lexicon = co.Lexicon(set(), set())
+        self.assertTrue(lexicon.is_spanish("tamaño"))
+        self.assertTrue(lexicon.is_spanish("función_lista"))
+        self.assertFalse(lexicon.is_spanish("process_table"))
+
+    def test_glossary_terms_count_and_allowed_words_do_not(self):
+        root = make_tree({})
+        lexicon = co.load_lexicon(root)
+        self.assertTrue(lexicon.is_spanish("ceder_pantalla"))
+        self.assertTrue(lexicon.is_spanish("modo_recuperacion"), "el término sin tilde también cuenta")
+        self.assertFalse(lexicon.is_spanish("sal"), "permitida: es una instrucción")
+        self.assertFalse(lexicon.is_spanish("DosDateTime"), "identificador permitido entero")
+        self.assertTrue(lexicon.is_spanish("leer_bloque"))
+
+    def test_real_lexicon_knows_common_terms_and_spares_english(self):
+        lexicon = co.load_lexicon()
+        for name in ("proceso_actual", "escritorio", "liberar_marco", "TablaDeProcesos", "tamano",
+                     "funcion", "consola_texto", "es_hijo"):
+            self.assertTrue(lexicon.is_spanish(name), name)
+        for name in ("process_table", "read_block", "release_frame", "SOL_SOCKET", "error", "total",
+                     "normal", "final", "cargo_toml", "buffer_length", "is_child", "sal", "popa"):
+            self.assertFalse(lexicon.is_spanish(name), name)
+
+
+class Stripping(unittest.TestCase):
+    def names(self, filename: str, source: str) -> list[str]:
+        return [name for _, name in co.identifiers(Path(filename), source)]
+
+    def test_rust_comments_strings_and_lifetimes_do_not_count(self):
+        source = ('fn read<\'a>(x: &\'a str) { let r = r#"tabla "fin""#; let c = \'ñ\';\n'
+                  '/* proceso /* hijo */ tabla */ let s = "leer \\" fin"; // proceso\n'
+                  'let b = b"ruta"; let q = b\'x\'; next_block() }\n')
+        names = self.names("a.rs", source)
+        self.assertEqual(names, ["read", "x", "str", "r", "c", "s", "b", "q", "next_block"])
+
+    def test_rust_lines_keep_their_numbers(self):
+        source = '/* uno\ndos */\nlet "a\nb";\nfn proceso() {}\n'
+        self.assertEqual(co.identifiers(Path("a.rs"), source)[-1], (5, "proceso"))
+
+    def test_python_comments_strings_and_docstrings_do_not_count(self):
+        source = 'def read(path):\n    """Lee la tabla."""\n    # proceso\n    return f"{path} fin"\n'
+        self.assertEqual(set(self.names("a.py", source)), {"read", "path"})
+
+    def test_c_and_asm(self):
+        self.assertEqual(self.names("a.c", '/* tabla */ int read_block(void) { return "fin"[0]; } // hijo\n'),
+                         ["read_block"])
+        self.assertEqual(self.names("a.asm", 'leer_disco: mov ax, 1 ; proceso\n db "tabla", 0\n'),
+                         ["leer_disco", "mov", "ax", "db"])
+
+    def test_shell_counts_only_defined_names(self):
+        source = ('# proceso\nleer_tabla() { local hijo=1; RUTA=x; echo "fin de proceso"; }\n'
+                  'for fichero in a b; do cp origen destino; done\n')
+        self.assertEqual(self.names("a.sh", source), ["leer_tabla", "hijo", "RUTA", "fichero"])
+
+
+class Check(unittest.TestCase):
+    def frozen_tree(self, files: dict[str, str]) -> Path:
+        root = make_tree(files)
+        names, sizes = co.frozen_debt(co.scan(root))
+        co.write_names_debt(names, root)
+        co.write_size_debt(sizes, root)
+        return root
+
+    def run_check(self, root: Path) -> list[str]:
+        return co.problems(co.scan(root), co.read_names_debt(root), co.read_size_debt(root))
+
+    def test_frozen_tree_passes(self):
+        root = self.frozen_tree({"kernel/a.rs": "fn leer_tabla() {}\n"})
+        self.assertEqual(self.run_check(root), [])
+        self.assertIn("kernel/a.rs: leer_tabla", (root / co.NAMES_DEBT_FILE).read_text(encoding="utf-8"))
+
+    def test_new_spanish_identifier_fails_with_file_and_line(self):
+        root = self.frozen_tree({"kernel/a.rs": "fn leer_tabla() {}\n"})
+        (root / "kernel/a.rs").write_text("fn leer_tabla() {}\nfn fin_de_proceso() {}\n", encoding="utf-8")
+        failures = self.run_check(root)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("kernel/a.rs:2", failures[0])
+        self.assertIn("`fin_de_proceso`", failures[0])
+
+    def test_new_file_with_spanish_name_fails(self):
+        root = self.frozen_tree({"kernel/a.rs": "fn read() {}\n"})
+        (root / "userland/b.py").parent.mkdir(parents=True)
+        (root / "userland/b.py").write_text("def leer():\n    pass\n", encoding="utf-8")
+        self.assertIn("`leer`", " ".join(self.run_check(root)))
+
+    def test_calling_a_frozen_name_from_another_file_passes(self):
+        root = self.frozen_tree({"kernel/a.rs": "pub fn leer_tabla() {}\n", "kernel/b.rs": "fn run() {}\n"})
+        (root / "kernel/b.rs").write_text("fn run() { crate::a::leer_tabla(); }\n", encoding="utf-8")
+        self.assertEqual(self.run_check(root), [])
+
+    def test_english_and_spanish_comments_pass(self):
+        root = self.frozen_tree({})
+        (root / "kernel").mkdir()
+        (root / "kernel/c.rs").write_text('// Lee la tabla de procesos.\nfn read_table() { log("fin"); }\n',
+                                          encoding="utf-8")
+        self.assertEqual(self.run_check(root), [])
+
+    def test_file_over_800_lines_fails_and_frozen_file_cannot_grow(self):
+        root = self.frozen_tree({"kernel/big.rs": "fn x() {}\n" * 900})
+        self.assertEqual(self.run_check(root), [])
+        self.assertIn("900 kernel/big.rs", (root / co.SIZE_DEBT_FILE).read_text(encoding="utf-8"))
+        (root / "kernel/big.rs").write_text("fn x() {}\n" * 901, encoding="utf-8")
+        self.assertIn("no puede crecer", " ".join(self.run_check(root)))
+        (root / "kernel/new.rs").write_text("fn y() {}\n" * 801, encoding="utf-8")
+        self.assertIn("kernel/new.rs: 801 líneas", " ".join(self.run_check(root)))
+
+    def test_shrinking_is_allowed_and_update_only_removes(self):
+        root = self.frozen_tree({"kernel/big.rs": "fn leer() {}\n" * 900, "kernel/a.rs": "fn hijo() {}\n"})
+        (root / "kernel/big.rs").write_text("fn read() {}\n" * 850, encoding="utf-8")
+        (root / "kernel/a.rs").write_text("fn hijo() {}\nfn tabla() {}\n", encoding="utf-8")
+        result = co.scan(root)
+        names_debt, size_debt = co.read_names_debt(root), co.read_size_debt(root)
+        self.assertEqual(co.stale_debt(result, names_debt, size_debt), 2)
+        names, sizes = co.reduced_debt(result, names_debt, size_debt)
+        self.assertEqual(sizes, {"kernel/big.rs": 850})
+        self.assertNotIn("kernel/big.rs", {rel for rel, found in names.items() if found})
+        self.assertEqual(names["kernel/a.rs"], {"hijo"}, "--actualizar-deuda no añade lo nuevo (`tabla`)")
+
+    def test_legacy_and_skipped_dirs_do_not_count(self):
+        root = self.frozen_tree({})
+        for rel in ("legacy/x.c", "kernel/target/y.rs", "docs/z.py"):
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text("int leer_tabla;\n", encoding="utf-8")
+        self.assertEqual(self.run_check(root), [])
+
+
+class Repository(unittest.TestCase):
+    def test_repository_is_in_order(self):
+        """El árbol real pasa: lo que había está congelado y no ha entrado nada nuevo."""
+        result = co.scan()
+        self.assertEqual(co.problems(result, co.read_names_debt(), co.read_size_debt()), [])
+
+    def test_check_repo_runs_it(self):
+        text = (co.ROOT / "scripts/check_repo.py").read_text(encoding="utf-8")
+        self.assertIn("scripts/code_order.py", text)
+
+    def test_glossary_has_the_rfc_terms(self):
+        spanish, _, _ = co.glossary_terms()
+        for term in ("proceso", "pantalla", "escritorio", "consola", "recuperacion"):
+            self.assertIn(term, spanish)
+
+
+if __name__ == "__main__":
+    unittest.main()

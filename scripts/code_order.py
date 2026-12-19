@@ -1,0 +1,501 @@
+#!/usr/bin/env python3
+"""Orden del código (T-260, RFC-0026): nombres en inglés y ficheros pequeños.
+
+Dos comprobaciones sobre el código propio (`kernel/`, `boot/`, `userland/`, `modules/` y `scripts/`;
+ficheros `.rs`, `.py`, `.asm`, `.S`, `.c`, `.h` y `.sh`). `legacy/` y las evidencias de `docs/` quedan
+fuera: son históricas.
+
+- **Nombres.** Ningún identificador nuevo en español. Se mira el código sin comentarios ni cadenas:
+  los comentarios, la documentación y los textos de pantalla siguen en español (regla 12 de
+  RFC-0024). Un identificador está en español si una de sus palabras (`snake_case` y `CamelCase`
+  partidos) está en el léxico (`scripts/spanish_words.txt` más los términos del glosario,
+  `docs/GLOSARIO_CODIGO.md`) o lleva tilde o eñe. Lo que ya había queda congelado por fichero en
+  `scripts/deuda_nombres.txt`. Falla un identificador en español que no está congelado en ningún
+  fichero, sea de una línea nueva o de un fichero nuevo. Usar uno congelado en otro fichero vale:
+  llamar a una función de una zona que aún no se ha renombrado no es inventar un nombre.
+- **Tamaño.** Ningún fichero pasa de 800 líneas. Los que ya pasaban están en
+  `scripts/deuda_tamano.txt` con su tamaño, y no pueden crecer.
+
+Las dos deudas solo bajan. Cuando una zona se reordena (T-261 … T-272), sus entradas salen con
+`--actualizar-deuda`, que quita lo que ya no está y baja los tamaños, pero nunca añade nada.
+
+Uso:
+  python3 scripts/code_order.py                      comprueba (lo ejecuta check_repo.py)
+  python3 scripts/code_order.py --actualizar-deuda   quita de las deudas lo que ya se arregló
+  python3 scripts/code_order.py --congelar           rehace las deudas desde cero (solo T-260 o con
+                                                     una decisión del usuario apuntada en RFC-0026)
+  python3 scripts/code_order.py --fichero RUTA       lista los identificadores en español de RUTA
+"""
+from __future__ import annotations
+
+import io
+import keyword
+import re
+import subprocess
+import sys
+import tokenize
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ZONES = ("kernel", "boot", "userland", "modules", "scripts")
+EXTENSIONS = (".rs", ".py", ".asm", ".S", ".c", ".h", ".sh")
+SKIPPED_DIRS = {"target", "build", "__pycache__", ".git", "legacy", "node_modules", ".venv"}
+MAX_LINES = 800
+
+LEXICON_FILE = "scripts/spanish_words.txt"
+GLOSSARY_FILE = "docs/GLOSARIO_CODIGO.md"
+NAMES_DEBT_FILE = "scripts/deuda_nombres.txt"
+SIZE_DEBT_FILE = "scripts/deuda_tamano.txt"
+
+IDENTIFIER = re.compile(r"[^\W\d]\w*", re.UNICODE)
+
+RUST_KEYWORDS = set("""as async await break const continue crate dyn else enum extern false fn for if impl in
+let loop match mod move mut pub ref return self Self static struct super trait true type union unsafe use
+where while abstract become box do final macro override priv try typeof unsized virtual yield""".split())
+C_KEYWORDS = set("""auto break case char const continue default do double else enum extern float for goto if
+inline int long register restrict return short signed sizeof static struct switch typedef union unsigned
+void volatile while""".split())
+
+
+# ── Quitar comentarios y cadenas, sin mover las líneas ─────────────────────────────────────────
+
+def _blank(text: str) -> str:
+    """El mismo texto con todo cambiado por espacios menos los saltos de línea."""
+    return re.sub(r"[^\n]", " ", text)
+
+
+_RUST_SPECIAL = re.compile(r"""//|/\*|b?r#*"|b?"|b?'""")
+_RUST_RAW_OPEN = re.compile(r'b?r(#*)"')
+_RUST_CHAR = re.compile(r"""b?'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'\n])'""")
+_RUST_STRING_END = re.compile(r'(?:\\.|[^"\\])*"', re.S)
+_NESTED_COMMENT = re.compile(r"/\*|\*/")
+
+
+def strip_rust(source: str) -> str:
+    """Código Rust sin comentarios (también anidados), cadenas, cadenas crudas ni caracteres. Las
+    vidas (`'a`) se quitan también: no son nombres propios del código."""
+    out: list[str] = []
+    i, n = 0, len(source)
+    while i < n:
+        m = _RUST_SPECIAL.search(source, i)
+        if not m:
+            out.append(source[i:])
+            break
+        start, token = m.start(), m.group(0)
+        if token[0] in "rb" and _ident_before(source, start):
+            out.append(source[i:m.end() - 1])  # `xr"…"` no es una cadena cruda: sigue desde la comilla
+            i = m.end() - 1
+            continue
+        out.append(source[i:start])
+        if token == "//":
+            end = source.find("\n", start)
+            end = n if end < 0 else end
+        elif token == "/*":
+            depth, j = 1, start + 2
+            while depth:
+                c = _NESTED_COMMENT.search(source, j)
+                if not c:
+                    j = n
+                    break
+                depth += 1 if c.group(0) == "/*" else -1
+                j = c.end()
+            end = j
+        elif "r" in token:
+            hashes = _RUST_RAW_OPEN.match(token).group(1)
+            close = source.find('"' + hashes, m.end())
+            end = n if close < 0 else close + 1 + len(hashes)
+        elif token.endswith('"'):
+            s = _RUST_STRING_END.match(source, m.end())
+            end = s.end() if s else n
+        else:
+            c = _RUST_CHAR.match(source, start)
+            if c:
+                end = c.end()
+            else:  # una vida: se quita con su nombre
+                life = IDENTIFIER.match(source, m.end())
+                end = life.end() if life else m.end()
+        out.append(_blank(source[start:end]))
+        i = end
+    return "".join(out)
+
+
+def _ident_before(source: str, i: int) -> bool:
+    return i > 0 and (source[i - 1].isalnum() or source[i - 1] == "_")
+
+
+def strip_c(source: str) -> str:
+    """Código C sin comentarios, cadenas ni caracteres."""
+    pattern = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
+    return pattern.sub(lambda m: _blank(m.group(0)), source)
+
+
+def strip_asm(source: str) -> str:
+    """NASM sin comentarios (`;`) ni cadenas."""
+    pattern = re.compile(r'"[^"\n]*"|\'[^\'\n]*\'|`(?:\\.|[^`\\\n])*`|;[^\n]*')
+    return pattern.sub(lambda m: _blank(m.group(0)), source)
+
+
+def strip_gas(source: str) -> str:
+    """Ensamblador GNU (`.S`, pasa por el preprocesador de C): sin comentarios `/* */`, `//`, `#` al
+    principio de línea que no sea directiva del preprocesador, ni cadenas."""
+    source = strip_c(source)
+    return re.sub(r"(?m)^\s*#(?!\s*(?:include|define|if|ifdef|ifndef|else|elif|endif|undef)\b)[^\n]*",
+                  lambda m: _blank(m.group(0)), source)
+
+
+_SHELL_DEFINITIONS = re.compile(
+    r"(?m)^\s*(?:function\s+)?([A-Za-z_]\w*)\s*\(\s*\)"                    # nombre() {
+    r"|^\s*function\s+([A-Za-z_]\w*)"                                         # function nombre
+    r"|(?:^|[;&|]\s*|\b(?:local|export|readonly|declare(?:\s+-\w+)*)\s+)([A-Za-z_]\w*)(?=\+?=)"
+    r"|\bfor\s+([A-Za-z_]\w*)\s+in\b"
+    r"|\bread\s+(?:-\w+\s+)*((?:[A-Za-z_]\w*\s*)+)")
+
+
+def shell_names(source: str) -> list[tuple[int, str]]:
+    """Nombres que define un guion de shell: funciones, variables asignadas, `local`, `export`, los de
+    `for … in` y `read`. Las palabras sueltas de las órdenes son argumentos, no nombres."""
+    code = re.sub(r"(?m)(^|\s)#[^\n]*", lambda m: m.group(1) + _blank(m.group(0)[len(m.group(1)):]), source)
+    code = re.sub(r"'[^']*'", lambda m: _blank(m.group(0)), code)
+    names = []
+    for m in _SHELL_DEFINITIONS.finditer(code):
+        line = code.count("\n", 0, m.start()) + 1
+        for group in m.groups():
+            if group:
+                names.extend((line, name) for name in group.split())
+    return names
+
+
+def python_names(source: str) -> list[tuple[int, str]]:
+    """Los nombres de un fichero de Python (tokenize), sin palabras clave."""
+    names = []
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+            if tok.type == tokenize.NAME and not keyword.iskeyword(tok.string) \
+                    and not keyword.issoftkeyword(tok.string):
+                names.append((tok.start[0], tok.string))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return _regex_names(re.sub(r"#[^\n]*", "", source), set())
+    return names
+
+
+def _regex_names(code: str, keywords: set[str]) -> list[tuple[int, str]]:
+    names = []
+    for number, line in enumerate(code.split("\n"), 1):
+        for m in IDENTIFIER.finditer(line):
+            if m.group(0) not in keywords:
+                names.append((number, m.group(0)))
+    return names
+
+
+def identifiers(path: Path, source: str) -> list[tuple[int, str]]:
+    """(línea, identificador) del código de `path`, sin comentarios ni cadenas."""
+    suffix = path.suffix
+    if suffix == ".py":
+        return python_names(source)
+    if suffix == ".rs":
+        return _regex_names(strip_rust(source), RUST_KEYWORDS)
+    if suffix in (".c", ".h"):
+        return _regex_names(strip_c(source), C_KEYWORDS)
+    if suffix == ".asm":
+        return _regex_names(strip_asm(source), set())
+    if suffix == ".S":
+        return _regex_names(strip_gas(source), C_KEYWORDS)
+    if suffix == ".sh":
+        return shell_names(source)
+    return []
+
+
+# ── Léxico ─────────────────────────────────────────────────────────────────────────────────────
+
+def words_of(identifier: str) -> list[str]:
+    """Las palabras de un identificador, en minúsculas: `TablaDeProcesos2` → tabla, de, procesos;
+    `HTTPServidor` → http, servidor; `señal_pendiente` → señal, pendiente."""
+    words = []
+    for part in re.split(r"[\W_\d]+", identifier):
+        start = 0
+        for i in range(1, len(part)):
+            prev, cur = part[i - 1], part[i]
+            nxt = part[i + 1] if i + 1 < len(part) else ""
+            if (prev.islower() and cur.isupper()) or (prev.isupper() and cur.isupper() and nxt.islower()):
+                words.append(part[start:i])
+                start = i
+        if part[start:]:
+            words.append(part[start:])
+    return [w.lower() for w in words]
+
+
+def has_spanish_letters(word: str) -> bool:
+    return any(unicodedata.decomposition(ch) or ch in "ñÑ" for ch in word if not ch.isascii())
+
+
+@dataclass
+class Lexicon:
+    spanish: set[str]
+    allowed: set[str]
+    allowed_identifiers: set[str] = field(default_factory=set)
+
+    def spanish_words(self, identifier: str) -> list[str]:
+        if identifier in self.allowed_identifiers:
+            return []
+        found = []
+        for word in words_of(identifier):
+            if word in self.allowed:
+                continue
+            if word in self.spanish or has_spanish_letters(word):
+                found.append(word)
+        return found
+
+    def is_spanish(self, identifier: str) -> bool:
+        return bool(self.spanish_words(identifier))
+
+
+def glossary_terms(root: Path = ROOT) -> tuple[set[str], set[str], set[str]]:
+    """Del glosario: las palabras en español de la tabla de términos, las palabras permitidas y los
+    identificadores permitidos enteros.
+
+    Términos: filas `| español | english | … |` de la sección «Términos». Permitidos: lo que va entre
+    comillas invertidas en las secciones «Palabras permitidas» e «Identificadores permitidos»."""
+    path = root / GLOSSARY_FILE
+    spanish: set[str] = set()
+    allowed: set[str] = set()
+    identifiers_ok: set[str] = set()
+    if not path.exists():
+        return spanish, allowed, identifiers_ok
+    section = ""
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            section = line[3:].strip().lower()
+            continue
+        if section.startswith("términos") and line.startswith("|") and not re.match(r"\|\s*-", line):
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if len(cells) >= 2 and cells[0].lower() not in ("español", ""):
+                for term in re.findall(r"[^\W\d_]+", cells[0].lower()):
+                    if len(term) >= 3:
+                        spanish.add(_fold(term))
+        elif section.startswith("palabras permitidas"):
+            allowed.update(w.lower() for w in re.findall(r"`([^\W\d_]+)`", line))
+        elif section.startswith("identificadores permitidos"):
+            identifiers_ok.update(re.findall(r"`([^\W\d]\w*)`", line))
+    return spanish, allowed, identifiers_ok
+
+
+def _fold(word: str) -> str:
+    """Sin tildes (los identificadores ASCII escriben «funcion», no «función»)."""
+    return "".join(ch for ch in unicodedata.normalize("NFD", word) if not unicodedata.combining(ch))
+
+
+def load_lexicon(root: Path = ROOT) -> Lexicon:
+    spanish: set[str] = set()
+    path = root / LEXICON_FILE
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.split("#", 1)[0].strip()
+            if line:
+                spanish.add(line.lower())
+    terms, allowed, identifiers_ok = glossary_terms(root)
+    return Lexicon(spanish | terms, allowed, identifiers_ok)
+
+
+# ── El árbol ───────────────────────────────────────────────────────────────────────────────────
+
+def code_files(root: Path = ROOT) -> list[Path]:
+    """Los ficheros de código de las zonas. En un repositorio de git, solo los seguidos: lo generado o
+    sin añadir no cuenta (en la CI y en local se mira lo mismo)."""
+    try:
+        listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", *ZONES],
+                                capture_output=True, check=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        listed = None
+    if listed is not None and (root / ".git").exists():
+        files = []
+        for rel in listed.decode("utf-8", "replace").split("\0"):
+            path = root / rel
+            if rel and path.suffix in EXTENSIONS and not SKIPPED_DIRS.intersection(Path(rel).parts) \
+                    and path.is_file():
+                files.append(path)
+        return sorted(files)
+    files = []
+    for zone in ZONES:
+        base = root / zone
+        if not base.exists():
+            continue
+        for path in base.rglob("*"):
+            if path.suffix in EXTENSIONS and path.is_file() \
+                    and not SKIPPED_DIRS.intersection(path.relative_to(root).parts):
+                files.append(path)
+    return sorted(files)
+
+
+def spanish_identifiers(path: Path, lexicon: Lexicon, source: str | None = None) -> dict[str, int]:
+    """Identificador en español → primera línea donde aparece."""
+    if source is None:
+        source = path.read_text(encoding="utf-8", errors="replace")
+    found: dict[str, int] = {}
+    for line, name in identifiers(path, source):
+        if name not in found and lexicon.is_spanish(name):
+            found[name] = line
+    return found
+
+
+def line_count(path: Path) -> int:
+    with path.open("rb") as f:
+        return sum(1 for _ in f)
+
+
+# ── Deudas ─────────────────────────────────────────────────────────────────────────────────────
+
+DEBT_HEADER_NAMES = """# Deuda congelada de nombres en español (T-260, RFC-0026). Una línea por fichero:
+# «ruta: identificador identificador …». Solo baja: un identificador en español que no esté en
+# ninguna línea hace fallar scripts/code_order.py. Cuando una zona se renombra, sus nombres salen
+# con --actualizar-deuda. No se edita a mano para añadir.
+"""
+DEBT_HEADER_SIZE = """# Deuda congelada de tamaño (T-260, RFC-0026): ficheros de más de 800 líneas, con las que
+# tenían al congelarse. No pueden crecer; salen de aquí cuando su zona se reordena
+# (scripts/code_order.py --actualizar-deuda).
+"""
+
+
+def read_names_debt(root: Path = ROOT) -> dict[str, set[str]]:
+    debt: dict[str, set[str]] = {}
+    path = root / NAMES_DEBT_FILE
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("#") or ": " not in line:
+                continue
+            rel, names = line.split(": ", 1)
+            debt[rel] = set(names.split())
+    return debt
+
+
+def read_size_debt(root: Path = ROOT) -> dict[str, int]:
+    debt: dict[str, int] = {}
+    path = root / SIZE_DEBT_FILE
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("#") or not line.strip():
+                continue
+            count, rel = line.split(None, 1)
+            debt[rel.strip()] = int(count)
+    return debt
+
+
+def write_names_debt(debt: dict[str, set[str]], root: Path = ROOT) -> None:
+    lines = [f"{rel}: {' '.join(sorted(names))}" for rel, names in sorted(debt.items()) if names]
+    (root / NAMES_DEBT_FILE).write_text(DEBT_HEADER_NAMES + "\n".join(lines) + "\n", encoding="utf-8")
+
+
+def write_size_debt(debt: dict[str, int], root: Path = ROOT) -> None:
+    lines = [f"{count} {rel}" for rel, count in sorted(debt.items(), key=lambda kv: (-kv[1], kv[0]))]
+    (root / SIZE_DEBT_FILE).write_text(DEBT_HEADER_SIZE + "\n".join(lines) + "\n", encoding="utf-8")
+
+
+@dataclass
+class Scan:
+    names: dict[str, dict[str, int]]   # ruta → {identificador en español: línea}
+    sizes: dict[str, int]              # ruta → líneas
+
+
+def scan(root: Path = ROOT, lexicon: Lexicon | None = None) -> Scan:
+    lexicon = lexicon or load_lexicon(root)
+    names, sizes = {}, {}
+    for path in code_files(root):
+        rel = path.relative_to(root).as_posix()
+        found = spanish_identifiers(path, lexicon)
+        if found:
+            names[rel] = found
+        sizes[rel] = line_count(path)
+    return Scan(names, sizes)
+
+
+def problems(result: Scan, names_debt: dict[str, set[str]], size_debt: dict[str, int]) -> list[str]:
+    """Lo que hace fallar la comprobación; vacío si todo está en orden."""
+    failures = []
+    # Un nombre congelado vale en cualquier fichero: una línea nueva puede llamar a una función en
+    # español de otra zona que aún no se ha renombrado. Lo que falla es un nombre en español nuevo.
+    frozen = set().union(*names_debt.values()) if names_debt else set()
+    for rel, found in sorted(result.names.items()):
+        for name, line in sorted(found.items(), key=lambda kv: kv[1]):
+            if name not in frozen:
+                failures.append(f"{rel}:{line}: identificador en español `{name}`; usa el inglés del glosario "
+                                f"({GLOSSARY_FILE})")
+    for rel, count in sorted(result.sizes.items()):
+        limit = size_debt.get(rel)
+        if limit is None and count > MAX_LINES:
+            failures.append(f"{rel}: {count} líneas; el tope es {MAX_LINES} (parte el fichero por responsabilidad)")
+        elif limit is not None and count > limit:
+            failures.append(f"{rel}: {count} líneas; estaba congelado en {limit} ({SIZE_DEBT_FILE}) y no puede crecer")
+    return failures
+
+
+def stale_debt(result: Scan, names_debt: dict[str, set[str]], size_debt: dict[str, int]) -> int:
+    """Entradas de las deudas que ya no hacen falta (lo que quitaría --actualizar-deuda)."""
+    stale = 0
+    for rel, names in names_debt.items():
+        stale += len(names - set(result.names.get(rel, {})))
+    for rel, limit in size_debt.items():
+        count = result.sizes.get(rel)
+        if count is None or count <= MAX_LINES or count < limit:
+            stale += 1
+    return stale
+
+
+def reduced_debt(result: Scan, names_debt: dict[str, set[str]], size_debt: dict[str, int]):
+    """Las deudas sin lo que ya se arregló. Nunca añade: lo nuevo sigue fallando."""
+    names = {rel: names & set(result.names.get(rel, {})) for rel, names in names_debt.items()}
+    sizes = {}
+    for rel, limit in size_debt.items():
+        count = result.sizes.get(rel)
+        if count is not None and count > MAX_LINES:
+            sizes[rel] = min(limit, count)
+    return names, sizes
+
+
+def frozen_debt(result: Scan):
+    names = {rel: set(found) for rel, found in result.names.items()}
+    sizes = {rel: count for rel, count in result.sizes.items() if count > MAX_LINES}
+    return names, sizes
+
+
+def main(argv: list[str]) -> int:
+    if argv[:1] == ["--fichero"] and len(argv) == 2:
+        path = (ROOT / argv[1]).resolve()
+        for name, line in sorted(spanish_identifiers(path, load_lexicon()).items(), key=lambda kv: kv[1]):
+            print(f"{line}: {name}")
+        return 0
+    result = scan()
+    names_debt, size_debt = read_names_debt(), read_size_debt()
+    if argv == ["--congelar"]:
+        names, sizes = frozen_debt(result)
+        write_names_debt(names)
+        write_size_debt(sizes)
+        print(f"[INFO] deuda congelada: {sum(map(len, names.values()))} identificadores en {len(names)} ficheros, "
+              f"{len(sizes)} ficheros de más de {MAX_LINES} líneas")
+        return 0
+    if argv == ["--actualizar-deuda"]:
+        names, sizes = reduced_debt(result, names_debt, size_debt)
+        before = sum(map(len, names_debt.values())), len(size_debt)
+        write_names_debt(names)
+        write_size_debt(sizes)
+        print(f"[INFO] deuda de nombres: {before[0]} → {sum(map(len, names.values()))}; "
+              f"deuda de tamaño: {before[1]} → {len(sizes)} ficheros")
+        argv = []
+    if argv:
+        print(__doc__)
+        return 2
+    failures = problems(result, names_debt, size_debt)
+    for failure in failures:
+        print(f"[FAIL] {failure}")
+    if failures:
+        return 1
+    stale = stale_debt(result, names_debt, size_debt)
+    note = f"; {stale} entradas ya arregladas (quítalas con --actualizar-deuda)" if stale else ""
+    print(f"[PASS] Orden del código: ningún nombre nuevo en español ni fichero de más de {MAX_LINES} líneas "
+          f"fuera de la deuda (nombres: {sum(map(len, names_debt.values()))} en {len(names_debt)} ficheros; "
+          f"tamaño: {len(size_debt)} ficheros){note}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

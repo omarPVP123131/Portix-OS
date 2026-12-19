@@ -197,7 +197,7 @@ Ejemplos reales del historial:
 
 ```
 T-232: preversiones 2.2.0-alpha.N por ticket certificado (subir_version.py --alpha, PORTIX_VERSION_PRE, runner y verificar_estado las aceptan, el tag publica pre-release con la ISO); primera 2.2.0-alpha.1 [suite completa]
-2.2.0-alpha.17: registro de la certificación 3185/3185/0 (run 49975020324) y tag v2.2.0-alpha.17
+T-259: la CI instala el nightly fijado antes de usarlo, con reintentos
 T-189: permisos de ficheros con la regla de Linux [suite completa]
 Plan: T-186 (IPC nativa en contexto de interrupción, P2), T-187 (access sin el modo, P2) y T-188 (bind sin EADDRINUSE y vmsplice con 0 segmentos, P3), etapa 0
 CI: reintento de la suite de T-174 (apt falló en el trozo base de la run 48654568293) [suite completa]
@@ -216,6 +216,7 @@ Las reglas que se exigen a cada cambio están en
 - Sin `unwrap`/`expect` alcanzables desde un programa: el calendario lo fija RFC-0006.
 - Explica cada `unsafe` con un comentario `// SAFETY:`: es obligatorio en el código nuevo y en el que toques (RFC-0024); `scripts/verificar_reglas.py` falla si no (T-214).
 - El C compila con `-Wall -Wextra -Werror`; un `.c` nuevo va al inventario de `scripts/c_del_repo.py`, que falla si no (T-216).
+- Los nombres del código van en inglés; los comentarios, la documentación y los textos de pantalla, en español (regla 12 de RFC-0024). La traducción de cada término está en el [glosario](docs/GLOSARIO_CODIGO.md). Ningún fichero pasa de 800 líneas. `scripts/code_order.py` falla con un identificador nuevo en español o con un fichero que crece por encima del tope; lo que ya había está congelado en `scripts/deuda_nombres.txt` y `scripts/deuda_tamano.txt` y sale de ahí cuando su zona se reordena, con `--actualizar-deuda` (RFC-0026, T-260).
 
 ### Zonas críticas: pregunta antes
 

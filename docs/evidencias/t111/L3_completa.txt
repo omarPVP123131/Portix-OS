@@ -1,0 +1,10 @@
+# Suite completa (T-111 L3), 2026-12-19
+  ✓ WM: la fila Consola de recuperacion del menu abre /bin/recuperacion en su pty [PASS]
+  ✓ WM: la consola de recuperacion ejecuta la orden por /dev/recuperacion (persistencia lista los discos) [PASS]
+  ✓ WM: la fila Instalar en un disco abre el asistente: lista los discos y se cancela sin tocar ninguno [PASS]
+  ✓ TEST 5030: root escribe en /dev/recuperacion persistencia, dmesg 3, ayuda, una orden desconocida e install 99 confirmar (no existe) y lee cada salida; leer vacio da 0 y otra apertura lee la salida (T-111) [PASS]
+  ✓ TEST 5031: /dev/recuperacion es crw------- de root; uid 1001 no lo abre (EACCES) y con el descriptor heredado no escribe ni lee (EPERM) (T-111) [PASS]
+  ✓ T-111 instalar desde el escritorio: Instalar en un disco instala Portix en el disco vacio (Instalacion completada) [PASS] (disco 1 en 1.3 s; progreso en la ventana: [1/3] Area de arranque (37 MiB) y 3 piezas... / [2/3] Copiando la raiz (raiz del dispositivo 0)... / 54 MiB copiados / [3/3] Tabla de particiones y comprobacion...)
+  ✓ T-111 instalar desde el escritorio: el escritorio responde mientras copia (el menu se abre antes de que acabe) [PASS] (menu abierto durante la copia; el nucleo cedio 92 veces)
+  ✓ T-111 instalar desde el escritorio: el disco lleva la zona de arranque de portix.img y e2fsck -fn acepta la raiz copiada [PASS] (zona de arranque igual a portix.img; e2fsck: portix-root: 652/131072 files (0.0% non-contiguous), 13874/524288 blocks)
+  TOTAL: 3278 | PASSED: 3278 | FAILED: 0

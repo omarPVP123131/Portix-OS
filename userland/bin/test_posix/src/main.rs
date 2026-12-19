@@ -1535,6 +1535,22 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Ok(r) => println!("[TEST 5029] OPOST y ONLCR en la salida del pty: {}", r),
         Err(e) => println!("[TEST 5029] FAIL: {}", e),
     }
+    // [T-111 L3, RFC-0015] TEST 5030: /dev/recuperacion. root escribe una orden
+    // (persistencia, dmesg, ayuda, una desconocida, install en un disco que no
+    // existe) y lee su salida del mismo dispositivo; la salida es del sistema
+    // (otra apertura la lee: `echo … > /dev/recuperacion; cat /dev/recuperacion`)
+    // y leer no bloquea. Antes esas órdenes sólo existían en la consola del núcleo.
+    match t111_recuperacion_ordenes() {
+        Ok(r) => println!("[TEST 5030] /dev/recuperacion ejecuta la orden escrita y devuelve su salida: {}", r),
+        Err(e) => println!("[TEST 5030] FAIL: {}", e),
+    }
+    // [T-111 L3, RFC-0015] TEST 5031: /dev/recuperacion es sólo de root:
+    // crw------- en stat; otro usuario no lo abre (EACCES) y un descriptor
+    // heredado tras bajar a uid 1001 no escribe ni lee (EPERM).
+    match t111_recuperacion_solo_root() {
+        Ok(r) => println!("[TEST 5031] /dev/recuperacion solo para root: {}", r),
+        Err(e) => println!("[TEST 5031] FAIL: {}", e),
+    }
 
     // [T-162, RFC-0025] TEST 4953: kill con la regla de Linux. Como uid 1001,
     // kill, tgkill, rt_sigqueueinfo, rt_tgsigqueueinfo y pidfd_send_signal a un
@@ -50691,4 +50707,106 @@ fn t111_onlcr() -> Result<String, String> {
     let _ = sc::sys_close(s);
     let _ = sc::sys_close(m);
     r
+}
+
+// ── [T-111 L3] /dev/recuperacion ────────────────────────────────────────────
+
+const T111_RECUPERACION: &[u8] = b"/dev/recuperacion\0";
+
+/// Escribe `orden` en `fd` y lee la salida hasta que no queda nada.
+fn t111_orden(fd: i32, orden: &str) -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    let w = sc::sys_write(fd, orden.as_ptr(), orden.len());
+    if w != orden.len() as i64 { return Err(alloc::format!("write('{}') rc={}", orden, w)); }
+    Ok(t111_vaciar(fd))
+}
+
+fn t111_vaciar(fd: i32) -> String {
+    let mut acc = alloc::vec::Vec::new();
+    let mut buf = [0u8; 1024];
+    loop {
+        let n = portix_rt::syscall::sys_read(fd, buf.as_mut_ptr(), buf.len());
+        if n <= 0 { break; }
+        acc.extend_from_slice(&buf[..n as usize]);
+    }
+    String::from_utf8_lossy(&acc).into_owned()
+}
+
+fn t111_recuperacion_ordenes() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    use alloc::format;
+    let fd = sc::sys_open(T111_RECUPERACION.as_ptr(), 2) as i32;
+    if fd < 0 { return Err(format!("open /dev/recuperacion como root rc={}", fd)); }
+    let r = (|| -> Result<String, String> {
+        let p = t111_orden(fd, "persistencia")?;
+        if !p.contains("Discos:") || !(p.contains("persisten") || p.contains("ersistencia")) {
+            return Err(format!("persistencia devolvio {:?}", &p[..p.len().min(200)]));
+        }
+        let lineas_p = p.lines().count();
+        let mut b = [0u8; 16];
+        let otra = sc::sys_read(fd, b.as_mut_ptr(), b.len());
+        if otra != 0 { return Err(format!("leer otra vez tras vaciarla dio {} (esperado 0, sin bloquear)", otra)); }
+        let d = t111_orden(fd, "dmesg 3")?;
+        if d.lines().count() == 0 { return Err(String::from("dmesg 3 no devolvio lineas")); }
+        let a = t111_orden(fd, "ayuda")?;
+        if !a.contains("install") || !a.contains("depuracion") { return Err(format!("ayuda devolvio {:?}", a)); }
+        let x = t111_orden(fd, "nadadeesto")?;
+        if !x.starts_with("Orden desconocida: nadadeesto") { return Err(format!("una orden desconocida devolvio {:?}", x)); }
+        // install con confirmar en un disco que no existe: se niega sin tocar nada.
+        let i = t111_orden(fd, "install 99 confirmar")?;
+        if !i.contains("install: no existe el dispositivo 99") {
+            return Err(format!("install 99 confirmar devolvio {:?}", i));
+        }
+        // La salida es del sistema: la lee otra apertura (echo > ...; cat ...).
+        let w = sc::sys_write(fd, "ayuda".as_ptr(), 5);
+        if w != 5 { return Err(format!("write ayuda rc={}", w)); }
+        let fd2 = sc::sys_open(T111_RECUPERACION.as_ptr(), 0) as i32;
+        if fd2 < 0 { return Err(format!("segunda apertura rc={}", fd2)); }
+        let por_otra = t111_vaciar(fd2);
+        let _ = sc::sys_close(fd2);
+        if por_otra != a { return Err(format!("otra apertura leyo {:?}", por_otra)); }
+        Ok(format!("persistencia ({} lineas, con Discos:), dmesg 3 ({} lineas), ayuda, orden desconocida e \"install 99 confirmar\" -> \"no existe el dispositivo 99\"; leer vacio da 0 sin bloquear; otra apertura lee la salida",
+                   lineas_p, d.lines().count()))
+    })();
+    let _ = sc::sys_close(fd);
+    r
+}
+
+fn t111_recuperacion_solo_root() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    use alloc::format;
+    let mut st = portix_rt::fs::Stat::default();
+    let r = sc::sys_stat(T111_RECUPERACION.as_ptr(), &mut st as *mut _ as *mut u8);
+    if r != 0 { return Err(format!("stat rc={}", r)); }
+    if st.st_mode != 0o020600 || st.st_uid != 0 {
+        return Err(format!("stat da modo {:o} uid {} (esperado 20600 de root)", st.st_mode, st.st_uid));
+    }
+    let hijo = sc::sys_fork();
+    if hijo == 0 {
+        let fd = sc::sys_open(T111_RECUPERACION.as_ptr(), 2) as i32;
+        if fd < 0 { sc::sys_exit(10); }
+        let mut fst = portix_rt::fs::Stat::default();
+        if sc::sys_fstat(fd, &mut fst as *mut _ as *mut u8) != 0 || fst.st_mode != 0o020600 { sc::sys_exit(11); }
+        if sc::sys_setresuid(1001, 1001, 1001) != 0 { sc::sys_exit(12); }
+        if sc::sys_open(T111_RECUPERACION.as_ptr(), 2) != -13 { sc::sys_exit(13); }
+        if sc::sys_write(fd, "ayuda".as_ptr(), 5) != -1 { sc::sys_exit(14); }
+        let mut b = [0u8; 8];
+        if sc::sys_read(fd, b.as_mut_ptr(), b.len()) != -1 { sc::sys_exit(15); }
+        sc::sys_exit(0);
+    }
+    if hijo < 0 { return Err(format!("fork rc={}", hijo)); }
+    let mut est = 0i32;
+    let _ = sc::sys_waitpid(hijo as i32, &mut est, 0);
+    let rc = (est >> 8) & 0xff;
+    let paso = match rc {
+        0 => return Ok(String::from("stat y fstat crw------- de root; como uid 1001 open da EACCES y el descriptor heredado de root da EPERM al escribir y al leer")),
+        10 => "root no lo abre",
+        11 => "fstat no da crw-------",
+        12 => "setresuid(1001) fallo",
+        13 => "uid 1001 lo abre (o no da EACCES)",
+        14 => "uid 1001 escribe una orden por el descriptor heredado",
+        15 => "uid 1001 lee por el descriptor heredado",
+        _ => "el hijo murio",
+    };
+    Err(format!("{} (rc={}, estado={:#x})", paso, rc, est))
 }

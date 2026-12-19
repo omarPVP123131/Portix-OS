@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3270  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3278  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -177,6 +177,10 @@ ESPERADAS = 3270  # comprobaciones de la suite completa (la release exige todas)
 # 3263 -> 3270: T-111 L2, la Terminal de portix-wm es bash en un pty: TEST 5028 (tamaño por pty y
 #   SIGWINCH) y 5029 (OPOST|ONLCR), y las 3 comprobaciones de la terminal /bin/sh -c pasan a 8 (bash
 #   en el pty, rc, stty size, la q, la flecha arriba, nano guarda, cierre y SIGHUP) (+7).
+# 3270 -> 3278: T-111 L3, /dev/recuperacion y las filas del menú de portix-wm: TEST 5030 (órdenes y
+#   salida) y 5031 (sólo root), 3 comprobaciones del WM (la consola abre y ejecuta una orden, el
+#   asistente lista y se cancela) y 3 del arranque aparte con un disco vacío (instala, el escritorio
+#   responde mientras copia, zona de arranque y e2fsck del disco instalado) (+8).
 
 
 def cargar_tablas():

@@ -1,0 +1,38 @@
+# l3a (--solo ingest,portix-store,decoupled,posix,instalar), antes de clic_para_ventanas
+  ✓ WM: la fila Consola de recuperacion del menu abre /bin/recuperacion en su pty [PASS]
+  ✗ WM: la consola de recuperacion ejecuta la orden por /dev/recuperacion (persistencia lista los discos) [FAIL] ()
+  ✗ WM: la fila Instalar en un disco abre el asistente: lista los discos y se cancela sin tocar ninguno [FAIL] ([WM-MENU] abierto / [WM-RECUPERACION] ya hay una abierta: se muestra esa / [WM-MENU] Instalar en un disco)
+  ✓ TEST 5030: root escribe en /dev/recuperacion persistencia, dmesg 3, ayuda, una orden desconocida e install 99 confirmar (no existe) y lee cada salida; leer vacio da 0 y otra apertura lee la salida (T-111) [PASS]
+  ✓ TEST 5031: /dev/recuperacion es crw------- de root; uid 1001 no lo abre (EACCES) y con el descriptor heredado no escribe ni lee (EPERM) (T-111) [PASS]
+  ✗ T-111 instalar desde el escritorio: Instalar en un disco instala Portix en el disco vacio (Instalacion completada) [FAIL] ([WM-MENU] abierto)
+  ✗ T-111 instalar desde el escritorio: el escritorio responde mientras copia (el menu se abre antes de que acabe) [FAIL] (menu=2499 completado=-1 cesiones=None)
+  ✗ T-111 instalar desde el escritorio: el disco lleva la zona de arranque de portix.img y e2fsck -fn acepta la raiz copiada [FAIL] (no se instalo)
+  WM: la fila Consola de recuperacion del menu abre /bin/recuperacion en su pty [PASS]
+  WM: la consola de recuperacion ejecuta la orden por /dev/recuperacion (persistencia lista los discos) [FAIL]
+  WM: la fila Instalar en un disco abre el asistente: lista los discos y se cancela sin tocar ninguno [FAIL]
+  TEST 5030: root escribe en /dev/recuperacion persistencia, dmesg 3, ayuda, una orden desconocida e install 99 confirmar (no existe) y lee cada salida; leer vacio da 0 y otra apertura lee la salida (T-111) [PASS]
+  TEST 5031: /dev/recuperacion es crw------- de root; uid 1001 no lo abre (EACCES) y con el descriptor heredado no escribe ni lee (EPERM) (T-111) [PASS]
+  T-111 instalar desde el escritorio: Instalar en un disco instala Portix en el disco vacio (Instalacion completada) [FAIL]
+  T-111 instalar desde el escritorio: el escritorio responde mientras copia (el menu se abre antes de que acabe) [FAIL]
+  T-111 instalar desde el escritorio: el disco lleva la zona de arranque de portix.img y e2fsck -fn acepta la raiz copiada [FAIL]
+## serie
+[WM-ENTRADA] teclas=16 a_terminal=16 sin_destino=0 foco=2 linea_pendiente=''
+[WM-ENTRADA] teclas=6 a_terminal=1 sin_destino=0 foco=9 linea_pendiente=''
+[WM-ENTRADA] teclas=113 a_terminal=113 sin_destino=0 foco=2 linea_pendiente=''
+[WM-MENU] abierto
+[WM-RECUPERACION] consola de recuperacion en /dev/pts/1 pid=59
+[WM-RECUPERACION] rejilla 32x80
+[WM-MENU] Consola de recuperaciÃ³n
+[WM-RECUPERACION] > Consola de recuperacion de Portix
+[WM-RECUPERACION] > Escribe una orden ("ayuda" para verlas, "salir" para terminar).
+[WM-RECUPERACION] consola de recuperacion listo
+[WM-MENU] abierto
+[WM-RECUPERACION] ya hay una abierta: se muestra esa
+[WM-MENU] Instalar en un disco
+[WM-ENTRADA] teclas=22 a_terminal=1 sin_destino=20 foco=3 linea_pendiente=''
+[WM-RECUPERACION] consola de recuperacion terminado (SIGHUP, estado 0x1)
+[WM-ENTRADA] teclas=35 a_terminal=35 sin_destino=0 foco=2 linea_pendiente='pkg deb-add Chocolate-DOOM freedoom'
+[WM-MENU] abierto
+[WM-RECUPERACION] asistente de instalacion en /dev/pts/1 pid=4
+[WM-RECUPERACION] rejilla 32x80
+[WM-MENU] Instalar en un disco

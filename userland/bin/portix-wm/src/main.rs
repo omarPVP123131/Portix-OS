@@ -153,6 +153,8 @@ pub const CEL_H: usize = 12;
 struct Sesiones {
     terminal: Option<sesion::Sesion>,
     editor: Option<sesion::Sesion>,
+    /// [T-111 L3] /bin/recuperacion (consola o asistente de instalación).
+    recuperacion: Option<sesion::Sesion>,
     /// Entorno del gestor, que heredan bash y nano.
     envp: *const *const u8,
 }
@@ -187,8 +189,27 @@ impl Sesiones {
         }
     }
 
+    /// Abre /bin/recuperacion en su ventana: la consola o, con `instalar`, el asistente. Con una
+    /// abierta no lanza otra (la instalación en marcha no se corta).
+    fn abrir_recuperacion(&mut self, win: &Window, instalar: bool) {
+        if let Some(s) = self.recuperacion.as_mut().filter(|s| s.viva) {
+            println!("[WM-RECUPERACION] ya hay una abierta: se muestra esa");
+            if instalar { s.aviso("Ya hay una consola de recuperacion abierta: escribe instalar en ella."); }
+            return;
+        }
+        if let Some(mut viejo) = self.recuperacion.take() { viejo.terminar(); }
+        let (filas, cols) = rejilla(win);
+        let args: [&[u8]; 2] = [b"/bin/recuperacion\0", b"instalar"];
+        let n = if instalar { 2 } else { 1 };
+        let nombre = if instalar { "asistente de instalacion" } else { "consola de recuperacion" };
+        match sesion::Sesion::lanzar("WM-RECUPERACION", nombre, &args[..n], self.envp, filas, cols) {
+            Ok(s) => self.recuperacion = Some(s),
+            Err(e) => println!("[WM-RECUPERACION] no se pudo abrir: {}", e),
+        }
+    }
+
     fn de_ventana(&self, id: usize) -> Option<&sesion::Sesion> {
-        match id { 2 => self.terminal.as_ref(), 7 => self.editor.as_ref(), _ => None }
+        match id { 2 => self.terminal.as_ref(), 7 => self.editor.as_ref(), 8 => self.recuperacion.as_ref(), _ => None }
     }
 }
 
@@ -227,6 +248,10 @@ const IDX_WL0: usize = 6; // primera de las cuatro ranuras Wayland (ids 11-14)
 const IDX_TERMINAL: usize = 1;
 /// [T-111 L2] Editor de texto (id 7): nano en su pty. Va detrás de las ranuras Wayland.
 const IDX_EDITOR: usize = 10;
+/// [T-111 L3] Consola de recuperación (id 8): /bin/recuperacion en su pty (/dev/recuperacion).
+const IDX_RECUPERACION: usize = 11;
+/// Fila del menú que abre la recuperación con el asistente de instalación.
+const MENU_INSTALAR: &str = "Instalar en un disco";
 
 // ── [T-226] DOOM de Debian (RFC-0016) ─────────────────────────────────────────
 // No viene en la imagen: se instala dentro de Portix con `pkg deb-add chocolate-doom freedoom`
@@ -306,7 +331,7 @@ fn doom_argumentos(iwad: &'static [u8]) -> [&'static [u8]; 9] {
 }
 
 /// Aplicaciones del menú de inicio, en orden, con el índice de su ventana en `wins`.
-const MENU_APPS: [(&str, u32, usize); 7] = [
+const MENU_APPS: [(&str, u32, usize); 9] = [
     ("Terminal", 0x60a5fa, IDX_TERMINAL),
     ("Archivos", 0xfbbf24, IDX_ARCHIVOS),
     ("Editor de texto", 0xf0abfc, IDX_EDITOR),
@@ -314,6 +339,9 @@ const MENU_APPS: [(&str, u32, usize); 7] = [
     ("Visor de texto", 0x818cf8, IDX_VISOR),
     ("Calculadora", 0xa3e635, 2),
     ("Monitor del Sistema", 0x93c5fd, 0),
+    // [T-111 L3] Las dos abren la ventana de recuperación: la consola, o el asistente de `install`.
+    ("Consola de recuperación", 0xfb923c, IDX_RECUPERACION),
+    (MENU_INSTALAR, 0xf43f5e, IDX_RECUPERACION),
 ];
 
 #[derive(Clone)]
@@ -420,7 +448,7 @@ impl Window {
         // Window Body Content based on window id
         match self.id {
             1 => self.draw_system_monitor(fb),
-            2 | 7 => self.draw_vt(fb, sesiones.de_ventana(self.id)),
+            2 | 7 | 8 => self.draw_vt(fb, sesiones.de_ventana(self.id)),
             3 => self.draw_calculator(fb, calc),
             5 => self.draw_files_explorer(fb),
             6 => self.draw_text_editor(fb),
@@ -814,10 +842,11 @@ fn draw_wallpaper(fb: &Framebuffer) {
     font::draw_str(fb, ac_x + 16, ac_y + 54, "Clientes Wayland reales: portix-wm --wayland-exec <programa>", 0x94a3b8);
 
     let tiles = [
-        ("Terminal", "Ordenes a /bin/sh -c; help", 0x38bdf8),
-        ("Archivos", "Navega el VFS; Subir", 0x10b981),
-        ("Monitor", "/proc: memoria, procesos, red", 0xf59e0b),
-        ("Portix-Store", "ws 4: instala con /bin/pkg", 0xa855f7),
+        // [T-111 L3] Lo que hace hoy cada cosa (antes: /bin/sh -c, «ws 4» y «q sale», de antes de L2).
+        ("Terminal", "bash en un pty; nano guarda", 0x38bdf8),
+        ("Archivos", "Navega; abre ficheros en nano", 0x10b981),
+        ("Recuperacion", "Menu: consola e instalar", 0xfb923c),
+        ("Portix-Store", "F8: instala con /bin/pkg", 0xa855f7),
     ];
 
     for (i, (t_title, t_desc, col)) in tiles.iter().enumerate() {
@@ -831,7 +860,7 @@ fn draw_wallpaper(fb: &Framebuffer) {
 
     fb.fill_rect(ac_x + 12, ac_y + 200, ac_w - 24, 28, 0x16161e);
     fb.draw_rect(ac_x + 12, ac_y + 200, ac_w - 24, 28, 0x334155);
-    font::draw_str(fb, ac_x + 20, ac_y + 208, "Tab cambia de ventana - ws 1..4 escritorios - tile - q sale", 0x38bdf8);
+    font::draw_str(fb, ac_x + 20, ac_y + 208, "F5-F8 escritorios - F9 mosaico - F11 otra ventana - F12 sale", 0x38bdf8);
 
     let brand = "PORTIX OS";
     let sub = "Nucleo en Rust con ABI propia y compatibilidad con Linux";
@@ -1222,6 +1251,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         Window::new(13, 60, 420, 254, 282, "Cliente Wayland 3 (wl_shm)", false, 1),
         Window::new(14, 620, 420, 254, 282, "Cliente Wayland 4 (wl_shm)", false, 1),
         Window::new(7, 80, 60, ancho_vt, alto_vt, "Editor de texto", false, 1),
+        Window::new(8, 100, 70, ancho_vt, alto_vt, "Consola de recuperación", false, 1),
     ];
     for w in wins.iter_mut().skip(IDX_WL0) { w.visible = false; }
     wins[IDX_VISOR].ruta = alloc::string::String::from("/etc/os-release");
@@ -1247,7 +1277,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     let mut tiling_mode = false;
 
     let mut calc = Calculator::new();
-    let mut sesiones = Sesiones { terminal: None, editor: None, envp };
+    let mut sesiones = Sesiones { terminal: None, editor: None, recuperacion: None, envp };
     // La Terminal abierta al empezar es bash de verdad (sin clientes Wayland, que la ocultan).
     if wins[IDX_TERMINAL].visible { sesiones.abrir_terminal(&wins[IDX_TERMINAL]); }
     let mut store = Store::new();
@@ -1409,8 +1439,15 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                 needs_redraw = true;
             }
         }
+        if let Some(s) = sesiones.recuperacion.as_mut() {
+            let viva = s.viva;
+            if s.leer() { needs_redraw = true; }
+            // La ventana se queda abierta: el resultado de la instalación sigue a la vista.
+            if viva && !s.viva { s.aviso("La recuperacion ha terminado. Pulsa Intro para abrir la consola."); }
+        }
         // La rejilla sigue al tamaño de la ventana (maximizar, mosaico): TIOCSWINSZ y SIGWINCH.
-        for (idx, s) in [(IDX_TERMINAL, sesiones.terminal.as_mut()), (IDX_EDITOR, sesiones.editor.as_mut())] {
+        for (idx, s) in [(IDX_TERMINAL, sesiones.terminal.as_mut()), (IDX_EDITOR, sesiones.editor.as_mut()),
+                         (IDX_RECUPERACION, sesiones.recuperacion.as_mut())] {
             if let Some(s) = s {
                 let (f, c) = rejilla(&wins[idx]);
                 if (f, c) != (s.vt.filas, s.vt.cols) { s.redimensionar(f, c); needs_redraw = true; }
@@ -1462,6 +1499,13 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
             }
             if delante(IDX_EDITOR) {
                 if let Some(s) = sesiones.editor.as_mut() { if s.viva { s.tecla(cod); } }
+                continue;
+            }
+            if delante(IDX_RECUPERACION) {
+                match sesiones.recuperacion.as_mut() {
+                    Some(s) if s.viva => s.tecla(cod),
+                    _ => if cod == 0x0A || cod == 0x0D { sesiones.abrir_recuperacion(&wins[IDX_RECUPERACION], false); needs_redraw = true; },
+                }
                 continue;
             }
             if cod >= 0x100 { teclas_sin_destino += 1; break; }
@@ -1534,7 +1578,9 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                 needs_redraw = true;
             }
             // Z-order: sólo la ventana visible más alta bajo el puntero recibe el clic.
-            let top_hit = if lclick && !wayland_consumed { top_window_at(&wins, current_workspace, mx, my) } else { None };
+            // [T-111 L3] Ni la barra de tareas ni el menú abierto pasan el clic a la ventana de debajo.
+            let para_ventanas = ventanas::clic_para_ventanas(mx, my, fb.height, start_menu_open, fb.height.saturating_sub(46));
+            let top_hit = if lclick && !wayland_consumed && para_ventanas { top_window_at(&wins, current_workspace, mx, my) } else { None };
             if lclick {
                 let mut det = [0u32; 20];
                 let mut n = 0usize;
@@ -1566,6 +1612,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                 // Click on Start Button
                 if mx >= bar_x + 8 && mx <= bar_x + 118 {
                     start_menu_open = !start_menu_open;
+                    println!("[WM-MENU] {}", if start_menu_open { "abierto" } else { "cerrado" });
                     needs_redraw = true;
                 } else if mx >= bar_x + bar_w - 48 && mx < bar_x + bar_w - 8 {
                     // Click on OFF / Exit button
@@ -1608,11 +1655,14 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                 match ventanas::clic_menu(mx, my, fb.height, MENU_APPS.len(), bar_y) {
                     ventanas::ClicMenu::Abrir(fila) => {
                         let t_idx = MENU_APPS[fila].2;
-                        if t_idx == IDX_EDITOR { wins[IDX_EDITOR].workspace = current_workspace; }
+                        if t_idx == IDX_EDITOR || t_idx == IDX_RECUPERACION { wins[t_idx].workspace = current_workspace; }
                         current_workspace = wins[t_idx].workspace;
                         ventanas::abrir(&mut wins, t_idx, &mut z_counter);
                         if t_idx == IDX_TERMINAL { sesiones.abrir_terminal(&wins[IDX_TERMINAL]); }
                         if t_idx == IDX_EDITOR { sesiones.abrir_editor(&wins[IDX_EDITOR], None); }
+                        if t_idx == IDX_RECUPERACION {
+                            sesiones.abrir_recuperacion(&wins[IDX_RECUPERACION], MENU_APPS[fila].0 == MENU_INSTALAR);
+                        }
                         println!("[WM-MENU] {}", MENU_APPS[fila].0);
                         if tiling_mode {
                             apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
@@ -1863,6 +1913,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                         // Cerrar la Terminal o el Editor cierra su programa (SIGHUP), como en Linux.
                         if w_idx == IDX_TERMINAL { if let Some(mut t) = sesiones.terminal.take() { t.terminar(); } }
                         if w_idx == IDX_EDITOR { if let Some(mut t) = sesiones.editor.take() { t.terminar(); } }
+                        if w_idx == IDX_RECUPERACION { if let Some(mut t) = sesiones.recuperacion.take() { t.terminar(); } }
                         ventanas::cerrar_ventana(&mut wins, w_idx);
                         need_tiling_recalc = true;
                     }
@@ -1896,6 +1947,9 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
             // Portix-Store: recoger (sin bloquear) el /bin/pkg en curso.
             if store.poll() { needs_redraw = true; }
             if store.busy { user_active = true; }
+            // [T-111 L3] Con la recuperación abierta el escritorio no se cierra por inactividad: el
+            // cierre mandaría SIGHUP a `recuperacion` a mitad de una instalación (como la Store con pkg).
+            if sesiones.recuperacion.as_ref().map(|s| s.viva).unwrap_or(false) { user_active = true; }
 
             // [2.2.0 etapa 2] Fuera la «auto-interaccion demostrativa»: cada vez
             // que el raton se quedaba quieto tecleaba `uptime`, pulsaba 7*6 en la
@@ -1967,6 +2021,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     }
     // [T-111 L2] bash y nano reciben SIGHUP y se recogen: no quedan procesos sueltos.
     if let Some(mut s) = sesiones.editor.take() { s.terminar(); }
+    if let Some(mut s) = sesiones.recuperacion.take() { s.terminar(); }
     if let Some(mut s) = sesiones.terminal.take() { s.terminar(); }
     if let Some(server) = wayland.as_mut() { server.shutdown(); }
     println!("[PORTIX-WM] Sesion grafica finalizada con exito.");

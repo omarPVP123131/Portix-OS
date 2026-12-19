@@ -147,7 +147,10 @@ fn menu_de_inicio() {
     let bar_y = ALTO - 46;
     let m = menu_inicio(ALTO);
     assert_eq!(m, Rect::new(16, ALTO - 376, 260, 320));
-    let filas = 6;
+    // [T-111 L3] Las 9 del menú de portix-wm (con «Consola de recuperación» e «Instalar en un
+    // disco»): la última acaba antes de la raya de «Salir al Shell».
+    let filas = 9;
+    assert!(MENU_PRIMERA_FILA + MENU_FILA * filas <= MENU_SALIR, "las 9 filas caben encima de Salir");
     for f in 0..filas {
         let y = m.y + 76 + f * 22;
         assert_eq!(clic_menu(100, y, ALTO, filas, bar_y), ClicMenu::Abrir(f));
@@ -160,6 +163,11 @@ fn menu_de_inicio() {
     assert_eq!(clic_menu(m.x + 260, m.y + 100, ALTO, filas, bar_y), ClicMenu::Cerrar, "un clic fuera, a la derecha, lo cierra");
     assert_eq!(clic_menu(600, 100, ALTO, filas, bar_y), ClicMenu::Cerrar, "un clic en el escritorio lo cierra");
     assert_eq!(clic_menu(600, bar_y + 10, ALTO, filas, bar_y), ClicMenu::Nada, "un clic en la barra de tareas lo deja a la barra");
+    // [T-111 L3] El clic en el menú abierto o en la barra no llega a la ventana de debajo.
+    assert!(!clic_para_ventanas(100, m.y + 76 + 7 * 22 + 11, ALTO, true, bar_y), "una fila del menu abierto no es de la ventana de debajo");
+    assert!(clic_para_ventanas(100, m.y + 76 + 7 * 22 + 11, ALTO, false, bar_y), "con el menu cerrado ese punto es de las ventanas");
+    assert!(clic_para_ventanas(600, 100, ALTO, true, bar_y), "fuera del menu, aunque este abierto, si");
+    assert!(!clic_para_ventanas(60, bar_y + 20, ALTO, false, bar_y), "la barra de tareas no es de las ventanas");
 }
 
 #[test]

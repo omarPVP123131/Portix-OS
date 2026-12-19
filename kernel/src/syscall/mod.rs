@@ -2100,6 +2100,16 @@ fn kbd_buf_read() -> Option<u8> {
 
 fn sys_write_device(_fd: i32, buf: usize, count: usize, info: &process::DeviceInfo) -> i64 {
     match info.dev_type {
+        process::DeviceType::Recuperacion => {
+            // [T-111 L3] Una orden por escritura; corre aquí (install suelta el cerrojo por MiB).
+            let mut kbuf = [0u8; 257];
+            let n = count.min(kbuf.len());
+            if paging::copy_from_user(&mut kbuf[..n], buf, n).is_err() { return -14; }
+            match crate::system::recuperacion::escribir(&kbuf[..n]) {
+                r if r < 0 => r,
+                _ => count as i64,
+            }
+        }
         process::DeviceType::Null | process::DeviceType::Zero | process::DeviceType::Urandom => count as i64,
         process::DeviceType::Kbd => {
             // Keyboard driver writing scancodes
@@ -3834,6 +3844,10 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
         "zero" => process::DeviceType::Zero,
         "urandom" => process::DeviceType::Urandom,
         "tty" => process::DeviceType::Tty,
+        "recuperacion" => {
+            if !crate::system::recuperacion::es_root() { return -13; } // EACCES: crw------- root
+            process::DeviceType::Recuperacion
+        }
         "dsp" | "audio" => process::DeviceType::Dsp,
         "dri/card0" => {
             if !crate::drivers::gpu::drm_device::disponible() {
@@ -6084,6 +6098,24 @@ fn sys_read_device(fd: i32, buf: usize, count: usize, info: &process::DeviceInfo
     match info.dev_type {
         process::DeviceType::Null => (0, 0),
         process::DeviceType::Tty => sys_read_stdin(buf, count, 0, false),
+        process::DeviceType::Recuperacion => {
+            // [T-111 L3] Nunca bloquea: lo pendiente de la última orden, o 0. Sólo root, como la
+            // escritura (un descriptor heredado tras bajar de privilegios no lee la salida).
+            if !crate::system::recuperacion::es_root() { return (-1, 0); } // EPERM
+            // Por trozos de 256 B: un búfer de 4 KiB en la pila pasaba del presupuesto de la ruta
+            // de `read` (scripts/stack_frames.py).
+            let mut tmp = [0u8; 256];
+            let mut total = 0usize;
+            while total < count {
+                let n = crate::system::recuperacion::leer(&mut tmp[..(count - total).min(256)]);
+                if n == 0 { break; }
+                if paging::copy_to_user(buf + total, &tmp[..n]).is_err() {
+                    return (if total > 0 { total as i64 } else { -14 }, 0);
+                }
+                total += n;
+            }
+            (total as i64, 0)
+        }
         process::DeviceType::Zero => {
             // [2.2.0] Lo normal: el destino entero es válido y se pone a cero
             // validándolo una vez. Antes eran 32 validaciones (CR3 y recorrido
@@ -6794,7 +6826,7 @@ fn stat_un_nodo(path: &str) -> Result<NodoStat, i32> {
         }
         return match vfs::resolve_devfs(path) {
             Some(nombre) => {
-                st.st_mode = 0o020666;
+                st.st_mode = modo_devfs(nombre);
                 identidad_devfs(&mut st, nombre);
                 Ok(NodoStat::Hecho(st))
             }
@@ -6857,6 +6889,10 @@ fn sys_stat(path_ptr: usize, statbuf_ptr: usize) -> i32 {
 /// «mismo fichero» para fstat, y GNU grep, que trata `> /dev/null` como `-q`
 /// comparando dev+ino, no imprimía nada en la terminal (`grep x f` salía mudo).
 const DEVFS_ST_DEV: u64 = 5;
+/// Modo de un nodo de /dev: crw-rw-rw- salvo /dev/recuperacion, crw------- de root (T-111 L3).
+fn modo_devfs(nombre: &str) -> u32 {
+    if nombre == "recuperacion" { 0o020600 } else { 0o020666 }
+}
 fn identidad_devfs(st: &mut Stat, nombre: &str) {
     let (mayor, menor): (u64, u64) = match nombre {
         "null" | "udmabuf" => (1, 3),
@@ -6868,6 +6904,7 @@ fn identidad_devfs(st: &mut Stat, nombre: &str) {
         "kbd" => (13, 64),
         "dsp" | "audio" => (14, 3),
         "dri/card0" => (226, 0),
+        "recuperacion" => (10, 240), // misc, menor libre
         _ => (1, 0),
     };
     st.st_dev = DEVFS_ST_DEV;
@@ -6953,6 +6990,7 @@ fn fstat_interno(fd: i32) -> Result<Stat, i32> {
                 D::Kbd => "kbd", D::Null => "null",
                 D::Zero => "zero", D::Urandom => "urandom", D::Dsp => "dsp",
                 D::Drm => "dri/card0", D::Tty => "tty",
+                D::Recuperacion => "recuperacion",
                 D::Bloque(c) => {
                     match crate::drivers::storage::bloques::por_codigo(c) {
                         Some(n) => identidad_bloque(&mut st, &n),
@@ -6962,7 +7000,7 @@ fn fstat_interno(fd: i32) -> Result<Stat, i32> {
                 }
             };
             if !nombre.is_empty() {
-                st.st_mode = 0o020666;
+                st.st_mode = modo_devfs(nombre);
                 identidad_devfs(&mut st, nombre);
             }
         }
@@ -8385,7 +8423,8 @@ fn check_fd_poll(proc: &process::Process, fd: i32, events: i16) -> i16 {
                 process::DeviceType::Drm => {
                     if crate::drivers::gpu::drm_device::tiene_eventos(info.pos) { revents |= POLLIN; }
                 }
-                process::DeviceType::Null | process::DeviceType::Bloque(_) | process::DeviceType::Zero | process::DeviceType::Urandom | process::DeviceType::Dsp | process::DeviceType::Tty => {
+                process::DeviceType::Null | process::DeviceType::Bloque(_) | process::DeviceType::Zero | process::DeviceType::Urandom | process::DeviceType::Dsp | process::DeviceType::Tty
+                | process::DeviceType::Recuperacion => {
                     revents |= POLLIN | POLLOUT;
                 }
             }

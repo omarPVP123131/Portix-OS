@@ -1719,6 +1719,111 @@ class PortixHeadlessRunner:
         self.check_pattern("[WM-PTY] bash terminado", "WM: al cerrar, bash recibe SIGHUP y el WM lo recoge (sin procesos sueltos)", start_idx=idx_c, timeout=5.0, motivo=motivo)
         self._esperar_shell_tras("Sesion grafica finalizada", idx_c)
 
+    # ── [T-111 L3] Recuperación e instalación desde el menú de portix-wm ──────────
+
+    def _raton_clic(self, x, y):
+        """Ratón PS/2 real por HMP (como las sondas): el puntero a (x, y) y clic izquierdo."""
+        self._raton_mover(x, y)
+        self._raton_pulsar()
+
+    def _raton_pulsar(self):
+        hmp = lambda c: self.qmp("human-monitor-command", {"command-line": c})
+        hmp("mouse_button 1")
+        time.sleep(0.25)
+        hmp("mouse_button 0")
+        time.sleep(0.25)
+
+    def _raton_mover(self, x, y):
+        """El puntero a (0,0) saturando y luego a (x, y) en pasos de 60 (~1 s)."""
+        hmp = lambda c: self.qmp("human-monitor-command", {"command-line": c})
+        for _ in range(20):
+            hmp("mouse_move -60 -60")
+            time.sleep(0.02)
+        for eje, destino in ((0, x), (1, y)):
+            actual = 0
+            while actual != destino:
+                paso = max(-60, min(60, destino - actual))
+                hmp(f"mouse_move {paso} 0" if eje == 0 else f"mouse_move 0 {paso}")
+                actual += paso
+                time.sleep(0.02)
+
+    def _pantalla_wm(self, idx):
+        """(ancho, alto) del framebuffer que mapeó portix-wm desde `idx`."""
+        with self.log_lock:
+            tramo = self.log[idx:]
+        m = re.search(r"\[PORTIX-WM\] Framebuffer mapeado: (\d+)x(\d+)", tramo)
+        return (int(m.group(1)), int(m.group(2))) if m else (1024, 768)
+
+    def _boton_inicio(self, idx):
+        """Clic en el botón de inicio (barra de tareas: x 16-126, desde alto-46)."""
+        _, alto = self._pantalla_wm(idx)
+        self._raton_clic(60, alto - 25)
+
+    def _menu_wm(self, idx, prefijo):
+        """Abre el menú de inicio con el ratón y pulsa la fila que empieza por `prefijo`. La
+        fila sale de la lista «Menu de inicio:» que imprime el WM (ventanas::menu_inicio:
+        arriba en alto-376, filas de 22 px desde +76). El registro va en latin-1: por eso
+        prefijos ASCII («Consola de recuperaci»)."""
+        _, alto = self._pantalla_wm(idx)
+        with self.log_lock:
+            tramo = self.log[idx:]
+        m = re.search(r"\[PORTIX-WM\] Menu de inicio: ([^\r\n]*)", tramo)
+        filas = m.group(1).split(", ") if m else []
+        fila = next((i for i, n in enumerate(filas) if n.startswith(prefijo)), None)
+        if fila is None:
+            return f"sin la fila {prefijo!r} en el menu ({filas})"
+        idx_m = self.get_log_len()
+        self._boton_inicio(idx)
+        abierto, _ = self.wait_for_pattern("[WM-MENU] abierto", start_idx=idx_m, timeout=5.0)
+        if not abierto:
+            return "el clic en el boton de inicio no abrio el menu"
+        self._raton_clic(100, alto - 376 + 76 + fila * 22 + 11)
+        ok, _ = self.wait_for_pattern(f"[WM-MENU] {prefijo}", start_idx=idx_m, timeout=5.0)
+        return None if ok else f"el clic en la fila {fila} no abrio {prefijo!r}"
+
+    def _motivo_recuperacion(self, idx, extra=""):
+        with self.log_lock:
+            tramo = self.log[idx:]
+        lineas = re.findall(r"\[(?:WM-RECUPERACION|WM-MENU|RECUPERACION)\][^\r\n]*", tramo)[-5:]
+        return (extra + " | " if extra else "") + " / ".join(lineas)
+
+    def _recuperacion_del_wm(self):
+        """[T-111 L3] Las dos filas nuevas del menú de portix-wm, con el ratón de verdad:
+        «Consola de recuperación» abre /bin/recuperacion en su pty y ejecuta una orden por
+        /dev/recuperacion; «Instalar en un disco» abre el asistente, que lista los discos y se
+        cancela con Intro sin tocar ninguno (instalar de verdad va en un arranque aparte con un
+        disco vacío: check_instalar_desde_escritorio)."""
+        if not self._seccion_activa():
+            self.omitidas += 3
+            return
+        idx = self.get_log_len()
+        self.send_command("run portix-wm")
+        self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx, timeout=12.0)
+        self.wait_for_pattern("[WM-PTY] bash listo", start_idx=idx, timeout=20.0)
+        fallo_menu = self._menu_wm(idx, "Consola de recuperaci")
+        self.check_pattern("[WM-RECUPERACION] consola de recuperacion listo",
+                           "WM: la fila Consola de recuperacion del menu abre /bin/recuperacion en su pty",
+                           start_idx=idx, timeout=15.0, motivo=lambda: self._motivo_recuperacion(idx, fallo_menu or ""))
+        idx_o = self.get_log_len()
+        self.send_raw("persistencia\r")
+        self.check_pattern("[WM-RECUPERACION] > Discos:",
+                           "WM: la consola de recuperacion ejecuta la orden por /dev/recuperacion (persistencia lista los discos)",
+                           start_idx=idx_o, timeout=15.0, motivo=lambda: self._motivo_recuperacion(idx_o))
+        self.send_raw("salir\r")
+        self.wait_for_pattern("[WM-RECUPERACION] consola de recuperacion termino por su cuenta", start_idx=idx_o, timeout=10.0)
+        idx_i = self.get_log_len()
+        fallo_menu = self._menu_wm(idx, "Instalar en un disco")
+        self.wait_for_pattern("[WM-RECUPERACION] > Discos:", start_idx=idx_i, timeout=15.0)
+        time.sleep(1.5)
+        self.send_raw("\r")
+        self.check_pattern("[WM-RECUPERACION] > Cancelado: no se ha tocado ningun disco.",
+                           "WM: la fila Instalar en un disco abre el asistente: lista los discos y se cancela sin tocar ninguno",
+                           start_idx=idx_i, timeout=15.0, motivo=lambda: self._motivo_recuperacion(idx_i, fallo_menu or ""))
+        idx_f = self.get_log_len()
+        self.qmp("human-monitor-command", {"command-line": "sendkey f12"})
+        self.wait_for_pattern("Sesion grafica finalizada", start_idx=idx_f, timeout=15.0)
+        self._esperar_shell_tras("Sesion grafica finalizada", idx_f)
+
     def _esperar_shell_tras(self, marca, idx, timeout=5.0):
         """[T-111 L2] Espera el prompt de la consola DESPUÉS de `marca` (la salida del WM). La
         Terminal del WM es bash y repite sus líneas por la serie («[WM-PTY] > root@portix:~# …»):
@@ -2160,6 +2265,150 @@ class PortixHeadlessRunner:
         if others:
             return False, f"otra excepcion antes de la guarda: {others[0][:200]}"
         return True, f"CR2=0x{cr2:x} en la guarda [0x{guard_lo:x},0x{guard_hi:x}) de la pila 0x{base:x}-0x{top:x}, RSP=0x{rsp:x}"
+
+    INSTALAR_ETIQUETAS = (
+        "T-111 instalar desde el escritorio: Instalar en un disco instala Portix en el disco vacio (Instalacion completada)",
+        "T-111 instalar desde el escritorio: el escritorio responde mientras copia (el menu se abre antes de que acabe)",
+        "T-111 instalar desde el escritorio: el disco lleva la zona de arranque de portix.img y e2fsck -fn acepta la raiz copiada",
+    )
+    INSTALAR_SECCION = "instalar en un disco desde el menu de portix-wm"
+
+    def check_instalar_desde_escritorio(self):
+        """[T-111 L3] En una arrancada aparte con un disco IDE vacío: la fila «Instalar en un
+        disco» del menú abre el asistente; se elige el único disco libre, se confirma y se
+        instala. El hijo de `recuperacion` se queda en su `write` a /dev/recuperacion y el núcleo
+        suelta el cerrojo grande cada MiB: un clic en el botón de inicio durante la copia tiene
+        que abrir el menú ANTES de que el núcleo diga «[INSTALAR] completado» (si el WM estuviera
+        congelado, su «[WM-MENU] abierto» saldría después). Al final, en el anfitrión: la zona de
+        arranque del disco es la de portix.img (install_check.boot_zone_mismatch) y e2fsck -fn
+        acepta la ext2 copiada."""
+        print(f"\n[*] Instalar en un disco desde el menu de portix-wm (arranque aparte con un disco vacio, T-111 L3):")
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import install_check as _ic
+        from pathlib import Path as _Path
+        import shutil as _sh
+        e_inst, e_resp, e_disco = self.INSTALAR_ETIQUETAS
+        res = {e_inst: (False, "no llego"), e_resp: (False, "no llego"), e_disco: (False, "no llego")}
+        probe = None
+        os.makedirs(RUN_IMAGENES, exist_ok=True)
+        disco = os.path.join(RUN_IMAGENES, f"portix-instalar-{os.getpid()}.img")
+        parte = os.path.join(RUN_IMAGENES, f"portix-instalar-ext2-{os.getpid()}.img")
+        img = _Path(self._img_original)
+        try:
+            with open(disco, "wb") as f:
+                f.truncate(_ic.required_disk_bytes(img))  # disperso
+            probe = PortixHeadlessRunner(self._img_original, is_iso=False, timeout=self.timeout,
+                                         verbose=False, silicon=False, conservar=False)
+            probe.start_qemu(["-drive", f"file={disco},format=raw,if=ide,index=1,media=disk"])
+            ok, _ = probe.wait_for_pattern("init process PID=1 registered", timeout=150.0)
+            if not ok:
+                raise RuntimeError("la arrancada aparte no llego a PID 1")
+            time.sleep(2.0)
+            idx = probe.get_log_len()
+            probe.send_command("run portix-wm")
+            probe.wait_for_pattern("Servidor de ventanas listo", start_idx=idx, timeout=20.0)
+            probe.wait_for_pattern("[WM-PTY] bash listo", start_idx=idx, timeout=20.0)
+            fallo = probe._menu_wm(idx, "Instalar en un disco")
+            if fallo:
+                raise RuntimeError(fallo)
+            probe.wait_for_pattern("[WM-RECUPERACION] > Discos:", start_idx=idx, timeout=20.0)
+            time.sleep(1.5)
+            with probe.log_lock:
+                tramo = probe.log[idx:]
+            lista = "\n".join(l.split("[WM-RECUPERACION] > ", 1)[1] for l in tramo.splitlines() if "[WM-RECUPERACION] > " in l)
+            destino = _ic.pick_target_disk(lista)
+            if destino is None:
+                raise RuntimeError(f"el asistente no lista un unico disco libre: {lista[-300:]!r}")
+            probe.send_raw(f"{destino}\r")
+            probe.wait_for_pattern(f"Se BORRARA todo el disco {destino}", start_idx=idx, timeout=15.0)
+            time.sleep(1.0)
+            # El puntero espera sobre el botón de inicio: al salir «[1/3]» sólo falta pulsar
+            # (la copia dura ~1,5 s en local y ~9 s en la CI; llevar el puntero tarda ~1 s).
+            _, alto = probe._pantalla_wm(idx)
+            probe._raton_mover(60, alto - 25)
+            idx_c = probe.get_log_len()
+            t0 = time.monotonic()
+            probe.send_raw("confirmar\r")
+            probe.wait_for_pattern("[WM-RECUPERACION] > [1/3]", start_idx=idx_c, timeout=30.0)
+            idx_r = probe.get_log_len()
+            probe._raton_pulsar()
+            fin, _ = probe.wait_for_pattern("[WM-RECUPERACION] > Instalacion completada", start_idx=idx_c, timeout=180.0)
+            dur = time.monotonic() - t0
+            with probe.log_lock:
+                tramo_c = probe.log[idx_c:]
+                tramo_r = probe.log[idx_r:]
+            m_k = re.search(r"\[INSTALAR\] completado; cesiones=(\d+)", tramo_c)
+            progreso = re.findall(r"\[WM-RECUPERACION\] > (\[\d/3\][^\r\n]*|\s+\d+ MiB copiados)", tramo_c)
+            if fin:
+                res[e_inst] = (True, f"disco {destino} en {dur:.1f} s; progreso en la ventana: {' / '.join(p.strip() for p in progreso)}")
+            else:
+                res[e_inst] = (False, self._motivo_de(probe, idx_c))
+            # Posiciones en el registro desde «confirmar»: el clic es posterior a «[1/3]» en la ventana.
+            desde = len(tramo_c) - len(tramo_r)
+            p_menu = tramo_r.find("[WM-MENU] abierto")
+            p_menu = desde + p_menu if p_menu >= 0 else -1
+            p_fin = tramo_c.find("[INSTALAR] completado")
+            if p_menu >= 0 and p_fin > p_menu:
+                res[e_resp] = (True, f"menu abierto durante la copia; el nucleo cedio {m_k.group(1) if m_k else '?'} veces")
+            elif 0 <= p_fin < desde:
+                res[e_resp] = (False, "el nucleo acabo la copia antes de que la ventana mostrara [1/3]: el escritorio estuvo parado mientras copiaba")
+            else:
+                res[e_resp] = (False, f"menu={p_menu} completado={p_fin} (el menu se abrio despues de acabar la copia o no se abrio)")
+            probe.qmp("human-monitor-command", {"command-line": "sendkey f12"})
+            probe.wait_for_pattern("Sesion grafica finalizada", start_idx=idx_c, timeout=15.0)
+        except Exception as exc:
+            detalle = f"excepcion: {exc}" + (f"; {self._motivo_de(probe, 0)}" if probe is not None else "")
+            res = {k: (v[0], detalle) if not v[0] else v for k, v in res.items()}
+        finally:
+            if probe is not None:
+                probe.close()
+        # El disco, en el anfitrión.
+        if res[e_inst][0]:
+            try:
+                mal = _ic.boot_zone_mismatch(_Path(disco), img)
+                ini, n = _ic.ext2_partition(img)
+                with open(disco, "rb") as f, open(parte, "wb") as g:
+                    f.seek(ini * 512)
+                    restante, cero = n * 512, bytes(8 << 20)
+                    while restante > 0:
+                        trozo = f.read(min(restante, 8 << 20))
+                        if not trozo:
+                            break
+                        if trozo == cero[:len(trozo)]:
+                            g.seek(len(trozo), os.SEEK_CUR)
+                        else:
+                            g.write(trozo)
+                        restante -= len(trozo)
+                    g.truncate()
+                e2fsck = _sh.which("e2fsck") or next((p for p in ("/sbin/e2fsck", "/usr/sbin/e2fsck") if os.path.exists(p)), None)
+                if not e2fsck:
+                    res[e_disco] = (False, "e2fsprogs no instalado en el anfitrion")
+                else:
+                    r = subprocess.run([e2fsck, "-fn", parte], capture_output=True, text=True, timeout=120)
+                    ultima = (r.stdout.strip().splitlines() or [""])[-1]
+                    if mal:
+                        res[e_disco] = (False, mal)
+                    elif r.returncode != 0:
+                        res[e_disco] = (False, f"e2fsck salida {r.returncode}: {r.stdout.strip()[-300:]}")
+                    else:
+                        res[e_disco] = (True, f"zona de arranque igual a portix.img; e2fsck: {ultima}")
+            except Exception as exc:
+                res[e_disco] = (False, f"excepcion revisando el disco: {exc}")
+        else:
+            res[e_disco] = (False, "no se instalo")
+        for p in (disco, parte):
+            try: os.unlink(p)
+            except OSError: pass
+        for etiqueta, (ok, detalle) in res.items():
+            print(f"  {GREEN if ok else RED}{'✓' if ok else '✗'}{RESET} {etiqueta} [{'PASS' if ok else 'FAIL'}] ({detalle})")
+            self.results[etiqueta] = ok
+
+    @staticmethod
+    def _motivo_de(probe, idx):
+        with probe.log_lock:
+            tramo = probe.log[idx:]
+        lineas = re.findall(r"\[(?:WM-RECUPERACION|WM-MENU|RECUPERACION|INSTALAR)\][^\r\n]*", tramo)[-6:]
+        return " / ".join(lineas) or f"cola={tramo[-400:]!r}"
 
     def verificar_ventanas_anfitrion(self):
         """[T-111] La lógica de ventanas de portix-wm (ventanas.rs) compilada y probada en el
@@ -3527,7 +3776,7 @@ class PortixHeadlessRunner:
         print("\n[*] Validating Decoupled Ring-3 Window Protocol & Compositor:")
         # [T-107] La ventana «Cliente externo» y /bin/winclient se retiraron: el menú real de
         # portix-wm, tal como lo pinta, ya no la lista.
-        self.execute_and_verify("run portix-wm", r"\[PORTIX-WM\] Menu de inicio: Terminal, Archivos, Editor de texto, Portix-Store, Visor de texto, Calculadora, Monitor del Sistema\r?\n", "Ring-3 WM: menu de inicio sin la ventana Cliente externo (T-107)", regex=True)
+        self.execute_and_verify("run portix-wm", r"\[PORTIX-WM\] Menu de inicio: Terminal, Archivos, Editor de texto, Portix-Store, Visor de texto, Calculadora, Monitor del Sistema, Consola de recuperaci.{1,2}n, Instalar en un disco\r?\n", "Ring-3 WM: menu de inicio sin la ventana Cliente externo (T-107)", regex=True)
         self.execute_and_verify("run portix-wm", "Sesion grafica finalizada", "Ring-3 Decoupled Window Server Clean Exit", timeout=12.0)
         self.verificar_ventanas_anfitrion()  # [T-111] 15 títulos de la lógica de ventanas
 
@@ -3571,6 +3820,7 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run forkargs", "[WAIT-STATUS-POSIX-OK]", "Kernel: waitpid entrega estado POSIX (WIFEXITED/WEXITSTATUS)", timeout=10.0)
         self._rafaga_teclas_otra_cpu()
         self._terminal_del_wm()
+        self._recuperacion_del_wm()  # [T-111 L3]
         self._wm_keyboard_with_stdin_reader()
         idx_b = self.get_log_len()
         self.execute_and_verify("run portix-bench alloc", "[BENCH 2/3] alloc+free x50000", "Ring 3: asignador con listas libres (portix-bench alloc)", timeout=30.0)
@@ -7344,6 +7594,8 @@ class PortixHeadlessRunner:
         ("[TEST 5027] un cliente Wayland parado no frena el bucle del WM", "TEST 5027: con un cliente parado por SIGSTOP, otro cliente de portix-wl --simular-wm hace viajes wl_display.sync de menos de 500 ms, el servidor corta al parado por cola de salida llena y sigue atendiendo (T-249)"),
         ("[TEST 5028] cada pty guarda su tamano de ventana", "TEST 5028: TIOCSWINSZ en el maestro lo lee el esclavo, otro pty no cambia y el grupo en primer plano recibe SIGWINCH (T-111)"),
         ("[TEST 5029] OPOST y ONLCR en la salida del pty", "TEST 5029: con OPOST|ONLCR el salto de linea y el eco canonico salen como CR+LF; sin OPOST pasan tal cual (T-111)"),
+        ("[TEST 5030] /dev/recuperacion ejecuta la orden escrita y devuelve su salida", "TEST 5030: root escribe en /dev/recuperacion persistencia, dmesg 3, ayuda, una orden desconocida e install 99 confirmar (no existe) y lee cada salida; leer vacio da 0 y otra apertura lee la salida (T-111)"),
+        ("[TEST 5031] /dev/recuperacion solo para root", "TEST 5031: /dev/recuperacion es crw------- de root; uid 1001 no lo abre (EACCES) y con el descriptor heredado no escribe ni lee (EPERM) (T-111)"),
         ("[TEST 4947] un solo nombre de dominio", "TEST 4947: uname y getdomainname con la misma fuente (T-103)"),
         ("[TEST 4948] ptrace con credenciales", "TEST 4948: ptrace solo sobre descendientes propios, PR_SET_PTRACER o root (T-159)"),
         ("[TEST 4949] pidfd_getfd y kcmp con credenciales", "TEST 4949: pidfd_getfd con la regla de ptrace y kcmp con la de lectura (T-159)"),
@@ -7649,6 +7901,15 @@ class PortixHeadlessRunner:
         # un desbordamiento en la ISO. Solo en el trozo base (o sin trozos).
         if self.trozo in (None, "base"):
             self.check_kernel_stack_guard()
+
+        # ── [T-111 L3] INSTALAR EN UN DISCO DESDE EL MENÚ DE portix-wm ─────────
+        # Arranque aparte con un disco IDE vacío (instalar lo borra). Con el disco (la ISO la
+        # cubre install_check en la CI) y sólo en el trozo base (o sin trozos).
+        if not self.is_iso and self.trozo in (None, "base"):
+            if not self.solo or any(p in self.INSTALAR_SECCION for p in self.solo):
+                self.check_instalar_desde_escritorio()
+            else:
+                self.omitidas += len(self.INSTALAR_ETIQUETAS)
 
         # ── [T-209] ARRANQUE CON LA RAÍZ EN NVMe ───────────────────────────
         # Copia de portix.img SOLO en un NVMe (sin disco IDE ni el resto del

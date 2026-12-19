@@ -1,0 +1,10 @@
+# l3b (--solo ingest,portix-store,decoupled,instalar), con clic_para_ventanas
+  ✓ Ring-3 WM: menu de inicio sin la ventana Cliente externo (T-107) [PASS]
+  ✓ TEST 3104: menu de inicio de portix-wm: filas, Salir y cierre con un clic fuera (anfitrion) [PASS]  (menu_de_inicio)
+  ✓ WM: la fila Consola de recuperacion del menu abre /bin/recuperacion en su pty [PASS]
+  ✓ WM: la consola de recuperacion ejecuta la orden por /dev/recuperacion (persistencia lista los discos) [PASS]
+  ✓ WM: la fila Instalar en un disco abre el asistente: lista los discos y se cancela sin tocar ninguno [PASS]
+  ✓ T-111 instalar desde el escritorio: Instalar en un disco instala Portix en el disco vacio (Instalacion completada) [PASS] (disco 1 en 1.4 s; progreso en la ventana: [1/3] Area de arranque (37 MiB) y 3 piezas... / [2/3] Copiando la raiz (raiz del dispositivo 0)... / 54 MiB copiados / [3/3] Tabla de particiones y comprobacion...)
+  ✓ T-111 instalar desde el escritorio: el escritorio responde mientras copia (el menu se abre antes de que acabe) [PASS] (menu abierto durante la copia; el nucleo cedio 92 veces)
+  ✓ T-111 instalar desde el escritorio: el disco lleva la zona de arranque de portix.img y e2fsck -fn acepta la raiz copiada [PASS] (zona de arranque igual a portix.img; e2fsck: portix-root: 652/131072 files (0.0% non-contiguous), 13874/524288 blocks)
+  TOTAL: 108 | PASSED: 105 | FAILED: 3

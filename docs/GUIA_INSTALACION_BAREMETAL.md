@@ -115,8 +115,16 @@ install                  # lista los discos
 install 1 confirmar      # BORRA el disco 1 y escribe Portix (BIOS + UEFI)
 ```
 
+En el escritorio `portix-wm`, el menú de inicio tiene **«Instalar en un disco»**:
+un asistente que lista los discos, pide el número y que escribas `confirmar`, e
+instala mientras el escritorio sigue respondiendo. **«Consola de recuperación»**
+abre `recuperacion`, donde se escriben las mismas órdenes (`install`,
+`persistencia`, `dmesg`, `depuracion`; `ayuda` las lista). Las dos usan
+`/dev/recuperacion` y son solo para root.
+
 Copia el área de arranque, la ESP y la raíz viva (con tus cambios). No hay
-gestor de dual-boot: **el disco entero se borra**. No la uses sobre el disco
+gestor de dual-boot: **el disco entero se borra**. Mientras copia, no guardes
+ficheros: lo que se escriba en la raíz durante la copia puede no llegar al disco. No la uses sobre el disco
 interno de un equipo con datos. Se ha probado en QEMU (IDE); en hardware real
 no.
 

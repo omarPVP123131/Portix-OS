@@ -9,6 +9,7 @@ members = [
     "bin/curl",
     "bin/mkdir",
     "bin/lsmod",
+    "bin/recuperacion",
     "bin/insmod",
     "bin/rmmod",
     "bin/cat",

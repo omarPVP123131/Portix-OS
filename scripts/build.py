@@ -1510,7 +1510,8 @@ def _compile_userland_rust(fs):
         "git", "dbg", "mount", "umount", "ln", "telnetd",
         "fdisk", "mkfs_fat", "mkfs_ext2", "fsck",
         "portix-wl", "machine-id", "portix-bus", "portix-fuzz", "portix-bench",
-        "abi-linux", "vdso-check", "wp-demo", "forkargs", "paralelo"
+        "abi-linux", "vdso-check", "wp-demo", "forkargs", "paralelo",
+        "recuperacion",  # [T-111 L3] consola de recuperacion (/dev/recuperacion)
     ]
 
     for b in bins:

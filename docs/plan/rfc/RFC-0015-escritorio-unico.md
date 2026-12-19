@@ -69,6 +69,11 @@ Ninguna abierta.
   delante todas las teclas son del programa. El escritorio usa las teclas de función: F5–F8
   escritorios, F9 mosaico, F11 siguiente ventana y F12 salir. Las elige la implementación: no se
   preguntaron.
+- **2026-12-19 · T-111 L3 hecho; T-111 hecho.** El menú de `portix-wm` gana «Consola de recuperación»
+  e «Instalar en un disco», que abren el programa `recuperacion` en la Terminal; este usa
+  `/dev/recuperacion` (solo root). La instalación corre en un proceso hijo y el escritorio responde
+  mientras copia ([evidencia](../../evidencias/t111/L3.md)). Con L1–L3, `portix-wm` iguala al
+  escritorio del núcleo en terminal, editor y recuperación; que lo lance `init` es T-112.
 
 ## Criterio de aceptación
 

@@ -557,6 +557,13 @@ pub fn clic_menu(mx: usize, my: usize, alto: usize, filas: usize, bar_y: usize) 
     }
 }
 
+/// ¿Un clic en (mx, my) es de las ventanas? No si cae en la barra de tareas (desde `bar_y`) o
+/// dentro del menú de inicio abierto: antes la ventana de debajo también lo recibía y se quedaba
+/// el foco (abrir la consola de recuperación desde el menú dejaba el teclado en la Calculadora).
+pub fn clic_para_ventanas(mx: usize, my: usize, alto: usize, menu_abierto: bool, bar_y: usize) -> bool {
+    my < bar_y && !(menu_abierto && menu_inicio(alto).contiene(mx, my))
+}
+
 /// Coordenadas del ratón dentro de la pantalla (el núcleo las da como `i32`).
 pub fn limitar_puntero(x: i32, y: i32, ancho: usize, alto: usize) -> (usize, usize) {
     (

@@ -157,6 +157,7 @@ fn clave(e: &FdEntry) -> (u64, u64) {
             crate::process::DeviceType::Dsp => 5,
             crate::process::DeviceType::Drm => 6,
             crate::process::DeviceType::Tty => 7,
+            crate::process::DeviceType::Recuperacion => 8,
         }),
         FdType::PipeRead(id) | FdType::PipeWrite(id) => (ESP + 2, id as u64),
         FdType::PtyMaster(id) | FdType::PtySlave(id) => (ESP + 3, id as u64),

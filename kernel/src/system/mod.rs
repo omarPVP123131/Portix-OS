@@ -6,3 +6,4 @@ pub mod nombres_linux;
 pub mod bench;
 pub mod symbols;
 pub mod dmesg;
+pub mod recuperacion;

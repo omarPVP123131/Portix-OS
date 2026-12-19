@@ -1062,6 +1062,8 @@ pub fn is_devfs_path(path: &str) -> bool {
 pub const DEVFS_ENTRIES: &[&str] = &[
     "kbd", "null", "zero", "urandom", "ptmx", "dsp", "audio",
     "tty",
+    // [T-111 L3] Órdenes de mantenimiento (install, persistencia, dmesg, depuracion): sólo root.
+    "recuperacion",
     // Stub: Mesa (libgallium) y GTK4/SDL2 abren /dev/udmabuf al iniciar la
     // pila grafica. Abrirlo como dispositivo Null (ioctl falla limpio)
     // desvia el camino que terminaba en un #PF (CR2=0x1B) cuando open()

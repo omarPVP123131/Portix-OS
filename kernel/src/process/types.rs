@@ -61,6 +61,8 @@ pub enum DeviceType {
     Drm,
     /// `/dev/tty`: terminal de control del proceso (lee stdin, escribe stdout).
     Tty,
+    /// [T-111 L3] `/dev/recuperacion`: órdenes de mantenimiento (system/recuperacion.rs).
+    Recuperacion,
 }
 
 #[derive(Copy, Clone)]

@@ -40,6 +40,22 @@ pub const BOOT_PIECES_PATH: &str = "/usr/lib/portix/arranque.piezas";
 const BOOT_PIECES_MAX_SIZE: usize = 4096;
 const SECTOR: usize = 512;
 const TRAMO: usize = 64 * 1024;
+/// [T-111 L3] Cada cuántos tramos (1 MiB) se llama a `ceder`: desde /dev/recuperacion suelta el
+/// cerrojo grande un tick para que el escritorio siga pintando durante los ~9 s de la copia.
+const TRAMOS_POR_CESION: u32 = 16;
+
+/// Llama a `ceder` cada `TRAMOS_POR_CESION` tramos copiados.
+struct Cesion<'a> { ceder: &'a mut dyn FnMut(), tramos: u32, veces: u32 }
+
+impl Cesion<'_> {
+    fn tramo(&mut self) {
+        self.tramos += 1;
+        if self.tramos % TRAMOS_POR_CESION == 0 {
+            self.veces += 1;
+            (self.ceder)();
+        }
+    }
+}
 
 fn leer(dev: usize, lba: u64, buf: &mut [u8]) -> Result<(), String> {
     let n = buf.len() / SECTOR;
@@ -182,8 +198,10 @@ pub fn plan() -> Result<(u64, String), String> {
     Ok((ext2_lba + ext2_secs, origen))
 }
 
-/// Instala en `destino`. `avisar` recibe el progreso (una línea por paso).
-pub fn instalar(destino: usize, avisar: &mut dyn FnMut(String)) -> Result<(), String> {
+/// Instala en `destino`. `avisar` recibe el progreso (una línea por paso); `ceder` se llama cada
+/// MiB copiado (la consola del núcleo no cede; /dev/recuperacion suelta el cerrojo grande).
+pub fn instalar(destino: usize, avisar: &mut dyn FnMut(String), ceder: &mut dyn FnMut()) -> Result<(), String> {
+    let mut cesion = Cesion { ceder, tramos: 0, veces: 0 };
     let (necesarios, origen) = plan()?;
     let (raiz, raiz_lba, _) = vfs::raiz_dispositivo().ok_or_else(|| String::from("no hay raiz ext2 montada"))?;
     let info = registry::with_device(destino, |d| d.map(|d| (d.device_info().kind, d.total_sectors())));
@@ -227,13 +245,14 @@ pub fn instalar(destino: usize, avisar: &mut dyn FnMut(String)) -> Result<(), St
         }
         escribir(destino, (off / SECTOR) as u64, &buf[..n])?;
         off += n;
+        cesion.tramo();
     }
     write_boot_pieces(destino, &pieces, &mut buf)?;
     let (ext2_lba, _) = ext2_en_mbr(&mbr).ok_or_else(|| String::from("tabla de particiones invalida"))?;
 
     // 2. Raíz ext2: bloques usados según los mapas de bits.
     avisar(alloc::format!("[2/3] Copiando la raiz ({})...", origen));
-    let copiados = copiar_ext2(raiz, raiz_lba, destino, ext2_lba)?;
+    let copiados = copiar_ext2(raiz, raiz_lba, destino, ext2_lba, &mut cesion)?;
     avisar(alloc::format!("      {} MiB copiados", copiados / (1024 * 1024)));
 
     // 3. MBR y comprobación.
@@ -246,12 +265,14 @@ pub fn instalar(destino: usize, avisar: &mut dyn FnMut(String)) -> Result<(), St
     let mut sb = [0u8; 1024];
     leer(destino, ext2_lba + 2, &mut sb)?;
     if sb[56] != 0x53 || sb[57] != 0xEF { return Err(String::from("la ext2 copiada no tiene la firma 0xEF53")); }
-    serial::write_str("[INSTALAR] completado\n");
+    serial::write_str("[INSTALAR] completado; cesiones=");
+    serial::write_usize(cesion.veces as usize);
+    serial::write_str("\n");
     Ok(())
 }
 
 /// Copia los bloques en uso de la ext2 en (`origen`, `lba_o`) a (`destino`, `lba_d`).
-fn copiar_ext2(origen: usize, lba_o: u64, destino: usize, lba_d: u64) -> Result<u64, String> {
+fn copiar_ext2(origen: usize, lba_o: u64, destino: usize, lba_d: u64, cesion: &mut Cesion) -> Result<u64, String> {
     let mut sb = [0u8; 1024];
     leer(origen, lba_o + 2, &mut sb)?;
     if sb[56] != 0x53 || sb[57] != 0xEF { return Err(String::from("la raiz no es ext2")); }
@@ -292,6 +313,7 @@ fn copiar_ext2(origen: usize, lba_o: u64, destino: usize, lba_d: u64) -> Result<
             escribir(destino, lba_d + b * spb, &buf[..bytes])?;
             copiados += bytes as u64;
             b += n;
+            cesion.tramo();
         }
     }
     // Con bloques de 4 KiB el bloque 0 (arranque + superbloque) está marcado en el
@@ -322,6 +344,14 @@ fn numero(s: &str) -> Option<usize> { s.trim().parse::<usize>().ok() }
 
 pub fn orden_install(args: &str) -> Vec<String> {
     let mut l = Vec::new();
+    orden_install_con(args, &mut |s| l.push(s), &mut || {});
+    l
+}
+
+/// [T-111 L3] `orden_install` con la salida línea a línea (`salida`, según se produce: el
+/// progreso de la copia sale mientras dura) y `ceder` para `instalar`. Lo usa /dev/recuperacion.
+pub fn orden_install_con(args: &str, salida: &mut dyn FnMut(String), ceder: &mut dyn FnMut()) {
+    let mut l = Vec::new();
     let partes: Vec<&str> = args.split_whitespace().collect();
     let Some(destino) = partes.first().and_then(|p| numero(p)) else {
         l.push(String::from("Uso: install N [confirmar]"));
@@ -332,7 +362,8 @@ pub fn orden_install(args: &str) -> Vec<String> {
         }
         l.push(String::from("Discos:"));
         lista_discos(&mut l);
-        return l;
+        l.into_iter().for_each(&mut *salida);
+        return;
     };
     if partes.get(1) != Some(&"confirmar") {
         match plan() {
@@ -343,19 +374,16 @@ pub fn orden_install(args: &str) -> Vec<String> {
             }
             Err(e) => l.push(alloc::format!("install: {}", e)),
         }
-        return l;
+        l.into_iter().for_each(&mut *salida);
+        return;
     }
-    let mut progreso = Vec::new();
-    let r = instalar(destino, &mut |s| progreso.push(s));
-    l.extend(progreso);
-    match r {
+    match instalar(destino, &mut *salida, ceder) {
         Ok(()) => {
-            l.push(String::from("Instalacion completada. Quita la ISO y arranca desde ese disco"));
-            l.push(String::from("(BIOS o UEFI)."));
+            salida(String::from("Instalacion completada. Quita la ISO y arranca desde ese disco"));
+            salida(String::from("(BIOS o UEFI)."));
         }
-        Err(e) => l.push(alloc::format!("install: {}", e)),
+        Err(e) => salida(alloc::format!("install: {}", e)),
     }
-    l
 }
 
 pub fn orden_persistencia(args: &str) -> Vec<String> {

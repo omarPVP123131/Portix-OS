@@ -290,6 +290,13 @@ const AYUDA: &[&str] = &[
     "Para verla otra vez: Boton PORTIX OS > Ayuda.",
 ];
 
+/// [T-112 L2] La sesión volvió de la consola (SIGCONT): la pantalla la pintó la consola.
+static REANUDADO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+extern "C" fn al_reanudar(_senal: u64) {
+    REANUDADO.store(true, core::sync::atomic::Ordering::Release);
+}
+
 /// ¿Se abre sola la Ayuda? Sólo en la sesión que lanza `init` (`--sesion`), si nunca se cerró
 /// (la marca no existe) y hay un /var donde dejarla. Un `run portix-wm` de la suite o con
 /// clientes Wayland no la abre: taparía la Terminal a la que se teclea.
@@ -1387,7 +1394,16 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     for w in wins.iter_mut() { w.active = false; }
     if wins[1].visible { ventanas::enfocar(&mut wins, 1, &mut z_counter); }
     // [T-112] La Ayuda del primer arranque, encima de todo (la única que se abre sola).
-    if !(launch_exec || launch_simple || launch_terminal || launch_gtk4) && ayuda_primer_arranque(argument_present(argc, argv, b"--sesion")) {
+    // [T-112 L2] `--sesion`: lo lanza init. No se cierra por inactividad, no lee la serie (eso lo
+    // decide el núcleo) y, cuando vuelve de la consola (Ctrl+Alt+F1, SIGCONT), se repinta entero.
+    let es_sesion = argument_present(argc, argv, b"--sesion");
+    if es_sesion {
+        if portix_rt::process::install_handler(portix_rt::syscall::SIGCONT, al_reanudar).is_err() {
+            println!("[PORTIX-WM] aviso: sin manejador de SIGCONT; al volver de la consola no se repintara");
+        }
+        println!("[PORTIX-WM] sesion de escritorio de init (Ctrl+Alt+F2: consola de texto)");
+    }
+    if !(launch_exec || launch_simple || launch_terminal || launch_gtk4) && ayuda_primer_arranque(es_sesion) {
         ventanas::abrir(&mut wins, IDX_AYUDA, &mut z_counter);
         println!("[PORTIX-WM] Ayuda de primer arranque abierta ({} no existe)", MARCA_AYUDA);
     }
@@ -1418,7 +1434,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
 
     loop {
         let mut user_active = false;
-        let mut needs_redraw = false;
+        let mut needs_redraw = REANUDADO.swap(false, core::sync::atomic::Ordering::AcqRel);
 
         if doom_pid > 0 {
             let mut st = 0i32;
@@ -2038,7 +2054,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                 // Los clientes interactivos permanecen abiertos también mientras
                 // cargan, antes de aceptar su conexión; simple-shm conserva el
                 // cierre por inactividad usado por la regresión de una pasada.
-                if idle_ticks >= 60 && !((launch_terminal || launch_gtk4 || launch_exec) && wayland_child > 0) && doom_pid <= 0 &&
+                if !es_sesion && idle_ticks >= 60 && !((launch_terminal || launch_gtk4 || launch_exec) && wayland_child > 0) && doom_pid <= 0 &&
                         mono_ms().wrapping_sub(last_input_ms) >= IDLE_EXIT_MS {
                     break;
                 }

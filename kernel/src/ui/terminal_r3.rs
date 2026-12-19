@@ -42,7 +42,7 @@ const BARRA_FG: u32 = 0x00FF_FFFF;
 const PINTAR_CADA: u64 = 20;
 
 /// Título de la consola. Sin acentos: la fuente del framebuffer es ASCII.
-const TITULO_CONSOLA: &str = "Portix OS - consola de texto    Ctrl+Alt+T abre bash    'ayuda' lista las ordenes";
+const TITULO_CONSOLA: &str = "Portix OS - consola de texto    Ctrl+Alt+F1 escritorio    Ctrl+Alt+T bash    'ayuda' lista las ordenes";
 
 /// ¿Hay un programa en primer plano con el teclado (sesión de `sesion`)?
 static ACTIVA: AtomicBool = AtomicBool::new(false);

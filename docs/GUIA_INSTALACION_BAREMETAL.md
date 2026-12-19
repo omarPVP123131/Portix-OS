@@ -100,10 +100,11 @@ ISO guarda en él lo que escribas. Para un sistema persistente sin ISO, graba
 ## 5. Qué esperar al arrancar
 
 1. Stage 1/2 cargan el núcleo; se ve el log de arranque en la consola de texto
-   del núcleo, que se queda con el prompt `root@portix:`.
-2. En la VM de referencia (QEMU sin KVM) la consola está lista en unos 40 s.
-3. **Ctrl+Alt+T** abre GNU bash 5.2 a pantalla completa y `run portix-wm` abre
-   el escritorio; escribe `ayuda` para la lista de órdenes. Detalles en
+   del núcleo y después `init` abre el escritorio (`portix-wm`).
+2. En la VM de referencia (QEMU sin KVM) el escritorio está listo en unos 40 s.
+3. **Ctrl+Alt+F2** pasa a la consola de texto (prompt `root@portix:`) y
+   **Ctrl+Alt+F1** vuelve al escritorio. En la consola, **Ctrl+Alt+T** abre GNU
+   bash 5.2 a pantalla completa y `ayuda` da la lista de órdenes. Detalles en
    [`BASH_Y_TERMINAL.md`](BASH_Y_TERMINAL.md).
 
 ### Instalar en un disco

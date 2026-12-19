@@ -200,3 +200,21 @@ pub fn cmd_test_consola(t: &mut Terminal) {
         t.write_line(&alloc::format!("  [FAIL] Consola de texto: paso {} ({})", p, nombre), LineColor::Error);
     }
 }
+
+/// [T-112 L2] `escritorio`: vuelve al escritorio (como Ctrl+Alt+F1) o, si no hay, pide a init que
+/// lo abra otra vez (después de 3 fallos seguidos init deja de reintentar y espera esta orden).
+pub fn cmd_escritorio(t: &mut Terminal) {
+    use crate::ui::escritorio::{al_escritorio, NoHay};
+    match al_escritorio() {
+        Ok(()) => t.write_line("  Escritorio al frente. Ctrl+Alt+F2 vuelve a esta consola.", LineColor::Success),
+        Err(NoHay::Pantalla) => t.write_line("  Otro programa tiene la pantalla: cierralo antes de volver al escritorio.", LineColor::Warning),
+        Err(NoHay::Sesion) => {
+            let init_vivo = crate::process::with_process(crate::process::INIT_PID, |_| ()).is_some();
+            if init_vivo && crate::process::signals::raise_for_pid(crate::process::INIT_PID, crate::process::signals::SIGUSR1) {
+                t.write_line("  Abriendo el escritorio...", LineColor::Info);
+            } else {
+                t.write_line("  No hay escritorio: el sistema arranco sin PID 1 (raiz no montada).", LineColor::Error);
+            }
+        }
+    }
+}

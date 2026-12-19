@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3286  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3293  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -185,6 +185,9 @@ ESPERADAS = 3286  # comprobaciones de la suite completa (la release exige todas)
 #   comprobaciones de `test_ui` pasan a 13 de `test_consola`, vuelven los 4 títulos que borró T-105 L6
 #   (3181, 4021, 4023, 4024) respaldados por las pruebas en el anfitrión de vt.rs y pantalla_vt.rs, y
 #   3 de la Ayuda, ahora de portix-wm (se abre sola, cerrarla crea la marca, no vuelve a abrirse) (+8).
+# 3286 -> 3293: T-112 L2, init abre portix-wm al arrancar: 7 comprobaciones «Escritorio: …» (init lo
+#   abre, Ctrl+Alt+F2 lo para y deja la consola, Ctrl+Alt+F1 lo reanuda, la serie sigue en la consola,
+#   init lo reabre si muere, tras 3 fallos en un minuto se rinde y avisa, `escritorio` lo reabre) (+7).
 
 
 def cargar_tablas():

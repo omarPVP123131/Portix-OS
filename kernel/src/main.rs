@@ -706,9 +706,18 @@ unsafe {
         let tramas = crate::net::poll();
         crate::net::dhcp::escribir_resolv_pendiente();
 
+        // [T-112 L2] Ctrl+Alt+F2: en cuanto el escritorio está parado, la consola se repinta.
+        ui::escritorio::vigilar();
+
         // ── Drenado IRQ1 teclado ─────────────────────────────────────────
         // IRQ1 handler buffers scancodes into SCANCODE_BUF.
         // IRQ12 (mouse) buffers mouse bytes into MOUSE_BUF.
+        // Un programa en primer plano terminó desde la vuelta anterior: su vaciado ya se hizo y
+        // aquí solo se reinicia el estado (antes se miraba al llegar la siguiente tecla y se
+        // perdía la tanda entera: Ctrl+Alt+F1 después de cualquier `run` no hacía nada).
+        if crate::arch::isr_handlers::tomar_vaciado() {
+            kbd = drivers::input::keyboard::KeyboardState::new();
+        }
         let mut kbd_buf = [0u8; 32];
         let mut kbd_n = 0usize;
         let mut ms_buf = [0u8; 32];
@@ -775,6 +784,25 @@ unsafe {
                 break;
             }
             if let Some(key) = kbd.feed_byte(kbd_buf[i]) {
+                // [T-112 L2] Ctrl+Alt+F1 escritorio, Ctrl+Alt+F2 consola, con cualquiera delante.
+                if kbd.ctrl() && kbd.alt() && matches!(key, Key::F1 | Key::F2) {
+                    if key == Key::F2 {
+                        ui::escritorio::a_la_consola();
+                    } else {
+                        match ui::escritorio::al_escritorio() {
+                            Ok(()) => {}
+                            Err(ui::escritorio::NoHay::Sesion) => term.write_line(
+                                "  No hay escritorio abierto. Escribe 'escritorio' para abrirlo.", LineColor::Warning),
+                            Err(ui::escritorio::NoHay::Pantalla) => term.write_line(
+                                "  Otro programa tiene la pantalla.", LineColor::Warning),
+                        }
+                    }
+                    kbd = drivers::input::keyboard::KeyboardState::new();
+                    break;
+                }
+                // Con el escritorio (u otro programa) en la pantalla, las teclas son suyas: le
+                // llegan por su propio anillo (`sys_poll_key`) y aquí se descartan.
+                if ui::terminal_r3::en_modo_grafico() { continue; }
                 // Editor de texto del terminal (modo especial)
                 if let Some(ed) = term.editor.as_mut() {
                     let ctrl = kbd.ctrl();

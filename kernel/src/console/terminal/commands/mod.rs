@@ -77,7 +77,7 @@ pub fn dispatch(
             t.write_line("  - Todo el software integrado esta disponible desde el Segundo Uno", LineColor::Normal);
             t.write_line("  - Compatibilidad binaria Linux (ELF x86-64, musl; glibc en curso): ver `pkg`", LineColor::Normal);
             t.write_line("  - Suite de Benchmarks Bare-Metal: Listo en /bin/portix-bench", LineColor::Normal);
-            t.write_line("  - Escritorio: portix-wm (run portix-wm); la pantalla del nucleo es la consola de texto", LineColor::Normal);
+            t.write_line("  - Escritorio: lo abre init al arrancar; Ctrl+Alt+F1 escritorio, Ctrl+Alt+F2 esta consola", LineColor::Normal);
         },
         // [CICLO 51] La "compatibilidad Windows PE" se retiro por decision del
         // proyecto: era una demostracion HLE de 4 funciones, no compatibilidad.
@@ -97,6 +97,8 @@ pub fn dispatch(
         // [T-112] La consola de texto del núcleo (sustituye a `test_ui`, que recorría el
         // escritorio del núcleo, borrado: el escritorio es portix-wm).
         b"test_consola" => consola::cmd_test_consola(t),
+        // [T-112 L2] Volver al escritorio que lanza init, o pedirle que lo abra otra vez.
+        b"escritorio" => consola::cmd_escritorio(t),
         b"usb" | b"xhci" => {
             let rep = crate::drivers::bus::xhci::XHCI_DEV.lock().generate_telemetry();
             for l in rep.lines() {

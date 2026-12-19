@@ -14,8 +14,9 @@ generada por `scripts/build.py --no-run` el 2026-11-28.
 
 ## 1. Abrir la terminal
 
-Desde T-112 el núcleo no tiene escritorio propio: la pantalla es la consola de texto del núcleo
-o, mientras corre, el escritorio `portix-wm` ([`UI.md`](UI.md)). Hay tres maneras de abrir GNU bash:
+Desde T-112 el núcleo no tiene escritorio propio. Al arrancar, `init` abre el escritorio
+`portix-wm`; detrás queda la consola de texto del núcleo. **Ctrl+Alt+F1** pone delante el
+escritorio y **Ctrl+Alt+F2** la consola ([`UI.md`](UI.md)). Hay tres maneras de abrir GNU bash:
 
 | Acción | Dónde |
 |---|---|

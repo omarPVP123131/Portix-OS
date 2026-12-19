@@ -4,51 +4,162 @@
 //! huérfanos: cuando muere un proceso, sus hijos pasan a tener `ppid` 1
 //! (`process::recoger_huerfanos`). Cada vez que uno de ellos termina, o llega ya
 //! Zombie, el núcleo le manda SIGCHLD; init los recoge con `waitpid` para que
-//! no queden Zombie.
-//!
-//! No escribe nada por la consola: corre en segundo plano mientras la consola
-//! del núcleo o un programa están en primer plano, y una línea suya se colaría
-//! en medio de su salida. Lo que hace se ve en `/proc/1/status` (SIGCHLD en
+//! no queden Zombie. Lo que hace se ve en `/proc/1/status` (SIGCHLD en
 //! `SigCgt`), en que los huérfanos desaparecen y en que, mientras espera, no
 //! gasta CPU (TEST 4999 y 5018).
+//!
+//! [T-112 L2] Además abre el escritorio: lanza `/bin/portix-wm --sesion` y lo
+//! vigila.
+//!   * Si se cierra a propósito (sale con 0, por ejemplo con «Salir»), no lo
+//!     vuelve a abrir: queda la consola de texto del núcleo con un aviso.
+//!   * Si muere de otra forma, lo abre otra vez. Tras 3 fallos en un minuto deja
+//!     de intentarlo y avisa por la consola.
+//!   * La orden `escritorio` de la consola le manda SIGUSR1: vuelve a intentarlo
+//!     desde cero.
+//!
+//! Solo escribe en la consola en esos casos (una línea): el resto del tiempo
+//! corre en segundo plano mientras la consola o un programa están en primer
+//! plano, y una línea suya se colaría en medio de su salida.
 #![no_std]
 #![no_main]
 
-use portix_rt::process::{install_handler, sigprocmask, waitpid, WNOHANG};
-use portix_rt::syscall::{sys_rt_sigsuspend, SIGCHLD, SIG_BLOCK};
+use core::sync::atomic::{AtomicBool, Ordering};
 
-/// Bit de SIGCHLD en las máscaras de la ABI nativa (la señal N en el bit N).
-const SIGCHLD_MASK: u64 = 1 << SIGCHLD;
+use portix_rt::process::{install_handler, sigprocmask, waitpid, wexitstatus, wifexited, WNOHANG};
+use portix_rt::syscall::{self as sc, sys_rt_sigsuspend, SIGCHLD, SIGUSR1, SIG_BLOCK, SIG_SETMASK};
+
+/// Bit de una señal en las máscaras de la ABI nativa (la señal N en el bit N).
+const fn bit(signal: i32) -> u64 { 1 << signal }
 /// Tamaño de la máscara que espera `rt_sigsuspend`.
 const SIGSET_SIZE: usize = 8;
 /// `waitpid(-1, …)`: cualquier hijo.
 const ANY_CHILD: i32 = -1;
 
-/// El manejador solo existe para que SIGCHLD interrumpa `rt_sigsuspend`: con la
-/// acción por defecto (ignorar) el núcleo la descartaría sin despertar a init.
+/// El escritorio y sus argumentos.
+const ESCRITORIO: &[u8] = b"/bin/portix-wm\0";
+const ARG0: &[u8] = b"portix-wm\0";
+const ARG_SESION: &[u8] = b"--sesion\0";
+/// Fallos seguidos que se reintentan dentro de `VENTANA_MS`; al llegar a este número, se para.
+const FALLOS_MAX: usize = 3;
+const VENTANA_MS: u64 = 60_000;
+
+/// `escritorio` en la consola (SIGUSR1): volver a intentarlo desde cero.
+static REINTENTAR: AtomicBool = AtomicBool::new(false);
+
+/// El manejador de SIGCHLD solo existe para que la señal interrumpa
+/// `rt_sigsuspend`: con la acción por defecto (ignorar) el núcleo la descartaría
+/// sin despertar a init.
 extern "C" fn on_child_exit(_signal: u64) {}
 
-/// Recoge a todos los hijos que ya terminaron; no espera a los que siguen vivos.
-fn reap_finished_children() {
+extern "C" fn on_retry(_signal: u64) { REINTENTAR.store(true, Ordering::Release); }
+
+fn ahora_ms() -> u64 {
+    let mut ts = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
+    let _ = portix_rt::clock_gettime(1, &mut ts);
+    (ts.tv_sec as u64) * 1000 + (ts.tv_nsec as u64) / 1_000_000
+}
+
+fn aviso(texto: &str) {
+    let _ = sc::sys_write(1, texto.as_ptr(), texto.len());
+}
+
+fn aviso_estado(antes: &str, estado: i32, despues: &str) {
+    let mut cifras = [0u8; 12];
+    let mut n = cifras.len();
+    let mut v = estado as u32;
+    loop {
+        n -= 1;
+        cifras[n] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 || n == 0 { break; }
+    }
+    aviso(antes);
+    aviso(core::str::from_utf8(&cifras[n..]).unwrap_or("?"));
+    aviso(despues);
+}
+
+/// Lanza el escritorio; devuelve su pid (o un valor ≤ 0 si `fork` falla).
+fn lanzar_escritorio(envp: *const *const u8) -> i64 {
+    let pid = sc::sys_fork();
+    if pid == 0 {
+        // Su propia sesión: Ctrl+C en la consola no le llega. Y sin la máscara de init.
+        let _ = sc::sys_setsid();
+        let _ = sigprocmask(SIG_SETMASK, Some(0), None);
+        let argv: [*const u8; 3] = [ARG0.as_ptr(), ARG_SESION.as_ptr(), core::ptr::null()];
+        sc::sys_execve(ESCRITORIO.as_ptr(), argv.as_ptr() as *const u8, envp as *const u8);
+        sc::sys_exit(127);
+    }
+    pid
+}
+
+/// Lo que init sabe del escritorio.
+struct Vigilancia {
+    pid: i64,
+    /// Momentos (ms) de los últimos fallos.
+    fallos: [u64; FALLOS_MAX],
+    n_fallos: usize,
+}
+
+impl Vigilancia {
+    /// El escritorio terminó con `estado` (de `waitpid`). ¿Se vuelve a abrir?
+    fn termino(&mut self, estado: i32) -> bool {
+        self.pid = -1;
+        if wifexited(estado) && wexitstatus(estado) == 0 {
+            aviso("init: el escritorio se cerro. Escribe 'escritorio' para abrirlo otra vez.\n");
+            return false;
+        }
+        let t = ahora_ms();
+        if self.n_fallos == FALLOS_MAX {
+            self.fallos.copy_within(1.., 0);
+            self.n_fallos -= 1;
+        }
+        self.fallos[self.n_fallos] = t;
+        self.n_fallos += 1;
+        let recientes = self.fallos[..self.n_fallos].iter().filter(|&&f| t.wrapping_sub(f) < VENTANA_MS).count();
+        if recientes >= FALLOS_MAX {
+            aviso_estado("init: el escritorio fallo 3 veces en un minuto (estado ", estado,
+                         "). Escribe 'escritorio' para intentarlo otra vez.\n");
+            return false;
+        }
+        aviso_estado("init: el escritorio termino de forma inesperada (estado ", estado, "); se abre otra vez.\n");
+        true
+    }
+}
+
+/// Recoge a todos los hijos que ya terminaron (no espera a los que siguen
+/// vivos) y avisa si uno era el escritorio.
+fn reap_finished_children(v: &mut Vigilancia, envp: *const *const u8) {
     let mut status = 0i32;
-    while waitpid(ANY_CHILD, &mut status, WNOHANG) > 0 {}
+    loop {
+        let pid = waitpid(ANY_CHILD, &mut status, WNOHANG);
+        if pid <= 0 { break; }
+        if pid == v.pid && v.termino(status) {
+            v.pid = lanzar_escritorio(envp);
+        }
+    }
 }
 
 #[no_mangle]
-pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const u8) -> i32 {
-    if install_handler(SIGCHLD, on_child_exit).is_err() {
+pub extern "C" fn main(_argc: i32, _argv: *const *const u8, envp: *const *const u8) -> i32 {
+    if install_handler(SIGCHLD, on_child_exit).is_err() || install_handler(SIGUSR1, on_retry).is_err() {
         return 1;
     }
-    // SIGCHLD queda bloqueada fuera de `rt_sigsuspend`: si un hijo termina
-    // entre la recogida y la espera, la señal queda pendiente y la espera
-    // vuelve en el acto en vez de dormir con un Zombie sin recoger.
+    // SIGCHLD y SIGUSR1 quedan bloqueadas fuera de `rt_sigsuspend`: si llegan
+    // entre la recogida y la espera, quedan pendientes y la espera vuelve en el
+    // acto en vez de dormir con un Zombie sin recoger.
+    let senales = bit(SIGCHLD) | bit(SIGUSR1);
     let mut wait_mask = 0u64;
-    if sigprocmask(SIG_BLOCK, Some(SIGCHLD_MASK), Some(&mut wait_mask)).is_err() {
+    if sigprocmask(SIG_BLOCK, Some(senales), Some(&mut wait_mask)).is_err() {
         return 1;
     }
-    wait_mask &= !SIGCHLD_MASK;
+    wait_mask &= !senales;
+    let mut v = Vigilancia { pid: lanzar_escritorio(envp), fallos: [0; FALLOS_MAX], n_fallos: 0 };
     loop {
-        reap_finished_children();
+        reap_finished_children(&mut v, envp);
+        if REINTENTAR.swap(false, Ordering::AcqRel) {
+            v.n_fallos = 0;
+            if v.pid <= 0 { v.pid = lanzar_escritorio(envp); }
+        }
         sys_rt_sigsuspend(&wait_mask as *const u64 as usize, SIGSET_SIZE);
     }
 }

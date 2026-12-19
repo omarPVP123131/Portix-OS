@@ -1824,6 +1824,97 @@ class PortixHeadlessRunner:
         self.wait_for_pattern("Sesion grafica finalizada", start_idx=idx_f, timeout=15.0)
         self._esperar_shell_tras("Sesion grafica finalizada", idx_f)
 
+    def _sesion_escritorio(self, idx, timeout=40.0):
+        """[T-112 L2] Pid de la última sesión de escritorio de init registrada desde `idx`."""
+        ok, _ = self.wait_for_pattern("[ESCRITORIO] sesion de escritorio pid=", start_idx=idx, timeout=timeout)
+        if not ok:
+            return None
+        with self.log_lock:
+            tramo = self.log[idx:]
+        pids = re.findall(r"\[ESCRITORIO\] sesion de escritorio pid=(\d+)", tramo)
+        return int(pids[-1]) if pids else None
+
+    def _consola_al_frente(self):
+        """[T-112 L2] Ctrl+Alt+F2: el escritorio se para y la consola vuelve a la pantalla."""
+        idx = self.get_log_len()
+        self.qmp("human-monitor-command", {"command-line": "sendkey ctrl-alt-f2"})
+        ok, _ = self.wait_for_pattern("[ESCRITORIO] consola al frente", start_idx=idx, timeout=10.0)
+        return ok
+
+    def _anotar(self, etiqueta, bien, motivo=""):
+        marca = f"{GREEN}✓{RESET}" if bien else f"{RED}✗{RESET}"
+        print(f"  {marca} {etiqueta:42} [{'PASS' if bien else 'FAIL'}]  {'' if bien else motivo}")
+        self.results[etiqueta] = bien
+
+    def _escritorio_de_init(self):
+        """[T-112 L2] El escritorio lo abre init y la consola es Ctrl+Alt+F2. Con el teclado de QEMU:
+        F2 lo para (SIGSTOP) y repinta la consola, F1 lo reanuda (SIGCONT), la serie sigue siendo
+        de la consola con el escritorio delante, init lo abre otra vez si muere, tras 3 fallos en
+        un minuto deja la consola con un aviso, y la orden `escritorio` lo abre de nuevo."""
+        if not self._seccion_activa():
+            self.omitidas += 7
+            return
+        pid = self.escritorio_al_arrancar
+        with self.log_lock:
+            arranque = self.log[:]
+        self._anotar("Escritorio: init lo abre al arrancar (portix-wm --sesion)",
+                     bool(pid) and "[PORTIX-WM] sesion de escritorio de init" in arranque,
+                     "no aparecio [ESCRITORIO] sesion de escritorio" if not pid else "portix-wm no dijo que era la sesion")
+        self._anotar("Escritorio: Ctrl+Alt+F2 lo para y la consola vuelve a la pantalla",
+                     self.consola_al_arrancar and bool(pid) and f"consola al frente; sesion pid={pid} parada" in arranque,
+                     "sin [ESCRITORIO] consola al frente ... parada tras Ctrl+Alt+F2")
+        # Ctrl+Alt+F1: vuelve el escritorio.
+        idx = self.get_log_len()
+        self.qmp("human-monitor-command", {"command-line": "sendkey ctrl-alt-f1"})
+        frente, _ = self.wait_for_pattern(f"[ESCRITORIO] escritorio al frente; sesion pid={pid} reanudada", start_idx=idx, timeout=10.0)
+        reanudado, _ = self.wait_for_pattern(rf"\[JOB\] SIGCONT -> PID {pid} reanudado", start_idx=idx, timeout=3.0, regex=True)
+        self._anotar("Escritorio: Ctrl+Alt+F1 lo reanuda (SIGCONT) con la pantalla",
+                     bool(pid) and frente and reanudado,
+                     "sin escritorio al frente" if not frente else "el proceso no salio de la parada")
+        # Con el escritorio delante, lo que llega por la serie sigue siendo de la consola.
+        idx = self.get_log_len()
+        self.send_command("uname")
+        serie, _ = self.wait_for_pattern("PORTIX 2.2.0", start_idx=idx, timeout=5.0)
+        self._anotar("Escritorio: con el escritorio delante, la serie sigue en la consola", serie,
+                     "la orden uname por la serie no obtuvo respuesta de la consola")
+        self._consola_al_frente()
+        # Si muere, init lo abre otra vez.
+        idx = self.get_log_len()
+        self.send_command(f"run kill -9 {pid}")
+        aviso, _ = self.wait_for_pattern("init: el escritorio termino de forma inesperada", start_idx=idx, timeout=10.0)
+        nuevo = self._sesion_escritorio(idx, timeout=40.0) if aviso else None
+        self._anotar("Escritorio: si muere, init lo abre otra vez", bool(aviso and nuevo and nuevo != pid),
+                     "init no aviso" if not aviso else "no aparecio una sesion nueva")
+        # Dos fallos más en menos de un minuto: init se para y avisa.
+        for _ in range(2):
+            if not nuevo:
+                break
+            self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx, timeout=30.0)
+            idx = self.get_log_len()
+            self.send_command(f"run kill -9 {nuevo}")
+            ok, _ = self.wait_for_pattern(f"[ESCRITORIO] la sesion de escritorio pid={nuevo} termino", start_idx=idx, timeout=10.0)
+            nuevo = self._sesion_escritorio(idx, timeout=20.0) if ok else None
+        rendido, _ = self.wait_for_pattern("init: el escritorio fallo 3 veces en un minuto", start_idx=idx, timeout=10.0)
+        time.sleep(2.0)
+        with self.log_lock:
+            tramo = self.log[idx:]
+        sin_otra = "[ESCRITORIO] sesion de escritorio pid=" not in tramo
+        self._anotar("Escritorio: tras 3 fallos en un minuto, init para y la consola avisa", rendido and sin_otra,
+                     "sin el aviso de init" if not rendido else "init lo abrio una cuarta vez")
+        # `escritorio` en la consola: init lo intenta otra vez.
+        idx = self.get_log_len()
+        self.send_command("escritorio")
+        abriendo, _ = self.wait_for_pattern("Abriendo el escritorio...", start_idx=idx, timeout=5.0)
+        otra = self._sesion_escritorio(idx, timeout=40.0) if abriendo else None
+        self._anotar("Escritorio: la orden escritorio lo abre otra vez", bool(abriendo and otra),
+                     "la consola no lo pidio" if not abriendo else "init no lo abrio")
+        if otra:
+            self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx, timeout=30.0)
+            self._consola_al_frente()
+        idx_p = self.get_log_len()
+        self.send_command("")
+        self.wait_for_pattern("root@portix:", start_idx=idx_p, timeout=5.0)
+
     def _ayuda_del_wm(self):
         """[T-112] La Ayuda, que era del escritorio del núcleo, ahora es de portix-wm: la sesión que
         lanza init (`--sesion`) la abre sola mientras no exista /var/lib/portix/ayuda-vista; cerrarla
@@ -2796,6 +2887,18 @@ class PortixHeadlessRunner:
                 self.close()
                 return False
         print(f"{GREEN}[ OK ] Portix kernel booted successfully!{RESET}")
+        # [T-112 L2] init abre el escritorio (portix-wm --sesion) al arrancar. La suite habla con
+        # la consola del núcleo: Ctrl+Alt+F2 la pone al frente y el escritorio queda parado (sin
+        # teclado ni CPU) hasta que `_escritorio_de_init` lo prueba.
+        self.escritorio_al_arrancar = None
+        self.consola_al_arrancar = False
+        if listo_init:
+            self.escritorio_al_arrancar = self._sesion_escritorio(0, timeout=60.0)
+            if self.escritorio_al_arrancar:
+                self.wait_for_pattern("Servidor de ventanas listo", timeout=30.0)
+                self.consola_al_arrancar = self._consola_al_frente()
+            if not self.consola_al_arrancar:
+                print(f"{YELLOW}[WARN] El escritorio de init no aparecio o Ctrl+Alt+F2 no dejo la consola al frente.{RESET}")
         # [b188] Cache local de paquetes (ver start_http_server). Activa salvo PORTIX_SIN_CACHE=1.
         # `pkg deb-add hello` (T-004) se ejecuta SIN cache: es la prueba de red real de extremo a extremo.
         self.cache_pkgs = os.environ.get("PORTIX_SIN_CACHE", "") != "1"
@@ -3924,6 +4027,7 @@ class PortixHeadlessRunner:
         self.check_pattern("Programas: la salida de /bin/uname llega a la pantalla", "Consola de texto: la salida de un programa llega a la pantalla", start_idx=idx_ui, timeout=2.0)
         self.check_pattern("Informes: CSI 6n responde la posicion del cursor", "Consola de texto: CSI 6n responde la posicion", start_idx=idx_ui, timeout=2.0)
         self.check_pattern("Autoajuste y tabulador OK", "Consola de texto: autoajuste y tabulador", start_idx=idx_ui, timeout=2.0)
+        self._escritorio_de_init()  # [T-112 L2] Ctrl+Alt+F1/F2, reinicios de init y `escritorio`
 
         # Phase 3.8c: Advanced Terminal Commands
         print("\n[*] Validating Advanced Terminal Commands:")

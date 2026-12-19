@@ -14,6 +14,13 @@ pub fn cmd_help(t: &mut Terminal) {
     t.write_line("  +=========================================================+", LineColor::Header);
     t.write_empty();
 
+    t.write_line("  PANTALLA:", LineColor::Info);
+    t.write_line("    Ctrl+Alt+F1   Escritorio (portix-wm, lo abre init al arrancar)", LineColor::Normal);
+    t.write_line("    Ctrl+Alt+F2   Esta consola de texto",                       LineColor::Normal);
+    t.write_line("    Ctrl+Alt+T    GNU bash sobre la consola",                   LineColor::Normal);
+    t.write_line("    escritorio    Volver al escritorio, o abrirlo si se cerro", LineColor::Normal);
+    t.write_empty();
+
     t.write_line("  INFORMACION DEL SISTEMA:", LineColor::Info);
     t.write_line("    neofetch      Vista general del sistema con logo ASCII",    LineColor::Normal);
     t.write_line("    cpu           Detalles del procesador y extensiones ISA",   LineColor::Normal);

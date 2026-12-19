@@ -85,6 +85,14 @@ Ninguna abierta.
   mapea el framebuffer, la consola deja de pintar y, al soltarlo, se repinta entera. La Ayuda es una
   ventana de `portix-wm`, que solo se abre sola en la sesión de `init` (`--sesion`) hasta que se
   cierra. `test_consola` sustituye a `test_ui` ([evidencia](../../evidencias/t112/L1.md)).
+- **2026-12-19 · T-112 L2 hecho; T-112 hecho.** `init` abre `portix-wm --sesion` al arrancar y el
+  núcleo lo registra como la sesión de escritorio (`kernel/src/ui/escritorio.rs`). Ctrl+Alt+F2 para
+  la sesión (SIGSTOP) y la consola de texto se repinta; Ctrl+Alt+F1 la reanuda (SIGCONT) y le
+  devuelve la pantalla y el teclado. Si la sesión muere, `init` la abre otra vez; tras 3 fallos en
+  un minuto deja la consola con el aviso y la orden `escritorio` lo intenta de nuevo. Si sale bien
+  (F12 o «Salir»), `init` no la reabre. Si otro programa mapea el framebuffer (`run portix-wm`,
+  DOOM desde la consola), la sesión se para mientras tanto. Para que `init` corra con la consola
+  ociosa, un AP puede ejecutarlo ([evidencia](../../evidencias/t112/L2.md)).
 
 ## Criterio de aceptación
 

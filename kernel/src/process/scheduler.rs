@@ -64,7 +64,14 @@ pub unsafe fn fuera_de_su_mascara(p: *const Process) -> bool {
 /// primer plano de la consola, cuya vuelta vive en la pila del BSP, y los
 /// procesos sin padre que no son hilos.
 pub fn solo_bsp(p: &Process) -> bool {
-    p.ring3_ret_addr != 0 || (p.ppid == 0 && !p.es_hilo)
+    p.ring3_ret_addr != 0 || (p.ppid == 0 && !p.es_hilo && !init_para_ap(p))
+}
+
+/// [T-112 L2] `/bin/init` (pid 1, sin padre) no tiene continuación de consola: su primer frame es
+/// el sintético de `setup_kernel_stack`, reanudable desde cualquier CPU. Con la consola del BSP
+/// ociosa (no ejecuta procesos) es un AP quien lo arranca y quien lo despierta con SIGCHLD.
+fn init_para_ap(p: &Process) -> bool {
+    p.pid == crate::process::INIT_PID && crate::process::init_corre()
 }
 
 /// [2.2.0] La tarea en curso ya no puede correr en esta CPU y nadie más está
@@ -325,7 +332,7 @@ pub unsafe fn pick_next_ready() -> *mut Process {
         let is_eligible = aff == 0 || (aff & cpu_mask) != 0;
         let mi_idx = crate::arch::percpu::indice_actual() as u8;
         if (*ptr).state == ProcessState::Ready && !(*ptr).retiro_reclamando && !(*ptr).exec_estacionado && !(*ptr).exec_retirando && (*ptr).pid != current_pid && is_eligible
-            && (soy_bsp || ((*ptr).ring3_ret_addr == 0 && ((*ptr).ppid != 0 || (*ptr).es_hilo)))
+            && (soy_bsp || ((*ptr).ring3_ret_addr == 0 && ((*ptr).ppid != 0 || (*ptr).es_hilo || init_para_ap(&*ptr))))
             && !crate::arch::percpu::pid_en_otra_cpu((*ptr).pid)
             && ((*ptr).en_cpu == crate::process::types::SIN_CPU || (*ptr).en_cpu == mi_idx) {
             (*ptr).last_cpu = cpu_id;

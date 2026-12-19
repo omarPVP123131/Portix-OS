@@ -143,9 +143,10 @@ qemu-system-x86_64 -cdrom build/dist/portix.iso -boot d -m 512 -smp 2
 
 Si OVMF está en otra ruta, localízala con `dpkg -L ovmf` en Debian/Ubuntu.
 
-Cuando aparezca el prompt de la consola de texto (unos 40 s en QEMU), pulsa
-`Ctrl+Alt+T` para abrir GNU bash, o escribe `run portix-wm` para abrir el
-escritorio y su **Terminal**. Con red, `pkg deb-update` y
+A los 40 s, más o menos, en QEMU aparece el escritorio, con su **Terminal**
+(GNU bash) en el menú **PORTIX OS**. `Ctrl+Alt+F2` pasa a la consola de texto
+del núcleo, donde `Ctrl+Alt+T` abre GNU bash a pantalla completa, y
+`Ctrl+Alt+F1` vuelve al escritorio. Con red, `pkg deb-update` y
 `pkg deb-add tcc libc6-dev` instalan TinyCC desde Debian. `exit` vuelve a la
 consola.
 

@@ -1,0 +1,8 @@
+  Escritorio: Ctrl+Alt+F1 lo reanuda (SIGCONT) con la pantalla [PASS]
+  Escritorio: Ctrl+Alt+F2 lo para y la consola vuelve a la pantalla [PASS]
+  Escritorio: con el escritorio delante, la serie sigue en la consola [PASS]
+  Escritorio: init lo abre al arrancar (portix-wm --sesion) [PASS]
+  Escritorio: la orden escritorio lo abre otra vez [PASS]
+  Escritorio: si muere, init lo abre otra vez   [PASS]
+  Escritorio: tras 3 fallos en un minuto, init para y la consola avisa [PASS]
+  TOTAL: 132 | PASSED: 129 | FAILED: 3

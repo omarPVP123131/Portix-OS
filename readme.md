@@ -41,8 +41,9 @@ qemu-system-x86_64 -m 512M -smp 2 \
   -drive format=raw,file=build/dist/portix.img,if=ide,index=0,media=disk
 ```
 
-Portix arranca en su consola de texto: `Ctrl+Alt+T` abre GNU bash y `run portix-wm` el escritorio, cuya
-**Terminal** también es bash. Desde ahí, por ejemplo,
+Portix arranca en su escritorio (`portix-wm`, lo abre `init`), cuya **Terminal** es GNU bash.
+`Ctrl+Alt+F2` pasa a la consola de texto del núcleo, donde `Ctrl+Alt+T` abre bash a pantalla completa,
+y `Ctrl+Alt+F1` vuelve al escritorio. Desde ahí, por ejemplo,
 `pkg deb-update && pkg deb-add tcc libc6-dev` instala un compilador de Debian. Hay una guía paso a
 paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
 [`docs/BASH_Y_TERMINAL.md`](docs/BASH_Y_TERMINAL.md).
@@ -50,7 +51,7 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
 ### DOOM
 
 Portix no trae DOOM: se instala dentro, desde Debian, y necesita red (la de QEMU por defecto sirve).
-En la **Consola de recuperación** (menú **Portix**):
+En la consola de texto (`Ctrl+Alt+F2`):
 
 ```
 run pkg deb-add chocolate-doom freedoom

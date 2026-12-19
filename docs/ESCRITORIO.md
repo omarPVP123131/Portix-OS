@@ -2,7 +2,7 @@
 
 > **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** `99a44b4`
 
-Plan aprobado para la v2.1.1 e implementado en el núcleo (`kernel/src/ui/window/`); sustituyó al escritorio de la v2.1.0. **Desde T-112 (parte 1, 2026-12-19) ese escritorio ya no existe:** el núcleo solo tiene la consola de texto y el escritorio es `portix-wm` ([`UI.md`](UI.md)). Las reglas de la sección 1 siguen valiendo para `portix-wm`; las secciones 2 a 4 describen lo que tenía el escritorio del núcleo y quedan como registro. Las reglas de la sección 1 están registradas en [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md), que manda si algo difiere.
+Plan aprobado para la v2.1.1 e implementado en el núcleo (`kernel/src/ui/window/`); sustituyó al escritorio de la v2.1.0. **Desde T-112 (2026-12-19) ese escritorio ya no existe:** el núcleo solo tiene la consola de texto y el escritorio es `portix-wm`, que abre `init` al arrancar (Ctrl+Alt+F1 escritorio, Ctrl+Alt+F2 consola; [`UI.md`](UI.md)). Las reglas de la sección 1 siguen valiendo para `portix-wm`; las secciones 2 a 4 describen lo que tenía el escritorio del núcleo y quedan como registro. Las reglas de la sección 1 están registradas en [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md), que manda si algo difiere.
 
 El usuario probó la v2.1.0 en VirtualBox y lo resumió así: «el escritorio y la terminal en general son muy confusos». La decisión fue rehacerlo **más simple y con todo real**. Lo que hoy es decorado se retira y queda apuntado aquí, para volver cuando se pueda cumplir de verdad.
 

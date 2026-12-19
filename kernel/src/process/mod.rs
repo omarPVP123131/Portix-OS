@@ -4853,6 +4853,14 @@ pub const INIT_PID: u64 = 1;
 /// los huérfanos pasan a `ppid` 0 y se recogen solos, como desde T-190.
 static INIT_ADOPTS_ORPHANS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
+/// [T-112 L2] ¿`/bin/init` corre como pid 1 de verdad? Entonces también lo puede tomar un AP
+/// (`scheduler::pick_next_ready`): abre el escritorio al arrancar y lo vuelve a abrir si muere, y
+/// la consola ociosa del BSP no ejecuta procesos (antes init sólo corría cuando el BSP ejecutaba
+/// alguna orden `run`).
+pub fn init_corre() -> bool {
+    INIT_ADOPTS_ORPHANS.load(core::sync::atomic::Ordering::SeqCst)
+}
+
 /// [T-166] Llamada una vez al arrancar, con el pid 1 ya creado y `Ready`.
 pub fn mark_init_adopts_orphans() {
     INIT_ADOPTS_ORPHANS.store(true, core::sync::atomic::Ordering::SeqCst);
@@ -5244,6 +5252,8 @@ pub fn process_exit(pid: u64, code: i32) {
     crate::syscall::release_keyboard(pid);
     // [T-112] Si tenía el framebuffer, la pantalla vuelve a la consola de texto.
     crate::ui::terminal_r3::soltar_pantalla(pid);
+    // [T-112 L2] Si era la sesión de escritorio de init, la consola queda al frente.
+    crate::ui::escritorio::al_terminar(pid);
     let guard = PROCESS_TABLE.lock();
     let (es_hilo, cr3, ks_base, us_phys, end_break, mmap_end, slot, image_end_fin) = {
         let mut ptr: *mut Process = core::ptr::null_mut();

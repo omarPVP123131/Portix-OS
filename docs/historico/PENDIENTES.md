@@ -250,16 +250,17 @@ las otras dos rutas, todo en el núcleo «como Windows» o núcleo sin consola
 que son su propio compositor, y la segunda deja sin consola si falla el
 primer programa):
 
-- [ ] Un solo escritorio, `portix-wm`, lanzado por `init` al arrancar.
-- [ ] El núcleo deja de tener ventanas e iconos y conserva sólo una consola de
+- [x] Un solo escritorio, `portix-wm`, lanzado por `init` al arrancar (T-112 L2, 2026-12-19).
+- [x] El núcleo deja de tener ventanas e iconos y conserva sólo una consola de
   texto a pantalla completa: mensajes de arranque, recuperación e `install`.
   Se cambia con `Ctrl+Alt+F1`/`F2` como las VT de Linux, y es lo que aparece
-  solo si `portix-wm` muere o la raíz no monta.
-- [ ] Antes de quitar nada, que `portix-wm` iguale lo que sólo tiene el núcleo:
+  solo si `portix-wm` muere o la raíz no monta (T-112 L1 y L2, 2026-12-19;
+  F1 es el escritorio y F2 la consola, decisión del usuario).
+- [x] (T-111, 2026-12-19) Antes de quitar nada, que `portix-wm` iguale lo que sólo tiene el núcleo:
   terminal interactiva de verdad con pty (bash y nano dentro de una ventana),
   editor que guarda y acceso a recuperación/`install` desde el menú. El pty y
   la entrada de teclado en crudo también los necesita DOOM.
-- [ ] Mover las comprobaciones de la suite que miran la interfaz del núcleo
+- [x] (T-112 L1, 2026-12-19: `test_consola`) Mover las comprobaciones de la suite que miran la interfaz del núcleo
   (`verification.rs`, épicas `test_ui`). La suite habla por la serie, así que
   el resto no cambia.
 

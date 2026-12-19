@@ -2997,6 +2997,12 @@ pub fn release_keyboard(pid: u64) {
     }
 }
 
+/// [T-112 L2] Ctrl+Alt+F1: el teclado pasa a la sesión de escritorio, sin lo tecleado antes.
+pub fn dar_teclado(pid: u64) {
+    KEYBOARD_OWNER.store(pid, core::sync::atomic::Ordering::Release);
+    discard_ring3_keys();
+}
+
 /// Pid del dueño del teclado (0: nadie, la consola puede leerlo).
 pub fn keyboard_owner() -> u64 {
     KEYBOARD_OWNER.load(core::sync::atomic::Ordering::Acquire)
@@ -6088,6 +6094,8 @@ fn sys_mmap_device(phys: usize, size: usize) -> i64 {
         let fb = m.phys as usize;
         if m.width != 0 && fb != 0 && phys <= fb && fb < phys + pages * paging::PAGE_SIZE {
             crate::ui::terminal_r3::ceder_pantalla(process::current_pid());
+            // [T-112 L2] La sesión de escritorio de init, o un programa que se la quita.
+            crate::ui::escritorio::al_mapear_pantalla(process::current_pid());
         }
     }
 
@@ -8358,10 +8366,13 @@ fn sys_poll_key() -> i64 {
     // EPERM: EPERM es -1, el centinela de «sin tecla» (decisión del 2026-12-08).
     // Se comprueba antes de leer: un proceso sin root no consume la tecla.
     if !puede_tocar_hardware() { return -13; } // -EACCES
-    // 1. Check serial COM1
-    if let Some(b) = crate::process::tty_read_byte() {
-        let ch = if b == b'\r' { b'\n' } else { b };
-        return ch as i64;
+    // 1. Check serial COM1. [T-112 L2] Salvo la sesión de escritorio que lanza init: corre en
+    // segundo plano y se quedaría con las órdenes que llegan por la serie para la consola.
+    if process::current_pid() != crate::ui::escritorio::sesion() {
+        if let Some(b) = crate::process::tty_read_byte() {
+            let ch = if b == b'\r' { b'\n' } else { b };
+            return ch as i64;
+        }
     }
     // 2. Anillo del teclado: [T-247] quien lo lee se queda con él hasta que
     // sale, y con otro dueño vivo no hay tecla para este proceso.

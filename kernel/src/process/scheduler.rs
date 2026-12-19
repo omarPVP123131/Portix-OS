@@ -638,6 +638,9 @@ fn con_plazo_ultimo() -> u64 {
 /// expropiaba frames de Ring 3) y dos procesos no podían hablar entre sí por
 /// el bucle local. Debe llamarse SIN cerrojos tomados.
 pub fn wait_hlt_preemptible() {
+    // SAFETY: `current_raw()` es el proceso de esta CPU (o nulo, que se comprueba) y no se libera
+    // mientras corre; `sti; hlt; cli` sólo espera una interrupción, sin cerrojos tomados (lo exige
+    // el contrato de arriba); el cerrojo grande se suelta y se retoma alrededor.
     unsafe {
         let cur = current_raw();
         if !cur.is_null() { (*cur).ticks_used = TIME_SLICE; }
@@ -649,6 +652,8 @@ pub fn wait_hlt_preemptible() {
         core::arch::asm!("sti; hlt; cli", options(nomem, nostack));
         crate::arch::percpu::actual().preempt_ok.store(false, core::sync::atomic::Ordering::SeqCst);
         crate::arch::bkl::retomar(d_cgn);
+        // [T-112] Lo que el proceso escribió antes de esperar se ve ya en la consola.
+        crate::ui::terminal_r3::pintar_pendiente();
         // [2.2.0] Volcado diferido de ext2 vencido: con todo el sistema esperando
         // (un shell en `read`) no hay finales de syscall que lo hagan. Sólo si
         // esta espera tenía el cerrojo grande y nadie tiene el VFS.

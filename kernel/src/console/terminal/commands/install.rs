@@ -1,7 +1,7 @@
 // console/terminal/commands/install.rs — `install` y `persistencia` en la consola
 //
 // La lógica vive en `drivers::storage::instalador` y `persistencia`, compartida
-// con la terminal del escritorio (`ui::window::terminal_exec`). Hasta 2.0.0
+// con `/dev/recuperacion` (system::recuperacion, que usa portix-wm). Hasta 2.0.0
 // este fichero instalaba el diseño de la v0.8 (raíz FAT32 sin ext2): el disco
 // resultante arrancaba sin bash. Ver `instalador.rs`.
 

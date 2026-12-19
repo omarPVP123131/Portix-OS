@@ -1,0 +1,165 @@
+# T-112 L1 — bash /var/tmp/pruebas.sh 'l1|--solo consola,portix-store,decoupled,ingest' (2026-12-19, árbol sobre 00911ed)
+# Las 3 que fallan (L2, T-001, L2b) fallan siempre con --solo: leen secciones de otro trozo.
+[--solo] omitida: [*] Validating Kernel Boot Subsystems:
+[--solo] omitida: [*] Validating T-025 85a (planificacion SMP encendida por defecto, sin `smp on`):
+[--solo] omitida: [*] Validating Terminal Built-in Commands:
+[--solo] omitida: [*] Validating Ring-3 ELF Binary Loader:
+[*] Validating Real HTTP Ingest & On-Demand Toolchain Installation:
+  ✓ PKG: indice del repositorio descargado por HTTPS (TLS 1.3 real) [PASS]
+  ✓ PKG: estado limpio gcc-toolchain           [PASS]
+  ✓ PKG: preparar paquete corrupto (cuerpo equivocado) en el almacen ext2 [PASS]
+  ✓ PKG: paquete corrupto RECHAZADO por SHA-256 real [PASS]
+  ✓ PKG: remove gcc-toolchain borra /bin/gcc   [PASS]
+  ✓ PKG: gcc-toolchain descargado por HTTPS y SHA-256 verificado [PASS]
+  ✓ L2b: paquete verificado conservado en el almacen ext2 /usr/local/pkg/cache [PASS]
+  ✓ PKG: gcc-toolchain figura instalado        [PASS]
+  ✓ ELF: /bin/gcc = controlador real de portix-cc [PASS]
+  ✓ gcc: traduce la linea de ordenes y compila con PCC [PASS]
+  ✓ gcc: el binario compilado se ejecuta       [PASS]
+  ✓ gcc: lo no soportado devuelve error, no finge [PASS]
+  ✓ ELF: /bin/cc alias real de gcc             [PASS]
+  ✓ ELF: /bin/portix-cc Compiler Identity      [PASS]
+  ✓ PCC: compila /usr/src/demo.c               [PASS]
+  ✓ PCC: ejecuta el binario generado (demo.c)  [PASS]
+  ✓ PCC: compila prueba_pcc.c (criba, Hanoi, malloc, argv) [PASS]
+  ✓ PCC: ejecuta prueba_pcc.c hasta el final   [PASS]
+  ✓ PCC: argc/argv reales en el programa C     [PASS]
+  ✓ PCC: criba de Eratostenes correcta         [PASS]
+  ✓ PCC: recursion y 6 parametros              [PASS]
+  ✓ PCC: aritmetica de 64 bits                 [PASS]
+  ✓ PCC: arreglos y punteros (burbuja)         [PASS]
+  ✓ PCC: compila prueba_pcc2.c (struct/switch/#define/enum) [PASS]
+  ✓ PCC: ejecuta prueba_pcc2.c hasta el final  [PASS]
+  ✓ PCC: struct, -> y sizeof(struct)           [PASS]
+  ✓ PCC: struct autorreferente (lista enlazada) [PASS]
+  ✓ PCC: inicializadores {...} y char s[] = "..." [PASS]
+  ✓ PCC: switch/case/default y enum            [PASS]
+  ✓ PCC: caida entre case (fallthrough) y break [PASS]
+  ✓ PCC 1.2: compila prueba_pcc3.c (union/static/struct por valor) [PASS]
+  ✓ PCC 1.2: ejecuta prueba_pcc3.c hasta el final [PASS]
+  ✓ PCC 1.2: union (miembros solapados en el desplazamiento 0) [PASS]
+  ✓ PCC 1.2: escribir un miembro de la union altera el otro [PASS]
+  ✓ PCC 1.2: static local conserva el valor entre llamadas [PASS]
+  ✓ PCC 1.2: asignacion e inicializacion de struct por valor (copias independientes) [PASS]
+  ✓ PCC 1.2: asignacion de struct a elementos de arreglo [PASS]
+  ✓ HH: el nucleo ejecuta enlazado en la mitad superior (rip >= 0xFFFFFFFF80000000) [PASS]
+  ✓ B.4: asignador de marcos fisicos inicializado desde el mapa de memoria del firmware [PASS]
+  ✓ L3: la RAIZ es una particion ext2 real (2048 MiB, mke2fs -d) bajo el contrato SistemaDeFicheros [PASS]
+  ✓ L3c: la FAT32 (33 MiB: boot.bin, stage2.bin, kernel.bin) montada en /boot de solo lectura [PASS]
+  ✓ T1b.2: EFER.NXE activado al arrancar (CPUID 0x80000001.EDX[20]) [PASS]
+  ✓ HH: la imagen sigue cargada fisicamente en 0x200000 (rust_main VMA-0xFFFFFFFF80000000 == fisico == traducido, < 0x600000) [PASS]
+[--solo] omitida: [*] Validating T-029 (BusyBox de Alpine descargado y ejecutado sin modificar):
+[--solo] omitida: [*] Validating T1 y T-001 (compatibilidad Alpine y ext2):
+[--solo] omitida: [*] Validating T1b (musl dinamico: PT_INTERP + mmap(fd,offset) + MAP_FIXED):
+[--solo] omitida: [*] Validating T1c (tcc de Alpine compilando y ejecutando C dentro de Portix):
+[--solo] omitida: [*] Validating Fase B.1 (zona 0x500000-0x800000 liberada para el usuario):
+[--solo] omitida: [*] Validating T-002 (pkg add: .apk reales de Alpine, firma RSA + C:Q1 + datahash):
+[--solo] omitida: [*] Validating T-003 (gcc 14.2 de Alpine compila dentro de Portix):
+[--solo] omitida: [*] Validating T-004 (glibc 2.41 de Debian y un .deb de la distro corren dentro de Portix):
+[--solo] omitida: [*] Validating T-005b (rustc 1.85 de Debian instalado por pkg compila y ejecuta un programa dentro de Portix):
+[--solo] omitida: [*] Validating FAT32 File Persistence:
+[--solo] omitida: [*] Validating Runtime Loadable Kernel Modules (LKM):
+[*] Validating Decoupled Ring-3 Window Protocol & Compositor:
+  ✓ Ring-3 WM: menu de inicio sin la ventana Cliente externo (T-107) [PASS]
+  ✓ Ring-3 Decoupled Window Server Clean Exit  [PASS]
+  ✓ TEST 3089: portix-wm compone capas con la mezcla alfa de portix-rt (anfitrion) [PASS]  (mezcla_alfa_por_capas)
+  ✓ TEST 3096: portix-wm separa el area de cliente de la barra de titulo (anfitrion) [PASS]  (area_de_cliente)
+  ✓ TEST 3097: portix-wm reconoce la barra de titulo como zona de arrastre (anfitrion) [PASS]  (barra_de_titulo)
+  ✓ TEST 3098: botones de la barra de portix-wm: cerrar, minimizar y maximizar sin solaparse (anfitrion) [PASS]  (botones_de_la_barra)
+  ✓ TEST 3101: en portix-wm el clic sube y activa la ventana de mas arriba (anfitrion) [PASS]  (el_clic_va_a_la_de_arriba_y_la_sube)
+  ✓ TEST 3102: en portix-wm cerrar, minimizar o cambiar de escritorio pasa el foco a la de mas arriba (anfitrion) [PASS]  (cerrar_la_activa_pasa_el_foco_a_la_de_arriba, cambiar_de_escritorio_enfoca_la_de_arriba)
+  ✓ TEST 3104: menu de inicio de portix-wm: filas, Salir y cierre con un clic fuera (anfitrion) [PASS]  (menu_de_inicio)
+  ✓ TEST 3218: portix-wm arrastra con umbral de 4 px sin sacar la ventana de la pantalla (anfitrion) [PASS]  (arrastre_con_umbral_y_dentro_de_la_pantalla)
+  ✓ TEST 3221: portix-wm pinta y reparte los clics por profundidad con varias ventanas (anfitrion) [PASS]  (orden_de_pintado_y_de_clic)
+  ✓ TEST 3867: en portix-wm Tab enfoca la siguiente ventana y la sube (anfitrion) [PASS]  (tab_enfoca_la_siguiente_y_la_sube)
+  ✓ TEST 3869: portix-wm maximiza y restaura con orig_*, tambien al salir del mosaico (anfitrion) [PASS]  (maximizar_y_restaurar_con_orig, salir_del_mosaico_vuelve_a_donde_estaba)
+  ✓ TEST 3875: el puntero de portix-wm no sale de la pantalla, tampoco con coordenadas negativas (anfitrion) [PASS]  (puntero_dentro_de_la_pantalla)
+  ✓ TEST 3940: mezcla alfa de portix-rt canal a canal de 8 bits (anfitrion) [PASS]  (mezcla_alfa)
+  ✓ TEST 4181: mosaico de portix-wm sin solapes de 1 a 10 ventanas en 1024x768 (anfitrion) [PASS]  (mosaico_sin_solapes_con_cualquier_numero)
+  ✓ TEST 4582: portix-wm enfoca y sube al abrir desde el menu o la barra de tareas (anfitrion) [PASS]  (abrir_desde_el_menu_la_deja_activa_y_encima, barra_de_tareas_minimiza_y_devuelve, pestanas_solo_donde_se_dibujan)
+[*] Validating Portix-Store (tienda grafica real sobre /bin/pkg):
+  ✓ Store: estado previo limpio (pkg remove make-utils) [PASS]
+  ✓ Store: catalogo leido del indice HTTPS real (sin catalogo incrustado) [PASS]
+  ✓ Store: boton Instalar -> /bin/pkg descarga por TLS 1.3 y verifica SHA-256 [PASS]
+  ✓ Store: instalacion real reflejada desde /var/pkg/installed.db [PASS]
+  ✓ Store: boton Quitar -> pkg remove real y estado releido [PASS]
+  ✓ Store: reinstalacion real desde la tienda (ciclo completo) [PASS]
+  ✓ Store: boton Actualizar -> pkg update por HTTPS (rc real del hijo) [PASS]
+  ✓ Store: sesion del WM cerrada limpiamente tras la interaccion [PASS]
+  ✓ Kernel: execve copia argv al borde de pagina del heap (regresion fork+exec) [PASS]
+  ✓ Kernel: forkargs hijo termina con rc=0     [PASS]
+  ✓ Kernel: munmap sobre el texto del programa rechazado (EINVAL) [PASS]
+  ✓ Kernel: waitpid entrega estado POSIX (WIFEXITED/WEXITSTATUS) [PASS]
+  ✓ Terminal serie: rafaga de 2000 bytes leida desde la CPU 1 sin perdidas ni repetidos [PASS] (lector en la cpu 1)
+  ✓ WM: la Terminal es bash en un pty: la salida de 'uname -a' se pinta en la ventana [PASS]
+  ✓ WM: bash da el rc de la orden en la Terminal (echo rc=$?) [PASS]
+  ✓ WM: bash ve el tamano real de la ventana (stty size = filas y columnas del VT) [PASS] (stty size=('32', '80') rejilla=('32', '80'))
+  ✓ WM: la q llega a bash (antes cerraba el escritorio) [PASS]
+  ✓ WM: la flecha arriba del teclado llega a bash (historial) [PASS]
+  ✓ WM: nano edita y guarda un fichero en la Terminal (Ctrl+O, Enter, Ctrl+X) [PASS]
+  ✓ WM: cierre limpio tras la terminal real    [PASS]
+  ✓ WM: al cerrar, bash recibe SIGHUP y el WM lo recoge (sin procesos sueltos) [PASS]
+  ✓ WM: la fila Consola de recuperacion del menu abre /bin/recuperacion en su pty [PASS]
+  ✓ WM: la consola de recuperacion ejecuta la orden por /dev/recuperacion (persistencia lista los discos) [PASS]
+  ✓ WM: la fila Instalar en un disco abre el asistente: lista los discos y se cancela sin tocar ninguno [PASS]
+  ✓ WM: la Ayuda se abre sola en la primera sesion (T-112) [PASS]
+  ✓ WM: cerrar la Ayuda crea la marca ayuda-vista (T-112) [PASS]
+  ✓ WM: con la marca, la sesion siguiente no abre la Ayuda (T-112) [PASS]  
+  ✓ T-247: portix-wm recibe entero el texto tecleado por el 8042 con un lector de stdin bloqueado [PASS]
+  ✓ T-247: el lector de stdin bloqueado no se lleva ninguna tecla mientras portix-wm tiene el teclado [PASS]
+  ✓ Ring 3: asignador con listas libres (portix-bench alloc) [PASS]
+  ✓ Ring 3: alloc+free < 5000 ciclos/op medidos por TSC (antes ~45 730) [PASS] (745 ciclos/op)
+  ✓ Ring 3: sched_yield < 500000 ciclos de media sin nadie mas listo (T-255) [PASS] (20573 ciclos/cesion)
+[*] Validating Consola de texto del nucleo (VT a pantalla completa):
+  ✓ TEST 3181: la consola de texto pasa a graficos y vuelve repintandose entera (anfitrion) [PASS]  (t3181_paso_limpio_entre_graficos_y_texto, un_cambio_de_tamano_repinta_entera)
+  ✓ TEST 4021: la consola de texto pinta los colores SGR 30-37 y 40-47 (anfitrion) [PASS]  (t4021_colores_sgr_30_37_y_40_47)
+  ✓ TEST 4023: la consola de texto coloca el cursor con CSI fila;col H y movimientos relativos (anfitrion) [PASS]  (t4023_cursor_csi_fila_col_h_y_movimientos_relativos, el_cursor_se_borra_al_moverse_y_el_oculto_no_se_pinta)
+  ✓ TEST 4024: la consola de texto borra con CSI 2J y CSI K y repinta solo lo que cambia (anfitrion) [PASS]  (t4024_borrado_csi_2j_y_csi_k, repintado_por_diferencias_y_subida_de_pixeles)
+  ✓ Consola de texto: los 12 pasos de test_consola (T-112) [PASS]
+  ✓ Consola de texto: cubre la pantalla entera [PASS]
+  ✓ Consola de texto: colores SGR 30-37 y 40-47 [PASS]
+  ✓ Consola de texto: cursor CSI fila;col H y relativos [PASS]
+  ✓ Consola de texto: borrado CSI 2J y CSI K   [PASS]
+  ✓ Consola de texto: pantalla alterna y region de desplazamiento [PASS]
+  ✓ Consola de texto: las lineas del nucleo llegan con su color [PASS]
+  ✓ Consola de texto: prompt y eco de lo tecleado [PASS]
+  ✓ Consola de texto: paso a graficos y vuelta al texto [PASS]
+  ✓ Consola de texto: repintado por diferencias [PASS]
+  ✓ Consola de texto: la salida de un programa llega a la pantalla [PASS]
+  ✓ Consola de texto: CSI 6n responde la posicion [PASS]
+  ✓ Consola de texto: autoajuste y tabulador   [PASS]
+[--solo] omitida: [*] Validating Advanced Terminal Commands:
+[--solo] omitida: [*] Validating Unified Kernel Shell VFS (RamFS Operations):
+[--solo] omitida: [*] Validating Ring-3 CLI Arguments (AMD64 Initial Stack):
+[--solo] omitida: [*] Validating Ring-3 Interactive & Batch Shell (/bin/sh v3.0):
+[--solo] omitida: [*] Validating T-022 (lineas de 4 KiB y argumentos sin truncamiento):
+[--solo] omitida: [*] Validating T-023 (trazas serie apagadas y controlables en runtime):
+[--solo] omitida: [*] Validating T-005 (hilos reales: clone CLONE_VM|CLONE_THREAD, futex con cola de espera, exit por hilo):
+[--solo] omitida: [*] Validating T-017 (execve desde un hilo secundario: el llamador hereda el PID y el resto del grupo muere):
+[--solo] omitida: [*] Validating T-015/T-028 (el reloj de las esperas: despertador en cada tick, sueños exactos, FIFO+wait sin cuelgues):
+[--solo] omitida: [*] Validating T-018 (FUTEX_WAKE_OP y mutex PI: LOCK_PI bloquea, UNLOCK_PI traspasa, TRYLOCK_PI -> EBUSY):
+[--solo] omitida: [*] Validating T-031 (exit_group y SIGKILL con el lider en espera, hilo en CPU 1):
+[--solo] omitida: [*] Validating C++ con hilos (g++ -static -pthread: std::thread, excepciones, async, thread_local):
+[--solo] omitida: [*] Validating Rust con hilos (rustc +crt-static: std::thread, Condvar, mpsc, scope, panic en hilo):
+[--solo] omitida: [*] Validating nasm (ensamblador x86-64 sin libc: ABI de syscalls desnuda, clone+futex a mano):
+[--solo] omitida: [*] Validating Python (CPython 3.13 de Debian via pkg deb-add: threading, subprocess, SIGALRM):
+[--solo] omitida: [*] Validating Java (OpenJDK 21 de Debian via pkg deb-add: hilos, JIT con NPE implicitas, GC):
+[--solo] omitida: [*] Validating POSIX Conformance Test Suite (/bin/test_posix):
+  ✓ T-025 E3a: invariante swapgs/GS por CPU intacto al final de la suite (gs_invalido: 0) [PASS]
+  ✓ Serie: las trazas del nucleo de varias escrituras salen en una sola linea [PASS] (747 lineas SCHED revisadas)
+  ✓ Fallos de página de usuario ATENDIDOS por el núcleo (COW/demanda/swap/señal): 8
+  ✓ L3: verificador interno ext2 ejecutado sobre la RAIZ / [PASS]
+  ✓ L3: raiz ext2 LIMPIA segun el verificador interno (mapas, contadores, arbol, enlaces) [PASS]
+  ✓ L3c: /boot (FAT32 de arranque, solo lectura) montable y con kernel.bin segun el verificador [PASS]
+  ✓ L3c: ls /boot lista el nucleo desde la FAT de arranque por el contrato [PASS]
+  ✓ L2: e2fsck -fn del anfitrion sobre el ext2 escrito por Portix (salida 0) [PASS]  portix-root: 667/131072 files (0.0% non-contiguous), 14017/524288 blocks
+  ✗ L2: debugfs del anfitrion lee la huella exacta escrita por Portix en ext2 [FAIL]  (contenido '')
+  ✗ T-001: debugfs del anfitrion ve TIND, uid/gid y la FIFO escritos por Portix [FAIL]  (tind=False own=False fifo=False '' '' '')
+  ✗ L2b: almacen ext2 /usr/local/pkg/cache: todos los .pkg del indice con SHA-256 exacto (debugfs del anfitrion) [FAIL]  (busybox-static: ausente; musl-busybox: ausente; musl-dev: ausente; musl: ausente; rust-core: ausente; tcc: ausente)
+  ✓ Zero Kernel Panics, Faults & Double-Frees  [PASS]
+  ✓ Silicio negativo: [SILICIO-AUSENTE] sin hardware (sin PASS falso) [PASS]
+  ✓ T-001 modo degradado: sin raiz ext2 -> [MODO DEGRADADO], sin PID 1, consola viva [PASS]
+  ✓ T-251 pila de nucleo: desbordarla a proposito acaba en su guarda ([PILA-DESBORDADA]) sin pisar nada antes [PASS] (CR2=0xffffffff84d38fb8 en la guarda [0xffffffff84d38000,0xffffffff84d39000) de la pila 0xffffffff84d38000-0xffffffff84d40000, RSP=0xffffffff84d38fc0)
+  ✓ Apagado ACPI S5: poweroff para la maquina y QEMU sale solo con codigo 0 (T-105) [PASS]
+  ✓ T-209 raiz en NVMe: portix.img solo en un NVMe -> ext2 de /dev/nvme0n1p3 en /, su FAT en /boot, PID 1 y consola viva [PASS]
+  TOTAL: 125 | PASSED: 122 | FAILED: 3

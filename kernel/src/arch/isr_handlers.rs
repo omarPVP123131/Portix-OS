@@ -1957,6 +1957,23 @@ pub fn pop_scancode() -> Option<u8> {
     pop_ring(&SCANCODE_HEAD, &SCANCODE_TAIL, unsafe { &SCANCODE_BUF }, SCANCODE_BUF_SIZE as u32)
 }
 
+/// [T-112] Las teclas se copian a los dos anillos, pero el de la consola solo vale mientras la
+/// consola está en primer plano: lo tecleado para un programa (`run`, la sesión de bash o
+/// portix-wm, que las lee del anillo de Ring 3) no debe aparecer en la línea de la consola al
+/// volver. Se llama al terminar cada programa en primer plano; `tomar_vaciado` avisa al bucle
+/// principal de que reinicie el estado del teclado (Mayúsculas o Ctrl pulsadas a medias).
+pub fn vaciar_scancodes_consola() {
+    while pop_scancode().is_some() {}
+    VACIADO_CONSOLA.store(true, Ordering::Release);
+}
+
+static VACIADO_CONSOLA: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// ¿Se vació el anillo de la consola desde la última vez? (Y lo olvida.)
+pub fn tomar_vaciado() -> bool {
+    VACIADO_CONSOLA.swap(false, Ordering::AcqRel)
+}
+
 pub fn pop_ring3_scancode() -> Option<u8> {
     pop_ring(&RING3_HEAD, &RING3_TAIL, unsafe { &RING3_SCANCODE_BUF }, RING3_BUF_SIZE as u32)
 }

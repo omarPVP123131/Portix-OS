@@ -6081,6 +6081,16 @@ fn sys_mmap_device(phys: usize, size: usize) -> i64 {
         }
     }
 
+    // [T-112] Quien mapea el framebuffer lineal se queda con la pantalla: la consola de texto
+    // deja de pintar hasta que ese proceso sale (`process_exit` -> `soltar_pantalla`).
+    {
+        let m = *crate::graphics::driver::framebuffer::FB_MODE.lock();
+        let fb = m.phys as usize;
+        if m.width != 0 && fb != 0 && phys <= fb && fb < phys + pages * paging::PAGE_SIZE {
+            crate::ui::terminal_r3::ceder_pantalla(process::current_pid());
+        }
+    }
+
     serial::write_str("[MMAP_DEV] phys ");
     serial::write_hex(phys);
     serial::write_str(" -> vaddr ");
@@ -8375,7 +8385,7 @@ fn sys_poll_key() -> i64 {
 }
 
 /// [T-111] Código ≥ 0x100 de una tecla especial para `sys_poll_key` (la tabla está en
-/// `portix_rt::gfx::teclas`, y la usa `portix-wm/src/vt.rs`).
+/// `portix_rt::gfx::teclas`, y la usa `kernel/src/ui/vt.rs` en la Terminal de portix-wm).
 fn tecla_especial(k: Key) -> i64 {
     match k {
         Key::Up => 0x101, Key::Down => 0x102, Key::Left => 0x103, Key::Right => 0x104,

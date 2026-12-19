@@ -1,11 +1,14 @@
-// vt.rs — Emulador de terminal (VT100/xterm) de la Terminal de portix-wm, sin pantalla ni
-// llamadas al sistema (T-111 L2).
+// vt.rs — Emulador de terminal (VT100/xterm) sin pantalla ni llamadas al sistema: solo datos.
 //
-// Es el intérprete de `kernel/src/ui/terminal_r3.rs` (el terminal del escritorio del núcleo, que
-// ya mueve bash y nano) traído al espacio de usuario: aquí solo hay datos. El gestor lee el
-// maestro del pty, pasa los bytes a `Vt::alimentar` y pinta la rejilla `celdas`; las teclas
-// pasan por `tecla` antes de escribirse en el maestro. scripts/test_t111_vt_host.py compila este
-// mismo fichero en el anfitrión y lo prueba.
+// Lo usan los dos terminales de Portix (T-112):
+//   * la consola de texto del núcleo a pantalla completa (`ui/terminal_r3.rs`), que pinta la
+//     rejilla en el framebuffer con `ui/pantalla_vt.rs`;
+//   * la Terminal de portix-wm (`userland/bin/portix-wm/src/sesion.rs`, que incluye este fichero
+//     con `#[path]`): lee el maestro del pty, pasa los bytes a `Vt::alimentar` y pinta `celdas`;
+//     las teclas pasan por `tecla` antes de escribirse en el maestro.
+// scripts/test_t111_vt_host.py y scripts/test_t112_consola_host.py compilan este mismo fichero en
+// el anfitrión y lo prueban. Nació como el intérprete de terminal_r3.rs (T-111 L2 lo sacó a
+// portix-wm; T-112 lo devuelve al núcleo y deja uno solo).
 //
 // Lo que entiende es lo que piden readline (bash) y ncurses (nano) con TERM=xterm-256color:
 //   * Control: CR, LF/VT/FF, BS, TAB; ESC 7/8, D, E, M, c; juegos de caracteres (líneas DEC).
@@ -15,9 +18,16 @@
 //     alterna) e informes (CSI 5n, 6n, c), cuya respuesta queda en `respuesta` para el maestro.
 //   * OSC (título) y DCS se consumen sin efecto; UTF-8 se ve como '?' (la fuente es ASCII).
 //
-// Además lleva la cuenta de las líneas que terminan en la pantalla normal (`tomar_lineas`): el
-// gestor las repite por la serie como «[WM-PTY] > …», que es lo que comprueba la suite. Una línea
-// que el autoajuste partió en varias filas sale entera.
+// Un LF sin CR baja sin volver a la columna 0: ONLCR es cosa del pty (o de la consola del núcleo,
+// que lo aplica antes de alimentar).
+//
+// Además lleva la cuenta de las líneas que terminan en la pantalla normal (`tomar_lineas`, si
+// `contar_lineas`): portix-wm las repite por la serie como «[WM-PTY] > …», que es lo que comprueba
+// la suite. Una línea que el autoajuste partió en varias filas sale entera. Y cuenta cuántas veces
+// subió la pantalla entera (`tomar_subidas`): la consola mueve esos píxeles en vez de repintarlos.
+
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -135,6 +145,10 @@ pub struct Vt {
     lineas: Vec<Vec<u8>>,
     /// Sube con cada cambio de la rejilla: el gestor repinta cuando cambia.
     pub version: u64,
+    /// Si es false no se guardan las líneas terminadas (la consola del núcleo no las lee).
+    pub contar_lineas: bool,
+    /// Veces que subió la pantalla entera (región completa) desde el último `tomar_subidas`.
+    subidas: usize,
 }
 
 impl Vt {
@@ -153,6 +167,7 @@ impl Vt {
             cursor_visible: true, cursor_aplicacion: false, autoajuste: true, lineas_dec: false,
             ultimo: b' ', modo: Modo::Normal, params: [0; MAX_PARAMS], nparams: 0, privado: false,
             respuesta: Vec::new(), lineas: Vec::new(), version: 0,
+            contar_lineas: true, subidas: 0,
         }
     }
 
@@ -167,6 +182,9 @@ impl Vt {
     pub fn tomar_respuesta(&mut self) -> Vec<u8> { core::mem::take(&mut self.respuesta) }
 
     pub fn tomar_lineas(&mut self) -> Vec<Vec<u8>> { core::mem::take(&mut self.lineas) }
+
+    /// Cuántas veces subió la pantalla entera desde la última llamada (y vuelve a 0).
+    pub fn tomar_subidas(&mut self) -> usize { core::mem::take(&mut self.subidas) }
 
     pub fn celda(&self, x: usize, y: usize) -> Celda { self.celdas[y * self.cols + x] }
 
@@ -233,7 +251,7 @@ impl Vt {
             b'\n' | 0x0B | 0x0C => {
                 // La línea termina aquí: la cuenta de la serie la recoge entera (con las filas
                 // que el autoajuste partió) antes de bajar.
-                if self.alterna.is_none() { self.recoger_linea(); }
+                if self.alterna.is_none() && self.contar_lineas { self.recoger_linea(); }
                 self.ajuste_pendiente = false;
                 self.salto_linea();
             }
@@ -460,6 +478,7 @@ impl Vt {
 
     fn desplazar_arriba(&mut self, desde: usize, hasta: usize) {
         let (cols, bg) = (self.cols, self.bg);
+        if desde == 0 && hasta + 1 == self.filas { self.subidas = self.subidas.saturating_add(1); }
         self.celdas.copy_within((desde + 1) * cols..(hasta + 1) * cols, desde * cols);
         for c in &mut self.celdas[hasta * cols..(hasta + 1) * cols] { *c = Celda::vacia(bg); }
         self.partida.copy_within(desde + 1..hasta + 1, desde);

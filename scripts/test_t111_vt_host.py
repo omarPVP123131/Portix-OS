@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """T-111 L2: pruebas en el anfitrión del emulador de terminal de portix-wm.
 
-Compila `userland/bin/portix-wm/src/vt.rs` (el mismo fichero que usa la Terminal del gestor) con
+Compila `kernel/src/ui/vt.rs` (el mismo fichero que usan la Terminal del gestor y, desde T-112, la
+consola del núcleo) con
 un arnés de `#[test]`. Cubre lo que piden bash (readline) y nano (ncurses) con
 TERM=xterm-256color: texto y saltos, autoajuste, cursor y borrado, región de desplazamiento,
 pantalla alterna, colores SGR, informes de cursor, teclas (flechas con y sin DECCKM, Intro,
@@ -17,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rust_anfitrion  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
-VT = RAIZ / "userland/bin/portix-wm/src/vt.rs"
+VT = RAIZ / "kernel/src/ui/vt.rs"
 
 PRUEBAS = r'''
 fn texto(vt: &Vt, y: usize) -> String { String::from_utf8(vt.texto_fila(y)).unwrap() }

@@ -231,7 +231,7 @@ a escribir en el disco de la raíz o en el de persistencia.
 
 ## Depuración del arranque
 
-- `dmesg [N | -g TEXTO]` en la terminal del escritorio muestra el registro del
+- `dmesg [N | -g TEXTO]` en la consola del núcleo muestra el registro del
   núcleo (anillo de 128 KiB; funciona sin puerto serie). Al llegar a PID 1 se
   guarda en `/var/log/dmesg`.
 - `depuracion on` activa las trazas detalladas; para tenerlas desde el

@@ -126,7 +126,7 @@ TROZOS = {
     # índice que deja el `pkg update` de Real HTTP, que viene con ella.
     "lenguajes": {"secciones": [
         "c++ con hilos", "nasm (", "t-015/t-028",
-        "desktop window manager", "advanced terminal",
+        "consola de texto del nucleo", "advanced terminal",
         "real http ingest", "portix-store",
     ], "dependientes": False},
     "python-java": {"secciones": ["python (", "java ("], "dependientes": False},
@@ -1651,7 +1651,7 @@ class PortixHeadlessRunner:
 
     def _terminal_del_wm(self):
         """[T-111 L2] La Terminal de portix-wm es bash en un pty con un emulador VT
-        (portix-wm/src/vt.rs). Lo tecleado va al pty; cada línea que bash deja en la
+        (kernel/src/ui/vt.rs, el de la consola del núcleo). Lo tecleado va al pty; cada línea que bash deja en la
         pantalla normal sale por la serie como «[WM-PTY] > …». Las órdenes van con un
         solo \\r (Enter, como el teclado): el \\r\\n de send_command son dos Enter y
         el segundo le llegaría a nano."""
@@ -1822,6 +1822,48 @@ class PortixHeadlessRunner:
         idx_f = self.get_log_len()
         self.qmp("human-monitor-command", {"command-line": "sendkey f12"})
         self.wait_for_pattern("Sesion grafica finalizada", start_idx=idx_f, timeout=15.0)
+        self._esperar_shell_tras("Sesion grafica finalizada", idx_f)
+
+    def _ayuda_del_wm(self):
+        """[T-112] La Ayuda, que era del escritorio del núcleo, ahora es de portix-wm: la sesión que
+        lanza init (`--sesion`) la abre sola mientras no exista /var/lib/portix/ayuda-vista; cerrarla
+        con el círculo rojo (ventana en x 120, y 60: el botón en +8..24, +6..22) crea la marca, y la
+        sesión siguiente ya no la abre."""
+        if not self._seccion_activa():
+            self.omitidas += 3
+            return
+        # Sin la marca (otra pasada de la suite sobre la misma imagen pudo dejarla).
+        self.send_command("rm /var/lib/portix/ayuda-vista")
+        time.sleep(1.0)
+        idx = self.get_log_len()
+        self.send_command("run portix-wm --sesion")
+        self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx, timeout=12.0)
+        self.wait_for_pattern("[WM-PTY] bash listo", start_idx=idx, timeout=20.0)
+        self.check_pattern("[PORTIX-WM] Ayuda de primer arranque abierta", "WM: la Ayuda se abre sola en la primera sesion (T-112)",
+                           start_idx=idx, timeout=5.0)
+        self._raton_clic(120 + 16, 60 + 14)
+        self.check_pattern("[PORTIX-WM] Ayuda vista: /var/lib/portix/ayuda-vista", "WM: cerrar la Ayuda crea la marca ayuda-vista (T-112)",
+                           start_idx=idx, timeout=8.0)
+        idx_f = self.get_log_len()
+        self.qmp("human-monitor-command", {"command-line": "sendkey f12"})
+        self.wait_for_pattern("Sesion grafica finalizada", start_idx=idx_f, timeout=15.0)
+        self._esperar_shell_tras("Sesion grafica finalizada", idx_f)
+        # La sesión siguiente, con la marca, no la abre.
+        idx2 = self.get_log_len()
+        self.send_command("run portix-wm --sesion")
+        listo, _ = self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx2, timeout=12.0)
+        self.wait_for_pattern("[WM-PTY] bash listo", start_idx=idx2, timeout=20.0)
+        idx_f = self.get_log_len()
+        self.qmp("human-monitor-command", {"command-line": "sendkey f12"})
+        fin, _ = self.wait_for_pattern("Sesion grafica finalizada", start_idx=idx_f, timeout=15.0)
+        with self.log_lock:
+            tramo = self.log[idx2:]
+        etiqueta = "WM: con la marca, la sesion siguiente no abre la Ayuda (T-112)"
+        bien = bool(listo and fin) and "Ayuda de primer arranque abierta" not in tramo
+        motivo = "" if bien else ("la sesion no arranco o no termino" if not (listo and fin) else "la Ayuda se abrio otra vez")
+        marca = f"{GREEN}✓{RESET}" if bien else f"{RED}✗{RESET}"
+        print(f"  {marca} {etiqueta:42} [{'PASS' if bien else 'FAIL'}]  {motivo}")
+        self.results[etiqueta] = bien
         self._esperar_shell_tras("Sesion grafica finalizada", idx_f)
 
     def _esperar_shell_tras(self, marca, idx, timeout=5.0):
@@ -2422,6 +2464,22 @@ class PortixHeadlessRunner:
         if estado is None:
             print(f"  {RED}[T-111] el arnes de ventanas no corrio: {salida[-600:]}{RESET}")
         for titulo, bien, detalle in _t111.por_titulo(estado):
+            marca = f"{GREEN}✓{RESET}" if bien else f"{RED}✗{RESET}"
+            print(f"  {marca} {titulo:42} [{'PASS' if bien else 'FAIL'}]  ({detalle})")
+            self.results[titulo] = bien
+
+    def verificar_consola_anfitrion(self):
+        """[T-112] El intérprete VT de la consola de texto (ui/vt.rs) y su repintado por diferencias
+        (ui/pantalla_vt.rs) compilados y probados en el anfitrión: TEST 3181, 4021, 4023 y 4024 (los
+        que T-105 L6 borró por nombrarlos sin probarlos), con scripts/test_t112_consola_host.py."""
+        if not self._seccion_activa():
+            return
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import test_t112_consola_host as _t112
+        estado, salida = _t112.resultados()
+        if estado is None:
+            print(f"  {RED}[T-112] el arnes de la consola no corrio: {salida[-600:]}{RESET}")
+        for titulo, bien, detalle in _t112.por_titulo(estado):
             marca = f"{GREEN}✓{RESET}" if bien else f"{RED}✗{RESET}"
             print(f"  {marca} {titulo:42} [{'PASS' if bien else 'FAIL'}]  ({detalle})")
             self.results[titulo] = bien
@@ -3776,7 +3834,7 @@ class PortixHeadlessRunner:
         print("\n[*] Validating Decoupled Ring-3 Window Protocol & Compositor:")
         # [T-107] La ventana «Cliente externo» y /bin/winclient se retiraron: el menú real de
         # portix-wm, tal como lo pinta, ya no la lista.
-        self.execute_and_verify("run portix-wm", r"\[PORTIX-WM\] Menu de inicio: Terminal, Archivos, Editor de texto, Portix-Store, Visor de texto, Calculadora, Monitor del Sistema, Consola de recuperaci.{1,2}n, Instalar en un disco\r?\n", "Ring-3 WM: menu de inicio sin la ventana Cliente externo (T-107)", regex=True)
+        self.execute_and_verify("run portix-wm", r"\[PORTIX-WM\] Menu de inicio: Terminal, Archivos, Editor de texto, Portix-Store, Visor de texto, Calculadora, Monitor del Sistema, Consola de recuperaci.{1,2}n, Instalar en un disco, Ayuda\r?\n", "Ring-3 WM: menu de inicio sin la ventana Cliente externo (T-107)", regex=True)
         self.execute_and_verify("run portix-wm", "Sesion grafica finalizada", "Ring-3 Decoupled Window Server Clean Exit", timeout=12.0)
         self.verificar_ventanas_anfitrion()  # [T-111] 15 títulos de la lógica de ventanas
 
@@ -3821,6 +3879,7 @@ class PortixHeadlessRunner:
         self._rafaga_teclas_otra_cpu()
         self._terminal_del_wm()
         self._recuperacion_del_wm()  # [T-111 L3]
+        self._ayuda_del_wm()  # [T-112]
         self._wm_keyboard_with_stdin_reader()
         idx_b = self.get_log_len()
         self.execute_and_verify("run portix-bench alloc", "[BENCH 2/3] alloc+free x50000", "Ring 3: asignador con listas libres (portix-bench alloc)", timeout=30.0)
@@ -3846,24 +3905,25 @@ class PortixHeadlessRunner:
         print(f"  {GREEN if yield_ok else RED}{'✓' if yield_ok else '✗'}{RESET} {YIELD_COST_LABEL} "
               f"[{'PASS' if yield_ok else 'FAIL'}] ({yield_cycles if yield_cycles is not None else 'sin medida en 30 s'} ciclos/cesion)")
 
-        # Phase 3.8b: Desktop Window Manager & Real User Interaction Simulation
-        print("\n[*] Validating Desktop Window Manager & Interactive Content:")
-        # [T-106] `test_ui` se lanza UNA vez y cada línea se lee de esa salida: el
-        # núcleo sólo imprime la línea de un paso si ese paso pasó (antes se
-        # lanzaba doce veces y las doce líneas salían juntas tras un único bool).
+        # [T-112] La consola de texto del núcleo (VT a pantalla completa). Sustituye a `test_ui`, que
+        # recorría el escritorio del núcleo, borrado (el escritorio es portix-wm). `test_consola` se
+        # lanza UNA vez y cada línea se lee de esa salida: sólo sale si su paso pasó.
+        print("\n[*] Validating Consola de texto del nucleo (VT a pantalla completa):")
+        self.verificar_consola_anfitrion()  # [T-112] TEST 3181, 4021, 4023 y 4024
         idx_ui = self.get_log_len()
-        self.execute_and_verify("test_ui", "UI Window Compositor & User Interaction: 100% PASS", "Interactive Window Compositor & User Experience Suite")
-        self.check_pattern("Menu Portix: se abre desde las dos barras", "Window Manager: Start Menu Click & Focus", start_idx=idx_ui, timeout=2.0)
-        self.check_pattern("Calculadora: Evaluacion aritmetica interactiva", "Window Manager: Interactive Calculator Keypad & Keyboard", start_idx=idx_ui, timeout=2.0)
-        self.check_pattern("Monitor: Conmutacion de 4 pestanas", "Window Manager: Interactive System Monitor Tabs", start_idx=idx_ui, timeout=2.0)
-        self.check_pattern("Consola de recuperacion: teclado, uptime, ps y free", "Window Manager: Recovery Console Keyboard & Real Commands", start_idx=idx_ui, timeout=2.0)
-        self.check_pattern("Compositor: Arrastre de ventanas", "Window Manager: Window Dragging & Z-Order Compositing", start_idx=idx_ui, timeout=2.0)
-        self.check_pattern("Archivos: carpeta personal, lugares, Subir y Atras", "Window Manager: Files Places, Up & Back", start_idx=idx_ui, timeout=2.0)
-        self.check_pattern("Editor: escritura, salto de linea y borrado", "Window Manager: Editor Typing & Line Editing", start_idx=idx_ui, timeout=2.0)
-        self.check_pattern("Datos reales: tabla de procesos, estado de red y reloj del RTC", "Window Manager: Real Process Table, Network State & RTC Clock", start_idx=idx_ui, timeout=2.0)
-        self.check_pattern("Pipelines: Tuberias y filtros interactivos", "Window Manager: Interactive Shell Pipelines (|)", start_idx=idx_ui, timeout=2.0)
-        self.check_pattern("Redireccion: Escritura y persistencia VFS", "Window Manager: Interactive VFS Redirection (>)", start_idx=idx_ui, timeout=2.0)
-        self.check_pattern("VFS: Montaje de particiones Ext2 OK", "Window Manager: Ext2 Filesystem Mount", start_idx=idx_ui, timeout=2.0)
+        self.execute_and_verify("test_consola", "Consola de texto del nucleo (VT a pantalla completa): 100% PASS", "Consola de texto: los 12 pasos de test_consola (T-112)")
+        self.check_pattern("Pantalla: la consola cubre la pantalla entera", "Consola de texto: cubre la pantalla entera", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Colores: SGR 30-37 (texto) y 40-47 (fondo) con la paleta xterm", "Consola de texto: colores SGR 30-37 y 40-47", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Cursor: CSI fila;col H y movimientos relativos A B C D", "Consola de texto: cursor CSI fila;col H y relativos", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Borrado: CSI 2J (pantalla) y CSI K (linea)", "Consola de texto: borrado CSI 2J y CSI K", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Pantalla alterna (?1049) y region de desplazamiento", "Consola de texto: pantalla alterna y region de desplazamiento", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Consola del nucleo: cada linea llega a la pantalla con su color", "Consola de texto: las lineas del nucleo llegan con su color", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Prompt y eco de lo tecleado, con retroceso", "Consola de texto: prompt y eco de lo tecleado", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Paso a graficos y vuelta al texto: se repinta entera", "Consola de texto: paso a graficos y vuelta al texto", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Repintado: una linea nueva mueve la pantalla y no repinta el resto", "Consola de texto: repintado por diferencias", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Programas: la salida de /bin/uname llega a la pantalla", "Consola de texto: la salida de un programa llega a la pantalla", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Informes: CSI 6n responde la posicion del cursor", "Consola de texto: CSI 6n responde la posicion", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Autoajuste y tabulador OK", "Consola de texto: autoajuste y tabulador", start_idx=idx_ui, timeout=2.0)
 
         # Phase 3.8c: Advanced Terminal Commands
         print("\n[*] Validating Advanced Terminal Commands:")

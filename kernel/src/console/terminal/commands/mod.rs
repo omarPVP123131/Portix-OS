@@ -7,6 +7,7 @@ pub mod convert;
 pub mod fun;
 pub mod disk;
 pub mod install;
+pub mod consola;
 
 use crate::console::terminal::{Terminal, LineColor};
 
@@ -76,7 +77,7 @@ pub fn dispatch(
             t.write_line("  - Todo el software integrado esta disponible desde el Segundo Uno", LineColor::Normal);
             t.write_line("  - Compatibilidad binaria Linux (ELF x86-64, musl; glibc en curso): ver `pkg`", LineColor::Normal);
             t.write_line("  - Suite de Benchmarks Bare-Metal: Listo en /bin/portix-bench", LineColor::Normal);
-            t.write_line("  - Entorno de Escritorio Real: Ventanas, Dock y Accesos Directos OK", LineColor::Normal);
+            t.write_line("  - Escritorio: portix-wm (run portix-wm); la pantalla del nucleo es la consola de texto", LineColor::Normal);
         },
         // [CICLO 51] La "compatibilidad Windows PE" se retiro por decision del
         // proyecto: era una demostracion HLE de 4 funciones, no compatibilidad.
@@ -93,34 +94,9 @@ pub fn dispatch(
                 t.write_line(&alloc::format!("  {}", l), LineColor::Normal);
             }
         },
-        b"test_ui" | b"test_gui" => {
-            // [T-106] Cada línea sale SÓLO si pasaron los pasos que describe
-            // (`ok(n)`: pasaron los pasos 1..=n de `run_interactive_verification`).
-            // Antes las doce líneas se imprimían juntas tras un único `bool` y el
-            // runner sacaba doce resultados de él; una («escritorios virtuales
-            // 1-4») ni siquiera tenía paso. `scripts/auditoria/banners.json`
-            // fija la guarda de cada línea que lee el runner.
-            let r = crate::ui::window::WindowManager::run_interactive_verification();
-            let superados: u8 = match r { Ok(()) => u8::MAX, Err(p) => p.saturating_sub(1) };
-            let ok = |n: u8| superados >= n;
-            if r.is_ok() { t.write_line("  [OK] UI Window Compositor & User Interaction: 100% PASS", LineColor::Success); }
-            if ok(12) { t.write_line("  - Menu Portix: se abre desde las dos barras y lanza Calculadora, Monitor y Consola de recuperacion OK", LineColor::Normal); }
-            if ok(4) { t.write_line("  - Calculadora: Evaluacion aritmetica interactiva (7*6=42, +8=50, clics; division por 0 avisa) OK", LineColor::Normal); }
-            if ok(5) { t.write_line("  - Monitor: Conmutacion de 4 pestanas (CPU, Memoria, Procesos, Red) por teclado y clic OK", LineColor::Normal); }
-            if ok(12) { t.write_line("  - Consola de recuperacion: teclado, uptime, ps y free con datos reales OK", LineColor::Normal); }
-            if ok(10) { t.write_line("  - Compositor: Arrastre de ventanas y orden Z, redimension, minimizar desde la barra y cerrar OK", LineColor::Normal); }
-            if ok(8) { t.write_line("  - Archivos: carpeta personal, lugares, Subir y Atras OK", LineColor::Normal); }
-            if ok(9) { t.write_line("  - Editor: escritura, salto de linea y borrado en memoria OK", LineColor::Normal); }
-            if ok(6) { t.write_line("  - Datos reales: tabla de procesos, estado de red y reloj del RTC OK", LineColor::Normal); }
-            if ok(11) { t.write_line("  - Apagar: pide confirmacion antes de apagar OK", LineColor::Normal); }
-            if ok(14) { t.write_line("  - Pipelines: Tuberias y filtros interactivos (cat | grep) OK", LineColor::Normal); }
-            if ok(13) { t.write_line("  - Redireccion: Escritura y persistencia VFS (>) OK", LineColor::Normal); }
-            if ok(15) { t.write_line("  - VFS: Montaje de particiones Ext2 OK", LineColor::Normal); }
-            if let Err(p) = r {
-                let nombre = crate::ui::window::verification::PASOS_UI.get((p as usize).wrapping_sub(1)).copied().unwrap_or("?");
-                t.write_line(&alloc::format!("  [FAIL] UI Window Compositor test failed: paso {} ({})", p, nombre), LineColor::Error);
-            }
-        },
+        // [T-112] La consola de texto del núcleo (sustituye a `test_ui`, que recorría el
+        // escritorio del núcleo, borrado: el escritorio es portix-wm).
+        b"test_consola" => consola::cmd_test_consola(t),
         b"usb" | b"xhci" => {
             let rep = crate::drivers::bus::xhci::XHCI_DEV.lock().generate_telemetry();
             for l in rep.lines() {
@@ -729,6 +705,8 @@ fn try_run_binary(t: &mut Terminal, cmd: &[u8], _args: &[u8]) -> bool {
         }
         crate::arch::bkl::retomar(d_cgn);
         crate::process::set_fg_pgid(0);
+        // [T-112] Lo tecleado para el programa no es de la consola.
+        crate::arch::isr_handlers::vaciar_scancodes_consola();
         t.write_line(&alloc::format!("  [OK] Proceso PID {} finalizado", pid), LineColor::Info);
         // [T-042] Trazas del regreso a la consola: si el `run` muere después del
         // [OK], con estas dos líneas se sabe si se quedó en el volcado del ext2.

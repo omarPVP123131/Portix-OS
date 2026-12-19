@@ -147,17 +147,18 @@ fn menu_de_inicio() {
     let bar_y = ALTO - 46;
     let m = menu_inicio(ALTO);
     assert_eq!(m, Rect::new(16, ALTO - 376, 260, 320));
-    // [T-111 L3] Las 9 del menú de portix-wm (con «Consola de recuperación» e «Instalar en un
-    // disco»): la última acaba antes de la raya de «Salir al Shell».
-    let filas = 9;
-    assert!(MENU_PRIMERA_FILA + MENU_FILA * filas <= MENU_SALIR, "las 9 filas caben encima de Salir");
+    // [T-111 L3, T-112] Las 10 del menú de portix-wm (con «Consola de recuperación», «Instalar en
+    // un disco» y «Ayuda»): la última acaba justo en la raya de «Salir al Shell».
+    let filas = 10;
+    assert!(MENU_PRIMERA_FILA + MENU_FILA * filas <= MENU_SALIR, "las 10 filas caben encima de Salir");
     for f in 0..filas {
         let y = m.y + 76 + f * 22;
         assert_eq!(clic_menu(100, y, ALTO, filas, bar_y), ClicMenu::Abrir(f));
         assert_eq!(clic_menu(100, y + 21, ALTO, filas, bar_y), ClicMenu::Abrir(f), "toda la fila");
     }
     assert_eq!(clic_menu(100, m.y + 75, ALTO, filas, bar_y), ClicMenu::Nada, "encima de la primera fila");
-    assert_eq!(clic_menu(100, m.y + 76 + 22 * filas, ALTO, filas, bar_y), ClicMenu::Nada, "debajo de la última");
+    assert_eq!(clic_menu(100, m.y + 76 + 22 * filas, ALTO, filas, bar_y), ClicMenu::Salir, "debajo de la última, Salir");
+    assert_eq!(clic_menu(100, m.y + 76 + 22 * 9, ALTO, 9, bar_y), ClicMenu::Nada, "con 9 filas queda un hueco sin nada");
     assert_eq!(clic_menu(100, m.y + 296, ALTO, filas, bar_y), ClicMenu::Salir);
     assert_eq!(clic_menu(100, m.y + 319, ALTO, filas, bar_y), ClicMenu::Salir);
     assert_eq!(clic_menu(m.x + 260, m.y + 100, ALTO, filas, bar_y), ClicMenu::Cerrar, "un clic fuera, a la derecha, lo cierra");

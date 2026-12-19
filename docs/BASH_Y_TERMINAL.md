@@ -1,9 +1,9 @@
-# GNU bash, nano y la terminal del escritorio
+# GNU bash, nano y las terminales de Portix
 
 > **Estado:** vigente · **Depende de:** — · **Revisado:** `99a44b4`
 
 Desde v2.0.0 la imagen de disco de Portix trae **GNU bash 5.2.37** y **GNU nano
-8.4** de Debian 13 «trixie», sin modificar, y el escritorio tiene una terminal
+8.4** de Debian 13 «trixie», sin modificar, y el sistema tiene una terminal
 real a pantalla completa para usarlos. Este documento explica cómo se usa, qué
 hay dentro de la imagen, cómo se construye y qué límites tiene.
 
@@ -14,26 +14,28 @@ generada por `scripts/build.py --no-run` el 2026-11-28.
 
 ## 1. Abrir la terminal
 
-Cualquiera de estas tres acciones abre GNU bash a pantalla completa:
+Desde T-112 el núcleo no tiene escritorio propio: la pantalla es la consola de texto del núcleo
+o, mientras corre, el escritorio `portix-wm` ([`UI.md`](UI.md)). Hay tres maneras de abrir GNU bash:
 
 | Acción | Dónde |
 |---|---|
-| Clic en el icono **Terminal** (`>_`), o menú **Portix** > Terminal | escritorio, columna izquierda |
-| `Ctrl+Alt+T` | en cualquier momento con el escritorio activo |
-| Escribir `bash` (o `nano fichero`, `exec <programa>`, cualquier ELF del `PATH`) | **Consola de recuperación** (menú **Portix**) |
+| Botón **PORTIX OS** > **Terminal** | escritorio `portix-wm`: bash en una ventana, sobre un pty |
+| `Ctrl+Alt+T` (teclado PS/2) | consola de texto del núcleo: bash a pantalla completa |
+| Escribir `run bash` (o `run nano fichero`, `run <programa>`) | consola de texto del núcleo |
 
-La barra superior recuerda `Portix OS | bash | escribe 'exit' para volver al
-escritorio`. Al salir (`exit` o `Ctrl+D` en una línea vacía) el escritorio se
-repinta tal como estaba.
+En la consola del núcleo, la barra superior recuerda `Portix OS | bash | escribe 'exit' para
+volver a la consola`. Al salir (`exit` o `Ctrl+D` en una línea vacía) vuelve la consola con el
+prompt.
 
-El prompt es `root@portix:<directorio>#`. La sesión abierta con el icono o
-`Ctrl+Alt+T` empieza en `/home/user`; `cd` lleva a `/root` (`$HOME`).
+El prompt es `root@portix:<directorio>#`. La sesión de `Ctrl+Alt+T` empieza en el directorio de la
+consola; `cd` lleva a `/root` (`$HOME`).
 
 > La **ISO** (`portix.iso`) lleva la raíz con bash, nano y coreutils y el
 > cargador la deja en RAM (BIOS y UEFI). Lo que escribas se pierde al apagar
 > salvo que tengas un disco de persistencia (`persistencia crear N confirmar`
-> en la terminal del escritorio; ver `docs/BOOT.md`). Si la RAM no basta, el
-> escritorio arranca en MODO DEGRADADO y la terminal lo explica. `portix.img`,
+> en la consola del núcleo o en la Consola de recuperación del escritorio; ver
+> `docs/BOOT.md`). Si la RAM no basta, el sistema arranca en MODO DEGRADADO y la
+> consola lo explica. `portix.img`,
 > `.vdi` y `.vmdk` guardan los cambios en su propia raíz ext2.
 
 ---
@@ -125,16 +127,19 @@ La CI (`.github/workflows/build.yml`) activa `PORTIX_EXIGIR_BASE=1` y
 
 ## 5. Cómo funciona por dentro
 
-- **Lanzamiento** — `kernel/src/ui/window/terminal_exec.rs` resuelve el
-  programa en el `PATH` y deja la orden en `pending_exec`; el bucle principal
-  (`kernel/src/main.rs`) llama a `ui::terminal_r3::sesion`, que crea el proceso
-  Ring 3 y bloquea el escritorio hasta que termina.
-- **Emulador** — `kernel/src/ui/terminal_r3.rs` interpreta la salida de fd 1/2
-  como xterm: CSI de cursor y borrado, regiones de desplazamiento, SGR de
+- **Lanzamiento** — `Ctrl+Alt+T` en el bucle principal (`kernel/src/main.rs`)
+  llama a `ui::terminal_r3::sesion`, que busca el programa en `/bin`,
+  `/usr/bin` y `/usr/local/bin`, crea el proceso Ring 3 y bloquea la consola
+  hasta que termina. La Terminal de `portix-wm` lanza bash en un pty
+  (`userland/bin/portix-wm/src/sesion.rs`).
+- **Emulador** — `kernel/src/ui/vt.rs` interpreta la salida de fd 1/2 como
+  xterm: CSI de cursor y borrado, regiones de desplazamiento, SGR de
   16/256/24 bits, pantalla alternativa `?1049`, modos `?1`, `?7`, `?25`, y
-  responde a DSR/DA. Rejilla de celdas 8×16 sobre todo el framebuffer;
-  `TIOCGWINSZ` devuelve su tamaño real. La salida sigue copiándose al puerto
-  serie (la suite la lee).
+  responde a DSR/DA. La consola del núcleo (`ui/terminal_r3.rs`) lo pinta en
+  una rejilla de celdas 8×16 sobre todo el framebuffer, solo las celdas que
+  cambian (`ui/pantalla_vt.rs`); la Terminal de `portix-wm` usa el mismo
+  fichero. `TIOCGWINSZ` devuelve el tamaño real de la rejilla. La salida sigue
+  copiándose al puerto serie (la suite la lee).
 - **Teclado** — las teclas especiales se traducen a secuencias xterm. La
   disciplina de línea de `kernel/src/syscall/mod.rs` respeta `termios`: en modo
   canónico hace eco y edición de línea, `ICRNL` sólo se aplica si está activo
@@ -151,8 +156,8 @@ La CI (`.github/workflows/build.yml`) activa `PORTIX_EXIGIR_BASE=1` y
 - Teclado **US** fijo (no hay selector de distribución).
 - La fuente es ASCII de 8×8 escalada a 8×16: los caracteres fuera de ASCII se
   ven como `?`.
-- Sin scrollback, pestañas ni ratón dentro de la terminal; una sola sesión a
-  la vez y el escritorio queda en pausa mientras dura.
+- En la consola del núcleo: sin scrollback, pestañas ni ratón; una sola sesión
+  a la vez y la consola queda en pausa mientras dura.
 - En bash, `ls` y el resto de coreutils son los de GNU (`/usr/bin` va antes
   en el `PATH`). La shell propia (`/bin/sh`) usa el `ls` nativo de `/bin`, que
   no acepta ficheros como argumento, sólo directorios.

@@ -126,88 +126,94 @@
  "nota_reales": "Tokens *PASS* que se emiten solo tras una comprobacion; test_sin_banners_falsos.py exige que cada uno vaya tras un if/match.",
  "rotulos_runner": {
   "revisado": "2026-12-08 (T-106)",
-  "nota": "Comprobaciones del runner que esperan un rotulo PASS/OK de un programa propio, o una linea de la salida de test_ui. Cada una dice por que el rotulo no basta por si solo para mentir. 'condicional': el emisor (seccion 'emisores') solo lo imprime tras una de sus guardas, en la misma linea o en las 10 anteriores. {'valores': n}: el runner lee ademas al menos n lineas con valores desde el indice tomado justo antes. {'efecto': t}: la comprobacion siguiente del runner espera t, el efecto observable. 'real': token de la lista 'reales'. 'dato': el texto es el dato que viaja por el nucleo y el emisor solo lo tiene en 'solo_en'. test_sin_banners_falsos.py (RotulosDelRunner) lo hace cumplir.",
+  "nota": "Comprobaciones del runner que esperan un rotulo PASS/OK de un programa propio, o una linea de la salida de test_consola. Cada una dice por que el rotulo no basta por si solo para mentir. 'condicional': el emisor (seccion 'emisores') solo lo imprime tras una de sus guardas, en la misma linea o en las 10 anteriores. {'valores': n}: el runner lee ademas al menos n lineas con valores desde el indice tomado justo antes. {'efecto': t}: la comprobacion siguiente del runner espera t, el efecto observable. 'real': token de la lista 'reales'. 'dato': el texto es el dato que viaja por el nucleo y el emisor solo lo tiene en 'solo_en'. test_sin_banners_falsos.py (RotulosDelRunner) lo hace cumplir.",
   "emisores": {
    "ARG-AL-BORDE-OK": {
     "fichero": "userland/bin/forkargs/src/main.rs",
     "solo_en": "let msg = b\"ARG-AL-BORDE-OK\\0\";"
    },
-   "Archivos: carpeta personal, lugares, Subir y Atras": {
-    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+   "Consola de texto del nucleo (VT a pantalla completa): 100% PASS": {
+    "fichero": "kernel/src/console/terminal/commands/consola.rs",
     "guardas": [
-     "if ok(8) {"
+     "if r.is_ok() {"
     ]
    },
-   "Calculadora: Evaluacion aritmetica interactiva": {
-    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+   "Pantalla: la consola cubre la pantalla entera": {
+    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "guardas": [
+     "if ok(1) {"
+    ]
+   },
+   "Colores: SGR 30-37 (texto) y 40-47 (fondo) con la paleta xterm": {
+    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "guardas": [
+     "if ok(2) {"
+    ]
+   },
+   "Cursor: CSI fila;col H y movimientos relativos A B C D": {
+    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "guardas": [
+     "if ok(3) {"
+    ]
+   },
+   "Borrado: CSI 2J (pantalla) y CSI K (linea)": {
+    "fichero": "kernel/src/console/terminal/commands/consola.rs",
     "guardas": [
      "if ok(4) {"
     ]
    },
-   "Compositor: Arrastre de ventanas": {
-    "fichero": "kernel/src/console/terminal/commands/mod.rs",
-    "guardas": [
-     "if ok(10) {"
-    ]
-   },
-   "Consola de recuperacion: teclado, uptime, ps y free": {
-    "fichero": "kernel/src/console/terminal/commands/mod.rs",
-    "guardas": [
-     "if ok(12) {"
-    ]
-   },
-   "Datos reales: tabla de procesos, estado de red y reloj del RTC": {
-    "fichero": "kernel/src/console/terminal/commands/mod.rs",
-    "guardas": [
-     "if ok(6) {"
-    ]
-   },
-   "Editor: escritura, salto de linea y borrado": {
-    "fichero": "kernel/src/console/terminal/commands/mod.rs",
-    "guardas": [
-     "if ok(9) {"
-    ]
-   },
-   "Menu Portix: se abre desde las dos barras": {
-    "fichero": "kernel/src/console/terminal/commands/mod.rs",
-    "guardas": [
-     "if ok(12) {"
-    ]
-   },
-   "Monitor: Conmutacion de 4 pestanas": {
-    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+   "Pantalla alterna (?1049) y region de desplazamiento": {
+    "fichero": "kernel/src/console/terminal/commands/consola.rs",
     "guardas": [
      "if ok(5) {"
     ]
    },
-   "Pipelines: Tuberias y filtros interactivos": {
-    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+   "Consola del nucleo: cada linea llega a la pantalla con su color": {
+    "fichero": "kernel/src/console/terminal/commands/consola.rs",
     "guardas": [
-     "if ok(14) {"
+     "if ok(6) {"
     ]
    },
-   "Redireccion: Escritura y persistencia VFS": {
-    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+   "Prompt y eco de lo tecleado, con retroceso": {
+    "fichero": "kernel/src/console/terminal/commands/consola.rs",
     "guardas": [
-     "if ok(13) {"
+     "if ok(7) {"
+    ]
+   },
+   "Paso a graficos y vuelta al texto: se repinta entera": {
+    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "guardas": [
+     "if ok(8) {"
+    ]
+   },
+   "Repintado: una linea nueva mueve la pantalla y no repinta el resto": {
+    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "guardas": [
+     "if ok(9) {"
+    ]
+   },
+   "Programas: la salida de /bin/uname llega a la pantalla": {
+    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "guardas": [
+     "if ok(10) {"
+    ]
+   },
+   "Informes: CSI 6n responde la posicion del cursor": {
+    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "guardas": [
+     "if ok(11) {"
+    ]
+   },
+   "Autoajuste y tabulador OK": {
+    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "guardas": [
+     "if ok(12) {"
     ]
    },
    "T013-PASS": {
     "fichero": "scripts/prueba_t013.sh",
     "guardas": [
      "[ ! -e /usr/bin/t013prueba ] || { echo \"T013-FALLO sigue existiendo\"; exit 1; }"
-    ]
-   },
-   "UI Window Compositor & User Interaction: 100% PASS": {
-    "fichero": "kernel/src/console/terminal/commands/mod.rs",
-    "guardas": [
-     "if r.is_ok() {"
-    ]
-   },
-   "VFS: Montaje de particiones Ext2 OK": {
-    "fichero": "kernel/src/console/terminal/commands/mod.rs",
-    "guardas": [
-     "if ok(15) {"
     ]
    },
    "[CURL-TLS-OK]": {
@@ -401,18 +407,19 @@
    "Store: reinstalacion real desde la tienda (ciclo completo)": "condicional",
    "Kernel: execve copia argv al borde de pagina del heap (regresion fork+exec)": "dato",
    "Kernel: waitpid entrega estado POSIX (WIFEXITED/WEXITSTATUS)": "condicional",
-   "Interactive Window Compositor & User Experience Suite": "condicional",
-   "Window Manager: Start Menu Click & Focus": "condicional",
-   "Window Manager: Interactive Calculator Keypad & Keyboard": "condicional",
-   "Window Manager: Interactive System Monitor Tabs": "condicional",
-   "Window Manager: Recovery Console Keyboard & Real Commands": "condicional",
-   "Window Manager: Window Dragging & Z-Order Compositing": "condicional",
-   "Window Manager: Files Places, Up & Back": "condicional",
-   "Window Manager: Editor Typing & Line Editing": "condicional",
-   "Window Manager: Real Process Table, Network State & RTC Clock": "condicional",
-   "Window Manager: Interactive Shell Pipelines (|)": "condicional",
-   "Window Manager: Interactive VFS Redirection (>)": "condicional",
-   "Window Manager: Ext2 Filesystem Mount": "condicional",
+   "Consola de texto: los 12 pasos de test_consola (T-112)": "condicional",
+   "Consola de texto: cubre la pantalla entera": "condicional",
+   "Consola de texto: colores SGR 30-37 y 40-47": "condicional",
+   "Consola de texto: cursor CSI fila;col H y relativos": "condicional",
+   "Consola de texto: borrado CSI 2J y CSI K": "condicional",
+   "Consola de texto: pantalla alterna y region de desplazamiento": "condicional",
+   "Consola de texto: las lineas del nucleo llegan con su color": "condicional",
+   "Consola de texto: prompt y eco de lo tecleado": "condicional",
+   "Consola de texto: paso a graficos y vuelta al texto": "condicional",
+   "Consola de texto: repintado por diferencias": "condicional",
+   "Consola de texto: la salida de un programa llega a la pantalla": "condicional",
+   "Consola de texto: CSI 6n responde la posicion": "condicional",
+   "Consola de texto: autoajuste y tabulador": "condicional",
    "T-005: las 6 comprobaciones de hilos pasan (el programa lo decide, no la suite)": "condicional",
    "T-017: las 5 comprobaciones pasan (el programa lo decide, no la suite)": "condicional",
    "T-237: con la raiz de la imagen, UTF-16 e ISO-8859-1 convierten con los bytes exactos e IBM037 no esta (EINVAL)": "condicional",

@@ -119,7 +119,7 @@ dispara forensia (seccion 6), no un reinicio a ciegas.
 | `grep -a` / `python3` con `errors='replace'` | Logs mixtos texto/binario. Jamas `open(img).read()` completo. |
 | Screendump QMP (`capturar_png`) | Evidencia visual: se genera en la misma corrida que la prueba. |
 | `build/dist/kernel.elf` (release: `kernel.elf.xz`) | (2.1.0) Nucleo con tablas de lineas: `addr2line -f -C -e kernel.elf 0xffffffff8012abcd` traduce el RIP de un `#PF` o panico a funcion y linea; `gdb kernel.elf` + `qemu ... -s -S` para depurar en vivo. |
-| `dmesg [N\|-g TEXTO]`, `/var/log/dmesg` | (2.1.0) Registro del nucleo desde el propio sistema, sin cable serie: anillo de 128 KiB en la terminal del escritorio; se guarda en `/var/log/dmesg` al llegar a PID 1. |
+| `dmesg [N\|-g TEXTO]`, `/var/log/dmesg` | (2.1.0) Registro del nucleo desde el propio sistema, sin cable serie: anillo de 128 KiB en la consola del núcleo; se guarda en `/var/log/dmesg` al llegar a PID 1. |
 | `depuracion on\|off`, `/etc/portix/depuracion` | (2.1.0) Trazas detalladas en caliente o desde el arranque (si el fichero existe en la raiz). |
 | `scripts/ci_arranque.py [--caso img-uefi]` | (2.1.0) Arranque real de img/ISO x BIOS/UEFI con el log serie en `build/logs/arranque-<caso>.log`; lo mismo que ejecuta la CI. |
 | `scripts/fuzz_syscalls.py [--minutos N] [--semilla S]` | (T-225) Fuzzer de syscalls: arranca la imagen, lanza `portix-fuzz` en modo estrés (hilos con llamadas aleatorias y uno que desmapea) y vuelve a arrancar tras cada parada hasta agotar el tiempo. Cada parada (pánico, cuelgue, fin de QEMU) sale con su firma, la semilla y la ronda; el informe va a `build/logs/fuzz-informe.json` y el log serie de cada arranque a `build/logs/fuzz-<n>.log`. |

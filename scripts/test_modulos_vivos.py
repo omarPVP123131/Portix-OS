@@ -20,7 +20,6 @@ SIN_REFERENCIA_PERMITIDOS = {
     "fs/ramfs_adaptador.rs",          # impl SistemaDeFicheros (vfs lo usa por el rasgo)
     "graphics/driver/mod.rs",         # vacío; el módulo vive en sus hijos
     "graphics/render/mod.rs",
-    "ui/window/terminal_exec.rs",     # impl WindowManager: se llama por métodos
 }
 
 

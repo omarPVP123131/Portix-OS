@@ -74,6 +74,17 @@ Ninguna abierta.
   `/dev/recuperacion` (solo root). La instalación corre en un proceso hijo y el escritorio responde
   mientras copia ([evidencia](../../evidencias/t111/L3.md)). Con L1–L3, `portix-wm` iguala al
   escritorio del núcleo en terminal, editor y recuperación; que lo lance `init` es T-112.
+- **2026-12-19 · T-112 en dos partes (decisiones del usuario).** L1: el escritorio del núcleo
+  desaparece y la pantalla es la consola de texto a pantalla completa; la Ayuda del primer arranque
+  pasa a `portix-wm`. L2: `init` lanza `portix-wm`; si muere, lo reinicia, y tras 3 fallos en un
+  minuto aparece la consola con un mensaje y una orden para reintentar. **Ctrl+Alt+F1 es el
+  escritorio y Ctrl+Alt+F2 la consola** (cambia el orden F1/F2 de la decisión vigente).
+- **2026-12-19 · T-112 L1 hecho.** `kernel/src/ui/window/` se borra: el núcleo solo tiene la consola
+  de texto a pantalla completa (`ui/terminal_r3.rs`), con el mismo intérprete VT que la Terminal de
+  `portix-wm` (`ui/vt.rs`) y repintado por diferencias (`ui/pantalla_vt.rs`). Cuando un programa
+  mapea el framebuffer, la consola deja de pintar y, al soltarlo, se repinta entera. La Ayuda es una
+  ventana de `portix-wm`, que solo se abre sola en la sesión de `init` (`--sesion`) hasta que se
+  cierra. `test_consola` sustituye a `test_ui` ([evidencia](../../evidencias/t112/L1.md)).
 
 ## Criterio de aceptación
 

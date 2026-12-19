@@ -10,6 +10,10 @@ mod font;
 mod sesion;
 mod store;
 mod ventanas;
+// [T-112] Un solo intérprete VT: el de la consola del núcleo, que la Terminal comparte.
+// `tomar_subidas` es de la consola del núcleo (repintado por diferencias); aquí no se usa.
+#[allow(dead_code)]
+#[path = "../../../../kernel/src/ui/vt.rs"]
 mod vt;
 #[path = "../../portix-wl/src/real.rs"]
 mod wayland;
@@ -252,6 +256,59 @@ const IDX_EDITOR: usize = 10;
 const IDX_RECUPERACION: usize = 11;
 /// Fila del menú que abre la recuperación con el asistente de instalación.
 const MENU_INSTALAR: &str = "Instalar en un disco";
+/// [T-112] La Ayuda (ventana 15), que antes era del escritorio del núcleo.
+const IDX_AYUDA: usize = 12;
+/// Existe en cuanto se cierra la Ayuda: desde entonces no vuelve a abrirse sola.
+const MARCA_AYUDA: &str = "/var/lib/portix/ayuda-vista";
+
+/// Texto de la Ayuda (una pantalla). Solo ASCII: la fuente no tiene acentos.
+const AYUDA: &[&str] = &[
+    "BIENVENIDO A PORTIX",
+    "",
+    "La terminal",
+    "  Boton PORTIX OS > Terminal: GNU bash en una ventana.",
+    "  Editor de texto abre nano: Ctrl+O guarda y Ctrl+X sale.",
+    "",
+    "Instalar programas (en la terminal, con red)",
+    "  pkg deb-update            descarga el indice de Debian 13",
+    "  pkg deb-add tcc           instala un paquete y sus dependencias",
+    "",
+    "Donde estan tus ficheros",
+    "  /home/user es tu carpeta. Abrela con Archivos;",
+    "  los ficheros de texto se abren en el Editor de texto.",
+    "",
+    "Instalar Portix en un disco",
+    "  Boton PORTIX OS > Instalar en un disco: eliges el disco y,",
+    "  si escribes confirmar, se BORRA y se instala Portix en el.",
+    "",
+    "Si algo falla",
+    "  Boton PORTIX OS > Consola de recuperacion. Si el escritorio no",
+    "  arranca, queda la consola de texto del sistema.",
+    "  Informa del fallo en github.com/omarPVP123131/Portix-OS/issues",
+    "",
+    "Cierra esta ventana con la x; no volvera a abrirse sola.",
+    "Para verla otra vez: Boton PORTIX OS > Ayuda.",
+];
+
+/// ¿Se abre sola la Ayuda? Sólo en la sesión que lanza `init` (`--sesion`), si nunca se cerró
+/// (la marca no existe) y hay un /var donde dejarla. Un `run portix-wm` de la suite o con
+/// clientes Wayland no la abre: taparía la Terminal a la que se teclea.
+fn ayuda_primer_arranque(sesion: bool) -> bool {
+    sesion && !existe(MARCA_AYUDA.as_bytes(), 0) && existe(b"/var", 0)
+}
+
+/// Cerrar la Ayuda la da por vista (como hacía el escritorio del núcleo).
+fn marcar_ayuda_vista() {
+    for d in ["/var/lib", "/var/lib/portix"] { let _ = portix_rt::fs::mkdir(d, 0o755); }
+    use portix_rt::fs::{File, O_WRONLY, O_CREAT};
+    match File::open(MARCA_AYUDA, O_WRONLY | O_CREAT) {
+        Ok(f) => {
+            let _ = f.write(b"1\n");
+            println!("[PORTIX-WM] Ayuda vista: {} (no vuelve a abrirse sola)", MARCA_AYUDA);
+        }
+        Err(e) => println!("[PORTIX-WM] no se pudo crear {} rc={}", MARCA_AYUDA, e),
+    }
+}
 
 // ── [T-226] DOOM de Debian (RFC-0016) ─────────────────────────────────────────
 // No viene en la imagen: se instala dentro de Portix con `pkg deb-add chocolate-doom freedoom`
@@ -331,7 +388,7 @@ fn doom_argumentos(iwad: &'static [u8]) -> [&'static [u8]; 9] {
 }
 
 /// Aplicaciones del menú de inicio, en orden, con el índice de su ventana en `wins`.
-const MENU_APPS: [(&str, u32, usize); 9] = [
+const MENU_APPS: [(&str, u32, usize); 10] = [
     ("Terminal", 0x60a5fa, IDX_TERMINAL),
     ("Archivos", 0xfbbf24, IDX_ARCHIVOS),
     ("Editor de texto", 0xf0abfc, IDX_EDITOR),
@@ -342,6 +399,7 @@ const MENU_APPS: [(&str, u32, usize); 9] = [
     // [T-111 L3] Las dos abren la ventana de recuperación: la consola, o el asistente de `install`.
     ("Consola de recuperación", 0xfb923c, IDX_RECUPERACION),
     (MENU_INSTALAR, 0xf43f5e, IDX_RECUPERACION),
+    ("Ayuda", 0x22d3ee, IDX_AYUDA),
 ];
 
 #[derive(Clone)]
@@ -453,6 +511,7 @@ impl Window {
             5 => self.draw_files_explorer(fb),
             6 => self.draw_text_editor(fb),
             9 => store.draw(fb, self.x, self.y, self.width, self.height),
+            15 => self.draw_ayuda(fb),
             _ => {}
         }
     }
@@ -481,6 +540,17 @@ impl Window {
         if self.entradas.len() > filas {
             let mas = alloc::format!("... y {} mas", self.entradas.len() - filas);
             font::draw_str(fb, self.x + 24, self.y + self.height - 18, &mas, 0x565f89);
+        }
+    }
+
+    fn draw_ayuda(&self, fb: &Framebuffer) {
+        fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, self.height - 46, 0x1a1b26);
+        let max_c = (self.width.saturating_sub(40)) / 8;
+        let filas = (self.height.saturating_sub(56)) / 16;
+        for (i, l) in AYUDA.iter().take(filas).enumerate() {
+            let col = if i == 0 { 0x22d3ee } else if !l.starts_with(' ') { 0xfbbf24 } else { 0xc0caf5 };
+            let fin = l.char_indices().nth(max_c).map(|(k, _)| k).unwrap_or(l.len());
+            font::draw_str(fb, self.x + 20, self.y + 44 + i * 16, &l[..fin], col);
         }
     }
 
@@ -1252,6 +1322,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         Window::new(14, 620, 420, 254, 282, "Cliente Wayland 4 (wl_shm)", false, 1),
         Window::new(7, 80, 60, ancho_vt, alto_vt, "Editor de texto", false, 1),
         Window::new(8, 100, 70, ancho_vt, alto_vt, "Consola de recuperación", false, 1),
+        Window::new(15, 120, 60, (68 * 8 + 40).min(fb.width.saturating_sub(24)), (AYUDA.len() * 16 + 60).min(fb.height.saturating_sub(100)), "Ayuda", false, 1),
     ];
     for w in wins.iter_mut().skip(IDX_WL0) { w.visible = false; }
     wins[IDX_VISOR].ruta = alloc::string::String::from("/etc/os-release");
@@ -1315,6 +1386,11 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     // las propias están ocultas y el foco lo toma el primer cliente que pinta).
     for w in wins.iter_mut() { w.active = false; }
     if wins[1].visible { ventanas::enfocar(&mut wins, 1, &mut z_counter); }
+    // [T-112] La Ayuda del primer arranque, encima de todo (la única que se abre sola).
+    if !(launch_exec || launch_simple || launch_terminal || launch_gtk4) && ayuda_primer_arranque(argument_present(argc, argv, b"--sesion")) {
+        ventanas::abrir(&mut wins, IDX_AYUDA, &mut z_counter);
+        println!("[PORTIX-WM] Ayuda de primer arranque abierta ({} no existe)", MARCA_AYUDA);
+    }
     let wayland_had_frame = false;
     let wayland_pass_pending = false;
     // [HITO2] Estado por slot (ventanas 11..14 = indices 10..13).
@@ -1914,6 +1990,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                         if w_idx == IDX_TERMINAL { if let Some(mut t) = sesiones.terminal.take() { t.terminar(); } }
                         if w_idx == IDX_EDITOR { if let Some(mut t) = sesiones.editor.take() { t.terminar(); } }
                         if w_idx == IDX_RECUPERACION { if let Some(mut t) = sesiones.recuperacion.take() { t.terminar(); } }
+                        if w_idx == IDX_AYUDA { marcar_ayuda_vista(); }
                         ventanas::cerrar_ventana(&mut wins, w_idx);
                         need_tiling_recalc = true;
                     }

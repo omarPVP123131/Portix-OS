@@ -5242,6 +5242,8 @@ pub fn process_exit(pid: u64, code: i32) {
         .map(paginas_residentes).unwrap_or(0);
     // [T-247] Si tenía el teclado (`poll_key`), lo suelta y vacía el anillo.
     crate::syscall::release_keyboard(pid);
+    // [T-112] Si tenía el framebuffer, la pantalla vuelve a la consola de texto.
+    crate::ui::terminal_r3::soltar_pantalla(pid);
     let guard = PROCESS_TABLE.lock();
     let (es_hilo, cr3, ks_base, us_phys, end_break, mmap_end, slot, image_end_fin) = {
         let mut ptr: *mut Process = core::ptr::null_mut();

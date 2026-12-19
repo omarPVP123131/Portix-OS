@@ -80,7 +80,7 @@ Rufus o balenaEtcher en modo **DD / imagen** con `portix.img`.
 Ventoy arranca `portix.iso`. La ISO lleva la raíz (bash, nano, coreutils) y la
 carga en RAM. Para conservar los cambios, conecta otro disco y ejecuta
 `persistencia` (lista los discos) y `persistencia crear N confirmar` en la
-terminal del escritorio: **borra ese disco** y desde el siguiente arranque la
+consola del núcleo: **borra ese disco** y desde el siguiente arranque la
 ISO guarda en él lo que escribas. Para un sistema persistente sin ISO, graba
 `portix.img` directamente.
 
@@ -99,16 +99,17 @@ ISO guarda en él lo que escribas. Para un sistema persistente sin ISO, graba
 
 ## 5. Qué esperar al arrancar
 
-1. Stage 1/2 cargan el núcleo; se ve el log de arranque y luego el escritorio.
-2. En la VM de referencia (QEMU sin KVM) el escritorio está listo en unos 40 s.
-3. **Ctrl+Alt+T** o el icono **Terminal** abren GNU bash 5.2 a pantalla completa;
-   escribe `ayuda` para la guía rápida. Detalles en
+1. Stage 1/2 cargan el núcleo; se ve el log de arranque en la consola de texto
+   del núcleo, que se queda con el prompt `root@portix:`.
+2. En la VM de referencia (QEMU sin KVM) la consola está lista en unos 40 s.
+3. **Ctrl+Alt+T** abre GNU bash 5.2 a pantalla completa y `run portix-wm` abre
+   el escritorio; escribe `ayuda` para la lista de órdenes. Detalles en
    [`BASH_Y_TERMINAL.md`](BASH_Y_TERMINAL.md).
 
 ### Instalar en un disco
 
-Desde la ISO (o desde `portix.img`), la orden `install` de la terminal del
-escritorio instala Portix en otro disco ATA/IDE o SATA:
+Desde la ISO (o desde `portix.img`), la orden `install` de la consola del
+núcleo instala Portix en otro disco ATA/IDE o SATA:
 
 ```text
 install                  # lista los discos
@@ -147,7 +148,7 @@ cable serie o un adaptador USB-serie:
 screen /dev/ttyUSB0 115200
 ```
 
-Sin cable serie, el mismo registro está en la terminal del escritorio (`dmesg`,
+Sin cable serie, el mismo registro está en la consola del núcleo (`dmesg`,
 `dmesg -g error`) y, una vez arrancado, en `/var/log/dmesg`. `depuracion on`
 añade trazas detalladas.
 

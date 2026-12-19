@@ -101,7 +101,12 @@ impl Terminal {
         // metía ceros en la serie y rompía la observabilidad.
         crate::drivers::serial::write_bytes_texto(s);
         crate::drivers::serial::write_str("\r\n");
+        a_pantalla(s, color);
+        self.guardar_en_anillo(s, color);
+    }
 
+    /// La línea en el anillo de la consola (lo que lee `history` y compañía).
+    fn guardar_en_anillo(&mut self, s: &[u8], color: LineColor) {
         let mut start = 0;
         loop {
             let end   = (start + TERM_COLS).min(s.len());
@@ -191,6 +196,7 @@ impl Terminal {
         if c < 32 || c >= 127 { return; }
         if self.input_rechazados == 0 && self.input.len() < INPUT_MAX {
             self.input.push(c);
+            crate::ui::terminal_r3::escribir(&[c]); // [T-112] eco en la pantalla
         } else {
             self.input_rechazados = self.input_rechazados.saturating_add(1);
         }
@@ -198,9 +204,15 @@ impl Terminal {
     pub fn backspace(&mut self) {
         if self.input_rechazados > 0 {
             self.input_rechazados -= 1;
-        } else {
-            self.input.pop();
+        } else if self.input.pop().is_some() {
+            crate::ui::terminal_r3::escribir(ECO_RETROCESO);
         }
+    }
+
+    /// [T-112] El prompt en la pantalla (la serie no lo lleva: allí la orden sale entera en la
+    /// línea `root@portix:…$ orden` al pulsar Intro, como siempre).
+    pub fn mostrar_prompt(&self) {
+        crate::ui::terminal_r3::escribir(&prompt_pantalla(&self.cwd[..self.cwd_len.min(40)]));
     }
     pub fn clear_input(&mut self) {
         self.input.clear();
@@ -210,11 +222,22 @@ impl Terminal {
         for l in &mut self.lines { l.len = 0; l.buf[0] = 0; }
         self.line_count    = 0;
         self.scroll_offset = 0;
+        crate::ui::terminal_r3::escribir(b"\x1b[2J\x1b[H"); // [T-112] `clear` también en la pantalla
     }
 
     // ══ Enter ════════════════════════════════════════════════════════════════
 
+    /// Ejecuta la línea escrita y vuelve a mostrar el prompt en la pantalla.
     pub fn enter(
+        &mut self,
+        hw:  &crate::arch::hardware::HardwareInfo,
+        pci: &crate::drivers::bus::pci::PciBus,
+    ) {
+        self.ejecutar_linea(hw, pci);
+        self.mostrar_prompt();
+    }
+
+    fn ejecutar_linea(
         &mut self,
         hw:  &crate::arch::hardware::HardwareInfo,
         pci: &crate::drivers::bus::pci::PciBus,
@@ -227,7 +250,11 @@ impl Terminal {
         echo.extend_from_slice(&self.cwd[..cl]);
         echo.extend_from_slice(b"$ ");
         echo.extend_from_slice(&self.input);
-        self.write_bytes(&echo, LineColor::Prompt);
+        // [T-112] En la pantalla el prompt y lo tecleado ya están: sólo baja de línea.
+        crate::drivers::serial::write_bytes_texto(&echo);
+        crate::drivers::serial::write_str("\r\n");
+        self.guardar_en_anillo(&echo, LineColor::Prompt);
+        crate::ui::terminal_r3::escribir(b"\r\n");
 
         // [T-022] Nunca despachar el prefijo que cupo como si fuera la orden.
         if self.input_rechazados > 0 {
@@ -266,4 +293,46 @@ impl Terminal {
         commands::dispatch(self, &cmd_buf, &args_buf, hw, pci);
         self.clear_input();
     }
+}
+
+// ══ Pantalla (T-112) ═════════════════════════════════════════════════════════
+
+/// Retroceso en la pantalla: atrás, espacio, atrás.
+pub const ECO_RETROCESO: &[u8] = b"\x08 \x08";
+
+/// SGR de cada color de línea (paleta xterm de `ui/vt.rs`).
+pub fn sgr_de(color: LineColor) -> &'static [u8] {
+    match color {
+        LineColor::Normal  => b"\x1b[0m",
+        LineColor::Success => b"\x1b[92m",
+        LineColor::Warning => b"\x1b[93m",
+        LineColor::Error   => b"\x1b[91m",
+        LineColor::Info    => b"\x1b[96m",
+        LineColor::Prompt  => b"\x1b[1;33m",
+        LineColor::Header  => b"\x1b[1;94m",
+    }
+}
+
+/// Bytes que una línea de la consola manda a la pantalla: su color, el texto (lo no imprimible
+/// como '.', igual que en la serie: un ESC suelto no puede mover el cursor) y el salto.
+pub fn linea_pantalla(s: &[u8], color: LineColor) -> Vec<u8> {
+    let mut v = Vec::with_capacity(s.len() + 16);
+    v.extend_from_slice(sgr_de(color));
+    v.extend(s.iter().map(|&b| if b < 0x20 || b == 0x7F { b'.' } else { b }));
+    v.extend_from_slice(b"\x1b[0m\r\n");
+    v
+}
+
+/// El prompt de la pantalla con la carpeta actual.
+pub fn prompt_pantalla(cwd: &[u8]) -> Vec<u8> {
+    let mut v = Vec::with_capacity(cwd.len() + 32);
+    v.extend_from_slice(sgr_de(LineColor::Prompt));
+    v.extend_from_slice(b"root@portix:");
+    v.extend_from_slice(cwd);
+    v.extend_from_slice(b"$ \x1b[0m");
+    v
+}
+
+fn a_pantalla(s: &[u8], color: LineColor) {
+    crate::ui::terminal_r3::escribir(&linea_pantalla(s, color));
 }

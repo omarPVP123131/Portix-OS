@@ -1,49 +1,49 @@
 # Portix OS — Interfaz de usuario
 
-> **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** `99a44b4`
+> **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** `00911ed`
 
-Desde la v2.1.1 el escritorio sigue el plan de [`ESCRITORIO.md`](ESCRITORIO.md): **simple y real**. Todo lo que se ve sale del sistema en ese momento; lo que era decorado se retiró y está apuntado en la sección 3 de ese documento. Este fichero describe cómo está hecho.
+Desde T-112 (parte 1, 2026-12-19) el núcleo **no tiene ventanas ni iconos**. La pantalla tiene dos dueños posibles:
 
-El escritorio vive en el núcleo (`kernel/src/ui/window/`) y se pinta en el framebuffer lineal (VESA en BIOS, GOP en UEFI) a 1024×768. Ya está decidido que sale del núcleo: el escritorio será `portix-wm`, en Ring 3 y reiniciable, y el núcleo se queda con una consola de texto ([RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md), T-112, después de la etapa B). Las reglas del escritorio están en esa RFC.
+- **La consola de texto del núcleo**, a pantalla completa, como una VT de Linux. Es lo que se ve al arrancar.
+- **`portix-wm`**, el escritorio. Es un programa de Ring 3 que se lanza con `run portix-wm` (en la parte 2 de T-112 lo lanzará `init` al arrancar). Mientras corre, la pantalla es suya. Al salir, la consola vuelve a pintarse entera.
 
-## Pantalla
+Las reglas del escritorio están en [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md): todo lo que se ve es real, cada cosa tiene un nombre claro, hay una sola Terminal, nada se abre solo salvo la Ayuda del primer arranque, y no hay jerga.
 
-| Zona | Contenido | Fuente del dato |
-|---|---|---|
-| Barra superior (28 px) | Botón **Portix**, fecha y hora, estado de red, «Teclado: US» | RTC (`time/rtc.rs`, en UTC: aún no hay zona horaria); `nic` y `net` («Red: IP», «Sin red» o «Sin tarjeta de red»); el núcleo sólo tiene la distribución estadounidense |
-| Iconos | Terminal, Archivos, Editor, Calculadora, Monitor, Ayuda | Un clic abre; el segundo clic de un doble clic no relanza |
-| Barra inferior (32 px) | Botón **Portix** y las ventanas abiertas, también las minimizadas | Clic: trae delante, o minimiza si ya estaba delante |
-| Menú Portix | Los seis de arriba, **Consola de recuperación**, Reiniciar y Apagar | Reiniciar y Apagar piden un segundo clic en 5 s (ACPI, `drivers/bus/acpi.rs`) |
+## Consola de texto del núcleo
 
-Las ventanas se arrastran por el título, se redimensionan por la esquina inferior derecha y tienen minimizar, maximizar y cerrar. Tab cambia de ventana (en el Editor inserta espacios) y Escape cierra el menú.
+Una rejilla de celdas de 8×16 sobre todo el framebuffer (128×47 en 1024×768) y una barra de título arriba. Muestra:
 
-## Ventanas
+- los mensajes del arranque;
+- la consola del núcleo (`root@portix:…#`), con sus órdenes: `help`, `run`, `install`, `persistencia`, `ps`, `free`…;
+- la salida de los programas que se lanzan con `run`.
 
-- **Terminal** no es una ventana: abre GNU bash a pantalla completa (`ui/terminal_r3.rs`); `exit` o Ctrl+D vuelve al escritorio. También con Ctrl+Alt+T. Uso y límites en [`BASH_Y_TERMINAL.md`](BASH_Y_TERMINAL.md).
-- **Archivos**: lugares (carpeta personal, raíz, `/tmp` y `/portix/bin` si existen), Atrás y Subir. Doble clic o Intro abre: las carpetas se recorren, los ficheros de texto van al Editor y los programas de `/bin`, `/usr/bin`, `/sbin`, `/usr/sbin`, `/usr/local/bin` o `/portix/bin` se ejecutan en la terminal.
-- **Editor**: texto plano hasta 512 KB, cursor con flechas o clic, Intro, Retroceso, Tab, rueda del ratón, **Guardar** (o Ctrl+S) y **Nuevo** (`/home/user/nota.txt`).
-- **Calculadora**: enteros de 64 bits por teclado o con las teclas en pantalla; la división por cero avisa.
-- **Monitor**, cuatro pestañas (teclas 1-4, flechas o clic):
-  - *CPU*: marca (CPUID), núcleos en línea (`arch/smp.rs`), MHz del TSC calibrado, uso de CPU por programas (ticks del planificador con un proceso en ejecución, muestreado cada segundo), tiempo encendido y procesos activos.
-  - *Memoria*: marcos de 4 KB del asignador físico (`mem/marcos.rs`): total, en uso, libre y pico.
-  - *Procesos*: la tabla del planificador (pid, padre, estado, usuario, tiempo de CPU y nombre).
-  - *Red*: tarjeta, estado, MAC, IP, máscara, pasarela, DNS, DHCP o fija, y paquetes recibidos y enviados.
-- **Ayuda**: una pantalla para empezar. Se abre sola sólo en el primer arranque; al cerrarla se escribe `/var/lib/portix/ayuda-vista`.
-- **Consola de recuperación** (sólo desde el menú): la terminal del núcleo con sus órdenes propias (`help`, `install`, `ps`, `free`…). Funciona aunque la raíz ext2 no monte.
+Se escribe con el teclado PS/2 o por el puerto serie. Las dos entradas van a la misma línea, y lo que imprime la consola sale por los dos sitios. Las líneas del núcleo llevan color: verde si algo salió bien, ámbar para los avisos, rojo para los errores y cian para la información. **Ctrl+Alt+T** abre GNU bash en primer plano sobre la consola; `exit` vuelve a ella. Las órdenes `edit` y `hexedit` abren el editor del núcleo a pantalla completa, y al cerrarlo la consola se repinta.
+
+La consola interpreta la salida como xterm: colores SGR (16, 256 y 24 bits), cursor (`CSI fila;col H` y movimientos relativos), borrado (`CSI 2J`, `CSI K`), regiones de desplazamiento, pantalla alterna `?1049`, autoajuste y tabuladores. También responde a `CSI 6n` y a DA. No pinta cada byte que llega. Guarda lo que ya está en la pantalla y, cuando toca, pinta solo las celdas que cambiaron. Si la pantalla subió, mueve los píxeles en vez de repintarlos. Así un programa que imprime miles de líneas no se frena esperando a la pantalla.
+
+**Paso a gráficos.** Cuando un programa mapea el framebuffer (`portix-wm`, DOOM, un cliente Wayland), la consola deja de pintar, aunque sigue apuntando lo que llega. Cuando el último programa gráfico suelta la pantalla o termina, la consola se repinta entera. En la serie se ve `[CONSOLA] pantalla en modo grafico (pid N)` y después `[CONSOLA] pantalla de vuelta en modo texto`.
+
+`test_consola` comprueba todo esto sobre la consola que está en la pantalla (12 pasos, ver [`ESCRITORIO.md`](ESCRITORIO.md), sección 4). El intérprete y el repintado también se prueban en el anfitrión: `scripts/test_t112_consola_host.py` cubre los TEST 3181, 4021, 4023 y 4024.
+
+## Escritorio (`portix-wm`)
+
+Una barra de tareas abajo con el botón **PORTIX OS** y las ventanas abiertas. El menú de inicio tiene: **Terminal** (GNU bash en un pty), **Archivos**, **Editor de texto** (nano), **Portix-Store**, **Visor de texto**, **Calculadora**, **Monitor del Sistema**, **Consola de recuperación**, **Instalar en un disco** y **Ayuda**. Las ventanas se arrastran por el título y tienen cerrar, minimizar y maximizar. F5–F8 cambian de escritorio, F9 activa el mosaico, F11 pasa a la siguiente ventana y F12 sale. Uso de la Terminal y sus límites en [`BASH_Y_TERMINAL.md`](BASH_Y_TERMINAL.md).
+
+La **Ayuda** se abre sola solo en la sesión que lanza `init` (`portix-wm --sesion`), y solo mientras no exista `/var/lib/portix/ayuda-vista`. Al cerrarla se crea ese fichero y no vuelve a abrirse sola. Desde el menú se puede abrir siempre.
 
 ## Código
 
 | Fichero | Qué hace |
 |---|---|
-| `ui/window/types.rs` | Tipos (`Window`, `WindowManager`, `Accion`), constantes de geometría, menú y helpers de VFS y dibujo |
-| `ui/window/mod.rs` | Creación, abrir, cerrar, foco, minimizar, maximizar y acciones del menú |
-| `ui/window/render.rs` | Todo el pintado; exporta las medidas que usa `input.rs` para que clic y dibujo coincidan |
-| `ui/window/input.rs` | Teclado y ratón |
-| `ui/window/terminal_exec.rs` | Órdenes de la Consola de recuperación y paso de programas a la terminal real |
-| `ui/window/verification.rs` | `test_ui`: recorre el escritorio con clics y teclas sintéticos (ver [`ESCRITORIO.md`](ESCRITORIO.md), sección 4) |
+| `kernel/src/ui/vt.rs` | El intérprete VT (xterm), sin pantalla ni llamadas al sistema. Lo comparten la consola del núcleo y la Terminal de `portix-wm` (que lo incluye con `#[path]`) |
+| `kernel/src/ui/pantalla_vt.rs` | Qué celdas hay que pintar (diferencias con lo pintado y subidas) y el paso entre gráficos y texto. Solo datos |
+| `kernel/src/ui/terminal_r3.rs` | La consola a pantalla completa: el estado (`Vt` + `Pantalla`), el pintado en el framebuffer, los dueños gráficos (`ceder_pantalla`/`soltar_pantalla`) y la sesión de Ctrl+Alt+T |
+| `kernel/src/console/terminal/mod.rs` | La consola del núcleo: cada línea va a la serie, al anillo de `dmesg` y a la pantalla con su color; el prompt y el eco |
+| `kernel/src/console/terminal/commands/consola.rs` | `test_consola` |
+| `userland/bin/portix-wm/` | El escritorio |
 
-El bucle principal (`main.rs`) lee teclado y ratón PS/2, repinta cuando cambia algo y cada medio segundo (reloj y Monitor), y vuelca la región sucia al framebuffer a `RENDER_HZ`. Sin actividad duerme en `hlt` hasta la siguiente interrupción.
+El bucle principal (`main.rs`) lee el teclado PS/2 y la serie, y pinta lo pendiente de la consola cada `RENDER_INTERVAL`. Sin actividad duerme en `hlt` hasta la siguiente interrupción. Las teclas que llegan mientras un programa está en primer plano son de ese programa: al volver a la consola se descartan y no aparecen en su línea.
 
 ## Fuente
 
-Mapa de bits 8×8 (`graphics/render/font.rs`), ASCII 32-127, con un paso de 9 px. Por eso los textos del escritorio van sin tildes ni eñes.
+Mapa de bits 8×16 en la consola y 8×8 en `portix-wm`, ASCII 32-127. Por eso los textos van sin tildes ni eñes.

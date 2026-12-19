@@ -118,12 +118,11 @@ Usa `rep movsd` (x86\_64) para velocidad máxima. Soporta BPP 16, 24 y 32.
 ## Sistema de Layout (proporcional)
 
 `Layout` calcula su geometría a partir de `(fw, fh)`, las dimensiones del
-framebuffer. El escritorio no la usa para pintar: `ui/window/types.rs` fija
-`ANCHO = 1024` y `ALTO = 768` («el resto del núcleo lo asume»). `stage2`
+framebuffer. La consola de texto del núcleo (`ui/terminal_r3.rs`, T-112) no la
+usa: calcula su rejilla con el ancho y el alto reales del framebuffer. `stage2`
 prueba, por orden, los modos VESA 0x118 (1024×768), 0x11B (1280×1024), 0x115
-(800×600), 0x112 y 0x111 (640×480); con un firmware que no dé 1024×768 el
-escritorio se pintaría con una geometría que no es la de la pantalla (sin
-probar; T-194).
+(800×600), 0x112 y 0x111 (640×480); con un firmware que no dé 1024×768 la
+consola tendría otro número de celdas (sin probar fuera de 1024×768; T-194).
 
 ```rust
 Layout {

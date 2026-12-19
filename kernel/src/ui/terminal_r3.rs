@@ -1,143 +1,225 @@
-// ui/terminal_r3.rs — Terminal REAL del escritorio para programas Ring 3.
+// ui/terminal_r3.rs — Consola de texto del núcleo a pantalla completa (VT), T-112.
 //
-// [TERM-R3] Hasta v2.0.0 la ventana «Terminal» del escritorio era una consola
-// simulada dentro del núcleo (terminal_exec.rs): no ejecutaba ELF y la salida
-// de los programas de usuario (fd 1/2) sólo llegaba al puerto serie. Este
-// módulo convierte el framebuffer en un terminal tipo xterm mientras un
-// programa de usuario lanzado desde el escritorio está en primer plano:
+// Desde T-112 el núcleo no tiene ventanas: la pantalla es esta consola, como una VT de Linux.
+// Muestra los mensajes de arranque, la consola del núcleo (`PORTIX>`/`root@portix:`, recuperación
+// e `install`) y la salida de los programas de usuario. Es lo que queda cuando el escritorio
+// (portix-wm, un programa de Ring 3) no está o no arranca.
 //
-//   * sys_write(1|2) entrega los bytes a `escribir()` (además del serie, que
-//     la suite sigue leyendo) y aquí se interpretan como VT100/xterm: CSI de
-//     cursor, borrado, regiones de desplazamiento, SGR de 16/256/24 bits,
-//     pantalla alternativa (?1049), REP, juego de líneas DEC, OSC ignorado.
-//     Es lo que necesitan readline (bash) y ncurses (nano) con
-//     TERM=xterm-256color, que es el TERM del entorno de arranque.
-//   * El teclado PS/2 llega por el camino de siempre (IRQ1 → anillo Ring 3 →
-//     sys_read_stdin); con la sesión activa las teclas especiales se traducen
-//     a secuencias xterm (flechas, Inicio/Fin, Supr, RePág/AvPág, F1–F4) y la
-//     disciplina canónica (eco, borrado, ^C/^Z/^D) la aplica syscall/mod.rs.
-//   * TIOCGWINSZ devuelve el tamaño real de la rejilla.
-//
-// La sesión es bloqueante, igual que `run` en la consola del núcleo: el bucle
-// del escritorio queda detenido dentro de `sesion()` hasta que el proceso
-// termina (`exit` en bash) y entonces se repinta el escritorio entero.
+//   * El intérprete es `ui/vt.rs` (VT100/xterm, el mismo que usa la Terminal de portix-wm):
+//     cursor, borrado, regiones de desplazamiento, SGR de 16/256/24 bits, pantalla alterna...
+//     Es lo que necesitan readline (bash) y ncurses (nano) con TERM=xterm-256color.
+//   * Escriben en ella `Terminal::write_line` (la consola del núcleo, con su color como SGR),
+//     el eco de lo tecleado y sys_write(1|2) de los programas, además del puerto serie, que es
+//     lo que sigue leyendo la suite.
+//   * No se pinta byte a byte: `ui/pantalla_vt.rs` dice qué celdas cambiaron y se pintan como
+//     mucho cada `PINTAR_CADA` ticks durante una ráfaga (y en cuanto el proceso espera), o al
+//     momento en una sesión interactiva.
+//   * Paso a gráficos: el proceso que mapea el framebuffer (sys_mmap_device) se queda con la
+//     pantalla y la consola deja de pintar; cuando sale, la consola se repinta entera.
+//   * Sesión interactiva (`sesion`, Ctrl+Alt+T): un programa en primer plano (bash) recibe el
+//     teclado PS/2 como secuencias xterm y la disciplina canónica la aplica syscall/mod.rs.
+//     TIOCGWINSZ devuelve el tamaño real de la rejilla. La sesión es bloqueante, como `run`.
 
-use alloc::vec;
-use alloc::vec::Vec;
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
+
 use alloc::string::String;
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::arch::spinlock::Spinlock;
 use crate::graphics::driver::framebuffer::{Color, Console};
+use super::pantalla_vt::{Op, Pantalla};
+use super::vt::{Celda, Vt, FG_DEF, BG_DEF, MAX_COLS, MAX_FILAS};
 
-const CEL_W: usize = 8;
-const CEL_H: usize = 16;
-const BARRA_H: usize = 16;
-const MAX_COLS: usize = 200;
-const MAX_FILAS: usize = 80;
-const MAX_PARAMS: usize = 16;
+pub const CEL_W: usize = 8;
+pub const CEL_H: usize = 16;
+pub const BARRA_H: usize = 16;
 
-const FG_DEF: u32 = 0x00D0_D4DA;
-const BG_DEF: u32 = 0x0010_141A;
 const BARRA_BG: u32 = 0x0024_3B55;
 const BARRA_FG: u32 = 0x00FF_FFFF;
 
-/// Paleta xterm de 16 colores (normal + brillante).
-const PALETA16: [u32; 16] = [
-    0x000000, 0xCD3131, 0x0DBC79, 0xE5E510, 0x2472C8, 0xBC3FBC, 0x11A8CD, 0xE5E5E5,
-    0x666666, 0xF14C4C, 0x23D18B, 0xF5F543, 0x3B8EEA, 0xD670D6, 0x29B8DB, 0xFFFFFF,
-];
+/// Ticks (100 Hz) entre dos repintados mientras la salida llega a ráfagas sin sesión interactiva.
+const PINTAR_CADA: u64 = 20;
 
+/// Título de la consola. Sin acentos: la fuente del framebuffer es ASCII.
+const TITULO_CONSOLA: &str = "Portix OS - consola de texto    Ctrl+Alt+T abre bash    'ayuda' lista las ordenes";
+
+/// ¿Hay un programa en primer plano con el teclado (sesión de `sesion`)?
 static ACTIVA: AtomicBool = AtomicBool::new(false);
 /// DECCKM: con el modo «cursor de aplicación» las flechas son ESC O x.
 static CURSOR_APLICACION: AtomicBool = AtomicBool::new(false);
-static ESTADO: Spinlock<Option<Vt>> = Spinlock::new(None);
+/// Hay cambios sin pintar.
+static PENDIENTE: AtomicBool = AtomicBool::new(false);
+/// Tick del último repintado.
+static ULTIMO_PINTADO: AtomicU64 = AtomicU64::new(0);
+/// Un programa tiene el framebuffer: la consola no pinta.
+static GRAFICO: AtomicBool = AtomicBool::new(false);
+/// Veces que la pantalla volvió al texto: la consola lo compara con lo último que vio para
+/// repintarse entera aunque no haya pintado nada mientras estaba en gráficos.
+static VUELTAS_AL_TEXTO: AtomicU64 = AtomicU64::new(0);
+static ESTADO: Spinlock<Option<Consola>> = Spinlock::new(None);
+/// Procesos con el framebuffer mapeado (0: hueco libre).
+static DUENOS: Spinlock<[u64; 8]> = Spinlock::new([0; 8]);
 
-#[derive(Clone, Copy, PartialEq)]
-struct Celda { ch: u8, fg: u32, bg: u32 }
-
-impl Celda {
-    const fn vacia(bg: u32) -> Self { Celda { ch: b' ', fg: FG_DEF, bg } }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Modo { Normal, Esc, Csi, Osc, OscEsc, Charset, Utf8(u8) }
-
-struct Vt {
+struct Consola {
     consola: *mut Console,
-    cols: usize,
-    filas: usize,
-    origen_y: usize,
-    celdas: Vec<Celda>,
-    alterna: Option<(Vec<Celda>, usize, usize)>,
-    x: usize,
-    y: usize,
-    ajuste_pendiente: bool,
-    guardado: (usize, usize, u32, u32, bool, bool),
-    arriba: usize,
-    abajo: usize,
-    fg: u32,
-    bg: u32,
-    negrita: bool,
-    inverso: bool,
-    cursor_visible: bool,
-    autoajuste: bool,
-    lineas_dec: bool,
-    ultimo: u8,
-    modo: Modo,
-    params: [u16; MAX_PARAMS],
-    nparams: usize,
-    privado: bool,
-    cursor_pintado: Option<(usize, usize)>,
+    vt: Vt,
+    pantalla: Pantalla,
     titulo: String,
-    sucio_total: bool,
+    barra_sucia: bool,
+    /// OPOST|ONLCR del termios de la consola: un LF también vuelve al margen.
     onlcr: bool,
+    /// `VUELTAS_AL_TEXTO` en el último repintado.
+    vueltas: u64,
 }
 
-unsafe impl Send for Vt {}
+// SAFETY: el puntero apunta a la `Console` de `kernel_main`, que vive mientras corre el núcleo;
+// solo se usa con el cerrojo ESTADO tomado.
+unsafe impl Send for Consola {}
 
 // ── API pública ─────────────────────────────────────────────────────────────
 
-/// ¿Hay un programa de usuario en primer plano sobre el terminal del escritorio?
+/// Crea la consola sobre la pantalla entera. La llama `kernel_main` en cuanto hay framebuffer.
+pub fn iniciar_consola(c: &mut Console) {
+    let (w, h) = (c.width(), c.height());
+    let cols = (w / CEL_W).clamp(20, MAX_COLS);
+    let filas = (h.saturating_sub(BARRA_H) / CEL_H).clamp(5, MAX_FILAS);
+    let mut vt = Vt::nuevo(filas, cols);
+    vt.contar_lineas = false;
+    let pantalla = Pantalla::nueva(&vt);
+    c.fill_rect(0, 0, w, h, Color(BG_DEF));
+    let mut con = Consola {
+        consola: c as *mut Console, vt, pantalla,
+        titulo: String::from(TITULO_CONSOLA), barra_sucia: true, onlcr: true,
+        vueltas: VUELTAS_AL_TEXTO.load(Ordering::Acquire),
+    };
+    con.pintar();
+    c.present_full();
+    *ESTADO.lock() = Some(con);
+    crate::drivers::serial::write_str("[CONSOLA] consola de texto a pantalla completa: ");
+    crate::drivers::serial::write_usize(cols);
+    crate::drivers::serial::write_str("x");
+    crate::drivers::serial::write_usize(filas);
+    crate::drivers::serial::write_str(" celdas\n");
+}
+
+/// ¿Hay un programa de usuario en primer plano con el teclado (sesión interactiva)?
 #[inline]
 pub fn activa() -> bool { ACTIVA.load(Ordering::Acquire) }
 
 pub fn cursor_aplicacion() -> bool { CURSOR_APLICACION.load(Ordering::Relaxed) }
 
-/// Tamaño de la rejilla (filas, columnas) para TIOCGWINSZ.
+/// Tamaño de la rejilla (filas, columnas) para TIOCGWINSZ, sólo con una sesión interactiva.
 pub fn tamano() -> Option<(u16, u16)> {
     if !activa() { return None; }
     let g = ESTADO.lock();
-    g.as_ref().map(|vt| (vt.filas as u16, vt.cols as u16))
+    g.as_ref().map(|c| (c.vt.filas as u16, c.vt.cols as u16))
 }
 
-/// Entrada de sys_write(1|2) y del eco de la disciplina de línea.
+/// Salida para la pantalla: sys_write(1|2), el eco de la disciplina de línea y la consola del
+/// núcleo. Se pinta al momento en una sesión interactiva; si no, como mucho cada `PINTAR_CADA`.
 pub fn escribir(bytes: &[u8]) {
-    if !activa() { return; }
-    let mut g = ESTADO.lock();
-    if let Some(vt) = g.as_mut() {
-        for &b in bytes { vt.byte(b); }
-        vt.presentar();
-    }
+    if bytes.is_empty() { return; }
+    let respuesta = {
+        let mut g = ESTADO.lock();
+        let Some(con) = g.as_mut() else { return };
+        con.alimentar(bytes);
+        let ahora = crate::time::pit::ticks();
+        if activa() || ahora.wrapping_sub(ULTIMO_PINTADO.load(Ordering::Relaxed)) >= PINTAR_CADA {
+            con.pintar();
+        } else {
+            PENDIENTE.store(true, Ordering::Release);
+        }
+        con.vt.tomar_respuesta()
+    };
+    // Fuera del cerrojo: inyectar toma el de stdin, que el eco del teclado tiene antes que éste.
+    if !respuesta.is_empty() && activa() { crate::syscall::inyectar_stdin(&respuesta); }
 }
 
-/// Igual que `escribir`, pero sin esperar: desde la IRQ del temporizador
-/// (eco de ^C mientras corre `sleep`). Devuelve `false` si el terminal estaba
-/// ocupado y el llamante debe reintentar más tarde.
+/// Igual que `escribir`, pero sin esperar: desde la IRQ del temporizador (eco de ^C mientras
+/// corre `sleep`). Devuelve `false` si la consola estaba ocupada y hay que reintentar.
 pub fn escribir_si_libre(bytes: &[u8]) -> bool {
     if !activa() { return true; }
     let Some(mut g) = ESTADO.try_lock() else { return false };
-    if let Some(vt) = g.as_mut() {
-        for &b in bytes { vt.byte(b); }
-        vt.presentar();
+    if let Some(con) = g.as_mut() {
+        con.alimentar(bytes);
+        con.pintar();
     }
     true
 }
 
-/// Lanza `comando` (p. ej. "bash" o "nano /root/hola.c") en Ring 3 con el
-/// framebuffer como terminal. Bloquea hasta que el proceso termina.
+/// Pinta lo pendiente. La llaman el bucle de la consola y las esperas del núcleo
+/// (`wait_hlt_preemptible`): la última línea de una ráfaga no se queda sin pintar mientras el
+/// programa espera. Nunca espera al cerrojo.
+pub fn pintar_pendiente() {
+    if !PENDIENTE.load(Ordering::Acquire) { return; }
+    let Some(mut g) = ESTADO.try_lock() else { return };
+    if let Some(con) = g.as_mut() { con.pintar(); }
+}
+
+/// Repinta la consola entera (p. ej. al cerrar el editor del núcleo, que la tapaba).
+pub fn invalidar() {
+    let mut g = ESTADO.lock();
+    if let Some(con) = g.as_mut() {
+        con.pantalla.invalidar();
+        con.barra_sucia = true;
+        PENDIENTE.store(true, Ordering::Release);
+    }
+}
+
+/// Un proceso mapeó el framebuffer: es suyo y la consola deja de pintar.
+pub fn ceder_pantalla(pid: u64) {
+    if pid == 0 { return; }
+    let mut d = DUENOS.lock();
+    if d.contains(&pid) { return; }
+    match d.iter_mut().find(|p| **p == 0) {
+        Some(hueco) => *hueco = pid,
+        None => d[0] = pid,
+    }
+    if !GRAFICO.swap(true, Ordering::AcqRel) {
+        crate::drivers::serial::write_str("[CONSOLA] pantalla en modo grafico (pid ");
+        crate::drivers::serial::write_usize(pid as usize);
+        crate::drivers::serial::write_str(")\n");
+    }
+}
+
+/// Lo llama `process_exit`: si `pid` tenía el framebuffer y era el último, la pantalla vuelve a
+/// la consola, que se repinta entera en el siguiente `pintar_pendiente`.
+pub fn soltar_pantalla(pid: u64) {
+    if pid == 0 { return; }
+    let quedan = {
+        let mut d = DUENOS.lock();
+        let Some(p) = d.iter_mut().find(|p| **p == pid) else { return };
+        *p = 0;
+        d.iter().any(|&p| p != 0)
+    };
+    if !quedan && GRAFICO.swap(false, Ordering::AcqRel) {
+        VUELTAS_AL_TEXTO.fetch_add(1, Ordering::AcqRel);
+        PENDIENTE.store(true, Ordering::Release);
+        crate::drivers::serial::write_str("[CONSOLA] pantalla de vuelta en modo texto\n");
+    }
+}
+
+/// ¿Tiene un programa la pantalla en modo gráfico?
+pub fn en_modo_grafico() -> bool { GRAFICO.load(Ordering::Acquire) }
+
+/// Lectura del estado de la consola para `test_consola` (rejilla, cursor y lo pintado).
+pub fn con_estado<R>(f: impl FnOnce(&Vt, &Pantalla) -> R) -> Option<R> {
+    let g = ESTADO.lock();
+    g.as_ref().map(|c| f(&c.vt, &c.pantalla))
+}
+
+/// Tamaño de la pantalla en píxeles que cubre la consola (ancho, alto).
+pub fn pixeles() -> Option<(usize, usize)> {
+    let g = ESTADO.lock();
+    // SAFETY: ver `unsafe impl Send for Consola`; con el cerrojo tomado.
+    g.as_ref().map(|c| unsafe { ((*c.consola).width(), (*c.consola).height()) })
+}
+
+/// Lanza `comando` (p. ej. "bash" o "nano /root/hola.c") en Ring 3 en primer plano sobre la
+/// consola. Bloquea hasta que el proceso termina.
 /// Devuelve `false` si el ejecutable no existe en /bin, /usr/bin ni /usr/local/bin.
-pub fn sesion(c: &mut Console, comando: &str, cwd: &str) -> bool {
+pub fn sesion(comando: &str, cwd: &str) -> bool {
     let comando = comando.trim();
     let nombre = comando.split_whitespace().next().unwrap_or("");
     if nombre.is_empty() { return false; }
@@ -164,8 +246,8 @@ pub fn sesion(c: &mut Console, comando: &str, cwd: &str) -> bool {
         p.cwd_len = l;
     });
 
-    iniciar(c, comando);
-    crate::drivers::serial::write_str("[TERM-R3] sesion de escritorio: '");
+    iniciar_sesion(comando);
+    crate::drivers::serial::write_str("[TERM-R3] sesion en la consola: '");
     crate::drivers::serial::write_str(comando);
     crate::drivers::serial::write_str("' PID ");
     crate::drivers::serial::write_usize(pid as usize);
@@ -174,406 +256,129 @@ pub fn sesion(c: &mut Console, comando: &str, cwd: &str) -> bool {
     crate::process::set_current(pid);
     crate::process::set_fg_pgid(pid);
     let d_cgn = crate::arch::bkl::soltar_todo();
+    // SAFETY: igual que `run` en la consola: el proceso recién creado es el actual y la
+    // continuación vuelve aquí cuando termina.
     unsafe { crate::arch::ring3::enter_ring3_asm(); }
     crate::arch::bkl::retomar(d_cgn);
     crate::process::set_fg_pgid(0);
+    // Lo tecleado para el programa no es de la consola.
+    crate::arch::isr_handlers::vaciar_scancodes_consola();
 
-    terminar();
-    crate::drivers::serial::write_str("[TERM-R3] sesion terminada; de vuelta al escritorio\n");
+    terminar_sesion();
+    crate::drivers::serial::write_str("[TERM-R3] sesion terminada; de vuelta a la consola\n");
     let _ = crate::drivers::storage::vfs::sincronizar_todos();
     true
 }
 
-// ── Ciclo de vida ───────────────────────────────────────────────────────────
+// ── Ciclo de una sesión ─────────────────────────────────────────────────────
 
-fn iniciar(c: &mut Console, comando: &str) {
-    let w = c.width();
-    let h = c.height();
-    let cols = (w / CEL_W).clamp(20, MAX_COLS);
-    let filas = (h.saturating_sub(BARRA_H) / CEL_H).clamp(5, MAX_FILAS);
-    let mut vt = Vt {
-        consola: c as *mut Console,
-        cols, filas,
-        origen_y: BARRA_H,
-        celdas: vec![Celda::vacia(BG_DEF); cols * filas],
-        alterna: None,
-        x: 0, y: 0,
-        ajuste_pendiente: false,
-        guardado: (0, 0, FG_DEF, BG_DEF, false, false),
-        arriba: 0, abajo: filas - 1,
-        fg: FG_DEF, bg: BG_DEF,
-        negrita: false, inverso: false,
-        cursor_visible: true, autoajuste: true, lineas_dec: false,
-        ultimo: b' ',
-        modo: Modo::Normal,
-        params: [0; MAX_PARAMS], nparams: 0, privado: false,
-        cursor_pintado: None,
-        titulo: alloc::format!("Portix OS  |  {}  |  escribe 'exit' para volver al escritorio", comando),
-        sucio_total: true,
-        onlcr: crate::syscall::consola_onlcr(),
-    };
-    c.fill_rect(0, 0, w, h, Color(BG_DEF));
-    vt.pintar_barra();
-    vt.presentar();
-    *ESTADO.lock() = Some(vt);
+fn iniciar_sesion(comando: &str) {
+    {
+        let mut g = ESTADO.lock();
+        if let Some(con) = g.as_mut() {
+            con.titulo = alloc::format!("Portix OS - {} - escribe 'exit' para volver a la consola", comando);
+            con.barra_sucia = true;
+            con.onlcr = crate::syscall::consola_onlcr();
+            // La línea del prompt del núcleo se borra: el programa escribe el suyo.
+            con.alimentar(b"\r\x1b[K");
+            con.pintar();
+        }
+    }
     CURSOR_APLICACION.store(false, Ordering::Relaxed);
-    // El anillo Ring 3 acumula TODO lo tecleado en el escritorio: se descarta
-    // para que bash no reciba como orden lo que se escribió antes.
+    // El anillo Ring 3 acumula lo tecleado en la consola: se descarta para que bash no reciba
+    // como orden lo que se escribió antes.
     crate::syscall::vaciar_stdin();
     ACTIVA.store(true, Ordering::Release);
 }
 
-fn terminar() {
+fn terminar_sesion() {
     ACTIVA.store(false, Ordering::Release);
     CURSOR_APLICACION.store(false, Ordering::Relaxed);
-    *ESTADO.lock() = None;
-    // Lo tecleado durante la sesión también quedó en el anillo del escritorio.
+    {
+        let mut g = ESTADO.lock();
+        if let Some(con) = g.as_mut() {
+            // Lo que el programa dejara puesto no sigue en la consola: colores, región de
+            // desplazamiento (guardando el cursor, que `CSI r` lleva al origen), pantalla alterna,
+            // cursor visible, teclas normales y autoajuste.
+            con.alimentar(b"\x1b[?1049l\x1b7\x1b[r\x1b8\x1b[0m\x1b[?25h\x1b[?1l\x1b[?7h");
+            con.vt.cursor_aplicacion = false;
+            if con.vt.x > 0 { con.alimentar(b"\r\n"); }
+            con.titulo = String::from(TITULO_CONSOLA);
+            con.barra_sucia = true;
+            con.onlcr = true;
+            con.pintar();
+        }
+    }
+    // Lo tecleado durante la sesión también quedó en el anillo de la consola.
     while crate::arch::isr_handlers::pop_scancode().is_some() {}
     crate::syscall::vaciar_stdin();
 }
 
-// ── Intérprete VT ───────────────────────────────────────────────────────────
+// ── Pintado ─────────────────────────────────────────────────────────────────
 
-impl Vt {
+impl Consola {
     #[inline]
-    fn c(&mut self) -> &mut Console { unsafe { &mut *self.consola } }
-
-    fn idx(&self, x: usize, y: usize) -> usize { y * self.cols + x }
-
-    fn byte(&mut self, b: u8) {
-        match self.modo {
-            Modo::Normal => self.normal(b),
-            Modo::Esc => self.esc(b),
-            Modo::Csi => self.csi(b),
-            Modo::Osc => {
-                if b == 0x07 { self.modo = Modo::Normal; }
-                else if b == 0x1B { self.modo = Modo::OscEsc; }
-            }
-            Modo::OscEsc => { self.modo = if b == b'\\' { Modo::Normal } else { Modo::Osc }; }
-            Modo::Charset => { self.lineas_dec = b == b'0'; self.modo = Modo::Normal; }
-            Modo::Utf8(resto) => {
-                if b & 0xC0 != 0x80 { self.modo = Modo::Normal; self.normal(b); return; }
-                if resto <= 1 { self.modo = Modo::Normal; self.imprimir(b'?'); }
-                else { self.modo = Modo::Utf8(resto - 1); }
-            }
-        }
+    fn c(&mut self) -> &mut Console {
+        // SAFETY: ver `unsafe impl Send for Consola`; `&mut self` viene del cerrojo ESTADO.
+        unsafe { &mut *self.consola }
     }
 
-    fn normal(&mut self, b: u8) {
-        match b {
-            0x1B => { self.modo = Modo::Esc; }
-            b'\r' => { self.x = 0; self.ajuste_pendiente = false; }
-            b'\n' | 0x0B | 0x0C => {
-                if self.onlcr { self.x = 0; }
-                self.ajuste_pendiente = false;
-                self.salto_linea();
-            }
-            0x08 => {
-                if self.ajuste_pendiente { self.ajuste_pendiente = false; }
-                else if self.x > 0 { self.x -= 1; }
-            }
-            b'\t' => {
-                let n = ((self.x / 8) + 1) * 8;
-                self.x = n.min(self.cols - 1);
-            }
-            0x07 | 0x00 | 0x0E | 0x0F | 0x7F => {}
-            0x20..=0x7E => self.imprimir(b),
-            0xC0..=0xDF => self.modo = Modo::Utf8(1),
-            0xE0..=0xEF => self.modo = Modo::Utf8(2),
-            0xF0..=0xF7 => self.modo = Modo::Utf8(3),
-            _ => {}
-        }
-    }
-
-    fn esc(&mut self, b: u8) {
-        self.modo = Modo::Normal;
-        match b {
-            b'[' => { self.modo = Modo::Csi; self.nparams = 0; self.params = [0; MAX_PARAMS]; self.privado = false; }
-            b']' | b'P' | b'_' | b'^' => self.modo = Modo::Osc,
-            b'(' | b')' | b'*' | b'+' => self.modo = Modo::Charset,
-            b'7' => self.guardar(),
-            b'8' => self.restaurar(),
-            b'D' => self.salto_linea(),
-            b'E' => { self.x = 0; self.salto_linea(); }
-            b'M' => self.indice_inverso(),
-            b'c' => self.reset(),
-            _ => {} // '=' '>' (teclado numérico), '\\' (ST suelto)...
-        }
-    }
-
-    fn param(&self, i: usize, def: usize) -> usize {
-        if i < self.nparams && self.params[i] != 0 { self.params[i] as usize } else { def }
-    }
-
-    fn csi(&mut self, b: u8) {
-        match b {
-            b'0'..=b'9' => {
-                if self.nparams == 0 { self.nparams = 1; }
-                let i = self.nparams - 1;
-                self.params[i] = self.params[i].saturating_mul(10).saturating_add((b - b'0') as u16);
-                return;
-            }
-            b';' | b':' => {
-                if self.nparams == 0 { self.nparams = 1; }
-                if self.nparams < MAX_PARAMS { self.nparams += 1; }
-                return;
-            }
-            b'?' | b'>' | b'=' | b'<' => { self.privado = true; return; }
-            0x20..=0x2F => return, // intermedios (p. ej. «CSI ! p»)
-            _ => {}
-        }
-        self.modo = Modo::Normal;
-        self.ajuste_pendiente = false;
-        let (cols, filas) = (self.cols, self.filas);
-        match b {
-            b'A' => { let n = self.param(0, 1); self.y = self.y.saturating_sub(n).max(if self.y >= self.arriba { self.arriba } else { 0 }); }
-            b'B' => { let n = self.param(0, 1); let lim = if self.y <= self.abajo { self.abajo } else { filas - 1 }; self.y = (self.y + n).min(lim); }
-            b'C' => { let n = self.param(0, 1); self.x = (self.x + n).min(cols - 1); }
-            b'D' => { let n = self.param(0, 1); self.x = self.x.saturating_sub(n); }
-            b'E' => { let n = self.param(0, 1); self.y = (self.y + n).min(filas - 1); self.x = 0; }
-            b'F' => { let n = self.param(0, 1); self.y = self.y.saturating_sub(n); self.x = 0; }
-            b'G' | b'`' => { self.x = (self.param(0, 1) - 1).min(cols - 1); }
-            b'd' => { self.y = (self.param(0, 1) - 1).min(filas - 1); }
-            b'H' | b'f' => {
-                self.y = (self.param(0, 1) - 1).min(filas - 1);
-                self.x = (self.param(1, 1) - 1).min(cols - 1);
-            }
-            b'J' => match if self.nparams > 0 { self.params[0] } else { 0 } {
-                0 => { self.borrar_linea(self.y, self.x, cols); for f in self.y + 1..filas { self.borrar_linea(f, 0, cols); } }
-                1 => { for f in 0..self.y { self.borrar_linea(f, 0, cols); } self.borrar_linea(self.y, 0, self.x + 1); }
-                _ => { for f in 0..filas { self.borrar_linea(f, 0, cols); } }
-            },
-            b'K' => match if self.nparams > 0 { self.params[0] } else { 0 } {
-                0 => self.borrar_linea(self.y, self.x, cols),
-                1 => self.borrar_linea(self.y, 0, self.x + 1),
-                _ => self.borrar_linea(self.y, 0, cols),
-            },
-            b'X' => { let n = self.param(0, 1); let x = self.x; self.borrar_linea(self.y, x, (x + n).min(cols)); }
-            b'@' => { let n = self.param(0, 1); self.insertar_celdas(n); }
-            b'P' => { let n = self.param(0, 1); self.borrar_celdas(n); }
-            b'L' => { let n = self.param(0, 1); if self.y >= self.arriba && self.y <= self.abajo { for _ in 0..n { self.desplazar_abajo(self.y, self.abajo); } } }
-            b'M' => { let n = self.param(0, 1); if self.y >= self.arriba && self.y <= self.abajo { for _ in 0..n { self.desplazar_arriba(self.y, self.abajo); } } }
-            b'S' => { let n = self.param(0, 1); for _ in 0..n { self.desplazar_arriba(self.arriba, self.abajo); } }
-            b'T' => { if !self.privado { let n = self.param(0, 1); for _ in 0..n { self.desplazar_abajo(self.arriba, self.abajo); } } }
-            b'b' => { let n = self.param(0, 1).min(cols * filas); let ch = self.ultimo; for _ in 0..n { self.imprimir(ch); } }
-            b'm' => if !self.privado { self.sgr() },
-            b'r' => if !self.privado {
-                let a = self.param(0, 1) - 1;
-                let z = self.param(1, filas) - 1;
-                if a < z && z < filas { self.arriba = a; self.abajo = z; } else { self.arriba = 0; self.abajo = filas - 1; }
-                self.x = 0; self.y = 0;
-            },
-            b's' => self.guardar(),
-            b'u' => self.restaurar(),
-            b'h' | b'l' => if self.privado { self.modos_privados(b == b'h') },
-            b'n' => if !self.privado && self.param(0, 0) == 6 {
-                let r = alloc::format!("\x1b[{};{}R", self.y + 1, self.x + 1);
-                crate::syscall::inyectar_stdin(r.as_bytes());
-            } else if !self.privado && self.param(0, 0) == 5 {
-                crate::syscall::inyectar_stdin(b"\x1b[0n");
-            },
-            b'c' => if !self.privado { crate::syscall::inyectar_stdin(b"\x1b[?62;22c"); },
-            _ => {} // 't' (ventana), 'q' (cursor), 'p'...
-        }
-    }
-
-    fn modos_privados(&mut self, activar: bool) {
-        for i in 0..self.nparams.max(1) {
-            match self.params[i] {
-                1 => CURSOR_APLICACION.store(activar, Ordering::Relaxed),
-                7 => self.autoajuste = activar,
-                25 => self.cursor_visible = activar,
-                47 | 1047 | 1049 => self.pantalla_alterna(activar),
-                _ => {}
-            }
-        }
-    }
-
-    fn pantalla_alterna(&mut self, activar: bool) {
-        if activar {
-            if self.alterna.is_none() {
-                let copia = self.celdas.clone();
-                self.alterna = Some((copia, self.x, self.y));
-                let bg = BG_DEF;
-                for c in self.celdas.iter_mut() { *c = Celda::vacia(bg); }
-                self.sucio_total = true;
-            }
-        } else if let Some((cel, x, y)) = self.alterna.take() {
-            self.celdas = cel;
-            self.x = x; self.y = y;
-            self.sucio_total = true;
-        }
-    }
-
-    fn sgr(&mut self) {
-        if self.nparams == 0 { self.fg = FG_DEF; self.bg = BG_DEF; self.negrita = false; self.inverso = false; return; }
-        let mut i = 0;
-        while i < self.nparams {
-            let p = self.params[i];
-            match p {
-                0 => { self.fg = FG_DEF; self.bg = BG_DEF; self.negrita = false; self.inverso = false; }
-                1 => self.negrita = true,
-                22 => self.negrita = false,
-                7 => self.inverso = true,
-                27 => self.inverso = false,
-                30..=37 => self.fg = PALETA16[(p - 30) as usize],
-                39 => self.fg = FG_DEF,
-                40..=47 => self.bg = PALETA16[(p - 40) as usize],
-                49 => self.bg = BG_DEF,
-                90..=97 => self.fg = PALETA16[(p - 90 + 8) as usize],
-                100..=107 => self.bg = PALETA16[(p - 100 + 8) as usize],
-                38 | 48 => {
-                    let color = if i + 2 < self.nparams + 1 && self.params.get(i + 1) == Some(&5) {
-                        let c = color256(self.params.get(i + 2).copied().unwrap_or(0));
-                        i += 2; c
-                    } else if self.params.get(i + 1) == Some(&2) {
-                        let r = self.params.get(i + 2).copied().unwrap_or(0).min(255) as u32;
-                        let g = self.params.get(i + 3).copied().unwrap_or(0).min(255) as u32;
-                        let b = self.params.get(i + 4).copied().unwrap_or(0).min(255) as u32;
-                        i += 4; (r << 16) | (g << 8) | b
-                    } else { if p == 38 { FG_DEF } else { BG_DEF } };
-                    if p == 38 { self.fg = color; } else { self.bg = color; }
-                }
-                _ => {}
-            }
-            i += 1;
-        }
-    }
-
-    fn colores(&self) -> (u32, u32) {
-        let mut fg = self.fg;
-        if self.negrita {
-            if let Some(i) = PALETA16[..8].iter().position(|&c| c == fg) { fg = PALETA16[i + 8]; }
-            else if fg == FG_DEF { fg = 0xFFFFFF; }
-        }
-        if self.inverso { (self.bg, fg) } else { (fg, self.bg) }
-    }
-
-    fn imprimir(&mut self, mut b: u8) {
-        if self.lineas_dec {
-            b = match b {
-                b'q' => b'-', b'x' => b'|',
-                b'j' | b'k' | b'l' | b'm' | b'n' | b't' | b'u' | b'v' | b'w' => b'+',
-                b'a' => b'#', b'`' => b'*', b'~' => b'o',
-                otro => otro,
-            };
-        }
-        if self.ajuste_pendiente && self.autoajuste {
-            self.ajuste_pendiente = false;
-            self.x = 0;
-            self.salto_linea();
-        }
-        let (fg, bg) = self.colores();
-        let (x, y) = (self.x, self.y);
-        let i = self.idx(x, y);
-        self.celdas[i] = Celda { ch: b, fg, bg };
-        self.pintar_celda(x, y);
-        self.ultimo = b;
-        if self.x + 1 >= self.cols { self.ajuste_pendiente = true; } else { self.x += 1; }
-    }
-
-    fn salto_linea(&mut self) {
-        if self.y == self.abajo { self.desplazar_arriba(self.arriba, self.abajo); }
-        else if self.y + 1 < self.filas { self.y += 1; }
-    }
-
-    fn indice_inverso(&mut self) {
-        if self.y == self.arriba { self.desplazar_abajo(self.arriba, self.abajo); }
-        else if self.y > 0 { self.y -= 1; }
-    }
-
-    fn desplazar_arriba(&mut self, desde: usize, hasta: usize) {
-        let cols = self.cols;
-        let bg = self.bg;
-        // El cursor pintado se borra ANTES de mover píxeles: si no, su imagen
-        // subiría una fila junto con el texto.
-        if !self.sucio_total {
-            if let Some((cx, cy)) = self.cursor_pintado.take() {
-                if cx < cols && cy < self.filas {
-                    let cel = self.celdas[self.idx(cx, cy)];
-                    self.dibujar(cx, cy, cel, false);
+    /// Alimenta el intérprete aplicando ONLCR (aquí no hay pty que lo haga).
+    fn alimentar(&mut self, bytes: &[u8]) {
+        if !self.onlcr {
+            self.vt.alimentar(bytes);
+        } else {
+            for trozo in bytes.split_inclusive(|&b| b == b'\n') {
+                match trozo.split_last() {
+                    Some((b'\n', resto)) => { self.vt.alimentar(resto); self.vt.alimentar(b"\r\n"); }
+                    _ => self.vt.alimentar(trozo),
                 }
             }
         }
-        self.celdas.copy_within((desde + 1) * cols..(hasta + 1) * cols, desde * cols);
-        for c in &mut self.celdas[hasta * cols..(hasta + 1) * cols] { *c = Celda::vacia(bg); }
-        if self.sucio_total { return; }
-        // Camino rápido (bash: salida que avanza línea a línea): mover los
-        // píxeles del backbuffer en vez de repintar cada celda.
-        let y0 = self.origen_y + desde * CEL_H;
-        let alto = (hasta - desde + 1) * CEL_H;
-        let ancho = cols * CEL_W;
-        let c = self.c();
-        c.scroll_region_up(0, y0, ancho, alto, CEL_H, Color(bg));
-        c.fill_rect(0, y0 + alto - CEL_H, ancho, CEL_H, Color(bg));
-        c.fb_mut().dirty.mark(0, y0, ancho, alto);
+        CURSOR_APLICACION.store(self.vt.cursor_aplicacion, Ordering::Relaxed);
     }
 
-    fn desplazar_abajo(&mut self, desde: usize, hasta: usize) {
-        let cols = self.cols;
-        let bg = self.bg;
-        self.celdas.copy_within(desde * cols..hasta * cols, (desde + 1) * cols);
-        for c in &mut self.celdas[desde * cols..(desde + 1) * cols] { *c = Celda::vacia(bg); }
-        self.sucio_total = true;
-    }
-
-    fn borrar_linea(&mut self, y: usize, x0: usize, x1: usize) {
-        let bg = self.bg;
-        for x in x0..x1.min(self.cols) {
-            let i = self.idx(x, y);
-            self.celdas[i] = Celda::vacia(bg);
-            if !self.sucio_total { self.pintar_celda(x, y); }
+    fn pintar(&mut self) {
+        PENDIENTE.store(false, Ordering::Release);
+        ULTIMO_PINTADO.store(crate::time::pit::ticks(), Ordering::Relaxed);
+        let grafico = GRAFICO.load(Ordering::Acquire);
+        let vueltas = VUELTAS_AL_TEXTO.load(Ordering::Acquire);
+        if self.pantalla.en_grafico() != grafico || self.vueltas != vueltas {
+            // Un paso por los gráficos (aunque esta consola no pintara nada mientras tanto): lo
+            // pintado ya no vale.
+            self.pantalla.invalidar();
+            self.pantalla.modo_grafico(grafico);
+            self.barra_sucia = true;
+            if !grafico {
+                self.vueltas = vueltas;
+                // De vuelta al texto: lo que dejó el programa gráfico fuera de la rejilla también se va.
+                let c = self.c();
+                let (w, h) = (c.width(), c.height());
+                c.fill_rect(0, 0, w, h, Color(BG_DEF));
+            }
         }
-    }
-
-    fn insertar_celdas(&mut self, n: usize) {
-        let (y, x, cols, bg) = (self.y, self.x, self.cols, self.bg);
-        let n = n.min(cols - x);
-        let fila = y * cols;
-        self.celdas.copy_within(fila + x..fila + cols - n, fila + x + n);
-        for c in &mut self.celdas[fila + x..fila + x + n] { *c = Celda::vacia(bg); }
-        for xx in x..cols { self.pintar_celda(xx, y); }
-    }
-
-    fn borrar_celdas(&mut self, n: usize) {
-        let (y, x, cols, bg) = (self.y, self.x, self.cols, self.bg);
-        let n = n.min(cols - x);
-        let fila = y * cols;
-        self.celdas.copy_within(fila + x + n..fila + cols, fila + x);
-        for c in &mut self.celdas[fila + cols - n..fila + cols] { *c = Celda::vacia(bg); }
-        for xx in x..cols { self.pintar_celda(xx, y); }
-    }
-
-    fn guardar(&mut self) {
-        self.guardado = (self.x, self.y, self.fg, self.bg, self.negrita, self.inverso);
-    }
-
-    fn restaurar(&mut self) {
-        let (x, y, fg, bg, n, inv) = self.guardado;
-        self.x = x.min(self.cols - 1); self.y = y.min(self.filas - 1);
-        self.fg = fg; self.bg = bg; self.negrita = n; self.inverso = inv;
-        self.ajuste_pendiente = false;
-    }
-
-    fn reset(&mut self) {
-        self.fg = FG_DEF; self.bg = BG_DEF; self.negrita = false; self.inverso = false;
-        self.x = 0; self.y = 0; self.arriba = 0; self.abajo = self.filas - 1;
-        self.autoajuste = true; self.cursor_visible = true; self.lineas_dec = false;
-        for c in self.celdas.iter_mut() { *c = Celda::vacia(BG_DEF); }
-        self.sucio_total = true;
-    }
-
-    // ── Pintado ─────────────────────────────────────────────────────────────
-
-    fn pintar_celda(&mut self, x: usize, y: usize) {
-        if self.sucio_total { return; }
-        let cel = self.celdas[self.idx(x, y)];
-        self.dibujar(x, y, cel, false);
+        let ops = self.pantalla.cambios(&mut self.vt);
+        if grafico { return; }
+        let barra = core::mem::replace(&mut self.barra_sucia, false);
+        if ops.is_empty() && !barra { return; }
+        if barra { self.pintar_barra(); }
+        let ancho = self.vt.cols * CEL_W;
+        let alto = self.vt.filas * CEL_H;
+        for op in ops {
+            match op {
+                Op::Subir(n) => {
+                    let c = self.c();
+                    c.scroll_region_up(0, BARRA_H, ancho, alto, n * CEL_H, Color(BG_DEF));
+                }
+                Op::Celda { x, y, cel, cursor } => self.dibujar(x, y, cel, cursor),
+            }
+        }
+        self.c().present();
     }
 
     fn dibujar(&mut self, x: usize, y: usize, cel: Celda, cursor: bool) {
         let px = x * CEL_W;
-        let py = self.origen_y + y * CEL_H;
+        let py = BARRA_H + y * CEL_H;
         let (fg, bg) = if cursor { (cel.bg, if cel.fg == cel.bg { FG_DEF } else { cel.fg }) } else { (cel.fg, cel.bg) };
         let c = self.c();
         c.fill_rect(px, py, CEL_W, CEL_H, Color(bg));
@@ -584,11 +389,11 @@ impl Vt {
     }
 
     fn pintar_barra(&mut self) {
-        let w = self.cols * CEL_W;
         let titulo = core::mem::take(&mut self.titulo);
         {
             let c = self.c();
-            c.fill_rect(0, 0, c.width(), BARRA_H, Color(BARRA_BG));
+            let w = c.width();
+            c.fill_rect(0, 0, w, BARRA_H, Color(BARRA_BG));
             let mut px = 8;
             for ch in titulo.chars() {
                 if px + CEL_W > w { break; }
@@ -596,48 +401,8 @@ impl Vt {
                 c.draw_char_tall(px, 0, ch, Color(BARRA_FG), Color(BARRA_BG));
                 px += CEL_W;
             }
-            let ancho = c.width();
-            c.fb_mut().dirty.mark(0, 0, ancho, BARRA_H);
+            c.fb_mut().dirty.mark(0, 0, w, BARRA_H);
         }
         self.titulo = titulo;
-    }
-
-    fn presentar(&mut self) {
-        // Borrar el cursor anterior.
-        if let Some((cx, cy)) = self.cursor_pintado.take() {
-            if cx < self.cols && cy < self.filas && !self.sucio_total {
-                let cel = self.celdas[self.idx(cx, cy)];
-                self.dibujar(cx, cy, cel, false);
-            }
-        }
-        if self.sucio_total {
-            self.sucio_total = false;
-            for y in 0..self.filas {
-                for x in 0..self.cols {
-                    let cel = self.celdas[self.idx(x, y)];
-                    self.dibujar(x, y, cel, false);
-                }
-            }
-        }
-        if self.cursor_visible {
-            let (x, y) = (self.x.min(self.cols - 1), self.y.min(self.filas - 1));
-            let cel = self.celdas[self.idx(x, y)];
-            self.dibujar(x, y, cel, true);
-            self.cursor_pintado = Some((x, y));
-        }
-        self.c().present();
-    }
-}
-
-fn color256(n: u16) -> u32 {
-    let n = n.min(255) as u32;
-    match n {
-        0..=15 => PALETA16[n as usize],
-        16..=231 => {
-            let v = n - 16;
-            let nivel = |k: u32| if k == 0 { 0 } else { 55 + 40 * k };
-            (nivel(v / 36) << 16) | (nivel((v / 6) % 6) << 8) | nivel(v % 6)
-        }
-        _ => { let g = 8 + 10 * (n - 232); (g << 16) | (g << 8) | g }
     }
 }

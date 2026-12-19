@@ -331,6 +331,9 @@ unsafe {
     let mut ms = drivers::input::mouse::MouseState::new();
     let mut c = Console::new();
     let lay = Layout::new(c.width(), c.height());
+    // [T-112] La pantalla es la consola de texto desde aquí: el arranque, la consola del núcleo y
+    // la salida de los programas se ven en ella (el escritorio es portix-wm, en Ring 3).
+    ui::terminal_r3::iniciar_consola(&mut c);
     ms.init(lay.fw.max(1), lay.fh.max(1));
     {
         let mut gm = drivers::input::mouse::GLOBAL_MOUSE.lock();
@@ -620,20 +623,17 @@ unsafe {
         crate::net::init();
     }
 
-    let mut win_mgr = ui::WindowManager::new();
-    let mut last_blink_tick = 0u64;
+    // [T-112] Sin escritorio en el núcleo: la consola de texto ya está en pantalla.
     let mut last_render_tick = 0u64;
-    let mut needs_draw = true;
-    let mut needs_present = true;
-
-    c.clear(Color::PORTIX_BG);
-
-    // Presentar Escritorio Real Moderno (elimina interfaz estatica por pestañas)
-    win_mgr.draw(&mut c, &lay, &hw);
-    drivers::serial::log("FB", "presenting Real Desktop UI...");
-    c.present_full();
+    // El editor del núcleo (`edit`, `hexedit`) tapa la consola mientras está abierto.
+    let mut needs_draw = false;
+    let mut editor_abierto = false;
+    drivers::serial::log("FB", "consola de texto en pantalla");
+    // «present done» es la marca de «pantalla lista» que esperan la suite y las sondas (antes, tras
+    // el primer pintado del escritorio del núcleo); ahora la consola ya está pintada.
+    ui::terminal_r3::pintar_pendiente();
     drivers::serial::log("FB", "present done");
-    crate::system::bench::marcar_escritorio_listo(); // [T-011] instante medible de "escritorio listo"
+    crate::system::bench::marcar_escritorio_listo(); // [T-011] instante medible de "pantalla lista"
 
     // ── Ring 3 — PID 1 ───────────────────────────────────────────────────
     // [T-166] `/bin/init` queda `Ready` y corre de verdad: el planificador lo
@@ -678,10 +678,10 @@ unsafe {
         serial::write_str("[MODO DEGRADADO] raiz ext2 no montada o sin /bin/init: sin PID 1; consola del nucleo solamente\n");
         term.write_line("MODO DEGRADADO: raiz ext2 no montada o sin /bin/init.", console::terminal::LineColor::Error);
         term.write_line("No hay PID 1 ni programas de usuario; solo la consola del nucleo.", console::terminal::LineColor::Error);
-        needs_draw = true;
     }
     // Registro del arranque en /var/log/dmesg (visible desde bash sin puerto serie).
     if r3_loaded { crate::system::dmesg::guardar_arranque(); }
+    term.mostrar_prompt();
 
     // [2.1.1] Último tick con actividad (entrada, ratón, red o repintado): tras
     // 2 ticks sin nada, la consola duerme en `hlt` hasta la siguiente IRQ.
@@ -744,7 +744,7 @@ unsafe {
         let mut bytes_serie = 0usize;
         while let Some(b) = process::tty_read_byte() {
             bytes_serie += 1;
-            needs_draw = true;
+            if term.editor.is_some() { needs_draw = true; }
             match b {
                 b'\r' | b'\n' => {
                     drivers::serial::write_str("\r\n");
@@ -765,14 +765,21 @@ unsafe {
         }
 
         // ── Cola de teclado ───────────────────────────────────────────────
+        // [T-112] El teclado escribe en la consola, como la serie.
         for i in 0..kbd_n {
+            // Un programa en primer plano terminó (lo lanzó una tecla de esta tanda o la serie):
+            // lo que queda en la tanda se tecleó para él, y Mayúsculas/Ctrl pueden haber quedado
+            // a medias.
+            if crate::arch::isr_handlers::tomar_vaciado() {
+                kbd = drivers::input::keyboard::KeyboardState::new();
+                break;
+            }
             if let Some(key) = kbd.feed_byte(kbd_buf[i]) {
-                needs_draw = true;
-
                 // Editor de texto del terminal (modo especial)
                 if let Some(ed) = term.editor.as_mut() {
                     let ctrl = kbd.ctrl();
                     ed.handle_key(key, ctrl);
+                    needs_draw = true;
                     if ed.exit {
                         term.editor = None;
                         term.write_line("  Editor cerrado.", LineColor::Info);
@@ -780,50 +787,20 @@ unsafe {
                     continue;
                 }
 
-                // [2.1.1] Sin atajos F1-F12 (abrían ventanas por índice, varias
-                // falsas). Escape cierra el menú; Tab cambia de ventana (en el
-                // Editor inserta espacios).
                 match key {
-                    Key::Escape => {
-                        if win_mgr.handle_key_special(key) {
-                            needs_draw = true;
-                        }
-                    }
-
-                    Key::Tab => {
-                        if win_mgr.handle_tab() {
-                            needs_draw = true;
-                        }
-                    }
-
-                    // [TERM-R3] Ctrl+Alt+T: GNU bash real (terminal Ring 3).
+                    // [TERM-R3] Ctrl+Alt+T: GNU bash en primer plano sobre la consola.
                     Key::Char(ch) if kbd.ctrl() && kbd.alt() && (ch == 0x14 || ch == b't' || ch == b'T') => {
-                        win_mgr.abrir_bash();
-                        needs_draw = true;
-                    }
-                    // Escritorio: Despacho de caracteres a la ventana enfocada
-                    Key::Char(ch) => {
-                        if win_mgr.handle_key_char(ch) {
-                            needs_draw = true;
+                        let cwd = alloc::string::String::from(term.cwd_str());
+                        if !ui::terminal_r3::sesion("bash", &cwd) {
+                            term.write_line("  bash: no esta en /bin, /usr/bin ni /usr/local/bin", LineColor::Error);
                         }
+                        kbd = drivers::input::keyboard::KeyboardState::new();
+                        unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+                        term.mostrar_prompt();
                     }
-                    Key::Backspace => {
-                        if win_mgr.handle_backspace() {
-                            needs_draw = true;
-                        }
-                    }
-                    Key::Enter => {
-                        if win_mgr.handle_enter(&hw) {
-                            needs_draw = true;
-                        }
-                    }
-
-                    Key::Up | Key::Down | Key::Left | Key::Right => {
-                        if win_mgr.handle_key_special(key) {
-                            needs_draw = true;
-                        }
-                    }
-
+                    Key::Char(ch) => term.type_char(ch),
+                    Key::Backspace => term.backspace(),
+                    Key::Enter => term.enter(&hw, &pci),
                     _ => {}
                 }
             }
@@ -855,79 +832,30 @@ unsafe {
             false
         };
 
-        if mouse_changed {
-            needs_draw = true;
-        }
+        let _ = mouse_changed; // [T-112] el ratón es de portix-wm (sys_get_mouse); la consola no lo usa
 
-        // ── Interacción con ratón en el Escritorio Real ──────────────────
-        if ms.scroll_delta != 0 && win_mgr.handle_scroll(ms.scroll_delta) {
-            needs_draw = true;
-        }
-
-        if ms.left_btn() && win_mgr.handle_mouse_move(ms.x, ms.y) {
-            needs_draw = true;
-        }
-        if ms.left_released() && win_mgr.handle_mouse_up() {
-            needs_draw = true;
-        }
-
-        if mouse_changed && ms.left_clicked() {
-            if win_mgr.handle_mouse_down(ms.x, ms.y, &hw) {
-                needs_draw = true;
-            }
-        }
-        if mouse_changed && ms.right_clicked() {
-            if win_mgr.handle_right_click(ms.x, ms.y) {
-                needs_draw = true;
-            }
-        }
-
-        // ── [TERM-R3] Terminal real: programa Ring 3 pedido por el escritorio ─
-        // (icono Terminal, Ctrl+Alt+T, Archivos, o `bash`/`nano`/`exec` en la Consola de recuperacion).
-        // Bloquea hasta que el programa termina; luego se repinta todo.
-        if let Some(cmd) = win_mgr.tomar_ejecucion() {
-            let cwd = alloc::string::String::from(win_mgr.term_cwd.as_str());
-            if !ui::terminal_r3::sesion(&mut c, &cmd, &cwd) {
-                win_mgr.term_lines.push(alloc::format!("sh: {}: no se pudo cargar el ejecutable", cmd));
-            } else {
-                win_mgr.term_lines.push(alloc::format!("[EXEC] '{}' terminado; de vuelta al escritorio", cmd));
-            }
-            kbd = drivers::input::keyboard::KeyboardState::new();
-            unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
-            win_mgr.draw(&mut c, &lay, &hw);
-            if ms.present { c.draw_cursor(ms.x, ms.y); }
-            c.present_full();
-            needs_draw = false;
-            needs_present = false;
-        }
-
-        // ── Cursor parpadeante ────────────────────────────────────────────
-        if now.wrapping_sub(last_blink_tick) >= 50 {
-            last_blink_tick = now;
-            needs_draw = true;
-        }
-
-        // Sólo la entrada y la red mantienen la consola despierta: un repintado
-        // (p. ej. el parpadeo del cursor) se hace en esta misma vuelta.
+        // Sólo la entrada y la red mantienen la consola despierta.
         if kbd_n > 0 || ms_n > 0 || bytes_serie > 0 || tramas > 0 {
             ultima_actividad = now;
         }
 
-        // ── Render Escritorio Real Moderno ────────────────────────────────
-        if needs_draw {
-            win_mgr.draw(&mut c, &lay, &hw);
-
-            if ms.present {
-                c.draw_cursor(ms.x, ms.y);
+        // ── Editor del núcleo a pantalla completa, o la consola ───────────
+        if term.editor.is_some() != editor_abierto {
+            editor_abierto = term.editor.is_some();
+            needs_draw = editor_abierto;
+            if !editor_abierto { ui::terminal_r3::invalidar(); }
+        }
+        if needs_draw && now.wrapping_sub(last_render_tick) >= RENDER_INTERVAL {
+            if let Some(ed) = term.editor.as_ref() {
+                c.clear(Color::PORTIX_BG);
+                console::terminal::editor::draw_editor_tab(&mut c, &lay, ed);
+                c.present();
             }
             needs_draw = false;
-            needs_present = true;
-        }
-
-        if needs_present && now.wrapping_sub(last_render_tick) >= RENDER_INTERVAL {
-            c.present();
             last_render_tick = now;
-            needs_present = false;
+        } else if !editor_abierto && now.wrapping_sub(last_render_tick) >= RENDER_INTERVAL {
+            ui::terminal_r3::pintar_pendiente();
+            last_render_tick = now;
         }
 
         // [2.1.1] Sin actividad desde hace 2 ticks: dormir hasta la siguiente

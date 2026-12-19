@@ -71,9 +71,10 @@ Aprobada (RFC-0011):
 | **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso en `vigilar`, aleatoriedad segura | 0004, 0005, 0007, 0014 | T-056…T-059, T-091, T-152, T-153, T-156, T-157, T-253 | lista para empezar; T-056 y T-057 adelantados y hechos (excepción aprobada: el agujero de seguridad va tras los bloques 1 y 2 de la etapa 0); faltan T-058, T-059, T-091, T-152, T-153, T-156 y T-157 |
 | **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014, 0024 | T-060…T-066, T-092…T-095, T-101, T-155, T-176, T-215, T-252 | aprobado, en espera |
 | **C. Protecciones** | SMEP/SMAP/UMIP, W^X, guardas, ASLR, línea base honesta | 0007 | T-067…T-072, T-124, T-133, T-147 | aprobado, en espera |
-| **D. Optimización por diseño** | objetos, cerrojo por VMA, reclamación propia; fin del cerrojo grande; diseño de componentes intercambiables | 0008, 0013, 0017, 0023 | T-073…T-077, T-080…T-089, T-102, T-143, T-204, T-212, T-213 (T-090 pasó a la etapa 0) | aprobado, en espera |
+| **D. Optimización por diseño** | objetos, cerrojo por VMA, reclamación propia; fin del cerrojo grande; diseño de componentes intercambiables | 0008, 0013, 0017, 0023 | T-073…T-075, T-077, T-080…T-089, T-102, T-143, T-204, T-212, T-213 (T-090 pasó a la etapa 0) | aprobado, en espera |
 | **E. Lo propio** | ABI nativa nueva (permisos por recurso primero), concesión de dispositivos, aislar por defecto, `pxc`, drivers en Ring 3 reemplazables en caliente, A/B | 0004, 0009, 0010, 0020, 0021, 0023 | T-078, T-079, T-201, T-139, T-131, T-008, T-009, T-144, T-145, T-205 | aprobado, en espera |
 | **F. Estabilizar a fondo** | dos ABI en armonía, LTP, distribuciones, hardware físico | 0012, 0019, 0022, 0023 | T-118…T-121, T-128…T-130, T-195…T-200, T-202, T-203, T-007, T-032, T-132, T-146 | aprobado, en espera |
+| **R. Orden del código** | nombres del código en inglés, ficheros partidos en módulos con una responsabilidad, comprobador de nombres y de tamaño; después, adelantar la arquitectura (D y E) | 0026 | T-259 … T-273, T-076 | **en curso** (2026-12-19, decisión del usuario): va antes de A–F y del producto; un ticket P1 por zona con la suite completa en cada uno |
 | **Producto** | escritorio único, DOOM, perfiles, escritorios de Linux | 0015…0018 | T-111…T-117, T-122, T-123, T-006, T-125…T-127, T-194, T-226 … T-231, T-182 … T-184, T-234, T-248 … T-250 | aprobado; T-226 (DOOM de Debian) adelantado; escritorio (`portix-wm`) y DOOM, justo después de las preocupaciones de la etapa 0; hechos T-111 (`portix-wm` iguala al escritorio del núcleo) y T-112 (`init` lo abre y el núcleo solo tiene la consola de texto); el resto, al cerrar B |
 
 ## 4. RFC
@@ -105,10 +106,10 @@ Aprobada (RFC-0011):
 | [0023](rfc/RFC-0023-cambio-en-caliente.md) | Cambiar partes del sistema en caliente | **Aprobada** | C, E, F |
 | [0024](rfc/RFC-0024-reglas-de-ingenieria.md) | Reglas de ingeniería: qué se exige a cada cambio | **Aprobada** | continua |
 | [0025](rfc/RFC-0025-credenciales.md) | Credenciales en las llamadas que actúan sobre otros (urgente) | **Aprobada** | 0 |
+| [0026](rfc/RFC-0026-orden-del-codigo.md) | Orden del código: nombres en inglés, módulos pequeños y después la arquitectura | **Aprobada** | R |
 
-**Tickets:** 215 en [`TICKETS.md`](TICKETS.md): 104 hechos, 19 listos, 89 en espera de su etapa,
-3 del usuario y ninguno bloqueado (las 25 RFC están aprobadas; la pregunta 6 de RFC-0024, abierta,
-no bloquea ningún ticket).
+**Tickets:** 230 en [`TICKETS.md`](TICKETS.md): 104 hechos, 35 listos, 88 en espera de su etapa,
+3 del usuario y ninguno bloqueado (las 26 RFC están aprobadas).
 
 ## 5. Decisiones
 
@@ -174,11 +175,13 @@ no bloquea ningún ticket).
 | 2026-12-14 | El aviso del cargador UEFI se corrige y el cargador también compila con `-D warnings` | 0024 | T-218 |
 | 2026-12-16 | Regla 12 («regla de oro»): el código en inglés y con prácticas de código limpio; documentación y comentarios en español. Desde T-237 en el código nuevo | 0024 | T-237 |
 | 2026-12-16 | Fechas corregidas: no había desfase del reloj, la fecha del agente se quedó en el 2026-11-28; cada fecha escrita a mano pasa a la del commit que la escribió (la de la etiqueta en las preversiones), en America/Mexico_City | 0001 | T-055 |
+| 2026-12-19 | Orden del código (etapa R, antes de A–F y del producto): solo los nombres del código pasan al inglés; ficheros partidos en módulos sin cambiar lo que hacen; un ticket P1 por zona con la suite completa; comprobador de nombres en `check_repo`; después, adelantar la arquitectura. Cierra la pregunta 6 de RFC-0024 con (b) y (c) | 0026, 0024 | T-259 … T-273, T-076 |
 
 ### Pendientes
 
-Las de T-140 (RFC-0003, pregunta 4, y RFC-0024, preguntas 1–5) se decidieron el 2026-12-14. Abierta: RFC-0024,
-pregunta 6 (la regla 12 en el código que ya existe: solo lo nuevo, renombrar por zonas o un script que lo compruebe).
+Las de T-140 (RFC-0003, pregunta 4, y RFC-0024, preguntas 1–5) se decidieron el 2026-12-14, y la pregunta 6 de
+RFC-0024 (la regla 12 en el código que ya existe), el 2026-12-19 con RFC-0026. Ninguna abierta; T-273 traerá la del
+orden de la arquitectura.
 Las próximas preguntas serán de diseño
 concreto: una RFC por idea de la ABI nativa, la firma de módulos, el formato del traspaso de estado…
 Cada una se pregunta cuando su etapa se acerque.

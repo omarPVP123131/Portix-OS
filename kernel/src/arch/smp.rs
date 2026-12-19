@@ -779,6 +779,39 @@ pub fn estres_concurrente(rondas: usize) -> ResultadoEstres {
 }
 static ESTRES_LOCK: Spinlock<()> = Spinlock::new(());
 
+/// [T-112] IPI de replanificar (stub `ipi_stub_f2`). Además de lo común, si esta CPU tiene un
+/// proceso esperando en el `hlt` de una llamada al sistema (`wait_hlt_preemptible`, con
+/// `preempt_ok`), lo expropia como haría el tick: el que se despertó para esta CPU corre ya.
+/// Antes esperaba al siguiente tick: con el bash de la Terminal del escritorio dormido en un AP,
+/// un proceso fijado a ese AP tardaba 10 ms en cada despertar (TEST 4937: 1 s en vez de 15 ms).
+/// En el BSP es lo que hace `irq0_handler` sin contar el tick del PIT.
+#[no_mangle]
+pub extern "C" fn ipi_reschedule_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
+    ipi_handler_rust(IPI_VECTOR_RESCHEDULE as u32);
+    if !is_bsp() && !SMP_PLANIFICAR.load(Ordering::SeqCst) { return 0; }
+    if crate::arch::percpu::pid_actual() == 0 { return 0; }
+    if !crate::arch::percpu::actual().preempt_ok.load(Ordering::SeqCst) {
+        // El proceso de esta CPU no está en el `hlt`: entre dos `hlt` de su espera (mirando sus
+        // descriptores) o corriendo. Queda apuntado y la espera lo atiende antes de su `hlt`.
+        let idx = crate::arch::percpu::indice_actual();
+        if idx < MAX_CORES { RESCHEDULE_PENDING[idx].store(true, Ordering::SeqCst); }
+        return 0;
+    }
+    crate::process::schedule_tick(frame_rsp, saved_cs)
+}
+
+/// [T-112] IPI de replanificar que llegó a una CPU sin su proceso en el `hlt` (ver arriba).
+static RESCHEDULE_PENDING: [AtomicBool; MAX_CORES] = [const { AtomicBool::new(false) }; MAX_CORES];
+
+/// [T-112] Lo llama `wait_hlt_preemptible` con `preempt_ok` ya puesto, justo antes de su `hlt`:
+/// si una IPI de replanificar llegó a destiempo, esta CPU se la reenvía a sí misma y la atiende en
+/// cuanto se abren las interrupciones, ya con `preempt_ok`.
+pub fn resend_pending_reschedule() {
+    let idx = crate::arch::percpu::indice_actual();
+    if idx >= MAX_CORES || !RESCHEDULE_PENDING[idx].swap(false, Ordering::SeqCst) { return; }
+    let _ = send_ipi(current_cpu_id() as u8, IPI_VECTOR_RESCHEDULE);
+}
+
 /// Manejador común de IPI (lo invocan los stubs `ipi_stub_f0/f1/f2` de isr.asm
 /// en el núcleo que RECIBE la interrupción).
 #[no_mangle]

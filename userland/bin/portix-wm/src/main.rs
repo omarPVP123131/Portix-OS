@@ -2,6 +2,12 @@
 #![no_main]
 
 use portix_rt::{println, getpid, yield_now, Framebuffer, get_mouse};
+
+/// [T-112] Pausa corta de la sesión cuando una vuelta del bucle no tuvo trabajo.
+fn idle_pause() {
+    let req = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 5_000_000 };
+    let _ = portix_rt::process::nanosleep(&req, None);
+}
 use portix_rt::gfx::{poll_tecla, teclas};
 
 extern crate alloc;
@@ -2092,7 +2098,15 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
             prev_lbtn = lbtn;
         }
 
-        yield_now();
+        // [T-112] La sesión que lanza init se queda encendida todo el rato: si la vuelta no
+        // trajo nada (ni entrada ni nada que pintar) duerme 5 ms en vez de ceder y volver a
+        // girar. Con solo `yield_now` el escritorio ocupaba una CPU entera y un proceso
+        // despertado en esa CPU esperaba al tick (TEST 4937: 998 ms en vez de 15).
+        if es_sesion && !user_active && !needs_redraw {
+            idle_pause();
+        } else {
+            yield_now();
+        }
     }
 
     if let Some(server) = wayland.as_ref() {

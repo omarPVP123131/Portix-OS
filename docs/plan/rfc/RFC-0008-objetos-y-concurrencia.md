@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-12-07: lo hecho sin cerrojo grande se mantiene; reclamación propia «generaciones con publicación al aviso»)
 - **Etapa:** D
 - **Depende de:** RFC-0006 (sin copias recuperables, quitar cerrojos abre paradas)
-- **Tickets:** T-073 … T-077
+- **Tickets:** T-073 … T-075, T-077 (T-076 pasó a RFC-0026 el 2026-12-19)
 - **Sustituye / absorbe:** `DISENO_NUCLEO.md` principios 4–5 y fase 2; el método de la 2.2.0 «quitar el BKL syscall por syscall», que queda **congelado**
 - **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 

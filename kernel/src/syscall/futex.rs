@@ -382,7 +382,24 @@ pub fn vaciar_si_libre(pid: u64) -> bool {
     hecho
 }
 
+/// [T-112] Un proceso fijado a unas CPU (`sched_setaffinity`) que pasa a `Ready` solo
+/// puede correr en ellas. Si una está ocupada por otro proceso que espera en su bucle de
+/// `hlt` del núcleo (init en `rt_sigsuspend`, que desde T-112 también corre en los AP), nadie
+/// lo elegía hasta el siguiente tick: la IPI de replanificar corta ese `hlt`
+/// (TEST 4937: 100 idas y vueltas entre la CPU 0 y la 1 en 981 ms en vez de 15).
+fn notify_pinned_cpus(mask: u64) {
+    if mask == 0 || mask == u64::MAX { return; }
+    let me = crate::arch::percpu::indice_actual();
+    let mut m = mask;
+    while m != 0 {
+        let cpu = m.trailing_zeros() as usize;
+        m &= m - 1;
+        if cpu != me { let _ = crate::arch::smp::notify_reschedule(cpu as u8); }
+    }
+}
+
 pub(crate) fn poner_listo(pid: u64, forzar: bool) {
+    let mut pinned_mask = 0u64;
     if let Some(mut guard) = process::PROCESS_TABLE.try_lock() {
         for p in guard.processes.iter_mut() {
             let ptr = p.as_mut_ptr();
@@ -405,9 +422,12 @@ pub(crate) fn poner_listo(pid: u64, forzar: bool) {
                 {
                     (*ptr).state = ProcessState::Ready;
                     (*ptr).sleep_until = 0;
+                    pinned_mask = (*ptr).affinity_mask;
                 }
             }
         }
+        drop(guard);
+        notify_pinned_cpus(pinned_mask);
     } else {
         // Reentrada con el cerrojo tomado: se accede igual, sólo se toca `state`.
         // SAFETY: ranuras válidas como arriba (la tabla es estática). Sin el cerrojo: quien lo
@@ -422,8 +442,10 @@ pub(crate) fn poner_listo(pid: u64, forzar: bool) {
                 if (*ptr).pid == pid && (*ptr).state == ProcessState::Blocked {
                     (*ptr).state = ProcessState::Ready;
                     (*ptr).sleep_until = 0;
+                    pinned_mask = (*ptr).affinity_mask;
                 }
             }
         }
+        notify_pinned_cpus(pinned_mask);
     }
 }

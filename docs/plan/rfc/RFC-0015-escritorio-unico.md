@@ -93,6 +93,10 @@ Ninguna abierta.
   (F12 o «Salir»), `init` no la reabre. Si otro programa mapea el framebuffer (`run portix-wm`,
   DOOM desde la consola), la sesión se para mientras tanto. Para que `init` corra con la consola
   ociosa, un AP puede ejecutarlo ([evidencia](../../evidencias/t112/L2.md)).
+- **2026-12-19 · Arreglo de L2 tras la CI.** Con el escritorio abierto desde el arranque, `portix-wm`
+  tiene `/tmp/wayland-0` aunque esté parado. Un servidor de Wayland nuevo que borra la ruta y la
+  vuelve a ligar se queda con ella, como en Linux. El bash de su Terminal ya no retrasa un tick a los
+  procesos que se despiertan en su CPU ([evidencia](../../evidencias/t112/L2.md#arreglo-tras-la-ci)).
 
 ## Criterio de aceptación
 

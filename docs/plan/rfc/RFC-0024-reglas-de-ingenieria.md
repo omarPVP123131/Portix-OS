@@ -1,11 +1,11 @@
 # RFC-0024 · Reglas de ingeniería: qué se exige a cada cambio
 
-- **Estado:** Aprobada (2026-12-07, regla de T-140; las preguntas 1 a 5 las decidió el usuario el 2026-12-14)
+- **Estado:** Aprobada (2026-12-07, regla de T-140; las preguntas 1 a 5 las decidió el usuario el 2026-12-14 y la 6, el 2026-12-19)
 - **Etapa:** continua
 - **Depende de:** RFC-0001, RFC-0006, RFC-0011, RFC-0012
 - **Tickets:** T-140, T-096, T-214 … T-219, T-222, T-224, T-245, T-246
 - **Sustituye / absorbe:** las reglas de `docs/CODING_STANDARDS.md`, las secciones «Reglas de código» y «Reglas de arquitectura» de `CONTRIBUTING.md` y las reglas de `docs/METODOLOGIA_DEPURACION.md`
-- **Creada:** 2026-12-07 (commit `bfb57fd`) · **Última revisión:** 2026-12-07
+- **Creada:** 2026-12-07 (commit `bfb57fd`) · **Última revisión:** 2026-12-19
 
 ## Resumen
 
@@ -108,13 +108,12 @@ se comprueban y no bloquean un cambio.
 
 ## Preguntas para el usuario
 
-Las cinco de T-140 las decidió el usuario el 2026-12-14 (abajo, en «Decisiones»). Abierta:
+Las cinco de T-140 las decidió el usuario el 2026-12-14 y la sexta el 2026-12-19 (abajo, en «Decisiones»).
+Ninguna abierta.
 
-6. **Regla 12 en el código que ya existe.** Casi todo el código actual tiene nombres en español.
-   Opciones: (a) solo el código nuevo y lo que un cambio reescribe (recomendada: no mezcla un
-   renombrado masivo con cambios de comportamiento); (b) un ticket por zona que renombre con la
-   suite completa detrás; (c) un script que falle con nombres en español en las líneas nuevas de
-   un diff. Hasta que se decida se aplica (a) y la regla se revisa a mano en cada cambio.
+6. **Regla 12 en el código que ya existe** (decidida: (b) y (c), con RFC-0026). Opciones que había: (a) solo el
+   código nuevo y lo que un cambio reescribe; (b) un ticket por zona que renombre con la suite completa detrás;
+   (c) un script que falle con nombres en español en las líneas nuevas de un diff.
 
 ## Decisiones
 
@@ -146,6 +145,11 @@ Las cinco de T-140 las decidió el usuario el 2026-12-14 (abajo, en «Decisiones
   regla de oro.» Aplicada desde T-237 (`prune_gconv` en `scripts/paquetes_base.py`,
   `scripts/sondas/t237_iconv.c`, `scripts/test_t237_gconv.py`). Queda abierta la pregunta 6.
 
+- **2026-12-19 · Pregunta 6 (decisión del usuario): (b) y (c).** Todo el proyecto pasa a la regla 12 por zonas, un
+  ticket P1 por zona con la suite completa, sin cambiar lo que hace, y `check_repo` falla con nombres en español en
+  las líneas nuevas. Al inglés van solo los nombres del código; comentarios, documentación y textos de pantalla
+  siguen en español. Lo programa RFC-0026 (etapa R, T-259 … T-273 y T-076).
+
 ## Criterio de aceptación
 
 `CODING_STANDARDS.md` y `CONTRIBUTING.md` no dictan ninguna regla que no esté aquí; cada regla
@@ -167,5 +171,6 @@ aprobada tiene una comprobación o un criterio de ticket que falla si no se cump
 | `a74c6dd` | regla 12 (decisión del usuario, «regla de oro»): el código en inglés y con prácticas de código limpio, documentación y comentarios en español; aplicada desde T-237; pregunta 6 abierta (el código que ya existe); certificado 3183/3183/0 en la run 49738089116 |
 | `85d27e2` | regla 7 en `syscall/` y `mem/` (T-224): cada `unsafe` con `// SAFETY:` y clippy en `deny` en los dos; la deuda baja de 988 a 673; `mem::plain` para ver estructuras como bytes sin relleno; su hallazgo T-243 (`mremap`), arreglado; certificado 3183/3183/0 en la run 49923784701 |
 | `8f23d37`, `78f51b0` | lo que se publica se prueba (T-245, T-246, hallazgos de T-244): la CI pasa `headless_runner.py --iso --rapida` en el trabajo `iso`, que la release necesita, y el runner corta la pasada con la última `[EXCEPTION]` y rc 1 si el núcleo está parado (QMP), sin reintento; la ISO de la alpha.16 falla en 23 s en vez de colgarse; certificado 3183/3183/0 y la ISO 2812/2812/0 en la run 49946958935 |
+| — | pregunta 6 decidida por el usuario el 2026-12-19: (b) y (c); la programa RFC-0026 (etapa R) |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

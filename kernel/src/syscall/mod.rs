@@ -16189,6 +16189,14 @@ fn sys_connect(sockfd: i32, addr_ptr: usize, addrlen: u32) -> i32 {
             // [T-223] La misma ruta resuelta que guardó bind.
             let mut buf = [0u8; 256];
             let Some(n) = ruta_unix(&cruda, &mut buf) else { return -22 };
+            // [T-112] Como Linux, connect va al nodo de la ruta: sin nodo (borrado) no hay a quién
+            // conectar, aunque el socket viejo siga escuchando. Antes la tabla mandaba por nombre y
+            // un cliente que conectaba tras borrar la ruta caía en el escritorio parado.
+            match lstat_path_internal(core::str::from_utf8(&buf[..n]).unwrap_or("")) {
+                Ok(_) => {}
+                Err(e) if es_reintento(e) => return -11,
+                Err(_) => return -2, // -ENOENT
+            }
             let (rd, wr) = match crate::net::socket::unix_connect(&buf[..n]) { Ok(x) => x, Err(e) => return e };
             let flags = entry.flags;
             process::fd_close(proc, sockfd as usize);

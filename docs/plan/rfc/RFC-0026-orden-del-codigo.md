@@ -1,0 +1,132 @@
+# RFC-0026 · Orden del código: nombres en inglés, módulos pequeños y después la arquitectura
+
+- **Estado:** Aprobada (2026-12-19: decisiones del usuario; etapa R en curso tras cerrar T-112)
+- **Etapa:** R
+- **Depende de:** RFC-0024 (regla 12 y pregunta 6), RFC-0003 (orden de trabajo), RFC-0008 (objetos y concurrencia)
+- **Tickets:** T-259 … T-273, T-076 (orden: T-112, T-259, T-260, T-261, T-076, T-262 … T-273)
+- **Sustituye / absorbe:** la pregunta 6 de RFC-0024 (la regla 12 en el código que ya existe); T-076 (dividir `syscall/mod.rs`), que pasa de la etapa D a la R
+- **Creada:** 2026-12-19 · **Última revisión:** 2026-12-19
+
+## Resumen
+
+Todo el proyecto se reordena por zonas, sin cambiar lo que hace: nombres de código en inglés, ficheros grandes
+partidos en módulos con una responsabilidad y un comprobador que impide volver atrás. Cada zona es un ticket P1
+con la suite completa verde. Después se adelanta la arquitectura (sacar piezas del núcleo, etapas D y E).
+
+## Problema
+
+Medido en `4981cf7` (código propio, sin `target/`):
+
+| Zona | Líneas | Ficheros más grandes |
+|---|---|---|
+| `kernel/src` | 84 587 | `syscall/mod.rs` 17 468 · `process/mod.rs` 6 553 · `mem/paging.rs` 3 031 · `fs/ext2.rs` 2 507 · `arch/isr_handlers.rs` 2 136 · `console/terminal/commands/disk.rs` 2 048 |
+| `userland` | 91 567 | `test_posix/src/main.rs` 50 812 · `portix-rt/src/syscall.rs` 2 867 · `dbg` 2 749 · `portix-wl/src/real.rs` 2 612 · `portix-wm/src/main.rs` 2 122 |
+| `scripts` | 43 797 | `headless_runner.py` 8 311 · `build.py` 3 142 |
+| `boot` | 3 529 | `stage2.asm` |
+
+- **Ficheros monolíticos.** Un cambio en una llamada al sistema obliga a moverse por un fichero de 17 000 líneas.
+  Las pruebas de `test_posix` viven en un único `main.rs` de 50 000. Y el runner que certifica todo está en
+  8 300 líneas. Cuesta encontrar las cosas y revisar los cambios, y dos tickets chocan aunque toquen cosas distintas.
+- **Nombres mezclados.** La regla 12 de RFC-0024 (código en inglés, documentación y comentarios en español) se
+  aplica desde T-237 solo al código nuevo. Casi todo lo anterior tiene nombres en español (`ceder_pantalla`,
+  `vaciar_scancodes_consola`, `al_escritorio`) mezclados con inglés (`process_exit`, `raise_for_pid`).
+- **Núcleo monolítico.** FS, red, drivers y escritorio de consola corren en el núcleo bajo un cerrojo grande
+  (RFC-0002, tabla de la promesa). Sacarlos está aprobado (etapas D y E), pero sobre este código es más caro.
+
+## Propuesta
+
+Decidida por el usuario el 2026-12-19 (ver «Decisiones»).
+
+**1. Qué pasa al inglés: solo los nombres del código.** Funciones, tipos, variables, constantes, módulos,
+ficheros de código, *crates* y etiquetas de ensamblador. **No cambian:** los comentarios y la documentación
+(español, regla 12), los textos que ve el usuario (consola, menús, ayuda: RFC-0015), las trazas por la serie y
+las etiquetas de las comprobaciones (la suite y las sondas las buscan literalmente), los números de llamada y la
+ABI, ni los nombres de los programas que el usuario escribe (`recuperacion`, `escritorio`…).
+
+**2. Organización (código limpio).**
+
+- Un fichero, una responsabilidad. **Tope orientativo de 800 líneas por fichero.** Los ficheros que ya lo pasan
+  quedan en una deuda congelada (`scripts/deuda_tamano.txt`, como `deuda_safety.txt`): no pueden crecer y
+  salen de la lista cuando su zona se reordena.
+- Funciones cortas, con un nombre que diga qué hacen; sin abreviaturas opacas.
+- Un **glosario** (documento nuevo en `docs/`, de T-260) fija la traducción de cada término (proceso → `process`,
+  pantalla → `screen`, escritorio → `desktop`, consola → `console`, recuperación → `recovery`…), para que dos
+  zonas no traduzcan lo mismo de dos formas.
+- `syscall/` se parte en `linux/`, `portix/` y la parte común (lo que pedía T-076), y dentro de cada una, por
+  familia: ficheros, procesos, memoria, señales, tiempo, red, IPC, `ptrace` y dispositivos.
+
+**3. Sin cambiar lo que hace.** Cada ticket solo mueve y renombra. No arregla ni añade nada: un hallazgo se
+apunta como ticket aparte. Se exige:
+
+- la suite completa verde con el mismo número de comprobaciones (`ESPERADAS` no cambia);
+- `check_repo`, `clippy_safety` y `verificar_reglas` en verde. La deuda de `// SAFETY:` no sube; las entradas se
+  mueven con `--actualizar-deuda`;
+- las trazas y las etiquetas de la suite, byte a byte iguales;
+- los documentos vigentes que citan una ruta movida, corregidos (`verificar_semantica`). Las evidencias de
+  tickets cerrados son históricas y no se tocan.
+
+**4. Cómo se protege.** T-260 va primero: un comprobador en `check_repo` que falla si una línea nueva o cambiada
+de un diff introduce un identificador en español (lista de palabras y raíces del glosario, más tildes y eñes
+en identificadores), y si un fichero de la deuda de tamaño crece.
+
+**5. Troceado: un ticket P1 por zona, en partes.** Cada parte es un commit con `[suite completa]`. El orden va
+del núcleo hacia fuera, y el runner al final, para no mover la red de seguridad mientras se mueve lo que vigila:
+
+| Ticket | Zona |
+|---|---|
+| T-259 | La CI recupera el nightly fijado (`missing manifest`) |
+| T-260 | Comprobador de nombres y de tamaño, glosario y deuda de tamaño |
+| T-261 | `kernel/src/process/` |
+| T-076 | `kernel/src/syscall/` (`linux/`, `portix/`, común; por familia) |
+| T-262 | `kernel/src/mem/`, `arch/` y `boot/` |
+| T-263 | `kernel/src/drivers/` |
+| T-264 | `kernel/src/fs/`, `elf.rs`, `ipc.rs` y `lkm/` |
+| T-265 | `kernel/src/net/` |
+| T-266 | `kernel/src/console/`, `ui/`, `graphics/`, `system/`, `time/`, `util/` y `main.rs` |
+| T-267 | `userland/crates/portix-rt/` |
+| T-268 | `portix-wm`, `portix-wl`, `init` y `recuperacion` |
+| T-269 | El resto de `userland/bin/` (`pkg`, `dbg`, `portix-cc`, `portix-fuzz`, `portix-bench`, `sh`, `python`, `httpd`, herramientas) |
+| T-270 | `test_posix`: en módulos por área, con los mismos números de TEST y la misma salida |
+| T-271 | `build.py` y el resto de `scripts/` |
+| T-272 | `headless_runner.py`, en un paquete con una sección por módulo |
+| T-273 | Adelantar la arquitectura: qué sale primero del núcleo |
+
+**6. Después, la arquitectura.** Con el código ordenado, T-273 propone el orden para adelantar lo que ya
+está aprobado en D y E y que saca piezas del núcleo o quita el cerrojo grande: T-073 … T-075 (objetos y
+cerrojos), T-139 (concesión de dispositivos), T-008 y T-145 (drivers en Ring 3 reemplazables en caliente). El
+usuario lo decide.
+
+**7. Qué espera.** Mientras dure la etapa R, el producto (T-248, T-250, T-184…) y las etapas A–F esperan. La
+excepción es lo urgente (P0) y lo que rompa la suite.
+
+## Preguntas para el usuario
+
+Ninguna abierta. T-273 traerá la pregunta del orden de la arquitectura cuando la etapa R termine.
+
+## Decisiones
+
+- **2026-12-19 · Alcance (decisiones del usuario, por `ask_user`).**
+  - «Monolítico» son las dos cosas: primero el orden del código (sin cambiar lo que hace) y después adelantar
+    la arquitectura.
+  - Al inglés pasan solo los nombres del código. Comentarios, documentación y pantalla siguen en español.
+  - Tickets propios P1 por zonas, en todo el proyecto, en varios commits que no rompan nada.
+  - Un ticket por zona con la suite completa en cada uno, y un comprobador en `check_repo` que falle con
+    nombres en español en las líneas nuevas.
+- **2026-12-19 · Consecuencias.** Cierra la pregunta 6 de RFC-0024 con sus opciones (b) y (c). T-076 pasa a esta
+  RFC y a la etapa R. La etapa R va antes de A–F y del producto, y empieza al cerrar T-112, cuya parte 2 no
+  certificó (3289/3293 en la run 50535422004).
+
+## Criterio de aceptación
+
+- Ningún fichero de código pasa de 800 líneas y `scripts/deuda_tamano.txt` está vacía, o cada excepción está
+  justificada en esta RFC.
+- El comprobador de nombres no encuentra identificadores en español en todo el árbol (no solo en el diff).
+- La suite completa certifica con el mismo total que al empezar la etapa, y cada ticket de zona dejó su evidencia
+  en `docs/evidencias/`.
+- T-273 decidido por el usuario: los tickets de D y E que se adelantan tienen prioridad y orden nuevos.
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| — | RFC nueva y aprobada con las decisiones del usuario del 2026-12-19; tickets T-259 … T-273 y T-076 |

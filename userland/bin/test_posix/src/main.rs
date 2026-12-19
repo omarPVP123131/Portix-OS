@@ -46857,6 +46857,14 @@ fn t189_dac() -> u32 {
     f
 }
 
+// [T-112] El escritorio de la sesión (portix-wm, lanzado por init) escucha en /tmp/wayland-0
+// y, con la consola delante, está parado. Las sondas que lanzan su propio `portix-wl --serve`
+// borran antes la ruta: hasta que su servidor la vuelva a crear, connect da ENOENT y el
+// cliente reintenta, en vez de conectar con el escritorio parado, que no contesta nunca.
+fn release_wayland_socket() {
+    let _ = portix_rt::syscall::sys_unlink(b"/tmp/wayland-0\0".as_ptr());
+}
+
 // ── [T-181] Cliente Wayland minimo para la TEST 4988 ────────────────────────
 
 /// Mensaje Wayland: objeto, (tamano << 16 | opcode) y argumentos de 32 bits.
@@ -47047,6 +47055,7 @@ fn t181_cliente() -> Result<alloc::string::String, alloc::string::String> {
 /// (con --once termina al cerrarse el cliente; si no, SIGKILL a los 3 s).
 fn t181_sonda_decoracion() -> Result<alloc::string::String, alloc::string::String> {
     use portix_rt::syscall as sc;
+    release_wayland_socket();
     let pid = sc::sys_fork();
     if pid == 0 {
         let a0 = b"/bin/portix-wl\0";
@@ -47234,6 +47243,7 @@ fn t5023_cliente() -> Result<(u32, String), String> {
 /// termina con 0 tras componer el primer frame no uniforme ([T006-PASS]).
 fn t5023_ventana_shm() -> Result<(u32, String), String> {
     use portix_rt::syscall as sc;
+    release_wayland_socket();
     let pid = sc::sys_fork();
     if pid == 0 {
         let a0 = b"/bin/portix-wl\0";
@@ -50439,6 +50449,7 @@ fn t249_ventana(fd: i32) -> Result<(), String> {
 fn t249_cliente_parado() -> Result<String, String> {
     use portix_rt::syscall as sc;
     use alloc::format;
+    release_wayland_socket();
     let servidor = sc::sys_fork();
     if servidor == 0 {
         let a0 = b"/bin/portix-wl\0";

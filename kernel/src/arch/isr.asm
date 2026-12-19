@@ -80,6 +80,7 @@ extern __stack_top
 extern ipc_notify_irq_handler
 extern is_irq_routed
 extern ipi_handler_rust
+extern ipi_reschedule_rust
 extern ap_tick_rust          ; T-025 SMP: manejador de IPI (Rust)
 
 ; -- Globales para Rust / linker -----------------------------------------------
@@ -797,7 +798,23 @@ global ipi_stub_f0, ipi_stub_f1, ipi_stub_f2, ap_timer_handler, ipi_stub_espurio
 
 IPI_STUB ipi_stub_f0, 0xF0
 IPI_STUB ipi_stub_f1, 0xF1
-IPI_STUB ipi_stub_f2, 0xF2
+; [T-112] 0xF2 (replanificar): como ap_timer_handler. `ipi_reschedule_rust` atiende la IPI y,
+; si este AP espera en el `hlt` de una llamada (preempt_ok), puede devolver otro RSP: el proceso
+; despertado para esta CPU corre ya, sin esperar al siguiente tick.
+ipi_stub_f2:
+    SWAPGS_ENTRADA 8
+    PUSH_REGS
+    mov     rdi, rsp
+    mov     rsi, [rsp + 384]
+    call    ipi_reschedule_rust
+    test    rax, rax
+    jz      .f2_no_switch
+    mov     rsp, rax
+    LIBERAR_SALIENTE
+.f2_no_switch:
+    SWAPGS_SALIDA
+    POP_REGS
+    iretq
 
 ; =============================================================================
 ; [E3c] Temporizador LAPIC de un AP (vector 0xF3): como irq0_handler pero sin

@@ -656,6 +656,8 @@ pub fn wait_hlt_preemptible() {
         // lector espera, por ejemplo) y se retoma al despertar.
         let d_cgn = crate::arch::bkl::soltar_todo();
         crate::arch::percpu::actual().preempt_ok.store(true, core::sync::atomic::Ordering::SeqCst);
+        // [T-112] Una IPI de replanificar que llegó entre dos `hlt` se atiende ahora.
+        crate::arch::smp::resend_pending_reschedule();
         core::arch::asm!("sti; hlt; cli", options(nomem, nostack));
         crate::arch::percpu::actual().preempt_ok.store(false, core::sync::atomic::Ordering::SeqCst);
         crate::arch::bkl::retomar(d_cgn);

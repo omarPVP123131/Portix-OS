@@ -42,6 +42,13 @@ pub struct Socket {
     /// [CICLO 47-c] AF_UNIX con nombre: ruta `sun_path` a la que esta ligado (bind).
     pub unix_path: [u8; 108],
     pub unix_path_len: u8,
+    /// [T-112] La ruta ya no lleva a este socket: se borró su nodo y otro socket
+    /// se ligó a la misma ruta. Como en Linux, `connect` resuelve la ruta al nodo
+    /// actual; este socket conserva la ruta (para `getsockname`), pero nadie
+    /// conecta con él. Antes la tabla seguía mandando por nombre: con `portix-wm`
+    /// escuchando en `/tmp/wayland-0`, un `portix-wl --serve` nuevo recibía
+    /// EADDRINUSE aunque hubiera borrado la ruta.
+    pub unix_detached: bool,
     /// [D-BUS] SO_PASSCRED: el socket pide que cada mensaje recibido traiga
     /// las credenciales del emisor como dato auxiliar (SCM_CREDENTIALS). Sin
     /// esto `setsockopt` devolvia EINVAL y dbus-daemon abortaba la
@@ -74,6 +81,7 @@ impl Socket {
             pending_error: 0,
             unix_path: [0u8; 108],
             unix_path_len: 0,
+            unix_detached: false,
             passcred: false,
             reuseaddr: false,
         }
@@ -151,6 +159,7 @@ pub fn socket_close(id: usize) {
                 table.sockets[id].ref_count = 0;
                 table.sockets[id].in_use = false;
                 table.sockets[id].unix_path_len = 0;
+                table.sockets[id].unix_detached = false;
                 // [CICLO 47-c] Ultima referencia: purgar conexiones AF_UNIX pendientes
                 // (UNIX_PENDIENTES es un cerrojo distinto; se suelta SOCKETS antes).
                 let era_unix = table.sockets[id].domain == 1;
@@ -538,8 +547,8 @@ pub fn socket_domain(id: usize) -> i32 {
 }
 
 /// bind(2) para AF_UNIX con `path` ya resuelta contra el cwd y comprobada
-/// (permisos, ruta libre: ver `sys_bind`). EADDRINUSE si otro socket ya usa la
-/// ruta. [T-223] El nodo S_IFSOCK se crea con `modo` (0777 & ~umask) y, si no
+/// (permisos, ruta libre: ver `sys_bind`). EADDRINUSE si otro nodo ocupa la
+/// ruta antes de crear el nuestro. [T-223] El nodo S_IFSOCK se crea con `modo` (0777 & ~umask) y, si no
 /// se puede crear, el bind falla y el socket queda sin ligar, como Linux
 /// (antes el fallo solo se anotaba en la serie y el bind devolvía 0).
 pub fn unix_bind(id: usize, path: &[u8], modo: u32) -> Result<(), i32> {
@@ -548,18 +557,19 @@ pub fn unix_bind(id: usize, path: &[u8], modo: u32) -> Result<(), i32> {
     if id >= MAX_SOCKETS || !table.sockets[id].in_use { return Err(-9); }
     if table.sockets[id].domain != 1 { return Err(-22); }
     if table.sockets[id].unix_path_len != 0 { return Err(-22); } // ya ligado
-    for i in 0..MAX_SOCKETS {
-        let s = &table.sockets[i];
-        if s.in_use && s.domain == 1 && s.unix_path_len as usize == path.len()
-            && &s.unix_path[..path.len()] == path {
-            return Err(-98); // -EADDRINUSE
-        }
-    }
+    // [T-112] Quién usa la ruta lo decide el nodo del VFS, no esta tabla: `sys_bind`
+    // ya comprobó que la ruta está libre y `crear_nodo_socket` falla si otro la
+    // ocupó entre medias. Un socket de la tabla con la misma ruta tiene el nodo
+    // borrado y se desliga cuando este bind crea el suyo (abajo).
     let s = &mut table.sockets[id];
     s.unix_path[..path.len()].copy_from_slice(path);
     s.unix_path_len = path.len() as u8;
+    s.unix_detached = false;
     s.bound = true;
     drop(table);
+    // Antes de crear el nodo, para que ningún `connect` llegue al socket viejo entre la
+    // creación y el desligado.
+    detach_stale_unix_paths(id, path);
 
     // [D-Bus] Crear el nodo S_IFSOCK REAL en el VFS. Antes solo se apuntaba el
     // nombre en esta tabla: `ls /tmp` no mostraba nada y un cliente que
@@ -573,6 +583,9 @@ pub fn unix_bind(id: usize, path: &[u8], modo: u32) -> Result<(), i32> {
         },
         Err(_) => Err(-22),
     };
+    if r.is_ok() {
+        detach_stale_unix_paths(id, path);
+    }
     if r.is_err() {
         // [T-223] Sin nodo no hay bind: se suelta la ruta apuntada arriba.
         let mut table = SOCKETS.lock();
@@ -583,6 +596,22 @@ pub fn unix_bind(id: usize, path: &[u8], modo: u32) -> Result<(), i32> {
         }
     }
     r
+}
+
+/// [T-112] Desliga de `path` todos los sockets salvo `owner`: `sys_bind` vio la ruta
+/// libre, así que el nodo de los demás ya no existe. Se llama antes de crear el
+/// nodo y otra vez cuando `owner` lo ha creado.
+fn detach_stale_unix_paths(owner: usize, path: &[u8]) {
+    let mut table = SOCKETS.lock();
+    // Otro bind simultáneo a la misma ruta pudo desligar a `owner` antes de perder la carrera
+    // por el nodo: quien lo creó vuelve a quedar ligado.
+    if owner < MAX_SOCKETS { table.sockets[owner].unix_detached = false; }
+    for (i, s) in table.sockets.iter_mut().enumerate() {
+        if i != owner && s.in_use && s.domain == 1 && !s.unix_detached
+            && s.unix_path_len as usize == path.len() && &s.unix_path[..path.len()] == path {
+            s.unix_detached = true;
+        }
+    }
 }
 
 /// [D-BUS] SO_PASSCRED por id de socket.
@@ -648,7 +677,7 @@ pub fn unix_connect(path: &[u8]) -> Result<(u32, u32), i32> {
         let mut encontrado = None;
         for i in 0..MAX_SOCKETS {
             let s = &table.sockets[i];
-            if s.in_use && s.domain == 1 && s.unix_path_len as usize == path.len()
+            if s.in_use && s.domain == 1 && !s.unix_detached && s.unix_path_len as usize == path.len()
                 && &s.unix_path[..path.len()] == path {
                 if !s.listening { return Err(-111); } // -ECONNREFUSED
                 encontrado = Some((i, s.backlog));

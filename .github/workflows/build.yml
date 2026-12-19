@@ -87,6 +87,11 @@ jobs:
         uses: actions/checkout@v5
         with:
           fetch-depth: 1
+      # [T-259] Las pruebas del anfitrión compilan con el nightly fijado. Sin instalarlo
+      # antes, rustup lo bajaba por su cuenta en la primera prueba; si la descarga se cortaba,
+      # quedaba sin manifiesto y fallaban todas («missing manifest», 3 de 10 runs).
+      - name: Rust nightly fijado (con reintentos, T-259)
+        run: python3 scripts/toolchain.py --instalar
       - name: check_repo.py
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"

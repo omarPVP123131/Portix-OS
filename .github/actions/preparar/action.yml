@@ -77,8 +77,9 @@ runs:
         # [T-214] clippy: scripts/clippy_safety.py (RFC-0024, regla 7).
         # [T-219] El nightly fijado en rust-toolchain.toml, no «el de hoy»: con
         # #![deny(warnings)], un lint nuevo rompería el build sin cambiar el código.
+        # [T-259] Con reintentos: una descarga cortada deja el toolchain sin manifiesto.
         CANAL="$(python3 scripts/toolchain.py)"
-        rustup toolchain install "$CANAL" --profile minimal --component rust-src --component clippy --component rustfmt
+        python3 scripts/toolchain.py --instalar
         rustc "+$CANAL" -V
         cargo "+$CANAL" -V
         echo "::notice title=nightly (T-219)::$CANAL: $(rustc "+$CANAL" -V)"

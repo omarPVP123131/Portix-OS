@@ -89,6 +89,8 @@ commit propio:
 
 La CI lo comprueba en cada push (`scripts/toolchain.py --comprobar-push`), y `check_repo.py` falla si
 algo del repo pide otro nightly (`scripts/toolchain.py --comprobar`).
+Cada job de la CI que compila Rust lo instala con `scripts/toolchain.py --instalar`. Esa orden
+comprueba que el toolchain quedó entero y, si no, lo desinstala y lo reintenta hasta 3 veces (T-259).
 
 ### Compilar y probar
 

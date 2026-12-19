@@ -133,6 +133,97 @@ class Push(unittest.TestCase):
         self.assertEqual(len(tc.problemas_push([subida, detras], detras["message"])), 1)
 
 
+class FakeRustup:
+    """rustup y rustc de mentira: `fallos` instalaciones que salen mal antes de una buena.
+    Una instalación mala puede dejar el toolchain sin manifiesto, como en la CI (T-259)."""
+
+    def __init__(self, sysroot: Path, failures: int, leaves_half: bool = True):
+        self.sysroot = sysroot
+        self.failures = failures
+        self.leaves_half = leaves_half
+        self.calls: list[list[str]] = []
+        self.installed = False
+
+    def __call__(self, command, capture_output=True, text=True):
+        self.calls.append(list(command))
+        manifest = self.sysroot / tc.MANIFEST
+        if command[:3] == ["rustup", "toolchain", "install"]:
+            if self.failures > 0:
+                self.failures -= 1
+                self.installed = self.leaves_half
+                return _Result(1, "", "error: component download failed")
+            manifest.parent.mkdir(parents=True, exist_ok=True)
+            manifest.write_text("", encoding="utf-8")
+            self.installed = True
+            return _Result(0)
+        if command[:3] == ["rustup", "toolchain", "uninstall"]:
+            manifest.unlink(missing_ok=True)
+            self.installed = False
+            return _Result(0)
+        if command[:3] == ["rustup", "component", "list"]:
+            names = "rust-src clippy-x86_64-unknown-linux-gnu rustfmt-x86_64-unknown-linux-gnu"
+            return _Result(0, names if manifest.exists() else "")
+        if command[0] == "rustc" and "-V" in command:
+            return _Result(0, "rustc 1.94.0-nightly") if self.installed else _Result(1, "", "error: toolchain not installed")
+        if command[0] == "rustc" and "sysroot" in command:
+            return _Result(0, str(self.sysroot))
+        raise AssertionError(f"orden inesperada: {command}")
+
+
+class _Result:
+    def __init__(self, returncode: int, stdout: str = "", stderr: str = ""):
+        self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
+
+
+class Instalar(ArbolTemporal):
+    """--instalar (T-259): reintenta y no da por bueno un toolchain sin manifiesto."""
+
+    def instalar(self, fake: FakeRustup):
+        waits, lines = [], []
+        ok = tc.install(self.raiz, run=fake, sleep=waits.append, log=lines.append)
+        return ok, waits, lines
+
+    def test_la_orden_lleva_el_canal_y_los_componentes(self):
+        self.assertEqual(tc.install_command("nightly-2026-12-15"),
+                         ["rustup", "toolchain", "install", "nightly-2026-12-15", "--profile", "minimal",
+                          "--component", "rust-src", "--component", "clippy", "--component", "rustfmt"])
+
+    def test_a_la_primera(self):
+        ok, waits, lines = self.instalar(FakeRustup(self.raiz / "sysroot", failures=0))
+        self.assertTrue(ok)
+        self.assertEqual(waits, [])
+        self.assertIn("intento 1 de 3", lines[-1])
+
+    def test_una_descarga_cortada_se_desinstala_y_se_reintenta(self):
+        fake = FakeRustup(self.raiz / "sysroot", failures=2)
+        ok, waits, lines = self.instalar(fake)
+        self.assertTrue(ok)
+        self.assertEqual(waits, [15, 30])
+        self.assertEqual(sum(c[:3] == ["rustup", "toolchain", "uninstall"] for c in fake.calls), 2)
+        self.assertIn("intento 3 de 3", lines[-1])
+
+    def test_sin_manifiesto_no_vale_aunque_rustup_salga_bien(self):
+        fake = FakeRustup(self.raiz / "sysroot", failures=0)
+        original = fake.__call__
+
+        def half(command, capture_output=True, text=True):
+            result = original(command)
+            if command[:3] == ["rustup", "toolchain", "install"]:
+                (fake.sysroot / tc.MANIFEST).unlink()
+            return result
+
+        ok, _, lines = self.instalar(half)
+        self.assertFalse(ok)
+        self.assertTrue(any(tc.MANIFEST in l for l in lines))
+        self.assertTrue(lines[-1].startswith("[FAIL]"))
+
+    def test_tres_fallos_es_fallo(self):
+        ok, waits, lines = self.instalar(FakeRustup(self.raiz / "sysroot", failures=5))
+        self.assertFalse(ok)
+        self.assertEqual(waits, [15, 30])
+        self.assertTrue(lines[-1].startswith("[FAIL]"))
+
+
 class Repositorio(unittest.TestCase):
     """El repo real: fijado, y la CI y el build lo usan."""
 
@@ -142,7 +233,12 @@ class Repositorio(unittest.TestCase):
     def test_la_accion_de_la_ci_instala_el_fijado(self):
         texto = (RAIZ / ".github/actions/preparar/action.yml").read_text(encoding="utf-8")
         self.assertIn('CANAL="$(python3 scripts/toolchain.py)"', texto)
-        self.assertIn('rustup toolchain install "$CANAL"', texto)
+        self.assertIn("python3 scripts/toolchain.py --instalar", texto)
+
+    def test_las_comprobaciones_instalan_antes_de_check_repo(self):
+        texto = (RAIZ / ".github/workflows/build.yml").read_text(encoding="utf-8")
+        job = texto[texto.index("  repositorio:"):texto.index("  imagenes:")]
+        self.assertLess(job.index("python3 scripts/toolchain.py --instalar"), job.index("scripts/check_repo.py"))
 
     def test_build_y_clippy_usan_el_fijado(self):
         build = (RAIZ / "scripts/build.py").read_text(encoding="utf-8")

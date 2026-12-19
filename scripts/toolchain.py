@@ -13,13 +13,19 @@ Uso:
       en la CI: con la lista de commits del push en COMMITS_JSON (toJSON(github.event.commits))
       y el mensaje del último en MENSAJE_HEAD, falla si un commit cambia rust-toolchain.toml sin
       ser un commit propio de nightly o sin la suite completa.
+  python3 scripts/toolchain.py --instalar
+      instala el nightly fijado con sus componentes y comprueba que quedó entero; si la descarga
+      falla o deja un toolchain a medias («missing manifest», T-259), lo desinstala y lo reintenta
+      (3 intentos). Lo usan todos los jobs de la CI que compilan Rust.
 """
 from __future__ import annotations
 
 import json
 import os
 import re
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -121,6 +127,58 @@ def problemas_push(commits: list[dict], mensaje_head: str) -> list[str]:
     return fallos
 
 
+# [T-259] Lo que deja rustup en el sysroot de un toolchain completo. Si una descarga se corta,
+# queda el directorio sin este fichero y cada `rustc +canal` falla con «missing manifest».
+MANIFEST = "lib/rustlib/multirust-channel-manifest.toml"
+INSTALL_ATTEMPTS = 3
+
+
+def install_command(channel: str) -> list[str]:
+    """La orden de rustup que instala `channel` con los componentes de rust-toolchain.toml."""
+    command = ["rustup", "toolchain", "install", channel, "--profile", "minimal"]
+    for component in COMPONENTES:
+        command += ["--component", component]
+    return command
+
+
+def missing_parts(channel: str, run=subprocess.run) -> list[str]:
+    """Lo que le falta al toolchain instalado; vacío si está entero."""
+    version = run(["rustc", "+" + channel, "-V"], capture_output=True, text=True)
+    if version.returncode != 0:
+        return [f"rustc +{channel} -V: {(version.stderr or version.stdout).strip()[-300:]}"]
+    sysroot = run(["rustc", "+" + channel, "--print", "sysroot"], capture_output=True, text=True)
+    missing = []
+    if sysroot.returncode != 0 or not (Path(sysroot.stdout.strip()) / MANIFEST).is_file():
+        missing.append(f"falta {MANIFEST} en el sysroot")
+    listed = run(["rustup", "component", "list", "--installed", "--toolchain", channel],
+                 capture_output=True, text=True)
+    installed = listed.stdout.split() if listed.returncode == 0 else []
+    for component in COMPONENTES:
+        if not any(name == component or name.startswith(component + "-") for name in installed):
+            missing.append(f"falta el componente {component}")
+    return missing
+
+
+def install(root: Path = RAIZ, attempts: int = INSTALL_ATTEMPTS, run=subprocess.run,
+            sleep=time.sleep, log=print) -> bool:
+    """Instala el nightly fijado y comprueba que quedó entero. Entre intentos desinstala lo que
+    quedó a medias: rustup no repara solo un toolchain sin manifiesto."""
+    channel = canal(root)
+    for attempt in range(1, attempts + 1):
+        result = run(install_command(channel), capture_output=True, text=True)
+        missing = missing_parts(channel, run)
+        if result.returncode == 0 and not missing:
+            log(f"[PASS] {channel} instalado y entero (intento {attempt} de {attempts})")
+            return True
+        reason = "; ".join(missing) or (result.stderr or result.stdout).strip()[-300:]
+        log(f"[WARN] {channel}, intento {attempt} de {attempts}: rustup salió {result.returncode}; {reason}")
+        run(["rustup", "toolchain", "uninstall", channel], capture_output=True, text=True)
+        if attempt < attempts:
+            sleep(15 * attempt)
+    log(f"[FAIL] {channel} no se pudo instalar entero en {attempts} intentos")
+    return False
+
+
 def main(argv: list[str]) -> int:
     if not argv:
         print(canal())
@@ -143,6 +201,12 @@ def main(argv: list[str]) -> int:
             return 1
         print(f"[PASS] {len(commits)} commit(s) del push: ningún cambio de nightly mezclado ni sin la suite completa")
         return 0
+    if argv == ["--instalar"]:
+        if install():
+            return 0
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print(f"::error title=nightly (T-259)::{canal()} no se pudo instalar entero en {INSTALL_ATTEMPTS} intentos")
+        return 1
     print(__doc__)
     return 2
 

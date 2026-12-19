@@ -7906,7 +7906,8 @@ class PortixHeadlessRunner:
         # Arranque aparte con un disco IDE vacío (instalar lo borra). Con el disco (la ISO la
         # cubre install_check en la CI) y sólo en el trozo base (o sin trozos).
         if not self.is_iso and self.trozo in (None, "base"):
-            if not self.solo or any(p in self.INSTALAR_SECCION for p in self.solo):
+            # Con --trozo base, solo son las secciones del trozo: el filtro es sólo para --solo.
+            if self.trozo or not self.solo or any(p in self.INSTALAR_SECCION for p in self.solo):
                 self.check_instalar_desde_escritorio()
             else:
                 self.omitidas += len(self.INSTALAR_ETIQUETAS)

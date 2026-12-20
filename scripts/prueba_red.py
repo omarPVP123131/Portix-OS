@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prueba de red con cada tarjeta que reconoce el núcleo (2.2.0-alpha.17).
+"""Prueba de red con cada tarjeta que reconoce el núcleo (2.2.0-alpha.18).
 
 Arranca portix.img con la tarjeta pedida y comprueba, como lo haría un
 usuario: driver inicializado, concesión DHCP, /etc/resolv.conf escrito con el

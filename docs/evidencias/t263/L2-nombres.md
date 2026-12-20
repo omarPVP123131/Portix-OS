@@ -116,4 +116,9 @@ lo nombra así en su mensaje. Sin ese cambio la primera contaba 38 emisores en v
 
 ## Resultado
 
-Pendiente de la CI.
+- La parte 1 quedó certificada con la suite completa en la CI: **3293/3293/0**, run 50588518386,
+  `cc31c1c`.
+- Suite completa en la CI: **3293/3293/0**, run 50593479943, `653b038`, con todos los jobs en verde al primer
+  intento.
+- La deuda de nombres baja de 9 201 a 8 363 entradas; en `drivers/` solo queda `x10DE`. T-263 queda
+  hecho.

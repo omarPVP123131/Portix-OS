@@ -105,5 +105,5 @@ y SLAAC sobre el e1000» abre `ipv6/ndp.rs`.
 - En local pasan `cargo check` (normal y tlb), `build.py`, `test_modulos_vivos`, `code_order.py`,
   `verificar_reglas.py` y `check_repo.py`.
 - `clippy_safety.py` y `--trozo base` en local (187/187/0).
-- Suite completa en la CI: pendiente de la run del commit.
+- Suite completa en la CI: **3293/3293/0**, run 50607927094, `b131051`, con todos los jobs al primer intento.
 - Los nombres en español de la zona pasan al inglés en la parte 2.

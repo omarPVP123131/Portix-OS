@@ -72,8 +72,10 @@ static RING3_KEYBOARD: Spinlock<KeyboardState> = Spinlock::new(KeyboardState::ne
 
 /// Saca el siguiente scancode del anillo y lo traduce: `None` con el anillo
 /// vacío, `Some(None)` si el scancode no completa una tecla (prefijo o suelta).
+/// [T-229] Antes, la letra que quedó detrás de un acento que no se compuso.
 pub(super) fn next_ring3_key() -> Option<Option<Key>> {
     let mut keyboard = RING3_KEYBOARD.lock();
+    if let Some(key) = keyboard.take_pending() { return Some(Some(key)); }
     let scancode = pop_ring3_scancode()?;
     Some(keyboard.feed_byte(scancode))
 }
@@ -149,7 +151,9 @@ fn pump_keyboard(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut usi
                 Key::Char(c) => c, Key::Enter => b'\n', Key::Backspace => 0x08,
                 Key::Tab => b'\t', _ => 0,
             };
-            if ch != 0 { guard.buf[guard.head] = ch; guard.head = next; }
+            // [T-229] Fuera de ASCII (á, ñ, ¿…), los dos bytes UTF-8.
+            let (bytes, n) = crate::drivers::input::keymap::utf8(ch);
+            if ch != 0 { for &b in &bytes[..n] { if !guard.meter(b) { break; } } }
             continue;
         }
         let app = crate::ui::terminal_r3::cursor_aplicacion();
@@ -169,6 +173,19 @@ fn pump_keyboard(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut usi
         if !seq.is_empty() {
             // Las secuencias pasan tal cual (en modo canónico, como en Linux).
             for &b in seq { if !guard.meter(b) { break; } }
+            continue;
+        }
+        // [T-229] Fuera de ASCII (á, ñ, ¿…): sus dos bytes UTF-8, que no son señales ni
+        // caracteres de edición.
+        if let Key::Char(c @ 0x80..=0xFF) = key {
+            let (bytes, n) = crate::drivers::input::keymap::utf8(c);
+            if lflag & ICANON == 0 || guard.line_len + n < guard.line.len() {
+                for &b in &bytes[..n] {
+                    if lflag & ICANON == 0 { if !guard.meter(b) { break; } }
+                    else { let l = guard.line_len; guard.line[l] = b; guard.line_len += 1; }
+                    if lflag & ECHO != 0 { eco_byte(b, eco, neco); }
+                }
+            }
             continue;
         }
         let ch = match key {
@@ -196,14 +213,17 @@ fn pump_keyboard(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut usi
             continue;
         }
         // Modo canónico: la línea se entrega entera al pulsar Enter.
+        // [T-229] Como IUTF8 de Linux: un carácter UTF-8 se borra entero y ocupa una celda.
         if ch == verase || ch == 0x08 {
             if guard.line_len > 0 {
                 guard.line_len -= 1;
+                while guard.line_len > 0 && guard.line[guard.line_len] & 0xC0 == 0x80 { guard.line_len -= 1; }
                 if lflag & ECHO != 0 { eco_byte(8, eco, neco); eco_byte(b' ', eco, neco); eco_byte(8, eco, neco); }
             }
         } else if ch == vkill {
             while guard.line_len > 0 {
                 guard.line_len -= 1;
+                if guard.line[guard.line_len] & 0xC0 == 0x80 { continue; }
                 if lflag & ECHO != 0 { eco_byte(8, eco, neco); eco_byte(b' ', eco, neco); eco_byte(8, eco, neco); }
             }
         } else if ch == veof && veof != 0 {

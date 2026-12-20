@@ -126,6 +126,8 @@ pub enum ProcFileType {
     /// [2.2.0] /proc/sys/portix/pipe_poll_us: tope del sondeo de una tubería
     /// vacía antes de dormir (0 = sin sondeo).
     PipePollUs,
+    /// [T-229] /proc/sys/portix/teclado: distribución del teclado (us, es o latam).
+    Keymap,
     /// [2.2.0] /proc/sys/portix/bkl_free: 1 = las syscalls que sólo
     /// leen datos del propio proceso no toman el cerrojo grande (0 = todas).
     BklFree,

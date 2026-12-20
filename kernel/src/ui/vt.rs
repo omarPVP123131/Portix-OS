@@ -88,7 +88,9 @@ pub fn tecla(codigo: u32, cursor_aplicacion: bool, sal: &mut Vec<u8>) {
     match codigo {
         0x0A | 0x0D => sal.push(b'\r'),
         0x08 => sal.push(0x7F),
-        0..=0xFF => sal.push(codigo as u8),
+        0..=0x7F => sal.push(codigo as u8),
+        // [T-229] á, ñ, ¿… (Latin-1, como en Unicode): al programa le llegan en UTF-8.
+        0x80..=0xFF => sal.extend_from_slice(&[0xC0 | (codigo >> 6) as u8, 0x80 | (codigo & 0x3F) as u8]),
         ARRIBA => csi_o(sal, b'A'),
         ABAJO => csi_o(sal, b'B'),
         DERECHA => csi_o(sal, b'C'),

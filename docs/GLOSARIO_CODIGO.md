@@ -341,7 +341,7 @@ Están en el léxico porque también son palabras del español, pero en el códi
 - Instrucciones y registros de ensamblador: `sal`, `jne`, `nop`, `popa`.
 - Siglas y abreviaturas técnicas: `seg`, `cgt`, `prd`, `mty`, `fch`, `hch`, `tdt`, `lpm`, `sres`, `dic`,
   `cel`, `vals`, `algo`, `ver`.
-- Constantes de Linux y nombres propios: `sol`, `debian`.
+- Constantes de Linux y nombres propios: `sol`, `debian`, `latam` (la distribución de teclado latinoamericana de XKB).
 - Palabras inglesas: `cargo`, `locales`, `temporal`.
 
 ## Identificadores permitidos

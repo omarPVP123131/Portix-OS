@@ -404,6 +404,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::DropCaches => Vec::from(&b"0\n"[..]),
         ProcFileType::DirtyExpire => format!("{}\n",
             crate::fs::ext2::FLUSH_DEADLINE.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
+        ProcFileType::Keymap => Vec::from(crate::drivers::input::keymap::proc_text().as_bytes()),
         ProcFileType::PipePollUs => format!("{}\n",
             crate::process::PIPE_POLL_WINDOW_US.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
         ProcFileType::BklFree => format!("{}\n",

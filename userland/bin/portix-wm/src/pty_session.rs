@@ -204,7 +204,7 @@ impl PtySession {
         match code {
             0x0A | 0x0D => self.pending.clear(),
             0x08 | 0x7F => { self.pending.pop(); }
-            0x20..=0x7E => self.pending.push(code as u8 as char),
+            0x20..=0x7E | 0xA0..=0xFF => self.pending.push(code as u8 as char), // [T-229] á, ñ…
             _ => {}
         }
         if !v.is_empty() { self.write(&v); }

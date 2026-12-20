@@ -27,7 +27,7 @@ import socket
 import threading
 import argparse
 
-import qemu_console  # [2.2.0] consola por virtio-console (o UART con PORTIX_CONSOLE=uart)
+import qemu_console, keyboard_layout_check  # [2.2.0] consola por virtio-console (o UART); [T-229] teclado es
 
 # Versión de referencia: la del núcleo. Las comprobaciones que esperan la
 # versión impresa por un programa la toman de aquí (scripts/subir_version.py).
@@ -3983,7 +3983,7 @@ class PortixHeadlessRunner:
         self._terminal_del_wm()
         self._recuperacion_del_wm()  # [T-111 L3]
         self._ayuda_del_wm()  # [T-112]
-        self._wm_keyboard_with_stdin_reader()
+        self._wm_keyboard_with_stdin_reader(); keyboard_layout_check.run(self)  # [T-229] es con teclas reales
         idx_b = self.get_log_len()
         self.execute_and_verify("run portix-bench alloc", "[BENCH 2/3] alloc+free x50000", "Ring 3: asignador con listas libres (portix-bench alloc)", timeout=30.0)
         import re as _re

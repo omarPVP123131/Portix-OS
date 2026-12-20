@@ -290,7 +290,12 @@ pub(super) fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                     if paging::copy_from_user(&mut kbuf[..to_copy], buf, to_copy).is_err() {
                         return -14; // -EFAULT
                     }
-                    let res = crate::system::devsuite::control_write(node, &kbuf[..to_copy]);
+                    // [T-229] La distribución del teclado no es un nodo de la suite.
+                    let res = if node == "teclado" {
+                        crate::drivers::input::keymap::proc_write(&kbuf[..to_copy])
+                    } else {
+                        crate::system::devsuite::control_write(node, &kbuf[..to_copy])
+                    };
                     let _ = info;
                     return res;
                 }

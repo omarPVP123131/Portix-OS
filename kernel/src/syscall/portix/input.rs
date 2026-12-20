@@ -82,6 +82,7 @@ pub(in crate::syscall) fn sys_poll_key() -> i64 {
     if !claim_keyboard(process::current_pid()) { return -1; }
     while let Some(translated) = next_ring3_key() {
         let code: i64 = match translated {
+            // [T-229] Punto de código Latin-1: con `es` o `latam`, también á, ñ, ¿… (0xA0..=0xFF).
             Some(Key::Char(c)) => c as i64,
             Some(Key::Enter) => b'\n' as i64,
             Some(Key::Backspace) => 0x08,

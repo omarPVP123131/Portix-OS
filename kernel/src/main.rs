@@ -806,7 +806,7 @@ unsafe {
                 // Editor de texto del terminal (modo especial)
                 if let Some(ed) = term.editor.as_mut() {
                     let ctrl = kbd.ctrl();
-                    ed.handle_key(key, ctrl);
+                    ed.handle_key(key, ctrl); if let Some(p) = kbd.take_pending() { ed.handle_key(p, ctrl); }
                     needs_draw = true;
                     if ed.exit {
                         term.editor = None;
@@ -826,7 +826,7 @@ unsafe {
                         unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
                         term.mostrar_prompt();
                     }
-                    Key::Char(ch) => term.type_char(ch),
+                    Key::Char(ch) => { term.type_char(ch); if let Some(Key::Char(p)) = kbd.take_pending() { term.type_char(p); } }
                     Key::Backspace => term.backspace(),
                     Key::Enter => term.enter(&hw, &pci),
                     _ => {}

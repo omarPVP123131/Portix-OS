@@ -155,6 +155,7 @@ fn teclas_como_xterm() {
     assert_eq!(t(0x08, false), b"\x7f", "Retroceso manda DEL (VERASE)");
     assert_eq!(t(b'q' as u32, false), b"q");
     assert_eq!(t(0x0f, false), b"\x0f", "Ctrl+O llega tal cual a nano");
+    assert_eq!(t(0xF1, false), "ñ".as_bytes(), "[T-229] Latin-1 (ñ) en UTF-8");
     let mut vt = Vt::nuevo(2, 4);
     vt.alimentar(b"\x1b[?1h");
     assert!(vt.cursor_aplicacion);

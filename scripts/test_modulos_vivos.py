@@ -22,6 +22,12 @@ SIN_REFERENCIA_PERMITIDOS = {
     "graphics/render/mod.rs",
     "arch/isr_handlers/faults.rs",    # T-262: manejadores #[no_mangle] que llama arch/isr.asm
     "arch/isr_handlers/page_fault.rs",
+    "drivers/bus/xhci/bulk.rs",       # T-263: métodos de `XhciController`; se usan por el tipo
+    "drivers/bus/xhci/control.rs",
+    "drivers/bus/xhci/init.rs",
+    "drivers/storage/ahci/controller.rs", # T-263: métodos de `AhciController`; se usan por el tipo
+    "drivers/storage/fat32/volume.rs", # T-263: métodos de `Fat32Volume`; se usan por el tipo
+    "drivers/storage/nvme/init.rs",   # T-263: métodos de `NvmeControllerState`; se usan por el tipo
 }
 
 

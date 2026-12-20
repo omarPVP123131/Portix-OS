@@ -14,10 +14,10 @@ se conserva, no vigente, en [`historico/STORAGE.md`](historico/STORAGE.md).
 ```
 llamadas de ficheros (syscall/)
    │
-   ├── /proc  → procfs        (drivers/storage/procfs.rs)   ┐ rutas virtuales: no pasan
-   ├── /dev   → devfs         (drivers/storage/vfs.rs)      ┘ por el contrato
+   ├── /proc  → procfs        (drivers/storage/procfs/)     ┐ rutas virtuales: no pasan
+   ├── /dev   → devfs         (drivers/storage/vfs/)        ┘ por el contrato
    │
-   └── VFS (drivers/storage/vfs.rs): tabla de montajes, prefijo más largo
+   └── VFS (drivers/storage/vfs/): tabla de montajes, prefijo más largo
          ├── /          ext2 de lectura y escritura   (fs/ext2.rs)
          ├── /boot      FAT32 de solo lectura          (fs/fat_adaptador.rs → drivers/storage/fat32.rs)
          └── /tmp, /dev/shm   ramfs, una sola instancia (fs/ramfs_adaptador.rs → drivers/storage/ramfs.rs)
@@ -40,7 +40,7 @@ llamadas de ficheros (syscall/)
   (`fs/mod.rs:14-19`, la lista en `fs/mod.rs:27-44`).
 - `verificar()` es el verificador de invariantes de cada sistema (`fs/mod.rs:169`). El de ext2 recuenta
   mapas de bits y contadores y recorre el árbol (`fs/ext2.rs:2284-2289`); `vfs::verificar_todos` lo
-  pasa a todos tras volcar lo pendiente (`drivers/storage/vfs.rs:1033-1037`), y el runner contrasta el
+  pasa a todos tras volcar lo pendiente (`drivers/storage/vfs/flush.rs:81-83`), y el runner contrasta el
   resultado con `e2fsck -fn` del anfitrión (`scripts/headless_runner.py:1664-1675`).
 - Dos capacidades opcionales: `metadatos_concurrentes` (`fs/mod.rs:108`), que ext2 declara
   (`fs/ext2.rs:2159`) para que `stat` se sirva con el VFS compartido, y `solo_lectura`
@@ -48,32 +48,32 @@ llamadas de ficheros (syscall/)
 
 ## El VFS
 
-- **Tabla de montajes.** 16 entradas (`drivers/storage/vfs.rs:274`) en `VfsState`
-  (`drivers/storage/vfs.rs:277`), detrás de un cerrojo de lectores y escritor
-  (`drivers/storage/vfs.rs:466`). Cada entrada tiene un id que nunca se reutiliza (T-103,
-  `drivers/storage/vfs.rs:243-253`).
-- **Resolución.** Gana el punto de montaje con el prefijo más largo (`drivers/storage/vfs.rs:421-446`).
-  `con_fs` entrega el sistema de esa entrada (`drivers/storage/vfs.rs:919`); `/dev` y `/proc` quedan
-  fuera del contrato (`drivers/storage/vfs.rs:809`).
-- **Montar.** `montar_generico` pone un `SistemaDeFicheros` en la tabla (`drivers/storage/vfs.rs:790`).
-  `mount` a secas (`drivers/storage/vfs.rs:317`) solo añade la entrada y, si es ramfs, crea la única
-  instancia de ramfs (`drivers/storage/vfs.rs:332-334`), que sirven todos los montajes ramfs
-  (`drivers/storage/vfs.rs:928-938`). Un dispositivo se monta con `montar_dispositivo`, que antes
-  comprueba que el volumen no esté ya montado (`drivers/storage/vfs.rs:522`,
-  `drivers/storage/vfs.rs:549`).
+- **Tabla de montajes.** 16 entradas (`drivers/storage/vfs.rs:288`) en `VfsState`
+  (`drivers/storage/vfs/state.rs:7`), detrás de un cerrojo de lectores y escritor
+  (`drivers/storage/vfs/state.rs:196`). Cada entrada tiene un id que nunca se reutiliza (T-103,
+  `drivers/storage/vfs.rs:261-267`).
+- **Resolución.** Gana el punto de montaje con el prefijo más largo (`drivers/storage/vfs/state.rs:147-176`).
+  `con_fs` entrega el sistema de esa entrada (`drivers/storage/vfs/access.rs:167`); `/dev` y `/proc` quedan
+  fuera del contrato (`drivers/storage/vfs/access.rs:54-59`).
+- **Montar.** `montar_generico` pone un `SistemaDeFicheros` en la tabla (`drivers/storage/vfs/access.rs:38`).
+  `mount` a secas (`drivers/storage/vfs/access.rs:7`) solo añade la entrada y, si es ramfs, crea la única
+  instancia de ramfs (`drivers/storage/vfs/state.rs:62-64`), que sirven todos los montajes ramfs
+  (`drivers/storage/vfs/access.rs:176-186`). Un dispositivo se monta con `montar_dispositivo`, que antes
+  comprueba que el volumen no esté ya montado (`drivers/storage/vfs/mounts.rs:88`,
+  `drivers/storage/vfs/mounts.rs:93`).
 - **Desmontar** vuelca lo pendiente del sistema saliente y desplaza las instancias con la tabla
-  (`drivers/storage/vfs.rs:352-376`).
+  (`drivers/storage/vfs/state.rs:82-106`).
 - **Vistas de la tabla.** `/proc/mounts`, `/proc/self/mountinfo`, `statmount` y `listmount` salen de
-  una sola función, `vfs::montajes()` (T-158, `drivers/storage/vfs.rs:637`). `/proc` y `/dev` llevan
-  ids propios, tomados al arrancar (`drivers/storage/vfs.rs:595-616`).
+  una sola función, `vfs::montajes()` (T-158, `drivers/storage/vfs/mounts.rs:176`). `/proc` y `/dev` llevan
+  ids propios, tomados al arrancar (`drivers/storage/vfs/mounts.rs:143-154`).
 - **Volcado diferido.** Un sistema con cambios sin volcar anuncia su plazo
-  (`drivers/storage/vfs.rs:967`). `volcar_si_vencido` lo cumple solo con el cerrojo grande en la mano
-  y el VFS libre (`drivers/storage/vfs.rs:987-999`). Lo llaman el planificador
+  (`drivers/storage/vfs/flush.rs:11`). `volcar_si_vencido` lo cumple solo con el cerrojo grande en la mano
+  y el VFS libre (`drivers/storage/vfs/flush.rs:28-41`). Lo llaman el planificador
   (`process/scheduler/wake.rs:222`), el bucle principal (`main.rs:692`) y dos caminos de llamadas
   (`syscall/portix/dispatch.rs:421`, `syscall/linux/dispatch.rs:245`). `sync(2)` vuelca todos los sistemas
-  (`syscall/file_io.rs:214-222`, `drivers/storage/vfs.rs:1001`).
+  (`syscall/file_io.rs:214-222`, `drivers/storage/vfs/flush.rs:45`).
 - **Modo degradado.** Sin raíz ext2, el núcleo lo marca (`main.rs:667`,
-  `drivers/storage/vfs.rs:737-739`).
+  `drivers/storage/vfs/mounts.rs:281-283`).
 
 ## Lo que se monta al arrancar
 
@@ -111,7 +111,7 @@ En orden, en `kmain`:
 - **Escritura diferida.** Cada operación se hace en un lote (`fs/ext2.rs:840-848`). Lo sucio se queda
   en memoria hasta 5 s desde el primer cambio, o hasta `fsync`, `sync`, `syncfs`, desmontar, apagar,
   E/S cruda al disco o 4 MiB de lote (`fs/ext2.rs:335-346`). El plazo se ajusta en
-  `/proc/sys/vm/dirty_expire_centisecs` (`fs/ext2.rs:348-351`, `drivers/storage/procfs.rs:43`).
+  `/proc/sys/vm/dirty_expire_centisecs` (`fs/ext2.rs:348-351`, `drivers/storage/procfs.rs:49`).
   `fsync` vuelca sin reescribir las copias de respaldo del superbloque (`fs/ext2.rs:2252-2258`, `fs/ext2.rs:1160-1166`). Si un volcado falla,
   se reintenta en el plazo siguiente (`fs/ext2.rs:2260-2273`).
 - **Lecturas.** Los bloques contiguos que faltan en caché se piden al disco en una sola orden de hasta
@@ -132,7 +132,7 @@ En orden, en `kmain`:
 
 ## ramfs: `/tmp` y `/dev/shm`
 
-- Una sola instancia sirve los dos puntos (`drivers/storage/vfs.rs:928-938`). Admite 512 ficheros
+- Una sola instancia sirve los dos puntos (`drivers/storage/vfs/access.rs:176-186`). Admite 512 ficheros
   (`drivers/storage/ramfs.rs:7`) con rutas de hasta 256 bytes (`drivers/storage/ramfs.rs:8`) y de
   4 MiB cada uno como máximo (`drivers/storage/ramfs.rs:10-11`).
 - El adaptador traduce su API a `errno` exactos (`fs/ramfs_adaptador.rs:1-4`). `sincronizar` no hace
@@ -140,23 +140,23 @@ En orden, en `kmain`:
 
 ## devfs y procfs
 
-- **devfs.** Es todo `/dev` salvo `/dev/shm` (`drivers/storage/vfs.rs:1067-1069`). Los nombres son una
-  lista fija (`drivers/storage/vfs.rs:1073-1081`), más los nodos de bloque `sdX`, `sdXN`, `srN` y `ramN`
+- **devfs.** Es todo `/dev` salvo `/dev/shm` (`drivers/storage/vfs/helpers.rs:11-13`). Los nombres son una
+  lista fija (`drivers/storage/vfs/helpers.rs:17-27`), más los nodos de bloque `sdX`, `sdXN`, `srN` y `ramN`
   y los NVMe `nvme<c>n<n>` y `nvme<c>n<n>p<N>`
   (`drivers/storage/bloques.rs:1-28`), `pts/*` y `dri/card0`
-  (`drivers/storage/vfs.rs:1084-1110`). No es un `SistemaDeFicheros`: cada llamada lo resuelve por su
+  (`drivers/storage/vfs/helpers.rs:45-50`). No es un `SistemaDeFicheros`: cada llamada lo resuelve por su
   cuenta.
-- **procfs.** Es `/proc` (`drivers/storage/procfs.rs:17`). Se resuelve ruta a ruta en
-  `resolve_proc_path` (`drivers/storage/procfs.rs:22`). Las entradas de almacenamiento:
+- **procfs.** Es `/proc` (`drivers/storage/procfs.rs:23`). Se resuelve ruta a ruta en
+  `resolve_proc_path` (`drivers/storage/procfs.rs:28`). Las entradas de almacenamiento:
   - `mounts` y `self/mountinfo`, de `vfs::montajes()`;
-  - `diskstats`, con los contadores del registro (`drivers/storage/procfs.rs:100`,
+  - `diskstats`, con los contadores del registro (`drivers/storage/procfs.rs:106`,
     `drivers/storage/registry.rs:111`);
   - `sys/vm/dirty_expire_centisecs` y `sys/vm/drop_caches`. Este último descarta las cachés limpias
-    (T-179, `drivers/storage/vfs.rs:1011-1017`).
+    (T-179, `drivers/storage/vfs/flush.rs:55-61`).
   - `self/motivo_montaje`: el motivo del último `mount` o `umount2` del proceso
-    (`drivers/storage/procfs.rs:163`, `syscall/mount.rs:74`);
+    (`drivers/storage/procfs.rs:169`, `syscall/mount.rs:74`);
   - `nvme`: la telemetría del controlador NVMe, con sus namespaces y la traducción a 512 B
-    (`drivers/storage/procfs.rs:589-590`).
+    (`drivers/storage/procfs/content.rs:376-377`).
 
 ## Dispositivos
 
@@ -167,18 +167,18 @@ En orden, en `kmain`:
   en `drivers/storage/traits.rs:19`.
 - **ATA/IDE** (`drivers/storage/ata.rs`).
   - El bus se escanea una vez al arrancar y la información queda en memoria
-    (`drivers/storage/ata.rs:13-22`, `drivers/storage/ata.rs:948`).
-  - El disco dice si tiene LBA48 en IDENTIFY (`drivers/storage/ata.rs:1005`); si no, se usa LBA28
-    (`drivers/storage/ata.rs:529-548`).
-  - Las órdenes van por DMA con bus maestro cuando se puede (`drivers/storage/ata.rs:1242`), con
-    PIO de reserva (`drivers/storage/ata.rs:664-732`, `drivers/storage/ata.rs:735`).
+    (`drivers/storage/ata.rs:13-22`, `drivers/storage/ata/bus.rs:133`).
+  - El disco dice si tiene LBA48 en IDENTIFY (`drivers/storage/ata/bus.rs:190`); si no, se usa LBA28
+    (`drivers/storage/ata/pio.rs:23-42`).
+  - Las órdenes van por DMA con bus maestro cuando se puede (`drivers/storage/ata/dma.rs:185`), con
+    PIO de reserva (`drivers/storage/ata/pio.rs:158-226`, `drivers/storage/ata/pio.rs:229`).
   - El búfer DMA llega a 2 MiB por orden (32 entradas PRD de 64 KiB) y baja a 512 KiB o a 64 KiB si
-    no hay memoria contigua (`drivers/storage/ata.rs:1118-1125`).
+    no hay memoria contigua (`drivers/storage/ata/dma.rs:61-68`).
 - **AHCI** (`drivers/storage/ahci.rs`). Hasta T-090 solo leía bien el puerto 0: los registros del
-  puerto `p` están en `abar + 0x100 + 0x80·p` (`drivers/storage/ahci.rs:267`). Opera el HBA de verdad: IDENTIFY, y lectura y escritura por
+  puerto `p` están en `abar + 0x100 + 0x80·p` (`drivers/storage/ahci/controller.rs:49`). Opera el HBA de verdad: IDENTIFY, y lectura y escritura por
   DMA con READ/WRITE DMA EXT (`drivers/storage/ahci.rs:1-16`). Sus discos se registran como ATA
-  (`drivers/storage/ahci.rs:796-813`), así que también pueden ser raíz (`main.rs:431-437`). Un ATAPI
-  en un puerto SATA se detecta (`drivers/storage/ahci.rs:533`) pero no se puede leer: AHCI no
+  (`drivers/storage/ahci.rs:337-354`), así que también pueden ser raíz (`main.rs:431-437`). Un ATAPI
+  en un puerto SATA se detecta (`drivers/storage/ahci/controller.rs:315`) pero no se puede leer: AHCI no
   implementa ATAPI (`drivers/storage/ramdisk.rs:4-6`).
 - **ATAPI en IDE** (`drivers/storage/atapi.rs`). Solo lectura: escribir da error
   (`drivers/storage/atapi.rs:188-191`).
@@ -191,15 +191,15 @@ En orden, en `kmain`:
   `PortixBootInfo` (`drivers/storage/ramdisk.rs:455`). Cada bloque escrito se copia también al disco
   de persistencia si hay uno (`drivers/storage/ramdisk.rs:410-444`).
 - **NVMe** (`drivers/storage/nvme.rs`). Inicializa el controlador y sus colas al arrancar
-  (`main.rs:318`, `drivers/storage/nvme.rs:938`) y busca sus namespaces activos, hasta 4
-  (`drivers/storage/nvme.rs:600`). Desde T-209 cada uno es un disco del registro, `NvmeDisco`
-  (`drivers/storage/nvme.rs:948`, `drivers/storage/nvme.rs:1028`): `/dev/nvme<c>n<n>` y sus
+  (`main.rs:318`, `drivers/storage/nvme.rs:393`) y busca sus namespaces activos, hasta 4
+  (`drivers/storage/nvme/init.rs:238`). Desde T-209 cada uno es un disco del registro, `NvmeDisco`
+  (`drivers/storage/nvme.rs:403`, `drivers/storage/nvme.rs:483`): `/dev/nvme<c>n<n>` y sus
   particiones, mayor 259 con menores fijos 16·i+p (Linux los da dinámicos). Puede llevar la raíz y
   montarse. El contrato es de sectores de 512; en un namespace de 4096 B el driver lee los bloques
   enteros y hace lectura, modificación y escritura en las escrituras parciales
-  (`drivers/storage/nvme.rs:957`), contadas en `/proc/nvme`. Por eso una ext2 de 1 KiB sirve en un
+  (`drivers/storage/nvme.rs:412`), contadas en `/proc/nvme`. Por eso una ext2 de 1 KiB sirve en un
   disco de 4 KiB, que Linux no monta. Las órdenes van por una sola cola de E/S, esperadas por
-  sondeo (`drivers/storage/nvme.rs:759`, `drivers/storage/nvme.rs:782`); las interrupciones MSI-X
+  sondeo (`drivers/storage/nvme/io.rs:48`, `drivers/storage/nvme/io.rs:71`); las interrupciones MSI-X
   y las colas por CPU son T-213.
 
 ## Persistencia, A/B e instalador

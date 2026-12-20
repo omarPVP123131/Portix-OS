@@ -206,8 +206,10 @@ def _write_corpus(path: Path, corpus: list[tuple[str, bytes, bytes]]) -> None:
 
 
 HARNESS = r'''
-#[path = "@STORAGE@/zstd.rs"] mod zstd;
-#[path = "@STORAGE@/crc32.rs"] mod crc32;
+// Un módulo en línea con `#[path]` hace de carpeta: `zstd.rs` encuentra sus submódulos en `zstd/`,
+// como en el núcleo (un `#[path]` sobre el fichero los buscaría junto a él).
+#[path = "@STORAGE@"] mod storage { pub mod zstd; pub mod crc32; }
+use storage::{zstd, crc32};
 
 struct Record { name: String, frame: Vec<u8>, data: Vec<u8> }
 

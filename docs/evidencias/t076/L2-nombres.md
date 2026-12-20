@@ -106,4 +106,5 @@ sus nombres, y siguen al código:
 - `--trozo base` de esta parte en local, con build completa: **187/187/0**, igual que la parte 1.
 - La parte 1 quedó certificada con la suite completa en la CI: **3293/3293/0**, run 50570553129,
   `01e509c`.
-- Suite completa de esta parte: la certifica la CI de este commit. Con ella T-076 queda hecho.
+- Suite completa de esta parte en la CI: **3293/3293/0**, run 50572654860, `f17f643`, con todos los
+  jobs en verde al primer intento. T-076 queda hecho.

@@ -144,4 +144,4 @@ Ninguna abierta. T-273 traerá la pregunta del orden de la arquitectura cuando l
 | `ce65c88` | T-259 hecho: «Comprobaciones del repositorio» en verde en tres runs seguidas |
 | `6a4b6f3` | T-261 hecho, parte 2: los nombres que define `process/` en inglés, `carga.rs` → `cpu_stats.rs` y `temporizadores.rs` → `timers.rs`; las dos partes certificadas con 3293/3293/0 (runs 50564311834 y 50566416813) |
 | `01e509c` | T-076, parte 1: `syscall/mod.rs` partido en `linux/`, `portix/` y 35 ficheros comunes por familia, todos de menos de 800 líneas, sin cambiar lo que hace; certificada con 3293/3293/0 (run 50570553129) |
-| — | T-076, parte 2: los nombres que define `syscall/` en inglés y ocho submódulos renombrados (`cerrojos.rs` → `file_locks.rs`, `sueno.rs` → `sleep.rs`…) |
+| `f17f643` | T-076 hecho, parte 2: los nombres que define `syscall/` en inglés y ocho submódulos renombrados (`cerrojos.rs` → `file_locks.rs`, `sueno.rs` → `sleep.rs`…); certificada con 3293/3293/0 (run 50572654860) |

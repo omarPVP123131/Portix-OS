@@ -19,7 +19,11 @@
 # de noche, 5 min si no), que sólo informa de las paradas con su semilla.
 #
 # Con un tag v* se crea el GitHub Release con notas generadas y se adjuntan
-# todos esos ficheros. Repetir el tag (`git tag -f v2.1.1 && git push -f origin
+# todos esos ficheros. Las preversiones se publican solas: si la suite completa
+# certifica master (push con «[suite completa]», nocturna o manual sin `tag`) y
+# kernel/src/version.rs lleva una alpha/rc que aún no tiene tag, el job `release`
+# crea el tag v<versión> en ese commit y publica la pre-release en el mismo run
+# (un tag creado con GITHUB_TOKEN no lanza otro run). Las finales siguen siendo a mano. Repetir el tag (`git tag -f v2.1.1 && git push -f origin
 # v2.1.1`) ACTUALIZA las imágenes de esa versión: se reconstruyen, se certifican
 # y sustituyen a las anteriores (docs/VERSIONADO.md, «Actualizar una versión»).
 # El tag tiene que coincidir con kernel/src/version.rs. En una ejecución manual se construye SIEMPRE
@@ -65,6 +69,8 @@ concurrency:
 env:
   # Suite completa (en trozos): tag, manual, nocturna o «[suite completa]».
   COMPLETA: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]')) }}
+  # Preversión automática: master certificado con la completa y sin `tag` manual.
+  ALPHA_AUTO: ${{ github.ref == 'refs/heads/master' && inputs.tag == '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]'))) }}
   CARGO_TERM_COLOR: always
   PORTIX_JOBS: "4"
   # La CI nunca publica una imagen sin bash ni con un índice de Debian sin firma válida.
@@ -213,6 +219,11 @@ jobs:
         id: paquete
         run: |
           ETIQUETA="${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}"
+          # Candidata a preversión automática: los ficheros llevan el nombre de la versión, como con tag.
+          VERSION_CODIGO="$(sed -n 's/^pub const PORTIX_VERSION: &str = "\(.*\)";/\1/p' kernel/src/version.rs)"
+          if [ -z "$ETIQUETA" ] && [ "$ALPHA_AUTO" = "true" ]; then
+            case "$VERSION_CODIGO" in *-alpha.*|*-rc.*) ETIQUETA="v$VERSION_CODIGO" ;; esac
+          fi
           ARGS=()
           if [ -n "$ETIQUETA" ]; then ARGS+=(--etiqueta "${ETIQUETA#v}"); fi
           python3 scripts/empaquetar_release.py --salida "$RUNNER_TEMP/release" "${ARGS[@]}"
@@ -516,7 +527,7 @@ jobs:
     # docs/estado.json), check_repo en verde, [T-245] la suite rápida desde la ISO y
     # [T-248] la imagen sin base.
     needs: [repositorio, imagenes, certificacion, iso, sin-base]
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != '' || (github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[suite completa]')))
     # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en
     # `openssl req`/`x509`); ubuntu-24.04 trae 3.0.13 y la build falla.
     runs-on: ubuntu-26.04
@@ -533,7 +544,44 @@ jobs:
           path: release
           merge-multiple: true
 
+      # Preversión automática (ALPHA_AUTO): master certificado y una alpha/rc en version.rs.
+      # Si su tag no existe se crea aquí (anotado, en este commit); si ya existe, no se
+      # publica nada: esa versión salió de otro commit y el arreglo sube N o repite el tag a mano.
+      - name: Elegir el tag (tag, manual o preversión automática)
+        id: tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ] && [ "${{ startsWith(github.ref, 'refs/tags/v') }}" = "true" ]; then TAG="$GITHUB_REF_NAME"; fi
+          if [ -z "$TAG" ] && [ "$ALPHA_AUTO" = "true" ]; then
+            VERSION_CODIGO="$(sed -n 's/^pub const PORTIX_VERSION: &str = "\(.*\)";/\1/p' kernel/src/version.rs)"
+            case "$VERSION_CODIGO" in
+              *-alpha.*|*-rc.*)
+                CANDIDATO="v$VERSION_CODIGO"
+                EXISTE="$(git ls-remote origin "refs/tags/$CANDIDATO^{}" | cut -f1)"
+                EXISTE="${EXISTE:-$(git ls-remote origin "refs/tags/$CANDIDATO" | cut -f1)}"
+                if [ "$EXISTE" = "$GITHUB_SHA" ] && [ "${{ github.event_name }}" != "schedule" ]; then
+                  # Reintento de este mismo run (el tag ya se creó y algo falló después): actualiza.
+                  TAG="$CANDIDATO"
+                elif [ -n "$EXISTE" ]; then
+                  echo "::notice title=release::$CANDIDATO ya está publicada desde ${EXISTE:0:12}; este commit no la toca (sube la alpha para publicar otra)."
+                else
+                  OBJ="$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$CANDIDATO" -f object="$GITHUB_SHA" -f type=commit \
+                    -f message="Portix OS $CANDIDATO: preversión publicada por la CI (certificación completa, run $GITHUB_RUN_ID)" -q .sha)"
+                  gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$CANDIDATO" -f sha="$OBJ" > /dev/null
+                  echo "::notice title=release::tag $CANDIDATO creado en ${GITHUB_SHA:0:12}"
+                  TAG="$CANDIDATO"
+                fi
+                ;;
+              *) echo "::notice title=release::$VERSION_CODIGO es una versión final: se publica a mano con su tag." ;;
+            esac
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - name: Crear o actualizar el GitHub Release
+        if: steps.tag.outputs.tag != ''
         # [2.1.1] Repetir una versión ACTUALIZA sus imágenes. Para corregir la
         # v2.1.1 sin subir el número:
         #     git tag -f v2.1.1 <commit> && git push -f origin v2.1.1
@@ -547,12 +595,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="${{ inputs.tag }}"
-          TAG="${TAG:-$GITHUB_REF_NAME}"
+          TAG="${{ steps.tag.outputs.tag }}"
           ls -la release
           # Si el tag se movió otra vez mientras este run trabajaba, publica el
           # run del commit nuevo (va detrás en la cola): éste no pisa nada.
-          if [ "${{ github.event_name }}" = "push" ]; then
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ startsWith(github.ref, 'refs/tags/') }}" = "true" ]; then
             AHORA="$(git ls-remote origin "refs/tags/$TAG^{}" | cut -f1)"
             AHORA="${AHORA:-$(git ls-remote origin "refs/tags/$TAG" | cut -f1)}"
             if [ -n "$AHORA" ] && [ "$AHORA" != "$GITHUB_SHA" ]; then

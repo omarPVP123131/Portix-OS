@@ -31,9 +31,11 @@ que `uname -r`, el banner y `/etc/os-release` digan qué se está probando:
    --alpha` (2.1.1 → 2.2.0-alpha.1, alpha.1 → alpha.2…), compilar (actualiza los `Cargo.lock`) y
    abrir en `CHANGELOG.md` la sección `[2.2.0-alpha.N]`. Así la suite completa certifica las
    cadenas que llevará la imagen. Los arreglos que hagan falta para ponerla en verde no suben N.
-2. Con la CI en verde y el registro hecho: `git tag -a v2.2.0-alpha.N`. La CI vuelve a certificar y
-   publica una **pre-release** con las mismas imágenes que una final. No pasa a ser la «latest» de
-   GitHub.
+2. La CI la publica sola: cuando la suite completa certifica ese commit de master, el job `release`
+   crea el tag anotado `v2.2.0-alpha.N` en él y publica una **pre-release** con las imágenes de ese
+   mismo run, las mismas que una final. No pasa a ser la «latest» de GitHub. Si el tag ya existe en
+   otro commit no se publica nada (un arreglo que deba salir sube N, o se repite el tag a mano). El
+   registro de la certificación va después, en el commit de cierre del ticket.
 3. Al terminar la etapa: `-rc.N` si hace falta, y después `subir_version.py 2.2.0`, que pasa el freno.
 
 El orden es el de SemVer: `2.1.1 < 2.2.0-alpha.1 < 2.2.0-alpha.2 < 2.2.0-rc.1 < 2.2.0`.

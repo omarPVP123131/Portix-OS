@@ -1,6 +1,6 @@
 [package]
 name = "telnetd"
-version = "2.2.0-alpha.18"
+version = "2.2.0-alpha.19"
 edition = "2021"
 
 [dependencies]

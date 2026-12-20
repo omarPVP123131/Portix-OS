@@ -146,3 +146,5 @@ siempre 1, así que es `increment` y no `sum`. El glosario gana 30 filas con los
 - Ningún fichero de la zona pasa de 800 líneas; el mayor es `boot/efi/src/loader.rs`, con 734.
 - La parte 1 quedó certificada con la suite completa en la CI: **3293/3293/0**, run 50577089955,
   `a5c427b`.
+- Suite completa en la CI: **3293/3293/0**, run 50584164436, `583ea43`, con todos los jobs en verde al primer
+  intento.

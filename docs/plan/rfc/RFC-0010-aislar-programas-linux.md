@@ -14,7 +14,7 @@ Lo que no viene del sistema corre aislado por defecto, solo con los permisos por
 ## Problema
 
 Hoy `seccomp`, `landlock`, `unshare` y las capabilities se **aceptan sin aislar nada**
-(ya documentado en `syscall/mod.rs:429`): un programa que cree estar en un sandbox no lo está.
+(ya documentado en `syscall/portix/dispatch.rs:380-381`): un programa que cree estar en un sandbox no lo está.
 
 ## Propuesta
 

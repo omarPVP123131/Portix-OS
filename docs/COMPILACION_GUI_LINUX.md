@@ -20,7 +20,7 @@ utilizando sin modificar la cadena oficial de Debian `trixie` (`amd64`):
 
 ## Defectos raíz resueltos
 
-### 1. Kernel (`kernel/src/syscall/mod.rs` y `kernel/src/process/mod.rs`)
+### 1. Kernel (`kernel/src/syscall/` y `kernel/src/process/`)
 1. **`sys_sendmsg` (`SCM_CREDENTIALS` sin avance de cursor)**: cuando un cliente
    GIO/GTK4 enviaba un mensaje de control `SOL_SOCKET` / `SCM_CREDENTIALS`
    (`cmsg_type = 2`), el bucle hacía `continue` antes de sumar

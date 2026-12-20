@@ -23,7 +23,7 @@ Protecciones por defecto. Generador aleatorio seguro en la etapa A; SMEP/SMAP/UM
 | `AT_RANDOM` (canario de pila y *pointer guard* de glibc) | aleatorio | **predecible** (contador del PIT) |
 | Guardas en las pilas del núcleo | sí | no |
 | W^X del núcleo | sí | sin verificar |
-| seccomp, landlock, capabilities | sí | se aceptan sin aislar nada (`syscall/mod.rs:429`; lo resuelve RFC-0010) |
+| seccomp, landlock, capabilities | sí | se aceptan sin aislar nada (`syscall/portix/dispatch.rs:380-381`; lo resuelve RFC-0010) |
 
 Parte de la ventaja medida frente a Alpine (`stat` ×0,28, `open` ×0,30, `fork` ×0,60) es
 trabajo que Portix no hace (KPTI, auditoría, LSM). Hasta tener estas protecciones esas cifras no

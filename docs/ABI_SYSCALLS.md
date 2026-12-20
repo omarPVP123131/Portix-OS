@@ -1,8 +1,8 @@
 # ABI de syscalls de Portix — inventario, traducción y guía de trabajo
 
 **Estado:** 7 de noviembre de 2026 · inventario T-006.
-**Fuente:** generado a partir del código (`kernel/src/syscall/numbers.rs`, `kernel/src/syscall/mod.rs`,
-`kernel/src/arch/isr.asm`) y de `unistd_64.h` de Linux 6.12 (`scripts/referencia/`). **No** es una declaración de intenciones:
+**Fuente:** generado a partir del código (`kernel/src/syscall/numbers.rs`, `kernel/src/syscall/portix/dispatch.rs`,
+`kernel/src/syscall/linux/table.rs`, `kernel/src/arch/isr.asm`) y de `unistd_64.h` de Linux 6.12 (`scripts/referencia/`). **No** es una declaración de intenciones:
 es lo que el núcleo despacha hoy.
 
 > Regenerar: `python3 scripts/generar_abi_doc.py`
@@ -531,7 +531,7 @@ binarios de distro».
 |---|---|---|
 | `[ABI] syscall Linux sin traduccion nr=N -> ENOSYS` | el número exacto que falta | siempre, en consola serie |
 | `[SYS]` / `[RAMFS]` / `SCHED:` | trazas voluminosas de llamadas, VFS y planificador | `echo 1 > /proc/sys/portix/traza` (apagadas por defecto) |
-| `STRACE_PREFIJO` (`kernel/src/syscall/mod.rs`) | nr, a1..a3 y valor devuelto **para un binario concreto** | compilar con `Some("/usr/bin/…")` |
+| `STRACE_PREFIJO` (`kernel/src/syscall/linux/dispatch.rs`) | nr, a1..a3 y valor devuelto **para un binario concreto** | compilar con `Some("/usr/bin/…")` |
 | `abicoverage` / `/proc/abi` | contador y mapa de bits de números sin traducir vistos **en la sesión** | comando de consola |
 | `[EFAULT] nr=… pid=… cpu=…` | quién provocó un `EFAULT` | siempre |
 

@@ -2,7 +2,6 @@
 # tenían al congelarse. No pueden crecer; salen de aquí cuando su zona se reordena
 # (scripts/code_order.py --actualizar-deuda).
 50823 userland/bin/test_posix/src/main.rs
-17476 kernel/src/syscall/mod.rs
 8311 scripts/headless_runner.py
 3143 scripts/build.py
 3031 kernel/src/mem/paging.rs

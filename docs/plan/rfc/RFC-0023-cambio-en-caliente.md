@@ -19,7 +19,7 @@ El plan no lo recogía. Lo que hay hoy (medido sobre `a8ed8d5`):
 - **Cargador de módulos al estilo Linux:**
   - Qué hay: `kernel/src/lkm/` (497 líneas), `insmod` y `rmmod`, y las syscalls 38/39 y 284 (`init_module`, `delete_module`, `finit_module`).
   - Cómo funciona: carga un ELF reubicable en Ring 0 y resuelve sus símbolos contra el núcleo.
-  - Comprobación única: `euid == 0` (`syscall/mod.rs:7287`).
+  - Comprobación única: `euid == 0` (`syscall/portix/modules.rs:22`).
   - **No hay firma:** root puede ejecutar cualquier código en Ring 0, igual que el agujero de RFC-0004.
 - **El CHANGELOG antiguo (v0.x)** y `BITACORA_HISTORICA.md` anuncian *«Live Kernel Hot-Patching
   con trampolines atómicos y sincronización RCU»*. **No existe en el código.**

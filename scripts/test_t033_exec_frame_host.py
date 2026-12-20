@@ -7,12 +7,14 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rust_anfitrion  # noqa: E402
+import rust_source  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
 def arnes() -> str:
     """El arnés de Rust: el código real del núcleo con sus dobles y las pruebas."""
-    text = (ROOT / 'kernel/src/syscall/mod.rs').read_text()
+    # T-076: `syscall/mod.rs` está partido en submódulos; se lee el módulo entero.
+    text = rust_source.read_module(ROOT / 'kernel/src/syscall/mod.rs')
     start = text.index('fn exec_frame_valido(')
     brace = text.index('{', start)
     depth = 0

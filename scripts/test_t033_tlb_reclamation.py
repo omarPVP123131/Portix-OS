@@ -8,7 +8,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGING = (ROOT / "kernel/src/mem/paging.rs").read_text()
-SYSCALL = (ROOT / "kernel/src/syscall/mod.rs").read_text()
+# T-076: `syscall/mod.rs` está partido en submódulos; se lee el módulo entero.
+SYSCALL = rust_source.read_module(ROOT / "kernel/src/syscall/mod.rs")
 
 
 def function_body(text: str, signature: str) -> str:

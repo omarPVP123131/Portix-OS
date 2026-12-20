@@ -48,7 +48,7 @@ pub fn start_exec() -> Result<ExecTransaction, i64> {
 }
 
 #[cfg(portix_tlb_fault_test)]
-static EXEC_TEST_REJECTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+pub(super) static EXEC_TEST_REJECTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 #[cfg(portix_tlb_fault_test)]
 pub fn exec_test_hold_ownership() -> i64 {
     let _owner = match start_exec() { Ok(g) => g, Err(e) => return e };

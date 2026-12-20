@@ -14,7 +14,8 @@ def arnes() -> str:
     """El arnés de Rust: el código real del núcleo con sus dobles y las pruebas."""
     source = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
     start = source.index('static EXEC_TOKEN:')
-    end = source.index('#[cfg(portix_tlb_fault_test)]\nstatic EXEC_TEST_REJECTED', start)
+    # T-076: la estática es `pub(super)` (la usa `thread.rs` en la imagen desechable).
+    end = source.index('#[cfg(portix_tlb_fault_test)]\npub(super) static EXEC_TEST_REJECTED', start)
     actual = source[start:end]
     mock = '''
 use std::cell::UnsafeCell;

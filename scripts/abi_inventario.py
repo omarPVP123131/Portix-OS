@@ -2,7 +2,8 @@
 """Inventario de las dos ABI de syscalls de Portix, extraído del CÓDIGO.
 
 No contiene listas escritas a mano: lee `kernel/src/syscall/numbers.rs` (tabla
-nativa), `kernel/src/syscall/mod.rs` (brazos del traductor Linux) y la cabecera
+nativa), el módulo `kernel/src/syscall/` (brazos del despachador nativo y del
+traductor Linux, en el fichero en que estén) y la cabecera
 de Linux del anfitrión para poner nombres a los números.
 
 Uso:
@@ -19,6 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 NUMEROS = ROOT / "kernel/src/syscall/numbers.rs"
 DESPACHO = ROOT / "kernel/src/syscall/mod.rs"
+sys.path.insert(0, str(ROOT / "scripts"))
+import rust_source  # noqa: E402
 # [2.2.0] Primero la referencia versionada (Linux 6.12 de Debian 13): con la
 # del anfitrión, el documento generado dependía de la máquina que lo generaba.
 CABECERAS = (
@@ -29,8 +32,13 @@ CABECERAS = (
 )
 
 
-def _lineas():
-    return DESPACHO.read_text().split("\n")
+# La visibilidad (`pub(super)`, `pub(in crate::syscall)`…) no cuenta para encontrar la función.
+_VISIBILITY = re.compile(r"^pub(\([^)]*\))? ")
+
+
+def _module_files():
+    """Los ficheros del módulo `syscall` (T-076 lo partió en submódulos)."""
+    return rust_source.module_files(DESPACHO)
 
 
 def _cuerpo_funcion(prefijo):
@@ -39,8 +47,9 @@ def _cuerpo_funcion(prefijo):
     Se ignoran comentarios y cadenas antes de contar para que un `{` dentro de un
     comentario no descuadre el rango.
     """
-    lineas = _lineas()
-    i = next(k for k, l in enumerate(lineas) if l.startswith(prefijo))
+    fichero, lineas, i = next((f, ls, k) for f in _module_files()
+                              for ls in [f.read_text().split("\n")]
+                              for k, l in enumerate(ls) if _VISIBILITY.sub("", l).startswith(prefijo))
     prof, fin, abierto = 0, None, False
     for k in range(i, len(lineas)):
         l = re.sub(r"//.*$", "", lineas[k])
@@ -52,7 +61,7 @@ def _cuerpo_funcion(prefijo):
             break
     if fin is None:
         raise RuntimeError(f"no se pudo delimitar la función {prefijo}")
-    return lineas[i:fin + 1], i + 1, fin + 1
+    return lineas[i:fin + 1], i + 1, fin + 1, fichero.relative_to(ROOT).as_posix()
 
 
 def tabla_nativa():
@@ -67,7 +76,7 @@ def tabla_nativa():
 
 def nativa_despachada():
     """Constantes SYS_ con brazo en el despachador nativo."""
-    cuerpo, _, _ = _cuerpo_funcion("fn syscall_dispatch_core")
+    cuerpo, _, _, _ = _cuerpo_funcion("fn syscall_dispatch_core")
     return sorted(set(re.findall(r"^\s*(SYS_[A-Z0-9_]+)\s*=>", "\n".join(cuerpo), re.M)))
 
 
@@ -79,7 +88,7 @@ def linux_traducidas():
     "traducidas" inflaba el inventario en 8 y luego la tabla del documento no
     los tenía. Se excluyen las líneas protegidas por ese atributo.
     """
-    cuerpo, ini, fin = _cuerpo_funcion("fn linux_syscall_match")
+    cuerpo, ini, fin, fichero = _cuerpo_funcion("fn linux_syscall_match")
     texto = []
     cfg_test = False
     for linea in cuerpo:
@@ -96,7 +105,7 @@ def linux_traducidas():
         texto.append(linea)
     nums = sorted({int(n) for m in re.finditer(r"^\s*(\d+(?:\s*\|\s*\d+)*)\s*=>", "\n".join(texto), re.M)
                    for n in re.split(r"\s*\|\s*", m.group(1))})
-    return nums, ini, fin
+    return nums, ini, fin, fichero
 
 
 def tabla_linux_referencia():
@@ -118,7 +127,7 @@ def tabla_linux_referencia():
 def inventario():
     nat = tabla_nativa()
     desp = set(nativa_despachada())
-    impl, ini, fin = linux_traducidas()
+    impl, ini, fin, fichero = linux_traducidas()
     ref = tabla_linux_referencia()
     faltan = sorted(set(ref) - set(impl))
     # Números nativos que en Linux designan OTRA llamada: el riesgo real.
@@ -133,7 +142,7 @@ def inventario():
         "nativa": {"constantes": nat, "con_brazo": sorted(desp),
                    "sin_brazo": sorted(set(nat) - desp)},
         "linux": {"traducidas": impl, "faltan": faltan, "total_linux": len(ref),
-                  "lineas": [ini, fin]},
+                  "fichero": fichero, "lineas": [ini, fin]},
         "referencia": ref,
         "choques": choques,
     }

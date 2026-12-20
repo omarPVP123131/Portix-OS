@@ -32,7 +32,7 @@ class SondaT023(unittest.TestCase):
             "kernel/src/process/scheduler.rs",
         )
         hallados = 0
-        # T-261: el planificador está partido en `scheduler/`; se recorren también sus submódulos.
+        # T-261 y T-076: el planificador y `syscall/` están partidos; se recorren también sus submódulos.
         rutas = [f for rel in archivos for f in rust_source.module_files(ROOT / rel)]
         for ruta in rutas:
             rel = ruta.relative_to(ROOT).as_posix()
@@ -50,7 +50,7 @@ class SondaT023(unittest.TestCase):
 
     def test_nodo_runtime_es_legible_y_escribible(self):
         procfs = (ROOT / "kernel/src/drivers/storage/procfs.rs").read_text(encoding="utf-8")
-        syscall = (ROOT / "kernel/src/syscall/mod.rs").read_text(encoding="utf-8")
+        syscall = rust_source.read_module(ROOT / "kernel/src/syscall/mod.rs")  # T-076: partido en submódulos
         devsuite = (ROOT / "kernel/src/system/devsuite.rs").read_text(encoding="utf-8")
         serial = (ROOT / "kernel/src/drivers/serial.rs").read_text(encoding="utf-8")
         self.assertIn('rel == "sys/portix/traza"', procfs)

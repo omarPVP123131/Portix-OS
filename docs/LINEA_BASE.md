@@ -169,7 +169,7 @@ cambiar nada.
 
 1. **Tubería: cada despertar espera al tick (×511 con KVM, ×102 con TCG;
    comprobado).** Un `read` bloqueado en una tubería vacía da vueltas con
-   `wait_hlt_preemptible()` (`syscall/mod.rs`, `FdType::PipeRead`): no hay cola
+   `wait_hlt_preemptible()` (`syscall/read.rs`, `FdType::PipeRead`): no hay cola
    de espera, y el `write` del otro extremo no lo despierta. Lo despierta el
    siguiente tick de 10 ms, así que cada ida y vuelta cuesta exactamente
    10,0 ms en las dos máquinas. Afecta a toda tubería de shell, a `make -j` y

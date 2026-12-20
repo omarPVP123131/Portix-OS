@@ -142,7 +142,7 @@ La CI (`.github/workflows/build.yml`) activa `PORTIX_EXIGIR_BASE=1` y
   fichero. `TIOCGWINSZ` devuelve el tamaño real de la rejilla. La salida sigue
   copiándose al puerto serie (la suite la lee).
 - **Teclado** — las teclas especiales se traducen a secuencias xterm. La
-  disciplina de línea de `kernel/src/syscall/mod.rs` respeta `termios`: en modo
+  disciplina de línea de `kernel/src/syscall/console_input.rs` respeta `termios`: en modo
   canónico hace eco y edición de línea, `ICRNL` sólo se aplica si está activo
   (nano lo desactiva y recibe `CR` para Enter), e `ISIG` convierte `Ctrl+C`,
   `Ctrl+Z` y `Ctrl+\` en señales al grupo de primer plano. El eco de `^C` se

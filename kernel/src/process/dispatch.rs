@@ -146,11 +146,11 @@ pub fn running_cpu(pid: u64) -> Option<usize> {
 #[cfg(portix_tlb_fault_test)]
 static DISPATCH_TEST_GROUP: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 #[cfg(portix_tlb_fault_test)]
-static DISPATCH_TEST_HELD: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub(super) static DISPATCH_TEST_HELD: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 #[cfg(portix_tlb_fault_test)]
-static DISPATCH_TEST_RELEASE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+pub(super) static DISPATCH_TEST_RELEASE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 #[cfg(portix_tlb_fault_test)]
-static DISPATCH_TEST_LEADER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+pub(super) static DISPATCH_TEST_LEADER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 #[cfg(portix_tlb_fault_test)]
 pub fn exec_test_dispatch_arm(leader: bool) -> i64 {
     let cur = unsafe { current_raw() };

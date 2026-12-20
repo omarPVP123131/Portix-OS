@@ -12,7 +12,7 @@ se conserva, no vigente, en [`historico/STORAGE.md`](historico/STORAGE.md).
 ## De un vistazo
 
 ```
-llamadas de ficheros (syscall/mod.rs)
+llamadas de ficheros (syscall/)
    │
    ├── /proc  → procfs        (drivers/storage/procfs.rs)   ┐ rutas virtuales: no pasan
    ├── /dev   → devfs         (drivers/storage/vfs.rs)      ┘ por el contrato
@@ -70,8 +70,8 @@ llamadas de ficheros (syscall/mod.rs)
   (`drivers/storage/vfs.rs:967`). `volcar_si_vencido` lo cumple solo con el cerrojo grande en la mano
   y el VFS libre (`drivers/storage/vfs.rs:987-999`). Lo llaman el planificador
   (`process/scheduler/wake.rs:222`), el bucle principal (`main.rs:692`) y dos caminos de llamadas
-  (`syscall/mod.rs:508`, `syscall/mod.rs:1397`). `sync(2)` vuelca todos los sistemas
-  (`syscall/mod.rs:9508-9511`, `drivers/storage/vfs.rs:1001`).
+  (`syscall/portix/dispatch.rs:421`, `syscall/linux/dispatch.rs:245`). `sync(2)` vuelca todos los sistemas
+  (`syscall/file_io.rs:214-222`, `drivers/storage/vfs.rs:1001`).
 - **Modo degradado.** Sin raíz ext2, el núcleo lo marca (`main.rs:667`,
   `drivers/storage/vfs.rs:737-739`).
 
@@ -229,5 +229,5 @@ En orden, en `kmain`:
   `/proc/self/motivo_montaje` y la serie (`syscall/montaje.rs:57`). Si falla, no queda entrada.
 - `umount2` (`syscall/montaje.rs:234`) exige root, no desmonta `/` y, si un proceso tiene un fichero
   abierto o el directorio de trabajo dentro, da `EBUSY` con su PID (`process/fd.rs:131`).
-- `sync`, `fsync` y `syncfs` están en `syscall/mod.rs:9508`, `syscall/mod.rs:8736` y
-  `syscall/mod.rs:12721`; `statfs`, en `syscall/mod.rs:11490`.
+- `sync`, `fsync` y `syncfs` están en `syscall/file_io.rs:214`, `syscall/file_io.rs:7` y
+  `syscall/file_io.rs:338`; `statfs`, en `syscall/statfs.rs:124`.

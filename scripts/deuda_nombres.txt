@@ -19,10 +19,14 @@ kernel/src/graphics/driver/framebuffer.rs: _linea write_at_transparente xFFAA00
 kernel/src/ipc.rs: xC0DE
 kernel/src/main.rs: NoHay Pantalla Sesion TablaPaginasBoot _linea a_la_consola al_escritorio aplicar_interruptor bloque bytes_serie caja controlador disco editor_abierto en_modo_grafico escribir_resolv_pendiente escritorio espacio guardar_arranque iniciar_consola invalidar marcar_escritorio_listo mostrar_prompt origen pintar_pendiente sectores sesion silicio tabla_ok tabla_va traducido tramas ultima_actividad util verificar_mitad_superior vigilar
 kernel/src/net/dhcp.rs: RESOLV_PENDIENTE escribir_resolv_pendiente texto
-kernel/src/net/ipv6.rs: _linea alcanzable cambio d_antes motivo r_antes solicitado
+kernel/src/net/ipv6/input.rs: alcanzable d_antes
+kernel/src/net/ipv6/ndp.rs: solicitado
 kernel/src/net/mod.rs: inicio tramas
 kernel/src/net/socket.rs: PARES_PASSCRED UNIX_PENDIENTES VecDeque activo cola encontrado era_unix marcar_passcred modo olvidar_passcred passcred_de_listener passcred_de_par reusar ruta_str tipo tope
-kernel/src/net/tcp.rs: FinWait1 FinWait2 TCP_FLAG_FIN VecDeque _linea aceptados antes campo_antes campo_cero campo_despues despues expira fin_en_orden gran_drenaje hueco_ya_reenviado inicio libre pendientes reabre snd_una
+kernel/src/net/tcp.rs: FinWait1 FinWait2 TCP_FLAG_FIN VecDeque libre snd_una
+kernel/src/net/tcp/api.rs: campo_antes campo_cero campo_despues expira gran_drenaje reabre
+kernel/src/net/tcp/connection.rs: hueco_ya_reenviado
+kernel/src/net/tcp/input.rs: aceptados fin_en_orden
 kernel/src/process/scheduler.rs: IRQ0_HUECO_NUEVO IRQ0_SITIO_RIP
 kernel/src/syscall/types.rs: EPOLL_CTL_DEL ssi_signo
 kernel/src/system/autocomprobacion.rs: alto coherente entregadas fisica muestras muestras_profiler tuberias_en_uso

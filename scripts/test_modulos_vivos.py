@@ -32,6 +32,7 @@ SIN_REFERENCIA_PERMITIDOS = {
     "fs/ext2/dirs.rs",
     "fs/ext2/inodes.rs",
     "fs/ext2/vfs_impl.rs",            # T-264: impl FileSystem (vfs lo usa por el rasgo)
+    "net/tcp/connection.rs",          # T-265: métodos de `TcpConnection`; se usan por el tipo
 }
 
 

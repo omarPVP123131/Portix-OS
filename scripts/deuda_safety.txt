@@ -413,12 +413,12 @@ fc8e6e8d3043d9a2	kernel/src/net/dns.rs:52	let id = unsafe { QUERY_ID };
 d303f64ee9c165de	kernel/src/net/dns.rs:97	if let Some(ip) = unsafe { RESOLVED_IP } {
 fc8e6e8d3043d9a2	kernel/src/net/dns.rs:118	if id != unsafe { QUERY_ID } { return; }
 cfaa8e5ee329b9e6	kernel/src/net/dns.rs:154	unsafe {
-24e7e4e7a1920555	kernel/src/net/ipv6.rs:455	let ip_bytes: [u8; IPV6_HEADER_LEN] = unsafe { core::mem::transmute(ip_hdr) };
-79c8eb7826b59bf1	kernel/src/net/ipv6.rs:460	let frag_bytes: [u8; 8] = unsafe { core::mem::transmute(frag_hdr) };
-2c8003f71bb3d7ed	kernel/src/net/ipv6.rs:839	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
-47cff65ee8611f6f	kernel/src/net/ipv6.rs:872	let tsc0 = unsafe { core::arch::x86_64::_rdtsc() };
-47cff65ee8611f6f	kernel/src/net/ipv6.rs:890	let tsc1 = unsafe { core::arch::x86_64::_rdtsc() };
-2c8003f71bb3d7ed	kernel/src/net/ipv6.rs:896	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+24e7e4e7a1920555	kernel/src/net/ipv6/fragments.rs:31	let ip_bytes: [u8; IPV6_HEADER_LEN] = unsafe { core::mem::transmute(ip_hdr) };
+79c8eb7826b59bf1	kernel/src/net/ipv6/fragments.rs:36	let frag_bytes: [u8; 8] = unsafe { core::mem::transmute(frag_hdr) };
+47cff65ee8611f6f	kernel/src/net/ipv6/input.rs:24	let tsc0 = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/net/ipv6/input.rs:42	let tsc1 = unsafe { core::arch::x86_64::_rdtsc() };
+2c8003f71bb3d7ed	kernel/src/net/ipv6/input.rs:48	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+2c8003f71bb3d7ed	kernel/src/net/ipv6/ndp.rs:214	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
 2c8003f71bb3d7ed	kernel/src/net/mod.rs:113	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
 47cff65ee8611f6f	kernel/src/net/mod.rs:528	let tsc0 = unsafe { core::arch::x86_64::_rdtsc() };
 47cff65ee8611f6f	kernel/src/net/mod.rs:533	let tsc1 = unsafe { core::arch::x86_64::_rdtsc() };

@@ -11,9 +11,7 @@
 2049 kernel/src/console/terminal/commands/disk.rs
 1611 userland/bin/portix-bench/src/main.rs
 1211 userland/bin/python/src/main.rs
-1186 kernel/src/net/tcp.rs
 1134 userland/crates/portix-rt/src/tls13/mod.rs
-1100 kernel/src/net/ipv6.rs
 1085 kernel/src/graphics/driver/framebuffer.rs
 1055 kernel/src/system/devsuite.rs
 991 kernel/src/console/terminal/editor.rs

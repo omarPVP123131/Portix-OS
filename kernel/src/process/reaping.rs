@@ -46,7 +46,7 @@ static INIT_ADOPTS_ORPHANS: core::sync::atomic::AtomicBool = core::sync::atomic:
 /// (`scheduler::pick_next_ready`): abre el escritorio al arrancar y lo vuelve a abrir si muere, y
 /// la consola ociosa del BSP no ejecuta procesos (antes init sólo corría cuando el BSP ejecutaba
 /// alguna orden `run`).
-pub fn init_corre() -> bool {
+pub fn init_running() -> bool {
     INIT_ADOPTS_ORPHANS.load(core::sync::atomic::Ordering::SeqCst)
 }
 
@@ -71,7 +71,7 @@ pub fn mark_init_adopts_orphans() {
 /// vivo los adopta en lugar del pid 1 (ver `orphan_reaper`), aunque init no corra.
 /// Requiere el BKL, que serializa esto con los trampolines de los hijos: o el
 /// hijo ya publicó su Zombie y se trata aquí, o leerá el `ppid` nuevo.
-pub fn recoger_huerfanos(pid: u64) {
+pub fn reap_orphans(pid: u64) {
     if pid == 0 { return; }
     assert!(crate::arch::bkl::soy_dueno(), "recoger_huerfanos requires BKL");
     loop {
@@ -87,7 +87,7 @@ pub fn recoger_huerfanos(pid: u64) {
                 // SAFETY: ranura estática de la tabla, con el cerrojo tomado.
                 unsafe {
                     if (*child).ppid != pid || (*child).pid == 0 || (*child).pid == pid
-                        || (*child).state == ProcessState::Dead || (*child).exec_estacionado { continue; }
+                        || (*child).state == ProcessState::Dead || (*child).exec_parked { continue; }
                     if (*child).state == ProcessState::Zombie {
                         // Un trazador vivo distinto todavía puede recogerlo él.
                         let other_tracer = (*child).ptrace_traced && (*child).ptrace_tracer != pid
@@ -228,7 +228,7 @@ unsafe fn notify_parent_of_zombie(parent: *mut Process) {
     (*parent).sig_pending |= 1u64 << signals::SIGCHLD;
     signals::note_sigchld();
     if (*parent).state == ProcessState::Blocked
-        || ((*parent).state == ProcessState::Running && (*parent).en_cpu == types::SIN_CPU) {
+        || ((*parent).state == ProcessState::Running && (*parent).en_cpu == types::NO_CPU) {
         (*parent).state = ProcessState::Ready;
     }
 }

@@ -411,7 +411,7 @@ pub fn prueba_irq1_con_cerrojo() -> i64 {
         return -11; // -EAGAIN
     }
     let _g = IPC.lock();
-    let antes = crate::process::carga::irq_contador(1);
+    let antes = crate::process::cpu_stats::irq_counter(1);
     unsafe {
         for _ in 0..100_000 { // el i8042 acepta la orden con el buffer de entrada vacío
             let st: u8;
@@ -428,7 +428,7 @@ pub fn prueba_irq1_con_cerrojo() -> i64 {
     }
     let t0 = crate::time::pit::ticks();
     let mut vueltas = 0u64;
-    while crate::process::carga::irq_contador(1) == antes {
+    while crate::process::cpu_stats::irq_counter(1) == antes {
         core::hint::spin_loop();
         vueltas += 1;
         if crate::time::pit::ticks().wrapping_sub(t0) > 20 || vueltas > 400_000_000 { return -62; }
@@ -513,12 +513,12 @@ pub fn informe() -> alloc::string::String {
 pub extern "C" fn ipc_notify_irq_handler(irq: u64) {
     // [2.2.0] Las IRQ 1 y 12 ya se contaron en `is_irq_routed`, que su stub
     // llama antes; la 14 y la 15 sólo pasan por aquí.
-    if irq == 14 || irq == 15 { crate::process::carga::irq(irq); }
+    if irq == 14 || irq == 15 { crate::process::cpu_stats::irq(irq); }
     notify_irq(irq as usize);
 }
 
 #[no_mangle]
 pub extern "C" fn is_irq_routed(irq: u64) -> u8 {
-    crate::process::carga::irq(irq); // [2.2.0] lo llaman los stubs de las IRQ 1 y 12
+    crate::process::cpu_stats::irq(irq); // [2.2.0] lo llaman los stubs de las IRQ 1 y 12
     irq_routed(irq)
 }

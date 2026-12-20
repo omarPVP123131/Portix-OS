@@ -19,31 +19,31 @@ pub fn current_sig_pending() -> u64 {
 /// (p. ej. el SIGCHLD que recibe rustc cuando termina el enlazador) y devolvía
 /// 0 bytes: EOF falso con escritores vivos; el hilo ctrl-c de rustc moría con
 /// "Critical system error while waiting for Ctrl-C". SIGKILL/SIGSTOP siempre cuentan.
-pub fn senal_interrumpe() -> bool { senal_interrumpe_fuera_de(0) }
+pub fn signal_interrupts() -> bool { signal_interrupts_outside(0) }
 
-/// Como `senal_interrumpe`, salvo las señales que una espera consume por sí
+/// Como `signal_interrupts`, salvo las señales que una espera consume por sí
 /// misma. SIGKILL/SIGSTOP se consideran siempre, incluso si aparecen en ese
 /// conjunto: nunca se bloquean ni pueden consumirse mediante sigtimedwait.
-pub fn senal_interrumpe_fuera_de(excluir: u64) -> bool {
+pub fn signal_interrupts_outside(exclude: u64) -> bool {
     let guard = PROCESS_TABLE.lock();
-    senal_interrumpe_guardada(&guard, excluir)
+    signal_interrupts_saved(&guard, exclude)
 }
 
 /// [FIX EXIT-DEADLOCK-2] Variante para contextos que YA tienen la tabla
 /// tomada (el re-escaneo atómico de `sys_waitpid`). Misma lógica, sin tocar
 /// el cerrojo.
-pub fn senal_interrumpe_guardada(
-    guard: &crate::process::ProcessTable, excluir: u64,
+pub fn signal_interrupts_saved(
+    guard: &crate::process::ProcessTable, exclude: u64,
 ) -> bool {
     let p = match guard.current_process_ref() { Some(p) => p, None => return false };
-    let mut set = p.sig_pending & !p.sig_blocked & !excluir;
+    let mut set = p.sig_pending & !p.sig_blocked & !exclude;
     set |= p.sig_pending & ((1u64 << SIGKILL) | (1u64 << SIGSTOP));
     while set != 0 {
         let sig = set.trailing_zeros();
         set &= !(1u64 << sig);
         if sig as usize >= NSIG { continue; }
         let disp = p.sig_actions[sig as usize];
-        if disposicion_interrumpe(sig, disp) { return true; }
+        if disposition_interrupts(sig, disp) { return true; }
     }
     false
 }
@@ -54,7 +54,7 @@ pub fn current_sig_consume(mask: u64) -> Option<u32> {
         for sig in 1..=63u64 {
             if (mask & (1u64 << sig)) != 0 && (proc.sig_pending & (1u64 << sig)) != 0 {
                 proc.sig_pending &= !(1 << sig);
-                super::super::temporizadores::al_consumir(proc, sig as u32);
+                super::super::timers::on_consume(proc, sig as u32);
                 return Some(sig as u32);
             }
         }
@@ -131,7 +131,7 @@ pub fn kill_matching(target_pid: i64, sig: i32, cur_pgid: u64) -> Result<usize, 
 
 /// Credenciales del emisor que mira la regla.
 #[derive(Clone, Copy)]
-struct EmisorSenal {
+struct SignalSender {
     pid: u64,
     tgid: u64,
     uid: u32,
@@ -141,31 +141,31 @@ struct EmisorSenal {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum VeredictoSenal {
-    Entregar,
-    Descartar,
-    Denegar,
+enum SignalVerdict {
+    Deliver,
+    Discard,
+    Deny,
 }
 
-fn emisor_senal(guard: &super::super::ProcessTable) -> Option<EmisorSenal> {
-    guard.current_process_ref().map(|p| EmisorSenal {
+fn signal_sender(guard: &super::super::ProcessTable) -> Option<SignalSender> {
+    guard.current_process_ref().map(|p| SignalSender {
         pid: p.pid, tgid: p.tgid, uid: p.uid, euid: p.euid, sid: p.sid, pgid: p.pgid,
     })
 }
 
 /// El propio grupo de hilos (por pid si algún `tgid` no está puesto).
-fn mismo_grupo(e: &EmisorSenal, t: &Process) -> bool {
+fn same_group(e: &SignalSender, t: &Process) -> bool {
     t.pid == e.pid || (e.tgid != 0 && t.tgid == e.tgid)
 }
 
-fn veredicto_senal(e: &EmisorSenal, t: &Process, sig: u32) -> VeredictoSenal {
-    let permitido = mismo_grupo(e, t)
+fn signal_verdict(e: &SignalSender, t: &Process, sig: u32) -> SignalVerdict {
+    let allowed = same_group(e, t)
         || e.euid == 0
         || e.euid == t.suid || e.euid == t.uid
         || e.uid == t.suid || e.uid == t.uid
         || (sig == SIGCONT && t.sid == e.sid);
-    if !permitido {
-        return VeredictoSenal::Denegar;
+    if !allowed {
+        return SignalVerdict::Deny;
     }
     // Pid 1 sin manejador: se descarta, salvo si la tiene bloqueada (Linux
     // tampoco ignora una señal bloqueada: el manejador puede cambiar antes de
@@ -173,28 +173,28 @@ fn veredicto_senal(e: &EmisorSenal, t: &Process, sig: u32) -> VeredictoSenal {
     if sig != 0 && t.pid == 1 && (sig as usize) < NSIG && t.sig_actions[sig as usize] <= SIG_IGN {
         let bloqueable = sig != SIGKILL && sig != SIGSTOP;
         if !(bloqueable && (t.sig_blocked >> sig) & 1 == 1) {
-            return VeredictoSenal::Descartar;
+            return SignalVerdict::Discard;
         }
     }
-    VeredictoSenal::Entregar
+    SignalVerdict::Deliver
 }
 
 /// Una señal de usuario a un pid concreto: `Ok(true)` hay que entregarla,
 /// `Ok(false)` se descarta (pid 1 sin manejador), `Err(-EPERM)` o `Err(-ESRCH)`.
 /// Sin proceso en curso (contexto del núcleo) no hay restricción.
-pub fn comprobar_senal_usuario(pid: u64, sig: u32) -> Result<bool, i32> {
+pub fn check_user_signal(pid: u64, sig: u32) -> Result<bool, i32> {
     let guard = PROCESS_TABLE.lock();
-    let e = match emisor_senal(&guard) {
+    let e = match signal_sender(&guard) {
         Some(e) => e,
         None => return Ok(true),
     };
     for p in &guard.processes {
         let t = unsafe { &*p.as_ptr() };
         if t.pid == pid && t.state != ProcessState::Dead {
-            return match veredicto_senal(&e, t, sig) {
-                VeredictoSenal::Entregar => Ok(true),
-                VeredictoSenal::Descartar => Ok(false),
-                VeredictoSenal::Denegar => Err(-1), // -EPERM
+            return match signal_verdict(&e, t, sig) {
+                SignalVerdict::Deliver => Ok(true),
+                SignalVerdict::Discard => Ok(false),
+                SignalVerdict::Deny => Err(-1), // -EPERM
             };
         }
     }
@@ -207,20 +207,20 @@ pub fn comprobar_senal_usuario(pid: u64, sig: u32) -> Result<bool, i32> {
 /// del emisor igual al real o al guardado del destino. Si no, `EPERM`. Un
 /// destino que no existe sigue su camino de siempre (`ipc::send` da `ESRCH`).
 /// Sin proceso actual, falla cerrado.
-pub fn comprobar_envio_ipc(dst_pid: u64) -> Result<(), i64> {
+pub fn check_ipc_send(dst_pid: u64) -> Result<(), i64> {
     let guard = PROCESS_TABLE.lock();
-    let e = match emisor_senal(&guard) {
+    let e = match signal_sender(&guard) {
         Some(e) => e,
         None => return Err(-1), // -EPERM
     };
     for p in &guard.processes {
         let t = unsafe { &*p.as_ptr() };
         if t.pid == dst_pid && t.state != ProcessState::Dead {
-            let permitido = mismo_grupo(&e, t)
+            let allowed = same_group(&e, t)
                 || e.euid == 0
                 || e.euid == t.suid || e.euid == t.uid
                 || e.uid == t.suid || e.uid == t.uid;
-            return if permitido { Ok(()) } else { Err(-1) }; // -EPERM
+            return if allowed { Ok(()) } else { Err(-1) }; // -EPERM
         }
     }
     Ok(())
@@ -230,13 +230,13 @@ pub fn comprobar_envio_ipc(dst_pid: u64) -> Result<(), i64> {
 /// alcanzado; si ninguno lo es, el último error (`EPERM` si faltó permiso).
 /// `-1`: todos salvo el pid 1 y el propio grupo de hilos; los que no se
 /// pueden señalar se saltan sin error, como `kill_something_info` de Linux.
-pub fn kill_desde_usuario(target_pid: i64, sig: i32) -> Result<usize, i32> {
+pub fn kill_from_user(target_pid: i64, sig: i32) -> Result<usize, i32> {
     if sig < 0 || sig > 63 { return Err(-22); } // -EINVAL
     let sigu = sig as u32;
-    let mut candidatos: alloc::vec::Vec<(u64, VeredictoSenal)> = alloc::vec::Vec::new();
+    let mut candidates: alloc::vec::Vec<(u64, SignalVerdict)> = alloc::vec::Vec::new();
     {
         let guard = PROCESS_TABLE.lock();
-        let e = emisor_senal(&guard);
+        let e = signal_sender(&guard);
         let cur_pgid = e.map(|e| e.pgid).unwrap_or(0);
         for p in &guard.processes {
             let t = unsafe { &*p.as_ptr() };
@@ -246,40 +246,40 @@ pub fn kill_desde_usuario(target_pid: i64, sig: i32) -> Result<usize, i32> {
             } else if target_pid == 0 {
                 t.pgid == cur_pgid
             } else if target_pid == -1 {
-                t.pid > 1 && e.map_or(true, |e| !mismo_grupo(&e, t))
+                t.pid > 1 && e.map_or(true, |e| !same_group(&e, t))
             } else {
                 t.pgid == (-target_pid) as u64
             };
             if coincide {
-                let v = match e { Some(e) => veredicto_senal(&e, t, sigu), None => VeredictoSenal::Entregar };
-                candidatos.push((t.pid, v));
+                let v = match e { Some(e) => signal_verdict(&e, t, sigu), None => SignalVerdict::Deliver };
+                candidates.push((t.pid, v));
             }
         }
     }
-    if candidatos.is_empty() { return Err(-3); } // -ESRCH
-    let entregar = |pid: u64| sig == 0 || raise_for_pid(pid, sigu);
+    if candidates.is_empty() { return Err(-3); } // -ESRCH
+    let deliver = |pid: u64| sig == 0 || raise_for_pid(pid, sigu);
     if target_pid == -1 {
-        let mut alcanzados = 0usize;
+        let mut reached = 0usize;
         let mut error = 0i32;
-        for &(pid, v) in candidatos.iter() {
+        for &(pid, v) in candidates.iter() {
             match v {
-                VeredictoSenal::Denegar => {}
-                VeredictoSenal::Descartar => alcanzados += 1,
-                VeredictoSenal::Entregar => if entregar(pid) { alcanzados += 1 } else { error = -3 },
+                SignalVerdict::Deny => {}
+                SignalVerdict::Discard => reached += 1,
+                SignalVerdict::Deliver => if deliver(pid) { reached += 1 } else { error = -3 },
             }
         }
-        return if error == 0 { Ok(alcanzados) } else { Err(error) };
+        return if error == 0 { Ok(reached) } else { Err(error) };
     }
-    let mut alcanzados = 0usize;
-    let mut ultimo = -3i32;
-    for &(pid, v) in candidatos.iter() {
+    let mut reached = 0usize;
+    let mut last = -3i32;
+    for &(pid, v) in candidates.iter() {
         match v {
-            VeredictoSenal::Denegar => ultimo = -1, // -EPERM
-            VeredictoSenal::Descartar => alcanzados += 1,
-            VeredictoSenal::Entregar => if entregar(pid) { alcanzados += 1 } else { ultimo = -3 },
+            SignalVerdict::Deny => last = -1, // -EPERM
+            SignalVerdict::Discard => reached += 1,
+            SignalVerdict::Deliver => if deliver(pid) { reached += 1 } else { last = -3 },
         }
     }
-    if alcanzados > 0 { Ok(alcanzados) } else { Err(ultimo) }
+    if reached > 0 { Ok(reached) } else { Err(last) }
 }
 
 pub fn sigprocmask(how: i32, set: Option<u64>) -> Result<(u64, u64), i32> {
@@ -308,12 +308,12 @@ pub fn sigpending() -> Result<u64, i32> {
 /// Una acción nativa no suministra restorer, por lo que usa el trampolín Portix.
 pub fn sigaction(signum: i32, act: Option<(usize, u32, u64)>) -> Result<(usize, u32, u64), i32> {
     let act = act.map(|(handler, flags, mask)| (handler, flags, mask, 0));
-    sigaction_con_restorer(signum, act).map(|(handler, flags, mask, _)| (handler, flags, mask))
+    sigaction_with_restorer(signum, act).map(|(handler, flags, mask, _)| (handler, flags, mask))
 }
 
 /// Disposición compartida con el adaptador Linux. La máscara ya está en la
 /// representación interna; el restorer se conserva también para consulta y fork.
-pub fn sigaction_con_restorer(signum: i32, act: Option<(usize, u32, u64, usize)>)
+pub fn sigaction_with_restorer(signum: i32, act: Option<(usize, u32, u64, usize)>)
     -> Result<(usize, u32, u64, usize), i32>
 {
     if signum <= 0 || signum > 63 {
@@ -344,7 +344,7 @@ pub fn alarm(seconds: u32) -> u32 {
         } else {
             0
         };
-        proc.itimer_real_intervalo = 0; // alarm = ITIMER_REAL sin intervalo
+        proc.itimer_real_interval = 0; // alarm = ITIMER_REAL sin intervalo
         if seconds == 0 {
             proc.alarm_ticks = 0;
         } else {

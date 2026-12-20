@@ -1907,7 +1907,7 @@ pub fn handle_demand_fault(cr3: u64, vaddr: usize, escritura: bool) -> bool {
 /// cae en la pila extendida y no está mapeada, se asigna un marco a cero,
 /// escribible, de usuario y NX. Devuelve false fuera del rango o sin memoria.
 pub fn crecer_pila(cr3: u64, vaddr: usize) -> bool {
-    let (lo, hi) = crate::process::pila_extendida();
+    let (lo, hi) = crate::process::extended_stack();
     if vaddr < lo || vaddr >= hi { return false; }
     let aligned = page_align_down(vaddr);
     if let Some((_, f)) = translate(cr3, aligned) { if f & PRESENT != 0 { return false; } }

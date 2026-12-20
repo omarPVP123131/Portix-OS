@@ -54,20 +54,20 @@ pub fn set_watchpoint(pid: u64, addr: u64, len_code: u8, rw: u8) -> i64 {
 /// suma un aviso pendiente y el tick lo entrega con `try_lock`.
 pub fn clear_watchpoints(pid: u64) -> bool {
     let mut guard = PROCESS_TABLE.lock();
-    limpiar_vigilancia(&mut guard, pid)
+    clear_watch(&mut guard, pid)
 }
 
 /// [T-167] Desde la trampa de depuración (contexto de excepción) se conserva
 /// `try_lock`: si la tabla está ocupada, el proceso muere igual con SIGTRAP y
 /// sus registros de depuración se descartan con él.
-pub fn clear_watchpoints_desde_trampa(pid: u64) -> bool {
+pub fn clear_watchpoints_from_trap(pid: u64) -> bool {
     match PROCESS_TABLE.try_lock() {
-        Some(mut guard) => limpiar_vigilancia(&mut guard, pid),
+        Some(mut guard) => clear_watch(&mut guard, pid),
         None => false,
     }
 }
 
-fn limpiar_vigilancia(guard: &mut ProcessTable, pid: u64) -> bool {
+fn clear_watch(guard: &mut ProcessTable, pid: u64) -> bool {
     for p in guard.processes.iter_mut() {
         let pp = p.as_mut_ptr();
         unsafe {
@@ -201,7 +201,7 @@ pub const COND_REG_RFLAGS: u8 = 17;
 /// evento, y permite expresar rangos sobre lo que se está vigilando.
 pub const COND_REG_ADDR: u8 = 18;
 
-fn reg_de_condicion(reg: u8, f: &crate::arch::isr_handlers::CrashFrame, addr: u64) -> u64 {
+fn condition_reg(reg: u8, f: &crate::arch::isr_handlers::CrashFrame, addr: u64) -> u64 {
     match reg {
         COND_REG_RAX => f.rax,
         COND_REG_RBX => f.rbx,
@@ -247,14 +247,14 @@ pub fn cond_op_name(op: u8) -> &'static str {
     }
 }
 
-fn evaluar_op(op: u8, actual: u64, valor: u64) -> bool {
+fn evaluate_op(op: u8, actual: u64, value: u64) -> bool {
     match op {
-        COND_OP_NE => actual != valor,
-        COND_OP_LT => (actual as i64) < (valor as i64),
-        COND_OP_LE => (actual as i64) <= (valor as i64),
-        COND_OP_GT => (actual as i64) > (valor as i64),
-        COND_OP_GE => (actual as i64) >= (valor as i64),
-        _ => actual == valor,
+        COND_OP_NE => actual != value,
+        COND_OP_LT => (actual as i64) < (value as i64),
+        COND_OP_LE => (actual as i64) <= (value as i64),
+        COND_OP_GT => (actual as i64) > (value as i64),
+        COND_OP_GE => (actual as i64) >= (value as i64),
+        _ => actual == value,
     }
 }
 
@@ -295,9 +295,9 @@ pub fn set_bp_condn(pid: u64, addr: u64, n: u8, g2: u8, cl: &[(u8, u8, u64); 4])
         unsafe {
             let pp = p.as_mut_ptr();
             if (*pp).pid != pid || (*pp).state == ProcessState::Dead { continue; }
-            let usadas = ((*pp).bp_cond_count as usize).min(4);
-            let mut slot = usadas;
-            for i in 0..usadas {
+            let used = ((*pp).bp_cond_count as usize).min(4);
+            let mut slot = used;
+            for i in 0..used {
                 if (*pp).bp_cond_addr[i] == addr { slot = i; break; }
             }
             if slot >= 4 { return -28; } // -ENOSPC
@@ -313,8 +313,8 @@ pub fn set_bp_condn(pid: u64, addr: u64, n: u8, g2: u8, cl: &[(u8, u8, u64); 4])
             (*pp).bp_cond_hits[slot] = 0;
             (*pp).bp_cond_skips[slot] = 0;
             (*pp).bp_cond_ignore[slot] = 0;
-            if slot == usadas {
-                (*pp).bp_cond_count = (usadas + 1) as u8;
+            if slot == used {
+                (*pp).bp_cond_count = (used + 1) as u8;
             }
             return slot as i64;
         }
@@ -404,17 +404,17 @@ pub fn bp_cond_stats(pid: u64, addr: u64) -> Option<(u32, u32, u32, u8, u8, [(u8
 }
 pub enum CondEval {
     /// No hay condición para esta dirección: el trap se trata como siempre.
-    SinCondicion,
+    NoCondition,
     /// Hay condición y se cumple: el trazador debe ser notificado.
-    Verdadera,
+    True,
     /// Hay condición y no se cumple: el kernel reanuda sin despertar a nadie.
-    Falsa,
+    False,
 }
 
 /// Evalúa, si existe, la condición asociada a la dirección `addr` (la del punto
 /// de parada) contra los registros del frame que provocó el trap.
 pub fn eval_bp_cond(pid: u64, addr: u64, f: &crate::arch::isr_handlers::CrashFrame) -> CondEval {
-    let mut guard = match PROCESS_TABLE.try_lock() { Some(g) => g, None => return CondEval::SinCondicion };
+    let mut guard = match PROCESS_TABLE.try_lock() { Some(g) => g, None => return CondEval::NoCondition };
     for p in guard.processes.iter_mut() {
         unsafe {
             let pp = p.as_mut_ptr();
@@ -425,8 +425,8 @@ pub fn eval_bp_cond(pid: u64, addr: u64, f: &crate::arch::isr_handlers::CrashFra
                 let n = ((*pp).bp_cond_clauses[i] as usize).clamp(1, 4);
                 let g2 = ((*pp).bp_cond_g2[i] as usize).min(4);
                 // Y lógico dentro de cada grupo; el resultado es la O de los grupos.
-                let mut grupo1 = true;
-                let mut grupo2 = g2 > 0;
+                let mut group1 = true;
+                let mut group2 = g2 > 0;
                 crate::drivers::serial::write_str("[BPCOND] PID=");
                 crate::drivers::serial::write_usize(pid as usize);
                 crate::drivers::serial::write_str(" addr=");
@@ -434,20 +434,20 @@ pub fn eval_bp_cond(pid: u64, addr: u64, f: &crate::arch::isr_handlers::CrashFra
                 for c in 0..n {
                     let reg = (*pp).bp_cond_regs[i][c];
                     let op = (*pp).bp_cond_ops[i][c];
-                    let valor = (*pp).bp_cond_vals[i][c];
-                    let actual = reg_de_condicion(reg, f, addr);
-                    let cumple = evaluar_op(op, actual, valor);
+                    let value = (*pp).bp_cond_vals[i][c];
+                    let actual = condition_reg(reg, f, addr);
+                    let matches = evaluate_op(op, actual, value);
                     let en_g2 = g2 > 0 && c >= g2;
-                    if en_g2 { grupo2 = grupo2 && cumple; } else { grupo1 = grupo1 && cumple; }
+                    if en_g2 { group2 = group2 && matches; } else { group1 = group1 && matches; }
                     crate::drivers::serial::write_str(if c == 0 { " " } else if en_g2 && c == g2 { " || " } else { " && " });
                     crate::drivers::serial::write_str(cond_reg_name(reg));
                     crate::drivers::serial::write_str(cond_op_name(op));
-                    crate::drivers::serial::write_hex(valor as usize);
+                    crate::drivers::serial::write_hex(value as usize);
                     crate::drivers::serial::write_str(" actual=");
                     crate::drivers::serial::write_hex(actual as usize);
                 }
-                let cumple = grupo1 || grupo2;
-                if cumple {
+                let matches = group1 || group2;
+                if matches {
                     (*pp).bp_cond_hits[i] = (*pp).bp_cond_hits[i].wrapping_add(1);
                     // `ignore N`: las N primeras evaluaciones verdaderas se
                     // consumen sin despertar al trazador.
@@ -455,29 +455,29 @@ pub fn eval_bp_cond(pid: u64, addr: u64, f: &crate::arch::isr_handlers::CrashFra
                         (*pp).bp_cond_ignore[i] -= 1;
                         (*pp).bp_cond_skips[i] = (*pp).bp_cond_skips[i].wrapping_add(1);
                         crate::drivers::serial::write_str(" -> CIERTA (grupo1=");
-                        crate::drivers::serial::write_str(if grupo1 { "1" } else { "0" });
+                        crate::drivers::serial::write_str(if group1 { "1" } else { "0" });
                         crate::drivers::serial::write_str(" grupo2=");
-                        crate::drivers::serial::write_str(if grupo2 { "1" } else { "0" });
+                        crate::drivers::serial::write_str(if group2 { "1" } else { "0" });
                         crate::drivers::serial::write_str(") pero IGNORADA (ignore restante=");
                         crate::drivers::serial::write_usize((*pp).bp_cond_ignore[i] as usize);
                         crate::drivers::serial::write_str("): reanudado por el kernel\n");
-                        return CondEval::Falsa;
+                        return CondEval::False;
                     }
                     crate::drivers::serial::write_str(" -> CIERTA (aciertos=");
                     crate::drivers::serial::write_usize((*pp).bp_cond_hits[i] as usize);
                     crate::drivers::serial::write_str("): parada notificada al trazador\n");
-                    return CondEval::Verdadera;
+                    return CondEval::True;
                 }
                 (*pp).bp_cond_skips[i] = (*pp).bp_cond_skips[i].wrapping_add(1);
                 crate::drivers::serial::write_str(" -> FALSA (saltos=");
                 crate::drivers::serial::write_usize((*pp).bp_cond_skips[i] as usize);
                 crate::drivers::serial::write_str("): reanudado por el kernel sin notificar\n");
-                return CondEval::Falsa;
+                return CondEval::False;
             }
-            return CondEval::SinCondicion;
+            return CondEval::NoCondition;
         }
     }
-    CondEval::SinCondicion
+    CondEval::NoCondition
 }
 
 pub fn bp_trap_addr(pid: u64, rip: u64, es_int3: bool, dr6: u64) -> u64 {
@@ -504,7 +504,7 @@ pub fn bp_trap_addr(pid: u64, rip: u64, es_int3: bool, dr6: u64) -> u64 {
 }
 
 /// ¿La ranura que disparó el trap es un punto de parada de ejecución?
-pub fn bp_trap_es_ejecucion(pid: u64, dr6: u64) -> bool {
+pub fn bp_trap_is_execution(pid: u64, dr6: u64) -> bool {
     let Some(slot) = crate::arch::debug_regs::fired_slot(dr6) else { return false };
     let guard = PROCESS_TABLE.lock();
     for p in &guard.processes {
@@ -522,7 +522,7 @@ pub fn bp_trap_es_ejecucion(pid: u64, dr6: u64) -> bool {
 /// ejecutar UNA instrucción con el punto de parada de ejecución desactivado).
 /// [FRENTE C] Guarda el DR6 de la parada en curso para que el trazador pueda
 /// consultarlo (`PTRACE_GETTRAPINFO`).
-pub fn anotar_dr6(pid: u64, dr6: u64) {
+pub fn record_dr6(pid: u64, dr6: u64) {
     let guard = PROCESS_TABLE.lock();
     for p in &guard.processes {
         unsafe {
@@ -556,7 +556,7 @@ pub fn trap_info(pid: u64) -> Option<(u64, u8, u64, u8, u64)> {
     None
 }
 
-pub fn marcar_rearmado(pid: u64, slot: usize) {
+pub fn mark_rearmed(pid: u64, slot: usize) {
     let mut guard = match PROCESS_TABLE.try_lock() { Some(g) => g, None => return };
     for p in guard.processes.iter_mut() {
         unsafe {
@@ -571,7 +571,7 @@ pub fn marcar_rearmado(pid: u64, slot: usize) {
 
 /// Si hay un re-armado pendiente: devuelve la ranura, la re-arma y limpia el
 /// estado. El trap que lo provoca (el paso de una instrucción) se consume.
-pub fn tomar_rearmado(pid: u64) -> Option<usize> {
+pub fn take_rearmed(pid: u64) -> Option<usize> {
     let mut guard = match PROCESS_TABLE.try_lock() { Some(g) => g, None => return None };
     for p in guard.processes.iter_mut() {
         unsafe {

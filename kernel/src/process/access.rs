@@ -12,12 +12,12 @@ pub(super) fn alloc_slot_and_pid() -> Option<(usize, u64)> {
     // los pone nadie al crear el proceso.
     unsafe {
         let pp = guard.processes[slot].as_mut_ptr();
-        (*pp).salir_solo = false;
-        (*pp).exec_retirando = false;
-        (*pp).exec_estacionado = false;
-        (*pp).retiro_reclamando = false;
-        (*pp).exec_transaccion = 0;
-        (*pp).senales_excepcion = 0;
+        (*pp).exit_alone = false;
+        (*pp).exec_retiring = false;
+        (*pp).exec_parked = false;
+        (*pp).retire_claiming = false;
+        (*pp).exec_transaction = 0;
+        (*pp).exception_signals = 0;
     }
     Some((slot, pid))
 }
@@ -31,7 +31,7 @@ pub fn current_process() -> Option<&'static mut Process> {
     // un `lock cmpxchg` en cada una de las ~170 llamadas (varias por `stat`).
     let pid = crate::arch::percpu::pid_actual();
     if pid != 0 {
-        let p = unsafe { scheduler::buscar_por_pid_actual(pid) };
+        let p = unsafe { scheduler::find_by_current_pid(pid) };
         if !p.is_null() { return Some(unsafe { &mut *p }); }
     }
     PROCESS_TABLE.lock().current_process_ref()
@@ -39,7 +39,7 @@ pub fn current_process() -> Option<&'static mut Process> {
 
 pub fn current_pid() -> u64 {
     let pid = crate::arch::percpu::pid_actual();
-    if pid != 0 && !unsafe { scheduler::buscar_por_pid_actual(pid) }.is_null() { return pid; }
+    if pid != 0 && !unsafe { scheduler::find_by_current_pid(pid) }.is_null() { return pid; }
     let guard = PROCESS_TABLE.lock();
     guard.current_process_ref().map(|p| p.pid).unwrap_or(0)
 }
@@ -47,13 +47,13 @@ pub fn current_pid() -> u64 {
 pub fn get_process_snapshot(pid: u64) -> Option<ProcessSnapshot> {
     // [2.2.0] RSS real: páginas presentes del espacio del proceso (antes se
     // publicaba vmsize/4). El recorrido va fuera de la tabla de procesos.
-    let mut snap = snapshot_sin_rss(pid)?;
+    let mut snap = snapshot_without_rss(pid)?;
     let cr3 = with_process(pid, |p| p.cr3).unwrap_or(0);
-    snap.rss_paginas = paginas_residentes(cr3);
+    snap.rss_pages = resident_pages(cr3);
     Some(snap)
 }
 
-fn snapshot_sin_rss(pid: u64) -> Option<ProcessSnapshot> {
+fn snapshot_without_rss(pid: u64) -> Option<ProcessSnapshot> {
     let ptab = PROCESS_TABLE.lock();
     for p in &ptab.processes {
         unsafe {
@@ -75,13 +75,13 @@ fn snapshot_sin_rss(pid: u64) -> Option<ProcessSnapshot> {
                     // [T-207] Un Zombie ya no tiene espacio: 0, como Linux.
                     vmsize_kb: if proc.state == ProcessState::Zombie && proc.cr3 == 0 { 0 } else { (vmsize.max(64)) as u64 },
                     maxrss_pag: proc.maxrss_pag,
-                    rss_al_morir: proc.rss_al_morir,
-                    liberados_al_salir: proc.liberados_al_salir,
-                    sin_mm: proc.cr3 == 0,
+                    rss_at_death: proc.rss_at_death,
+                    freed_on_exit: proc.freed_on_exit,
+                    without_mm: proc.cr3 == 0,
                     cpu_ticks: proc.utime + proc.stime,
                     utime: proc.utime,
                     stime: proc.stime,
-                    rss_paginas: 0,
+                    rss_pages: 0,
                     ev: proc.ev,
                 });
             }
@@ -108,7 +108,7 @@ pub fn get_all_active_pids() -> alloc::vec::Vec<u64> {
 /// [CICLO 49] Ventana virtual que ocupa la imagen ELF de un proceso a partir
 /// de su `image_end`: programas nativos de Portix (0x20000000..), binarios
 /// no-PIE de distribución (0x400000..) o PIE (`elf::PIE_LOAD_BASE`..).
-pub fn ventana_imagen(image_end: usize) -> (usize, usize) {
+pub fn image_window(image_end: usize) -> (usize, usize) {
     let pie = crate::elf::PIE_LOAD_BASE as usize;
     if image_end > 0 && image_end < 0x2000_0000 {
         (0x20_0000, image_end)
@@ -122,8 +122,8 @@ pub fn ventana_imagen(image_end: usize) -> (usize, usize) {
 /// [Fase B.4] Parte de la ventana baja (0x200000–0x20000000) que NO ocupa la
 /// imagen: ahí viven los `MAP_FIXED` del proceso (p. ej. 0x2000000). La imagen
 /// se excluye porque sus marcos los gobierna el conteo de referencias.
-pub fn ventana_baja_libre(image_end: usize) -> (usize, usize) {
-    let (ii, fi) = ventana_imagen(image_end);
+pub fn low_window_free(image_end: usize) -> (usize, usize) {
+    let (ii, fi) = image_window(image_end);
     let lo = if ii == 0x20_0000 { (fi + PAGE_SIZE - 1) & !(PAGE_SIZE - 1) } else { 0x20_0000 };
     (lo, paging::VENTANA_BAJA_FIN)
 }
@@ -234,7 +234,7 @@ pub fn set_process_regs(pid: u64, regs: &UserRegs) -> bool {
     let frame = {
         let mut ptab = PROCESS_TABLE.lock();
         let mut f = None;
-        let mut encontrado = false;
+        let mut found = false;
         for p in ptab.processes.iter_mut() {
             unsafe {
                 let proc = &mut *p.as_mut_ptr();
@@ -247,12 +247,12 @@ pub fn set_process_regs(pid: u64, regs: &UserRegs) -> bool {
                     if !es_actual && krsp >= 0x1000 {
                         f = Some(krsp);
                     }
-                    encontrado = true;
+                    found = true;
                     break;
                 }
             }
         }
-        if !encontrado { return false; }
+        if !found { return false; }
         f
     };
     if let Some(base) = frame {

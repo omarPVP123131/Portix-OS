@@ -56,7 +56,7 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
         return Some((ProcFileType::ConsoleBatchUs, false));
     }
     if rel == "sys/portix/perfil_vida" {
-        return Some((ProcFileType::PerfilVida, false));
+        return Some((ProcFileType::LifeProfile, false));
     }
     if rel == "net/tcp" {
         return Some((ProcFileType::NetTcp, false));
@@ -86,16 +86,16 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
         return Some((ProcFileType::Smp, false));
     }
     if rel == "smp_estres" {
-        return Some((ProcFileType::SmpEstres, false));
+        return Some((ProcFileType::SmpStress, false));
     }
     if rel == "virtio_console" {
         return Some((ProcFileType::VirtioConsole, false));
     }
     if rel == "perfil_disco" {
-        return Some((ProcFileType::PerfilDisco, false));
+        return Some((ProcFileType::DiskProfile, false));
     }
     if rel == "perfil_exec" {
-        return Some((ProcFileType::PerfilExec, false));
+        return Some((ProcFileType::ExecProfile, false));
     }
     if rel == "diskstats" {
         return Some((ProcFileType::Diskstats, false));
@@ -161,7 +161,7 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
         return Some((ProcFileType::MountInfo, false));
     }
     if rel == "self/motivo_montaje" {
-        return Some((ProcFileType::MotivoMontaje(process::current_pid()), false));
+        return Some((ProcFileType::MountReason(process::current_pid()), false));
     }
     if rel == "self/cmdline" {
         let cur = process::current_pid();
@@ -183,7 +183,7 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
             "maps" => Some((ProcFileType::ProcessMaps(pid), false)),
             "mounts" => Some((ProcFileType::Mounts, false)),
             "mountinfo" => Some((ProcFileType::MountInfo, false)),
-            "motivo_montaje" => Some((ProcFileType::MotivoMontaje(pid), false)),
+            "motivo_montaje" => Some((ProcFileType::MountReason(pid), false)),
             "symbols" | "symtab" => Some((ProcFileType::ProcessSymbols(pid), false)),
             _ => None,
         }
@@ -208,7 +208,7 @@ pub fn node_name(ft: ProcFileType) -> &'static str {
         ProcFileType::PipePollUs => "pipe_poll_us",
         ProcFileType::BklFree => "bkl_free",
         ProcFileType::ConsoleBatchUs => "console_batch_us",
-        ProcFileType::PerfilVida => "perfil_vida",
+        ProcFileType::LifeProfile => "perfil_vida",
         ProcFileType::CpuProfiler => "profiler",
         ProcFileType::Frames => "frames",
         ProcFileType::DebugChannel => "dbg",
@@ -229,7 +229,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             // [2.2.0] El segundo campo es la suma del tiempo ocioso de todas las
             // CPU, como en Linux (antes repetía el tiempo encendido).
             let ticks = crate::time::pit::ticks();
-            let ocioso: u64 = process::carga::tiempos_por_cpu().iter().map(|(_, t)| t.ocioso).sum();
+            let ocioso: u64 = process::cpu_stats::times_per_cpu().iter().map(|(_, t)| t.idle).sum();
             format!("{}.{:02} {}.{:02}\n", ticks / 100, ticks % 100, ocioso / 100, ocioso % 100).into_bytes()
         }
         ProcFileType::Frames => {
@@ -371,24 +371,24 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 use core::sync::atomic::Ordering as O;
                 let _ = write!(s, "reloj: ticks {} ultimo_barrido {} llamadas {} sin_cerrojo {} seguidos_sin_cerrojo {} despertados {} atascada {} peor_seguidos {} peor_hueco {} huecos_20 {} huecos_100 {}\n",
                     crate::time::pit::ticks(),
-                    crate::process::scheduler::WAKE_ULTIMO_OK.load(O::Relaxed),
-                    crate::process::scheduler::WAKE_LLAMADAS.load(O::Relaxed),
-                    crate::process::scheduler::WAKE_SIN_CERROJO.load(O::Relaxed),
-                    crate::process::scheduler::WAKE_SEGUIDOS_SIN_CERROJO.load(O::Relaxed),
-                    crate::process::scheduler::WAKE_DESPERTADOS.load(O::Relaxed),
-                    crate::process::scheduler::ESPERA_ATASCADA.load(O::Relaxed),
-                    crate::process::scheduler::WAKE_PEOR_SEGUIDOS.load(O::Relaxed),
-                    crate::process::scheduler::WAKE_PEOR_HUECO_TICKS.load(O::Relaxed),
-                    crate::process::scheduler::WAKE_HUECOS_20.load(O::Relaxed),
-                    crate::process::scheduler::WAKE_HUECOS_100.load(O::Relaxed));
+                    crate::process::scheduler::WAKE_LAST_OK.load(O::Relaxed),
+                    crate::process::scheduler::WAKE_CALLS.load(O::Relaxed),
+                    crate::process::scheduler::WAKE_WITHOUT_LOCK.load(O::Relaxed),
+                    crate::process::scheduler::WAKE_IN_A_ROW_WITHOUT_LOCK.load(O::Relaxed),
+                    crate::process::scheduler::WAKE_WOKEN.load(O::Relaxed),
+                    crate::process::scheduler::STUCK_WAIT.load(O::Relaxed),
+                    crate::process::scheduler::WAKE_WORST_IN_A_ROW.load(O::Relaxed),
+                    crate::process::scheduler::WAKE_WORST_GAP_TICKS.load(O::Relaxed),
+                    crate::process::scheduler::WAKE_GAPS_20.load(O::Relaxed),
+                    crate::process::scheduler::WAKE_GAPS_100.load(O::Relaxed));
                 let _ = write!(s, "rodaja: fin {} sin_cerrojo {} sin_otro {} agotada_en_nucleo {} cedida_al_volver {} reintentos {} migraciones_a_ocioso {}\n",
-                    crate::process::scheduler::RODAJA_FIN.load(O::Relaxed),
-                    crate::process::scheduler::RODAJA_SIN_CERROJO.load(O::Relaxed),
-                    crate::process::scheduler::RODAJA_SIN_OTRO.load(O::Relaxed),
-                    crate::process::scheduler::TICKS_RODAJA_EN_NUCLEO.load(O::Relaxed),
-                    crate::process::scheduler::CESIONES_AL_VOLVER.load(O::Relaxed),
-                    crate::process::scheduler::ELECCION_REINTENTOS.load(O::Relaxed),
-                    crate::process::scheduler::MIGRACIONES_A_OCIOSO.load(O::Relaxed));
+                    crate::process::scheduler::SLICE_END.load(O::Relaxed),
+                    crate::process::scheduler::SLICE_WITHOUT_LOCK.load(O::Relaxed),
+                    crate::process::scheduler::SLICE_WITHOUT_OTHER.load(O::Relaxed),
+                    crate::process::scheduler::TICKS_SLICE_IN_KERNEL.load(O::Relaxed),
+                    crate::process::scheduler::YIELDS_ON_RETURN.load(O::Relaxed),
+                    crate::process::scheduler::PICK_RETRIES.load(O::Relaxed),
+                    crate::process::scheduler::MIGRATIONS_TO_IDLE.load(O::Relaxed));
             }
             {
                 use core::sync::atomic::Ordering as O;
@@ -510,7 +510,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             }
             s.into_bytes()
         }
-        ProcFileType::SmpEstres => {
+        ProcFileType::SmpStress => {
             // T-025 E2: estrés concurrente REAL de los cerrojos del núcleo: todos
             // los núcleos en línea (AP y BSP a la vez) asignan/firman/liberan
             // marcos físicos y bloques del montículo y pelean por un contador
@@ -541,13 +541,13 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             // [2.2.0] Carga media real (antes «0.02 0.01 0.00 1/N 10» fijo):
             // media exponencial de las tareas ejecutables cada 5 s, ejecutables
             // ahora / tareas vivas y último PID, como `loadavg_proc_show`.
-            let c = process::carga::carga(process::carga::FIXED_1 / 200);
-            let (e0, f0) = process::carga::entero_y_centesimas(c[0]);
-            let (e1, f1) = process::carga::entero_y_centesimas(c[1]);
-            let (e2, f2) = process::carga::entero_y_centesimas(c[2]);
-            let (listos, tareas) = process::ejecutables_y_tareas();
+            let c = process::cpu_stats::load_average(process::cpu_stats::FIXED_1 / 200);
+            let (e0, f0) = process::cpu_stats::whole_and_hundredths(c[0]);
+            let (e1, f1) = process::cpu_stats::whole_and_hundredths(c[1]);
+            let (e2, f2) = process::cpu_stats::whole_and_hundredths(c[2]);
+            let (listos, tareas) = process::runnable_and_tasks();
             format!("{}.{:02} {}.{:02} {}.{:02} {}/{} {}\n", e0, f0, e1, f1, e2, f2,
-                listos, tareas, process::ultimo_pid()).into_bytes()
+                listos, tareas, process::last_pid()).into_bytes()
         }
         ProcFileType::Mounts => {
             crate::drivers::storage::vfs::proc_mounts().into_bytes()
@@ -555,7 +555,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::MountInfo => {
             crate::drivers::storage::vfs::proc_mountinfo().into_bytes()
         }
-        ProcFileType::MotivoMontaje(pid) => crate::syscall::montaje::motivo_de(pid).into_bytes(),
+        ProcFileType::MountReason(pid) => crate::syscall::montaje::motivo_de(pid).into_bytes(),
         ProcFileType::Modules => {
             // [2.2.0] Antes escribía siempre «demo_mod 2888 1 - Live 0x0» si
             // había algún módulo cargado, fuera cual fuera.
@@ -567,21 +567,21 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             // user/system son los ticks que se suman a utime/stime de los
             // procesos; idle, el resto del tiempo que esa CPU lleva en línea.
             // nice/iowait/irq/softirq/steal no se distinguen en Portix: 0.
-            let cpus = process::carga::tiempos_por_cpu();
+            let cpus = process::cpu_stats::times_per_cpu();
             let (mut u, mut s, mut i) = (0u64, 0u64, 0u64);
-            for (_, t) in &cpus { u += t.usuario; s += t.sistema; i += t.ocioso; }
+            for (_, t) in &cpus { u += t.user; s += t.system; i += t.idle; }
             let mut out = format!("cpu  {} 0 {} {} 0 0 0 0 0 0\n", u, s, i);
             for (n, t) in &cpus {
-                out.push_str(&format!("cpu{} {} 0 {} {} 0 0 0 0 0 0\n", n, t.usuario, t.sistema, t.ocioso));
+                out.push_str(&format!("cpu{} {} 0 {} {} 0 0 0 0 0 0\n", n, t.user, t.system, t.idle));
             }
-            let (total, por) = process::carga::interrupciones();
+            let (total, por) = process::cpu_stats::interrupts();
             out.push_str(&format!("intr {}", total));
             for n in por.iter() { out.push_str(&format!(" {}", n)); }
-            let (listos, _) = process::ejecutables_y_tareas();
+            let (listos, _) = process::runnable_and_tasks();
             let btime = crate::time::rtc::now_epoch() - (crate::time::pit::ticks() / crate::time::pit::PIT_HZ as u64) as i64;
             out.push_str(&format!(
                 "\nctxt {}\nbtime {}\nprocesses {}\nprocs_running {}\nprocs_blocked 0\n",
-                process::carga::cambios_de_contexto(), btime, process::ultimo_pid(), listos
+                process::cpu_stats::context_switches(), btime, process::last_pid(), listos
             ));
             out.into_bytes()
         }
@@ -612,8 +612,8 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         }
         ProcFileType::VirtioConsole => crate::drivers::virtio_console::proc_report().into_bytes(),
         ProcFileType::Diskstats => crate::drivers::storage::registry::diskstats().into_bytes(),
-        ProcFileType::PerfilDisco => perfil_disco().into_bytes(),
-        ProcFileType::PerfilExec => perfil_exec().into_bytes(),
+        ProcFileType::DiskProfile => perfil_disco().into_bytes(),
+        ProcFileType::ExecProfile => perfil_exec().into_bytes(),
         ProcFileType::DropCaches => Vec::from(&b"0\n"[..]),
         ProcFileType::DirtyExpire => format!("{}\n",
             crate::fs::ext2::VOLCADO_PLAZO.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
@@ -623,7 +623,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             crate::syscall::BKL_FREE.load(core::sync::atomic::Ordering::Relaxed) as u8).into_bytes(),
         ProcFileType::ConsoleBatchUs => format!("{}\n",
             crate::drivers::virtio_console::BATCH_US.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
-        ProcFileType::PerfilVida => format!("{}\n",
+        ProcFileType::LifeProfile => format!("{}\n",
             crate::syscall::perfil_exec::VIDA_ACTIVA.load(core::sync::atomic::Ordering::Relaxed) as u8).into_bytes(),
         ProcFileType::ProcessTraces => {
             if crate::drivers::serial::process_traces_enabled() { Vec::from(&b"1\n"[..]) } else { Vec::from(&b"0\n"[..]) }
@@ -651,17 +651,17 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 // 20 hilos, 23 vsize, 24 rss en páginas) y con datos reales:
                 // antes el 13 llevaba la rodaja `ticks_used` (que se reinicia
                 // cada 100 ms), utime/stime eran 0 y el RSS era vmsize/4.
-                let tgid = process::with_process(pid, |p| if p.es_hilo { p.tgid } else { p.pid }).unwrap_or(pid);
-                let hilos = 1 + process::hilos_del_grupo(tgid, 0);
+                let tgid = process::with_process(pid, |p| if p.is_thread { p.tgid } else { p.pid }).unwrap_or(pid);
+                let hilos = 1 + process::group_threads(tgid, 0);
                 // [2.2.0] 10-13: minflt, cminflt, majflt, cmajflt (antes 0).
-                let (ut, st, cut, cst, ev, cev) = match process::uso_grupo(pid) {
+                let (ut, st, cut, cst, ev, cev) = match process::group_usage(pid) {
                     Some(u) if tgid == pid => (u.utime, u.stime, u.cutime, u.cstime, u.ev, u.cev),
-                    _ => (snap.utime, snap.stime, 0, 0, snap.ev, process::Eventos::default()),
+                    _ => (snap.utime, snap.stime, 0, 0, snap.ev, process::Events::default()),
                 };
                 format!(
                     "{} ({}) {} {} 0 0 0 0 0 {} {} {} {} {} {} {} {} 20 0 {} 0 0 {} {} 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
                     snap.pid, name, state_ch, snap.ppid, ev.minflt, cev.minflt, ev.majflt, cev.majflt,
-                    ut, st, cut, cst, hilos, vsize, snap.rss_paginas
+                    ut, st, cut, cst, hilos, vsize, snap.rss_pages
                 ).into_bytes()
             } else {
                 Vec::new()
@@ -679,8 +679,8 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     ProcessState::Dead => ('X', "dead"),
                 };
                 // [T-017] Threads: hilos vivos del grupo de verdad (antes siempre 1).
-                let tgid = process::with_process(pid, |p| if p.es_hilo { p.tgid } else { p.pid }).unwrap_or(pid);
-                let hilos = 1 + process::hilos_del_grupo(tgid, 0);
+                let tgid = process::with_process(pid, |p| if p.is_thread { p.tgid } else { p.pid }).unwrap_or(pid);
+                let hilos = 1 + process::group_threads(tgid, 0);
                 // [T-162] Máscaras de señales como Linux (bit `sig - 1`): el
                 // núcleo guarda el bit `sig`. Portix no separa las pendientes
                 // del grupo (ShdPnd) de las del hilo: todas van en SigPnd.
@@ -697,15 +697,15 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 }).unwrap_or((0, 0, 0, 0));
                 // [T-207] Ficha de muerte: un Zombie conserva cuánto ocupó al
                 // morir y cuántos marcos devolvió al salir (Linux los pierde).
-                let ficha = if snap.state == ProcessState::Zombie && snap.sin_mm {
-                    format!("VmRSSalMorir:\t{:8} kB\nLiberado:\t{} marcos al salir\n", snap.rss_al_morir * 4, snap.liberados_al_salir)
+                let ficha = if snap.state == ProcessState::Zombie && snap.without_mm {
+                    format!("VmRSSalMorir:\t{:8} kB\nLiberado:\t{} marcos al salir\n", snap.rss_at_death * 4, snap.freed_on_exit)
                 } else { String::new() };
                 format!(
                     "Name:\t{}\nState:\t{} ({})\nTgid:\t{}\nPid:\t{}\nPPid:\t{}\nUid:\t{} {} {} {}\nGid:\t{} {} {} {}\nVmSize:\t{:8} kB\nVmHWM:\t{:8} kB\nVmRSS:\t{:8} kB\n{}Threads:\t{}\nSigPnd:\t{:016x}\nShdPnd:\t{:016x}\nSigBlk:\t{:016x}\nSigIgn:\t{:016x}\nSigCgt:\t{:016x}\nvoluntary_ctxt_switches:\t{}\nnonvoluntary_ctxt_switches:\t{}\n",
                     name, state_ch, state_str, tgid, snap.pid, snap.ppid,
                     snap.uid, snap.uid, snap.uid, snap.uid,
                     snap.gid, snap.gid, snap.gid, snap.gid,
-                    snap.vmsize_kb, snap.maxrss_pag.max(snap.rss_paginas) * 4, snap.rss_paginas * 4, ficha, hilos,
+                    snap.vmsize_kb, snap.maxrss_pag.max(snap.rss_pages) * 4, snap.rss_pages * 4, ficha, hilos,
                     pnd, 0u64, blk, ign, cgt,
                     snap.ev.nvcsw, snap.ev.nivcsw
                 ).into_bytes()
@@ -832,7 +832,7 @@ pub fn stat_proc(path: &str) -> Result<Stat, i32> {
         st.st_size = 0;
     } else {
         let content = generate_content(ft);
-        st.st_mode = if matches!(ft, ProcFileType::SerialTrace | ProcFileType::ProcessTraces | ProcFileType::DirtyExpire | ProcFileType::DropCaches | ProcFileType::PipePollUs | ProcFileType::BklFree | ProcFileType::ConsoleBatchUs | ProcFileType::PerfilVida | ProcFileType::IpcStatus) { 0o100644 } else { 0o100444 };
+        st.st_mode = if matches!(ft, ProcFileType::SerialTrace | ProcFileType::ProcessTraces | ProcFileType::DirtyExpire | ProcFileType::DropCaches | ProcFileType::PipePollUs | ProcFileType::BklFree | ProcFileType::ConsoleBatchUs | ProcFileType::LifeProfile | ProcFileType::IpcStatus) { 0o100644 } else { 0o100444 };
         st.st_nlink = 1;
         st.st_size = content.len() as i64;
     }

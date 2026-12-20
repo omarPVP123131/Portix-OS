@@ -15,16 +15,16 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
                                tls: Option<u64>) -> Option<u64> {
     // [2.2.0] /proc/perfil_exec: ciclos de los forks completados.
     let t0 = crate::syscall::perfil_exec::tsc();
-    let r = process_fork_with_stack_interno(parent_rsp, child_stack, set_child_tid, clear_child_tid, tls);
-    if let Some(hijo) = r {
-        crate::syscall::perfil_exec::tramo(None, hijo, Some(&crate::syscall::perfil_exec::MARCA_FORK));
+    let r = process_fork_with_stack_inner(parent_rsp, child_stack, set_child_tid, clear_child_tid, tls);
+    if let Some(child) = r {
+        crate::syscall::perfil_exec::tramo(None, child, Some(&crate::syscall::perfil_exec::MARCA_FORK));
         crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::FORKS, 1);
         crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::CICLOS_FORK, crate::syscall::perfil_exec::tsc().wrapping_sub(t0));
     }
     r
 }
 
-fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
+fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
                                    set_child_tid: usize, clear_child_tid: usize,
                                    tls: Option<u64>) -> Option<u64> {
     let parent_ptr = unsafe { current_raw() };
@@ -32,7 +32,7 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     let parent = unsafe { &*parent_ptr };
     // [T-005] Si quien bifurca es un hilo, el estado del espacio de direcciones
     // (brk, mmap, imagen, pila de usuario) vive en su líder.
-    let mem: &Process = unsafe { &*lider_raw(parent_ptr) };
+    let mem: &Process = unsafe { &*leader_raw(parent_ptr) };
 
     let (slot, child_pid) = alloc_slot_and_pid()?;
 
@@ -66,9 +66,9 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     // estático de distro (no-PIE) se carga en 0x400000 y un PIE en
     // PIE_LOAD_BASE. Antes el hijo del fork salía SIN esas páginas y moría
     // con #PF al ejecutar su primera instrucción (CR2 == RIP).
-    let (img_ini, img_fin) = ventana_imagen(mem.image_end);
+    let (img_ini, img_end) = image_window(mem.image_end);
     let mut v = img_ini;
-    while v < img_fin {
+    while v < img_end {
         if let Some((paddr, flags)) = paging::translate(parent.cr3, v) {
             if (flags & paging::USER != 0) && (flags & paging::HUGE_PAGE == 0) {
                 if flags & paging::WRITABLE != 0 {
@@ -124,10 +124,10 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     // [Fase B.4] Mapeos de usuario fuera de las ventanas conocidas (MAP_FIXED en
     // la ventana baja, antiguo montículo incluido): copia profunda como brk/mmap.
     {
-        let (lo, hi) = ventana_baja_libre(mem.image_end);
-        let mut pendientes: alloc::vec::Vec<(usize, usize, u64)> = alloc::vec::Vec::new();
-        paging::for_each_user_page(parent.cr3, lo, hi, &mut |v, p, f| pendientes.push((v, p, f)));
-        for (k, (v, paddr, flags)) in pendientes.into_iter().enumerate() {
+        let (lo, hi) = low_window_free(mem.image_end);
+        let mut pending: alloc::vec::Vec<(usize, usize, u64)> = alloc::vec::Vec::new();
+        paging::for_each_user_page(parent.cr3, lo, hi, &mut |v, p, f| pending.push((v, p, f)));
+        for (k, (v, paddr, flags)) in pending.into_iter().enumerate() {
             if k & 63 == 63 { paging::respirar(); } // [T-026]
             if let Some(child_p) = paging::asignar_marco_usuario() {
                 unsafe {
@@ -140,10 +140,10 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
 
     // [T-004] Pila extendida (páginas crecidas por fallo): copia profunda.
     {
-        let (lo, hi) = pila_extendida();
-        let mut pendientes: alloc::vec::Vec<(usize, usize, u64)> = alloc::vec::Vec::new();
-        paging::for_each_user_page(parent.cr3, lo, hi, &mut |v, p, f| pendientes.push((v, p, f)));
-        for (k, (v, paddr, flags)) in pendientes.into_iter().enumerate() {
+        let (lo, hi) = extended_stack();
+        let mut pending: alloc::vec::Vec<(usize, usize, u64)> = alloc::vec::Vec::new();
+        paging::for_each_user_page(parent.cr3, lo, hi, &mut |v, p, f| pending.push((v, p, f)));
+        for (k, (v, paddr, flags)) in pending.into_iter().enumerate() {
             if k & 63 == 63 { paging::respirar(); } // [T-026]
             if let Some(child_p) = paging::asignar_marco_usuario() {
                 unsafe { core::ptr::copy_nonoverlapping(paging::phys_to_virt(paddr) as *const u8, child_p as *mut u8, PAGE_SIZE); }
@@ -177,16 +177,16 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     // protección. Sin este recorrido el hijo vería un hueco (perdería datos y
     // permisos) y al liberar el padre se devolvería el marco.
     {
-        let mut copiadas = paging::copiar_protegidas(parent.cr3, child_cr3, img_ini, img_fin);
+        let mut copied = paging::copiar_protegidas(parent.cr3, child_cr3, img_ini, img_end);
         let ini = crate::elf::INTERP_LOAD_BASE as usize;
-        copiadas += paging::copiar_protegidas(parent.cr3, child_cr3, ini, ini + crate::elf::INTERP_WINDOW);
-        let (lo, hi) = ventana_baja_libre(mem.image_end);
-        copiadas += paging::copiar_protegidas(parent.cr3, child_cr3, lo, hi);
-        let (plo, phi) = pila_extendida();
-        copiadas += paging::copiar_protegidas(parent.cr3, child_cr3, plo, phi);
-        copiadas += paging::copiar_protegidas(parent.cr3, child_cr3, PROGRAM_BREAK_BASE, mem.program_break_end.max(mem.program_break));
-        copiadas += paging::copiar_protegidas(parent.cr3, child_cr3, MMAP_BASE, mem.mmap_base);
-        if copiadas > 0 { paging::respirar(); }
+        copied += paging::copiar_protegidas(parent.cr3, child_cr3, ini, ini + crate::elf::INTERP_WINDOW);
+        let (lo, hi) = low_window_free(mem.image_end);
+        copied += paging::copiar_protegidas(parent.cr3, child_cr3, lo, hi);
+        let (plo, phi) = extended_stack();
+        copied += paging::copiar_protegidas(parent.cr3, child_cr3, plo, phi);
+        copied += paging::copiar_protegidas(parent.cr3, child_cr3, PROGRAM_BREAK_BASE, mem.program_break_end.max(mem.program_break));
+        copied += paging::copiar_protegidas(parent.cr3, child_cr3, MMAP_BASE, mem.mmap_base);
+        if copied > 0 { paging::respirar(); }
     }
 
     // CLONE_CHILD_SETTID actúa en el hijo, no en la TCB del padre. No se
@@ -231,7 +231,7 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     child.exe_path = parent.exe_path;
     child.exe_len = parent.exe_len;
     child.cr3 = child_cr3;
-    child.cr3_compartido = 0;
+    child.shared_cr3 = 0;
     child.kernel_stack_base = ks_base;
     child.kernel_stack_top = ks_top;
     child.kernel_rsp = child_kernel_rsp;
@@ -244,7 +244,7 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     child.sleep_until = 0;
     child.ring3_ret_rsp = 0;
     child.ring3_ret_addr = 0;
-    child.fds = *tabla_fds(parent);                 // [T-005] la tabla real (la del líder si es hilo)
+    child.fds = *fd_table(parent);                 // [T-005] la tabla real (la del líder si es hilo)
     child.program_break = mem.program_break;
     child.program_break_end = mem.program_break_end;
     child.mmap_base = mem.mmap_base;
@@ -252,8 +252,8 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     crate::system::devsuite::reset_process(child.pid);
     child.cwd = parent.cwd;
     child.cwd_len = parent.cwd_len;
-    child.raiz = parent.raiz;
-    child.raiz_len = parent.raiz_len;
+    child.root = parent.root;
+    child.root_len = parent.root_len;
     child.uid = parent.uid;
     child.gid = parent.gid;
     child.euid = parent.euid;
@@ -269,64 +269,64 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     child.sig_src = parent.sig_src;
     child.sig_rt_n = 0; // las senales pendientes no se heredan (POSIX fork)
     child.sig_blocked = parent.sig_blocked;
-    child.sig_suspend_activo = false;
-    child.espera_interrumpible = crate::process::ESPERA_NO;
+    child.sig_suspend_active = false;
+    child.interruptible_wait = crate::process::WAIT_NONE;
     child.sig_suspend_prev = 0;
     child.sig_pending = 0;
     child.niceness = parent.niceness;
     child.rlimit_nofile = parent.rlimit_nofile;
     child.rlimit_nofile_max = parent.rlimit_nofile_max;
     child.rlim = parent.rlim; // [T-172] se heredan, como en Linux
-    child.rlim_fijados = parent.rlim_fijados;
+    child.rlim_set = parent.rlim_set;
     child.utime = 0;
     child.stime = 0;
     child.cutime = 0;
     child.cstime = 0;
-    child.hilos_utime = 0;
-    child.hilos_stime = 0;
+    child.threads_utime = 0;
+    child.threads_stime = 0;
     child.maxrss_pag = 0;
     child.cmaxrss_pag = 0;
-    child.rss_al_morir = 0;
-    child.liberados_al_salir = 0;
+    child.rss_at_death = 0;
+    child.freed_on_exit = 0;
     child.ev = Default::default();
-    child.hilos_ev = Default::default();
+    child.threads_ev = Default::default();
     child.cev = Default::default();
     child.groups = parent.groups;
     child.ngroups = parent.ngroups;
     child.suid = parent.suid;
     child.sgid = parent.sgid;
-    child.fsuid_desvio = parent.fsuid_desvio;
-    child.fsgid_desvio = parent.fsgid_desvio;
+    child.fsuid_override = parent.fsuid_override;
+    child.fsgid_override = parent.fsgid_override;
     child.alarm_ticks = 0; // POSIX alarm timer is cleared across fork
-    temporizadores::borrar_todos(child); // [2.2.0] fork no hereda timer_create
+    timers::clear_all(child); // [2.2.0] fork no hereda timer_create
     child.robust_list_head = 0;
     child.robust_list_len = 0;
-    child.personalidad = parent.personalidad;
+    child.personality = parent.personality;
     child.ioprio = parent.ioprio;
-    child.mempol_modo = parent.mempol_modo;
-    child.mempol_nodos = parent.mempol_nodos;
-    child.sueno_fin = 0;
-    child.sueno_rem = 0;
-    child.sueno_req = 0;
-    child.sueno_nr = 0;
-    child.sueno_reinicio = false;
+    child.mempol_mode = parent.mempol_mode;
+    child.mempol_nodes = parent.mempol_nodes;
+    child.sleep_end = 0;
+    child.sleep_rem = 0;
+    child.sleep_req = 0;
+    child.sleep_nr = 0;
+    child.sleep_restart = false;
     child.sys_rebobinada = false;
     child.eintr_restart_rip = 0;
-    child.itimer_real_intervalo = 0;
+    child.itimer_real_interval = 0;
     child.itimer_virt = [0; 2];
     child.itimer_prof = [0; 2];
     child.tgid = child_pid;     // [T-005] fork desde un hilo crea un proceso de un solo hilo
-    child.es_hilo = false;
+    child.is_thread = false;
     child.clear_child_tid = clear_child_tid as u64;
-    child.lider_salio = false;
-    child.en_cpu = crate::process::types::SIN_CPU;
+    child.leader_exited = false;
+    child.en_cpu = crate::process::types::NO_CPU;
     child.affinity_mask = parent.affinity_mask;
     child.last_cpu = parent.last_cpu;
     child.fs_base = tls.unwrap_or(parent.fs_base);
     child.gs_base = parent.gs_base;
     child.ptrace_traced = false;
     child.ptrace_tracer = 0;
-    child.ptracer_autorizado = 0;
+    child.ptracer_authorized = 0;
     child.child_subreaper = false;
     child.ptrace_singlestep = false;
     child.ptrace_engaged = false;
@@ -397,7 +397,7 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     }
 
     {
-        let _linea = serial::process_line_block(); // [2.2.0] una sola linea; process_traces
+        let _line = serial::process_line_block(); // [2.2.0] una sola linea; process_traces
         serial::write_str("[FORK] parent PID=");
         serial::write_usize(parent.pid as usize);
         serial::write_str(" created child PID=");

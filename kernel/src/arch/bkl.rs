@@ -7,7 +7,7 @@
 //! subsistema tenga su cerrojo fino, TODA entrada al núcleo desde Ring 3
 //! (syscall, fallo de página, salida de proceso) se ejecuta bajo este cerrojo,
 //! que se SUELTA en los puntos de espera (`wait_hlt_preemptible`,
-//! `schedule_desde_syscall`, bucles `hlt`) para que otra CPU pueda entrar.
+//! `schedule_from_syscall`, bucles `hlt`) para que otra CPU pueda entrar.
 //! El código de usuario (cómputo puro) sigue corriendo en paralelo: es el
 //! modelo del Linux 2.0 (BKL), honesto y verificable; la suite mide la
 //! aceleración y comprueba que nada se rompe.
@@ -186,7 +186,7 @@ pub fn terminar_intento() -> bool {
 
 // ── [2.2.0] Tabla de descriptores tocada en un intento ─────────────────────
 // `open` y `close` sin el cerrojo grande cambian la tabla de fds del propio
-// proceso (sin hilos). Quien lee la tabla de OTRO proceso (`contar_ofd` del
+// proceso (sin hilos). Quien lee la tabla de OTRO proceso (`count_ofd` del
 // flock, `pidfd_getfd`) lo hace con el cerrojo grande y debe ver entradas
 // enteras: anuncia a quién lee (`LECTOR_FDS`) y espera a que ningún intento
 // tenga marcada esa tabla; un intento que se marca y ve a un lector se aborta.

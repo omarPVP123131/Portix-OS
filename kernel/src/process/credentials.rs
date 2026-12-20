@@ -29,17 +29,17 @@ pub fn current_egid() -> u32 {
 pub fn current_fsuid() -> u32 {
     let guard = PROCESS_TABLE.lock();
     guard.current_process_ref()
-        .map(|p| if p.fsuid_desvio == 0 { p.euid } else { (p.fsuid_desvio - 1) as u32 })
+        .map(|p| if p.fsuid_override == 0 { p.euid } else { (p.fsuid_override - 1) as u32 })
         .unwrap_or(0)
 }
 
 /// [T-172] ¿Pertenece el proceso actual al grupo `gid`? Su fsgid o uno de
 /// sus grupos suplementarios, como `in_group_p` de Linux.
-pub fn en_grupo_actual(gid: u32) -> bool {
+pub fn in_current_group(gid: u32) -> bool {
     let guard = PROCESS_TABLE.lock();
     guard.current_process_ref()
         .map(|p| {
-            let fsgid = if p.fsgid_desvio == 0 { p.egid } else { (p.fsgid_desvio - 1) as u32 };
+            let fsgid = if p.fsgid_override == 0 { p.egid } else { (p.fsgid_override - 1) as u32 };
             fsgid == gid || p.groups[..p.ngroups.min(16)].contains(&gid)
         })
         .unwrap_or(false)
@@ -49,13 +49,13 @@ pub fn en_grupo_actual(gid: u32) -> bool {
 /// `do_faccessat` de Linux: el uid y el gid REALES, o con AT_EACCESS los de
 /// ficheros (fsuid y fsgid); los grupos suplementarios cuentan en los dos.
 /// Devuelve (uid, gid, grupos, cuántos grupos).
-pub fn credenciales_acceso(efectivas: bool) -> (u32, u32, [u32; 16], usize) {
+pub fn access_credentials(effective: bool) -> (u32, u32, [u32; 16], usize) {
     let guard = PROCESS_TABLE.lock();
     guard.current_process_ref()
         .map(|p| {
-            let (u, g) = if efectivas {
-                (if p.fsuid_desvio == 0 { p.euid } else { (p.fsuid_desvio - 1) as u32 },
-                 if p.fsgid_desvio == 0 { p.egid } else { (p.fsgid_desvio - 1) as u32 })
+            let (u, g) = if effective {
+                (if p.fsuid_override == 0 { p.euid } else { (p.fsuid_override - 1) as u32 },
+                 if p.fsgid_override == 0 { p.egid } else { (p.fsgid_override - 1) as u32 })
             } else {
                 (p.uid, p.gid)
             };
@@ -67,7 +67,7 @@ pub fn credenciales_acceso(efectivas: bool) -> (u32, u32, [u32; 16], usize) {
 pub fn current_fsgid() -> u32 {
     let guard = PROCESS_TABLE.lock();
     guard.current_process_ref()
-        .map(|p| if p.fsgid_desvio == 0 { p.egid } else { (p.fsgid_desvio - 1) as u32 })
+        .map(|p| if p.fsgid_override == 0 { p.egid } else { (p.fsgid_override - 1) as u32 })
         .unwrap_or(0)
 }
 
@@ -75,26 +75,26 @@ pub fn current_fsgid() -> u32 {
 /// y sólo lo cambia si el proceso es privilegiado (euid 0) o el valor pedido
 /// es uno de sus uid real, efectivo, guardado o el fsuid actual. Antes
 /// cambiaba el uid real sin comprobar nada: cualquier proceso se hacía root.
-pub fn setfsuid(nuevo: u32) -> u32 {
+pub fn setfsuid(new: u32) -> u32 {
     let guard = PROCESS_TABLE.lock();
     let Some(p) = guard.current_process_ref() else { return u32::MAX };
-    let actual = if p.fsuid_desvio == 0 { p.euid } else { (p.fsuid_desvio - 1) as u32 };
-    if nuevo != u32::MAX
-        && (p.euid == 0 || nuevo == p.uid || nuevo == p.euid || nuevo == p.suid || nuevo == actual)
+    let actual = if p.fsuid_override == 0 { p.euid } else { (p.fsuid_override - 1) as u32 };
+    if new != u32::MAX
+        && (p.euid == 0 || new == p.uid || new == p.euid || new == p.suid || new == actual)
     {
-        p.fsuid_desvio = if nuevo == p.euid { 0 } else { nuevo as u64 + 1 };
+        p.fsuid_override = if new == p.euid { 0 } else { new as u64 + 1 };
     }
     actual
 }
 
-pub fn setfsgid(nuevo: u32) -> u32 {
+pub fn setfsgid(new: u32) -> u32 {
     let guard = PROCESS_TABLE.lock();
     let Some(p) = guard.current_process_ref() else { return u32::MAX };
-    let actual = if p.fsgid_desvio == 0 { p.egid } else { (p.fsgid_desvio - 1) as u32 };
-    if nuevo != u32::MAX
-        && (p.euid == 0 || nuevo == p.gid || nuevo == p.egid || nuevo == p.sgid || nuevo == actual)
+    let actual = if p.fsgid_override == 0 { p.egid } else { (p.fsgid_override - 1) as u32 };
+    if new != u32::MAX
+        && (p.euid == 0 || new == p.gid || new == p.egid || new == p.sgid || new == actual)
     {
-        p.fsgid_desvio = if nuevo == p.egid { 0 } else { nuevo as u64 + 1 };
+        p.fsgid_override = if new == p.egid { 0 } else { new as u64 + 1 };
     }
     actual
 }
@@ -110,12 +110,12 @@ pub fn set_current_uid(uid: u32) -> bool {
             p.uid = uid;
             p.euid = uid;
             p.suid = uid;
-            p.fsuid_desvio = 0; // Linux: fsuid = euid tras cualquier cambio de credenciales
+            p.fsuid_override = 0; // Linux: fsuid = euid tras cualquier cambio de credenciales
             return true;
         }
         if p.uid == uid || p.suid == uid {
             p.euid = uid;
-            p.fsuid_desvio = 0;
+            p.fsuid_override = 0;
             return true;
         }
     }
@@ -132,12 +132,12 @@ pub fn set_current_gid(gid: u32) -> bool {
             p.gid = gid;
             p.egid = gid;
             p.sgid = gid;
-            p.fsgid_desvio = 0;
+            p.fsgid_override = 0;
             return true;
         }
         if p.gid == gid || p.sgid == gid {
             p.egid = gid;
-            p.fsgid_desvio = 0;
+            p.fsgid_override = 0;
             return true;
         }
     }
@@ -152,7 +152,7 @@ pub fn set_current_euid(euid: u32) -> bool {
         // al efectivo. Antes no se aceptaba el guardado ni se reiniciaba el fsuid.
         if p.euid == 0 || p.uid == euid || p.euid == euid || p.suid == euid {
             p.euid = euid;
-            p.fsuid_desvio = 0;
+            p.fsuid_override = 0;
             return true;
         }
     }
@@ -166,7 +166,7 @@ pub fn set_current_egid(egid: u32) -> bool {
         // root, el gid real, el efectivo o el guardado; el fsgid sigue al egid.
         if p.euid == 0 || p.gid == egid || p.egid == egid || p.sgid == egid {
             p.egid = egid;
-            p.fsgid_desvio = 0;
+            p.fsgid_override = 0;
             return true;
         }
     }
@@ -302,7 +302,7 @@ pub const RLIM_NLIMITS: i32 = 16;
 /// 8 MiB (T-004); el núcleo no impone límite de datos ni de espacio de
 /// direcciones (RLIM_INFINITY). Antes RLIMIT_AS decía 64 MiB y el JVM recortaba
 /// su montículo a esa cifra.
-fn rlimite_inicial(resource: i32) -> (u64, u64) {
+fn initial_rlimit(resource: i32) -> (u64, u64) {
     match resource {
         3 => (8 * 1024 * 1024, 8 * 1024 * 1024),         // RLIMIT_STACK
         2 | 9 => (u64::MAX, u64::MAX),                   // RLIMIT_DATA / RLIMIT_AS
@@ -313,32 +313,32 @@ fn rlimite_inicial(resource: i32) -> (u64, u64) {
     }
 }
 
-fn rlimite_de(p: &Process, resource: i32) -> (u64, u64) {
+fn rlimit_of(p: &Process, resource: i32) -> (u64, u64) {
     if resource == 7 { return (p.rlimit_nofile, p.rlimit_nofile_max); } // RLIMIT_NOFILE
-    if p.rlim_fijados & (1 << resource) != 0 {
+    if p.rlim_set & (1 << resource) != 0 {
         let v = p.rlim[resource as usize];
         (v[0], v[1])
     } else {
-        rlimite_inicial(resource)
+        initial_rlimit(resource)
     }
 }
 
 pub fn getrlimit(resource: i32) -> Result<(u64, u64), i32> {
-    rlimite_de_pid(0, resource)
+    rlimit_of_pid(0, resource)
 }
 
 /// [T-172] Límite `resource` del proceso `pid` (0 = el actual). Los permisos
 /// los mira quien llama (`prlimit64`).
-pub fn rlimite_de_pid(pid: u64, resource: i32) -> Result<(u64, u64), i32> {
+pub fn rlimit_of_pid(pid: u64, resource: i32) -> Result<(u64, u64), i32> {
     if !(0..RLIM_NLIMITS).contains(&resource) { return Err(-22); } // -EINVAL
     let guard = PROCESS_TABLE.lock();
     let p = if pid == 0 { guard.current_process_ref() } else { guard.process_by_pid_ref(pid) };
     let p = p.filter(|p| p.state != ProcessState::Dead).ok_or(-3)?; // -ESRCH
-    Ok(rlimite_de(p, resource))
+    Ok(rlimit_of(p, resource))
 }
 
 pub fn setrlimit(resource: i32, soft: u64, hard: u64) -> Result<(), i32> {
-    fijar_rlimite(0, resource, soft, hard).map(|_| ())
+    set_rlimit(0, resource, soft, hard).map(|_| ())
 }
 
 /// [T-172] setrlimit/prlimit64 con la regla de `do_prlimit` de Linux: blando
@@ -348,7 +348,7 @@ pub fn setrlimit(resource: i32, soft: u64, hard: u64) -> Result<(), i32> {
 /// entero (todos sus hilos), como el `signal_struct` de Linux, y se heredan en
 /// fork. Devuelve el límite anterior. Antes solo NOFILE se guardaba; el resto
 /// devolvía 0 sin efecto. NOFILE sigue sin poder pasar de MAX_FDS (EINVAL).
-pub fn fijar_rlimite(pid: u64, resource: i32, soft: u64, hard: u64) -> Result<(u64, u64), i32> {
+pub fn set_rlimit(pid: u64, resource: i32, soft: u64, hard: u64) -> Result<(u64, u64), i32> {
     if !(0..RLIM_NLIMITS).contains(&resource) { return Err(-22); } // -EINVAL
     if soft > hard {
         return Err(-22); // -EINVAL
@@ -357,37 +357,37 @@ pub fn fijar_rlimite(pid: u64, resource: i32, soft: u64, hard: u64) -> Result<(u
         return Err(-22); // -EINVAL
     }
     let guard = PROCESS_TABLE.lock();
-    let privilegiado = guard.current_process_ref().map(|c| c.euid == 0).unwrap_or(false);
-    let objetivo = if pid == 0 { guard.current_process_ref() } else { guard.process_by_pid_ref(pid) };
-    let objetivo = objetivo.filter(|p| p.state != ProcessState::Dead).ok_or(-3)?; // -ESRCH
-    let viejo = rlimite_de(objetivo, resource);
-    if hard > viejo.1 && !privilegiado {
+    let privileged = guard.current_process_ref().map(|c| c.euid == 0).unwrap_or(false);
+    let target = if pid == 0 { guard.current_process_ref() } else { guard.process_by_pid_ref(pid) };
+    let target = target.filter(|p| p.state != ProcessState::Dead).ok_or(-3)?; // -ESRCH
+    let old = rlimit_of(target, resource);
+    if hard > old.1 && !privileged {
         return Err(-1); // -EPERM
     }
-    let (tgid, yo) = (objetivo.tgid, objetivo as *const Process);
+    let (tgid, yo) = (target.tgid, target as *const Process);
     for q in &guard.processes {
         unsafe {
             let q = &mut *(q.as_ptr() as *mut Process);
             // tgid 0 (sin grupo): solo el propio objetivo.
-            let del_grupo = core::ptr::eq(q, yo) || (tgid != 0 && q.tgid == tgid);
-            if !del_grupo || q.state == ProcessState::Dead { continue; }
+            let of_group = core::ptr::eq(q, yo) || (tgid != 0 && q.tgid == tgid);
+            if !of_group || q.state == ProcessState::Dead { continue; }
             if resource == 7 {
                 q.rlimit_nofile = soft;
                 q.rlimit_nofile_max = hard;
             } else {
                 q.rlim[resource as usize] = [soft, hard];
-                q.rlim_fijados |= 1 << resource;
+                q.rlim_set |= 1 << resource;
             }
         }
     }
-    Ok(viejo)
+    Ok(old)
 }
 
 pub fn get_times(tms: &mut Tms) -> Result<u64, i32> {
     // [2.2.0] times() es del proceso entero (todos sus hilos), como en Linux.
     let tg = tgid_actual();
     if tg == 0 { return Err(-3); }
-    let u = uso_grupo(tg).ok_or(-3)?;
+    let u = group_usage(tg).ok_or(-3)?;
     tms.tms_utime = u.utime as i64;
     tms.tms_stime = u.stime as i64;
     tms.tms_cutime = u.cutime as i64;
@@ -444,7 +444,7 @@ pub fn setresuid(ruid: u32, euid: u32, suid: u32) -> Result<(), i32> {
     if ruid != 0xFFFFFFFF { cur.uid = ruid; }
     if euid != 0xFFFFFFFF { cur.euid = euid; }
     if suid != 0xFFFFFFFF { cur.suid = suid; }
-    cur.fsuid_desvio = 0;
+    cur.fsuid_override = 0;
     Ok(())
 }
 
@@ -470,6 +470,6 @@ pub fn setresgid(rgid: u32, egid: u32, sgid: u32) -> Result<(), i32> {
     if rgid != 0xFFFFFFFF { cur.gid = rgid; }
     if egid != 0xFFFFFFFF { cur.egid = egid; }
     if sgid != 0xFFFFFFFF { cur.sgid = sgid; }
-    cur.fsgid_desvio = 0;
+    cur.fsgid_override = 0;
     Ok(())
 }

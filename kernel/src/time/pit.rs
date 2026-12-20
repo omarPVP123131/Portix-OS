@@ -246,7 +246,7 @@ pub extern "C" fn pit_tick() -> u64 {
             IRQ0_REINYECTADOS.fetch_add(1, Ordering::Relaxed);
             TSC_ULTIMO_TICK.store(antes, Ordering::Relaxed);
             RELOJ_SEQ.fetch_add(1, Ordering::AcqRel);
-            crate::process::carga::irq(0);
+            crate::process::cpu_stats::irq(0);
             return 0;
         }
         // Un tick a su hora: los reinyectados llegan seguidos tras el que
@@ -301,8 +301,8 @@ pub extern "C" fn pit_tick() -> u64 {
     crate::time::vdso::publish(ahora_ticks, ahora, hz, TSC_NS_MULT.load(Ordering::Relaxed));
     RELOJ_SEQ.fetch_add(1, Ordering::AcqRel);
     // [2.2.0] `intr` de /proc/stat y muestra de la carga media cada 5 s.
-    crate::process::carga::irq(0);
-    crate::process::carga::tick_bsp(ahora_ticks);
+    crate::process::cpu_stats::irq(0);
+    crate::process::cpu_stats::tick_bsp(ahora_ticks);
     // [FIX EXIT-DEADLOCK-3] El BSP vigila el latido de los AP y los reanima
     // con un IPI si su temporizador dejó de entregar (ver `vigilar_ap_inactivos`).
     crate::arch::smp::vigilar_ap_inactivos();

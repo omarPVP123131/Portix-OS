@@ -19,25 +19,25 @@ pub fn set_current(pid: u64) -> Option<()> {
         }
         t
     };
-    if target.is_null() || unsafe { (*target).retiro_reclamando } {
+    if target.is_null() || unsafe { (*target).retire_claiming } {
         drop(guard);
         return None;
     }
     // [E3d] Sólo se degrada el proceso que ESTA CPU tenía como actual: antes se
     // ponían en Ready TODOS los Running, incluido el que otro núcleo ejecuta.
-    let mio = crate::arch::percpu::pid_actual();
+    let mine = crate::arch::percpu::pid_actual();
     for p in &guard.processes {
         unsafe {
             let pp = p.as_ptr() as *mut Process;
-            if (*pp).state == ProcessState::Running && (*pp).pid == mio {
-                if mio != pid { crate::arch::fpu::salir(pp); }
+            if (*pp).state == ProcessState::Running && (*pp).pid == mine {
+                if mine != pid { crate::arch::fpu::salir(pp); }
                 (*pp).state = ProcessState::Ready;
-                (*pp).en_cpu = crate::process::types::SIN_CPU;
+                (*pp).en_cpu = crate::process::types::NO_CPU;
             }
         }
     }
     unsafe {
-        if mio != pid { crate::arch::fpu::entrar(target); }
+        if mine != pid { crate::arch::fpu::entrar(target); }
         (*target).state = ProcessState::Running;
         (*target).en_cpu = crate::arch::percpu::indice_actual() as u8;
         set_tss_rsp0((*target).kernel_stack_top as u64);
@@ -57,19 +57,19 @@ pub fn set_current(pid: u64) -> Option<()> {
 /// (la próxima vez que pase por aquí ya está sobre otra pila). Con una ranura
 /// global, un hilo que moría en el AP veía su pila liberada por el siguiente
 /// exit en el BSP mientras aún la usaba (montículo corrupto tras `run java`).
-const PILA_HUERFANA_INIT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
-static PILA_HUERFANA: [core::sync::atomic::AtomicUsize; crate::arch::percpu::MAX_CPUS] =
-    [PILA_HUERFANA_INIT; crate::arch::percpu::MAX_CPUS];
+const ORPHAN_STACK_INIT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+static ORPHAN_STACK: [core::sync::atomic::AtomicUsize; crate::arch::percpu::MAX_CPUS] =
+    [ORPHAN_STACK_INIT; crate::arch::percpu::MAX_CPUS];
 
-fn ranura_pila_huerfana() -> &'static core::sync::atomic::AtomicUsize {
-    &PILA_HUERFANA[crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1)]
+fn orphan_stack_slot() -> &'static core::sync::atomic::AtomicUsize {
+    &ORPHAN_STACK[crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1)]
 }
 
-pub(super) fn liberar_pila_huerfana_pendiente() {
-    let ks = ranura_pila_huerfana().swap(0, core::sync::atomic::Ordering::SeqCst);
+pub(super) fn release_pending_orphan_stack() {
+    let ks = orphan_stack_slot().swap(0, core::sync::atomic::Ordering::SeqCst);
     if ks != 0 {
         // [T-018, defecto 25] NUNCA la pila sobre la que se está ejecutando: el
-        // trampolín de salida la deja en la ranura (`diferir_pila_propia`) y
+        // trampolín de salida la deja en la ranura (`defer_own_stack`) y
         // acto seguido `process_exit`, aún sobre ella, llamaba aquí y la
         // devolvía al montículo. Si otra CPU creaba un hilo en ese instante
         // (una pila nueva = este mismo bloque) copiaba su frame
@@ -79,7 +79,7 @@ pub(super) fn liberar_pila_huerfana_pendiente() {
         let rsp: usize;
         unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack)); }
         if rsp >= ks && rsp < ks + KERNEL_STACK_SIZE {
-            ranura_pila_huerfana().store(ks, core::sync::atomic::Ordering::SeqCst);
+            orphan_stack_slot().store(ks, core::sync::atomic::Ordering::SeqCst);
             return;
         }
         kernel_stack::release(ks);
@@ -89,10 +89,10 @@ pub(super) fn liberar_pila_huerfana_pendiente() {
 /// [T-018, defecto 25] Deja `ks` en la ranura diferida de esta CPU. Si la
 /// ranura retiene la pila sobre la que se ejecuta ahora mismo (ver arriba),
 /// `ks` no puede ser esa misma pila: se libera directamente.
-pub(super) fn diferir_pila(ks: usize) {
+pub(super) fn defer_stack(ks: usize) {
     if ks == 0 { return; }
-    liberar_pila_huerfana_pendiente();
-    if ranura_pila_huerfana().load(core::sync::atomic::Ordering::SeqCst) != 0 {
+    release_pending_orphan_stack();
+    if orphan_stack_slot().load(core::sync::atomic::Ordering::SeqCst) != 0 {
         let rsp: usize;
         unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack)); }
         if !(rsp >= ks && rsp < ks + KERNEL_STACK_SIZE) {
@@ -100,7 +100,7 @@ pub(super) fn diferir_pila(ks: usize) {
         }
         return;
     }
-    ranura_pila_huerfana().store(ks, core::sync::atomic::Ordering::SeqCst);
+    orphan_stack_slot().store(ks, core::sync::atomic::Ordering::SeqCst);
 }
 
 /// [T-025 E3d] La CPU que va a abandonar el contexto del proceso `pid` (que
@@ -108,7 +108,7 @@ pub(super) fn diferir_pila(ks: usize) {
 /// `Process` (para que `process_exit`, lo ejecute quien lo ejecute —esta CPU o
 /// el padre que recoge al zombi desde otra—, no la libere) y la deja en la
 /// ranura diferida de esta CPU. Debe llamarse ANTES de marcar Zombie.
-pub fn diferir_pila_propia(pid: u64) {
+pub fn defer_own_stack(pid: u64) {
     let ks = {
         let guard = PROCESS_TABLE.lock();
         let mut ks = 0usize;
@@ -124,12 +124,12 @@ pub fn diferir_pila_propia(pid: u64) {
         }
         ks
     };
-    diferir_pila(ks);
+    defer_stack(ks);
 }
 
 /// [T-025 E3d] Índice de OTRA CPU que esté ejecutando ahora mismo el proceso
 /// `pid` (su `pid_actual`), o `None`.
-pub fn cpu_que_ejecuta(pid: u64) -> Option<usize> {
+pub fn running_cpu(pid: u64) -> Option<usize> {
     if pid == 0 { return None; }
     let yo = crate::arch::percpu::indice_actual();
     let n = crate::arch::smp::nucleos_en_linea().min(crate::arch::percpu::MAX_CPUS);
@@ -157,7 +157,7 @@ pub fn exec_test_dispatch_arm(leader: bool) -> i64 {
     if cur.is_null() { return -3; }
     DISPATCH_TEST_HELD.store(0, core::sync::atomic::Ordering::SeqCst);
     DISPATCH_TEST_RELEASE.store(false, core::sync::atomic::Ordering::SeqCst);
-    let group = unsafe { if (*cur).es_hilo { (*cur).tgid } else { (*cur).pid } };
+    let group = unsafe { if (*cur).is_thread { (*cur).tgid } else { (*cur).pid } };
     DISPATCH_TEST_LEADER.store(leader, core::sync::atomic::Ordering::SeqCst);
     DISPATCH_TEST_GROUP.store(group, core::sync::atomic::Ordering::SeqCst);
     0
@@ -171,8 +171,8 @@ pub unsafe fn exec_test_dispatch_pause(next: *mut Process) {
     use core::sync::atomic::Ordering::SeqCst;
     let group = DISPATCH_TEST_GROUP.load(SeqCst);
     let eligible = if DISPATCH_TEST_LEADER.load(SeqCst) {
-        !(*next).es_hilo && (*next).pid == group
-    } else { (*next).es_hilo && (*next).tgid == group };
+        !(*next).is_thread && (*next).pid == group
+    } else { (*next).is_thread && (*next).tgid == group };
     if group == 0 || !eligible { return; }
     if DISPATCH_TEST_GROUP.compare_exchange(group, 0, SeqCst, SeqCst).is_err() { return; }
     assert!(!crate::arch::bkl::soy_dueno(), "dispatch hook must not hold BKL");
@@ -192,7 +192,7 @@ pub unsafe fn exec_test_dispatch_pause(next: *mut Process) {
 /// su propia CPU lo matará en el siguiente tick/retorno a Ring 3 por el camino
 /// normal de señales. Si no corre en ninguna CPU, su contexto está guardado y
 /// se desmonta aquí mismo. Devuelve `true` si se desmontó ya.
-pub fn terminar_hilo_del_grupo(t: u64, code: i32) -> bool {
+pub fn terminate_group_thread(t: u64, code: i32) -> bool {
     // BKL pins identity until process_exit consumes the retirement claim.
     // PROCESS_TABLE makes the claim atomic against pick_next_ready.
     assert!(crate::arch::bkl::soy_dueno(), "thread retirement requires BKL");
@@ -213,19 +213,19 @@ pub fn terminar_hilo_del_grupo(t: u64, code: i32) -> bool {
             // Zombie acknowledgement follows CR3 switch + stack deferral in
             // process_exit_trampoline. A lingering published PID is harmless
             // only after that handoff; do not infer this from Zombie alone.
-            let zombi_quieto = p.state == ProcessState::Zombie
-                && p.en_cpu == types::SIN_CPU && p.kernel_stack_base == 0;
-            let owner = if p.en_cpu != types::SIN_CPU {
+            let quiet_zombie = p.state == ProcessState::Zombie
+                && p.en_cpu == types::NO_CPU && p.kernel_stack_base == 0;
+            let owner = if p.en_cpu != types::NO_CPU {
                 Some(p.en_cpu as usize)
-            } else if zombi_quieto { None } else { cpu_que_ejecuta(t) };
+            } else if quiet_zombie { None } else { running_cpu(t) };
             if owner.is_some() {
                 p.sig_pending |= 1u64 << (signals::SIGKILL as u64);
                 p.exit_code = code;
-                p.salir_solo = true;
+                p.exit_alone = true;
             } else {
                 // Signals/wakeups may change state; the independent exclusion
                 // remains set until alloc_slot_and_pid resets a dead slot.
-                p.retiro_reclamando = true;
+                p.retire_claiming = true;
             }
             owner
         }
@@ -241,15 +241,15 @@ pub fn terminar_hilo_del_grupo(t: u64, code: i32) -> bool {
                     if p.pid == t { Some(p) } else { None }
                 }).expect("reserved thread was detached");
                 assert_eq!(p.en_cpu as usize, cpu);
-                assert!(p.kernel_stack_base != 0 && !p.retiro_reclamando);
-                assert!(p.salir_solo && p.sig_pending & (1u64 << signals::SIGKILL) != 0);
+                assert!(p.kernel_stack_base != 0 && !p.retire_claiming);
+                assert!(p.exit_alone && p.sig_pending & (1u64 << signals::SIGKILL) != 0);
             }
             serial::write_str("[T033-DISPATCH-RETIRE] reserved=1 pid_unpublished=1 stack_owned=1 signal=1\n");
             DISPATCH_TEST_RELEASE.store(true, core::sync::atomic::Ordering::SeqCst);
         }
         let apic = crate::arch::smp::apic_id_de(cpu);
         if apic != u32::MAX { let _ = crate::arch::smp::send_ipi(apic as u8, crate::arch::smp::IPI_VECTOR_RESCHEDULE); }
-        { let _linea = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
+        { let _line = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
             serial::write_str("[T-005] hilo tid=");
             serial::write_usize(t as usize);
             serial::write_str(" reservado/en ejecucion en cpu ");
@@ -266,6 +266,6 @@ pub fn terminar_hilo_del_grupo(t: u64, code: i32) -> bool {
 
 // A retirement claim excludes future dispatch; a zero stack base records
 // transfer to the owning CPU's deferred-stack slot. Neither overrides a CPU.
-pub(super) fn salida_tiene_handoff(en_cpu: u8, pila: usize, retiro: bool) -> bool {
-    en_cpu == types::SIN_CPU && (retiro || pila == 0)
+pub(super) fn exit_has_handoff(en_cpu: u8, stack: usize, retire: bool) -> bool {
+    en_cpu == types::NO_CPU && (retire || stack == 0)
 }

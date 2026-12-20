@@ -141,4 +141,5 @@ Ninguna abierta. T-273 traerá la pregunta del orden de la arquitectura cuando l
 | — | RFC nueva y aprobada con las decisiones del usuario del 2026-12-19; tickets T-259 … T-273 y T-076 |
 | — | T-260 hecho: `scripts/code_order.py`, glosario y las dos deudas congeladas (nombres y tamaño) |
 | `b30a25a` | T-261, parte 1: `process/` partido en módulos de menos de 800 líneas, sin cambiar lo que hace |
-| — | T-259 hecho: «Comprobaciones del repositorio» en verde en tres runs seguidas |
+| `ce65c88` | T-259 hecho: «Comprobaciones del repositorio» en verde en tres runs seguidas |
+| — | T-261 hecho, parte 2: los nombres que define `process/` en inglés, `carga.rs` → `cpu_stats.rs` y `temporizadores.rs` → `timers.rs`; la parte 1 (`b30a25a`) certificada con 3293/3293/0 en la run 50564311834 |

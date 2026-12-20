@@ -86,9 +86,9 @@ pub fn allocate() -> Option<KernelStack> {
     let ptr = unsafe { alloc::alloc::alloc_zeroed(layout) };
     if ptr.is_null() { return None; }
     let base = ptr as usize;
-    if let Err(motivo) = paging::set_kernel_stack_guard(base) {
+    if let Err(reason) = paging::set_kernel_stack_guard(base) {
         serial::write_str("[PILA] no se pudo poner la guarda: ");
-        serial::write_str(motivo);
+        serial::write_str(reason);
         serial::write_str("\n");
         // SAFETY: el bloque es de `alloc_zeroed` con este mismo `layout` y no se ha publicado.
         unsafe { alloc::alloc::dealloc(ptr, layout) };
@@ -99,7 +99,7 @@ pub fn allocate() -> Option<KernelStack> {
 }
 
 /// Devuelve la pila que empieza en `base`. Nadie puede estar ejecutando sobre ella (lo
-/// garantizan `diferir_pila` y `process_exit`). Va a la caché si hay hueco; si no, la guarda
+/// garantizan `defer_stack` y `process_exit`). Va a la caché si hay hueco; si no, la guarda
 /// vuelve al mapa y el bloque al montículo.
 pub fn release(base: usize) {
     if base == 0 { return; }

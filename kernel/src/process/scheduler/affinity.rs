@@ -42,7 +42,7 @@ pub fn get_affinity(pid: u64) -> Option<u64> {
 }
 
 /// [2.2.0] ¿La máscara de afinidad de `p` excluye a la CPU actual?
-pub unsafe fn fuera_de_su_mascara(p: *const Process) -> bool {
+pub unsafe fn outside_its_mask(p: *const Process) -> bool {
     let aff = (*p).affinity_mask;
     aff != 0 && aff & (1u64 << (crate::arch::percpu::indice_actual() as u64 & 63)) == 0
 }
@@ -50,23 +50,23 @@ pub unsafe fn fuera_de_su_mascara(p: *const Process) -> bool {
 /// [2.2.0] Procesos que sólo puede ejecutar el BSP (`pick_next_ready`): el de
 /// primer plano de la consola, cuya vuelta vive en la pila del BSP, y los
 /// procesos sin padre que no son hilos.
-pub fn solo_bsp(p: &Process) -> bool {
-    p.ring3_ret_addr != 0 || (p.ppid == 0 && !p.es_hilo && !init_para_ap(p))
+pub fn bsp_only(p: &Process) -> bool {
+    p.ring3_ret_addr != 0 || (p.ppid == 0 && !p.is_thread && !init_for_ap(p))
 }
 
 /// [T-112 L2] `/bin/init` (pid 1, sin padre) no tiene continuación de consola: su primer frame es
 /// el sintético de `setup_kernel_stack`, reanudable desde cualquier CPU. Con la consola del BSP
 /// ociosa (no ejecuta procesos) es un AP quien lo arranca y quien lo despierta con SIGCHLD.
-pub(super) fn init_para_ap(p: &Process) -> bool {
-    p.pid == crate::process::INIT_PID && crate::process::init_corre()
+pub(super) fn init_for_ap(p: &Process) -> bool {
+    p.pid == crate::process::INIT_PID && crate::process::init_running()
 }
 
 /// [2.2.0] La tarea en curso ya no puede correr en esta CPU y nadie más está
 /// listo aquí: se aparca su contexto (`kernel_rsp` = el frame interrumpido o
 /// el de la syscall, con el resultado ya escrito) y la CPU se va a su bucle
 /// ocioso. Otra CPU de su máscara la toma con `pick_next_ready`.
-pub(super) unsafe fn dejar_cpu_por_afinidad(cur: *mut Process, current_rsp: u64) -> ! {
-    MIGRACIONES_A_OCIOSO.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+pub(super) unsafe fn leave_cpu_for_affinity(cur: *mut Process, current_rsp: u64) -> ! {
+    MIGRATIONS_TO_IDLE.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     let low: u32;
     let high: u32;
     core::arch::asm!("rdmsr", in("ecx") 0xC0000100u32, out("eax") low, out("edx") high, options(nostack, preserves_flags));
@@ -74,7 +74,7 @@ pub(super) unsafe fn dejar_cpu_por_afinidad(cur: *mut Process, current_rsp: u64)
     (*cur).ticks_used = 0;
     (*cur).kernel_rsp = current_rsp;
     (*cur).state = ProcessState::Ready;
-    { let _linea = crate::drivers::serial::bloque(); // una sola linea en la serie
+    { let _line = crate::drivers::serial::bloque(); // una sola linea en la serie
         serial::write_str("[AFINIDAD] pid=");
         serial::write_usize((*cur).pid as usize);
         serial::write_str(" deja la CPU ");
@@ -87,21 +87,21 @@ pub(super) unsafe fn dejar_cpu_por_afinidad(cur: *mut Process, current_rsp: u64)
 }
 /// [2.2.0] Elecciones que encontraron la tabla ocupada y se reintentaron (tarea
 /// fuera de su máscara o llamada voluntaria; ver `schedule_tick`).
-pub static ELECCION_REINTENTOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static PICK_RETRIES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// [2.2.0] Veces que una CPU se fue a ociosa para dejar a una tarea fuera de su máscara.
-pub static MIGRACIONES_A_OCIOSO: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static MIGRATIONS_TO_IDLE: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// [2.2.0] Punto seguro al final de cada syscall: si la máscara de afinidad
 /// excluye ya a esta CPU (la acaba de cambiar `sched_setaffinity`, propia o de
 /// otro), la tarea cede la CPU antes de volver a usuario. `resultado` se deja
 /// en el RAX del frame porque, si esta CPU se va a ociosa, no vuelve al stub.
-pub fn migrar_si_fuera_de_mascara(current_rsp: u64, saved_cs: u64, resultado: u64) -> u64 {
+pub fn migrate_if_outside_mask(current_rsp: u64, saved_cs: u64, result: u64) -> u64 {
     unsafe {
-        let cur = current_estricto();
-        if cur.is_null() || (*cur).state != ProcessState::Running || !fuera_de_su_mascara(cur) { return 0; }
-        core::ptr::write_unaligned((current_rsp as usize + crate::process::signals::FRAME_RAX) as *mut u64, resultado);
+        let cur = current_strict();
+        if cur.is_null() || (*cur).state != ProcessState::Running || !outside_its_mask(cur) { return 0; }
+        core::ptr::write_unaligned((current_rsp as usize + crate::process::signals::FRAME_RAX) as *mut u64, result);
     }
-    schedule_desde_syscall(current_rsp, saved_cs)
+    schedule_from_syscall(current_rsp, saved_cs)
 }
 
 pub fn set_affinity(pid: u64, mask: u64) -> Result<(), i32> {
@@ -117,7 +117,7 @@ pub fn set_affinity(pid: u64, mask: u64) -> Result<(), i32> {
             if (*proc).pid == target_pid && (*proc).state != ProcessState::Dead {
                 // [2.2.0] Sin la CPU 0 no podría correr en ningún sitio (como una
                 // máscara fuera del cpuset en Linux): -EINVAL y no se toca.
-                if solo_bsp(&*proc) && mask & 1 == 0 { return Err(-22); }
+                if bsp_only(&*proc) && mask & 1 == 0 { return Err(-22); }
                 (*proc).affinity_mask = mask;
                 return Ok(());
             }

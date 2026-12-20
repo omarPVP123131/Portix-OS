@@ -43,6 +43,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 |---|---|---|
 | abrir | open | |
 | activo, activa | active | |
+| acuse | ack | acuse de recibo |
 | ahora | now | |
 | analizar | parse | analizar texto o bytes; «medir» es `measure` |
 | anillo | ring | Ring 3 → `ring3` |
@@ -91,6 +92,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | desplazamiento | offset | |
 | despertar | wake | |
 | destino | destination | |
+| desvío | override | valor que sustituye al normal: `fsuid_override` |
 | deuda | debt | |
 | dirección | address | dirección de memoria o de red |
 | directorio | directory | |
@@ -98,6 +100,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | dispositivo | device | |
 | dueño | owner | |
 | ejecutar | execute | `run` para un programa o una prueba |
+| emisor | sender | |
 | enlace | link | |
 | entrada | entry | entrada de una tabla; entrada de datos es `input` |
 | enviar | send | |
@@ -105,6 +108,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | escritorio | desktop | |
 | espera, esperar | wait | |
 | esperado | expected | |
+| estacionar, estacionado | park, parked | |
 | estado | state | estado de salida de un proceso es `status` |
 | etiqueta | label | |
 | evento | event | |
@@ -126,11 +130,13 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | hilo | thread | |
 | huella | fingerprint | |
 | hueco | gap | |
+| huérfano | orphan | |
 | imagen | image | |
 | índice | index | |
 | inicio | start | |
 | instalar | install | |
 | intento | attempt | |
+| interno | inner | como sufijo, la variante sin cerrojo o sin comprobaciones: `count_ofd_inner` |
 | leer, lectura | read | |
 | liberar | release | memoria o un marco: `free` |
 | libre | free | |
@@ -178,6 +184,8 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | registro | log | registro de la CPU es `register` |
 | resolver | resolve | |
 | resultado | result | |
+| retiro, retirar | retire | retirar un hilo o un líder; quitar de una lista es `remove` |
+| rodaja | slice | la rodaja de tiempo del planificador |
 | ruta | path | |
 | salida | output | salida de un proceso es `exit` |
 | sección | section | |
@@ -192,6 +200,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | tamaño | size | |
 | tecla | key | |
 | teclado | keyboard | |
+| temporizador | timer | |
 | texto | text | |
 | tiempo | time | |
 | tipo | kind | `type` es palabra clave de Rust |
@@ -209,6 +218,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | vacío | empty | |
 | valor | value | |
 | ventana | window | |
+| veredicto | verdict | |
 | verificar | verify | |
 | viejo | old | |
 | vuelta | round | vuelta de un bucle es `iteration` |

@@ -52,7 +52,7 @@ pub struct PerCpu {
     pub en_syscall: AtomicBool,
     /// [E3d] Proceso cuyo contexto esta CPU acaba de abandonar y que aún no
     /// puede reclamar otra CPU: su `en_cpu` se limpia en
-    /// `liberar_contexto_saliente`, YA SOBRE LA PILA DEL ENTRANTE. Antes se
+    /// `release_outgoing_context`, YA SOBRE LA PILA DEL ENTRANTE. Antes se
     /// limpiaba dentro de `schedule_tick`, con el epílogo de la función y el
     /// `mov rsp` del stub todavía pendientes sobre la pila del saliente: otra
     /// CPU lo reanudaba (si dormía en el núcleo, p. ej. `wait_hlt_preemptible`)
@@ -335,9 +335,9 @@ pub fn ring3_ret_rsp_actual() -> u64 { unsafe { core::ptr::read_volatile(core::p
     let a = actual();
     let en_espera = a.salida_en_espera.swap(false, Ordering::SeqCst);
     if a.pid_actual.load(Ordering::SeqCst) != pid {
-        crate::process::contar_salida_de_cpu(en_espera); // aún con el pid saliente
+        crate::process::count_cpu_leave(en_espera); // aún con el pid saliente
         a.pid_actual.store(pid, Ordering::SeqCst);
-        crate::process::carga::cambio_de_contexto();
+        crate::process::cpu_stats::context_switch();
     }
 }
 /// [2.2.0] El MISMO contexto cambia de identidad (execve desde un hilo: el

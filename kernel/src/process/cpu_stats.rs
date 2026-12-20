@@ -23,17 +23,17 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use crate::arch::percpu::MAX_CPUS;
 
 #[allow(clippy::declare_interior_mutable_const)]
-const CERO: AtomicU64 = AtomicU64::new(0);
+const ZERO: AtomicU64 = AtomicU64::new(0);
 #[allow(clippy::declare_interior_mutable_const)]
 const NO: AtomicBool = AtomicBool::new(false);
 
-static USUARIO: [AtomicU64; MAX_CPUS] = [CERO; MAX_CPUS];
-static SISTEMA: [AtomicU64; MAX_CPUS] = [CERO; MAX_CPUS];
+static USER: [AtomicU64; MAX_CPUS] = [ZERO; MAX_CPUS];
+static SYSTEM: [AtomicU64; MAX_CPUS] = [ZERO; MAX_CPUS];
 /// Tick del PIT en que cada CPU entró en línea.
-static DESDE: [AtomicU64; MAX_CPUS] = [CERO; MAX_CPUS];
-static EN_LINEA: [AtomicBool; MAX_CPUS] = [NO; MAX_CPUS];
-static CAMBIOS: AtomicU64 = AtomicU64::new(0);
-static IRQ: [AtomicU64; 16] = [CERO; 16];
+static ONLINE_SINCE: [AtomicU64; MAX_CPUS] = [ZERO; MAX_CPUS];
+static ONLINE: [AtomicBool; MAX_CPUS] = [NO; MAX_CPUS];
+static SWITCHES: AtomicU64 = AtomicU64::new(0);
+static IRQ: [AtomicU64; 16] = [ZERO; 16];
 /// Interrupciones sin línea del PIC: temporizador local de los AP e IPI.
 static LOCALES: AtomicU64 = AtomicU64::new(0);
 
@@ -41,51 +41,51 @@ static LOCALES: AtomicU64 = AtomicU64::new(0);
 fn cpu() -> usize { crate::arch::percpu::indice_actual().min(MAX_CPUS - 1) }
 
 /// Un tick de CPU en modo usuario a cuenta del proceso actual.
-#[inline] pub fn tick_usuario() { USUARIO[cpu()].fetch_add(1, Ordering::Relaxed); }
+#[inline] pub fn tick_user() { USER[cpu()].fetch_add(1, Ordering::Relaxed); }
 /// Un tick de CPU en el núcleo a cuenta del proceso actual.
-#[inline] pub fn tick_sistema() { SISTEMA[cpu()].fetch_add(1, Ordering::Relaxed); }
+#[inline] pub fn tick_system() { SYSTEM[cpu()].fetch_add(1, Ordering::Relaxed); }
 /// La CPU actual pasa a otro contexto.
-#[inline] pub fn cambio_de_contexto() { CAMBIOS.fetch_add(1, Ordering::Relaxed); }
+#[inline] pub fn context_switch() { SWITCHES.fetch_add(1, Ordering::Relaxed); }
 /// Interrupción de la línea `n` del PIC.
 #[inline] pub fn irq(n: u64) { if (n as usize) < 16 { IRQ[n as usize].fetch_add(1, Ordering::Relaxed); } }
 /// Interrupciones de la línea `n` del PIC desde el arranque.
-pub fn irq_contador(n: usize) -> u64 { if n < 16 { IRQ[n].load(Ordering::Relaxed) } else { 0 } }
+pub fn irq_counter(n: usize) -> u64 { if n < 16 { IRQ[n].load(Ordering::Relaxed) } else { 0 } }
 /// Interrupción local (LAPIC o IPI).
-#[inline] pub fn interrupcion_local() { LOCALES.fetch_add(1, Ordering::Relaxed); }
+#[inline] pub fn local_interrupt() { LOCALES.fetch_add(1, Ordering::Relaxed); }
 
 /// La CPU `idx` entra en línea ahora.
-pub fn cpu_en_linea(idx: usize) {
+pub fn cpu_online(idx: usize) {
     if idx >= MAX_CPUS { return; }
-    DESDE[idx].store(crate::time::pit::ticks(), Ordering::Relaxed);
-    EN_LINEA[idx].store(true, Ordering::SeqCst);
+    ONLINE_SINCE[idx].store(crate::time::pit::ticks(), Ordering::Relaxed);
+    ONLINE[idx].store(true, Ordering::SeqCst);
 }
 
 /// Tiempos de una CPU en ticks: (usuario, sistema, ocioso).
 #[derive(Clone, Copy, Default)]
-pub struct TiempoCpu { pub usuario: u64, pub sistema: u64, pub ocioso: u64 }
+pub struct CpuTime { pub user: u64, pub system: u64, pub idle: u64 }
 
 /// Tiempos de cada CPU en línea, en orden de índice.
-pub fn tiempos_por_cpu() -> alloc::vec::Vec<(usize, TiempoCpu)> {
-    let ahora = crate::time::pit::ticks();
+pub fn times_per_cpu() -> alloc::vec::Vec<(usize, CpuTime)> {
+    let now = crate::time::pit::ticks();
     let mut v = alloc::vec::Vec::new();
     for i in 0..MAX_CPUS {
-        if !EN_LINEA[i].load(Ordering::SeqCst) { continue; }
-        let u = USUARIO[i].load(Ordering::Relaxed);
-        let s = SISTEMA[i].load(Ordering::Relaxed);
-        let total = ahora.saturating_sub(DESDE[i].load(Ordering::Relaxed));
-        v.push((i, TiempoCpu { usuario: u, sistema: s, ocioso: total.saturating_sub(u + s) }));
+        if !ONLINE[i].load(Ordering::SeqCst) { continue; }
+        let u = USER[i].load(Ordering::Relaxed);
+        let s = SYSTEM[i].load(Ordering::Relaxed);
+        let total = now.saturating_sub(ONLINE_SINCE[i].load(Ordering::Relaxed));
+        v.push((i, CpuTime { user: u, system: s, idle: total.saturating_sub(u + s) }));
     }
     v
 }
 
-pub fn cambios_de_contexto() -> u64 { CAMBIOS.load(Ordering::Relaxed) }
+pub fn context_switches() -> u64 { SWITCHES.load(Ordering::Relaxed) }
 
 /// (total, por línea 0-15). El total incluye las locales, como `intr` de Linux.
-pub fn interrupciones() -> (u64, [u64; 16]) {
-    let mut por = [0u64; 16];
+pub fn interrupts() -> (u64, [u64; 16]) {
+    let mut per = [0u64; 16];
     let mut total = LOCALES.load(Ordering::Relaxed);
-    for i in 0..16 { por[i] = IRQ[i].load(Ordering::Relaxed); total += por[i]; }
-    (total, por)
+    for i in 0..16 { per[i] = IRQ[i].load(Ordering::Relaxed); total += per[i]; }
+    (total, per)
 }
 
 // ── Carga media (kernel/sched/loadavg.c) ──────────────────────────────────
@@ -94,30 +94,30 @@ pub const FIXED_1: u64 = 1 << FSHIFT;
 const EXP: [u64; 3] = [1884, 2014, 2037]; // 1/exp(5s/1min), 5 min y 15 min
 /// LOAD_FREQ = 5*HZ+1.
 const LOAD_FREQ: u64 = 5 * crate::time::pit::PIT_HZ as u64 + 1;
-static AVENRUN: [AtomicU64; 3] = [CERO; 3];
-static PROXIMA: AtomicU64 = AtomicU64::new(LOAD_FREQ);
+static AVENRUN: [AtomicU64; 3] = [ZERO; 3];
+static NEXT_SAMPLE: AtomicU64 = AtomicU64::new(LOAD_FREQ);
 /// Tareas ejecutables en la última muestra (para depurar y para `procs_running`).
-static ULTIMA_MUESTRA: AtomicU64 = AtomicU64::new(0);
+static LAST_SAMPLE: AtomicU64 = AtomicU64::new(0);
 
 fn calc_load(load: u64, exp: u64, active: u64) -> u64 {
-    let mut nuevo = load * exp + active * (FIXED_1 - exp);
-    if active >= load { nuevo += FIXED_1 - 1; }
-    nuevo / FIXED_1
+    let mut new = load * exp + active * (FIXED_1 - exp);
+    if active >= load { new += FIXED_1 - 1; }
+    new / FIXED_1
 }
 
 /// Desde el tick del BSP. Cada LOAD_FREQ ticks toma una muestra; si la tabla
 /// de procesos está ocupada (el tick pudo interrumpir a quien la tiene), lo
 /// reintenta en el tick siguiente.
-pub fn tick_bsp(ahora: u64) {
-    let toca = PROXIMA.load(Ordering::Relaxed);
-    if ahora < toca { return; }
-    let activos = match super::ejecutables_sin_esperar() { Some(n) => n, None => return };
+pub fn tick_bsp(now: u64) {
+    let due = NEXT_SAMPLE.load(Ordering::Relaxed);
+    if now < due { return; }
+    let active = match super::runnable_without_waiting() { Some(n) => n, None => return };
     // Como `calc_load_update += LOAD_FREQ`; tras una pausa larga no se
     // recuperan las muestras perdidas de golpe.
-    let siguiente = if ahora - toca > LOAD_FREQ { ahora + LOAD_FREQ } else { toca + LOAD_FREQ };
-    PROXIMA.store(siguiente, Ordering::Relaxed);
-    ULTIMA_MUESTRA.store(activos, Ordering::Relaxed);
-    let a = activos * FIXED_1;
+    let next = if now - due > LOAD_FREQ { now + LOAD_FREQ } else { due + LOAD_FREQ };
+    NEXT_SAMPLE.store(next, Ordering::Relaxed);
+    LAST_SAMPLE.store(active, Ordering::Relaxed);
+    let a = active * FIXED_1;
     for i in 0..3 {
         let v = calc_load(AVENRUN[i].load(Ordering::Relaxed), EXP[i], a);
         AVENRUN[i].store(v, Ordering::Relaxed);
@@ -125,13 +125,13 @@ pub fn tick_bsp(ahora: u64) {
 }
 
 /// `avenrun` en punto fijo (FSHIFT), con el desplazamiento `offset` sumado.
-pub fn carga(offset: u64) -> [u64; 3] {
+pub fn load_average(offset: u64) -> [u64; 3] {
     [AVENRUN[0].load(Ordering::Relaxed) + offset,
      AVENRUN[1].load(Ordering::Relaxed) + offset,
      AVENRUN[2].load(Ordering::Relaxed) + offset]
 }
 
 /// Parte entera y centésimas, como LOAD_INT/LOAD_FRAC.
-pub fn entero_y_centesimas(x: u64) -> (u64, u64) {
+pub fn whole_and_hundredths(x: u64) -> (u64, u64) {
     (x >> FSHIFT, ((x & (FIXED_1 - 1)) * 100) >> FSHIFT)
 }

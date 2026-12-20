@@ -154,7 +154,7 @@ pub const REG_ERR: usize = 19; pub const REG_TRAPNO: usize = 20; pub const REG_O
 pub const REG_CR2: usize = 22;
 /// Zona roja de la ABI SysV: 128 bytes bajo RSP que una función hoja puede usar sin
 /// ajustar la pila; el frame de señales debe quedar por debajo (Linux hace lo mismo).
-pub const ZONA_ROJA: u64 = 128;
+pub const RED_ZONE: u64 = 128;
 /// Códigos `si_code` de fallos síncronos.
 pub const SEGV_MAPERR: i32 = 1;
 pub const SEGV_ACCERR: i32 = 2;
@@ -162,7 +162,7 @@ pub const FPE_INTDIV: i32 = 1;
 
 /// [b191] Datos de un fallo síncrono (excepción de CPU) para `siginfo`/`ucontext`.
 #[derive(Clone, Copy)]
-pub struct InfoFallo { pub code: i32, pub addr: u64, pub err: u64, pub trapno: u64 }
+pub struct FaultInfo { pub code: i32, pub addr: u64, pub err: u64, pub trapno: u64 }
 pub const SIGFRAME_MAGIC: u64 = 0x504F_5254_4958_5346; // "PORTIXSF"
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -201,11 +201,11 @@ pub const SIGFRAME_SIZE: usize = core::mem::size_of::<SigFrame>();
 /// [Auditoria 12-11-2026] Cuántas señales se han entregado realmente a un
 /// manejador de usuario (no cuántas se han pedido). Lo publica /proc y lo usa
 /// el informe de señales para no afirmar "verificado" sin ninguna entrega.
-static SENALES_ENTREGADAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static SIGNALS_DELIVERED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// Señales entregadas a un manejador de usuario desde el arranque.
-pub fn senales_entregadas() -> u64 {
-    SENALES_ENTREGADAS.load(core::sync::atomic::Ordering::Relaxed)
+pub fn signals_delivered() -> u64 {
+    SIGNALS_DELIVERED.load(core::sync::atomic::Ordering::Relaxed)
 }
 
 impl SigFrame {
@@ -251,7 +251,7 @@ pub fn default_action(sig: u32) -> DefaultAction {
 
 /// Política común al detectar una señal que interrumpe una espera: no contar
 /// SIG_IGN ni la acción predeterminada ignorada. KILL y STOP son inmutables.
-fn disposicion_interrumpe(sig: u32, disp: usize) -> bool {
+fn disposition_interrupts(sig: u32, disp: usize) -> bool {
     if sig == SIGKILL || sig == SIGSTOP { return true; }
     if disp == SIG_IGN { return false; }
     !(disp == SIG_DFL && matches!(default_action(sig), DefaultAction::Ignore | DefaultAction::Continue))
@@ -393,9 +393,9 @@ pub fn get_signals_report() -> String {
 
     // [Auditoria 12-11-2026] El informe listaba la tabla de senales y aprobaba
     // siempre. Ahora el PASS exige que se haya entregado alguna de verdad.
-    let entregadas = crate::process::signals::senales_entregadas();
-    if entregadas > 0 {
-        out.push_str(&format!("\n[SIGNALS-OPERATIVO] {} señales entregadas con salvaguarda y restauración de contexto.\n", entregadas));
+    let delivered = crate::process::signals::signals_delivered();
+    if delivered > 0 {
+        out.push_str(&format!("\n[SIGNALS-OPERATIVO] {} señales entregadas con salvaguarda y restauración de contexto.\n", delivered));
     } else {
         out.push_str("\n[SIGNALS-SIN-ENTREGA] La tabla está compilada pero no se ha entregado ninguna señal todavía.\n");
     }

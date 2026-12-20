@@ -643,7 +643,7 @@ fn is_from_ring3() -> bool {
 /// (si existe). Devuelve `true` si el proceso dispone de manejador de usuario
 /// y el frame fue modificado: en ese caso el stub de excepción debe reanudar
 /// con `iretq` (retorno 0) y el flujo del proceso continuará en el manejador.
-fn deliver_signal_from_exception(sig: u32, reason: &str, fallo: crate::process::signals::InfoFallo) -> bool {
+fn deliver_signal_from_exception(sig: u32, reason: &str, fallo: crate::process::signals::FaultInfo) -> bool {
     if !is_from_ring3() {
         return false;
     }
@@ -663,7 +663,7 @@ fn deliver_signal_from_exception(sig: u32, reason: &str, fallo: crate::process::
     if handled {
         // [T-020] Contador por proceso; a partir de la 4ª entrega se calla.
         let (pid, n) = match crate::process::current_process() {
-            Some(p) => { p.senales_excepcion = p.senales_excepcion.saturating_add(1); (p.pid, p.senales_excepcion) }
+            Some(p) => { p.exception_signals = p.exception_signals.saturating_add(1); (p.pid, p.exception_signals) }
             None => (0, 1),
         };
         // [T-027] Antes se callaba a partir de la 4ª entrega. Con la JVM, el
@@ -768,7 +768,7 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
     // de parada y después se consume el evento en silencio (el trazador sigue
     // bloqueado en `waitpid`, exactamente como si el punto no hubiera existido).
     let pid_rearm = crate::process::current_pid();
-    if let Some(slot) = crate::process::tomar_rearmado(pid_rearm) {
+    if let Some(slot) = crate::process::take_rearmed(pid_rearm) {
         crate::drivers::serial::write_str("[BPCOND] PID=");
         crate::drivers::serial::write_usize(pid_rearm as usize);
         crate::drivers::serial::write_str(" ranura ");
@@ -790,7 +790,7 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
         // #BP: la parada se produce justo después del byte 0xCC
         ("BREAKPOINT", crate::process::signals::SIGTRAP)
     } else if crate::arch::debug_regs::dr6_is_data_breakpoint(dr6) {
-        if crate::process::bp_trap_es_ejecucion(pid, dr6) {
+        if crate::process::bp_trap_is_execution(pid, dr6) {
             ("BREAKPOINT-HW", crate::process::signals::SIGTRAP)
         } else {
             ("WATCHPOINT", crate::process::signals::SIGTRAP)
@@ -823,7 +823,7 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
         }
     }
     crate::drivers::serial::write_str("\n");
-    crate::process::anotar_dr6(pid, dr6);
+    crate::process::record_dr6(pid, dr6);
 
     // [CICLO v6.x] Depuración interactiva: si el proceso está bajo la
     // supervisión de un trazador, el evento de depuración NO se entrega al
@@ -837,16 +837,16 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
         // llega a enterarse. Si no se cumple, el objetivo continúa solo: ésa es
         // la semántica de `break ... if` de un depurador real.
         let dir_bp = crate::process::bp_trap_addr(pid, f.rip, ajustar_rip, dr6);
-        if let crate::process::CondEval::Falsa = crate::process::eval_bp_cond(pid, dir_bp, f) {
+        if let crate::process::CondEval::False = crate::process::eval_bp_cond(pid, dir_bp, f) {
             // El objetivo debe ejecutar la instrucción que quedó detenida sin que
             // el hardware vuelva a disparar en el mismo punto: se pisa el punto
             // de parada de ejecución durante UNA instrucción (Trap Flag) y se
             // re-arma en el trap siguiente. Con puntos de parada por SOFTWARE el
             // frame ya apunta a la instrucción siguiente y basta con reanudar.
-            if crate::process::bp_trap_es_ejecucion(pid, dr6) {
+            if crate::process::bp_trap_is_execution(pid, dr6) {
                 if let Some(slot) = crate::arch::debug_regs::fired_slot(dr6) {
                     crate::arch::debug_regs::disable_slot(slot);
-                    crate::process::marcar_rearmado(pid, slot);
+                    crate::process::mark_rearmed(pid, slot);
                     if let Some(base) = crate::process::signals::current_saved_frame() {
                         unsafe {
                             let slot_rf = (base + crate::process::signals::FRAME_RFLAGS as u64) as *mut u64;
@@ -874,7 +874,7 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
         crate::drivers::serial::write_str(" -> detenido, trazador notificado\n");
         // [85ª, defecto 22] Si no hay nadie listo (el trazador corre en la otra
         // CPU) se espera a que lo reanude; antes este AP moría en `halt_loop`.
-        return crate::process::esperar_mientras_detenido();
+        return crate::process::wait_while_stopped();
     }
 
     // [CICLO v6.x] Auto-observación: el proceso pidió un paso a paso sobre sí
@@ -911,7 +911,7 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
         f.rax, f.rbx, f.rcx, f.rdx, f.rsi, f.rdi,
         f.r8, f.r9, f.r10, f.r11, f.r12, f.r13, f.r14, f.r15, f.rbp,
         // SIGTRAP: si_code TRAP_BRKPT (1) / TRAP_TRACE (2), si_addr = RIP; trapno 3 / 1
-        crate::process::signals::InfoFallo { code: if ajustar_rip { 1 } else { 2 }, addr: rip, err: 0, trapno: if ajustar_rip { 3 } else { 1 } },
+        crate::process::signals::FaultInfo { code: if ajustar_rip { 1 } else { 2 }, addr: rip, err: 0, trapno: if ajustar_rip { 3 } else { 1 } },
     );
     if handled {
         { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
@@ -924,7 +924,7 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
         return 0;
     }
     // Sin manejador: acción por defecto (terminar el proceso) y cambio de contexto.
-    crate::process::clear_watchpoints_desde_trampa(pid);
+    crate::process::clear_watchpoints_from_trap(pid);
     try_recover_ring3(reason, dr6, crate::process::signals::SIGTRAP)
 }
 
@@ -993,7 +993,7 @@ fn try_recover_ring3(reason: &str, ec: u64, sig: u32) -> u64 {
     crate::drivers::serial::write_usize(sig as usize);
     crate::drivers::serial::write_str("\n");
     drop(_linea);
-    crate::process::signals::preparar_terminacion_por_senal(sig, pid);
+    crate::process::signals::prepare_signal_termination(sig, pid);
     crate::process::process_exit_trampoline()
 
 }
@@ -1027,7 +1027,7 @@ fn pf_traza_permitida(contador: &core::sync::atomic::AtomicU64, etiqueta: &str) 
 /// [2.2.0] Página perezosa materializada: fallo mayor si se leyó de un fichero.
 fn contar_fallo_de_fichero() {
     let mayor = crate::arch::percpu::actual().fallo_de_fichero.load(core::sync::atomic::Ordering::Relaxed);
-    crate::process::contar_fallo(mayor);
+    crate::process::count_fault(mayor);
 }
 
 #[no_mangle]
@@ -1077,7 +1077,7 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
         let (propio, solo) = unsafe {
             let cur = crate::process::current_raw();
             let propio = !cur.is_null() && (*cur).cr3 == crate::mem::paging::read_cr3();
-            (propio, propio && !(*cur).es_hilo && (*cur).cr3_compartido != (*cur).cr3)
+            (propio, propio && !(*cur).is_thread && (*cur).shared_cr3 != (*cur).cr3)
         };
         let resuelto = (if rapida_cow { solo } else { propio }) && if rapida_cow {
             crate::mem::paging::romper_cow_rapida(crate::mem::paging::read_cr3(), cr2 as usize) == Some(true)
@@ -1091,7 +1091,7 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
             }
         };
         if resuelto {
-            crate::process::contar_fallo(false);
+            crate::process::count_fault(false);
             return 0;
         }
     }
@@ -1128,7 +1128,7 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     // [T-025 E3d] Fallo espurio (otra CPU ya resolvió la página mientras esta
     // esperaba el cerrojo grande): purgar TLB y reintentar, no es un error.
     if ec & 4 != 0 && crate::mem::paging::fallo_espurio(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0, ec & 16 != 0) {
-        crate::process::contar_fallo(false);
+        crate::process::count_fault(false);
         return 0;
     }
 
@@ -1171,7 +1171,7 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
                 linea_pf("[COW]");
                 crate::drivers::serial::write_str(" Page Fault resuelto exitosamente via Copy-On-Write\n");
             }
-            crate::process::contar_fallo(false);
+            crate::process::count_fault(false);
             return 0;
         }
     }
@@ -1190,7 +1190,7 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
                 linea_pf("[PILA]");
                 crate::drivers::serial::write_str(" pagina de pila extendida mapeada\n");
             }
-            crate::process::contar_fallo(false);
+            crate::process::count_fault(false);
             return 0;
         }
     }
@@ -1200,7 +1200,7 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
                 linea_pf("[SWAP]");
                 crate::drivers::serial::write_str(" Page Fault resuelto exitosamente via Swap-In\n");
             }
-            crate::process::contar_fallo(true);
+            crate::process::count_fault(true);
             return 0;
         }
     }
@@ -1219,14 +1219,14 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
             let (_, libres, _, _) = crate::mem::marcos::estadisticas();
             crate::drivers::serial::write_usize(libres);
             crate::drivers::serial::write_str("\n");
-            crate::process::signals::preparar_terminacion_por_senal(
+            crate::process::signals::prepare_signal_termination(
                 crate::process::signals::SIGKILL, p.pid);
             crate::process::process_exit_trampoline();
         }
     }
     // Señal con manejador: la entrega se registra en `deliver_signal_from_exception`
     // (3 primeras por proceso + total al salir). Sin manejador: línea completa y muerte.
-    let con_manejador = is_from_ring3() && crate::process::signals::tiene_manejador(crate::process::signals::SIGSEGV);
+    let con_manejador = is_from_ring3() && crate::process::signals::has_handler(crate::process::signals::SIGSEGV);
     if !con_manejador {
         linea_pf("[EXCEPTION]");
         // [HITO2-DIAG] Imagen que contiene el RIP: los offsets en libgallium
@@ -1286,7 +1286,7 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
             crate::mem::paging::es_protegida(pte)
                 || (crate::mem::paging::es_perezosa(pte) && crate::mem::paging::prot_perezosa(pte) == 0)
         });
-    let fallo = crate::process::signals::InfoFallo {
+    let fallo = crate::process::signals::FaultInfo {
         code: if ec & 1 != 0 || reserva_sin_acceso { crate::process::signals::SEGV_ACCERR } else { crate::process::signals::SEGV_MAPERR },
         addr: cr2, err: ec, trapno: 14,
     };
@@ -1594,7 +1594,7 @@ extern "C" fn isr_double_fault(_ec: u64) {
 #[no_mangle]
 extern "C" fn isr_divide_by_zero() -> u64 {
     // [Señales] SIGFPE: el proceso puede capturar la división por cero
-    let fallo = crate::process::signals::InfoFallo {
+    let fallo = crate::process::signals::FaultInfo {
         code: crate::process::signals::FPE_INTDIV, addr: frame().rip, err: 0, trapno: 0,
     };
     if deliver_signal_from_exception(crate::process::signals::SIGFPE, "divide_by_zero", fallo) {
@@ -2031,7 +2031,7 @@ pub fn wake_stdin_blocked() {
 fn intentar_despertar_stdin() -> bool {
     let pid = BLOCKED_STDIN_PID.load(Ordering::Acquire);
     if pid == 0 { return true; }
-    match crate::process::despertar_bloqueado_sin_espera(pid) {
+    match crate::process::wake_blocked_without_wait(pid) {
         None => false,
         Some(desperto) => {
             // Sólo si sigue siendo el mismo lector (otro pudo registrarse ya).

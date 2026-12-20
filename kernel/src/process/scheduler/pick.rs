@@ -59,14 +59,14 @@ pub fn setup_kernel_stack(proc: &mut Process) {
 /// `Dead`; los pid vivos son únicos), y si falla el recorrido, que la renueva.
 /// Antes cada syscall recorría la tabla de 64 ranuras varias veces.
 #[inline]
-pub(crate) unsafe fn buscar_por_pid_actual(pid: u64) -> *mut Process {
+pub(crate) unsafe fn find_by_current_pid(pid: u64) -> *mut Process {
     let pc = crate::arch::percpu::actual();
     let c = pc.proceso_cache.load(core::sync::atomic::Ordering::Relaxed) as *mut Process;
     if !c.is_null() && (*c).pid == pid && (*c).state != ProcessState::Dead {
         return c;
     }
-    let tabla = &*PROCESS_TABLE.as_mut_ptr();
-    for p in &tabla.processes {
+    let table = &*PROCESS_TABLE.as_mut_ptr();
+    for p in &table.processes {
         let ptr = p.as_ptr() as *mut Process;
         if (*ptr).pid == pid && (*ptr).state != ProcessState::Dead {
             pc.proceso_cache.store(ptr as u64, core::sync::atomic::Ordering::Relaxed);
@@ -85,7 +85,7 @@ pub unsafe fn current_raw() -> *mut Process {
     // moría y `pick_next_ready` lo "reanudaba" con un frame ya consumido (#GP
     // en Ring 3 con RIP en el retorno de `exit`, hijo con código -1).
     if pid != 0 {
-        let ptr = buscar_por_pid_actual(pid);
+        let ptr = find_by_current_pid(pid);
         if !ptr.is_null() { return ptr; }
     }
     if let Some(guard) = PROCESS_TABLE.try_lock() {
@@ -105,15 +105,15 @@ pub unsafe fn current_raw() -> *mut Process {
 /// cuando el lookup falla (CPU ociosa con `pid==0`, o pid reciclado) devuelve
 /// un proceso AJENO y `schedule_tick` le guarda un `kernel_rsp` foráneo (se vio
 /// como texto de argv en la pila de ninja(92)), lo des-promueve a `Ready` sin
-/// liberar su `en_cpu`, y `liberar_contexto_saliente` saltaba la liberación
+/// liberar su `en_cpu`, y `release_outgoing_context` saltaba la liberación
 /// (`p == current_raw()`): proceso `Ready` reclamado por una CPU que no lo
 /// ejecuta — huérfano permanente. Sólo se usa en los puntos de daño
-/// (`schedule_tick`, `switch_away`, `liberar_contexto_saliente`); el resto de
+/// (`schedule_tick`, `switch_away`, `release_outgoing_context`); el resto de
 /// llamadores conservan `current_raw` con su fallback de publicación.
-pub unsafe fn current_estricto() -> *mut Process {
+pub unsafe fn current_strict() -> *mut Process {
     let pid = crate::arch::percpu::pid_actual();
     if pid != 0 {
-        return buscar_por_pid_actual(pid);
+        return find_by_current_pid(pid);
     }
     core::ptr::null_mut()
 }
@@ -121,7 +121,7 @@ pub unsafe fn current_estricto() -> *mut Process {
 pub unsafe fn pick_next_ready() -> *mut Process {
     let guard = match PROCESS_TABLE.try_lock() {
         Some(g) => g,
-        None => { pick_sin_cerrojo().store(true, core::sync::atomic::Ordering::Relaxed); return core::ptr::null_mut(); }
+        None => { pick_without_lock().store(true, core::sync::atomic::Ordering::Relaxed); return core::ptr::null_mut(); }
     };
     let current_pid = crate::arch::percpu::pid_actual();
     let cpu_id = crate::arch::smp::current_cpu_id();
@@ -144,25 +144,25 @@ pub unsafe fn pick_next_ready() -> *mut Process {
     // es un contexto reanudable: se vio un #GP al tomarlo un AP), y en
     // ninguna CPU se toma un proceso que otra CPU siga teniendo como actual
     // (está a medio bloquear/expropiar allí: sería doble ejecución).
-    let soy_bsp = crate::arch::smp::is_bsp();
+    let is_bsp = crate::arch::smp::is_bsp();
     for _ in 0..MAX_PROCS {
         let ptr = guard.processes[start].as_ptr() as *mut Process;
         let aff = (*ptr).affinity_mask;
         let is_eligible = aff == 0 || (aff & cpu_mask) != 0;
         let mi_idx = crate::arch::percpu::indice_actual() as u8;
-        if (*ptr).state == ProcessState::Ready && !(*ptr).retiro_reclamando && !(*ptr).exec_estacionado && !(*ptr).exec_retirando && (*ptr).pid != current_pid && is_eligible
-            && (soy_bsp || ((*ptr).ring3_ret_addr == 0 && ((*ptr).ppid != 0 || (*ptr).es_hilo || init_para_ap(&*ptr))))
+        if (*ptr).state == ProcessState::Ready && !(*ptr).retire_claiming && !(*ptr).exec_parked && !(*ptr).exec_retiring && (*ptr).pid != current_pid && is_eligible
+            && (is_bsp || ((*ptr).ring3_ret_addr == 0 && ((*ptr).ppid != 0 || (*ptr).is_thread || init_for_ap(&*ptr))))
             && !crate::arch::percpu::pid_en_otra_cpu((*ptr).pid)
-            && ((*ptr).en_cpu == crate::process::types::SIN_CPU || (*ptr).en_cpu == mi_idx) {
+            && ((*ptr).en_cpu == crate::process::types::NO_CPU || (*ptr).en_cpu == mi_idx) {
             (*ptr).last_cpu = cpu_id;
             (*ptr).en_cpu = mi_idx; // [E3d] esta CPU se sube a su contexto
             // [E3d] Reclamado AQUÍ, bajo el cerrojo de la tabla: hasta ahora el
-            // estado pasaba a Running en `preparar_cpu_para`, fuera del cerrojo,
+            // estado pasaba a Running en `prepare_cpu_for`, fuera del cerrojo,
             // y dos CPUs que elegían a la vez (salida de un hijo en el AP y bucle
             // de espera del BSP) tomaban el MISMO proceso y reanudaban dos veces
             // el mismo frame (#GP de núcleo al terminar gcc → as).
             (*ptr).state = ProcessState::Running;
-            (*ptr).espera_interrumpible = crate::process::ESPERA_NO; // [T-190] la espera terminó
+            (*ptr).interruptible_wait = crate::process::WAIT_NONE; // [T-190] la espera terminó
             return ptr;
         }
         start = (start + 1) % MAX_PROCS;
@@ -172,7 +172,7 @@ pub unsafe fn pick_next_ready() -> *mut Process {
         let ptr = guard.processes[start].as_ptr() as *mut Process;
         let aff = (*ptr).affinity_mask;
         let is_eligible = aff == 0 || (aff & cpu_mask) != 0;
-        if (*ptr).pid == current_pid && (*ptr).state == ProcessState::Running && !(*ptr).retiro_reclamando && is_eligible {
+        if (*ptr).pid == current_pid && (*ptr).state == ProcessState::Running && !(*ptr).retire_claiming && is_eligible {
             (*ptr).last_cpu = cpu_id;
             return ptr;
         }
@@ -186,8 +186,8 @@ pub unsafe fn pick_next_ready() -> *mut Process {
 /// TSS.RSP0, PID por CPU, registros de depuración, CR3 y FS_BASE del entrante.
 /// [E3d] Detector de doble ejecución: `pid` va a reanudarse en esta CPU; si otra
 /// CPU lo tiene como actual, algo eligió mal. Se deja constancia en el serie.
-pub fn avisar_si_doble(pid: u64, donde: &str) {
-    if let Some(c) = crate::process::cpu_que_ejecuta(pid) {
+pub fn warn_if_double(pid: u64, where_cpu: &str) {
+    if let Some(c) = crate::process::running_cpu(pid) {
         serial::write_str("[DOBLE] cpu ");
         serial::write_usize(crate::arch::percpu::indice_actual());
         serial::write_str(" reanuda PID ");
@@ -195,7 +195,7 @@ pub fn avisar_si_doble(pid: u64, donde: &str) {
         serial::write_str(" que ejecuta la cpu ");
         serial::write_usize(c);
         serial::write_str(" en ");
-        serial::write_str(donde);
+        serial::write_str(where_cpu);
         serial::write_str("\n");
     }
 }
@@ -205,39 +205,39 @@ pub fn avisar_si_doble(pid: u64, donde: &str) {
 /// es tiempo de sistema y cuenta para la rodaja. Si la agota, se marca
 /// `replanificar` para que el retorno de la syscall ceda la CPU. Sin cerrojos:
 /// el tick puede haber interrumpido a quien tiene la tabla de procesos.
-pub(super) unsafe fn contar_tick_en_nucleo() {
-    let cur = current_estricto();
+pub(super) unsafe fn count_kernel_tick() {
+    let cur = current_strict();
     if cur.is_null() || (*cur).state != ProcessState::Running { return; }
     (*cur).ticks_used += 1;
     (*cur).stime += 1;
-    super::super::carga::tick_sistema();
-    TICKS_CPU_OCUPADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-    contar_itimer(&mut (*cur).itimer_prof, cur, 27); // SIGPROF
+    super::super::cpu_stats::tick_system();
+    TICKS_CPU_BUSY.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    count_itimer(&mut (*cur).itimer_prof, cur, 27); // SIGPROF
     if (*cur).ticks_used >= TIME_SLICE {
         crate::arch::percpu::actual().replanificar.store(true, core::sync::atomic::Ordering::SeqCst);
-        TICKS_RODAJA_EN_NUCLEO.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        TICKS_SLICE_IN_KERNEL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     }
 }
 /// Rodajas agotadas por ticks caídos dentro del núcleo (las cede el retorno de la syscall).
-pub static TICKS_RODAJA_EN_NUCLEO: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static TICKS_SLICE_IN_KERNEL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// Veces que el retorno de una syscall cedió la CPU por `replanificar`.
-pub static CESIONES_AL_VOLVER: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static YIELDS_ON_RETURN: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// [2.2.0] Punto seguro al final de una syscall que vuelve a anillo 3 en el
 /// mismo frame: si un tick dentro del núcleo agotó la rodaja, se cede la CPU
 /// como haría `sched_yield`. Devuelve el RSP del entrante o 0.
-pub fn ceder_si_rodaja_agotada(current_rsp: u64, saved_cs: u64) -> u64 {
+pub fn yield_if_slice_spent(current_rsp: u64, saved_cs: u64) -> u64 {
     // [2.2.0] Primero una lectura: el `swap` (xchg, barrera completa) sólo
     // cuando de verdad está marcada; antes lo pagaba cada syscall.
     let pc = crate::arch::percpu::actual();
     if !pc.replanificar.load(core::sync::atomic::Ordering::Relaxed) { return 0; }
     if !pc.replanificar.swap(false, core::sync::atomic::Ordering::SeqCst) { return 0; }
     unsafe {
-        let cur = current_estricto();
+        let cur = current_strict();
         if cur.is_null() || (*cur).state != ProcessState::Running || (*cur).ticks_used < TIME_SLICE { return 0; }
     }
-    let r = schedule_desde_syscall(current_rsp, saved_cs);
-    if r != 0 { CESIONES_AL_VOLVER.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
+    let r = schedule_from_syscall(current_rsp, saved_cs);
+    if r != 0 { YIELDS_ON_RETURN.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
     r
 }
 
@@ -245,7 +245,7 @@ pub fn ceder_si_rodaja_agotada(current_rsp: u64, saved_cs: u64) -> u64 {
 /// marca la señal (el proceso está corriendo; se entrega al volver a usuario)
 /// y se rearma con el intervalo.
 #[inline]
-pub(super) unsafe fn contar_itimer(t: *mut [u64; 2], p: *mut Process, sig: u32) {
+pub(super) unsafe fn count_itimer(t: *mut [u64; 2], p: *mut Process, sig: u32) {
     if (*t)[0] == 0 { return; }
     (*t)[0] -= 1;
     if (*t)[0] == 0 {
@@ -254,10 +254,10 @@ pub(super) unsafe fn contar_itimer(t: *mut [u64; 2], p: *mut Process, sig: u32) 
     }
 }
 
-pub unsafe fn preparar_cpu_para(next: *mut Process) {
-    avisar_si_doble((*next).pid, "preparar_cpu_para");
+pub unsafe fn prepare_cpu_for(next: *mut Process) {
+    warn_if_double((*next).pid, "preparar_cpu_para");
     (*next).state = ProcessState::Running;
-    (*next).espera_interrumpible = crate::process::ESPERA_NO; // [T-190]
+    (*next).interruptible_wait = crate::process::WAIT_NONE; // [T-190]
     (*next).en_cpu = crate::arch::percpu::indice_actual() as u8;
     (*next).ticks_used = 0;
     set_tss_rsp0((*next).kernel_stack_top as u64);

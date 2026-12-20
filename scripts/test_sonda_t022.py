@@ -15,12 +15,12 @@ class TransporteSerieT022(unittest.TestCase):
         fuente = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
         # [2.2.0] El drenado de la UART vive en una sola función, bajo el
         # cerrojo del anillo; las dos entradas (temporizador y lector) la usan.
-        inicio = fuente.index("fn tty_drenar_uart()")
+        inicio = fuente.index("fn tty_drain_uart()")
         fin = fuente.index("\nfn ", inicio + 1)
         bloque = fuente[inicio:fin]
         cupo = bloque.index("if next == TTY_TAIL.load(Ordering::Relaxed) { break; }")
         lectura = bloque.index("let Some(b) = crate::drivers::serial::read_byte()")
-        self.assertLess(cupo, lectura, "tty_drenar_uart extrae de la UART antes de comprobar el cupo")
+        self.assertLess(cupo, lectura, "tty_drain_uart extrae de la UART antes de comprobar el cupo")
         for nombre in ("tty_pump_from_irq", "tty_read_byte"):
             with self.subTest(funcion=nombre):
                 inicio = fuente.index(f"pub fn {nombre}()")
@@ -29,9 +29,9 @@ class TransporteSerieT022(unittest.TestCase):
                 bloque = fuente[inicio:fin]
                 self.assertNotIn("serial::read_byte()", bloque,
                                  f"{nombre} vuelve a leer la UART por su cuenta, fuera del cerrojo")
-                tomar = bloque.index("tty_tomar(")
-                drenar = bloque.index("tty_drenar_uart()")
-                soltar = bloque.index("tty_soltar()")
+                tomar = bloque.index("tty_take(")
+                drenar = bloque.index("tty_drain_uart()")
+                soltar = bloque.index("tty_release()")
                 self.assertLess(tomar, drenar, f"{nombre} drena sin tomar el cerrojo del anillo")
                 self.assertLess(drenar, soltar, f"{nombre} suelta el cerrojo antes de drenar")
 

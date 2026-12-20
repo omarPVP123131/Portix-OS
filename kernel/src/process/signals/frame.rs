@@ -51,10 +51,10 @@ pub(super) fn setup_user_handler(
     saved_rax: Option<u64>,
     sa_flags: u64,
     restorer: usize,
-    fallo: Option<InfoFallo>,
+    fault: Option<FaultInfo>,
 ) -> Result<bool, i32> {
     let f = frame_rsp as *mut u64;
-    let con_siginfo = (sa_flags & SA_SIGINFO) != 0;
+    let with_siginfo = (sa_flags & SA_SIGINFO) != 0;
 
     let saved_rip = unsafe { core::ptr::read_unaligned(f.add(FRAME_RIP / 8)) };
     let saved_cs = unsafe { core::ptr::read_unaligned(f.add(FRAME_CS / 8)) };
@@ -79,11 +79,11 @@ pub(super) fn setup_user_handler(
         crate::drivers::serial::write_str("[SIGX-A]\n");
         return Err(-14); // -EFAULT
     }
-    if !crate::mem::paging::is_user_range_writable(saved_rsp as usize, ZONA_ROJA as usize) {
+    if !crate::mem::paging::is_user_range_writable(saved_rsp as usize, RED_ZONE as usize) {
         // Una página por debajo del puntero: se materializa si de verdad es
         // zona de pila (el asignador perezoso ya se niega fuera de ella).
-        let pagina = (saved_rsp as usize & !0xFFF).saturating_sub(0x1000);
-        if !crate::mem::paging::is_user_range_writable(pagina, 8) {
+        let page = (saved_rsp as usize & !0xFFF).saturating_sub(0x1000);
+        if !crate::mem::paging::is_user_range_writable(page, 8) {
             crate::drivers::serial::write_str("[SIGX-B]\n");
             return Err(-14);
         }
@@ -103,12 +103,12 @@ pub(super) fn setup_user_handler(
     // manejador siga dejando RSP = frame_ptr para `rt_sigreturn`.
     // [b191] Se respeta la zona roja y SIEMPRE se construye un `ucontext_t` (Linux lo pasa
     // aunque no haya SA_SIGINFO); el siginfo sólo se rellena con SA_SIGINFO.
-    if saved_rsp < ZONA_ROJA + UCONTEXT_SIZE as u64 + SIGINFO_SIZE as u64 + SIGFRAME_SIZE as u64 + 0x1000 {
+    if saved_rsp < RED_ZONE + UCONTEXT_SIZE as u64 + SIGINFO_SIZE as u64 + SIGFRAME_SIZE as u64 + 0x1000 {
         crate::drivers::serial::write_str("[SIGX-C]\n");
         return Err(-14);
     }
-    let uc_ptr = (saved_rsp - ZONA_ROJA - UCONTEXT_SIZE as u64) & !0xF_u64;
-    let info_ptr = if con_siginfo { (uc_ptr - SIGINFO_SIZE as u64 - 16) & !0xF_u64 } else { uc_ptr };
+    let uc_ptr = (saved_rsp - RED_ZONE - UCONTEXT_SIZE as u64) & !0xF_u64;
+    let info_ptr = if with_siginfo { (uc_ptr - SIGINFO_SIZE as u64 - 16) & !0xF_u64 } else { uc_ptr };
     if info_ptr < 0x1000 + SIGFRAME_SIZE as u64 {
         return Err(-14);
     }
@@ -173,12 +173,12 @@ pub(super) fn setup_user_handler(
     }
     // Linux puede proporcionar su propio restorer; la ABI nativa y las
     // acciones sin restorer usan el trampolín Portix resuelto por #PF.
-    let retorno = if (sa_flags & SA_RESTORER) != 0 && restorer != 0 {
+    let return_addr = if (sa_flags & SA_RESTORER) != 0 && restorer != 0 {
         restorer as u64
     } else {
         SIGRETURN_TRAMPOLINE
     };
-    if !uwrite_u64(slot, retorno) {
+    if !uwrite_u64(slot, return_addr) {
         return Err(-14);
     }
     // [b191] ucontext_t con gregs, cs/ss, err/trapno/cr2, máscara previa y bloque FXSAVE
@@ -202,7 +202,7 @@ pub(super) fn setup_user_handler(
         w(&mut uc, g(REG_RIP), sf.rip); w(&mut uc, g(REG_EFL), sf.rflags);
         let saved_ss = unsafe { core::ptr::read_unaligned(f.add(FRAME_SS / 8)) };
         w(&mut uc, g(REG_CSGSFS), (saved_cs & 0xFFFF) | ((saved_ss & 0xFFFF) << 48));
-        if let Some(fi) = fallo {
+        if let Some(fi) = fault {
             w(&mut uc, g(REG_ERR), fi.err);
             w(&mut uc, g(REG_TRAPNO), fi.trapno);
             w(&mut uc, g(REG_CR2), fi.addr);
@@ -223,24 +223,24 @@ pub(super) fn setup_user_handler(
     }
     // [CICLO 48] siginfo_t real: si_signo, si_errno, si_code, si_pid, si_uid, si_value.
     // [b191] En fallos síncronos: si_code SEGV_MAPERR/ACCERR/FPE_INTDIV y si_addr (+16).
-    if con_siginfo {
+    if with_siginfo {
         if !crate::mem::paging::is_user_range_writable(info_ptr as usize, SIGINFO_SIZE) {
             return Err(-14);
         }
         let mut info = [0u8; SIGINFO_SIZE];
         info[0..4].copy_from_slice(&(sig as i32).to_ne_bytes());
-        if let Some(fi) = fallo {
+        if let Some(fi) = fault {
             info[8..12].copy_from_slice(&fi.code.to_ne_bytes());
             info[16..24].copy_from_slice(&fi.addr.to_ne_bytes());
         } else {
-            let origen = {
+            let source = {
                 let guard = PROCESS_TABLE.lock();
-                guard.current_process_ref().map(|p| origen_para(p, sig)).unwrap_or_default()
+                guard.current_process_ref().map(|p| source_for(p, sig)).unwrap_or_default()
             };
-            info[8..12].copy_from_slice(&origen.code.to_ne_bytes());
-            info[16..20].copy_from_slice(&origen.pid.to_ne_bytes());
-            info[20..24].copy_from_slice(&origen.uid.to_ne_bytes());
-            info[24..32].copy_from_slice(&origen.value.to_ne_bytes());
+            info[8..12].copy_from_slice(&source.code.to_ne_bytes());
+            info[16..20].copy_from_slice(&source.pid.to_ne_bytes());
+            info[20..24].copy_from_slice(&source.uid.to_ne_bytes());
+            info[24..32].copy_from_slice(&source.value.to_ne_bytes());
         }
         unsafe { core::ptr::copy_nonoverlapping(info.as_ptr(), info_ptr as *mut u8, SIGINFO_SIZE); }
     }
@@ -252,7 +252,7 @@ pub(super) fn setup_user_handler(
         core::ptr::write_unaligned(f.add(FRAME_RSP / 8), slot);
         core::ptr::write_unaligned(f.add(FRAME_RDI / 8), sig as u64);
         // RSI = siginfo_t (solo con SA_SIGINFO); RDX = ucontext_t [b191].
-        core::ptr::write_unaligned(f.add(FRAME_RSI / 8), if con_siginfo { info_ptr } else { 0u64 });
+        core::ptr::write_unaligned(f.add(FRAME_RSI / 8), if with_siginfo { info_ptr } else { 0u64 });
         core::ptr::write_unaligned(f.add(FRAME_RDX / 8), uc_ptr);
         core::ptr::write_unaligned(f.add(FRAME_RAX / 8), 0u64);
         // El manejador arranca con un estado saneado (sin TF/DF/AC heredados)
@@ -285,24 +285,24 @@ pub(super) fn setup_user_handler(
 
     // [Auditoria 12-11-2026] Solo se cuenta cuando el frame ya está construido
     // en el stack de usuario: eso es una entrega, no un intento.
-    SENALES_ENTREGADAS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    SIGNALS_DELIVERED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     Ok(true)
 }
 
 /// Decide y registra el estado de una señal fatal, cerrando los demás hilos
 /// salvo cuando se trate de un cierre interno ya decidido. El llamador debe
 /// terminar inmediatamente el proceso sin volver a Ring 3.
-pub(crate) fn preparar_terminacion_por_senal(sig: u32, pid: u64) -> i32 {
+pub(crate) fn prepare_signal_termination(sig: u32, pid: u64) -> i32 {
     // Un líder puede recibir SIGKILL INTERNO para que termine en su propia
     // CPU tras exit_group de otro hilo. En ese caso el código/señal del grupo
     // ya están decididos y no son necesariamente 137/SIGKILL.
-    let (solo, es_hilo, lider_salio, guardado, senal_guardada) = super::super::process_by_pid(pid)
-        .map(|p| (p.salir_solo, p.es_hilo, p.lider_salio, p.exit_code, p.term_signal))
+    let (alone, is_thread, leader_exited, saved, saved_signal) = super::super::process_by_pid(pid)
+        .map(|p| (p.exit_alone, p.is_thread, p.leader_exited, p.exit_code, p.term_signal))
         .unwrap_or((false, false, false, 0, 0));
-    let (code, term_signal) = super::super::exit_status::estado_por_senal(
-        sig, solo, es_hilo, lider_salio, guardado, senal_guardada);
-    // [T-017] Un hilo marcado `salir_solo` muere sin arrastrar al grupo.
-    if !solo { super::super::matar_grupo_por_senal(pid, code, term_signal); } // [T-005]
+    let (code, term_signal) = super::super::exit_status::status_from_signal(
+        sig, alone, is_thread, leader_exited, saved, saved_signal);
+    // [T-017] Un hilo marcado `exit_alone` muere sin arrastrar al grupo.
+    if !alone { super::super::kill_group_by_signal(pid, code, term_signal); } // [T-005]
     {
         let guard = PROCESS_TABLE.lock();
         for p in &guard.processes {
@@ -322,16 +322,16 @@ pub(crate) fn preparar_terminacion_por_senal(sig: u32, pid: u64) -> i32 {
 }
 
 pub(super) fn terminate_current(sig: u32, pid: u64) -> ! {
-    preparar_terminacion_por_senal(sig, pid);
+    prepare_signal_termination(sig, pid);
     super::super::scheduler::process_exit_trampoline()
 }
 
-pub(super) fn restaurar_mascara_suspendida() {
+pub(super) fn restore_suspended_mask() {
     let guard = PROCESS_TABLE.lock();
     if let Some(p) = guard.current_process_ref() {
-        if p.sig_suspend_activo {
+        if p.sig_suspend_active {
             p.sig_blocked = p.sig_suspend_prev;
-            p.sig_suspend_activo = false;
+            p.sig_suspend_active = false;
         }
     }
 }

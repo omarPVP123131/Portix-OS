@@ -77,11 +77,11 @@ fn actual() -> Option<&'static mut process::Process> {
 }
 
 fn limpiar(p: &mut process::Process) {
-    p.sueno_fin = 0;
-    p.sueno_rem = 0;
-    p.sueno_req = 0;
-    p.sueno_nr = 0;
-    p.sueno_reinicio = false;
+    p.sleep_end = 0;
+    p.sleep_rem = 0;
+    p.sleep_req = 0;
+    p.sleep_nr = 0;
+    p.sleep_restart = false;
 }
 
 fn escribir_rem(rem: usize, faltan_ticks: u64) {
@@ -113,7 +113,7 @@ fn se_puede_reiniciar(frame: u64) -> bool {
 pub(super) fn dormir_hasta(fin_pedido: u64, req: usize, rem: usize, current_rsp: u64) -> (i64, u64) {
     let p = match actual() { Some(p) => p, None => return (0, 0) };
     // Una llamada reiniciada (misma `req`) conserva su plazo original.
-    let fin = if p.sueno_reinicio && p.sueno_req == req && p.sueno_fin != 0 { p.sueno_fin } else { fin_pedido };
+    let fin = if p.sleep_restart && p.sleep_req == req && p.sleep_end != 0 { p.sleep_end } else { fin_pedido };
     limpiar(p);
     let ahora = crate::time::pit::ticks();
     if ahora >= fin { return (0, 0); }
@@ -121,10 +121,10 @@ pub(super) fn dormir_hasta(fin_pedido: u64, req: usize, rem: usize, current_rsp:
     // el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura la
     // llamada, y `FRAME_RAX` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
     let nr = unsafe { core::ptr::read_unaligned((current_rsp as usize + FRAME_RAX) as *const u64) };
-    p.sueno_fin = fin;
-    p.sueno_rem = rem;
-    p.sueno_req = req;
-    p.sueno_nr = if se_puede_reiniciar(current_rsp) { nr } else { u64::MAX };
+    p.sleep_end = fin;
+    p.sleep_rem = rem;
+    p.sleep_req = req;
+    p.sleep_nr = if se_puede_reiniciar(current_rsp) { nr } else { u64::MAX };
     // Señal que ya estaba pendiente: no se llega a dormir.
     if corte_de(p) != Corte::Nada {
         return (resolver(current_rsp), 0);
@@ -142,7 +142,7 @@ pub(super) fn dormir_hasta(fin_pedido: u64, req: usize, rem: usize, current_rsp:
 /// ya ha retrocedido el RIP del frame.
 fn resolver(frame: u64) -> i64 {
     let p = match actual() { Some(p) => p, None => return 0 };
-    let fin = p.sueno_fin;
+    let fin = p.sleep_end;
     if fin == 0 { return 0; }
     let ahora = crate::time::pit::ticks();
     if ahora >= fin {
@@ -151,19 +151,19 @@ fn resolver(frame: u64) -> i64 {
     }
     match corte_de(p) {
         Corte::Manejador | Corte::Terminar => {
-            escribir_rem(p.sueno_rem, fin - ahora);
+            escribir_rem(p.sleep_rem, fin - ahora);
             limpiar(p);
             EINTR
         }
         Corte::Parar | Corte::Nada => {
-            if p.sueno_nr == u64::MAX {
+            if p.sleep_nr == u64::MAX {
                 // No se puede repetir la instrucción: -EINTR con lo que falta.
-                escribir_rem(p.sueno_rem, fin - ahora);
+                escribir_rem(p.sleep_rem, fin - ahora);
                 limpiar(p);
                 return EINTR;
             }
-            let nr = p.sueno_nr;
-            p.sueno_reinicio = true; // se conservan fin, req y rem
+            let nr = p.sleep_nr;
+            p.sleep_restart = true; // se conservan fin, req y rem
             // SAFETY: `frame` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa
             // el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura la
             // llamada, y `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
@@ -199,7 +199,7 @@ pub extern "C" fn reanudar_en_usuario(frame: u64) -> u64 {
                  core::ptr::read_volatile(core::ptr::addr_of!(p.sig_blocked)))
             };
             let kill_stop = (1u64 << signals::SIGKILL) | (1u64 << signals::SIGSTOP);
-            (r, p.sueno_fin != 0 && !p.sueno_reinicio, ((pend & !bloq) | (pend & kill_stop)) & !1u64)
+            (r, p.sleep_end != 0 && !p.sleep_restart, ((pend & !bloq) | (pend & kill_stop)) & !1u64)
         }
         None => return 0,
     };
@@ -224,13 +224,13 @@ pub extern "C" fn reanudar_en_usuario(frame: u64) -> u64 {
         if v == EINTR {
             let _ = signals::deliver_pending(frame, Some(v as u64));
             entregada = true;
-        } else if actual().map_or(false, |p| p.sueno_reinicio) {
+        } else if actual().map_or(false, |p| p.sleep_restart) {
             repetir = true;
         }
     }
     if repetir {
         // [T-210] SIGKILL sí: no tiene manejador ni marco de usuario que respetar.
-        let _ = signals::entregar_sigkill(frame);
+        let _ = signals::deliver_sigkill(frame);
     } else if !entregada {
         // [T-211] El despachador sólo entrega señales si la syscall vuelve por
         // el mismo marco (`new_rsp == 0`); un proceso que sale de CADA syscall

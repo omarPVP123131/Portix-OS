@@ -639,7 +639,7 @@ unsafe {
     // [T-166] `/bin/init` queda `Ready` y corre de verdad: el planificador lo
     // toma en el BSP (sin padre, como los de la consola) la primera vez que el
     // BSP ejecuta un proceso, y desde ahí espera en `rt_sigsuspend` y recoge a
-    // los huérfanos que se le reasignan (`process::recoger_huerfanos`). El
+    // los huérfanos que se le reasignan (`process::reap_orphans`). El
     // `/bin/sh` de respaldo como pid 1 sigue bloqueado: correría compitiendo
     // por la consola. El núcleo sigue arrancando directo a su bucle principal.
     let mut r3_loaded = false;

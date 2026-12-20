@@ -479,7 +479,7 @@ pub extern "C" fn ap_entrada_rust(indice: u64) -> ! {
     NUCLEOS[idx].apic_id_visto.store(visto, Ordering::SeqCst);
     NUCLEOS[idx].en_linea.store(true, Ordering::SeqCst);
     N_EN_LINEA.fetch_add(1, Ordering::SeqCst);
-    crate::process::carga::cpu_en_linea(idx); // [2.2.0] su tiempo cuenta desde ahora en /proc/stat
+    crate::process::cpu_stats::cpu_online(idx); // [2.2.0] su tiempo cuenta desde ahora en /proc/stat
     ap_bucle_ocioso(idx as u64)
 }
 
@@ -493,7 +493,7 @@ pub extern "C" fn ap_bucle_ocioso(indice: u64) -> ! {
     let n = &NUCLEOS[idx];
     // [E3d] Ya sobre la pila propia del AP: el proceso que se abandonó en
     // `ap_ir_a_ocioso` puede reclamarlo otra CPU.
-    crate::process::scheduler::liberar_contexto_saliente();
+    crate::process::scheduler::release_outgoing_context();
     loop {
         // [E2] Tarea encargada por el BSP (la IPI 0xF2 solo nos despierta del hlt).
         if n.tarea_estado.compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
@@ -816,7 +816,7 @@ pub fn resend_pending_reschedule() {
 /// en el núcleo que RECIBE la interrupción).
 #[no_mangle]
 pub extern "C" fn ipi_handler_rust(vector: u32) {
-    crate::process::carga::interrupcion_local();
+    crate::process::cpu_stats::local_interrupt();
     // [2.2.0] Del bloque por CPU, no de la LAPIC (una salida de la VM menos por IPI).
     let yo = current_cpu_id() as u32;
     for (idx, n) in NUCLEOS.iter().enumerate() {
@@ -1034,7 +1034,7 @@ pub fn init() {
     NUCLEOS[0].es_bsp.store(true, Ordering::SeqCst);
     NUCLEOS[0].en_linea.store(true, Ordering::SeqCst);
     N_EN_LINEA.store(1, Ordering::SeqCst);
-    crate::process::carga::cpu_en_linea(0);
+    crate::process::cpu_stats::cpu_online(0);
 
     // ¿Hay LAPIC? (CPUID.1:EDX bit 9)
     let cpuid1 = core::arch::x86_64::__cpuid(1);
@@ -1256,7 +1256,7 @@ pub fn fijar_planificacion_smp(on: bool) { SMP_PLANIFICAR.store(on, Ordering::Se
 #[no_mangle]
 pub extern "C" fn ap_tick_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
     lapic_escribir(LAPIC_EOI, 0);
-    crate::process::carga::interrupcion_local();
+    crate::process::cpu_stats::local_interrupt();
     // [T-027] Compensación de ticks perdidos, igual que `pit_tick` en el BSP.
     // Medido en QEMU TCG: `ticks_lapic` del AP 16 % por debajo del PIT/TSC del
     // BSP, y el desvío CRECE con el tiempo (0,8 % -> 4,3 % -> 16 %), que es la
@@ -1301,7 +1301,7 @@ pub extern "C" fn ap_tick_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
         #[cfg(portix_tlb_fault_test)]
         crate::process::exec_test_dispatch_pause(next);
         NUCLEOS[idx.min(MAX_CORES - 1)].procesos_arrancados.fetch_add(1, Ordering::SeqCst);
-        crate::process::preparar_cpu_para(next);
+        crate::process::prepare_cpu_for(next);
         { let _linea = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
             crate::drivers::serial::write_str("SCHED[");
             crate::drivers::serial::write_usize(idx);
@@ -1325,7 +1325,7 @@ pub static BSP_OCIOSO: AtomicBool = AtomicBool::new(false);
 
 #[no_mangle]
 pub extern "C" fn bsp_bucle_ocioso() -> ! {
-    crate::process::scheduler::liberar_contexto_saliente();
+    crate::process::scheduler::release_outgoing_context();
     BSP_OCIOSO.store(true, Ordering::SeqCst);
     loop {
         unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
@@ -1340,7 +1340,7 @@ pub fn ir_a_ocioso() -> ! {
     if !is_bsp() { ap_ir_a_ocioso(); }
     unsafe { core::arch::asm!("cli", options(nomem, nostack)); }
     crate::arch::bkl::soltar_todo();
-    unsafe { let c = crate::process::current_raw(); if !c.is_null() { crate::process::scheduler::diferir_liberacion(c); } }
+    unsafe { let c = crate::process::current_raw(); if !c.is_null() { crate::process::scheduler::defer_release(c); } }
     crate::arch::debug_regs::disable_all();
     let kcr3 = paging::KERNEL_CR3.load(Ordering::Relaxed);
     if kcr3 != 0 && paging::read_cr3() != kcr3 { paging::write_cr3(kcr3); }
@@ -1364,7 +1364,7 @@ pub fn ap_ir_a_ocioso() -> ! {
     n.vueltas_ocioso.fetch_add(1, Ordering::SeqCst);
     unsafe { core::arch::asm!("cli", options(nomem, nostack)); }
     crate::arch::bkl::soltar_todo(); // [E3d] nunca irse al bucle ocioso con el cerrojo grande
-    unsafe { let c = crate::process::current_raw(); if !c.is_null() { crate::process::scheduler::diferir_liberacion(c); } }
+    unsafe { let c = crate::process::current_raw(); if !c.is_null() { crate::process::scheduler::defer_release(c); } }
     crate::arch::debug_regs::disable_all();
     // Primero fuera de las tablas del proceso, después "ya no lo ejecuto".
     let kcr3 = paging::KERNEL_CR3.load(Ordering::Relaxed);

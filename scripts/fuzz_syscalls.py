@@ -56,7 +56,7 @@ STOP_MARKER = "[PORTIX-FUZZ-PARADA]"
 PASS_MARKER = "[PORTIX-FUZZ-ESTRES-PASS]"
 FAIL_MARKER = "[PORTIX-FUZZ-ESTRES-FAIL]"
 KERNEL_FAILURE_MARKERS = (*ci_arranque.FALLO, "[EXCEPTION-K]")
-SMP_DUMP_KEY = b"\x1d"  # ^]: process::volcado_smp() en el serie
+SMP_DUMP_KEY = b"\x1d"  # ^]: process::smp_dump() en el serie
 
 # Lo que portix-fuzz espera a un hijo antes y después de SIGKILL
 # (EXIT_GRACE_TICKS y KILL_GRACE_TICKS de stress.rs, en segundos).

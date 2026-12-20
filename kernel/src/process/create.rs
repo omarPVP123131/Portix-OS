@@ -10,7 +10,7 @@ pub fn process_by_pid(pid: u64) -> Option<&'static mut Process> {
 
 /// [T-191] Blocked → Ready sin esperar por la tabla de procesos (para la IRQ y
 /// el tick): None si la tabla está ocupada; Some(true) si lo despertó.
-pub fn despertar_bloqueado_sin_espera(pid: u64) -> Option<bool> {
+pub fn wake_blocked_without_wait(pid: u64) -> Option<bool> {
     let g = PROCESS_TABLE.try_lock()?;
     let Some(p) = g.process_by_pid_ref(pid) else { return Some(false) };
     if p.state != ProcessState::Blocked { return Some(false); }
@@ -86,13 +86,13 @@ pub fn process_create_into_args_auxv(
         // que el kernel tenga que saber nada del protocolo. `portix-bus` escucha
         // en esta misma ruta por defecto, de modo que arranca el bus y la
         // variable ya apunta a el.
-        const ENTORNO_ARRANQUE: [&str; 7] = [
+        const BOOT_ENVIRONMENT: [&str; 7] = [
             "PATH=/bin:/usr/bin", "HOME=/root", "USER=root",
             "SHELL=/bin/sh", "TERM=xterm-256color", "OS=Portix",
             "DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-0",
         ];
         let mut env_vaddrs: alloc::vec::Vec<u64> = alloc::vec::Vec::new();
-        for kv in ENTORNO_ARRANQUE.iter() {
+        for kv in BOOT_ENVIRONMENT.iter() {
             let bytes = kv.as_bytes();
             sp -= bytes.len() + 1;
             core::ptr::copy_nonoverlapping(bytes.as_ptr(), sp as *mut u8, bytes.len());
@@ -194,11 +194,11 @@ pub fn process_create_into_args_auxv(
     proc.name[..name_len].copy_from_slice(&name.as_bytes()[..name_len]);
     proc.name_len = name_len;
     proc.set_exe_path(name);
-    proc.fpu_lista = false; // ranura reutilizada: estado FPU inicial
+    proc.fpu_ready = false; // ranura reutilizada: estado FPU inicial
     proc.pid = pid;
     proc.state = ProcessState::Ready;
     proc.cr3 = cr3;
-    proc.cr3_compartido = 0;
+    proc.shared_cr3 = 0;
     proc.kernel_stack_base = ks_base;
     proc.kernel_stack_top = ks_top;
     proc.kernel_rsp = 0;
@@ -232,70 +232,70 @@ pub fn process_create_into_args_auxv(
     proc.sig_flags = [0u32; 65];
     proc.sig_masks = [0u64; 65];
     proc.sig_restorers = [0usize; 65];
-    proc.sig_src = [types::SigOrigen::default(); 65];
-    proc.sig_rt_cola = [(0u8, types::SigOrigen::default()); types::SIG_RT_COLA_MAX];
+    proc.sig_src = [types::SigSource::default(); 65];
+    proc.sig_rt_queue = [(0u8, types::SigSource::default()); types::SIG_RT_QUEUE_MAX];
     proc.sig_rt_n = 0;
     proc.sig_blocked = 0;
-    proc.sig_suspend_activo = false;
-    proc.espera_interrumpible = crate::process::ESPERA_NO;
+    proc.sig_suspend_active = false;
+    proc.interruptible_wait = crate::process::WAIT_NONE;
     proc.sig_suspend_prev = 0;
     proc.sig_pending = 0;
-    proc.ultimo_nr = 0;
-    proc.ultimo_nr2 = 0;
-    proc.ultimo_nr3 = 0;
+    proc.last_nr = 0;
+    proc.last_nr2 = 0;
+    proc.last_nr3 = 0;
     proc.niceness = 0;
     proc.rlimit_nofile = MAX_FDS as u64;
     proc.rlimit_nofile_max = MAX_FDS as u64;
-    proc.rlim_fijados = 0;
+    proc.rlim_set = 0;
     proc.utime = 0;
     proc.stime = 0;
     proc.cutime = 0;
     proc.cstime = 0;
-    proc.hilos_utime = 0;
-    proc.hilos_stime = 0;
+    proc.threads_utime = 0;
+    proc.threads_stime = 0;
     proc.maxrss_pag = 0;
     proc.cmaxrss_pag = 0;
-    proc.rss_al_morir = 0;
-    proc.liberados_al_salir = 0;
+    proc.rss_at_death = 0;
+    proc.freed_on_exit = 0;
     proc.ev = Default::default();
-    proc.hilos_ev = Default::default();
+    proc.threads_ev = Default::default();
     proc.cev = Default::default();
     proc.groups = [0u32; 16];
     proc.ngroups = 0;
     proc.suid = 0;
     proc.sgid = 0;
-    proc.fsuid_desvio = 0;
-    proc.fsgid_desvio = 0;
+    proc.fsuid_override = 0;
+    proc.fsgid_override = 0;
     proc.alarm_ticks = 0;
-    temporizadores::borrar_todos(proc);
+    timers::clear_all(proc);
     proc.robust_list_head = 0;
     proc.robust_list_len = 0;
-    proc.personalidad = 0;
+    proc.personality = 0;
     proc.ioprio = 0;
-    proc.mempol_modo = 0;
-    proc.mempol_nodos = 0;
-    proc.sueno_fin = 0;
-    proc.sueno_rem = 0;
-    proc.sueno_req = 0;
-    proc.sueno_nr = 0;
-    proc.sueno_reinicio = false;
+    proc.mempol_mode = 0;
+    proc.mempol_nodes = 0;
+    proc.sleep_end = 0;
+    proc.sleep_rem = 0;
+    proc.sleep_req = 0;
+    proc.sleep_nr = 0;
+    proc.sleep_restart = false;
     proc.sys_rebobinada = false;
     proc.eintr_restart_rip = 0;
-    proc.itimer_real_intervalo = 0;
+    proc.itimer_real_interval = 0;
     proc.itimer_virt = [0; 2];
     proc.itimer_prof = [0; 2];
     proc.tgid = pid;            // [T-005]
-    proc.es_hilo = false;
+    proc.is_thread = false;
     proc.clear_child_tid = 0;
-    proc.lider_salio = false;
-    proc.en_cpu = crate::process::types::SIN_CPU;
+    proc.leader_exited = false;
+    proc.en_cpu = crate::process::types::NO_CPU;
     proc.affinity_mask = 0; // [T-025 E3c] 0 = cualquier CPU (antes 1: sólo el BSP, y ningún AP tomaba procesos)
     proc.last_cpu = 0;
     proc.cwd = [0u8; 256];
     proc.cwd[0] = b'/';
     proc.cwd_len = 1;
-    proc.raiz = [0u8; 64];
-    proc.raiz_len = 0;
+    proc.root = [0u8; 64];
+    proc.root_len = 0;
     proc.uid = 0;
     proc.gid = 0;
     proc.euid = 0;
@@ -304,7 +304,7 @@ pub fn process_create_into_args_auxv(
     proc.gs_base = 0;
     proc.ptrace_traced = false;
     proc.ptrace_tracer = 0;
-    proc.ptracer_autorizado = 0;
+    proc.ptracer_authorized = 0;
     proc.child_subreaper = false;
     proc.ptrace_singlestep = false;
     proc.stop_signal = 0;

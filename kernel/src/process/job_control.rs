@@ -13,7 +13,7 @@ use super::*;
 /// Antes, en un AP sin nadie listo, `switch_away()` devolvía 0 y el hijo
 /// trazado seguía ejecutando como si nada (dbg: "no se detuvo en el breakpoint");
 /// y en el #BP el AP se iba a `halt_loop` (cli;hlt) para siempre.
-pub fn esperar_mientras_detenido() -> u64 {
+pub fn wait_while_stopped() -> u64 {
     let d_cgn = crate::arch::bkl::soltar_todo();
     loop {
         let next = switch_away();
@@ -25,7 +25,7 @@ pub fn esperar_mientras_detenido() -> u64 {
     crate::arch::bkl::retomar(d_cgn);
     unsafe { let cur = current_raw(); if !cur.is_null() && (*cur).state == ProcessState::Ready { (*cur).state = ProcessState::Running; } }
     // [2.2.0] Si se reanuda aquí mismo (un AP sin nadie más listo: no hubo
-    // cambio de contexto ni `preparar_cpu_para`), los watchpoints que el
+    // cambio de contexto ni `prepare_cpu_for`), los watchpoints que el
     // trazador armó desde otra CPU mientras estaba detenido sólo están en el
     // `Process`: hay que cargarlos en los DR de esta CPU. Sin esto la sesión de
     // `dbg --buftest` no veía ninguna parada cuando el hijo caía en un AP.
@@ -54,7 +54,7 @@ pub fn stop_for_tracer(pid: u64, signum: u8, addr: u64) -> bool {
     }
     let Some(i) = idx else { return false };
     let es_actual = crate::arch::percpu::pid_actual() == pid;
-    let (interesado, es_hijo) = unsafe {
+    let (interested, is_child) = unsafe {
         let proc = &mut *ptab.processes[i].as_mut_ptr();
         proc.state = ProcessState::Stopped;
         proc.stop_signal = signum;
@@ -76,18 +76,18 @@ pub fn stop_for_tracer(pid: u64, signum: u8, addr: u64) -> bool {
         }
         // El trazador (o el padre, si no hay trazador designado) deja de estar
         // bloqueado: tiene una parada que recoger con `waitpid`.
-        let interesado = if proc.ptrace_traced && proc.ptrace_tracer != 0 {
+        let interested = if proc.ptrace_traced && proc.ptrace_tracer != 0 {
             proc.ptrace_tracer
         } else {
             proc.ppid
         };
-        (interesado, proc.ppid)
+        (interested, proc.ppid)
     };
-    let _ = es_hijo;
+    let _ = is_child;
     for p in ptab.processes.iter_mut() {
         unsafe {
             let qq = p.as_mut_ptr();
-            if (*qq).pid == interesado && (*qq).state == ProcessState::Blocked {
+            if (*qq).pid == interested && (*qq).state == ProcessState::Blocked {
                 (*qq).state = ProcessState::Ready;
             }
         }
@@ -99,7 +99,7 @@ pub fn stop_for_tracer(pid: u64, signum: u8, addr: u64) -> bool {
 /// frame guardado, de modo que la ejecución se detenga tras UNA instrucción.
 pub fn cont_process(pid: u64, singlestep: bool) -> bool {
     let mut ptab = PROCESS_TABLE.lock();
-    let mut encontrado = false;
+    let mut found = false;
     for p in ptab.processes.iter_mut() {
         unsafe {
             let proc = &mut *p.as_mut_ptr();
@@ -111,13 +111,13 @@ pub fn cont_process(pid: u64, singlestep: bool) -> bool {
                 proc.stop_reported = true;
                 proc.stop_addr = 0;
                 proc.ptrace_singlestep = singlestep;
-                encontrado = true;
+                found = true;
                 break;
             }
         }
     }
     drop(ptab);
-    if !encontrado {
+    if !found {
         return false;
     }
     // TF se escribe en el frame que el `iretq` restaurará (bandera de paso a
@@ -157,10 +157,10 @@ pub fn saved_frame_of(pid: u64) -> Option<u64> {
 /// `schedule_tick`: 0 = continuar el proceso actual).
 pub fn switch_away() -> u64 {
     unsafe {
-        // [T-015/28 huérfanos] Identidad estricta (ver `current_estricto`): el
+        // [T-015/28 huérfanos] Identidad estricta (ver `current_strict`): el
         // fallback de `current_raw` podía des-promover y "liberar" un proceso
         // ajeno si el lookup por pid fallaba.
-        let cur = crate::process::scheduler::current_estricto();
+        let cur = crate::process::scheduler::current_strict();
         let next = pick_next_ready();
         if next.is_null() {
             return 0;
@@ -171,8 +171,8 @@ pub fn switch_away() -> u64 {
         // los syscalls del siguiente (se veía como "caller=3" ejecutando el
         // `waitpid` del padre). También hay que conmutar TSS.RSP0, CR3 y
         // FS_BASE (TLS), igual que el planificador.
-        crate::process::scheduler::avisar_si_doble((*next).pid, "switch_away");
-        { let _linea = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
+        crate::process::scheduler::warn_if_double((*next).pid, "switch_away");
+        { let _line = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
             serial::write_str("SCHED[");
             serial::write_usize(crate::arch::percpu::indice_actual());
             serial::write_str("]: switch_away -> PID ");
@@ -198,7 +198,7 @@ pub fn switch_away() -> u64 {
             if top >= crate::process::signals::KERNEL_FRAME_SIZE as u64 {
                 (*cur).kernel_rsp = top - crate::process::signals::KERNEL_FRAME_SIZE as u64;
             }
-            crate::process::scheduler::diferir_liberacion(cur);
+            crate::process::scheduler::defer_release(cur);
         } // [E3d]
         (*next).en_cpu = crate::arch::percpu::indice_actual() as u8;
         set_tss_rsp0((*next).kernel_stack_top as u64);
@@ -240,13 +240,13 @@ pub fn find_waitable(
     parent_pid: u64, target_pid: i64, caller_pgid: u64, want_stops: bool,
 ) -> (bool, Option<(u64, i32, bool)>) {
     let ptab = PROCESS_TABLE.lock();
-    find_waitable_guardado(&ptab, parent_pid, target_pid, caller_pgid, want_stops)
+    find_waitable_saved(&ptab, parent_pid, target_pid, caller_pgid, want_stops)
 }
 
 /// [FIX EXIT-DEADLOCK-2] Variante con la tabla YA tomada: `sys_waitpid` la usa
 /// para re-escanear y bloquearse de forma atómica (sin la ventana de lost
 /// wakeup entre el escaneo y el `Blocked`).
-pub fn find_waitable_guardado(
+pub fn find_waitable_saved(
     ptab: &ProcessTable,
     parent_pid: u64, target_pid: i64, caller_pgid: u64, want_stops: bool,
 ) -> (bool, Option<(u64, i32, bool)>) {
@@ -255,9 +255,9 @@ pub fn find_waitable_guardado(
         unsafe {
             let proc = &mut *(p.as_ptr() as *mut Process);
             if proc.state == ProcessState::Dead { continue; }
-            let es_hijo = proc.ppid == parent_pid;
-            let es_trazado_por_mi = proc.ptrace_traced && proc.ptrace_tracer == parent_pid;
-            if !es_hijo && !es_trazado_por_mi { continue; }
+            let is_child = proc.ppid == parent_pid;
+            let is_traced_by_me = proc.ptrace_traced && proc.ptrace_tracer == parent_pid;
+            if !is_child && !is_traced_by_me { continue; }
             let matches = if target_pid == -1 {
                 true
             } else if target_pid == 0 {
@@ -273,7 +273,7 @@ pub fn find_waitable_guardado(
                 return (true, Some((proc.pid, proc.wait_status(), false)));
             }
             if proc.state == ProcessState::Stopped && !proc.stop_reported
-                && (want_stops || es_trazado_por_mi)
+                && (want_stops || is_traced_by_me)
             {
                 let sig = if proc.stop_signal == 0 { 5u8 } else { proc.stop_signal };
                 proc.stop_reported = true;
@@ -312,9 +312,9 @@ pub fn get_state_char(pid: u64) -> char {
 /// Sube por `ppid` hasta encontrar un proceso del grupo (verdadero) o quedarse
 /// sin padre (falso). Como `task_is_descendant` de Yama: cuenta la igualdad y
 /// compara grupos, no hilos. El recorrido está acotado por el tamaño de la tabla.
-pub fn desciende_de(pid: u64, tgid: u64) -> bool {
+pub fn descends_from(pid: u64, tgid: u64) -> bool {
     let ptab = PROCESS_TABLE.lock();
-    let buscar = |pid: u64| -> Option<(u64, u64)> {
+    let find = |pid: u64| -> Option<(u64, u64)> {
         for p in &ptab.processes {
             let proc = unsafe { &*p.as_ptr() };
             if proc.pid == pid && proc.state != ProcessState::Dead {
@@ -325,10 +325,10 @@ pub fn desciende_de(pid: u64, tgid: u64) -> bool {
     };
     let mut actual = pid;
     for _ in 0..=MAX_PROCS {
-        let Some((g, padre)) = buscar(actual) else { return false };
+        let Some((g, parent)) = find(actual) else { return false };
         if g == tgid { return true; }
-        if padre == 0 || padre == actual { return false; }
-        actual = padre;
+        if parent == 0 || parent == actual { return false; }
+        actual = parent;
     }
     false
 }

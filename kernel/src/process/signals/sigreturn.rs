@@ -16,7 +16,7 @@ use super::*;
 /// contexto fue reencauzado hacia él.
 #[allow(clippy::too_many_arguments)]
 /// [T-020] ¿El proceso actual tiene un manejador de usuario (ni SIG_DFL ni SIG_IGN) para `sig`?
-pub fn tiene_manejador(sig: u32) -> bool {
+pub fn has_handler(sig: u32) -> bool {
     if sig as usize >= 64 { return false; }
     let guard = PROCESS_TABLE.lock();
     match guard.current_process_ref() {
@@ -33,7 +33,7 @@ pub fn deliver_from_exception(
     rax: u64, rbx: u64, rcx: u64, rdx: u64, rsi: u64, rdi: u64,
     r8: u64, r9: u64, r10: u64, r11: u64, r12: u64, r13: u64, r14: u64,
     r15: u64, rbp: u64,
-    fallo: InfoFallo,
+    fault: FaultInfo,
 ) -> bool {
     let frame_rsp = match current_saved_frame() {
         Some(v) => v,
@@ -87,7 +87,7 @@ pub fn deliver_from_exception(
         return false; // SIG_DFL -> el llamador aplica la acción por defecto
     }
 
-    match setup_user_handler(frame_rsp, sig, handler as u64, sa_mask, old_blocked, old_blocked, Some(rax), sa_flags, restorer, Some(fallo)) {
+    match setup_user_handler(frame_rsp, sig, handler as u64, sa_mask, old_blocked, old_blocked, Some(rax), sa_flags, restorer, Some(fault)) {
         Ok(true) => {
             consume_signal(sig);
             stat_bump(0);

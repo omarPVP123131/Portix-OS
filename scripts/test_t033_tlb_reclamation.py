@@ -89,12 +89,12 @@ class TlbLifecycle(unittest.TestCase):
     process = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
 
     def test_exec_lider_retira_hermanos_y_espera_cr3(self):
-        body = function_body(self.process, "pub fn execve_desde_hilo(")
-        leader = body[body.index("if unsafe { !(*cur).es_hilo }"):body.index("let (tid, tgid)")]
-        self.assertIn("terminar_hilo_del_grupo(t, 0)", leader)
-        self.assertIn("hilos_del_grupo(pid, pid) == 0", leader)
+        body = function_body(self.process, "pub fn execve_from_thread(")
+        leader = body[body.index("if unsafe { !(*cur).is_thread }"):body.index("let (tid, tgid)")]
+        self.assertIn("terminate_group_thread(t, 0)", leader)
+        self.assertIn("group_threads(pid, pid) == 0", leader)
         self.assertIn("!crate::arch::percpu::cr3_en_otra_cpu(cr3)", leader)
-        self.assertLess(leader.index("esperar_sin_cgn"), leader.index("return Ok(false)"))
+        self.assertLess(leader.index("wait_without_bkl"), leader.index("return Ok(false)"))
 
     def test_exec_pila_solo_tras_quiescencia(self):
         body = function_body(SYSCALL, "fn sys_execve(")
@@ -108,21 +108,21 @@ class TlbLifecycle(unittest.TestCase):
 
     def test_exit_timeout_conserva_pila(self):
         # [T-207] La pila de usuario se libera con el resto del espacio, sólo en
-        # `liberar_mm`, y sólo cuando nadie usa el CR3: `entregar_mm` lo manda a
+        # `release_mm`, y sólo cuando nadie usa el CR3: `hand_over_mm` lo manda a
         # la cola si otra CPU o una ranura viva lo tiene, y el camino de cola
         # llena vuelve a mirarlo antes de liberar.
         body = function_body(self.process, "pub fn process_exit(")
         guard = body.index("if cr3_liberable {\n")
         self.assertLess(body.index("cr3_liberable = false;"), guard)
-        self.assertGreater(body.index("entregar_mm(m, 0)"), guard)
+        self.assertGreater(body.index("hand_over_mm(m, 0)"), guard)
         self.assertNotIn("liberar_marcos_usuario_contiguos", body)
-        lleno = body[body.index("if let Err(m) = entregar_mm"):]
-        self.assertLess(lleno.index("if mm_en_uso(cr3, 0)"), lleno.index("liberar_mm(&m)"))
-        lib = function_body(self.process, "fn liberar_mm(")
+        lleno = body[body.index("if let Err(m) = hand_over_mm"):]
+        self.assertLess(lleno.index("if mm_in_use(cr3, 0)"), lleno.index("release_mm(&m)"))
+        lib = function_body(self.process, "fn release_mm(")
         self.assertIn("paging::liberar_marcos_usuario_contiguos(m.us_phys", lib)
-        ent = function_body(self.process, "pub fn entregar_mm(")
-        self.assertLess(ent.index("if !mm_en_uso(m.cr3, excepto)"), ent.index("liberar_mm(&m)"))
-        uso = function_body(self.process, "fn mm_en_uso(")
+        ent = function_body(self.process, "pub fn hand_over_mm(")
+        self.assertLess(ent.index("if !mm_in_use(m.cr3, except)"), ent.index("release_mm(&m)"))
+        uso = function_body(self.process, "fn mm_in_use(")
         self.assertIn("cr3_en_otra_cpu(cr3)", uso)
 
     def test_reclamacion_rechaza_raiz_activa_y_lotes(self):
@@ -138,24 +138,24 @@ class SecondaryExecRetirement(unittest.TestCase):
     def test_active_leader_parks_without_reaping_mm(self):
         proc = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
         sched = rust_source.read_module(ROOT / "kernel/src/process/scheduler.rs")
-        body = function_body(proc, "pub fn execve_desde_hilo(")
-        self.assertNotIn("terminar_hilo_del_grupo(tgid, 0)", body)
-        self.assertLess(body.index("let solos = esperar_sin_cgn"), body.index("exec_solicitar_retiro_lider(tgid, token)?"))
-        after_ack = body[body.index("exec_solicitar_retiro_lider(tgid, token)?") + len("exec_solicitar_retiro_lider(tgid, token)?"):]
+        body = function_body(proc, "pub fn execve_from_thread(")
+        self.assertNotIn("terminate_group_thread(tgid, 0)", body)
+        self.assertLess(body.index("let alone = wait_without_bkl"), body.index("exec_request_leader_retire(tgid, token)?"))
+        after_ack = body[body.index("exec_request_leader_retire(tgid, token)?") + len("exec_request_leader_retire(tgid, token)?"):]
         self.assertNotIn("return Err(", after_ack)
-        self.assertIn("lp.exec_estacionado = true", after_ack)
-        self.assertNotIn("lp.exec_estacionado = false", after_ack)
+        self.assertIn("lp.exec_parked = true", after_ack)
+        self.assertNotIn("lp.exec_parked = false", after_ack)
         trampoline = function_body(sched, 'pub extern "C" fn process_exit_trampoline(')
-        branch = function_body(trampoline, "if (*cur).exec_retirando")
+        branch = function_body(trampoline, "if (*cur).exec_retiring")
         self.assertIn("ProcessState::Blocked", branch)
         self.assertIn("fijar_pid_actual(0)", branch)
         self.assertNotIn("process_exit(", branch)
         self.assertIn("ret_addr = 0", branch)
         self.assertIn("let _table = PROCESS_TABLE.lock()", branch)
-        self.assertIn("exec_estacionado = true", branch)
-        self.assertIn("!(*ptr).exec_estacionado", sched)
-        self.assertLess(trampoline.index("paging::write_cr3(kcr3)"), trampoline.index("if (*cur).exec_retirando"))
-        self.assertLess(trampoline.index("diferir_pila_propia(pid)"), trampoline.index("if (*cur).exec_retirando"))
+        self.assertIn("exec_parked = true", branch)
+        self.assertIn("!(*ptr).exec_parked", sched)
+        self.assertLess(trampoline.index("paging::write_cr3(kcr3)"), trampoline.index("if (*cur).exec_retiring"))
+        self.assertLess(trampoline.index("defer_own_stack(pid)"), trampoline.index("if (*cur).exec_retiring"))
 
     def test_timeout_hook_only_in_test_cfg(self):
         self.assertIn("#[cfg(portix_tlb_fault_test)]\n        498 =>", SYSCALL)
@@ -169,7 +169,7 @@ class ExecFrameValidation(unittest.TestCase):
     def test_frame_rejected_before_preparation_and_commit(self):
         body = function_body(SYSCALL, "fn sys_execve(")
         check = body.index("if !exec_frame_valido(")
-        for marker in ["paging::new_address_space()", "process::execve_desde_hilo(",
+        for marker in ["paging::new_address_space()", "process::execve_from_thread(",
                        "process::fd_close(proc, i)", "proc.cr3 = new_cr3;"]:
             self.assertLess(check, body.index(marker))
         self.assertNotIn("return SyscallResult(-14i64 as u64, 0)", body[body.index("proc.cr3 = new_cr3;"):])
@@ -209,44 +209,44 @@ class ExecCancellation(unittest.TestCase):
         signals = rust_source.read_module(ROOT / "kernel/src/process/signals.rs")
         body = function_body(signals, "pub fn deliver_pending(")
         guard = body.index("let _retire = crate::arch::bkl::Guard::tomar()")
-        check = body.index("if unsafe { (*cur).exec_retirando } &&", guard)
+        check = body.index("if unsafe { (*cur).exec_retiring } &&", guard)
         self.assertLess(guard, check)
         self.assertLess(check, body.index("super::scheduler::process_exit_trampoline()", check))
 
     def test_request_does_not_inject_user_signal_and_clears_on_timeout(self):
         proc = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
-        body = function_body(proc, "fn exec_solicitar_retiro_lider(")
+        body = function_body(proc, "fn exec_request_leader_retire(")
         self.assertNotIn("sig_pending", body)
-        self.assertNotIn("terminar_hilo_del_grupo", body)
+        self.assertNotIn("terminate_group_thread", body)
         cancel = function_body(body, "if !ok")
-        self.assertIn("(*l).exec_retirando = false", cancel)
-        self.assertIn("assert!(!(*l).exec_estacionado", cancel)
+        self.assertIn("(*l).exec_retiring = false", cancel)
+        self.assertIn("assert!(!(*l).exec_parked", cancel)
         self.assertIn("PROCESS_TABLE.lock()", cancel)
 
 
 class ExecTransactionOwnership(unittest.TestCase):
     def test_claim_precedes_candidate_and_release_precedes_noreturn(self):
         body = function_body(SYSCALL, "fn sys_execve(")
-        self.assertLess(body.index("process::iniciar_exec()"), body.index("paging::new_address_space()"))
+        self.assertLess(body.index("process::start_exec()"), body.index("paging::new_address_space()"))
         self.assertLess(body.index("drop(exec_transaccion)"), body.index("if proc.ptrace_traced"))
         self.assertLess(body.index("drop(exec_transaccion)"), body.index("crate::arch::smp::ap_ir_a_ocioso()"))
 
     def test_token_guard_has_no_process_pointer_and_moves_with_identity(self):
         proc = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
-        self.assertIn("pub struct ExecTransaccion { token: u64 }", proc)
-        drop = function_body(proc, "impl Drop for ExecTransaccion")
-        self.assertIn("(*p).exec_transaccion == self.token", drop)
-        body = function_body(proc, "pub fn execve_desde_hilo(")
-        self.assertIn("cp.exec_transaccion = lp.exec_transaccion", body)
-        self.assertIn("lp.exec_transaccion = 0", body)
-        self.assertIn("drop(tabla_identidad)", body)
+        self.assertIn("pub struct ExecTransaction { token: u64 }", proc)
+        drop = function_body(proc, "impl Drop for ExecTransaction")
+        self.assertIn("(*p).exec_transaction == self.token", drop)
+        body = function_body(proc, "pub fn execve_from_thread(")
+        self.assertIn("cp.exec_transaction = lp.exec_transaction", body)
+        self.assertIn("lp.exec_transaction = 0", body)
+        self.assertIn("drop(identity_table)", body)
 
     def test_ack_revalidated_with_owner_after_wait(self):
         proc = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
-        body = function_body(proc, "fn exec_solicitar_retiro_lider(")
-        self.assertIn("let ok = observado && exec_lider_acusado(tgid, token)", body)
-        ack = function_body(proc, "fn exec_lider_acusado(")
-        self.assertIn("if (*p).exec_transaccion != token { return false; }", ack)
+        body = function_body(proc, "fn exec_request_leader_retire(")
+        self.assertIn("let ok = observed && exec_leader_acked(tgid, token)", body)
+        ack = function_body(proc, "fn exec_leader_acked(")
+        self.assertIn("if (*p).exec_transaction != token { return false; }", ack)
         self.assertIn("exec cancellation by non-owner", body)
 
 
@@ -254,9 +254,9 @@ class CloneDuringExec(unittest.TestCase):
     def test_thread_rejected_before_any_candidate_allocation(self):
         proc = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
         body = function_body(proc, "pub fn process_clone_thread(")
-        check = body.index("if lider.exec_transaccion != 0")
+        check = body.index("if leader.exec_transaction != 0")
         self.assertLess(body.index("assert!(crate::arch::bkl::soy_dueno()"), check)
-        self.assertLess(body.index("let _tabla_exec = PROCESS_TABLE.lock()"), check)
+        self.assertLess(body.index("let _exec_table = PROCESS_TABLE.lock()"), check)
         self.assertLess(check, body.index("alloc_slot_and_pid()"))
         self.assertLess(check, body.index("kernel_stack::allocate()"))  # [T-251] antes alloc_zeroed
         self.assertNotIn("soltar_todo()", body)
@@ -316,33 +316,33 @@ class ExecRetirementInterruptState(unittest.TestCase):
 class DispatchRetirement(unittest.TestCase):
     def test_claim_and_owner_decision_share_table_lock(self):
         proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
-        body = function_body(proc, 'pub fn terminar_hilo_del_grupo(')
+        body = function_body(proc, 'pub fn terminate_group_thread(')
         self.assertIn('assert!(crate::arch::bkl::soy_dueno()', body)
         decision = function_body(body, 'let cpu =')
         self.assertIn('let guard = PROCESS_TABLE.lock()', decision)
-        self.assertIn('if p.en_cpu != types::SIN_CPU', decision)
-        self.assertIn('p.retiro_reclamando = true', decision)
-        self.assertIn('p.salir_solo = true', decision)
+        self.assertIn('if p.en_cpu != types::NO_CPU', decision)
+        self.assertIn('p.retire_claiming = true', decision)
+        self.assertIn('p.exit_alone = true', decision)
         self.assertNotIn('process_exit(', decision)
         self.assertLess(body.index('let cpu ='), body.index('process_exit(t, code)'))
 
     def test_scheduler_and_manual_entry_exclude_retirement_claim(self):
         scheduler = rust_source.read_module(ROOT / 'kernel/src/process/scheduler.rs')
         body = function_body(scheduler, 'pub unsafe fn pick_next_ready(')
-        self.assertEqual(body.count('!(*ptr).retiro_reclamando'), 2)
+        self.assertEqual(body.count('!(*ptr).retire_claiming'), 2)
         proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
         enter = function_body(proc, 'pub fn set_current(')
-        self.assertLess(enter.index('(*target).retiro_reclamando'), enter.index('(*target).state = ProcessState::Running'))
+        self.assertLess(enter.index('(*target).retire_claiming'), enter.index('(*target).state = ProcessState::Running'))
         alloc = function_body(proc, 'fn alloc_slot_and_pid(')
-        self.assertIn('(*pp).retiro_reclamando = false', alloc)
+        self.assertIn('(*pp).retire_claiming = false', alloc)
 
     def test_zombie_requires_stack_handoff_not_state_alone(self):
         proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
-        body = function_body(proc, 'pub fn terminar_hilo_del_grupo(')
-        self.assertIn('p.en_cpu == types::SIN_CPU && p.kernel_stack_base == 0', body)
+        body = function_body(proc, 'pub fn terminate_group_thread(')
+        self.assertIn('p.en_cpu == types::NO_CPU && p.kernel_stack_base == 0', body)
         scheduler = rust_source.read_module(ROOT / 'kernel/src/process/scheduler.rs')
         exit = function_body(scheduler, 'pub extern "C" fn process_exit_trampoline(')
-        self.assertLess(exit.index('crate::process::diferir_pila_propia(pid)'), exit.index('(*cur).state = ProcessState::Zombie'))
+        self.assertLess(exit.index('crate::process::defer_own_stack(pid)'), exit.index('(*cur).state = ProcessState::Zombie'))
         self.assertLess(exit.index('paging::write_cr3(kcr3)'), exit.index('(*cur).state = ProcessState::Zombie'))
 
 
@@ -351,13 +351,13 @@ class DispatchWindowProbe(unittest.TestCase):
         smp = (ROOT / 'kernel/src/arch/smp.rs').read_text()
         tick = function_body(smp, 'pub extern "C" fn ap_tick_rust(')
         self.assertLess(tick.index('pick_next_ready()'), tick.index('exec_test_dispatch_pause(next)'))
-        self.assertLess(tick.index('exec_test_dispatch_pause(next)'), tick.index('preparar_cpu_para(next)'))
+        self.assertLess(tick.index('exec_test_dispatch_pause(next)'), tick.index('prepare_cpu_for(next)'))
         self.assertIn('#[cfg(portix_tlb_fault_test)]\n        crate::process::exec_test_dispatch_pause(next)', tick)
         proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
         hook = function_body(proc, 'pub unsafe fn exec_test_dispatch_pause(')
         self.assertIn('assert_eq!(crate::arch::percpu::pid_actual(), 0)', hook)
         self.assertNotIn('PROCESS_TABLE.lock()', hook)
-        retire = function_body(proc, 'pub fn terminar_hilo_del_grupo(')
+        retire = function_body(proc, 'pub fn terminate_group_thread(')
         self.assertIn('stack_owned=1 signal=1', retire)
         self.assertIn('DISPATCH_TEST_RELEASE.store(true', retire)
         self.assertNotIn('DISPATCH_TEST_RELEASE', function_body(retire, 'let cpu ='))
@@ -366,14 +366,14 @@ class DispatchWindowProbe(unittest.TestCase):
 class LeaderClosure(unittest.TestCase):
     def test_request_by_identity_never_reaps_or_publishes_zombie(self):
         proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
-        body = function_body(proc, 'pub fn solicitar_cierre_lider(')
+        body = function_body(proc, 'pub fn request_leader_close(')
         self.assertIn('assert!(crate::arch::bkl::soy_dueno()', body)
         decision = function_body(body, 'let cpu =')
         self.assertIn('PROCESS_TABLE.lock()', decision)
-        self.assertIn('(*p).en_cpu != types::SIN_CPU', decision)
-        self.assertIn('(*p).lider_salio = true', decision)
+        self.assertIn('(*p).en_cpu != types::NO_CPU', decision)
+        self.assertIn('(*p).leader_exited = true', decision)
         self.assertIn('(*p).term_signal = term_signal', decision)
-        self.assertIn('(*p).salir_solo = true', decision)
+        self.assertIn('(*p).exit_alone = true', decision)
         self.assertNotIn('state = ProcessState::Zombie', body)
         self.assertNotIn('process_exit(', body)
         self.assertNotIn('fd_close(', body)
@@ -387,16 +387,16 @@ class LeaderClosure(unittest.TestCase):
         self.assertNotIn('cerrar_lider_dormido', SYSCALL)
         for signature in ['fn sys_exit_hilo(', 'fn sys_exit_group(']:
             body = function_body(SYSCALL, signature)
-            self.assertIn('solicitar_cierre_lider(', body)
+            self.assertIn('request_leader_close(', body)
             self.assertNotIn('pid_en_otra_cpu(tgid)', body)
-        fatal = function_body(proc, 'pub fn matar_grupo_por_senal(')
-        self.assertIn('solicitar_cierre_lider(tgid, code, term_signal)', fatal)
+        fatal = function_body(proc, 'pub fn kill_group_by_signal(')
+        self.assertIn('request_leader_close(tgid, code, term_signal)', fatal)
 
     def test_fd_cleanup_is_local_and_preserves_exec_candidate_handoff(self):
         scheduler = rust_source.read_module(ROOT / 'kernel/src/process/scheduler.rs')
         body = function_body(scheduler, 'pub extern "C" fn process_exit_trampoline(')
-        self.assertIn('if !(*cur).exec_retirando && !(*cur).es_hilo', body)
-        self.assertLess(body.index('diferir_pila_propia(pid)'), body.index('super::fd_close('))
+        self.assertIn('if !(*cur).exec_retiring && !(*cur).is_thread', body)
+        self.assertLess(body.index('defer_own_stack(pid)'), body.index('super::fd_close('))
         self.assertLess(body.index('super::fd_close('), body.index('(*cur).state = ProcessState::Zombie'))
 
 
@@ -404,11 +404,11 @@ class LeaderDispatchProbe(unittest.TestCase):
     def test_pause_selects_leader_and_release_requires_owned_non_zombie(self):
         proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
         pause = function_body(proc, 'pub unsafe fn exec_test_dispatch_pause(')
-        self.assertIn('!(*next).es_hilo && (*next).pid == group', pause)
-        request = function_body(proc, 'pub fn solicitar_cierre_lider(')
+        self.assertIn('!(*next).is_thread && (*next).pid == group', pause)
+        request = function_body(proc, 'pub fn request_leader_close(')
         self.assertIn('#[cfg(portix_tlb_fault_test)]', request)
         self.assertIn('p.state != ProcessState::Zombie', request)
-        self.assertIn('p.kernel_stack_base != 0 && !p.retiro_reclamando', request)
+        self.assertIn('p.kernel_stack_base != 0 && !p.retire_claiming', request)
         self.assertIn('p.ppid != 0', request)
         self.assertIn('DISPATCH_TEST_RELEASE.store(true', request)
         self.assertNotIn('DISPATCH_TEST_RELEASE', function_body(request, 'let cpu ='))
@@ -423,9 +423,9 @@ class FatalExceptionExit(unittest.TestCase):
         body = function_body(isr, 'fn try_recover_ring3(')
         kernel = function_body(body, 'if !is_from_ring3()')
         self.assertIn('return 0;', kernel)
-        self.assertNotIn('preparar_terminacion_por_senal', kernel)
-        self.assertLess(body.index('crate::arch::bkl::tomar()'), body.index('preparar_terminacion_por_senal(sig, pid)'))
-        self.assertLess(body.index('preparar_terminacion_por_senal(sig, pid)'), body.index('process_exit_trampoline()'))
+        self.assertNotIn('prepare_signal_termination', kernel)
+        self.assertLess(body.index('crate::arch::bkl::tomar()'), body.index('prepare_signal_termination(sig, pid)'))
+        self.assertLess(body.index('prepare_signal_termination(sig, pid)'), body.index('process_exit_trampoline()'))
         self.assertNotIn('process_exit(', isr)
         self.assertNotIn('pick_next_ready()', body)
         self.assertNotIn('write_cr3(', body)
@@ -452,7 +452,7 @@ class ExitHandoffContract(unittest.TestCase):
         proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
         body = function_body(proc, 'pub fn process_exit(')
         self.assertLess(body.index('assert!(crate::arch::bkl::soy_dueno()'), body.index('PROCESS_TABLE.lock()'))
-        check = body.index('assert!(salida_tiene_handoff(')
+        check = body.index('assert!(exit_has_handoff(')
         stack = body.index('process_exit would release its active kernel stack')
         self.assertLess(check, stack)
         self.assertLess(stack, body.index('(*ptr).state = ProcessState::Dead'))
@@ -462,8 +462,8 @@ class ExitHandoffContract(unittest.TestCase):
 
     def test_predicate_never_allows_a_claim_to_override_cpu_ownership(self):
         proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
-        body = function_body(proc, 'fn salida_tiene_handoff(')
-        self.assertIn('en_cpu == types::SIN_CPU && (retiro || pila == 0)', body)
+        body = function_body(proc, 'fn exit_has_handoff(')
+        self.assertIn('en_cpu == types::NO_CPU && (retire || stack == 0)', body)
 
 
 class ExitContractNegativeProbe(unittest.TestCase):

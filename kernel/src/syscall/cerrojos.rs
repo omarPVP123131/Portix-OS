@@ -149,7 +149,7 @@ fn clave(e: &FdEntry) -> (u64, u64) {
         FdType::Stdin | FdType::Stdout | FdType::Stderr => (ESP, 0),
         FdType::Device(d) => (ESP + 1, match d.dev_type {
             // [T-090] Cada nodo de bloque, el suyo (mayor·256+menor por encima de las clases sin dato).
-            crate::process::DeviceType::Bloque(c) => 0x1_0000 + c as u64,
+            crate::process::DeviceType::Block(c) => 0x1_0000 + c as u64,
             crate::process::DeviceType::Kbd => 0,
             crate::process::DeviceType::Null => 2,
             crate::process::DeviceType::Zero => 3,
@@ -157,7 +157,7 @@ fn clave(e: &FdEntry) -> (u64, u64) {
             crate::process::DeviceType::Dsp => 5,
             crate::process::DeviceType::Drm => 6,
             crate::process::DeviceType::Tty => 7,
-            crate::process::DeviceType::Recuperacion => 8,
+            crate::process::DeviceType::Recovery => 8,
         }),
         FdType::PipeRead(id) | FdType::PipeWrite(id) => (ESP + 2, id as u64),
         FdType::PtyMaster(id) | FdType::PtySlave(id) => (ESP + 3, id as u64),
@@ -184,7 +184,7 @@ fn dueno_flock(e: &FdEntry, tgid: u64, fd: usize) -> u64 {
 }
 
 fn tgid_actual(p: &process::Process) -> u64 {
-    if p.es_hilo { p.tgid } else { p.pid }
+    if p.is_thread { p.tgid } else { p.pid }
 }
 
 // ── POSIX (fcntl) ────────────────────────────────────────────────────────
@@ -367,7 +367,7 @@ pub fn fcntl_cerrojo(fd: i32, cmd: i32, arg: usize) -> i64 {
         if cmd != 7 { return EAGAIN as i64; }
         if interbloqueo(dueno, otro) { espera_quitar(dueno); return EDEADLK as i64; }
         espera_poner(dueno, otro);
-        if process::signals::senal_interrumpe() { espera_quitar(dueno); return EINTR as i64; }
+        if process::signals::signal_interrupts() { espera_quitar(dueno); return EINTR as i64; }
         crate::process::scheduler::wait_hlt_preemptible();
     }
 }
@@ -402,7 +402,7 @@ pub fn flock(fd: i32, operation: i32) -> i32 {
     let esc = op == LOCK_EX;
     // Referencias de la descripción, contadas fuera del cerrojo de la tabla
     // (orden de cerrojos: el fork toma la tabla de procesos y luego ésta).
-    let refs = if ofd != 0 { process::contar_ofd(ofd).max(1) } else { 1 };
+    let refs = if ofd != 0 { process::count_ofd(ofd).max(1) } else { 1 };
     loop {
         {
             let mut t = TABLA.lock();
@@ -422,7 +422,7 @@ pub fn flock(fd: i32, operation: i32) -> i32 {
             }
         }
         if operation & LOCK_NB != 0 { return EAGAIN; } // EWOULDBLOCK
-        if process::signals::senal_interrumpe() { return EINTR; }
+        if process::signals::signal_interrupts() { return EINTR; }
         crate::process::scheduler::wait_hlt_preemptible();
     }
 }

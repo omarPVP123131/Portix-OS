@@ -27,16 +27,16 @@ pub struct Pipe {
     /// por extremo. Sus copias por dup/fork/SCM comparten el estado.
     /// Una FIFO nombrada puede tener varias aperturas independientes y NO
     /// debe compartir estos bits indiscriminadamente.
-    pub pipe_anonima: bool,
-    pub pipe_lectura_no_bloqueante: bool,
-    pub pipe_escritura_no_bloqueante: bool,
-    /// [2.2.0] Lectores que esperan datos. `esperan_pids`: procesos que se
+    pub pipe_anonymous: bool,
+    pub pipe_read_nonblocking: bool,
+    pub pipe_write_nonblocking: bool,
+    /// [2.2.0] Lectores que esperan datos. `waiting_pids`: procesos que se
     /// bloquearon (`Blocked`) y cedieron la CPU; el escritor los pone `Ready`.
-    /// `esperan_cpus`: CPUs cuyo proceso actual espera en `hlt` dentro de la
+    /// `waiting_cpus`: CPUs cuyo proceso actual espera en `hlt` dentro de la
     /// lectura; el escritor les manda una IPI. Antes el lector sólo volvía a
     /// mirar en el siguiente tick (10 ms por cada ida y vuelta).
-    pub esperan_pids: [u64; 4],
-    pub esperan_cpus: u64,
+    pub waiting_pids: [u64; 4],
+    pub waiting_cpus: u64,
 }
 
 impl Pipe {
@@ -52,17 +52,17 @@ impl Pipe {
             total_in: 0,
             total_out: 0,
             socket_no_bloqueante: false,
-            pipe_anonima: false,
-            pipe_lectura_no_bloqueante: false,
-            pipe_escritura_no_bloqueante: false,
-            esperan_pids: [0; 4],
-            esperan_cpus: 0,
+            pipe_anonymous: false,
+            pipe_read_nonblocking: false,
+            pipe_write_nonblocking: false,
+            waiting_pids: [0; 4],
+            waiting_cpus: 0,
         }
     }
 }
 
 /// (bytes escritos en total, bytes leidos en total) de una tuberia.
-pub fn pipe_totales(pipe_id: u32) -> (u64, u64) {
+pub fn pipe_totals(pipe_id: u32) -> (u64, u64) {
     let table = PIPE_TABLE.lock();
     table.pipes.get(pipe_id as usize).map(|p| (p.total_in, p.total_out)).unwrap_or((0, 0))
 }
@@ -88,11 +88,11 @@ pub fn pipe_alloc() -> Option<u32> {
             p.total_in = 0;
             p.total_out = 0;
             p.socket_no_bloqueante = false;
-            p.pipe_anonima = false;
-            p.pipe_lectura_no_bloqueante = false;
-            p.pipe_escritura_no_bloqueante = false;
-            p.esperan_pids = [0; 4];
-            p.esperan_cpus = 0;
+            p.pipe_anonymous = false;
+            p.pipe_read_nonblocking = false;
+            p.pipe_write_nonblocking = false;
+            p.waiting_pids = [0; 4];
+            p.waiting_cpus = 0;
             return Some(i as u32);
         }
     }
@@ -101,10 +101,10 @@ pub fn pipe_alloc() -> Option<u32> {
 
 /// Identifica la tubería anónima para compartir por extremo los flags de su
 /// única descripción abierta. La FIFO nombrada sigue distinguiéndose.
-pub fn pipe_marcar_anonima(pipe_id: u32) {
-    let mut tabla = PIPE_TABLE.lock();
-    if let Some(p) = tabla.pipes.get_mut(pipe_id as usize) {
-        if p.in_use { p.pipe_anonima = true; }
+pub fn pipe_mark_anonymous(pipe_id: u32) {
+    let mut table = PIPE_TABLE.lock();
+    if let Some(p) = table.pipes.get_mut(pipe_id as usize) {
+        if p.in_use { p.pipe_anonymous = true; }
     }
 }
 
@@ -142,9 +142,9 @@ pub fn pipe_read_bytes(pipe_id: u32, out: &mut [u8]) -> usize {
         _ => return 0,
     };
     let n = out.len().min(p.count);
-    let primero = n.min(PIPE_BUF_SIZE - p.tail);
-    out[..primero].copy_from_slice(&p.buf[p.tail..p.tail + primero]);
-    out[primero..n].copy_from_slice(&p.buf[..n - primero]);
+    let first = n.min(PIPE_BUF_SIZE - p.tail);
+    out[..first].copy_from_slice(&p.buf[p.tail..p.tail + first]);
+    out[first..n].copy_from_slice(&p.buf[..n - first]);
     p.tail = (p.tail + n) % PIPE_BUF_SIZE;
     p.count -= n;
     p.total_out += n as u64;
@@ -153,16 +153,16 @@ pub fn pipe_read_bytes(pipe_id: u32, out: &mut [u8]) -> usize {
 
 /// [2.2.0] Escribe lo que quepa de `datos` con un solo cerrojo. Devuelve los
 /// bytes escritos (0 si no hay lectores o la tubería está llena).
-pub fn pipe_write_bytes(pipe_id: u32, datos: &[u8]) -> usize {
+pub fn pipe_write_bytes(pipe_id: u32, data: &[u8]) -> usize {
     let mut table = PIPE_TABLE.lock();
     let p = match table.pipes.get_mut(pipe_id as usize) {
         Some(p) if p.in_use && p.readers > 0 => p,
         _ => return 0,
     };
-    let n = datos.len().min(PIPE_BUF_SIZE - p.count);
-    let primero = n.min(PIPE_BUF_SIZE - p.head);
-    p.buf[p.head..p.head + primero].copy_from_slice(&datos[..primero]);
-    p.buf[..n - primero].copy_from_slice(&datos[primero..n]);
+    let n = data.len().min(PIPE_BUF_SIZE - p.count);
+    let first = n.min(PIPE_BUF_SIZE - p.head);
+    p.buf[p.head..p.head + first].copy_from_slice(&data[..first]);
+    p.buf[..n - first].copy_from_slice(&data[first..n]);
     p.head = (p.head + n) % PIPE_BUF_SIZE;
     p.count += n;
     p.total_in += n as u64;
@@ -171,7 +171,7 @@ pub fn pipe_write_bytes(pipe_id: u32, datos: &[u8]) -> usize {
 }
 
 /// [2.2.0] Veces que un escritor despertó a un lector dormido en una tubería.
-pub static PIPE_DESPERTARES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static PIPE_WAKEUPS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// [2.2.0] Sube con cada escritura en cualquier tubería y con cada cierre del
 /// último escritor. El lector que sondea antes de dormir sólo mira este
@@ -227,7 +227,7 @@ pub fn pipe_poll_before_sleep(still_idle: &dyn Fn() -> bool) -> bool {
 /// inscripción van bajo el mismo cerrojo que usa el escritor, así que un
 /// `write` no puede colarse entre las dos. `cpu = Some(i)`: espera en `hlt`
 /// en la CPU `i` sin dejarla; `None`: se bloquea y cede la CPU.
-pub fn pipe_inscribir_lector(pipe_id: u32, pid: u64, cpu: Option<usize>) -> bool {
+pub fn pipe_register_reader(pipe_id: u32, pid: u64, cpu: Option<usize>) -> bool {
     let mut table = PIPE_TABLE.lock();
     let p = match table.pipes.get_mut(pipe_id as usize) {
         Some(p) if p.in_use => p,
@@ -235,48 +235,48 @@ pub fn pipe_inscribir_lector(pipe_id: u32, pid: u64, cpu: Option<usize>) -> bool
     };
     if p.count > 0 || p.writers == 0 { return false; }
     match cpu {
-        Some(c) if c < 64 => p.esperan_cpus |= 1u64 << c,
+        Some(c) if c < 64 => p.waiting_cpus |= 1u64 << c,
         Some(_) => {}
         None => {
-            if !p.esperan_pids.contains(&pid) {
+            if !p.waiting_pids.contains(&pid) {
                 // Si no queda hueco el lector despierta igual con el tick
                 // (`sleep_until`): más lento, nunca colgado.
-                if let Some(h) = p.esperan_pids.iter_mut().find(|x| **x == 0) { *h = pid; }
+                if let Some(h) = p.waiting_pids.iter_mut().find(|x| **x == 0) { *h = pid; }
             }
         }
     }
     true
 }
 
-pub fn pipe_retirar_lector(pipe_id: u32, pid: u64, cpu: Option<usize>) {
+pub fn pipe_remove_reader(pipe_id: u32, pid: u64, cpu: Option<usize>) {
     let mut table = PIPE_TABLE.lock();
     if let Some(p) = table.pipes.get_mut(pipe_id as usize) {
         match cpu {
-            Some(c) if c < 64 => p.esperan_cpus &= !(1u64 << c),
+            Some(c) if c < 64 => p.waiting_cpus &= !(1u64 << c),
             Some(_) => {}
-            None => for h in p.esperan_pids.iter_mut() { if *h == pid { *h = 0; } },
+            None => for h in p.waiting_pids.iter_mut() { if *h == pid { *h = 0; } },
         }
     }
 }
 
 /// [2.2.0] Despierta a los lectores dormidos en la tubería: hay datos nuevos o
 /// se cerró el último escritor (EOF). Se llama sin el cerrojo de la tubería.
-pub fn pipe_despertar_lectores(pipe_id: u32) {
+pub fn pipe_wake_readers(pipe_id: u32) {
     // También el EOF (último escritor cerrado) tiene que cortar un sondeo.
     PIPE_WRITE_SEQ.fetch_add(1, core::sync::atomic::Ordering::Release);
     let (pids, cpus) = {
         let mut table = PIPE_TABLE.lock();
         match table.pipes.get_mut(pipe_id as usize) {
-            Some(p) if p.esperan_cpus != 0 || p.esperan_pids.iter().any(|x| *x != 0) => {
-                let r = (p.esperan_pids, p.esperan_cpus);
-                p.esperan_pids = [0; 4];
-                p.esperan_cpus = 0;
+            Some(p) if p.waiting_cpus != 0 || p.waiting_pids.iter().any(|x| *x != 0) => {
+                let r = (p.waiting_pids, p.waiting_cpus);
+                p.waiting_pids = [0; 4];
+                p.waiting_cpus = 0;
                 r
             }
             _ => return,
         }
     };
-    PIPE_DESPERTARES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    PIPE_WAKEUPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     for &pid in pids.iter() {
         if pid != 0 { crate::syscall::futex::poner_listo(pid, false); }
     }
@@ -305,18 +305,18 @@ pub fn pipe_peek_bytes(pipe_id: u32, out: &mut [u8]) -> usize {
 }
 
 /// [T-111] Escribe `datos` enteros o nada (no hay sitio, o la tubería no tiene lectores).
-pub fn pipe_write_atomico(pipe_id: u32, datos: &[u8]) -> bool {
+pub fn pipe_write_atomic(pipe_id: u32, data: &[u8]) -> bool {
     let mut table = PIPE_TABLE.lock();
     let p = match table.pipes.get_mut(pipe_id as usize) {
-        Some(p) if p.in_use && p.readers > 0 && PIPE_BUF_SIZE - p.count >= datos.len() => p,
+        Some(p) if p.in_use && p.readers > 0 && PIPE_BUF_SIZE - p.count >= data.len() => p,
         _ => return false,
     };
-    for &b in datos {
+    for &b in data {
         p.buf[p.head] = b;
         p.head = (p.head + 1) % PIPE_BUF_SIZE;
     }
-    p.count += datos.len();
-    p.total_in += datos.len() as u64;
+    p.count += data.len();
+    p.total_in += data.len() as u64;
     PIPE_WRITE_SEQ.fetch_add(1, core::sync::atomic::Ordering::Release);
     true
 }
@@ -348,33 +348,33 @@ pub fn pipe_close_reader(pipe_id: u32) {
         if p.readers > 0 { p.readers -= 1; }
         if p.readers == 0 && p.writers == 0 {
             p.in_use = false;
-            fifos.retain(|f| f.tuberia != pipe_id);
+            fifos.retain(|f| f.pipe != pipe_id);
         }
     }
 }
 
 pub fn pipe_close_writer(pipe_id: u32) {
-    let mut ultimo = false;
+    let mut last = false;
     {
         let mut fifos = FIFOS.lock();
         let mut table = PIPE_TABLE.lock();
         if let Some(p) = table.pipes.get_mut(pipe_id as usize) {
             if p.writers > 0 { p.writers -= 1; }
-            ultimo = p.writers == 0 && p.in_use;
+            last = p.writers == 0 && p.in_use;
             if p.readers == 0 && p.writers == 0 {
                 p.in_use = false;
-                fifos.retain(|f| f.tuberia != pipe_id);
+                fifos.retain(|f| f.pipe != pipe_id);
             }
         }
     }
     // [2.2.0] El último escritor se fue: los lectores dormidos deben ver EOF ya.
-    if ultimo { pipe_despertar_lectores(pipe_id); }
+    if last { pipe_wake_readers(pipe_id); }
 }
 
-fn pipe_retain(pipe_id: u32, lector: bool) {
+fn pipe_retain(pipe_id: u32, reader: bool) {
     let mut table = PIPE_TABLE.lock();
     if let Some(p) = table.pipes.get_mut(pipe_id as usize) {
-        if lector { p.readers += 1; } else { p.writers += 1; }
+        if reader { p.readers += 1; } else { p.writers += 1; }
     }
 }
 
@@ -383,40 +383,40 @@ fn pipe_retain(pipe_id: u32, lector: bool) {
 //  con tipo S_IFIFO y, mientras hay algun extremo abierto, se respalda en una
 //  tuberia del nucleo compartida por todos los que abren la misma ruta.
 // ─────────────────────────────────────────────────────────────────────────────
-struct FifoAbierta {
-    ruta: alloc::string::String,
-    tuberia: u32,
+struct OpenFifo {
+    path: alloc::string::String,
+    pipe: u32,
     /// Generaciones de aperturas completadas en ESTA instancia. Un extremo
     /// puede abrir y cerrar antes de que el otro CPU sea planificado. Cada
     /// espera recuerda la generación inicial: sólo le sirve un extremo actual
     /// o una generación posterior, nunca una apertura anterior ya terminada.
-    lectores_completados: u64,
-    escritores_completados: u64,
+    readers_done: u64,
+    writers_done: u64,
 }
 
-static FIFOS: crate::arch::Spinlock<alloc::vec::Vec<FifoAbierta>> = crate::arch::Spinlock::new(alloc::vec::Vec::new());
+static FIFOS: crate::arch::Spinlock<alloc::vec::Vec<OpenFifo>> = crate::arch::Spinlock::new(alloc::vec::Vec::new());
 
-fn fifo_marcar_apertura(pipe_id: u32, lector: bool, escritor: bool) {
-    let mut tabla = FIFOS.lock();
-    if let Some(f) = tabla.iter_mut().find(|f| f.tuberia == pipe_id) {
-        if lector { f.lectores_completados = f.lectores_completados.wrapping_add(1); }
-        if escritor { f.escritores_completados = f.escritores_completados.wrapping_add(1); }
+fn fifo_mark_open(pipe_id: u32, reader: bool, writer: bool) {
+    let mut table = FIFOS.lock();
+    if let Some(f) = table.iter_mut().find(|f| f.pipe == pipe_id) {
+        if reader { f.readers_done = f.readers_done.wrapping_add(1); }
+        if writer { f.writers_done = f.writers_done.wrapping_add(1); }
     }
 }
 
-fn fifo_extremo_listo(pipe_id: u32, lector: bool, base_lectores: u64, base_escritores: u64) -> bool {
+fn fifo_end_ready(pipe_id: u32, reader: bool, base_readers: u64, base_writers: u64) -> bool {
     // Los intentos presentes permiten que dos open() bloqueados se encuentren.
-    let presente = if lector { pipe_has_writers(pipe_id) } else { pipe_has_readers(pipe_id) };
-    if presente { return true; }
+    let present = if reader { pipe_has_writers(pipe_id) } else { pipe_has_readers(pipe_id) };
+    if present { return true; }
     // Si el contrario terminó open() y close() después de empezar esta espera,
     // la nueva generación conserva el encuentro. Una generación anterior a la
     // base no puede desbloquear una apertura posterior.
-    let tabla = FIFOS.lock();
-    tabla.iter().find(|f| f.tuberia == pipe_id).map(|f| {
-        if lector {
-            f.escritores_completados != base_escritores
+    let table = FIFOS.lock();
+    table.iter().find(|f| f.pipe == pipe_id).map(|f| {
+        if reader {
+            f.writers_done != base_writers
         } else {
-            f.lectores_completados != base_lectores
+            f.readers_done != base_readers
         }
     }).unwrap_or(false)
 }
@@ -426,26 +426,26 @@ fn fifo_extremo_listo(pipe_id: u32, lector: bool, base_lectores: u64, base_escri
 /// un plazo en éxito; una señal que realmente interrumpe devuelve EINTR y
 /// deshace la referencia. Con O_NONBLOCK la lectura no bloquea y la escritura
 /// sin lector devuelve ENXIO.
-pub fn fifo_open(ruta: &str, acceso: u32, nonblock: bool) -> Result<FdType, i32> {
-    let lector = acceso == 0 || acceso == 2;
-    let escritor = acceso == 1 || acceso == 2;
-    let (tuberia, base_lectores, base_escritores) = {
-        let mut tabla = FIFOS.lock();
-        let pos = match tabla.iter().position(|f| f.ruta == ruta) {
+pub fn fifo_open(path: &str, access_mode: u32, nonblock: bool) -> Result<FdType, i32> {
+    let reader = access_mode == 0 || access_mode == 2;
+    let writer = access_mode == 1 || access_mode == 2;
+    let (pipe, base_readers, base_writers) = {
+        let mut table = FIFOS.lock();
+        let pos = match table.iter().position(|f| f.path == path) {
             Some(p) => p,
             None => {
                 let id = pipe_alloc_fifo().ok_or(-24)?;
-                tabla.push(FifoAbierta { ruta: alloc::string::String::from(ruta), tuberia: id, lectores_completados: 0, escritores_completados: 0 });
-                tabla.len() - 1
+                table.push(OpenFifo { path: alloc::string::String::from(path), pipe: id, readers_done: 0, writers_done: 0 });
+                table.len() - 1
             }
         };
-        let id = tabla[pos].tuberia;
-        if acceso == 1 && nonblock && !pipe_has_readers(id) {
+        let id = table[pos].pipe;
+        if access_mode == 1 && nonblock && !pipe_has_readers(id) {
             // Si tampoco hay escritores, esta era una entrada vacía recién
             // creada: se libera como antes, sin dejar ocupada una ranura.
             if !pipe_has_writers(id) {
-                tabla.remove(pos);
-                drop(tabla); // pipe_close_* también toma FIFOS
+                table.remove(pos);
+                drop(table); // pipe_close_* también toma FIFOS
                 pipe_close_reader(id);
                 return Err(-6); // -ENXIO
             }
@@ -454,28 +454,28 @@ pub fn fifo_open(ruta: &str, acceso: u32, nonblock: bool) -> Result<FdType, i32>
         // Desde aquí los contadores son aperturas reales. Una apertura que aún
         // espera también cuenta: es lo que permite que lector y escritor se
         // encuentren cuando ambos están bloqueados en open().
-        let base_lectores = tabla[pos].lectores_completados;
-        let base_escritores = tabla[pos].escritores_completados;
-        if lector { pipe_retain(id, true); }
-        if escritor { pipe_retain(id, false); }
-        (id, base_lectores, base_escritores)
+        let base_readers = table[pos].readers_done;
+        let base_writers = table[pos].writers_done;
+        if reader { pipe_retain(id, true); }
+        if writer { pipe_retain(id, false); }
+        (id, base_readers, base_writers)
     };
-    if !nonblock && acceso != 2 {
+    if !nonblock && access_mode != 2 {
         loop {
-            if fifo_extremo_listo(tuberia, lector, base_lectores, base_escritores) { break; }
-            if signals::senal_interrumpe() {
-                if lector { pipe_close_reader(tuberia); }
-                if escritor { pipe_close_writer(tuberia); }
+            if fifo_end_ready(pipe, reader, base_readers, base_writers) { break; }
+            if signals::signal_interrupts() {
+                if reader { pipe_close_reader(pipe); }
+                if writer { pipe_close_writer(pipe); }
                 return Err(-4); // -EINTR: nunca una apertura ficticia
             }
             scheduler::wait_hlt_preemptible();
         }
     }
-    fifo_marcar_apertura(tuberia, lector, escritor);
-    Ok(match (lector, escritor) {
-        (true, false) => FdType::PipeRead(tuberia),
-        (false, true) => FdType::PipeWrite(tuberia),
-        _ => FdType::SocketPairEnd { read_pipe: tuberia, write_pipe: tuberia },
+    fifo_mark_open(pipe, reader, writer);
+    Ok(match (reader, writer) {
+        (true, false) => FdType::PipeRead(pipe),
+        (false, true) => FdType::PipeWrite(pipe),
+        _ => FdType::SocketPairEnd { read_pipe: pipe, write_pipe: pipe },
     })
 }
 
@@ -506,15 +506,15 @@ pub fn pipe_has_writers(pipe_id: u32) -> bool {
 /// Devuelve (tuberías en uso, bytes en tránsito, capacidad total).
 pub fn pipe_stats() -> (usize, usize, usize) {
     let table = PIPE_TABLE.lock();
-    let mut en_uso = 0usize;
+    let mut in_use = 0usize;
     let mut bytes = 0usize;
     for p in table.pipes.iter() {
         if p.in_use {
-            en_uso += 1;
+            in_use += 1;
             bytes += p.count;
         }
     }
-    (en_uso, bytes, MAX_PIPES)
+    (in_use, bytes, MAX_PIPES)
 }
 
 pub fn get_pipes_report() -> alloc::string::String {
@@ -542,7 +542,7 @@ pub fn get_pipes_report() -> alloc::string::String {
     out.push_str("Encadenamiento Shell  : /bin/sh con pipes multi-etapa (cmd1 | cmd2 | cmd3) y redirección 2>&1 [OK]\n");
     {
         use core::sync::atomic::Ordering::Relaxed;
-        out.push_str(&format!("Despertares de lector : {}\n", PIPE_DESPERTARES.load(Relaxed)));
+        out.push_str(&format!("Despertares de lector : {}\n", PIPE_WAKEUPS.load(Relaxed)));
         out.push_str(&format!("Esperas sin dormir    : {} resueltas sondeando, {} durmieron\n",
                               PIPE_POLL_HITS.load(Relaxed), PIPE_POLL_MISSES.load(Relaxed)));
     }

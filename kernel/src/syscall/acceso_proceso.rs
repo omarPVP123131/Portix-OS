@@ -46,12 +46,12 @@ pub fn comprobar(pid: u64, modo: Modo) -> Result<(), i64> {
     if t_tgid == tgid || euid == 0 { return Ok(()); }
     if !mismas { return Err(EPERM); }
     if modo == Modo::Leer { return Ok(()); }
-    if process::desciende_de(pid, tgid) { return Ok(()); }
+    if process::descends_from(pid, tgid) { return Ok(()); }
     let autorizado = process::process_by_pid(t_tgid)
         .filter(|l| l.state != process::ProcessState::Dead)
-        .map(|l| l.ptracer_autorizado)
+        .map(|l| l.ptracer_authorized)
         .unwrap_or(0);
-    if autorizado == u64::MAX || (autorizado != 0 && process::desciende_de(yo, autorizado)) {
+    if autorizado == u64::MAX || (autorizado != 0 && process::descends_from(yo, autorizado)) {
         return Ok(());
     }
     Err(EPERM)

@@ -18,17 +18,17 @@ pub use wake::*;
 /// cayeron con un proceso en ejecución. El Monitor del escritorio calcula la
 /// carga real con la diferencia entre dos lecturas (no hay otra fuente honesta:
 /// `ticks_used` se reinicia en cada rodaja).
-pub static TICKS_CPU_TOTALES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-pub static TICKS_CPU_OCUPADOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static TICKS_CPU_TOTAL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static TICKS_CPU_BUSY: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 pub fn ticks_cpu() -> (u64, u64) {
-    (TICKS_CPU_TOTALES.load(core::sync::atomic::Ordering::Relaxed),
-     TICKS_CPU_OCUPADOS.load(core::sync::atomic::Ordering::Relaxed))
+    (TICKS_CPU_TOTAL.load(core::sync::atomic::Ordering::Relaxed),
+     TICKS_CPU_BUSY.load(core::sync::atomic::Ordering::Relaxed))
 }
 
 /// Called from IRQ0 handler assembly.
 /// [E3d] Anota que esta CPU abandona el contexto de `cur`; `en_cpu` se limpia
-/// en `liberar_contexto_saliente`, una vez sobre la pila del entrante.
-pub fn diferir_liberacion(cur: *mut Process) {
+/// en `release_outgoing_context`, una vez sobre la pila del entrante.
+pub fn defer_release(cur: *mut Process) {
     unsafe { crate::arch::fpu::salir(cur); }
     crate::arch::percpu::actual().saliente.store(cur as u64, core::sync::atomic::Ordering::SeqCst);
 }
@@ -37,7 +37,7 @@ pub fn diferir_liberacion(cur: *mut Process) {
 /// (y por el bucle ocioso del AP ya en su pila propia): el contexto saliente
 /// deja de estar en uso por esta CPU y otra puede reclamarlo.
 #[no_mangle]
-pub extern "C" fn liberar_contexto_saliente() {
+pub extern "C" fn release_outgoing_context() {
     let pc = crate::arch::percpu::actual();
     let p = pc.saliente.swap(0, core::sync::atomic::Ordering::SeqCst) as *mut Process;
     if p.is_null() { return; }
@@ -52,7 +52,7 @@ pub extern "C" fn liberar_contexto_saliente() {
         if (*p).en_cpu == crate::arch::percpu::indice_actual() as u8
             && crate::arch::percpu::pid_actual() != (*p).pid
         {
-            (*p).en_cpu = crate::process::types::SIN_CPU;
+            (*p).en_cpu = crate::process::types::NO_CPU;
         }
     }
 }
@@ -62,7 +62,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
     // [T-049] Despertares diferidos: un padre al que no se pudo despertar al
     // publicar el Zombie de su hijo (tabla ocupada) se atiende aqui, donde el
     // cerrojo se toma con `lock()` y no puede perderse.
-    crate::process::consumir_despertar_pendiente();
+    crate::process::consume_pending_wake();
     // [T-186] Avisos de IRQ con ruta aplazados por la interrupción (try_lock).
     crate::ipc::entregar_avisos_desde_tick();
     // [T-191] Despertar del lector del teclado que la IRQ 1 no pudo hacer.
@@ -109,7 +109,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
     // plazo esperando. Es el mecanismo de T-028: dos plazos independientes que
     // no vencen a la vez. Despertar es barato (try_lock + recorrido) y no
     // cambia de contexto: sólo marca `Ready`.
-    TICKS_CPU_TOTALES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    TICKS_CPU_TOTAL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     unsafe { wake_blocked(); }
     // [2.2.0] BSP en su bucle ocioso (se fue allí por afinidad): como el tick de
     // un AP ocioso, toma el siguiente proceso listo.
@@ -120,8 +120,8 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
             let next = pick_next_ready();
             if next.is_null() { return 0; }
             crate::arch::smp::BSP_OCIOSO.store(false, core::sync::atomic::Ordering::SeqCst);
-            preparar_cpu_para(next);
-            { let _linea = crate::drivers::serial::process_line_block(); // una sola linea; process_traces
+            prepare_cpu_for(next);
+            { let _line = crate::drivers::serial::process_line_block(); // una sola linea; process_traces
                 serial::write_str("SCHED[0]: ocioso -> PID ");
                 serial::write_usize((*next).pid as usize);
                 serial::write_str("\n");
@@ -138,8 +138,8 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         // que el bucle terminaba (2 s de espera). Ahora cuenta (tiempo de sistema) y, agotada la rodaja,
         // se marca `replanificar`: aquí no se puede cambiar de proceso, pero el
         // retorno de la syscall cede la CPU.
-        unsafe { contar_tick_en_nucleo(); }
-        vigilar_reloj_de_esperas();
+        unsafe { count_kernel_tick(); }
+        watch_wait_clock();
         return 0;
     }
     unsafe {
@@ -147,7 +147,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         // `current_raw`, una CPU sin proceso (pid==0) atribuía este tick al
         // primer `Running` de la tabla: le guardaba un `kernel_rsp` foráneo y lo
         // des-promovía sin liberar su `en_cpu` (huérfano Ready+reclamado).
-        let cur = current_estricto();
+        let cur = current_strict();
         if cur.is_null() {
             return 0;
         }
@@ -157,27 +157,27 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         // later syscalls) and a later claim could "resume" into unrelated
         // data (T-015/28 orphan factory).
         // [2.2.0] Sólo un tick DE VERDAD consume CPU. Una llamada voluntaria
-        // (`schedule_desde_syscall`: dormir, futex, waitpid, sched_yield…) no
+        // (`schedule_from_syscall`: dormir, futex, waitpid, sched_yield…) no
         // es un tick: antes sumaba 10 ms de `utime` en cada sueño (100 sueños
         // = 1 s de CPU inventado en `times()`), y `sched_yield` sólo cedía una
         // de cada diez llamadas, cuando ese «tick» de más agotaba la rodaja.
         // Tampoco es CPU un tick que interrumpe el `hlt` de una espera del núcleo
         // (`preempt_ok`, `wait_hlt_preemptible`): la CPU estaba parada por un
         // proceso dormido y antes se le apuntaba como tiempo de sistema.
-        let voluntario = crate::arch::percpu::actual().en_syscall.load(core::sync::atomic::Ordering::SeqCst);
-        if !voluntario {
+        let voluntary = crate::arch::percpu::actual().en_syscall.load(core::sync::atomic::Ordering::SeqCst);
+        if !voluntary {
             (*cur).ticks_used += 1;
             if !kernel_preempt {
-                TICKS_CPU_OCUPADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                TICKS_CPU_BUSY.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 if saved_cs == user_cs {
                     (*cur).utime += 1;
-                    super::carga::tick_usuario();
-                    contar_itimer(&mut (*cur).itimer_virt, cur, 26); // SIGVTALRM
+                    super::cpu_stats::tick_user();
+                    count_itimer(&mut (*cur).itimer_virt, cur, 26); // SIGVTALRM
                 } else {
                     (*cur).stime += 1;
-                    super::carga::tick_sistema();
+                    super::cpu_stats::tick_system();
                 }
-                contar_itimer(&mut (*cur).itimer_prof, cur, 27); // SIGPROF
+                count_itimer(&mut (*cur).itimer_prof, cur, 27); // SIGPROF
             }
         }
 
@@ -192,18 +192,18 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         // (clock_nanosleep) como resultado. Antes lo tapaba `current_process_ref`
         // (devolvía None con el proceso en `Blocked`); con el PID por CPU se
         // destapó: "[Errno -230]" en `time.sleep` interrumpido por SIGALRM.
-        let desde_syscall = crate::arch::percpu::actual().en_syscall.load(core::sync::atomic::Ordering::SeqCst);
-        if in_user && !desde_syscall { let _ = crate::process::signals::deliver_pending(current_rsp, None); }
+        let from_syscall = crate::arch::percpu::actual().en_syscall.load(core::sync::atomic::Ordering::SeqCst);
+        if in_user && !from_syscall { let _ = crate::process::signals::deliver_pending(current_rsp, None); }
 
         // [2.2.0] Fuera de su máscara de afinidad (`sched_setaffinity` la cambió
         // mientras corría): cede la CPU aunque le quede rodaja.
-        let fuera = fuera_de_su_mascara(cur);
-        if (*cur).state == ProcessState::Running && (*cur).ticks_used < TIME_SLICE && !fuera {
+        let outside = outside_its_mask(cur);
+        if (*cur).state == ProcessState::Running && (*cur).ticks_used < TIME_SLICE && !outside {
             return 0;
         }
 
-        let es_fin_rodaja = (*cur).state == ProcessState::Running;
-        pick_sin_cerrojo().store(false, core::sync::atomic::Ordering::Relaxed);
+        let is_slice_end = (*cur).state == ProcessState::Running;
+        pick_without_lock().store(false, core::sync::atomic::Ordering::Relaxed);
         let mut next = pick_next_ready();
         // [2.2.0] La tabla estaba ocupada (otra CPU barre o elige) y esta
         // elección no puede esperar al próximo tick: se reintenta un momento.
@@ -214,41 +214,41 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         // - Llamada voluntaria desde una syscall (hasta 1 ms): `sched_yield`
         //   volvía sin ceder y el proceso lo repetía en vano mientras durara la
         //   contención; TEST 4932 vio 243 cesiones en 60 turnos (límite 240).
-        // El cerrojo grande ya está suelto aquí (`schedule_desde_syscall`).
-        if (fuera || voluntario) && next.is_null() && pick_sin_cerrojo().load(core::sync::atomic::Ordering::Relaxed) {
-            ELECCION_REINTENTOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-            let plazo = crate::time::pit::tsc_deadline_after_ms(if fuera { 10 } else { 1 });
-            while crate::time::pit::read_tsc_now() <= plazo {
+        // El cerrojo grande ya está suelto aquí (`schedule_from_syscall`).
+        if (outside || voluntary) && next.is_null() && pick_without_lock().load(core::sync::atomic::Ordering::Relaxed) {
+            PICK_RETRIES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            let deadline = crate::time::pit::tsc_deadline_after_ms(if outside { 10 } else { 1 });
+            while crate::time::pit::read_tsc_now() <= deadline {
                 core::hint::spin_loop();
-                pick_sin_cerrojo().store(false, core::sync::atomic::Ordering::Relaxed);
+                pick_without_lock().store(false, core::sync::atomic::Ordering::Relaxed);
                 next = pick_next_ready();
-                if !next.is_null() || !pick_sin_cerrojo().load(core::sync::atomic::Ordering::Relaxed) { break; }
+                if !next.is_null() || !pick_without_lock().load(core::sync::atomic::Ordering::Relaxed) { break; }
             }
         }
         crate::arch::percpu::actual().replanificar.store(false, core::sync::atomic::Ordering::SeqCst);
         if next.is_null() || next == cur {
-            if fuera && (*cur).state == ProcessState::Running && next.is_null()
-                && !pick_sin_cerrojo().load(core::sync::atomic::Ordering::Relaxed)
+            if outside && (*cur).state == ProcessState::Running && next.is_null()
+                && !pick_without_lock().load(core::sync::atomic::Ordering::Relaxed)
             {
-                dejar_cpu_por_afinidad(cur, current_rsp);
+                leave_cpu_for_affinity(cur, current_rsp);
             }
-            if es_fin_rodaja {
-                RODAJA_FIN.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-                if pick_sin_cerrojo().load(core::sync::atomic::Ordering::Relaxed) {
+            if is_slice_end {
+                SLICE_END.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                if pick_without_lock().load(core::sync::atomic::Ordering::Relaxed) {
                     // [2.2.0] La tabla estaba ocupada (otra CPU barría o elegía):
                     // la rodaja SIGUE agotada y el próximo tick lo reintenta.
                     // Antes se ponía a cero ANTES de elegir y el proceso se
                     // llevaba otra rodaja entera: 4 a 8 de cada ~20 fines de
                     // rodaja, y huecos de 400 a 770 ms para el otro proceso.
-                    RODAJA_SIN_CERROJO.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                    SLICE_WITHOUT_LOCK.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                     return 0;
                 }
-                RODAJA_SIN_OTRO.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                SLICE_WITHOUT_OTHER.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             }
             (*cur).ticks_used = 0; // nadie más listo: rodaja nueva
             return 0;
         }
-        if es_fin_rodaja { RODAJA_FIN.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
+        if is_slice_end { SLICE_END.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
         (*cur).ticks_used = 0;
 
         // Check if current was blocked by SYS_SLEEP
@@ -261,14 +261,14 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         (*cur).kernel_rsp = current_rsp;
         // [E3d] Esta CPU abandona el contexto de `cur` (quedan sólo el epílogo
         // de esta función y el `mov rsp` del stub): otra CPU ya puede tomarlo.
-        diferir_liberacion(cur);
-        avisar_si_doble((*next).pid, "schedule_tick");
+        defer_release(cur);
+        warn_if_double((*next).pid, "schedule_tick");
         // [2.2.0] Expropiado en un punto de espera del núcleo: estaba esperando,
         // así que el cambio es voluntario (`ru_nvcsw`) aunque siga `Running`.
         if kernel_preempt { crate::arch::percpu::actual().salida_en_espera.store(true, core::sync::atomic::Ordering::SeqCst); }
 
         (*next).state = ProcessState::Running;
-        (*next).espera_interrumpible = crate::process::ESPERA_NO; // [T-190]
+        (*next).interruptible_wait = crate::process::WAIT_NONE; // [T-190]
         (*next).en_cpu = crate::arch::percpu::indice_actual() as u8;
         (*next).ticks_used = 0;
         set_tss_rsp0((*next).kernel_stack_top as u64);
@@ -297,7 +297,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
             core::arch::asm!("wrmsr", in("ecx") 0xC0000100u32, in("eax") n_low, in("edx") n_high, options(nostack, preserves_flags));
         }
 
-        { let _linea = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
+        { let _line = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
             serial::write_str("SCHED[");
             serial::write_usize(crate::arch::percpu::indice_actual());
             serial::write_str("]: PID ");
@@ -368,27 +368,27 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 let kcr3 = paging::cr3_consola();
                 if kcr3 != 0 && paging::read_cr3() != kcr3 { paging::write_cr3(kcr3); }
             }
-            crate::process::diferir_pila_propia(pid);
+            crate::process::defer_own_stack(pid);
             {
                 let _table = PROCESS_TABLE.lock();
-                (*cur).en_cpu = crate::process::types::SIN_CPU;
+                (*cur).en_cpu = crate::process::types::NO_CPU;
             }
             // Fatal signals and remote group closure now converge here.
             // Only the leader owns fds; cooperative exec must retain them.
-            if !(*cur).exec_retirando && !(*cur).es_hilo {
+            if !(*cur).exec_retiring && !(*cur).is_thread {
                 for fd in 0..MAX_FDS { super::fd_close(&mut *cur, fd); }
                 crate::syscall::cerrojos::soltar_dueno((*cur).pid);
             }
             // [T-190, T-166] Sus hijos se quedan sin padre: pasan al pid 1, que los
             // recoge con `waitpid` (sin init, a ppid 0 y se recogen solos).
-            if !(*cur).exec_retirando { crate::process::recoger_huerfanos(pid); }
-            if (*cur).exec_retirando {
+            if !(*cur).exec_retiring { crate::process::reap_orphans(pid); }
+            if (*cur).exec_retiring {
                 let _table = PROCESS_TABLE.lock();
                 // Secondary exec keeps the leader's identity, fds and mm.
                 // Its kernel stack was deferred on THIS CPU above, so the
                 // caller can later reap the slot without freeing our stack.
-                (*cur).exec_estacionado = true;
-                (*cur).espera_interrumpible = crate::process::ESPERA_NO; // [T-190] espera interna
+                (*cur).exec_parked = true;
+                (*cur).interruptible_wait = crate::process::WAIT_NONE; // [T-190] espera interna
                 (*cur).state = ProcessState::Blocked;
                 (*cur).sleep_until = 0;
                 (*cur).sig_pending = 0;
@@ -400,7 +400,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 // YA, no cuando el padre lo recoja: un padre que no recoge no
                 // retiene los marcos de sus hijos muertos. Esta CPU ya dejó el
                 // CR3 (arriba); si otra lo tiene o queda un hilo vivo, a la cola.
-                crate::process::liberar_mm_al_salir(pid);
+                crate::process::release_mm_on_exit(pid);
                 // If it has a parent, mark it as Zombie so parent can reap via waitpid()
                 (*cur).state = ProcessState::Zombie;
                 // [2.2.0] /proc/perfil_exec: fin del programa (tramo "vida") y
@@ -408,12 +408,12 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 crate::syscall::perfil_exec::tramo(Some((&crate::syscall::perfil_exec::MARCA_EXEC, 1)), pid,
                                                    Some(&crate::syscall::perfil_exec::MARCA_ZOMBI));
                 // Wake up parent if blocked
-                let _guard_padre = PROCESS_TABLE.try_lock();
-                if _guard_padre.is_none() {
+                let _parent_guard = PROCESS_TABLE.try_lock();
+                if _parent_guard.is_none() {
                     serial::write_str("[T-049] tabla ocupada al publicar Zombie: despertar diferido al tick\n");
-                    crate::process::apuntar_despertar(ppid);
+                    crate::process::note_wake(ppid);
                 }
-                if let Some(guard) = _guard_padre {
+                if let Some(guard) = _parent_guard {
                     for p in &guard.processes {
                         let pp = p.as_ptr() as *mut Process;
                         if (*pp).pid == ppid {
@@ -429,7 +429,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                             // ejecutar y ningún wake lo tocaba).
                             if (*pp).state == ProcessState::Blocked
                                 || ((*pp).state == ProcessState::Running
-                                    && (*pp).en_cpu == crate::process::types::SIN_CPU) {
+                                    && (*pp).en_cpu == crate::process::types::NO_CPU) {
                                 (*pp).state = ProcessState::Ready;
                             }
                         }
@@ -480,7 +480,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
             // y su shell esperaba en `waitpid`.
             let mut next = pick_next_ready();
             if next.is_null() {
-                let quedan = || {
+                let remaining = || {
                     let Some(guard) = PROCESS_TABLE.try_lock() else { return true };
                     guard.processes.iter().any(|p| {
                         let q = p.as_ptr() as *const Process;
@@ -490,7 +490,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 // [T-025 E3c] Un AP no espera aquí: devuelve el núcleo a su bucle
                 // ocioso (el BSP es quien vela por los bloqueados y la red).
                 if !crate::arch::smp::is_bsp() { crate::arch::smp::ap_ir_a_ocioso(); }
-                if quedan() {
+                if remaining() {
                     if serial::trace_enabled() {
                         serial::write_str("SCHED: sin procesos listos; esperando a los bloqueados/detenidos\n");
                     }
@@ -499,12 +499,12 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                         { let _g = crate::arch::bkl::Guard::tomar(); crate::net::poll(); }
                         wake_blocked();
                         next = pick_next_ready();
-                        if next.is_null() && !quedan() { break; }
+                        if next.is_null() && !remaining() { break; }
                     }
                 }
             }
             if !next.is_null() {
-                preparar_cpu_para(next);
+                prepare_cpu_for(next);
                 // [CICLO 50 / T1b] La conmutación por salida de proceso no
                 // restauraba FS_BASE (TLS): el siguiente proceso heredaba el
                 // puntero de hilo del que acababa de morir. Con dos binarios de
@@ -513,7 +513,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 // hermano superviviente escribía por un puntero TLS ajeno (#PF
                 // con CR2 basura). Aquí el proceso que sale ya no existe: sólo
                 // se carga el FS_BASE del entrante.
-                { let _linea = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
+                { let _line = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
                     serial::write_str("SCHED[");
                     serial::write_usize(crate::arch::percpu::indice_actual());
                     serial::write_str("]: exit switch to PID ");
@@ -534,7 +534,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
 /// [T-025 E3a] `schedule_tick` invocado desde una syscall: mismo planificador,
 /// pero sin entrega de señales sobre el frame de la syscall (ver comentario en
 /// `schedule_tick`); las entrega el retorno de la syscall con `Some(resultado)`.
-pub fn schedule_desde_syscall(current_rsp: u64, saved_cs: u64) -> u64 {
+pub fn schedule_from_syscall(current_rsp: u64, saved_cs: u64) -> u64 {
     let pc = crate::arch::percpu::actual();
     pc.en_syscall.store(true, core::sync::atomic::Ordering::SeqCst);
     // [T-025 E3d] Si se conmuta a otro proceso, este contexto de syscall se

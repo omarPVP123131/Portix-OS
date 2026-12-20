@@ -195,7 +195,7 @@ fn leer_consumiendo(buf: usize, len: usize) -> i64 {
                 return copiar(buf, &out);
             }
         }
-        if crate::process::signals::senal_interrumpe() { return EINTR; }
+        if crate::process::signals::signal_interrupts() { return EINTR; }
         crate::process::scheduler::wait_hlt_preemptible();
     }
 }

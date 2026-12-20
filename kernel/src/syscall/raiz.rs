@@ -35,13 +35,13 @@ use crate::drivers::storage::vfs;
 /// [2.2.0] ¿Tiene el proceso actual una raíz distinta de «/»? Sin reservar.
 pub fn has_own_root() -> bool {
     let Some(p) = process::current_process() else { return false; };
-    p.raiz_len != 0 && &p.raiz[..p.raiz_len] != b"/"
+    p.root_len != 0 && &p.root[..p.root_len] != b"/"
 }
 
 pub fn raiz_actual() -> Option<String> {
     let p = process::current_process()?;
-    if p.raiz_len == 0 { return None; }
-    let r = core::str::from_utf8(&p.raiz[..p.raiz_len]).ok()?;
+    if p.root_len == 0 { return None; }
+    let r = core::str::from_utf8(&p.root[..p.root_len]).ok()?;
     if r == "/" { return None; }
     Some(String::from(r))
 }
@@ -112,13 +112,13 @@ pub fn sys_chroot(path_ptr: usize) -> i64 {
     if !es_raiz && !vfs::es_dir_fs(ruta) { return -20; } // -ENOTDIR
     let Some(p) = process::current_process() else { return -3 };
     if p.euid != 0 { return -1; } // -EPERM: sin CAP_SYS_CHROOT
-    if ruta.len() > p.raiz.len() { return -36; } // -ENAMETOOLONG (64 B, como cwd)
+    if ruta.len() > p.root.len() { return -36; } // -ENAMETOOLONG (64 B, como cwd)
     if es_raiz {
-        p.raiz_len = 0;
+        p.root_len = 0;
     } else {
-        p.raiz = [0u8; 64];
-        p.raiz[..ruta.len()].copy_from_slice(ruta.as_bytes());
-        p.raiz_len = ruta.len();
+        p.root = [0u8; 64];
+        p.root[..ruta.len()].copy_from_slice(ruta.as_bytes());
+        p.root_len = ruta.len();
     }
     0
 }

@@ -459,7 +459,7 @@ fn syscall_has_no_user_return(num: u64) -> bool {
 }
 
 /// [T-025 E3d] Última syscall por CPU (número | fase<<32; fase 1 = dentro, 2 = salió),
-/// para el volcado de diagnóstico `^]` (`process::volcado_smp`).
+/// para el volcado de diagnóstico `^]` (`process::smp_dump`).
 /// [2.2.0] Una línea de caché por CPU: se escribe dos veces por syscall y,
 /// en un array plano, la de la CPU 0 y la de la 1 compartían línea.
 #[repr(align(64))]
@@ -509,9 +509,9 @@ pub extern "C" fn syscall_dispatch(
         // [2.2.0] Volcado diferido de ext2 vencido (barato si no hay nada).
         crate::drivers::storage::vfs::volcar_si_vencido();
         // [2.2.0] Fuera de su máscara de afinidad: deja esta CPU ya.
-        let sw = crate::process::scheduler::migrar_si_fuera_de_mascara(current_rsp, saved_cs_from_rsp(current_rsp), res.0 as u64);
+        let sw = crate::process::scheduler::migrate_if_outside_mask(current_rsp, saved_cs_from_rsp(current_rsp), res.0 as u64);
         if sw != 0 { anotar_syscall(num, 2); return SyscallResult(res.0, sw); }
-        let sw = crate::process::ceder_si_rodaja_agotada(current_rsp, saved_cs_from_rsp(current_rsp));
+        let sw = crate::process::yield_if_slice_spent(current_rsp, saved_cs_from_rsp(current_rsp));
         if sw != 0 { anotar_syscall(num, 2); return SyscallResult(res.0, sw); }
     }
     anotar_syscall(num, 2);
@@ -557,7 +557,7 @@ fn resume_current_running() {
         let cur = crate::process::current_raw();
         if !cur.is_null() {
             (*cur).state = crate::process::ProcessState::Running;
-            (*cur).espera_interrumpible = crate::process::ESPERA_NO;
+            (*cur).interruptible_wait = crate::process::WAIT_NONE;
         }
     }
 }
@@ -624,7 +624,7 @@ fn clear_eintr_restart(cur: *mut crate::process::Process) {
 /// repetirá y será ella la que vea la señal y decida `EINTR` o reinicio, así
 /// que `reanudar_en_usuario` no debe entregar nada en ese marco (salvo
 /// SIGKILL). Se escribe antes de que el stub cambie de pila: el proceso aún no
-/// puede correr en otra CPU (`diferir_liberacion`).
+/// puede correr en otra CPU (`defer_release`).
 #[inline(always)]
 fn marca_rebobinado_salida((cur, rip0): (*mut crate::process::Process, u64), current_rsp: u64, new_rsp: u64) {
     if new_rsp == 0 || cur.is_null() || current_rsp < 0x1000 { return; }
@@ -1329,9 +1329,9 @@ pub extern "C" fn linux_syscall_dispatch(
     unsafe {
         let p = crate::process::current_raw();
         if !p.is_null() {
-            (*p).ultimo_nr3 = (*p).ultimo_nr2;
-            (*p).ultimo_nr2 = (*p).ultimo_nr;
-            (*p).ultimo_nr = num as u32;
+            (*p).last_nr3 = (*p).last_nr2;
+            (*p).last_nr2 = (*p).last_nr;
+            (*p).last_nr = num as u32;
         }
     }
     let tsc_start = crate::system::devsuite::trace_enter();
@@ -1412,9 +1412,9 @@ fn return_work_pending() -> bool {
         let pending = core::ptr::read_volatile(core::ptr::addr_of!((*cur).sig_pending));
         let blocked = core::ptr::read_volatile(core::ptr::addr_of!((*cur).sig_blocked));
         if pending & !blocked & !1u64 != 0 { return true; }
-        if crate::process::scheduler::fuera_de_su_mascara(cur) { return true; }
-        let estricto = crate::process::scheduler::current_estricto();
-        if estricto.is_null() || core::ptr::read_volatile(core::ptr::addr_of!((*estricto).exec_retirando)) { return true; }
+        if crate::process::scheduler::outside_its_mask(cur) { return true; }
+        let estricto = crate::process::scheduler::current_strict();
+        if estricto.is_null() || core::ptr::read_volatile(core::ptr::addr_of!((*estricto).exec_retiring)) { return true; }
     }
     false
 }
@@ -1440,7 +1440,7 @@ fn try_bkl_free_syscall(num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, c
         // que nadie más mueve ni libera mientras corre (ver `current_raw`). Solo se leen campos.
         let solo = unsafe {
             let cur = crate::process::current_raw();
-            !cur.is_null() && !(*cur).es_hilo && (*cur).cr3_compartido != (*cur).cr3
+            !cur.is_null() && !(*cur).is_thread && (*cur).shared_cr3 != (*cur).cr3
         };
         if !solo { return None; }
         crate::arch::bkl::iniciar_intento();
@@ -1459,9 +1459,9 @@ fn try_bkl_free_syscall(num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, c
     unsafe {
         let p = crate::process::current_raw();
         if !p.is_null() {
-            (*p).ultimo_nr3 = (*p).ultimo_nr2;
-            (*p).ultimo_nr2 = (*p).ultimo_nr;
-            (*p).ultimo_nr = num as u32;
+            (*p).last_nr3 = (*p).last_nr2;
+            (*p).last_nr2 = (*p).last_nr;
+            (*p).last_nr = num as u32;
         }
     }
     let res = match res { Some(r) => r, None => linux_syscall_match(num, a1, a2, a3, 0, 0, current_rsp) };
@@ -1500,9 +1500,9 @@ fn finish_linux_syscall(
         // [2.2.0] Volcado diferido de ext2 vencido (barato si no hay nada).
         crate::drivers::storage::vfs::volcar_si_vencido();
         // [2.2.0] Fuera de su máscara de afinidad: deja esta CPU ya.
-        let sw = crate::process::scheduler::migrar_si_fuera_de_mascara(current_rsp, saved_cs_from_rsp(current_rsp), res.0 as u64);
+        let sw = crate::process::scheduler::migrate_if_outside_mask(current_rsp, saved_cs_from_rsp(current_rsp), res.0 as u64);
         if sw != 0 { anotar_syscall(num, 2); return SyscallResult(res.0, sw); }
-        let sw = crate::process::ceder_si_rodaja_agotada(current_rsp, saved_cs_from_rsp(current_rsp));
+        let sw = crate::process::yield_if_slice_spent(current_rsp, saved_cs_from_rsp(current_rsp));
         if sw != 0 { anotar_syscall(num, 2); return SyscallResult(res.0, sw); }
     }
     anotar_syscall(num, 2);
@@ -1548,7 +1548,7 @@ fn sys_exit(status: usize) -> ! {
         // exit-deadlock (ninja tras el link de Qt6). Rare-path: sólo al morir.
         let pid_dbg = proc.pid;
         for i in 0..process::MAX_FDS {
-            let hay = process::tabla_fds(proc)[i].is_some();
+            let hay = process::fd_table(proc)[i].is_some();
             // [2.1.1] Miga de diagnóstico sólo con trazas activas (T-023): son
             // ~35 KB por pasada de test_posix y, con KVM, una salida por byte.
             if hay && serial::trace_enabled() {
@@ -1557,7 +1557,7 @@ fn sys_exit(status: usize) -> ! {
                 serial::write_str(" fd=");
                 serial::write_usize(i);
                 serial::write_str(" tipo=");
-                match process::tabla_fds(proc)[i].as_ref().map(|e| &e.fd_type) {
+                match process::fd_table(proc)[i].as_ref().map(|e| &e.fd_type) {
                     Some(process::FdType::PipeRead(_)) => serial::write_str("pipeR"),
                     Some(process::FdType::PipeWrite(_)) => serial::write_str("pipeW"),
                     Some(process::FdType::Socket(_)) => serial::write_str("sock"),
@@ -1579,7 +1579,7 @@ fn sys_exit(status: usize) -> ! {
             }
             process::fd_close(proc, i);
         }
-        cerrojos::soltar_dueno(if proc.es_hilo { proc.tgid } else { proc.pid });
+        cerrojos::soltar_dueno(if proc.is_thread { proc.tgid } else { proc.pid });
         if serial::trace_enabled() {
             serial::write_str("[EXIT-FD] bucle de cierre completado pid=");
             serial::write_usize(pid_dbg as usize);
@@ -1617,7 +1617,7 @@ fn limpiar_tid_y_despertar(proc: &mut process::Process) {
 
 /// [T-005] `exit(2)`: termina sólo el hilo llamador. En un proceso sin hilos
 /// equivale a `exit_group`. Si lo llama el líder con hilos vivos, el líder
-/// queda dormido (`lider_salio`) y el proceso acaba con el último hilo.
+/// queda dormido (`leader_exited`) y el proceso acaba con el último hilo.
 fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
     // SAFETY: `current_raw` solo busca, sin cerrojo, la ranura del pid de esta CPU (ver su
     // comentario); el puntero se comprueba contra null antes de usarlo.
@@ -1625,9 +1625,9 @@ fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
     if cur.is_null() { sys_exit(status); }
     // SAFETY: `cur` no es null (si lo fuera, `sys_exit` de arriba no vuelve) y es la ranura
     // del proceso en curso de esta CPU (ver `current_raw`).
-    let (es_hilo, pid, tgid) = unsafe { ((*cur).es_hilo, (*cur).pid, (*cur).tgid) };
+    let (es_hilo, pid, tgid) = unsafe { ((*cur).is_thread, (*cur).pid, (*cur).tgid) };
     if !es_hilo {
-        let vivos = process::tiene_hilos_vivos(pid);
+        let vivos = process::has_live_threads(pid);
         { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
             serial::write_str("[T-005] exit(2) del lider pid=");
             serial::write_usize(pid as usize);
@@ -1642,8 +1642,8 @@ fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
         unsafe {
             limpiar_tid_y_despertar(&mut *cur);
             (*cur).exit_code = status as i32;
-            (*cur).lider_salio = true;
-            (*cur).espera_interrumpible = crate::process::ESPERA_NO; // [T-190] espera interna: ninguna señal la toca
+            (*cur).leader_exited = true;
+            (*cur).interruptible_wait = crate::process::WAIT_NONE; // [T-190] espera interna: ninguna señal la toca
             (*cur).state = process::ProcessState::Blocked;
             (*cur).sleep_until = 0;
         }
@@ -1669,17 +1669,17 @@ fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
             if sigkill {
                 // La misma resolución que en la entrega normal distingue el
                 // cierre interno del SIGKILL externo y mata el grupo si toca.
-                let code = process::signals::preparar_terminacion_por_senal(process::signals::SIGKILL, pid);
+                let code = process::signals::prepare_signal_termination(process::signals::SIGKILL, pid);
                 sys_exit(code as usize);
             }
-            if !process::tiene_hilos_vivos(pid) {
+            if !process::has_live_threads(pid) {
                 // El último hilo salió: terminar en el núcleo, no en Ring 3.
                 sys_exit(code as usize);
             }
         }
     }
     // Hilo secundario.
-    let ultimo = process::hilos_del_grupo(tgid, pid) == 0;
+    let ultimo = process::group_threads(tgid, pid) == 0;
     // SAFETY: `cur` no es null (`sys_exit` arriba no vuelve) y es la ranura del hilo en curso
     // de esta CPU (ver `current_raw`); `&mut *cur` es exclusivo mientras corre.
     unsafe { limpiar_tid_y_despertar(&mut *cur); }
@@ -1691,8 +1691,8 @@ fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
         serial::write_str(")\n");
     }
     if ultimo {
-        let code = process::with_process(tgid, |l| if l.lider_salio { Some(l.exit_code) } else { None }).flatten();
-        if let Some(code) = code { process::solicitar_cierre_lider(tgid, code, 0); }
+        let code = process::with_process(tgid, |l| if l.leader_exited { Some(l.exit_code) } else { None }).flatten();
+        if let Some(code) = code { process::request_leader_close(tgid, code, 0); }
     }
     exit_via_trampoline()
 }
@@ -1706,15 +1706,15 @@ fn sys_exit_group(status: usize) -> ! {
         // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
         // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
         // campos.
-        let (pid, tgid, es_hilo) = unsafe { ((*cur).pid, (*cur).tgid, (*cur).es_hilo) };
+        let (pid, tgid, es_hilo) = unsafe { ((*cur).pid, (*cur).tgid, (*cur).is_thread) };
         let grupo = if es_hilo { tgid } else { pid };
         let mut tids = [0u64; 64];
-        let n = process::tids_del_grupo(grupo, pid, &mut tids);
+        let n = process::group_tids(grupo, pid, &mut tids);
         for &t in tids.iter().take(n) {
             // [2.2.0] Un hilo que no está en CPU muere sin volver a ejecutarse:
             // su lista robusta se recorre aquí (mismo espacio de direcciones).
             robusta::al_morir_hilo(t);
-            process::terminar_hilo_del_grupo(t, status as i32); // [E3d]
+            process::terminate_group_thread(t, status as i32); // [E3d]
         }
         if n > 0 {
             { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
@@ -1729,7 +1729,7 @@ fn sys_exit_group(status: usize) -> ! {
             // CPU (ver `current_raw`); `&mut *cur` es exclusivo mientras corre.
             unsafe { limpiar_tid_y_despertar(&mut *cur); }
             // Preserve normal exit status; leader performs its own handoff.
-            process::solicitar_cierre_lider(tgid, status as i32, 0);
+            process::request_leader_close(tgid, status as i32, 0);
             exit_via_trampoline()
         }
     }
@@ -1808,7 +1808,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                                 return if total > 0 { total as i64 } else { -32 };
                             }
                             // Llena: el lector tiene que enterarse de lo ya escrito.
-                            process::pipe_despertar_lectores(pipe_id);
+                            process::pipe_wake_readers(pipe_id);
                             // [T-004] POSIX: write() sobre una tubería LLENA con lectores
                             // vivos BLOQUEA hasta que el lector consuma (antes devolvía
                             // EAGAIN/cuenta corta y `head -c 100000 /dev/zero | wc -c`
@@ -1828,7 +1828,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                             while !process::pipe_has_space(pipe_id)
                                 && process::pipe_has_readers(pipe_id)
                                 && crate::time::pit::ticks() < tope
-                                && !crate::process::signals::senal_interrumpe()
+                                && !crate::process::signals::signal_interrupts()
                             {
                                 crate::process::scheduler::wait_hlt_preemptible();
                             }
@@ -1843,7 +1843,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                         }
                     }
                     // [2.2.0] Datos nuevos: despertar al lector dormido ahora, no en el tick.
-                    process::pipe_despertar_lectores(pipe_id);
+                    process::pipe_wake_readers(pipe_id);
                     return total as i64;
                 }
                 process::FdType::FsFile(info) => {
@@ -1912,7 +1912,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                                 while !process::pipe_has_space(write_pipe)
                                     && process::pipe_has_readers(write_pipe)
                                     && crate::time::pit::ticks() < tope
-                                    && !crate::process::signals::senal_interrumpe()
+                                    && !crate::process::signals::signal_interrupts()
                                 {
                                     crate::process::scheduler::wait_hlt_preemptible();
                                 }
@@ -1973,7 +1973,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                                 for i in 0..to_read {
                                     // Disciplina termios del PTY (ISIG/ICANON/ECHO/ICRNL);
                                     // el estado por defecto reproduce el VINTR histórico.
-                                    if !process::pty_entrada_disiplina(id, kbuf[i]) {
+                                    if !process::pty_input_discipline(id, kbuf[i]) {
                                         return if total == 0 { -11 } else { total as i64 };
                                     }
                                     total += 1;
@@ -1999,7 +1999,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                                     break;
                                 }
                                 for i in 0..to_read {
-                                    if !process::pty_salida_byte(pipe_id, kbuf[i], onlcr) {
+                                    if !process::pty_output_byte(pipe_id, kbuf[i], onlcr) {
                                         return if total == 0 { -11 } else { total as i64 };
                                     }
                                     total += 1;
@@ -2015,7 +2015,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                     // (/proc/syscalls, /proc/profiler) admiten escritura.
                     // [T-163, RFC-0025] Como Linux: sin abrirlo para escribir,
                     // EBADF (antes bkl_free se abría de solo lectura y se escribía).
-                    if !info.escritura { return -9; } // -EBADF
+                    if !info.write { return -9; } // -EBADF
                     let node = crate::drivers::storage::procfs::node_name(info.file_type);
                     let mut kbuf = [0u8; 32];
                     let to_copy = count.min(kbuf.len());
@@ -2100,7 +2100,7 @@ fn kbd_buf_read() -> Option<u8> {
 
 fn sys_write_device(_fd: i32, buf: usize, count: usize, info: &process::DeviceInfo) -> i64 {
     match info.dev_type {
-        process::DeviceType::Recuperacion => {
+        process::DeviceType::Recovery => {
             // [T-111 L3] Una orden por escritura; corre aquí (install suelta el cerrojo por MiB).
             let mut kbuf = [0u8; 257];
             let n = count.min(kbuf.len());
@@ -2124,7 +2124,7 @@ fn sys_write_device(_fd: i32, buf: usize, count: usize, info: &process::DeviceIn
             serial::write_str(" bytes\n");
             to_copy as i64
         }
-        process::DeviceType::Bloque(_) => {
+        process::DeviceType::Block(_) => {
             // [T-090] Los nodos de bloque se leen; escribir en crudo bajo un
             // sistema montado lo corrompería, y aún no se distingue.
             serial::write_str("[DEV] write not supported on block nodes\n");
@@ -2162,7 +2162,7 @@ fn sys_write_device(_fd: i32, buf: usize, count: usize, info: &process::DeviceIn
 
 fn sys_getpid() -> u64 {
     // [T-005] todos los hilos de un proceso ven el mismo pid (el tgid)
-    process::current_process().map(|p| if p.es_hilo { p.tgid } else { p.pid }).unwrap_or(0)
+    process::current_process().map(|p| if p.is_thread { p.tgid } else { p.pid }).unwrap_or(0)
 }
 
 // ── Scheduler helpers ────────────────────────────────────────────────────
@@ -2189,7 +2189,7 @@ fn saved_cs_from_rsp(current_rsp: u64) -> u64 {
 fn sys_yield_switch(current_rsp: u64) -> u64 {
     exhaust_current_slice();
     let cs = saved_cs_from_rsp(current_rsp);
-    process::schedule_desde_syscall(current_rsp, cs)
+    process::schedule_from_syscall(current_rsp, cs)
 }
 
 // [B / T-015] Contabilidad de los sueños, para poder afirmar o desmentir
@@ -2220,7 +2220,7 @@ fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
     }
     exhaust_current_slice();
     let cs = saved_cs_from_rsp(current_rsp);
-    let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
+    let new_rsp = process::schedule_from_syscall(current_rsp, cs);
     if new_rsp == 0 {
         // [2.2.0] Nadie más puede correr: el proceso espera aquí con `hlt` en vez
         // de ceder la CPU. Para `ctxt` de /proc/stat es lo mismo que en Linux
@@ -2248,9 +2248,9 @@ fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
             process::wait_hlt_preemptible();
         }
         if espero {
-            process::carga::cambio_de_contexto();
-            process::carga::cambio_de_contexto();
-            process::contar_salida_de_cpu(true); // y uno voluntario del que duerme
+            process::cpu_stats::context_switch();
+            process::cpu_stats::context_switch();
+            process::count_cpu_leave(true); // y uno voluntario del que duerme
         }
         // [B / T-015] ¿Salió antes de tiempo? Se mira el reloj, no la intención.
         let fin = crate::time::pit::ticks();
@@ -2342,13 +2342,13 @@ fn syscall_rebobinable(current_rsp: u64) -> bool {
 fn esperar_datos_tuberia(tuberia: u32, current_rsp: u64, reiniciable: bool) -> EsperaTuberia {
     let quieta = || !process::pipe_has_data(tuberia) && process::pipe_has_writers(tuberia);
     if !quieta() { return EsperaTuberia::Seguir; }
-    if crate::process::signals::senal_interrumpe() { return EsperaTuberia::Intr; }
+    if crate::process::signals::signal_interrupts() { return EsperaTuberia::Intr; }
     // SAFETY: `current_raw` solo busca, sin cerrojo, la ranura del pid de esta CPU (ver su
     // comentario); el puntero se comprueba contra null antes de usarlo.
     let cur = unsafe { process::current_raw() };
     let yo = process::current_pid();
     if reiniciable && !cur.is_null() && syscall_rebobinable(current_rsp)
-        && process::pipe_inscribir_lector(tuberia, yo, None)
+        && process::pipe_register_reader(tuberia, yo, None)
     {
         // SAFETY: `cur` no es null (lo comprueba el `if`) y es la ranura del proceso en curso de esta
         // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
@@ -2360,9 +2360,9 @@ fn esperar_datos_tuberia(tuberia: u32, current_rsp: u64, reiniciable: bool) -> E
         // Despertar perdido: el `write` pudo llegar entre la inscripción y el
         // `Blocked` (cuando `poner_listo` aún nos veía `Running`). Se mira de
         // nuevo ya bloqueados; los datos se escriben antes de despertar.
-        if quieta() && !crate::process::signals::senal_interrumpe() {
+        if quieta() && !crate::process::signals::signal_interrupts() {
             let cs = saved_cs_from_rsp(current_rsp);
-            let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
+            let new_rsp = process::schedule_from_syscall(current_rsp, cs);
             if new_rsp != 0 {
                 use crate::process::signals::FRAME_RIP;
                 let rip_ptr = (current_rsp as usize + FRAME_RIP) as *mut u64;
@@ -2381,7 +2381,7 @@ fn esperar_datos_tuberia(tuberia: u32, current_rsp: u64, reiniciable: bool) -> E
             (*cur).state = process::ProcessState::Running;
             (*cur).sleep_until = 0;
         }
-        process::pipe_retirar_lector(tuberia, yo, None);
+        process::pipe_remove_reader(tuberia, yo, None);
     }
     // [2.2.0] Antes de dormir se sondea un rato (una vez por espera): con el
     // otro extremo en otra CPU, el dato suele llegar en unos µs y se ahorran
@@ -2389,15 +2389,15 @@ fn esperar_datos_tuberia(tuberia: u32, current_rsp: u64, reiniciable: bool) -> E
     let mut polled = false;
     loop {
         if !quieta() { return EsperaTuberia::Seguir; }
-        if crate::process::signals::senal_interrumpe() { return EsperaTuberia::Intr; }
+        if crate::process::signals::signal_interrupts() { return EsperaTuberia::Intr; }
         if !polled {
             polled = true;
             if process::pipe_poll_before_sleep(&quieta) { continue; }
         }
         let cpu = crate::arch::percpu::indice_actual();
-        if !process::pipe_inscribir_lector(tuberia, yo, Some(cpu)) { continue; }
+        if !process::pipe_register_reader(tuberia, yo, Some(cpu)) { continue; }
         crate::process::scheduler::wait_hlt_preemptible();
-        process::pipe_retirar_lector(tuberia, yo, Some(cpu));
+        process::pipe_remove_reader(tuberia, yo, Some(cpu));
     }
 }
 
@@ -2463,7 +2463,7 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
                             Ok(_) => {},
                             Err(e) => return (e, 0),
                         }
-                        if crate::process::signals::senal_interrumpe() { return (-4, 0); }
+                        if crate::process::signals::signal_interrupts() { return (-4, 0); }
                         crate::process::scheduler::wait_hlt_preemptible();
                     }
                     Err(e) => return (e, 0),
@@ -2534,7 +2534,7 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
             if !force_nonblock && !process::fd_no_bloqueante(&entry) {
                 while !process::pipe_has_data(pid)
                     && process::pipe_has_writers(pid)
-                    && !crate::process::signals::senal_interrumpe()
+                    && !crate::process::signals::signal_interrupts()
                 {
                     crate::process::scheduler::wait_hlt_preemptible();
                 }
@@ -2606,7 +2606,7 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
                 };
                 if !vacio { break; }
                 if nonblock || crate::time::pit::ticks() >= tope { return (-11, 0); }
-                if crate::process::signals::senal_interrumpe() { return (-4, 0); }
+                if crate::process::signals::signal_interrupts() { return (-4, 0); }
                 crate::process::scheduler::wait_hlt_preemptible();
             }
             let mut table = process::EVENTFD_TABLE.lock();
@@ -2761,7 +2761,7 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
                     if !no_bloqueante && (icanon || vmin >= 1) {
                         while !process::pipe_has_data(pipe_id)
                             && process::pipe_has_writers(pipe_id)
-                            && !crate::process::signals::senal_interrumpe()
+                            && !crate::process::signals::signal_interrupts()
                         {
                             crate::process::scheduler::wait_hlt_preemptible();
                         }
@@ -2800,7 +2800,7 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
             let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
             while !process::inotify_has_events(id) {
                 if nonblock || crate::time::pit::ticks() >= tope { return (-11, 0); }
-                if crate::process::signals::senal_interrumpe() { return (-4, 0); }
+                if crate::process::signals::signal_interrupts() { return (-4, 0); }
                 crate::process::scheduler::wait_hlt_preemptible();
             }
             let mut kbuf = [0u8; 1024];
@@ -2822,7 +2822,7 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
                 return (-14, 0);
             }
             if let Some(proc) = process::current_process() {
-                if let Some(Some(ref mut fde)) = process::tabla_fds(proc).get_mut(fd as usize) {
+                if let Some(Some(ref mut fde)) = process::fd_table(proc).get_mut(fd as usize) {
                     if let process::FdType::ProcFile(ref mut pi) = fde.fd_type {
                         pi.pos += to_copy as u32;
                     }
@@ -3220,7 +3220,7 @@ fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64, reiniciable: bool)
         // el lector al que una señal despertó (la llamada se repite) y el que
         // espera en `hlt` (cada vuelta del bucle); antes sólo una tecla lo
         // sacaba de la espera.
-        if crate::process::signals::senal_interrumpe() {
+        if crate::process::signals::signal_interrupts() {
             if let Some(cur) = process::current_process() {
                 crate::arch::isr_handlers::clear_stdin_blocked_si(cur.pid);
             }
@@ -3233,7 +3233,7 @@ fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64, reiniciable: bool)
         if let Some(cur) = process::current_process() {
             set_stdin_blocked(cur.pid);
             cur.state = process::ProcessState::Blocked;
-            cur.espera_interrumpible = crate::process::ESPERA_SENAL; // [T-190] una señal lo despierta
+            cur.interruptible_wait = crate::process::WAIT_SIGNAL; // [T-190] una señal lo despierta
         }
         // [T-191] Un carácter llegado entre la comprobación de arriba y el
         // registro (la IRQ vio el pid a 0 y no despertó a nadie) dejaría al
@@ -3254,7 +3254,7 @@ fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64, reiniciable: bool)
         if reiniciable && syscall_rebobinable(current_rsp) {
             let cs = saved_cs_from_rsp(current_rsp);
             let owner_cr3 = paging::read_cr3();
-            let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
+            let new_rsp = process::schedule_from_syscall(current_rsp, cs);
             if new_rsp != 0 {
                 // El registro "bloqueado en stdin" se CONSERVA: es lo que
                 // permite que IRQ1 o el bombeo serie del temporizador nos
@@ -3748,7 +3748,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
             | process::ProcFileType::PipePollUs
             | process::ProcFileType::BklFree
             | process::ProcFileType::ConsoleBatchUs
-            | process::ProcFileType::PerfilVida
+            | process::ProcFileType::LifeProfile
             | process::ProcFileType::CpuProfiler
             | process::ProcFileType::DebugChannel
             | process::ProcFileType::IpcStatus
@@ -3770,7 +3770,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
     let info = process::ProcFileInfo {
         file_type: ft,
         pos: 0,
-        escritura,
+        write: escritura,
     };
     let fd_entry = process::FdEntry::new(process::FdType::ProcFile(info));
     match process::fd_alloc(proc, fd_entry) {
@@ -3793,7 +3793,7 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
     if let Some(n) = path.strip_prefix("/dev/").and_then(crate::drivers::storage::bloques::buscar) {
         let (euid, egid) = process::current_process().map(|p| (p.euid, p.egid)).unwrap_or((u32::MAX, u32::MAX));
         if euid != 0 && egid != 6 { return -13; } // -EACCES
-        let info = process::DeviceInfo { dev_type: process::DeviceType::Bloque(n.codigo()), pos: 0 };
+        let info = process::DeviceInfo { dev_type: process::DeviceType::Block(n.codigo()), pos: 0 };
         let fd_entry = process::FdEntry::new(process::FdType::Device(info));
         return match process::current_process().and_then(|p| process::fd_alloc(p, fd_entry)) {
             Some(fd) => fd as i64,
@@ -3852,7 +3852,7 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
         "tty" => process::DeviceType::Tty,
         "recuperacion" => {
             if !crate::system::recuperacion::es_root() { return -13; } // EACCES: crw------- root
-            process::DeviceType::Recuperacion
+            process::DeviceType::Recovery
         }
         "dsp" | "audio" => process::DeviceType::Dsp,
         "dri/card0" => {
@@ -3923,10 +3923,10 @@ fn sys_close(fd: i32) -> i64 {
         // [2.2.0] Sin el cerrojo grande sólo un fichero del VFS sin cerrojos
         // POSIX/flock vivos (soltarlos puede despertar a otros procesos).
         if crate::arch::bkl::intento_activo() {
-            let fichero = matches!(process::tabla_fds(proc)[fd as usize], Some(process::FdEntry { fd_type: process::FdType::FsFile(_), .. }));
+            let fichero = matches!(process::fd_table(proc)[fd as usize], Some(process::FdEntry { fd_type: process::FdType::FsFile(_), .. }));
             if !fichero || cerrojos::hay_cerrojos() { crate::arch::bkl::abortar_intento(); return -11; }
         }
-        if process::tabla_fds(proc)[fd as usize].is_none() {
+        if process::fd_table(proc)[fd as usize].is_none() {
             if serial::trace_enabled() {
                 serial::write_str("[SYS] CLOSE: fd not open (EBADF)\n");
             }
@@ -4058,8 +4058,8 @@ fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
             };
             if cmd == 1030 { entry.flags |= 1; } else { entry.flags &= !1; }
             for i in min_fd..process::MAX_FDS {
-                if process::tabla_fds(proc)[i].is_none() {
-                    process::tabla_fds(proc)[i] = Some(entry);
+                if process::fd_table(proc)[i].is_none() {
+                    process::fd_table(proc)[i] = Some(entry);
                     if serial::trace_enabled() {
                         { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                             serial::write_str("[SYS] FCNTL F_DUPFD fd=");
@@ -4130,7 +4130,7 @@ fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
                     // Conservar FD_CLOEXEC y otros bits por descriptor; el bit
                     // de socketpair se guarda además en su objeto compartido.
                     _ => {
-                        process::fd_fijar_no_bloqueante(e, (arg as u32 & 0x800) != 0);
+                        process::fd_set_nonblocking(e, (arg as u32 & 0x800) != 0);
                         0
                     }
                 },
@@ -4146,7 +4146,7 @@ fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
 // ── SYS_GETPPID ──────────────────────────────────────────────────────────
 
 fn sys_getppid() -> u64 {
-    process::proceso_memoria().map(|p| p.ppid).unwrap_or(0)
+    process::process_memory().map(|p| p.ppid).unwrap_or(0)
 }
 
 /// [T-103] Nombre de dominio NIS: una sola fuente para `uname` y
@@ -4228,7 +4228,7 @@ fn sys_uptime() -> u64 {
 // ── SYS_BRK ──────────────────────────────────────────────────────────────
 
 fn sys_brk(addr: usize) -> i64 {
-    let proc = match process::proceso_memoria() {
+    let proc = match process::process_memory() {
         Some(p) => p,
         None    => return -3,
     };
@@ -4470,7 +4470,7 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
     let con_fichero = (flags & MAP_ANONYMOUS) == 0;
     if con_fichero && fd < 0 { return -9; }
 
-    let proc = match process::proceso_memoria() {
+    let proc = match process::process_memory() {
         Some(p) => p,
         None    => return -3,
     };
@@ -4843,7 +4843,7 @@ fn sys_munmap(addr: usize, len: usize) -> i32 {
     if addr < 0x20_0000 || addr.checked_add(len).map_or(true, |end| end > 0x0000_8000_0000_0000) {
         return -22;
     }
-    let proc = match process::proceso_memoria() {
+    let proc = match process::process_memory() {
         Some(p) => p,
         None => return -3,
     };
@@ -4854,7 +4854,7 @@ fn sys_munmap(addr: usize, len: usize) -> i32 {
     {
         let end = addr + len;
         let solapa = |a: usize, b: usize| addr < b && end > a;
-        let imagen = proc.image_end > 0 && { let (ii, fi) = process::ventana_imagen(proc.image_end); solapa(ii, fi) };
+        let imagen = proc.image_end > 0 && { let (ii, fi) = process::image_window(proc.image_end); solapa(ii, fi) };
         let heap = solapa(process::PROGRAM_BREAK_BASE, proc.program_break_end.max(process::PROGRAM_BREAK_BASE));
         let pila = solapa(process::USER_STACK_TOP - process::USER_STACK_SIZE, process::USER_STACK_TOP);
         if imagen || heap || pila {
@@ -5257,7 +5257,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         }
     }
 
-    let exec_transaccion = match process::iniciar_exec() {
+    let exec_transaccion = match process::start_exec() {
         Ok(owner) => owner,
         Err(e) => return SyscallResult(e as u64, 0),
     };
@@ -5573,7 +5573,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
 
     // [T-017] `execve` desde un hilo secundario: el llamador se convierte en
     // el líder (PID del proceso) y los demás hilos mueren antes de tocar nada.
-    let era_hilo = match process::execve_desde_hilo(exec_transaccion.token()) {
+    let era_hilo = match process::execve_from_thread(exec_transaccion.token()) {
         Ok(h) => h,
         Err(e) => {
             return SyscallResult(e as u64, 0);
@@ -5590,7 +5590,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     robusta::al_morir(proc);
     // [2.2.0] La imagen vieja se va: sus `MAP_SHARED` de fichero se escriben de
     // vuelta y se olvidan (como en `exit`).
-    cerrar_shared_mmaps(process::proceso_memoria().map_or(proc.pid, |l| l.pid), proc.cr3);
+    cerrar_shared_mmaps(process::process_memory().map_or(proc.pid, |l| l.pid), proc.cr3);
 
     let old_cr3 = proc.cr3;
     let old_us_phys = proc.user_stack_phys;
@@ -5607,7 +5607,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // restaba nunca su escritor, y el `poll` del padre esperando EOF de gcc no
     // veía POLLHUP: rustc se quedaba dormido en `poll` para siempre tras enlazar.
     for i in 0..process::MAX_FDS {
-        let cerrar = match process::tabla_fds(proc)[i] { Some(ref e) => (e.flags & 1) != 0, None => false };
+        let cerrar = match process::fd_table(proc)[i] { Some(ref e) => (e.flags & 1) != 0, None => false };
         if cerrar { process::fd_close(proc, i); }
     }
 
@@ -5623,9 +5623,9 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         }
     }
     // [2.2.0] POSIX: execve borra los temporizadores de timer_create.
-    process::temporizadores::borrar_todos(proc);
-    proc.sueno_fin = 0;
-    proc.sueno_reinicio = false;
+    process::timers::clear_all(proc);
+    proc.sleep_end = 0;
+    proc.sleep_restart = false;
     proc.sys_rebobinada = false;
     proc.eintr_restart_rip = 0;
 
@@ -5763,8 +5763,8 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         if old_mmap_end > process::MMAP_BASE {
             paging::free_user_heap_pages(old_cr3_pendiente, process::MMAP_BASE, old_mmap_end);
         }
-        { let (lo, hi) = process::ventana_baja_libre(old_image_end); paging::free_user_pages_dispersos(old_cr3_pendiente, lo, hi); } // [Fase B.4]
-        { let (lo, hi) = process::pila_extendida(); paging::free_user_pages_dispersos(old_cr3_pendiente, lo, hi); } // [T-004]
+        { let (lo, hi) = process::low_window_free(old_image_end); paging::free_user_pages_dispersos(old_cr3_pendiente, lo, hi); } // [Fase B.4]
+        { let (lo, hi) = process::extended_stack(); paging::free_user_pages_dispersos(old_cr3_pendiente, lo, hi); } // [T-004]
         paging::free_address_space(old_cr3_pendiente);
     }
     marcas.marcar(11);
@@ -5788,7 +5788,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         crate::drivers::serial::write_str(" detenido en el punto de entrada tras execve\n");
         // [85ª, defecto 22] En un AP sin nadie listo `switch_away` devolvía 0 y el
         // hijo arrancaba sin esperar al trazador (el breakpoint llegaba tarde).
-        let next = crate::process::esperar_mientras_detenido();
+        let next = crate::process::wait_while_stopped();
         return SyscallResult(0, next);
     }
 
@@ -5831,7 +5831,7 @@ fn sys_send(dst_pid: u64, msg_type: u64, data_ptr: u64, data_len: u64) -> i64 {
     };
     // [T-173, RFC-0025] La regla de kill: sin root, solo a procesos propios
     // (EPERM y no se encola nada). Antes cualquiera encolaba a cualquiera.
-    if let Err(e) = crate::process::signals::comprobar_envio_ipc(dst_pid) {
+    if let Err(e) = crate::process::signals::check_ipc_send(dst_pid) {
         return e;
     }
 
@@ -5880,13 +5880,13 @@ fn sys_recv(buf: usize, len: usize, options: u32, current_rsp: u64) -> (i64, u64
             // vuelve sin mensaje (0) y la señal se entrega al salir (SIGKILL lo
             // termina; un manejador corre). Es lo que ve un receptor al que una
             // señal despertó y que vuelve a llamar antes del siguiente tick.
-            if process::signals::senal_interrumpe() {
+            if process::signals::signal_interrupts() {
                 return (0, 0);
             }
             if let Some(proc) = process::current_process() {
                 proc.state = process::ProcessState::Blocked;
                 proc.sleep_until = 0;
-                proc.espera_interrumpible = crate::process::ESPERA_SENAL; // [T-190] una señal lo despierta
+                proc.interruptible_wait = crate::process::WAIT_SIGNAL; // [T-190] una señal lo despierta
             }
             // [T-186] El tick de otra CPU puede haber entregado un aviso de
             // IRQ entre el `recv` de arriba y el `Blocked` (sin despertar a
@@ -5894,7 +5894,7 @@ fn sys_recv(buf: usize, len: usize, options: u32, current_rsp: u64) -> (i64, u64
             if crate::ipc::recv(pid, &mut kbuf) == 0 {
                 if let Some(proc) = process::current_process() {
                     proc.state = process::ProcessState::Running;
-                    proc.espera_interrumpible = crate::process::ESPERA_NO;
+                    proc.interruptible_wait = crate::process::WAIT_NONE;
                 }
                 let copy_len = len.min(64);
                 if paging::copy_to_user(buf, &kbuf[..copy_len]).is_err() {
@@ -5904,7 +5904,7 @@ fn sys_recv(buf: usize, len: usize, options: u32, current_rsp: u64) -> (i64, u64
             }
             let cs = saved_cs_from_rsp(current_rsp);
             let owner_cr3 = paging::read_cr3();
-            let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
+            let new_rsp = process::schedule_from_syscall(current_rsp, cs);
             if new_rsp != 0 {
                 // [T-190] Al despertar se REPITE la llamada (como `waitpid`): con
                 // el mensaje ya en el buzón lo devuelve; con una señal, la
@@ -6116,7 +6116,7 @@ fn sys_read_device(fd: i32, buf: usize, count: usize, info: &process::DeviceInfo
     match info.dev_type {
         process::DeviceType::Null => (0, 0),
         process::DeviceType::Tty => sys_read_stdin(buf, count, 0, false),
-        process::DeviceType::Recuperacion => {
+        process::DeviceType::Recovery => {
             // [T-111 L3] Nunca bloquea: lo pendiente de la última orden, o 0. Sólo root, como la
             // escritura (un descriptor heredado tras bajar de privilegios no lee la salida).
             if !crate::system::recuperacion::es_root() { return (-1, 0); } // EPERM
@@ -6180,7 +6180,7 @@ fn sys_read_device(fd: i32, buf: usize, count: usize, info: &process::DeviceInfo
             serial::write_str(" scancodes\n");
             (copied as i64, 0)
         }
-        process::DeviceType::Bloque(codigo) => {
+        process::DeviceType::Block(codigo) => {
             // [T-090] Lectura del nodo: sus sectores, desde su LBA, sin pasar
             // del final (EOF). Antes siempre el disco 0 desde el sector 0.
             let Some(nodo) = crate::drivers::storage::bloques::por_codigo(codigo) else { return (-6, 0) }; // -ENXIO
@@ -6401,7 +6401,7 @@ fn read_user_path<'a>(path_ptr: usize, buf: &'a mut [u8; 256]) -> Option<&'a str
 }
 
 fn sys_fork(current_rsp: u64) -> i64 {
-    process::reintentar_mm_pendientes(); // [T-207] espacios de Zombie pendientes
+    process::retry_pending_mms(); // [T-207] espacios de Zombie pendientes
     match process::process_fork(current_rsp) {
         Some(child_pid) => child_pid as i64,
         None => -11,
@@ -6510,7 +6510,7 @@ pub const SYSCALL_RESTART: i64 = i64::MIN + 7;
 /// despachador escribio en el frame antes de conmutar) y el zombi nunca se
 /// recogia: tras ~14 hijos se agotaba la tabla de procesos (fork -> -1).
 ///
-/// [T-166] Casi siempre se llama DESPUÉS de `schedule_desde_syscall`, que ya
+/// [T-166] Casi siempre se llama DESPUÉS de `schedule_from_syscall`, que ya
 /// cargó el CR3 del proceso entrante. Antes la instrucción se leía con
 /// `copy_from_user`, es decir, en el espacio del OTRO proceso: si allí no había
 /// nada en esa dirección no se rebobinaba y la llamada volvía con 0 (un futex
@@ -6558,7 +6558,7 @@ fn sys_waitpid(target_pid: i64, status_ptr: usize, options: u32, current_rsp: u6
 /// [2.2.0] wait4 con `struct rusage` del hijo recogido (antes se ignoraba el
 /// cuarto argumento y el buffer del llamador quedaba sin escribir).
 fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize, current_rsp: u64) -> (i64, u64) {
-    process::reintentar_mm_pendientes(); // [T-207] espacios de Zombie pendientes
+    process::retry_pending_mms(); // [T-207] espacios de Zombie pendientes
     let escribir_rusage = |wpid: u64| {
         if rusage_ptr != 0 && verify_user_buffer(rusage_ptr, core::mem::size_of::<RUsage>()) {
             let ru = rusage_de_hijo(wpid);
@@ -6606,7 +6606,7 @@ fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize
     // hijo y llama otra vez. Antes se dormia aqui y el SIGCHLD no lo sacaba
     // (solo despertaba a quien estaba en `sig_suspend`), de modo que
     // `cmake -E cmake_autogen` se quedaba esperando a un hijo ya muerto.
-    if process::signals::senal_interrumpe() { return (-4, 0); }
+    if process::signals::signal_interrupts() { return (-4, 0); }
     // [FIX EXIT-DEADLOCK-2] Re-escaneo + dormir ATÓMICOS bajo la tabla. Sin
     // esto, un hijo que publica su Zombie entre el `find_waitable` inicial y el
     // `Blocked` ve al padre Running, no lo despierta, y el padre duerme para
@@ -6614,10 +6614,10 @@ fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize
     // pero nunca llega `PROC: exit` del reap). La publicación de Zombie y los
     // kills ocurren bajo la tabla: o los vemos aquí (re-escaneo/señal) o nos
     // verán `Blocked` y nos despertarán. `lock_irqsave` porque el tick puede
-    // tomar la tabla (`consumir_despertar_pendiente`).
+    // tomar la tabla (`consume_pending_wake`).
     {
         let guard = process::PROCESS_TABLE.lock_irqsave();
-        let (_hallado, waitable) = process::find_waitable_guardado(
+        let (_hallado, waitable) = process::find_waitable_saved(
             &guard, cur_pid, target_pid, cur_pgid, want_stops,
         );
         if let Some((wpid, status, es_parada)) = waitable {
@@ -6633,7 +6633,7 @@ fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize
             }
             return (wpid as i64, 0);
         }
-        if process::signals::senal_interrumpe_guardada(&guard, 0) {
+        if process::signals::signal_interrupts_saved(&guard, 0) {
             drop(guard);
             return (-4, 0);
         }
@@ -6643,14 +6643,14 @@ fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize
             // `waitpid` (rebobinado) la comprobación de arriba devuelve EINTR y la
             // señal se entrega (SIGKILL lo termina). Antes sólo lo sacaba la
             // muerte de un hijo: `kill -9` a un padre esperando no hacía nada.
-            cur.espera_interrumpible = crate::process::ESPERA_SENAL;
+            cur.interruptible_wait = crate::process::WAIT_SIGNAL;
         }
     }
     // [FRENTE C-4] Al despertar, el proceso repetira `waitpid` desde el
     // principio y recogera al zombi por la via rapida de arriba.
     let restart = rewind_syscall_entry(current_rsp, paging::read_cr3());
     let cs = saved_cs_from_rsp(current_rsp);
-    let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
+    let new_rsp = process::schedule_from_syscall(current_rsp, cs);
     if new_rsp == 0 {
         resume_current_running();
     }
@@ -7008,8 +7008,8 @@ fn fstat_interno(fd: i32) -> Result<Stat, i32> {
                 D::Kbd => "kbd", D::Null => "null",
                 D::Zero => "zero", D::Urandom => "urandom", D::Dsp => "dsp",
                 D::Drm => "dri/card0", D::Tty => "tty",
-                D::Recuperacion => "recuperacion",
-                D::Bloque(c) => {
+                D::Recovery => "recuperacion",
+                D::Block(c) => {
                     match crate::drivers::storage::bloques::por_codigo(c) {
                         Some(n) => identidad_bloque(&mut st, &n),
                         None => { st.st_mode = 0o060660; st.st_rdev = c as u64; }
@@ -7059,9 +7059,9 @@ fn fstat_interno(fd: i32) -> Result<Stat, i32> {
 
 /// `kill(2)`; también `tkill`/`tgkill` de la ABI Linux y `pidfd_send_signal`.
 /// [T-162, RFC-0025] Con la regla de permisos de Linux y el pid 1 protegido
-/// (`signals::kill_desde_usuario`).
+/// (`signals::kill_from_user`).
 fn sys_kill(target_pid_raw: u64, sig: i32) -> i32 {
-    match process::signals::kill_desde_usuario(target_pid_raw as i64, sig) {
+    match process::signals::kill_from_user(target_pid_raw as i64, sig) {
         Ok(_) => 0,
         Err(e) => e, // -EINVAL, -ESRCH o -EPERM
     }
@@ -7180,7 +7180,7 @@ fn sys_pipe2(pipefd_ptr: usize, flags: i32) -> i32 {
         Some(id) => id,
         None => return -24, // -EMFILE
     };
-    process::pipe_marcar_anonima(pipe_id);
+    process::pipe_mark_anonymous(pipe_id);
     let proc = match process::current_process() {
         Some(p) => p,
         None => return -3,
@@ -7194,7 +7194,7 @@ fn sys_pipe2(pipefd_ptr: usize, flags: i32) -> i32 {
 
     let mut entry0 = process::FdEntry::new(process::FdType::PipeRead(pipe_id));
     entry0.flags = fd_flags;
-    process::fd_fijar_no_bloqueante(&mut entry0, (fd_flags & 0x800) != 0);
+    process::fd_set_nonblocking(&mut entry0, (fd_flags & 0x800) != 0);
     let fd0 = match process::fd_alloc(proc, entry0) {
         Some(fd) => fd,
         None => {
@@ -7206,7 +7206,7 @@ fn sys_pipe2(pipefd_ptr: usize, flags: i32) -> i32 {
 
     let mut entry1 = process::FdEntry::new(process::FdType::PipeWrite(pipe_id));
     entry1.flags = fd_flags;
-    process::fd_fijar_no_bloqueante(&mut entry1, (fd_flags & 0x800) != 0);
+    process::fd_set_nonblocking(&mut entry1, (fd_flags & 0x800) != 0);
     let fd1 = match process::fd_alloc(proc, entry1) {
         Some(fd) => fd,
         None => {
@@ -7315,7 +7315,7 @@ impl Credencial {
     fn ficheros() -> Self { Self::de(true) }
 
     fn de(efectivas: bool) -> Self {
-        let (uid, gid, grupos, n) = process::credenciales_acceso(efectivas);
+        let (uid, gid, grupos, n) = process::access_credentials(efectivas);
         Credencial { uid, gid, grupos, n }
     }
 
@@ -8014,7 +8014,7 @@ fn sys_sendto(
                             while !process::pipe_has_space(write_pipe)
                                 && process::pipe_has_readers(write_pipe)
                                 && crate::time::pit::ticks() < tope
-                                && !crate::process::signals::senal_interrumpe() {
+                                && !crate::process::signals::signal_interrupts() {
                                 crate::process::scheduler::wait_hlt_preemptible();
                             }
                             if !process::pipe_has_readers(write_pipe) {
@@ -8417,7 +8417,7 @@ fn check_fd_poll(proc: &process::Process, fd: i32, events: i16) -> i16 {
     if ufd >= process::MAX_FDS {
         return POLLNVAL;
     }
-    let entry = match &process::tabla_fds(proc)[ufd] {
+    let entry = match &process::fd_table(proc)[ufd] {
         Some(e) => e,
         None => return POLLNVAL,
     };
@@ -8444,8 +8444,8 @@ fn check_fd_poll(proc: &process::Process, fd: i32, events: i16) -> i16 {
                 process::DeviceType::Drm => {
                     if crate::drivers::gpu::drm_device::tiene_eventos(info.pos) { revents |= POLLIN; }
                 }
-                process::DeviceType::Null | process::DeviceType::Bloque(_) | process::DeviceType::Zero | process::DeviceType::Urandom | process::DeviceType::Dsp | process::DeviceType::Tty
-                | process::DeviceType::Recuperacion => {
+                process::DeviceType::Null | process::DeviceType::Block(_) | process::DeviceType::Zero | process::DeviceType::Urandom | process::DeviceType::Dsp | process::DeviceType::Tty
+                | process::DeviceType::Recovery => {
                     revents |= POLLIN | POLLOUT;
                 }
             }
@@ -8585,7 +8585,7 @@ fn check_fd_poll(proc: &process::Process, fd: i32, events: i16) -> i16 {
 // descartan en signals.rs mientras sig_suspend_activo permanece marcado.
 fn poll_descartar_ignoradas() {
     loop {
-        let (pendientes, bloqueadas) = process::signals::pendientes_y_bloqueadas();
+        let (pendientes, bloqueadas) = process::signals::pending_and_blocked();
         let mut entregables = pendientes & !bloqueadas & !1u64;
         let mut retirada = false;
         while entregables != 0 {
@@ -8594,7 +8594,7 @@ fn poll_descartar_ignoradas() {
             let disp = process::signals::current_disposition(sig);
             if disp == process::signals::SIG_IGN || (disp == process::signals::SIG_DFL &&
                 matches!(process::signals::default_action(sig), process::signals::DefaultAction::Ignore | process::signals::DefaultAction::Continue)) {
-                let _ = process::signals::tomar_pendiente(1u64 << sig);
+                let _ = process::signals::take_pending(1u64 << sig);
                 retirada = true;
                 break;
             }
@@ -8605,9 +8605,9 @@ fn poll_descartar_ignoradas() {
 
 fn poll_restaurar_temporal() {
     if let Some(p) = process::current_process() {
-        if p.sig_suspend_activo {
+        if p.sig_suspend_active {
             p.sig_blocked = p.sig_suspend_prev;
-            p.sig_suspend_activo = false;
+            p.sig_suspend_active = false;
         }
     }
 }
@@ -8629,7 +8629,7 @@ fn poll_comun(fds_ptr: usize, nfds: usize, wait_ticks: Option<u64>, mascara_prev
     {
         let proc = match process::current_process() { Some(p) => p, None => return -3 };
         proc.sig_suspend_prev = mascara_previa.unwrap_or(proc.sig_blocked);
-        proc.sig_suspend_activo = true;
+        proc.sig_suspend_active = true;
     }
     let start = crate::time::pit::ticks();
     let rc = loop {
@@ -8651,7 +8651,7 @@ fn poll_comun(fds_ptr: usize, nfds: usize, wait_ticks: Option<u64>, mascara_prev
             }
             break ready;
         }
-        if process::signals::senal_interrumpe() { break -4; }
+        if process::signals::signal_interrupts() { break -4; }
         poll_descartar_ignoradas();
         crate::process::scheduler::wait_hlt_preemptible();
     };
@@ -8696,7 +8696,7 @@ fn sys_clock_gettime(clk_id: i32, tp_ptr: usize) -> i32 {
             let used = if clk_id == CLOCK_THREAD_CPUTIME_ID {
                 process::current_process().map(|p| p.utime + p.stime).unwrap_or(0)
             } else {
-                process::uso_grupo(process::tgid_actual()).map(|u| u.utime + u.stime).unwrap_or(0)
+                process::group_usage(process::tgid_actual()).map(|u| u.utime + u.stime).unwrap_or(0)
             };
             Timespec {
                 tv_sec: (used / 100) as i64,
@@ -8896,7 +8896,7 @@ fn sys_linux_rt_sigaction(signum: i32, act_ptr: usize, oldact_ptr: usize, size: 
     } else {
         None
     };
-    match crate::process::signals::sigaction_con_restorer(signum, act) {
+    match crate::process::signals::sigaction_with_restorer(signum, act) {
         Ok((handler, flags, mask, restorer)) => {
             if oldact_ptr != 0 {
                 if !verify_user_buffer(oldact_ptr, 32) { return -14; }
@@ -9363,7 +9363,7 @@ fn chown_en_ruta(path: &str, owner: u32, group: u32) -> i64 {
         };
         if m.uid != cur_fsuid { return -1; } // -EPERM: no es el dueño
         if owner != u32::MAX && owner != m.uid { return -1; }
-        if group != u32::MAX && group != m.gid && !process::en_grupo_actual(group) { return -1; }
+        if group != u32::MAX && group != m.gid && !process::in_current_group(group) { return -1; }
     }
 
     // [T-001] Por el contrato: ramfs y ext2. Nada de "0 sin hacer nada".
@@ -9422,7 +9422,7 @@ fn esperar_senal(current_rsp: u64, filtrar_ignoradas: bool) -> (i64, u64) {
         let cur = process::current_raw();
         if cur.is_null() { return (-3, 0); }
         let interrumpe = |p: *const process::Process| if filtrar_ignoradas {
-            process::signals::senal_interrumpe()
+            process::signals::signal_interrupts()
         } else {
             (*p).sig_pending & !(*p).sig_blocked != 0
         };
@@ -9433,7 +9433,7 @@ fn esperar_senal(current_rsp: u64, filtrar_ignoradas: bool) -> (i64, u64) {
         let block_and_switch = move || -> Option<(i64, u64)> {
             (*cur).state = process::ProcessState::Blocked;
             let owner_cr3 = paging::read_cr3();
-            let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
+            let new_rsp = process::schedule_from_syscall(current_rsp, cs);
             if new_rsp != 0 {
                 let restart = rewind_syscall_entry(current_rsp, owner_cr3);
                 if restart { note_eintr_restart(cur, current_rsp); }
@@ -9495,7 +9495,7 @@ fn sys_sched_yield(current_rsp: u64) -> u64 {
     // cedía cuando la rodaja ya estaba agotada (una de cada ~10 llamadas).
     exhaust_current_slice();
     let cs = saved_cs_from_rsp(current_rsp);
-    process::schedule_desde_syscall(current_rsp, cs)
+    process::schedule_from_syscall(current_rsp, cs)
 }
 
 fn sys_getresuid(ruid_ptr: usize, euid_ptr: usize, suid_ptr: usize) -> i64 {
@@ -9760,7 +9760,7 @@ fn sys_mprotect(addr: usize, len: usize, prot: i32) -> i64 {
         return -12; // -ENOMEM
     }
     let pages = (len + 4095) / 4096;
-    let proc = match process::proceso_memoria() {
+    let proc = match process::process_memory() {
         Some(p) => p,
         None => return -3, // -ESRCH
     };
@@ -9813,7 +9813,7 @@ fn sys_socketpair(domain: i32, sock_type: i32, _protocol: i32, sv_ptr: usize) ->
         write_pipe: pipe_b,
     });
     entry0.flags = fd_flags;
-    process::fd_fijar_no_bloqueante(&mut entry0, no_bloqueante);
+    process::fd_set_nonblocking(&mut entry0, no_bloqueante);
     let fd0 = match process::fd_alloc(proc, entry0) {
         Some(f) => f,
         None => {
@@ -9830,7 +9830,7 @@ fn sys_socketpair(domain: i32, sock_type: i32, _protocol: i32, sv_ptr: usize) ->
         write_pipe: pipe_a,
     });
     entry1.flags = fd_flags;
-    process::fd_fijar_no_bloqueante(&mut entry1, no_bloqueante);
+    process::fd_set_nonblocking(&mut entry1, no_bloqueante);
     let fd1 = match process::fd_alloc(proc, entry1) {
         Some(f) => f,
         None => {
@@ -10015,13 +10015,13 @@ fn sys_prctl(option: i32, arg2: u64, _arg3: u64, _arg4: u64, _arg5: u64) -> i64 
             let Some(p) = process::current_process() else { return -1 };
             let tgid = p.tgid;
             match process::process_by_pid(tgid) {
-                Some(l) if l.state != process::ProcessState::Dead => l.ptracer_autorizado = valor,
-                _ => p.ptracer_autorizado = valor,
+                Some(l) if l.state != process::ProcessState::Dead => l.ptracer_authorized = valor,
+                _ => p.ptracer_authorized = valor,
             }
             0
         }
         // [T-208] PR_SET_CHILD_SUBREAPER: los descendientes huérfanos pasan a
-        // este proceso en vez de al pid 1 (ver `process::recoger_huerfanos`).
+        // este proceso en vez de al pid 1 (ver `process::reap_orphans`).
         36 => if process::set_child_subreaper(arg2 != 0) { 0 } else { -3 },
         // [T-208] PR_GET_CHILD_SUBREAPER: escribe 0 o 1 en el `int *` de arg2.
         37 => {
@@ -10149,7 +10149,7 @@ fn sys_tgkill(tgid: i32, tid: i32, sig: i32) -> i64 {
     };
     let _ = target_proc;
     // [T-162, RFC-0025] La misma regla que kill (también con la señal 0).
-    match crate::process::signals::comprobar_senal_usuario(tid as u64, sig as u32) {
+    match crate::process::signals::check_user_signal(tid as u64, sig as u32) {
         Err(e) => return e as i64,
         Ok(false) => return 0, // pid 1 sin manejador: se descarta
         Ok(true) => {}
@@ -10230,7 +10230,7 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
             let actual = u32::from_ne_bytes(v);
             // [T-190] Las señales que de verdad interrumpen (desbloqueadas y no
             // ignoradas; SIGKILL/SIGSTOP siempre), como en `waitpid`.
-            let hay_senal = process::signals::senal_interrumpe();
+            let hay_senal = process::signals::signal_interrupts();
             match futex::preparar_espera(pid, cr3, uaddr, (kc, ku), val, actual, bitset, plazo, hay_senal, ahora) {
                 futex::Espera::Inmediato(r) => (r, 0),
                 futex::Espera::Bloquear { plazo } => {
@@ -10245,7 +10245,7 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                         // [T-190, RFC-0025] Una señal entregable lo despierta al
                         // momento y vacía su entrada de la tabla (antes, sin plazo,
                         // sólo el vigilante de 4 s lo sacaba).
-                        (*cur).espera_interrumpible = crate::process::ESPERA_SENAL;
+                        (*cur).interruptible_wait = crate::process::WAIT_SIGNAL;
                     }
                     // [HITO2] Ventana de despertar perdido (segunda mitad): entre
                     // inscribirse en la tabla y quedar `Blocked` cabe un
@@ -10264,7 +10264,7 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                     }
                     let cs = saved_cs_from_rsp(current_rsp);
                     let owner_cr3 = paging::read_cr3();
-                    let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
+                    let new_rsp = process::schedule_from_syscall(current_rsp, cs);
                     if new_rsp != 0 {
                         // Sólo se rebobina si de verdad se conmuta: si se devuelve
                         // un valor directo (abajo) con RIP rebobinado, el proceso
@@ -10453,11 +10453,11 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                             (*cur).sleep_until = if plazo != 0 { plazo.min(ahora + 900) } else { 0 };
                             // [T-190] Sólo SIGKILL lo despierta: con otras señales un
                             // mutex PI no se interrumpe (vuelve a esperar), como en Linux.
-                            (*cur).espera_interrumpible = crate::process::ESPERA_MATABLE;
+                            (*cur).interruptible_wait = crate::process::WAIT_KILLABLE;
                         }
                         let cs = saved_cs_from_rsp(current_rsp);
                         let owner_cr3 = paging::read_cr3();
-                        let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
+                        let new_rsp = process::schedule_from_syscall(current_rsp, cs);
                         if new_rsp != 0 {
                             let restart = rewind_syscall_entry(current_rsp, owner_cr3);
                             return (if restart { SYSCALL_RESTART } else { 0 }, new_rsp);
@@ -10769,7 +10769,7 @@ fn epoll_wait_impl(epfd: i32, events_out: &mut [process::EpollEvent], timeout: i
         // esto, un padre (cmake/libuv) en epoll_wait no volvía a usuario, no
         // corría su manejador y el self-pipe de despertar nunca se llenaba:
         // lost wakeup total aunque los ticks siguieran re-chequeando.
-        if process::signals::senal_interrumpe() {
+        if process::signals::signal_interrupts() {
             return -4;
         }
 
@@ -10818,7 +10818,7 @@ fn sys_sysinfo(info_ptr: usize) -> i64 {
     let info = SysInfo {
         uptime: uptime_secs as i64,
         // [2.2.0] Carga media real (antes 1.00 fijo): avenrun en SI_LOAD_SHIFT=16.
-        loads: { let c = process::carga::carga(0); [c[0] << (16 - process::carga::FSHIFT), c[1] << (16 - process::carga::FSHIFT), c[2] << (16 - process::carga::FSHIFT)] },
+        loads: { let c = process::cpu_stats::load_average(0); [c[0] << (16 - process::cpu_stats::FSHIFT), c[1] << (16 - process::cpu_stats::FSHIFT), c[2] << (16 - process::cpu_stats::FSHIFT)] },
         // [b191 / T-011] Cifras reales: marcos de usuario del asignador físico (antes se
         // devolvía el montículo del núcleo, 64 MiB, y el JVM concluía "Too small maximum heap").
         totalram: { let (t, _, _, _) = crate::mem::marcos::estadisticas(); (t * PAGE_SIZE) as u64 },
@@ -11693,7 +11693,7 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
             let activo = i32::from_ne_bytes(raw) != 0;
             let proc = match process::current_process() { Some(p) => p, None => return -9 };
             match process::fd_get_mut(proc, fd as usize) {
-                Some(e) => { process::fd_fijar_no_bloqueante(e, activo); 0 }
+                Some(e) => { process::fd_set_nonblocking(e, activo); 0 }
                 None => -9,
             }
         }
@@ -11929,7 +11929,7 @@ fn itimer_estado(p: &process::Process, which: i32) -> (u64, u64) {
             let cur = crate::time::pit::ticks();
             // Vencido pero aún sin barrer: queda «casi nada», no 0 (0 = desarmado).
             let rest = if p.alarm_ticks == 0 { 0 } else if p.alarm_ticks > cur { p.alarm_ticks - cur } else { 1 };
-            (rest, if rest > 0 { p.itimer_real_intervalo } else { 0 })
+            (rest, if rest > 0 { p.itimer_real_interval } else { 0 })
         }
         ITIMER_VIRTUAL => (p.itimer_virt[0], p.itimer_virt[1]),
         _ => (p.itimer_prof[0], p.itimer_prof[1]),
@@ -11995,7 +11995,7 @@ fn sys_setitimer(which: i32, new_value_ptr: usize, old_value_ptr: usize) -> i64 
                 let ns = (new_it.it_value.tv_sec as u64).saturating_mul(1_000_000_000)
                     .saturating_add((new_it.it_value.tv_usec as u64) * 1000);
                 p.alarm_ticks = if v > 0 { crate::time::pit::tick_objetivo(ns) } else { 0 };
-                p.itimer_real_intervalo = iv;
+                p.itimer_real_interval = iv;
             }
             ITIMER_VIRTUAL => p.itimer_virt = [v, iv],
             _ => p.itimer_prof = [v, iv],
@@ -12302,7 +12302,7 @@ fn fijar_tiempos_ruta(path: &str, p: &PeticionTiempos, seguir: bool) -> i32 {
         let fsuid = process::current_fsuid();
         if m.uid != fsuid {
             if p.explicitos { return -1; } // -EPERM
-            let w = if process::en_grupo_actual(m.gid) { m.modo & 0o020 } else { m.modo & 0o002 };
+            let w = if process::in_current_group(m.gid) { m.modo & 0o020 } else { m.modo & 0o002 };
             if w == 0 { return -13; } // -EACCES
         }
     }
@@ -12378,18 +12378,18 @@ fn sys_utimensat(dirfd: i32, path_ptr: usize, times_ptr: usize, flags: i32) -> i
 /// reap, mientras su memoria y su contabilidad siguen ahí.
 fn rusage_de_hijo(pid: u64) -> RUsage {
     let mut r = RUsage::default();
-    if let Some(u) = process::uso_grupo(pid) {
-        let rss = process::paginas_residentes(u.cr3).max(u.maxrss_pag).max(u.cmaxrss_pag);
+    if let Some(u) = process::group_usage(pid) {
+        let rss = process::resident_pages(u.cr3).max(u.maxrss_pag).max(u.cmaxrss_pag);
         r.ru_utime = ticks_a_timeval(u.utime + u.cutime);
         r.ru_stime = ticks_a_timeval(u.stime + u.cstime);
         r.ru_maxrss = (rss * 4) as i64;
-        poner_eventos(&mut r, &u.ev.mas(&u.cev));
+        poner_eventos(&mut r, &u.ev.plus(&u.cev));
     }
     r
 }
 
 /// [2.2.0] Cambios de contexto y fallos de página en la `struct rusage`.
-fn poner_eventos(r: &mut RUsage, e: &process::Eventos) {
+fn poner_eventos(r: &mut RUsage, e: &process::Events) {
     r.ru_nvcsw = e.nvcsw as i64;
     r.ru_nivcsw = e.nivcsw as i64;
     r.ru_minflt = e.minflt as i64;
@@ -12411,12 +12411,12 @@ fn sys_getrusage(who: i32, usage_ptr: usize) -> i64 {
         None => return -3,
     };
     let tg = process::tgid_actual();
-    let uso = match process::uso_grupo(tg) { Some(u) => u, None => return -3 };
+    let uso = match process::group_usage(tg) { Some(u) => u, None => return -3 };
     let mut usage = RUsage::default();
     let (ut, st, rss) = match who {
         RUSAGE_CHILDREN => (uso.cutime, uso.cstime, uso.cmaxrss_pag),
         _ => {
-            let pico = process::anotar_rss(tg, process::paginas_residentes(uso.cr3));
+            let pico = process::record_rss(tg, process::resident_pages(uso.cr3));
             if who == RUSAGE_THREAD { (tid_utime, tid_stime, pico) } else { (uso.utime, uso.stime, pico) }
         }
     };
@@ -12440,7 +12440,7 @@ fn sys_getrusage(who: i32, usage_ptr: usize) -> i64 {
 /// `check_prlimit_permission` (la de leer de `acceso_proceso`: el mismo
 /// proceso, root, o el uid y el gid reales del llamador coinciden con el real,
 /// el efectivo y el guardado del objetivo), también para solo leer; si no,
-/// EPERM. El límite nuevo se aplica con `process::fijar_rlimite` (blando >
+/// EPERM. El límite nuevo se aplica con `process::set_rlimit` (blando >
 /// duro, EINVAL; subir el duro sin root, EPERM) y el anterior se copia
 /// después. Antes: sin root, EPERM incluso para bajar el límite propio; con
 /// root, 0 sin aplicar nada; y con otro pid se leían los límites propios.
@@ -12480,8 +12480,8 @@ fn sys_prlimit64(pid: i32, resource: i32, new_limit_ptr: usize, old_limit_ptr: u
     // [b191] Misma tabla que getrlimit nativo (antes el 9 se trataba como NPROC=128 y era
     // RLIMIT_AS: el JVM leía "128 bytes de espacio de direcciones" → "Too small maximum heap").
     let viejo = match nuevo {
-        Some(n) => process::fijar_rlimite(objetivo, resource, n.rlim_cur, n.rlim_max),
-        None => process::rlimite_de_pid(objetivo, resource),
+        Some(n) => process::set_rlimit(objetivo, resource, n.rlim_cur, n.rlim_max),
+        None => process::rlimit_of_pid(objetivo, resource),
     };
     let (cur_val, max_val) = match viejo {
         Ok(v) => v,
@@ -12900,7 +12900,7 @@ fn clase_consejo(fd: i32) -> Result<ClaseConsejo, i64> {
                 ClaseConsejo::Regular { ruta: info.path, lon: info.path_len, tam: info.size, legible }
             }
         }
-        process::FdType::Device(d) if matches!(d.dev_type, process::DeviceType::Bloque(_)) => ClaseConsejo::Bloques,
+        process::FdType::Device(d) if matches!(d.dev_type, process::DeviceType::Block(_)) => ClaseConsejo::Bloques,
         // Mismo modo de acceso que publica F_GETFL.
         process::FdType::Stdout | process::FdType::Stderr => ClaseConsejo::SinCache { legible: false },
         _ => ClaseConsejo::SinCache { legible: true },
@@ -13268,7 +13268,7 @@ fn sys_splice(fd_in: i32, off_in_ptr: usize, fd_out: i32, off_out_ptr: usize, le
                 if let Some(pipe_id) = master_pipe {
                     let onlcr = process::pty_onlcr(id); // [T-111] OPOST|ONLCR
                     for i in 0..n {
-                        if process::pty_salida_byte(pipe_id, chunk[i], onlcr) { wr += 1; } else { break; }
+                        if process::pty_output_byte(pipe_id, chunk[i], onlcr) { wr += 1; } else { break; }
                     }
                 }
                 wr
@@ -13487,7 +13487,7 @@ fn sys_pidfd_send_signal(pidfd: i32, sig: i32, info_ptr: usize, flags: u32) -> i
 
     if sig == 0 {
         // [T-162, RFC-0025] La señal 0 también pide permiso (EPERM).
-        match crate::process::signals::comprobar_senal_usuario(target_pid as u64, 0) {
+        match crate::process::signals::check_user_signal(target_pid as u64, 0) {
             Ok(_) => 0,
             Err(e) => e as i64, // -ESRCH o -EPERM
         }
@@ -13516,7 +13516,7 @@ fn sys_mremap(old_address: usize, old_size: usize, new_size: usize, flags: i32, 
     if (old_address & 0xfff) != 0 || old_size == 0 || new_size == 0 {
         return -22; // -EINVAL
     }
-    let proc = match process::proceso_memoria() {
+    let proc = match process::process_memory() {
         Some(p) => p,
         None => return -12, // -ENOMEM
     };
@@ -13852,7 +13852,7 @@ fn sys_msync(addr: usize, len: usize, flags: i32) -> i64 {
         return -22; // -EINVAL
     }
 
-    let proc = match process::proceso_memoria() {
+    let proc = match process::process_memory() {
         Some(p) => p,
         None => return -3,
     };
@@ -13966,7 +13966,7 @@ fn sys_madvise(addr: usize, len: usize, advice: i32) -> i64 {
         return 0;
     }
     if advice == MADV_DONTNEED {
-        let proc = match process::proceso_memoria() {
+        let proc = match process::process_memory() {
             Some(p) => p,
             None => return -12,
         };
@@ -14041,7 +14041,7 @@ fn mlock_rango(addr: usize, len: usize, poblar: bool) -> i64 {
     if len == 0 { return 0; }
     let (ini, fin) = match rango_mlock(addr, len) { Ok(r) => r, Err(e) => return e };
     if fin > 0x0000_8000_0000_0000 { return -12; }
-    let cr3 = match process::proceso_memoria() { Some(p) => p.cr3, None => return -12 };
+    let cr3 = match process::process_memory() { Some(p) => p.cr3, None => return -12 };
     let mut va = ini;
     while va < fin {
         if !paging::pagina_del_proceso(cr3, va) { return -12; } // -ENOMEM
@@ -14265,7 +14265,7 @@ fn sys_sync_file_range(fd: i32, offset: i64, nbytes: i64, flags: u32) -> i32 {
     // fsync (antes devolvía 0 sin escribir nada); sin ella no hay nada que hacer.
     match tipo {
         process::FdType::FsFile(_) => {}
-        process::FdType::Device(d) if matches!(d.dev_type, process::DeviceType::Bloque(_)) => {}
+        process::FdType::Device(d) if matches!(d.dev_type, process::DeviceType::Block(_)) => {}
         _ => return -29, // -ESPIPE
     }
     if flags & SYNC_FILE_RANGE_WRITE == 0 {
@@ -14401,9 +14401,9 @@ fn sys_personality(persona: u64) -> i32 {
     // [2.2.0] Guardada por proceso: 0xffffffff consulta, cualquier otro valor la
     // fija; siempre devuelve la anterior (antes, 0 sin guardar nada).
     let p = match process::current_process() { Some(p) => p, None => return -3 };
-    let anterior = p.personalidad;
+    let anterior = p.personality;
     if persona as u32 != 0xFFFF_FFFF {
-        p.personalidad = persona as u32;
+        p.personality = persona as u32;
     }
     anterior as i32
 }
@@ -15111,7 +15111,7 @@ fn sys_sendmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
     }
     if let Some(p) = destino {
         // Anclados al desplazamiento del primer byte de ESTE mensaje.
-        let ancla = process::pipe_totales(p).0 - total as u64;
+        let ancla = process::pipe_totals(p).0 - total as u64;
         let mut cola = SCM_COLA.lock();
         for c in clonados { cola.push((p, ancla, c)); }
     }
@@ -15129,7 +15129,7 @@ fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
         _ => return -88,
     };
     // 1) Datos por la ruta normal de lectura (bloqueante segun el descriptor).
-    let desde = origen.map(|p| process::pipe_totales(p).1).unwrap_or(0);
+    let desde = origen.map(|p| process::pipe_totals(p).1).unwrap_or(0);
     let mut total = 0i64;
     for i in 0..hdr.msg_iovlen {
         let mut iov_bytes = [0u8; 16];
@@ -15235,25 +15235,25 @@ fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
 // Antes una tabla global de 16 compartida por todos, sin disparar nunca.
 
 /// Temporizador `id` del proceso actual, si existe y está en uso.
-fn temporizador_actual(id: i32) -> Option<&'static mut process::types::TemporizadorPosix> {
-    if id < 0 || id as usize >= process::types::MAX_TEMPORIZADORES { return None; }
+fn temporizador_actual(id: i32) -> Option<&'static mut process::types::PosixTimer> {
+    if id < 0 || id as usize >= process::types::MAX_TIMERS { return None; }
     // Por proceso (POSIX): todos los hilos del grupo ven los del líder.
-    let p = process::proceso_memoria()?;
-    let t = &mut p.temporizadores[id as usize];
-    if t.en_uso { Some(t) } else { None }
+    let p = process::process_memory()?;
+    let t = &mut p.timers[id as usize];
+    if t.in_use { Some(t) } else { None }
 }
 
 /// Valor actual (lo que falta y el periodo) en formato `itimerspec`.
-fn itimerspec_de(t: &process::types::TemporizadorPosix) -> ITimerSpec {
+fn itimerspec_de(t: &process::types::PosixTimer) -> ITimerSpec {
     // [2.2.0] Lo que falta, en nanosegundos y nunca más de lo pedido.
-    let falta = if t.vence == 0 { 0 } else { crate::time::pit::ns_restantes(t.vence).max(1) };
+    let falta = if t.expires == 0 { 0 } else { crate::time::pit::ns_restantes(t.expires).max(1) };
     let ts = |k: u64| Timespec { tv_sec: (k / 100) as i64, tv_nsec: ((k % 100) * 10_000_000) as i64 };
     let tsn = |n: u64| Timespec { tv_sec: (n / 1_000_000_000) as i64, tv_nsec: (n % 1_000_000_000) as i64 };
-    ITimerSpec { it_interval: ts(t.intervalo), it_value: tsn(falta) }
+    ITimerSpec { it_interval: ts(t.interval), it_value: tsn(falta) }
 }
 
 fn sys_timer_create(clockid: i32, sevp_ptr: usize, timerid_ptr: usize) -> i32 {
-    use process::temporizadores::{SIGEV_NONE, SIGEV_SIGNAL, SIGEV_THREAD_ID};
+    use process::timers::{SIGEV_NONE, SIGEV_SIGNAL, SIGEV_THREAD_ID};
     // CLOCK_REALTIME, CLOCK_MONOTONIC y CLOCK_BOOTTIME (aquí, igual que MONOTONIC).
     if clockid != 0 && clockid != 1 && clockid != 7 {
         return -22; // -EINVAL
@@ -15263,7 +15263,7 @@ fn sys_timer_create(clockid: i32, sevp_ptr: usize, timerid_ptr: usize) -> i32 {
     }
     // Se guardan en el líder del grupo de hilos: son por proceso, no por hilo,
     // y la señal por defecto va al proceso (tgid).
-    let p = match process::proceso_memoria() { Some(p) => p, None => return -3 };
+    let p = match process::process_memory() { Some(p) => p, None => return -3 };
     let pid = p.pid;
     // struct sigevent: sigev_value (+0), sigev_signo (+8), sigev_notify (+12), _tid (+16).
     let (mut senal, mut notify, mut valor, mut destino) = (14u8, SIGEV_SIGNAL, 0u64, pid);
@@ -15292,18 +15292,18 @@ fn sys_timer_create(clockid: i32, sevp_ptr: usize, timerid_ptr: usize) -> i32 {
             senal = signo as u8;
         }
     }
-    let idx = match p.temporizadores.iter().position(|t| !t.en_uso) {
+    let idx = match p.timers.iter().position(|t| !t.in_use) {
         Some(i) => i,
         None => return -11, // -EAGAIN
     };
-    p.temporizadores[idx] = process::types::TemporizadorPosix {
-        en_uso: true, pendiente: false, senal, notify, reloj: clockid, destino,
-        valor: if valor_es_id { idx as u64 } else { valor }, // sin sigevent: si_value = id
-        vence: 0, intervalo: 0, overrun: 0, overrun_ult: 0,
+    p.timers[idx] = process::types::PosixTimer {
+        in_use: true, pending: false, signal: senal, notify, clock: clockid, target: destino,
+        value: if valor_es_id { idx as u64 } else { valor }, // sin sigevent: si_value = id
+        expires: 0, interval: 0, overrun: 0, overrun_ult: 0,
     };
     let id = idx as i32;
     if paging::copy_to_user(timerid_ptr, &id.to_ne_bytes()).is_err() {
-        p.temporizadores[idx].en_uso = false;
+        p.timers[idx].in_use = false;
         return -14;
     }
     0
@@ -15333,23 +15333,23 @@ fn sys_timer_settime(timerid: i32, flags: i32, new_val_ptr: usize, old_val_ptr: 
     let ahora = crate::time::pit::ticks();
     t.overrun = 0;
     t.overrun_ult = 0;
-    t.pendiente = false;
+    t.pending = false;
     if nuevo.it_value.tv_sec == 0 && nuevo.it_value.tv_nsec == 0 {
-        t.vence = 0; // desarmar
-        t.intervalo = 0;
+        t.expires = 0; // desarmar
+        t.interval = 0;
         return 0;
     }
-    let pi = process::temporizadores::a_ticks(nuevo.it_interval.tv_sec, nuevo.it_interval.tv_nsec);
-    t.intervalo = if nuevo.it_interval.tv_sec == 0 && nuevo.it_interval.tv_nsec == 0 { 0 } else { pi.max(1) };
-    t.vence = if flags & TIMER_ABSTIME != 0 {
-        if t.reloj == 0 {
+    let pi = process::timers::a_ticks(nuevo.it_interval.tv_sec, nuevo.it_interval.tv_nsec);
+    t.interval = if nuevo.it_interval.tv_sec == 0 && nuevo.it_interval.tv_nsec == 0 { 0 } else { pi.max(1) };
+    t.expires = if flags & TIMER_ABSTIME != 0 {
+        if t.clock == 0 {
             // CLOCK_REALTIME absoluto: segundos de la época (RTC).
             let epoca = crate::time::rtc::now_epoch().max(0) as u64;
             let s = nuevo.it_value.tv_sec as u64;
             if s <= epoca { ahora + 1 } else { ahora + (s - epoca) * 100 }
         } else {
             // CLOCK_MONOTONIC/BOOTTIME absoluto: misma base que clock_gettime (ticks).
-            process::temporizadores::a_ticks(nuevo.it_value.tv_sec, nuevo.it_value.tv_nsec).max(ahora + 1)
+            process::timers::a_ticks(nuevo.it_value.tv_sec, nuevo.it_value.tv_nsec).max(ahora + 1)
         }
     } else {
         // [2.2.0] Relativo: desde ahora (ns), no desde el último tick.
@@ -15382,7 +15382,7 @@ fn sys_timer_getoverrun(timerid: i32) -> i32 {
 
 fn sys_timer_delete(timerid: i32) -> i32 {
     match temporizador_actual(timerid) {
-        Some(t) => { *t = process::types::TemporizadorPosix::default(); 0 }
+        Some(t) => { *t = process::types::PosixTimer::default(); 0 }
         None => -22,
     }
 }
@@ -15468,7 +15468,7 @@ fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr:
         if paging::copy_from_user(&mut v, uaddr, 4).is_err() { futex::retirar(pid); return (-14, 0); }
         if u32::from_ne_bytes(v) != val && !futex::inscrito(pid) { return (-11, 0); }
     }
-    let hay_senal = process::signals::senal_interrumpe(); // [T-190]
+    let hay_senal = process::signals::signal_interrupts(); // [T-190]
     match futex::preparar_espera_v(pid, cr3, &vigilados[..n], plazo, hay_senal, ahora) {
         futex::Espera::Inmediato(r) => (r, 0),
         futex::Espera::Bloquear { plazo } => {
@@ -15478,7 +15478,7 @@ fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr:
             unsafe {
                 (*cur).state = process::ProcessState::Blocked;
                 (*cur).sleep_until = if plazo != 0 { plazo.min(ahora + 900) } else { 0 };
-                (*cur).espera_interrumpible = crate::process::ESPERA_SENAL; // [T-190]
+                (*cur).interruptible_wait = crate::process::WAIT_SIGNAL; // [T-190]
             }
             // Misma ventana de despertar perdido que en FUTEX_WAIT.
             if let Some(i) = futex::despertado_v(pid) {
@@ -15488,7 +15488,7 @@ fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr:
             }
             let cs = saved_cs_from_rsp(current_rsp);
             let owner_cr3 = paging::read_cr3();
-            let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
+            let new_rsp = process::schedule_from_syscall(current_rsp, cs);
             if new_rsp != 0 {
                 let restart = rewind_syscall_entry(current_rsp, owner_cr3);
                 return (if restart { SYSCALL_RESTART } else { 0 }, new_rsp);
@@ -15671,7 +15671,7 @@ fn sys_set_robust_list(head_ptr: usize, len: usize) -> i32 {
 /// su plazo original. Sin bloque, -EINTR como Linux (antes devolvía 0 siempre).
 fn sys_restart_syscall(current_rsp: u64) -> (i64, u64) {
     let bloque = process::current_process()
-        .and_then(|p| if p.sueno_reinicio && p.sueno_fin != 0 { Some((p.sueno_fin, p.sueno_req, p.sueno_rem)) } else { None });
+        .and_then(|p| if p.sleep_restart && p.sleep_end != 0 { Some((p.sleep_end, p.sleep_req, p.sleep_rem)) } else { None });
     match bloque {
         Some((fin, req, rem)) => sueno::dormir_hasta(fin, req, rem, current_rsp),
         None => (-4, 0), // -EINTR
@@ -16103,7 +16103,7 @@ fn sys_sendfile(out_fd: i32, in_fd: i32, offset_ptr: usize, count: usize) -> i64
                         if no_bloqueante { break; }
                         let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
                         while !process::pipe_has_space(pipe_id) && process::pipe_has_readers(pipe_id)
-                            && crate::time::pit::ticks() < tope && !crate::process::signals::senal_interrumpe()
+                            && crate::time::pit::ticks() < tope && !crate::process::signals::signal_interrupts()
                         {
                             crate::process::scheduler::wait_hlt_preemptible();
                         }
@@ -16202,7 +16202,7 @@ fn sys_connect(sockfd: i32, addr_ptr: usize, addrlen: u32) -> i32 {
             process::fd_close(proc, sockfd as usize);
             let mut nuevo = process::FdEntry::new(process::FdType::SocketPairEnd { read_pipe: rd, write_pipe: wr });
             nuevo.flags = flags;
-            process::fd_fijar_no_bloqueante(&mut nuevo, (flags & 0x800) != 0);
+            process::fd_set_nonblocking(&mut nuevo, (flags & 0x800) != 0);
             let _ = process::fd_alloc_at(proc, sockfd as usize, nuevo);
             return 0;
         }
@@ -16318,7 +16318,7 @@ fn sys_accept4(sockfd: i32, addr_ptr: usize, addrlen_ptr: usize, flags: i32) -> 
             }
             let mut nuevo = process::FdEntry::new(process::FdType::SocketPairEnd { read_pipe: rd, write_pipe: wr });
             if (flags & 0x80000) != 0 { nuevo.flags |= 1; }
-            process::fd_fijar_no_bloqueante(&mut nuevo, (flags & 0x800) != 0);
+            process::fd_set_nonblocking(&mut nuevo, (flags & 0x800) != 0);
             if addr_ptr != 0 && addrlen_ptr != 0 {
                 let fam: [u8; 2] = 1u16.to_ne_bytes();
                 let _ = paging::copy_to_user(addr_ptr, &fam);
@@ -16575,7 +16575,7 @@ fn select_comun(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: usize, nano
             }
             return ready;
         }
-        if process::signals::senal_interrumpe() {
+        if process::signals::signal_interrupts() {
             if let Some(ns) = duration {
                 let remain = ns.saturating_sub(elapsed.saturating_mul(SELECT_TICK_NS));
                 if let Err(e) = select_actualizar_timeout(timeout, remain, nano) { return e; }
@@ -16619,7 +16619,7 @@ fn sys_pselect6(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: usize,
             // la anterior después del manejador, no antes de entregarlo.
             if let Some(p) = process::current_process() {
                 p.sig_suspend_prev = old;
-                p.sig_suspend_activo = true;
+                p.sig_suspend_active = true;
             } else { return -3; }
         } else if let Err(e) = process::sigprocmask(2, Some(old)) { return e; }
     }
@@ -16785,16 +16785,16 @@ fn sys_rt_sigsuspend(unewset: usize, sigsetsize: usize, current_rsp: u64, linux:
     let newset = interna & !((1u64 << 9) | (1u64 << 19)); // SIGKILL/SIGSTOP inmutables
     {
         let proc = match process::current_process() { Some(p) => p, None => return (-3, 0) };
-        if !proc.sig_suspend_activo {
+        if !proc.sig_suspend_active {
             proc.sig_suspend_prev = proc.sig_blocked;
-            proc.sig_suspend_activo = true;
+            proc.sig_suspend_active = true;
         }
         proc.sig_blocked = newset;
     }
     loop {
         // Volver a consultar bajo el cerrojo tras cada descarte: no conservar
         // una referencia mutable al proceso a la vez que otra API lo modifica.
-        let (pendientes, bloqueadas) = process::signals::pendientes_y_bloqueadas();
+        let (pendientes, bloqueadas) = process::signals::pending_and_blocked();
         let entregable = pendientes & !bloqueadas;
         if entregable == 0 { break; }
         let sig = entregable.trailing_zeros();
@@ -16803,7 +16803,7 @@ fn sys_rt_sigsuspend(unewset: usize, sigsetsize: usize, current_rsp: u64, linux:
             matches!(process::signals::default_action(sig), process::signals::DefaultAction::Ignore | process::signals::DefaultAction::Continue)) {
             // La cola RT puede contener varias instancias del mismo signo: hay
             // que retirar cada instancia, no sólo limpiar su bit pendiente.
-            let _ = process::signals::tomar_pendiente(1u64 << sig);
+            let _ = process::signals::take_pending(1u64 << sig);
             continue;
         }
         // No restaurar aquí: si la señal estaba bloqueada en la máscara PREVIA,
@@ -16842,7 +16842,7 @@ fn sys_rt_sigqueueinfo(pid: i32, sig: i32, uinfo_ptr: usize) -> i32 {
     let yo = process::current_process().map(|p| p.pid).unwrap_or(0);
     if code >= 0 && pid as u64 != yo { return -1; } // -EPERM
     // [T-162, RFC-0025] La regla de kill.
-    match crate::process::signals::comprobar_senal_usuario(pid as u64, sig as u32) {
+    match crate::process::signals::check_user_signal(pid as u64, sig as u32) {
         Err(e) => return e,
         Ok(false) => return 0, // pid 1 sin manejador: se descarta
         Ok(true) => {}
@@ -16891,7 +16891,7 @@ fn sys_rt_sigtimedwait(uthese_ptr: usize, uinfo_ptr: usize, uts_ptr: usize,
     let inicio = crate::time::pit::ticks();
     let tope = inicio.wrapping_add(espera_ticks.unwrap_or(1000).min(1000));
     loop {
-        if let Some((sig, origen)) = crate::process::signals::tomar_pendiente(set) {
+        if let Some((sig, origen)) = crate::process::signals::take_pending(set) {
             if uinfo_ptr != 0 {
                 let mut info = [0u8; 128];
                 info[0..4].copy_from_slice(&(sig as i32).to_ne_bytes());
@@ -16907,7 +16907,7 @@ fn sys_rt_sigtimedwait(uthese_ptr: usize, uinfo_ptr: usize, uts_ptr: usize,
         // Sólo una señal entregable, no ignorada y ajena al conjunto causa
         // EINTR. La del conjunto se consume en la próxima vuelta; excluirla
         // evita una carrera si llegó justo después de tomar_pendiente().
-        if crate::process::signals::senal_interrumpe_fuera_de(set) { return -4; }
+        if crate::process::signals::signal_interrupts_outside(set) { return -4; }
         crate::process::scheduler::wait_hlt_preemptible();
     }
 }
@@ -17078,7 +17078,7 @@ fn sys_rt_tgsigqueueinfo(tgid: i32, tid: i32, sig: i32, uinfo_ptr: usize) -> i32
         return -3; // -ESRCH
     }
     // [T-162, RFC-0025] La regla de kill (antes, sin credenciales).
-    match process::signals::kill_desde_usuario(tgid as i64, sig) {
+    match process::signals::kill_from_user(tgid as i64, sig) {
         Ok(_) => 0,
         Err(e) => e,
     }

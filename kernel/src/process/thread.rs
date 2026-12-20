@@ -6,18 +6,18 @@ use super::*;
 
 /// [T-005] Ranura del líder del grupo de hilos de `p` (el propio `p` si no
 /// es un hilo o si el líder ya no existe).
-pub fn lider_raw(p: *mut Process) -> *mut Process {
+pub fn leader_raw(p: *mut Process) -> *mut Process {
     unsafe {
-        if p.is_null() || !(*p).es_hilo { return p; }
+        if p.is_null() || !(*p).is_thread { return p; }
         let tgid = (*p).tgid;
         let Some(guard) = PROCESS_TABLE.try_lock() else {
             // Sin el cerrojo (reentrada desde una IRQ) se recorre igual: la
             // tabla es estática y sólo se lee `pid`/`state`.
-            return buscar_lider_sin_cerrojo(p, tgid);
+            return find_leader_unlocked(p, tgid);
         };
         for q in &guard.processes {
             let qp = q.as_ptr() as *mut Process;
-            if (*qp).pid == tgid && (*qp).state != ProcessState::Dead && !(*qp).es_hilo {
+            if (*qp).pid == tgid && (*qp).state != ProcessState::Dead && !(*qp).is_thread {
                 return qp;
             }
         }
@@ -25,11 +25,11 @@ pub fn lider_raw(p: *mut Process) -> *mut Process {
     }
 }
 
-unsafe fn buscar_lider_sin_cerrojo(p: *mut Process, tgid: u64) -> *mut Process {
-    let tabla = &*PROCESS_TABLE.as_mut_ptr();
-    for q in &tabla.processes {
+unsafe fn find_leader_unlocked(p: *mut Process, tgid: u64) -> *mut Process {
+    let table = &*PROCESS_TABLE.as_mut_ptr();
+    for q in &table.processes {
         let qp = q.as_ptr() as *mut Process;
-        if (*qp).pid == tgid && (*qp).state != ProcessState::Dead && !(*qp).es_hilo {
+        if (*qp).pid == tgid && (*qp).state != ProcessState::Dead && !(*qp).is_thread {
             return qp;
         }
     }
@@ -38,23 +38,23 @@ unsafe fn buscar_lider_sin_cerrojo(p: *mut Process, tgid: u64) -> *mut Process {
 
 /// [T-005] Proceso que posee el espacio de direcciones del hilo en curso
 /// (brk, mmap, imagen): el líder si el actual es un hilo.
-pub fn proceso_memoria() -> Option<&'static mut Process> {
+pub fn process_memory() -> Option<&'static mut Process> {
     let cur = unsafe { current_raw() };
     if cur.is_null() { return None; }
-    Some(unsafe { &mut *lider_raw(cur) })
+    Some(unsafe { &mut *leader_raw(cur) })
 }
 
 /// [T-005] Tabla de descriptores efectiva: los hilos comparten la del líder
 /// (`CLONE_FILES`), así un `open` en un hilo es visible en todos y un `close`
 /// cierra para todos, como en Linux.
-pub fn tabla_fds(proc: &Process) -> &'static mut [Option<FdEntry>; MAX_FDS] {
+pub fn fd_table(proc: &Process) -> &'static mut [Option<FdEntry>; MAX_FDS] {
     let p = proc as *const Process as *mut Process;
-    unsafe { &mut (*lider_raw(p)).fds }
+    unsafe { &mut (*leader_raw(p)).fds }
 }
 
 /// [T-005] `true` si `pid` es el líder de un grupo con otros hilos vivos.
-pub fn tiene_hilos_vivos(tgid: u64) -> bool {
-    hilos_del_grupo(tgid, 0) > 0
+pub fn has_live_threads(tgid: u64) -> bool {
+    group_threads(tgid, 0) > 0
 }
 
 /// [T-005] Número de hilos secundarios vivos del grupo `tgid`, sin contar
@@ -63,14 +63,14 @@ pub fn tiene_hilos_vivos(tgid: u64) -> bool {
 /// `cr3`. Sólo con el BKL: munmap/execve/exit liberan tablas bajo él, y sin él
 /// el recorrido podría leer una tabla ya devuelta. Sin BKL devuelve 0 (no se
 /// inventa un valor). Se llama sin la tabla de procesos tomada.
-pub fn paginas_residentes(cr3: u64) -> u64 {
+pub fn resident_pages(cr3: u64) -> u64 {
     if cr3 == 0 || !crate::arch::bkl::soy_dueno() { return 0; }
     paging::contar_paginas_usuario_presentes(cr3)
 }
 
 /// [2.2.0] Contabilidad de un grupo de hilos (ticks de 10 ms y páginas).
 #[derive(Clone, Copy, Default)]
-pub struct UsoGrupo {
+pub struct GroupUsage {
     /// Líder + hilos vivos + hilos ya terminados.
     pub utime: u64,
     pub stime: u64,
@@ -81,54 +81,54 @@ pub struct UsoGrupo {
     pub cmaxrss_pag: u64,
     pub cr3: u64,
     /// Cambios de contexto y fallos del grupo (como `utime`) y de los hijos.
-    pub ev: Eventos,
-    pub cev: Eventos,
+    pub ev: Events,
+    pub cev: Events,
 }
 
 /// [2.2.0] Uso del grupo `tgid`; `None` si su líder no existe.
-pub fn uso_grupo(tgid: u64) -> Option<UsoGrupo> {
+pub fn group_usage(tgid: u64) -> Option<GroupUsage> {
     let guard = PROCESS_TABLE.lock();
-    let mut r = UsoGrupo::default();
-    let mut hallado = false;
+    let mut r = GroupUsage::default();
+    let mut found = false;
     for q in &guard.processes {
         let qp = q.as_ptr() as *const Process;
         unsafe {
             if (*qp).pid == 0 || (*qp).state == ProcessState::Dead { continue; }
-            if (*qp).pid == tgid && !(*qp).es_hilo {
-                hallado = true;
-                r.utime += (*qp).utime + (*qp).hilos_utime;
-                r.stime += (*qp).stime + (*qp).hilos_stime;
+            if (*qp).pid == tgid && !(*qp).is_thread {
+                found = true;
+                r.utime += (*qp).utime + (*qp).threads_utime;
+                r.stime += (*qp).stime + (*qp).threads_stime;
                 r.cutime = (*qp).cutime;
                 r.cstime = (*qp).cstime;
                 r.maxrss_pag = (*qp).maxrss_pag;
                 r.cmaxrss_pag = (*qp).cmaxrss_pag;
                 r.cr3 = (*qp).cr3;
-                r.ev.sumar(&(*qp).ev);
-                r.ev.sumar(&(*qp).hilos_ev);
+                r.ev.add(&(*qp).ev);
+                r.ev.add(&(*qp).threads_ev);
                 r.cev = (*qp).cev;
-            } else if (*qp).es_hilo && (*qp).tgid == tgid {
+            } else if (*qp).is_thread && (*qp).tgid == tgid {
                 r.utime += (*qp).utime;
                 r.stime += (*qp).stime;
-                r.ev.sumar(&(*qp).ev);
+                r.ev.add(&(*qp).ev);
             }
         }
     }
-    if hallado { Some(r) } else { None }
+    if found { Some(r) } else { None }
 }
 
 /// [2.2.0] Grupo de hilos (tgid) de la tarea actual.
 pub fn tgid_actual() -> u64 {
     let guard = PROCESS_TABLE.lock();
-    guard.current_process_ref().map(|p| if p.es_hilo { p.tgid } else { p.pid }).unwrap_or(0)
+    guard.current_process_ref().map(|p| if p.is_thread { p.tgid } else { p.pid }).unwrap_or(0)
 }
 
 /// [2.2.0] Sube la marca de agua de RSS del líder `tgid` con `paginas` (un
 /// muestreo recién hecho) y devuelve la marca resultante.
-pub fn anotar_rss(tgid: u64, paginas: u64) -> u64 {
+pub fn record_rss(tgid: u64, pages: u64) -> u64 {
     with_process_mut(tgid, |p| {
-        if paginas > p.maxrss_pag { p.maxrss_pag = paginas; }
+        if pages > p.maxrss_pag { p.maxrss_pag = pages; }
         p.maxrss_pag
-    }).unwrap_or(paginas)
+    }).unwrap_or(pages)
 }
 
 /// [2.2.0] Muestreo del RSS del grupo actual sobre el espacio `cr3` antes de
@@ -136,11 +136,11 @@ pub fn anotar_rss(tgid: u64, paginas: u64) -> u64 {
 pub fn muestrear_rss_actual(cr3: u64) {
     let tg = tgid_actual();
     if tg == 0 { return; }
-    let n = paginas_residentes(cr3);
-    let _ = anotar_rss(tg, n);
+    let n = resident_pages(cr3);
+    let _ = record_rss(tg, n);
 }
 
-pub fn hilos_del_grupo(tgid: u64, excepto: u64) -> usize {
+pub fn group_threads(tgid: u64, except: u64) -> usize {
     // [E3d] cerrojo real: con `try_lock`, la contención de otra CPU devolvía "0 hilos"
     // y el líder cerraba el proceso con hilos vivos (T-005 pthread_exit en main).
     let guard = PROCESS_TABLE.lock();
@@ -148,7 +148,7 @@ pub fn hilos_del_grupo(tgid: u64, excepto: u64) -> usize {
     for q in &guard.processes {
         let qp = q.as_ptr() as *const Process;
         unsafe {
-            if (*qp).es_hilo && (*qp).tgid == tgid && (*qp).pid != excepto
+            if (*qp).is_thread && (*qp).tgid == tgid && (*qp).pid != except
                 && (*qp).pid != 0 && (*qp).state != ProcessState::Dead { n += 1; }
         }
     }
@@ -156,7 +156,7 @@ pub fn hilos_del_grupo(tgid: u64, excepto: u64) -> usize {
 }
 
 /// [T-005] PIDs (tids) de los hilos secundarios vivos del grupo, hasta 64.
-pub fn tids_del_grupo(tgid: u64, excepto: u64, salida: &mut [u64; 64]) -> usize {
+pub fn group_tids(tgid: u64, except: u64, out: &mut [u64; 64]) -> usize {
     // [E3d] cerrojo real: con `try_lock`, la contención de otra CPU devolvía "0 hilos"
     // y el líder cerraba el proceso con hilos vivos (T-005 pthread_exit en main).
     let guard = PROCESS_TABLE.lock();
@@ -164,9 +164,9 @@ pub fn tids_del_grupo(tgid: u64, excepto: u64, salida: &mut [u64; 64]) -> usize 
     for q in &guard.processes {
         let qp = q.as_ptr() as *const Process;
         unsafe {
-            if (*qp).es_hilo && (*qp).tgid == tgid && (*qp).pid != excepto
+            if (*qp).is_thread && (*qp).tgid == tgid && (*qp).pid != except
                 && (*qp).pid != 0 && (*qp).state != ProcessState::Dead {
-                if n < 64 { salida[n] = (*qp).pid; n += 1; }
+                if n < 64 { out[n] = (*qp).pid; n += 1; }
             }
         }
     }
@@ -185,19 +185,19 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     let parent_ptr = unsafe { current_raw() };
     if parent_ptr.is_null() || child_stack == 0 { return None; }
     let parent = unsafe { &*parent_ptr };
-    let lider = unsafe { &*lider_raw(parent_ptr) };
+    let leader = unsafe { &*leader_raw(parent_ptr) };
 
     {
-        let _tabla_exec = PROCESS_TABLE.lock();
-        if lider.exec_transaccion != 0 {
+        let _exec_table = PROCESS_TABLE.lock();
+        if leader.exec_transaction != 0 {
             #[cfg(portix_tlb_fault_test)]
-            EXEC_TEST_RECHAZADO.store(true, core::sync::atomic::Ordering::SeqCst);
+            EXEC_TEST_REJECTED.store(true, core::sync::atomic::Ordering::SeqCst);
             return None; // sys_clone/clone3 translate this to EAGAIN
         }
     }
     // [2.2.0] Desde aquí el espacio puede tener dos hilos: sus fallos de página
-    // dejan el camino sin el cerrojo grande (ver `cr3_compartido`).
-    unsafe { (*lider_raw(parent_ptr)).cr3_compartido = parent.cr3; }
+    // dejan el camino sin el cerrojo grande (ver `shared_cr3`).
+    unsafe { (*leader_raw(parent_ptr)).shared_cr3 = parent.cr3; }
 
     let (slot, tid) = alloc_slot_and_pid()?;
 
@@ -233,11 +233,11 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.pid = tid;
     unsafe { crate::arch::fpu::heredar(child); }
     child.ppid = 0;                 // no es hijo de nadie: no se espera con waitpid ni manda SIGCHLD
-    child.tgid = lider.pid;
-    child.es_hilo = true;
+    child.tgid = leader.pid;
+    child.is_thread = true;
     child.clear_child_tid = clear_child_tid as u64;
-    child.lider_salio = false;
-    child.en_cpu = crate::process::types::SIN_CPU;
+    child.leader_exited = false;
+    child.en_cpu = crate::process::types::NO_CPU;
     child.state = ProcessState::Ready;
     child.name = parent.name;
     child.name_len = parent.name_len;
@@ -257,16 +257,16 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.ring3_ret_rsp = 0;
     child.ring3_ret_addr = 0;
     const NONE: Option<FdEntry> = None;
-    child.fds = [NONE; MAX_FDS];    // nunca se usa: `tabla_fds` redirige al líder
-    child.program_break = lider.program_break;
-    child.program_break_end = lider.program_break_end;
-    child.mmap_base = lider.mmap_base;
-    child.image_end = lider.image_end;
+    child.fds = [NONE; MAX_FDS];    // nunca se usa: `fd_table` redirige al líder
+    child.program_break = leader.program_break;
+    child.program_break_end = leader.program_break_end;
+    child.mmap_base = leader.mmap_base;
+    child.image_end = leader.image_end;
     crate::system::devsuite::reset_process(child.pid);
-    child.cwd = lider.cwd;
-    child.cwd_len = lider.cwd_len;
-    child.raiz = lider.raiz;
-    child.raiz_len = lider.raiz_len;
+    child.cwd = leader.cwd;
+    child.cwd_len = leader.cwd_len;
+    child.root = leader.root;
+    child.root_len = leader.root_len;
     child.uid = parent.uid;
     child.gid = parent.gid;
     child.euid = parent.euid;
@@ -282,50 +282,50 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.sig_src = parent.sig_src;
     child.sig_rt_n = 0;
     child.sig_blocked = parent.sig_blocked;
-    child.sig_suspend_activo = false;
-    child.espera_interrumpible = crate::process::ESPERA_NO;
+    child.sig_suspend_active = false;
+    child.interruptible_wait = crate::process::WAIT_NONE;
     child.sig_suspend_prev = 0;
     child.sig_pending = 0;
     child.niceness = parent.niceness;
     child.rlimit_nofile = parent.rlimit_nofile;
     child.rlimit_nofile_max = parent.rlimit_nofile_max;
     child.rlim = parent.rlim; // [T-172] se heredan, como en Linux
-    child.rlim_fijados = parent.rlim_fijados;
+    child.rlim_set = parent.rlim_set;
     child.utime = 0;
     child.stime = 0;
     child.cutime = 0;
     child.cstime = 0;
-    child.hilos_utime = 0;
-    child.hilos_stime = 0;
+    child.threads_utime = 0;
+    child.threads_stime = 0;
     child.maxrss_pag = 0;
     child.cmaxrss_pag = 0;
-    child.rss_al_morir = 0;
-    child.liberados_al_salir = 0;
+    child.rss_at_death = 0;
+    child.freed_on_exit = 0;
     child.ev = Default::default();
-    child.hilos_ev = Default::default();
+    child.threads_ev = Default::default();
     child.cev = Default::default();
     child.groups = parent.groups;
     child.ngroups = parent.ngroups;
     child.suid = parent.suid;
     child.sgid = parent.sgid;
-    child.fsuid_desvio = parent.fsuid_desvio;
-    child.fsgid_desvio = parent.fsgid_desvio;
+    child.fsuid_override = parent.fsuid_override;
+    child.fsgid_override = parent.fsgid_override;
     child.alarm_ticks = 0;
-    temporizadores::borrar_todos(child);
+    timers::clear_all(child);
     child.robust_list_head = 0;
     child.robust_list_len = 0;
-    child.personalidad = parent.personalidad;
+    child.personality = parent.personality;
     child.ioprio = parent.ioprio;
-    child.mempol_modo = parent.mempol_modo;
-    child.mempol_nodos = parent.mempol_nodos;
-    child.sueno_fin = 0;
-    child.sueno_rem = 0;
-    child.sueno_req = 0;
-    child.sueno_nr = 0;
-    child.sueno_reinicio = false;
+    child.mempol_mode = parent.mempol_mode;
+    child.mempol_nodes = parent.mempol_nodes;
+    child.sleep_end = 0;
+    child.sleep_rem = 0;
+    child.sleep_req = 0;
+    child.sleep_nr = 0;
+    child.sleep_restart = false;
     child.sys_rebobinada = false;
     child.eintr_restart_rip = 0;
-    child.itimer_real_intervalo = 0;
+    child.itimer_real_interval = 0;
     child.itimer_virt = [0; 2];
     child.itimer_prof = [0; 2];
     child.affinity_mask = parent.affinity_mask;
@@ -334,7 +334,7 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.gs_base = parent.gs_base;
     child.ptrace_traced = false;
     child.ptrace_tracer = 0;
-    child.ptracer_autorizado = 0;
+    child.ptracer_authorized = 0;
     child.child_subreaper = false;
     child.ptrace_singlestep = false;
     child.ptrace_engaged = false;
@@ -353,11 +353,11 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.regs.rax = 0;
     drop(guard);
 
-    { let _linea = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
+    { let _line = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
         serial::write_str("[T-005] hilo tid=");
         serial::write_usize(tid as usize);
         serial::write_str(" del proceso ");
-        serial::write_usize(lider.pid as usize);
+        serial::write_usize(leader.pid as usize);
         serial::write_str(" pila=0x");
         serial::write_hex(child_stack);
         serial::write_str(" tls=0x");
@@ -369,7 +369,7 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
 
 /// Request leader closure by identity. Never publish a remote Zombie: only
 /// the leader's own trampoline may hand off its stack/CR3 and notify parent.
-pub fn solicitar_cierre_lider(pid: u64, code: i32, term_signal: u8) {
+pub fn request_leader_close(pid: u64, code: i32, term_signal: u8) {
     assert!(crate::arch::bkl::soy_dueno(), "leader closure requires BKL");
     let cpu = {
         let guard = PROCESS_TABLE.lock();
@@ -379,19 +379,19 @@ pub fn solicitar_cierre_lider(pid: u64, code: i32, term_signal: u8) {
             let p = slot.as_ptr() as *mut Process;
             unsafe {
                 if (*p).pid != pid || (*p).state == ProcessState::Dead { continue; }
-                if (*p).es_hilo || (*p).state == ProcessState::Zombie || (*p).retiro_reclamando { return; }
-                (*p).lider_salio = true;
+                if (*p).is_thread || (*p).state == ProcessState::Zombie || (*p).retire_claiming { return; }
+                (*p).leader_exited = true;
                 (*p).exit_code = code;
                 (*p).term_signal = term_signal;
-                (*p).salir_solo = true;
+                (*p).exit_alone = true;
                 (*p).sig_pending |= 1u64 << (signals::SIGKILL as u64);
                 if matches!((*p).state, ProcessState::Blocked | ProcessState::Stopped) {
                     (*p).state = ProcessState::Ready;
                     (*p).sleep_until = 0;
                 }
-                owner = if (*p).en_cpu != types::SIN_CPU {
+                owner = if (*p).en_cpu != types::NO_CPU {
                     Some((*p).en_cpu as usize)
-                } else { cpu_que_ejecuta(pid) };
+                } else { running_cpu(pid) };
                 found = true;
                 break;
             }
@@ -411,10 +411,10 @@ pub fn solicitar_cierre_lider(pid: u64, code: i32, term_signal: u8) {
                     let p = unsafe { &*slot.as_ptr() };
                     if p.pid == pid { Some(p) } else { None }
                 }).expect("leader detached before own handoff");
-                assert!(!p.es_hilo && p.ppid != 0 && p.state != ProcessState::Zombie);
+                assert!(!p.is_thread && p.ppid != 0 && p.state != ProcessState::Zombie);
                 assert_eq!(p.en_cpu as usize, cpu);
-                assert!(p.kernel_stack_base != 0 && !p.retiro_reclamando);
-                assert!(p.salir_solo && p.lider_salio && p.term_signal == term_signal);
+                assert!(p.kernel_stack_base != 0 && !p.retire_claiming);
+                assert!(p.exit_alone && p.leader_exited && p.term_signal == term_signal);
                 assert!(p.sig_pending & (1u64 << signals::SIGKILL) != 0);
             }
             serial::write_str("[T033-LEADER-DISPATCH] reserved=1 pid_unpublished=1 zombie=0 stack_owned=1 signal=1\n");
@@ -429,7 +429,7 @@ pub fn solicitar_cierre_lider(pid: u64, code: i32, term_signal: u8) {
 
 /// [T-017] Espera, con el cerrojo grande suelto e IF=1, a que `cond` sea
 /// cierta o pasen `max_ticks` del PIT. Devuelve `true` si se cumplió.
-pub(super) fn esperar_sin_cgn(max_ticks: u64, mut cond: impl FnMut() -> bool) -> bool {
+pub(super) fn wait_without_bkl(max_ticks: u64, mut cond: impl FnMut() -> bool) -> bool {
     if cond() { return true; }
     let d_cgn = crate::arch::bkl::soltar_todo();
     let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
@@ -449,22 +449,22 @@ pub(super) fn esperar_sin_cgn(max_ticks: u64, mut cond: impl FnMut() -> bool) ->
 /// grupo entero, como en Linux. Mata a los demás hilos de `pid`; si `pid` es
 /// un hilo secundario cierra además al líder con `code`/`term_signal`.
 /// Devuelve cuántos hilos adicionales murieron.
-pub fn matar_grupo_por_senal(pid: u64, code: i32, term_signal: u8) -> usize {
+pub fn kill_group_by_signal(pid: u64, code: i32, term_signal: u8) -> usize {
     let Some(p) = process_by_pid(pid) else { return 0 };
-    let (es_hilo, tgid) = (p.es_hilo, p.tgid);
-    let grupo = if es_hilo { tgid } else { pid };
+    let (is_thread, tgid) = (p.is_thread, p.tgid);
+    let group = if is_thread { tgid } else { pid };
     let mut tids = [0u64; 64];
-    let n = tids_del_grupo(grupo, pid, &mut tids);
+    let n = group_tids(group, pid, &mut tids);
     for &t in tids.iter().take(n) {
-        terminar_hilo_del_grupo(t, code); // [E3d] los que corren en otra CPU mueren allí
+        terminate_group_thread(t, code); // [E3d] los que corren en otra CPU mueren allí
     }
-    if es_hilo {
-        solicitar_cierre_lider(tgid, code, term_signal);
+    if is_thread {
+        request_leader_close(tgid, code, term_signal);
     }
-    if n > 0 || es_hilo {
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    if n > 0 || is_thread {
+        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
             serial::write_str("[T-005] senal fatal en el grupo ");
-            serial::write_usize(grupo as usize);
+            serial::write_usize(group as usize);
             serial::write_str(": ");
             serial::write_usize(n);
             serial::write_str(" hilos mas terminados\n");

@@ -10,7 +10,7 @@
 // existen y rechazaba el pid 0 (el propio proceso), y `set_mempolicy_home_node`
 // aceptaba nodos hasta el 1024 y rechazaba `len` 0 (Linux devuelve 0).
 //
-// Ahora la política se guarda por proceso (`Process::mempol_modo/_nodos`), se
+// Ahora la política se guarda por proceso (`Process::mempol_mode/_nodos`), se
 // hereda en `fork` y se conserva en `execve`, como en Linux. Con un solo nodo no
 // hay nada que mover: `migrate_pages` devuelve 0 páginas sin migrar y
 // `move_pages` informa el nodo 0 de cada página presente.
@@ -142,7 +142,7 @@ pub fn set_mempolicy(modo_bruto: i32, nmask: usize, maxnode: usize) -> i32 {
         }
     };
     match process::current_process() {
-        Some(p) => { p.mempol_modo = modo_final; p.mempol_nodos = nodos; 0 }
+        Some(p) => { p.mempol_mode = modo_final; p.mempol_nodes = nodos; 0 }
         None => ESRCH,
     }
 }
@@ -164,7 +164,7 @@ pub fn get_mempolicy(politica: usize, nmask: usize, maxnode: usize, addr: usize,
             (MPOL_DEFAULT, 0u64)
         } else {
             if addr != 0 { return EINVAL; }
-            (p.mempol_modo, p.mempol_nodos)
+            (p.mempol_mode, p.mempol_nodes)
         };
         let base = modo & !MPOL_MODE_FLAGS;
         let valor = if banderas & MPOL_F_NODE != 0 {

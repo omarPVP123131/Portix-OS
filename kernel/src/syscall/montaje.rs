@@ -260,7 +260,7 @@ pub(super) fn sys_umount2(target_ptr: usize, _flags: i32) -> i32 {
         && m.punto.as_bytes()[target.len()] == b'/') {
         return anotar(&op, EBUSY, &alloc::format!("dentro está montado {}", h.punto));
     }
-    if let Some((pid, que)) = process::quien_usa_ruta(target) {
+    if let Some((pid, que)) = process::who_uses_path(target) {
         return anotar(&op, EBUSY, &alloc::format!("lo usa el PID {}: {}", pid, que));
     }
     let origen = tabla.iter().rev().find(|m| m.punto == target).map(|m| m.origen.clone()).unwrap_or_default();

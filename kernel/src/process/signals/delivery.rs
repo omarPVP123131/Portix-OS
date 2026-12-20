@@ -35,11 +35,11 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
         // mirar bajo el BKL): misma ranura que buscaba `with_process` por pid.
         // SAFETY: igual que `current_raw`: solo lee el puntero de esta CPU, que se comprueba
         // antes de desreferenciarlo en la línea siguiente.
-        let estricto = unsafe { super::super::scheduler::current_estricto() };
-        let requested = !cur.is_null() && !estricto.is_null() && unsafe { (*estricto).exec_retirando };
+        let strict = unsafe { super::super::scheduler::current_strict() };
+        let requested = !cur.is_null() && !strict.is_null() && unsafe { (*strict).exec_retiring };
         if requested {
             let _retire = crate::arch::bkl::Guard::tomar();
-            if unsafe { (*cur).exec_retirando } && super::super::exec_retiro_permitido() {
+            if unsafe { (*cur).exec_retiring } && super::super::exec_retire_allowed() {
                 super::super::scheduler::process_exit_trampoline();
             }
         }
@@ -75,7 +75,7 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
 
         if sig == SIGKILL {
             // SIGKILL nunca puede ser capturado, ignorado ni bloqueado.
-            matar_por_sigkill();
+            kill_by_sigkill();
             return true;
         }
 
@@ -100,7 +100,7 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
         if handler == SIG_DFL {
             match default_action(sig) {
                 DefaultAction::Stop => {
-                    restaurar_mascara_suspendida();
+                    restore_suspended_mask();
                     // [CONTROL DE TRABAJOS] Parada real (POSIX): el proceso queda
                     // `Stopped` con la señal registrada; su padre la recoge con
                     // `waitpid(WUNTRACED)` como (señal << 8) | 0x7f y sólo
@@ -111,7 +111,7 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
                     stat_bump(2);
                     if pid != 0 {
                         crate::process::stop_for_tracer(pid, sig as u8, 0);
-                        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                             crate::drivers::serial::write_str("[JOB] ");
                             crate::drivers::serial::write_str(signal_name(sig));
                             crate::drivers::serial::write_str(" -> PID ");
@@ -128,11 +128,11 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
                     continue;
                 }
                 DefaultAction::Terminate | DefaultAction::CoreDump => {
-                    restaurar_mascara_suspendida();
+                    restore_suspended_mask();
                     let pid = current_process_pid();
                     consume_signal(sig);
                     stat_bump(2);
-                    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                         crate::drivers::serial::write_str("[SIG] Accion por defecto ");
                         crate::drivers::serial::write_str(signal_name(sig));
                         crate::drivers::serial::write_str(" -> terminacion PID ");
@@ -153,8 +153,8 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
             match guard.current_process_ref() {
                 // Dentro de `rt_sigsuspend`/pselect la máscara vigente es la
                 // temporal; sigreturn tiene que restaurar la PREVIA.
-                Some(p) if p.sig_suspend_activo => {
-                    p.sig_suspend_activo = false; (p.sig_suspend_prev, p.sig_blocked)
+                Some(p) if p.sig_suspend_active => {
+                    p.sig_suspend_active = false; (p.sig_suspend_prev, p.sig_blocked)
                 }
                 Some(p) => (p.sig_blocked, p.sig_blocked),
                 None => (0, 0),
@@ -218,12 +218,12 @@ fn cancel_rewound_wait(frame_rsp: u64) -> Option<u64> {
 pub static REWOUND_WAITS_CANCELLED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// SIGKILL: termina el proceso en curso (no vuelve si tiene pid).
-fn matar_por_sigkill() {
-    restaurar_mascara_suspendida();
+fn kill_by_sigkill() {
+    restore_suspended_mask();
     let pid = current_process_pid();
     consume_signal(SIGKILL);
     stat_bump(2);
-    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
         crate::drivers::serial::write_str("[SIG] SIGKILL -> terminacion PID ");
         crate::drivers::serial::write_usize(pid as usize);
         crate::drivers::serial::write_str("\n");
@@ -235,7 +235,7 @@ fn matar_por_sigkill() {
 
 /// [T-211] Sólo SIGKILL, para un marco de Ring 3 cuya syscall se va a repetir
 /// (las demás señales las decide la propia syscall al reejecutarse).
-pub fn entregar_sigkill(frame_rsp: u64) -> bool {
+pub fn deliver_sigkill(frame_rsp: u64) -> bool {
     if frame_rsp < 0x1000 { return false; }
     let saved_cs = unsafe { core::ptr::read_unaligned((frame_rsp as *const u64).add(FRAME_CS / 8)) };
     if (saved_cs & 3) != 3 { return false; }
@@ -247,7 +247,7 @@ pub fn entregar_sigkill(frame_rsp: u64) -> bool {
         core::ptr::read_volatile(core::ptr::addr_of!((*p).sig_pending))
     };
     if pending & (1u64 << SIGKILL) == 0 { return false; }
-    matar_por_sigkill();
+    kill_by_sigkill();
     true
 }
 
@@ -268,15 +268,15 @@ fn current_process_pid() -> u64 {
 pub(super) fn consume_signal(sig: u32) {
     let guard = PROCESS_TABLE.lock();
     if let Some(p) = guard.current_process_ref() {
-        super::super::temporizadores::al_consumir(p, sig); // [2.2.0] fija el rebase de timer_getoverrun
+        super::super::timers::on_consume(p, sig); // [2.2.0] fija el rebase de timer_getoverrun
         // [CICLO 48] Senal de tiempo real: se retira la instancia mas antigua
         // de la cola FIFO; si quedan mas instancias el bit sigue pendiente.
         if sig >= 32 {
             let n = p.sig_rt_n as usize;
-            if let Some(pos) = p.sig_rt_cola[..n].iter().position(|e| e.0 as u32 == sig) {
-                for i in pos..n.saturating_sub(1) { p.sig_rt_cola[i] = p.sig_rt_cola[i + 1]; }
+            if let Some(pos) = p.sig_rt_queue[..n].iter().position(|e| e.0 as u32 == sig) {
+                for i in pos..n.saturating_sub(1) { p.sig_rt_queue[i] = p.sig_rt_queue[i + 1]; }
                 p.sig_rt_n = (n - 1) as u8;
-                if p.sig_rt_cola[..n - 1].iter().any(|e| e.0 as u32 == sig) {
+                if p.sig_rt_queue[..n - 1].iter().any(|e| e.0 as u32 == sig) {
                     return;
                 }
             }
@@ -287,30 +287,30 @@ pub(super) fn consume_signal(sig: u32) {
 
 /// [CICLO 48] sigwaitinfo/sigtimedwait: toma la senal pendiente de menor
 /// numero dentro de `set` (la consume, con su instancia RT) y devuelve su origen.
-pub fn tomar_pendiente(set: u64) -> Option<(u32, super::super::types::SigOrigen)> {
-    let elegida = {
+pub fn take_pending(set: u64) -> Option<(u32, super::super::types::SigSource)> {
+    let chosen = {
         let guard = PROCESS_TABLE.lock();
         let p = guard.current_process_ref()?;
         let cand = p.sig_pending & set & !(1u64 << SIGKILL) & !(1u64 << SIGSTOP);
         if cand == 0 { return None; }
         let sig = cand.trailing_zeros();
-        (sig, origen_para(p, sig))
+        (sig, source_for(p, sig))
     };
-    consume_signal(elegida.0);
-    Some(elegida)
+    consume_signal(chosen.0);
+    Some(chosen)
 }
 
-pub fn pendientes_y_bloqueadas() -> (u64, u64) {
+pub fn pending_and_blocked() -> (u64, u64) {
     let guard = PROCESS_TABLE.lock();
     match guard.current_process_ref() { Some(p) => (p.sig_pending, p.sig_blocked), None => (0, 0) }
 }
 
 /// [CICLO 48] Origen que vera el manejador: para senales RT, la instancia mas
 /// antigua de la cola; para el resto, el ultimo emisor registrado.
-pub(super) fn origen_para(p: &Process, sig: u32) -> super::super::types::SigOrigen {
+pub(super) fn source_for(p: &Process, sig: u32) -> super::super::types::SigSource {
     if sig >= 32 {
         let n = p.sig_rt_n as usize;
-        if let Some(e) = p.sig_rt_cola[..n].iter().find(|e| e.0 as u32 == sig) { return e.1; }
+        if let Some(e) = p.sig_rt_queue[..n].iter().find(|e| e.0 as u32 == sig) { return e.1; }
     }
     p.sig_src[sig as usize]
 }
@@ -332,7 +332,7 @@ pub fn raise_for_pid_res(pid: u64, sig: u32, code: i32, value: u64) -> i32 {
     if sig == 0 || sig > 63 {
         return -22;
     }
-    let emisor = crate::arch::percpu::pid_actual() as u32;
+    let sender = crate::arch::percpu::pid_actual() as u32;
     let guard = PROCESS_TABLE.lock();
     for p in &guard.processes {
         // SAFETY: `p` es una ranura de la tabla estática de procesos, que vive siempre; el cerrojo
@@ -346,12 +346,12 @@ pub fn raise_for_pid_res(pid: u64, sig: u32, code: i32, value: u64) -> i32 {
                 let stop_mask = (1u64 << SIGSTOP) | (1u64 << SIGTSTP) | (1u64 << SIGTTIN) | (1u64 << SIGTTOU);
                 if sig == SIGCONT {
                     (*proc).sig_pending &= !stop_mask;
-                    let parada_por_senal = matches!((*proc).stop_signal as u32, SIGSTOP | SIGTSTP | SIGTTIN | SIGTTOU);
-                    if (*proc).state == ProcessState::Stopped && parada_por_senal {
+                    let signal_stop = matches!((*proc).stop_signal as u32, SIGSTOP | SIGTSTP | SIGTTIN | SIGTTOU);
+                    if (*proc).state == ProcessState::Stopped && signal_stop {
                         (*proc).state = ProcessState::Ready;
                         (*proc).stop_signal = 0;
                         (*proc).stop_reported = true;
-                        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                             crate::drivers::serial::write_str("[JOB] SIGCONT -> PID ");
                             crate::drivers::serial::write_usize(pid as usize);
                             crate::drivers::serial::write_str(" reanudado\n");
@@ -362,40 +362,40 @@ pub fn raise_for_pid_res(pid: u64, sig: u32, code: i32, value: u64) -> i32 {
                 } else if sig == SIGKILL && (*proc).state == ProcessState::Stopped {
                     (*proc).state = ProcessState::Ready; // un detenido también debe poder morir
                 }
-                let inmutable = sig == SIGKILL || sig == SIGSTOP;
-                let desbloqueada = inmutable || (*proc).sig_blocked & (1u64 << sig) == 0;
-                let interrumpe = disposicion_interrumpe(sig, (*proc).sig_actions[sig as usize]);
+                let immutable = sig == SIGKILL || sig == SIGSTOP;
+                let unblocked = immutable || (*proc).sig_blocked & (1u64 << sig) == 0;
+                let interrupts = disposition_interrupts(sig, (*proc).sig_actions[sig as usize]);
                 // [T-006] Durante sigsuspend o la espera poll/ppoll, una señal
                 // ignorada y desbloqueada no debe llenar la FIFO RT mientras se
                 // espera otro evento. SIGCONT ya aplicó su acción arriba. Si
                 // está bloqueada se conserva para sigtimedwait; no cambiar aquí
                 // la política general de señales fuera de estas esperas.
-                if (*proc).sig_suspend_activo && desbloqueada && !interrumpe {
+                if (*proc).sig_suspend_active && unblocked && !interrupts {
                     return 0;
                 }
-                let origen = super::super::types::SigOrigen { pid: emisor, uid: 0, code, value };
+                let source = super::super::types::SigSource { pid: sender, uid: 0, code, value };
                 if sig >= 32 {
                     let n = (*proc).sig_rt_n as usize;
-                    if n >= super::super::types::SIG_RT_COLA_MAX { return -11; } // -EAGAIN
-                    (*proc).sig_rt_cola[n] = (sig as u8, origen);
+                    if n >= super::super::types::SIG_RT_QUEUE_MAX { return -11; } // -EAGAIN
+                    (*proc).sig_rt_queue[n] = (sig as u8, source);
                     (*proc).sig_rt_n = (n + 1) as u8;
                 }
                 (*proc).sig_pending |= 1u64 << sig;
-                (*proc).sig_src[sig as usize] = origen;
+                (*proc).sig_src[sig as usize] = source;
                 // `sigsuspend` (y la espera poll/ppoll) puede ceder la CPU con
                 // sleep_until=0. Una señal entregable lo despierta; las señales
                 // bloqueadas/ignoradas no interrumpen.
                 // La tabla está bloqueada y el planificador respeta en_cpu.
-                if (*proc).sig_suspend_activo && (*proc).state == ProcessState::Blocked &&
-                    desbloqueada && interrumpe &&
+                if (*proc).sig_suspend_active && (*proc).state == ProcessState::Blocked &&
+                    unblocked && interrupts &&
                     (*proc).pid != crate::arch::percpu::pid_actual() {
                     (*proc).state = ProcessState::Ready;
                 }
                 // Un SIGKILL externo dirigido al líder que ya hizo exit(2)
                 // debe despertar su espera en Ring 0 y conservar la semántica
                 // fatal de la señal; no es el SIGKILL interno de cierre.
-                if sig == SIGKILL && !(*proc).es_hilo && (*proc).lider_salio {
-                    (*proc).salir_solo = false;
+                if sig == SIGKILL && !(*proc).is_thread && (*proc).leader_exited {
+                    (*proc).exit_alone = false;
                     if (*proc).state == ProcessState::Blocked {
                         (*proc).state = ProcessState::Ready;
                         (*proc).sleep_until = 0;
@@ -409,17 +409,17 @@ pub fn raise_for_pid_res(pid: u64, sig: u32, code: i32, value: u64) -> i32 {
                 // no despiertan (el proceso se detiene al despertar por otra
                 // causa, como hasta ahora). Las esperas internas no llevan la
                 // marca y ninguna señal las toca.
-                let parada_por_defecto = (stop_mask >> sig) & 1 == 1
+                let default_stop = (stop_mask >> sig) & 1 == 1
                     && (sig == SIGSTOP || (*proc).sig_actions[sig as usize] == SIG_DFL);
-                let despierta = match (*proc).espera_interrumpible {
-                    ESPERA_SENAL => desbloqueada && interrumpe && !parada_por_defecto,
-                    ESPERA_MATABLE => sig == SIGKILL,
+                let awake = match (*proc).interruptible_wait {
+                    WAIT_SIGNAL => unblocked && interrupts && !default_stop,
+                    WAIT_KILLABLE => sig == SIGKILL,
                     _ => false,
                 };
-                if despierta && (*proc).state == ProcessState::Blocked
+                if awake && (*proc).state == ProcessState::Blocked
                     && (*proc).pid != crate::arch::percpu::pid_actual() {
                     crate::syscall::futex::vaciar_si_libre(pid);
-                    (*proc).espera_interrumpible = crate::process::ESPERA_NO;
+                    (*proc).interruptible_wait = crate::process::WAIT_NONE;
                     (*proc).sleep_until = 0;
                     (*proc).state = ProcessState::Ready;
                 }
@@ -446,7 +446,7 @@ pub fn raise_for_pid_res(pid: u64, sig: u32, code: i32, value: u64) -> i32 {
 pub fn tty_access_check(sig: u32) -> Option<i64> {
     let fg = crate::process::fg_pgid();
     if fg == 0 { return None; }
-    let (pid, pgid, ignorada) = {
+    let (pid, pgid, ignored) = {
         let guard = PROCESS_TABLE.lock();
         match guard.current_process_ref() {
             Some(p) => (p.pid, p.pgid, p.sig_actions[sig as usize] == SIG_IGN || (p.sig_blocked >> sig) & 1 == 1),
@@ -456,16 +456,16 @@ pub fn tty_access_check(sig: u32) -> Option<i64> {
     if pgid == fg || pgid == 0 { return None; }
     // Si el grupo de primer plano ya no tiene procesos vivos (p. ej. el hijo
     // terminó y el shell recupera la terminal), el acceso se permite.
-    let fg_vivos = {
+    let fg_alive = {
         let guard = PROCESS_TABLE.lock();
         guard.processes.iter().filter(|p| unsafe {
             let q = p.as_ptr() as *const Process;
             (*q).pgid == fg && (*q).pid != 0 && (*q).state != ProcessState::Dead && (*q).state != ProcessState::Zombie
         }).count()
     };
-    if fg_vivos == 0 { return None; }
+    if fg_alive == 0 { return None; }
     // Señal ignorada/bloqueada: tcsetpgrp se permite (POSIX); la lectura falla con EIO.
-    if ignorada { return if sig == SIGTTOU { None } else { Some(-5) }; }
+    if ignored { return if sig == SIGTTOU { None } else { Some(-5) }; }
     let n = kill_matching(-(pgid as i64), sig as i32, pgid).unwrap_or(0);
     crate::drivers::serial::write_str(if sig == SIGTTIN { "[TTY] lectura desde segundo plano -> SIGTTIN al grupo " } else { "[TTY] tcsetpgrp desde segundo plano -> SIGTTOU al grupo " });
     crate::drivers::serial::write_usize(pgid as usize);
@@ -485,7 +485,7 @@ pub fn raise_current(sig: u32) {
     let guard = PROCESS_TABLE.lock();
     if let Some(p) = guard.current_process_ref() {
         p.sig_pending |= 1u64 << sig;
-        p.sig_src[sig as usize] = super::super::types::SigOrigen { pid: 0, uid: 0, code: SI_KERNEL, value: 0 };
+        p.sig_src[sig as usize] = super::super::types::SigSource { pid: 0, uid: 0, code: SI_KERNEL, value: 0 };
     }
 }
 

@@ -316,7 +316,7 @@ pub fn run_certification() -> (u32, u32) {
     {
         // [Auditoria 12-11-2026] Antes bastaba con que el informe contuviera la
         // cadena. Ahora exige entregas reales contadas en la entrega.
-        let entregadas = crate::process::signals::senales_entregadas();
+        let entregadas = crate::process::signals::signals_delivered();
         let ok = entregadas > 0;
         push_check(&mut c, "Procesos", "Subsistema de senales POSIX con entrega real de contexto",
             if ok { CheckState::Pass } else { CheckState::Fail },

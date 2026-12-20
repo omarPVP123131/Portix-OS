@@ -87,7 +87,7 @@ pub struct InotifyWatch {
 
 /// [CICLO 48] Evento inotify encolado (formato `struct inotify_event` al leer).
 #[derive(Copy, Clone)]
-pub struct InotifyEvento {
+pub struct InotifyEvent {
     pub wd: i32,
     pub mask: u32,
     pub cookie: u32,
@@ -95,7 +95,7 @@ pub struct InotifyEvento {
     pub name_len: u8,
 }
 
-pub const MAX_INOTIFY_EVENTOS: usize = 16;
+pub const MAX_INOTIFY_EVENTS: usize = 16;
 pub const IN_MODIFY: u32 = 0x2;
 pub const IN_CLOSE_WRITE: u32 = 0x8;
 pub const IN_CREATE: u32 = 0x100;
@@ -112,8 +112,8 @@ pub struct InotifyInstance {
     pub flags: i32,
     pub next_wd: i32,
     pub watches: [InotifyWatch; MAX_INOTIFY_WATCHES],
-    pub eventos: [InotifyEvento; MAX_INOTIFY_EVENTOS],
-    pub n_eventos: usize,
+    pub events: [InotifyEvent; MAX_INOTIFY_EVENTS],
+    pub n_events: usize,
 }
 
 impl InotifyInstance {
@@ -124,8 +124,8 @@ impl InotifyInstance {
             flags: 0,
             next_wd: 1,
             watches: [InotifyWatch { in_use: false, wd: 0, mask: 0, path: [0u8; 64], path_len: 0 }; MAX_INOTIFY_WATCHES],
-            eventos: [InotifyEvento { wd: 0, mask: 0, cookie: 0, name: [0u8; 64], name_len: 0 }; MAX_INOTIFY_EVENTOS],
-            n_eventos: 0,
+            events: [InotifyEvent { wd: 0, mask: 0, cookie: 0, name: [0u8; 64], name_len: 0 }; MAX_INOTIFY_EVENTS],
+            n_events: 0,
         }
     }
 }
@@ -149,8 +149,8 @@ pub fn inotify_alloc(flags: i32) -> Option<u32> {
 pub fn inotify_add_watch(id: u32, path: &str, mask: u32) -> i32 {
     let mut table = INOTIFY_TABLE.lock();
     let inst = match table.instances.get_mut(id as usize) { Some(i) if i.in_use => i, _ => return -9 };
-    let limpio = path.trim_end_matches('/');
-    let b = limpio.as_bytes();
+    let clean = path.trim_end_matches('/');
+    let b = clean.as_bytes();
     if b.len() > 64 { return -36; } // -ENAMETOOLONG
     if let Some(w) = inst.watches.iter_mut().find(|w| w.in_use && &w.path[..w.path_len] == b) {
         w.mask = if (mask & 0x2000_0000) != 0 { w.mask | mask } else { mask }; // IN_MASK_ADD
@@ -169,17 +169,17 @@ pub fn inotify_add_watch(id: u32, path: &str, mask: u32) -> i32 {
 }
 
 fn inotify_push(inst: &mut InotifyInstance, wd: i32, mask: u32, name: &[u8]) {
-    if inst.n_eventos >= MAX_INOTIFY_EVENTOS {
+    if inst.n_events >= MAX_INOTIFY_EVENTS {
         // Cola llena: el ultimo hueco pasa a IN_Q_OVERFLOW (como Linux).
-        let ult = &mut inst.eventos[MAX_INOTIFY_EVENTOS - 1];
+        let ult = &mut inst.events[MAX_INOTIFY_EVENTS - 1];
         ult.wd = -1; ult.mask = IN_Q_OVERFLOW; ult.name_len = 0;
         return;
     }
-    let e = &mut inst.eventos[inst.n_eventos];
+    let e = &mut inst.events[inst.n_events];
     e.wd = wd; e.mask = mask; e.cookie = 0;
     let n = name.len().min(63);
     e.name = [0u8; 64]; e.name[..n].copy_from_slice(&name[..n]); e.name_len = n as u8;
-    inst.n_eventos += 1;
+    inst.n_events += 1;
 }
 
 /// Retira una vigilancia; encola IN_IGNORED. -EINVAL si el wd no existe.
@@ -196,37 +196,37 @@ pub fn inotify_rm_watch(id: u32, wd: i32) -> i32 {
 /// IN_MODIFY, IN_DELETE...). Se notifica a las vigilancias del propio nodo
 /// (sin nombre) y a las de su directorio padre (con el nombre base).
 pub fn inotify_notify(path: &str, mask: u32) {
-    let limpio = path.trim_end_matches('/');
-    let (padre, base) = match limpio.rfind('/') {
-        Some(0) => ("/", &limpio[1..]),
-        Some(i) => (&limpio[..i], &limpio[i + 1..]),
+    let clean = path.trim_end_matches('/');
+    let (parent, base) = match clean.rfind('/') {
+        Some(0) => ("/", &clean[1..]),
+        Some(i) => (&clean[..i], &clean[i + 1..]),
         None => return,
     };
     let mut table = INOTIFY_TABLE.lock();
     for inst in table.instances.iter_mut() {
         if !inst.in_use { continue; }
-        let mut pendientes: [(i32, u32, bool); MAX_INOTIFY_WATCHES] = [(0, 0, false); MAX_INOTIFY_WATCHES];
+        let mut pending: [(i32, u32, bool); MAX_INOTIFY_WATCHES] = [(0, 0, false); MAX_INOTIFY_WATCHES];
         let mut n = 0;
         for w in inst.watches.iter() {
             if !w.in_use { continue; }
             let wp = &w.path[..w.path_len];
-            if wp == limpio.as_bytes() {
+            if wp == clean.as_bytes() {
                 let m = if (mask & IN_DELETE) != 0 { IN_DELETE_SELF } else { mask };
-                if (m & w.mask) != 0 { pendientes[n] = (w.wd, m, false); n += 1; }
-            } else if wp == padre.as_bytes() && (mask & w.mask) != 0 {
-                pendientes[n] = (w.wd, mask, true); n += 1;
+                if (m & w.mask) != 0 { pending[n] = (w.wd, m, false); n += 1; }
+            } else if wp == parent.as_bytes() && (mask & w.mask) != 0 {
+                pending[n] = (w.wd, mask, true); n += 1;
             }
         }
         for i in 0..n {
-            let (wd, m, con_nombre) = pendientes[i];
-            inotify_push(inst, wd, m, if con_nombre { base.as_bytes() } else { &[] });
+            let (wd, m, with_name) = pending[i];
+            inotify_push(inst, wd, m, if with_name { base.as_bytes() } else { &[] });
         }
     }
 }
 
 pub fn inotify_has_events(id: u32) -> bool {
     let table = INOTIFY_TABLE.lock();
-    table.instances.get(id as usize).map(|i| i.in_use && i.n_eventos > 0).unwrap_or(false)
+    table.instances.get(id as usize).map(|i| i.in_use && i.n_events > 0).unwrap_or(false)
 }
 
 pub fn inotify_flags(id: u32) -> i32 {
@@ -241,12 +241,12 @@ pub fn inotify_read(id: u32, out: &mut [u8]) -> i64 {
     let mut table = INOTIFY_TABLE.lock();
     let inst = match table.instances.get_mut(id as usize) { Some(i) if i.in_use => i, _ => return -9 };
     let mut off = 0usize;
-    let mut consumidos = 0usize;
-    while consumidos < inst.n_eventos {
-        let e = inst.eventos[consumidos];
+    let mut consumed = 0usize;
+    while consumed < inst.n_events {
+        let e = inst.events[consumed];
         let len = if e.name_len == 0 { 0 } else { ((e.name_len as usize + 1) + 15) & !15 };
         if off + 16 + len > out.len() {
-            if consumidos == 0 { return -22; }
+            if consumed == 0 { return -22; }
             break;
         }
         out[off..off + 4].copy_from_slice(&e.wd.to_ne_bytes());
@@ -256,11 +256,11 @@ pub fn inotify_read(id: u32, out: &mut [u8]) -> i64 {
         for b in out[off + 16..off + 16 + len].iter_mut() { *b = 0; }
         out[off + 16..off + 16 + e.name_len as usize].copy_from_slice(&e.name[..e.name_len as usize]);
         off += 16 + len;
-        consumidos += 1;
+        consumed += 1;
     }
-    let restantes = inst.n_eventos - consumidos;
-    for i in 0..restantes { inst.eventos[i] = inst.eventos[i + consumidos]; }
-    inst.n_eventos = restantes;
+    let remaining = inst.n_events - consumed;
+    for i in 0..remaining { inst.events[i] = inst.events[i + consumed]; }
+    inst.n_events = remaining;
     off as i64
 }
 

@@ -14,7 +14,7 @@
 //!   entrada y salida de la VM, y con VMX anidado cada XSETBV es otra salida
 //!   al hipervisor de fuera (en un Xeon 8370C de la CI, un CPUID costaba
 //!   62 884 ciclos).
-//! * `guardar` cuando un proceso abandona la CPU (`diferir_liberacion`, el
+//! * `guardar` cuando un proceso abandona la CPU (`defer_release`, el
 //!   punto por el que pasan todas las salidas) y `cargar` cuando entra (junto a
 //!   los registros de depuración). XMM bajos siguen viniendo del marco de la
 //!   interrupción, que el epílogo restaura después; el núcleo sólo usa SSE
@@ -203,24 +203,24 @@ pub unsafe fn salir(p: *mut crate::process::Process) {
         return;
     }
     guardar(&mut (*p).fpu);
-    (*p).fpu_lista = true;
+    (*p).fpu_ready = true;
 }
 
 /// El proceso `p` entra en esta CPU: carga su estado (o el inicial).
 pub unsafe fn entrar(p: *const crate::process::Process) {
     if p.is_null() { return; }
-    if (*p).fpu_lista { restaurar(&(*p).fpu); } else { restaurar(&INICIAL); }
+    if (*p).fpu_ready { restaurar(&(*p).fpu); } else { restaurar(&INICIAL); }
 }
 
 /// fork/clone: el hijo hereda el estado vivo (esta CPU ejecuta al padre).
 pub unsafe fn heredar(hijo: *mut crate::process::Process) {
     guardar(&mut (*hijo).fpu);
-    (*hijo).fpu_lista = true;
+    (*hijo).fpu_ready = true;
 }
 
 /// exec: el proceso actual (en esta CPU) vuelve al estado inicial.
 pub unsafe fn reiniciar_actual(p: *mut crate::process::Process) {
-    (*p).fpu_lista = false;
+    (*p).fpu_ready = false;
     restaurar(&INICIAL);
 }
 

@@ -39,27 +39,27 @@ static TTY_SIG_PENDING: core::sync::atomic::AtomicU32 = core::sync::atomic::Atom
 // releían de vueltas anteriores (`portix-bench teclas`: 7 de 9 ráfagas mal en
 // TCG). El temporizador sólo lo INTENTA (si está tomado, otro ya vacía la
 // UART); `tty_read_byte` espera, con IF=0, lo que dura un drenado.
-static TTY_CERROJO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static TTY_LOCK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
-fn tty_tomar(esperar: bool) -> bool {
+fn tty_take(wait: bool) -> bool {
     use core::sync::atomic::Ordering;
     loop {
-        if TTY_CERROJO.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_ok() {
+        if TTY_LOCK.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_ok() {
             return true;
         }
-        if !esperar { return false; }
+        if !wait { return false; }
         core::hint::spin_loop();
     }
 }
 
-fn tty_soltar() {
-    TTY_CERROJO.store(false, core::sync::atomic::Ordering::Release);
+fn tty_release() {
+    TTY_LOCK.store(false, core::sync::atomic::Ordering::Release);
 }
 
-/// Vacía la UART hacia el anillo. Sólo con `TTY_CERROJO` tomado.
-fn tty_drenar_uart() -> bool {
+/// Vacía la UART hacia el anillo. Sólo con `TTY_LOCK` tomado.
+fn tty_drain_uart() -> bool {
     use core::sync::atomic::Ordering;
-    let mut nuevos = false;
+    let mut has_new = false;
     while crate::drivers::serial::rx_ready() {
         // Comprobar el cupo ANTES de extraer: si el anillo está lleno, el byte
         // debe permanecer en la UART. Leerlo y abandonar después perdía datos;
@@ -68,17 +68,17 @@ fn tty_drenar_uart() -> bool {
         let next = (h + 1) % TTY_RX_SIZE;
         if next == TTY_TAIL.load(Ordering::Relaxed) { break; }
         let Some(b) = crate::drivers::serial::read_byte() else { break };
-        if b == 0x1D { volcado_smp(); continue; } // [E3d] ^] = volcado de diagnóstico SMP por serie
+        if b == 0x1D { smp_dump(); continue; } // [E3d] ^] = volcado de diagnóstico SMP por serie
         if tty_handle_byte(b) { continue; }
         unsafe { TTY_RX[h] = b; }
         TTY_HEAD.store(next, Ordering::Release);
-        nuevos = true;
+        has_new = true;
     }
-    nuevos
+    has_new
 }
 
-/// Saca el siguiente byte del anillo. Sólo con `TTY_CERROJO` tomado.
-fn tty_sacar() -> Option<u8> {
+/// Saca el siguiente byte del anillo. Sólo con `TTY_LOCK` tomado.
+fn tty_pop() -> Option<u8> {
     use core::sync::atomic::Ordering;
     let t = TTY_TAIL.load(Ordering::Relaxed);
     if t == TTY_HEAD.load(Ordering::Acquire) { return None; }
@@ -99,11 +99,11 @@ fn tty_try_signal(sig: u32) -> bool {
     // un proceso lanzado directamente por la consola del núcleo (ppid 0) quedaría
     // detenido para siempre, así que la petición se ignora con aviso.
     if sig == signals::SIGTSTP {
-        let sin_shell = guard.processes.iter().all(|p| unsafe {
+        let without_shell = guard.processes.iter().all(|p| unsafe {
             let q = p.as_ptr() as *const Process;
             (*q).pgid != pg || (*q).pid == 0 || (*q).state == ProcessState::Dead || (*q).state == ProcessState::Zombie || (*q).ppid == 0
         });
-        if sin_shell {
+        if without_shell {
             drop(guard);
             crate::drivers::serial::write_str("\n[TTY] ^Z ignorado: el proceso de primer plano no tiene shell de control de trabajos\n");
             return true;
@@ -153,15 +153,15 @@ pub fn tty_pump_from_irq() {
     if pend != 0 && !tty_try_signal(pend) { TTY_SIG_PENDING.store(pend, Ordering::Relaxed); }
     // [TERM-R3] Teclado PS/2 del terminal del escritorio (^C sin lector de stdin).
     crate::syscall::bombear_teclado_desde_irq();
-    let mut nuevos = false;
-    if tty_tomar(false) {
-        nuevos = tty_drenar_uart();
-        tty_soltar();
+    let mut has_new = false;
+    if tty_take(false) {
+        has_new = tty_drain_uart();
+        tty_release();
     }
     // Hay bytes nuevos: despertar al proceso bloqueado en stdin (la UART no
     // tiene IRQ en esta consola; antes sólo IRQ1 del teclado despertaba y un
     // shell interactivo por la serie se quedaba dormido para siempre).
-    if nuevos || TTY_TAIL.load(Ordering::Relaxed) != TTY_HEAD.load(Ordering::Relaxed) {
+    if has_new || TTY_TAIL.load(Ordering::Relaxed) != TTY_HEAD.load(Ordering::Relaxed) {
         let pid = crate::arch::isr_handlers::stdin_blocked_pid();
         if pid != 0 {
             if let Some(guard) = PROCESS_TABLE.try_lock() {
@@ -183,55 +183,55 @@ pub fn tty_pump_from_irq() {
 /// desde la IRQ0 del BSP; la suite lo envía cuando una prueba agota su plazo):
 /// PID por CPU, última syscall por CPU, dueño del cerrojo grande y estado de
 /// cada proceso vivo. Sólo lee; no toma cerrojos.
-pub fn volcado_smp() {
-    use crate::drivers::serial as ser;
-    ser::write_str("[VOLCADO-SMP] cpus=");
-    ser::write_usize(crate::arch::smp::nucleos_en_linea());
-    ser::write_str(" cerrojo_grande dueno=");
-    ser::write_usize(crate::arch::bkl::dueno() as usize);
-    ser::write_str("\n");
+pub fn smp_dump() {
+    use crate::drivers::serial as uart;
+    uart::write_str("[VOLCADO-SMP] cpus=");
+    uart::write_usize(crate::arch::smp::nucleos_en_linea());
+    uart::write_str(" cerrojo_grande dueno=");
+    uart::write_usize(crate::arch::bkl::dueno() as usize);
+    uart::write_str("\n");
     for i in 0..crate::arch::smp::nucleos_en_linea().min(crate::arch::percpu::MAX_CPUS) {
         let b = crate::arch::percpu::por_indice(i);
-        ser::write_str("  cpu "); ser::write_usize(i);
-        ser::write_str(" pid="); ser::write_usize(b.pid_actual.load(core::sync::atomic::Ordering::Relaxed) as usize);
-        let (nr, fase) = crate::syscall::ultima_syscall(i);
-        ser::write_str(" ultima_syscall="); ser::write_usize(nr as usize);
-        ser::write_str(if fase == 1 { " (dentro)" } else { " (salio)" });
-        ser::write_str("\n");
+        uart::write_str("  cpu "); uart::write_usize(i);
+        uart::write_str(" pid="); uart::write_usize(b.pid_actual.load(core::sync::atomic::Ordering::Relaxed) as usize);
+        let (nr, phase) = crate::syscall::ultima_syscall(i);
+        uart::write_str(" ultima_syscall="); uart::write_usize(nr as usize);
+        uart::write_str(if phase == 1 { " (dentro)" } else { " (salio)" });
+        uart::write_str("\n");
     }
-    let tabla = unsafe { &*PROCESS_TABLE.as_mut_ptr() };
-    for p in &tabla.processes {
+    let table = unsafe { &*PROCESS_TABLE.as_mut_ptr() };
+    for p in &table.processes {
         let q = unsafe { &*(p.as_ptr() as *const Process) };
         if q.pid == 0 || q.state == ProcessState::Dead { continue; }
-        ser::write_str("  pid "); ser::write_usize(q.pid as usize);
-        ser::write_str(" ppid "); ser::write_usize(q.ppid as usize);
-        ser::write_str(" '"); ser::write_str(q.name_str()); ser::write_str("' ");
-        ser::write_str(match q.state {
+        uart::write_str("  pid "); uart::write_usize(q.pid as usize);
+        uart::write_str(" ppid "); uart::write_usize(q.ppid as usize);
+        uart::write_str(" '"); uart::write_str(q.name_str()); uart::write_str("' ");
+        uart::write_str(match q.state {
             ProcessState::Running => "Running", ProcessState::Ready => "Ready",
             ProcessState::Blocked => "Blocked", ProcessState::Zombie => "Zombie",
             ProcessState::Stopped => "Stopped", _ => "?" });
-        ser::write_str(" cpu "); ser::write_usize(q.last_cpu as usize);
-        ser::write_str(" sleep_until "); ser::write_usize(q.sleep_until as usize);
-        ser::write_str("\n");
+        uart::write_str(" cpu "); uart::write_usize(q.last_cpu as usize);
+        uart::write_str(" sleep_until "); uart::write_usize(q.sleep_until as usize);
+        uart::write_str("\n");
     }
 }
 
 /// Siguiente byte de la terminal serie (anillo del temporizador y, si está vacío, la UART).
 pub fn tty_read_byte() -> Option<u8> {
-    // [2.2.0] Todo bajo `TTY_CERROJO` (ver arriba) y con IF=0, para que el
+    // [2.2.0] Todo bajo `TTY_LOCK` (ver arriba) y con IF=0, para que el
     // temporizador de ESTA CPU no intente tomarlo a mitad. [CICLO 51] La UART
     // sólo se vacía hacia el anillo y se consume siempre del anillo, en orden.
     let rflags: u64;
     unsafe {
         core::arch::asm!("pushfq; pop {}; cli", out(reg) rflags, options(nomem, nostack));
     }
-    tty_tomar(true);
-    let mut b = tty_sacar();
+    tty_take(true);
+    let mut b = tty_pop();
     if b.is_none() {
-        tty_drenar_uart();
-        b = tty_sacar();
+        tty_drain_uart();
+        b = tty_pop();
     }
-    tty_soltar();
+    tty_release();
     if rflags & 0x200 != 0 {
         unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
     }

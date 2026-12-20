@@ -21,8 +21,8 @@ pub struct PtyEntry {
     /// histórico se conserva; `stty`/tcsetattr activan ICANON/ECHO/ISIG.
     pub termios: [u8; 36],
     /// Búfer de línea para el modo ICANON (ensamblado hasta VEOF/EOL/NL).
-    pub linea: [u8; 256],
-    pub linea_len: u16,
+    pub line: [u8; 256],
+    pub line_len: u16,
     /// VEOF pendiente: la próxima lectura del slave devuelve EOF (0 bytes).
     pub eof_pend: bool,
     /// [T-111] Tamaño de la ventana de ESTE pty (struct winsize: filas, columnas, ancho y alto
@@ -31,9 +31,9 @@ pub struct PtyEntry {
 }
 
 /// [T-111] Tamaño de un pty recién abierto: el 25x80 que TIOCGWINSZ daba siempre.
-pub const PTY_WINSIZE_INICIAL: [u16; 4] = [25, 80, 640, 400];
+pub const PTY_WINSIZE_INITIAL: [u16; 4] = [25, 80, 640, 400];
 /// Termios de un pty recién abierto: solo ISIG con VINTR=^C (ver `PTY_TABLE`).
-pub const PTY_TERMIOS_INICIAL: [u8; 36] = [
+pub const PTY_TERMIOS_INITIAL: [u8; 36] = [
     0, 0, 0, 0,
     0, 0, 0, 0,
     0xbf, 0x04, 0x00, 0x00,
@@ -60,11 +60,11 @@ pub static PTY_TABLE: Spinlock<PtyTable> = Spinlock::new(PtyTable {
         // siempre; `stty sane`/tcsetattr activan ICANON/ECHO/etc.
         // Layout: iflag[0..4] oflag[4..8] cflag[8..12]=B38400|CS8|CREAD|HUPCL
         // lflag[12..16]=ISIG c_line[16] cc[17..36] (cc[0]=VINTR=3).
-        termios: PTY_TERMIOS_INICIAL,
-        linea: [0u8; 256],
-        linea_len: 0,
+        termios: PTY_TERMIOS_INITIAL,
+        line: [0u8; 256],
+        line_len: 0,
         eof_pend: false,
-        winsize: PTY_WINSIZE_INICIAL,
+        winsize: PTY_WINSIZE_INITIAL,
     }; MAX_PTYS],
 });
 
@@ -84,8 +84,8 @@ fn termios_flags(t: &[u8; 36], off: usize) -> u32 {
 
 /// Acceso de solo lectura al estado termios de un PTY.
 pub fn pty_termios(id: u32) -> [u8; 36] {
-    let tabla = PTY_TABLE.lock();
-    tabla.ptys.get(id as usize).map(|p| p.termios).unwrap_or([0u8; 36])
+    let table = PTY_TABLE.lock();
+    table.ptys.get(id as usize).map(|p| p.termios).unwrap_or([0u8; 36])
 }
 
 /// [T-111] ¿La salida del esclavo (y el eco) convierte NL en CR NL? OPOST|ONLCR en c_oflag,
@@ -97,22 +97,22 @@ pub fn pty_onlcr(id: u32) -> bool {
 
 /// [T-111] Un byte de salida hacia el maestro con ONLCR aplicado. El CR NL entra entero o no
 /// entra (tubería llena): así el reintento del escritor no duplica el CR.
-pub fn pty_salida_byte(pipe_id: u32, b: u8, onlcr: bool) -> bool {
-    if b == b'\n' && onlcr { pipe_write_atomico(pipe_id, b"\r\n") } else { pipe_write_byte(pipe_id, b) }
+pub fn pty_output_byte(pipe_id: u32, b: u8, onlcr: bool) -> bool {
+    if b == b'\n' && onlcr { pipe_write_atomic(pipe_id, b"\r\n") } else { pipe_write_byte(pipe_id, b) }
 }
 
 /// [T-111] Tamaño de la ventana del pty `id` (TIOCGWINSZ).
 pub fn pty_winsize(id: u32) -> [u16; 4] {
-    let tabla = PTY_TABLE.lock();
-    tabla.ptys.get(id as usize).map(|p| p.winsize).unwrap_or(PTY_WINSIZE_INICIAL)
+    let table = PTY_TABLE.lock();
+    table.ptys.get(id as usize).map(|p| p.winsize).unwrap_or(PTY_WINSIZE_INITIAL)
 }
 
 /// [T-111] TIOCSWINSZ: guarda el tamaño y, si cambió, manda SIGWINCH al grupo en primer plano
 /// del pty (como Linux en `tty_do_resize`). bash y nano rehacen la pantalla al recibirla.
 pub fn pty_set_winsize(id: u32, ws: [u16; 4]) {
     let pg = {
-        let mut tabla = PTY_TABLE.lock();
-        match tabla.ptys.get_mut(id as usize) {
+        let mut table = PTY_TABLE.lock();
+        match table.ptys.get_mut(id as usize) {
             Some(p) if p.in_use => {
                 if p.winsize == ws { return; }
                 p.winsize = ws;
@@ -127,10 +127,10 @@ pub fn pty_set_winsize(id: u32, ws: [u16; 4]) {
 }
 
 /// Actualiza el estado termios de un PTY (TCSETS).
-pub fn pty_set_termios(id: u32, datos: &[u8; 36]) {
-    let mut tabla = PTY_TABLE.lock();
-    if let Some(p) = tabla.ptys.get_mut(id as usize) {
-        p.termios = *datos;
+pub fn pty_set_termios(id: u32, data: &[u8; 36]) {
+    let mut table = PTY_TABLE.lock();
+    if let Some(p) = table.ptys.get_mut(id as usize) {
+        p.termios = *data;
     }
 }
 
@@ -142,11 +142,11 @@ pub fn pty_set_termios(id: u32, datos: &[u8; 36]) {
 /// El estado por defecto sólo activa ISIG con VINTR=^C (idéntico al manejo
 /// histórico de 0x03 en la escritura del master); `stty`/tcsetattr activan
 /// ICANON/ECHO y el resto de la disciplina.
-pub fn pty_entrada_disiplina(id: u32, b: u8) -> bool {
+pub fn pty_input_discipline(id: u32, b: u8) -> bool {
     // 1. Estado local (sin mantener el cerrojo durante las operaciones de tubería).
-    let estado = {
-        let tabla = PTY_TABLE.lock();
-        match tabla.ptys.get(id as usize) {
+    let state = {
+        let table = PTY_TABLE.lock();
+        match table.ptys.get(id as usize) {
             Some(p) => {
                 let t = &p.termios;
                 (
@@ -161,18 +161,18 @@ pub fn pty_entrada_disiplina(id: u32, b: u8) -> bool {
             None => return true,
         }
     };
-    let (lflag, iflag, vintr, vquit, verase, vkill, veof, vsusp, veol, mr, sr, onlcr) = estado;
+    let (lflag, iflag, vintr, vquit, verase, vkill, veof, vsusp, veol, mr, sr, onlcr) = state;
 
     // ICRNL: CR -> NL en la entrada (sólo si se activó).
     let b = if b == b'\r' && iflag & TTY_ICRNL != 0 { b'\n' } else { b };
 
     // ISIG: señal al grupo de primer plano del PTY.
     if lflag & TTY_ISIG != 0 {
-        let senal = if vintr != 0 && b == vintr { Some(crate::process::signals::SIGINT as i32) }
+        let signal = if vintr != 0 && b == vintr { Some(crate::process::signals::SIGINT as i32) }
             else if vsusp != 0 && b == vsusp { Some(20) } // SIGTSTP
             else if vquit != 0 && b == vquit { Some(3) }  // SIGQUIT
             else { None };
-        if let Some(sig) = senal {
+        if let Some(sig) = signal {
             let pg = pty_fg_pgid(id).unwrap_or(0);
             if pg != 0 {
                 let _ = crate::process::signals::kill_matching(-(pg as i64), sig, pg);
@@ -185,32 +185,32 @@ pub fn pty_entrada_disiplina(id: u32, b: u8) -> bool {
 
     // Eco al master (el terminal pinta el carácter tecleado).
     // [T-111] Con OPOST|ONLCR el eco del NL es CR NL, como la salida del programa.
-    let eco_byte = |x: u8| { let _ = pty_salida_byte(mr, x, onlcr); };
+    let eco_byte = |x: u8| { let _ = pty_output_byte(mr, x, onlcr); };
     let eco = lflag & TTY_ECHO != 0;
 
     if lflag & TTY_ICANON != 0 {
         // Modo canónico: ensamblar hasta NL/VEOL/VEOF.
         if verase != 0 && b == verase {
-            let mut rehacer = false;
+            let mut redo = false;
             {
-                let mut tabla = PTY_TABLE.lock();
-                if let Some(p) = tabla.ptys.get_mut(id as usize) {
-                    if p.linea_len > 0 {
-                        p.linea_len -= 1;
-                        rehacer = lflag & TTY_ECHOE != 0;
+                let mut table = PTY_TABLE.lock();
+                if let Some(p) = table.ptys.get_mut(id as usize) {
+                    if p.line_len > 0 {
+                        p.line_len -= 1;
+                        redo = lflag & TTY_ECHOE != 0;
                     }
                 }
             }
-            if rehacer {
+            if redo {
                 eco_byte(8); eco_byte(b' '); eco_byte(8);
             }
             return true;
         }
         if vkill != 0 && b == vkill {
             {
-                let mut tabla = PTY_TABLE.lock();
-                if let Some(p) = tabla.ptys.get_mut(id as usize) {
-                    p.linea_len = 0;
+                let mut table = PTY_TABLE.lock();
+                if let Some(p) = table.ptys.get_mut(id as usize) {
+                    p.line_len = 0;
                 }
             }
             if eco { eco_byte(b'\n'); }
@@ -218,44 +218,44 @@ pub fn pty_entrada_disiplina(id: u32, b: u8) -> bool {
         }
         if veof != 0 && b == veof {
             // VEOF: publica lo acumulado sin NL; sin nada pendiente, marca EOF.
-            let mut datos = [0u8; 256];
+            let mut data = [0u8; 256];
             let n;
             {
-                let mut tabla = PTY_TABLE.lock();
-                if let Some(p) = tabla.ptys.get_mut(id as usize) {
-                    n = p.linea_len as usize;
-                    datos[..n].copy_from_slice(&p.linea[..n]);
-                    p.linea_len = 0;
+                let mut table = PTY_TABLE.lock();
+                if let Some(p) = table.ptys.get_mut(id as usize) {
+                    n = p.line_len as usize;
+                    data[..n].copy_from_slice(&p.line[..n]);
+                    p.line_len = 0;
                     p.eof_pend = n == 0;
                 } else { return true; }
             }
-            for x in &datos[..n] {
+            for x in &data[..n] {
                 let _ = pipe_write_byte(sr, *x);
             }
             return true;
         }
         if eco { eco_byte(b); }
-        let fin_linea = b == b'\n' || (veol != 0 && b == veol);
-        let mut publicar: [u8; 257] = [0u8; 257];
+        let line_end = b == b'\n' || (veol != 0 && b == veol);
+        let mut publish: [u8; 257] = [0u8; 257];
         let n;
         {
-            let mut tabla = PTY_TABLE.lock();
-            if let Some(p) = tabla.ptys.get_mut(id as usize) {
-                n = p.linea_len as usize;
-                if fin_linea {
-                    publicar[..n].copy_from_slice(&p.linea[..n]);
-                    publicar[n] = b;
-                    p.linea_len = 0;
+            let mut table = PTY_TABLE.lock();
+            if let Some(p) = table.ptys.get_mut(id as usize) {
+                n = p.line_len as usize;
+                if line_end {
+                    publish[..n].copy_from_slice(&p.line[..n]);
+                    publish[n] = b;
+                    p.line_len = 0;
                 } else {
-                    if n < p.linea.len() {
-                        p.linea[n] = b;
-                        p.linea_len += 1;
+                    if n < p.line.len() {
+                        p.line[n] = b;
+                        p.line_len += 1;
                     }
                     return true;
                 }
             } else { return true; }
         }
-        for x in &publicar[..=n] {
+        for x in &publish[..=n] {
             let _ = pipe_write_byte(sr, *x);
         }
         return true;
@@ -288,9 +288,9 @@ pub fn pty_alloc() -> Option<u32> {
             pty.fg_pgid = 0;
             // [T-111] Un pty reutilizado empieza como uno nuevo: sin el tamaño, el termios ni la
             // línea a medias de quien lo tuvo antes.
-            pty.winsize = PTY_WINSIZE_INICIAL;
-            pty.termios = PTY_TERMIOS_INICIAL;
-            pty.linea_len = 0;
+            pty.winsize = PTY_WINSIZE_INITIAL;
+            pty.termios = PTY_TERMIOS_INITIAL;
+            pty.line_len = 0;
             pty.eof_pend = false;
             return Some(i as u32);
         }

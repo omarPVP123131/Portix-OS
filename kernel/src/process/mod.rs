@@ -51,10 +51,10 @@ pub const USER_STACK_SIZE: usize = 65536;
 pub const USER_STACK_TOP: usize = 0x7F00_0000_0000;
 /// [T-004] Pila de usuario extensible hasta 8 MiB (RLIMIT_STACK de Linux): los
 /// 64 KiB iniciales se asignan al crear el proceso y el resto crece por fallo
-/// de página en `[USER_STACK_TOP - PILA_MAX, USER_STACK_TOP - USER_STACK_SIZE)`.
-pub const PILA_MAX: usize = 8 * 1024 * 1024;
+/// de página en `[USER_STACK_TOP - STACK_MAX, USER_STACK_TOP - USER_STACK_SIZE)`.
+pub const STACK_MAX: usize = 8 * 1024 * 1024;
 /// Rango de la pila extendida (lo, hi): se copia en `fork` y se libera en `exit`/`execve`.
-pub fn pila_extendida() -> (usize, usize) { (USER_STACK_TOP - PILA_MAX, USER_STACK_TOP - USER_STACK_SIZE) }
+pub fn extended_stack() -> (usize, usize) { (USER_STACK_TOP - STACK_MAX, USER_STACK_TOP - USER_STACK_SIZE) }
 pub const TIME_SLICE: u64 = 10; // 10 ticks = 100ms at 100Hz
 
 // ── FD table ─────────────────────────────────────────────────────────────
@@ -105,7 +105,7 @@ impl ProcessTable {
         let pid = crate::arch::percpu::pid_actual();
         if pid != 0 {
             // [2.2.0] Con la pista por CPU (misma condición que el recorrido).
-            let proc = unsafe { scheduler::buscar_por_pid_actual(pid) };
+            let proc = unsafe { scheduler::find_by_current_pid(pid) };
             if !proc.is_null() { return Some(unsafe { &mut *proc }); }
         }
         for p in &self.processes {
@@ -139,7 +139,7 @@ impl ProcessTable {
 /// siempre (sintoma: hijo Zombie, padre Blocked, CPU en `hlt`). Ahora el PID se
 /// apunta aqui (atomico, sin tocar la tabla) y el tick del planificador lo
 /// consume en cuanto puede tomar el cerrojo. 0 = ranura libre.
-pub static DESPERTAR_PENDIENTE: [core::sync::atomic::AtomicU64; 32] = [
+pub static PENDING_WAKE: [core::sync::atomic::AtomicU64; 32] = [
     core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
     core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
     core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
@@ -159,9 +159,9 @@ pub static DESPERTAR_PENDIENTE: [core::sync::atomic::AtomicU64; 32] = [
 ];
 
 /// [T-049] Apunta un padre para despertarlo mas tarde. Nunca falla ni bloquea.
-pub fn apuntar_despertar(pid: u64) {
+pub fn note_wake(pid: u64) {
     if pid == 0 { return; }
-    for r in DESPERTAR_PENDIENTE.iter() {
+    for r in PENDING_WAKE.iter() {
         if r.compare_exchange(0, pid, core::sync::atomic::Ordering::SeqCst,
                               core::sync::atomic::Ordering::SeqCst).is_ok() {
             return;
@@ -177,17 +177,17 @@ pub fn apuntar_despertar(pid: u64) {
 /// está ocupada —incluso por el código interrumpido en ESTE CPU, en cuyo caso
 /// `lock()` giraría para siempre con IF=0 (auto-deadlock de ISR)— los slots se
 /// conservan intactos y el próximo tick reintenta: ningún despertar se pierde.
-pub fn consumir_despertar_pendiente() {
-    let mut alguno = false;
-    for r in DESPERTAR_PENDIENTE.iter() {
-        if r.load(core::sync::atomic::Ordering::SeqCst) != 0 { alguno = true; break; }
+pub fn consume_pending_wake() {
+    let mut any_found = false;
+    for r in PENDING_WAKE.iter() {
+        if r.load(core::sync::atomic::Ordering::SeqCst) != 0 { any_found = true; break; }
     }
-    if !alguno { return; }
+    if !any_found { return; }
     let guard = match PROCESS_TABLE.try_lock() {
         Some(g) => g,
         None => return,
     };
-    for r in DESPERTAR_PENDIENTE.iter() {
+    for r in PENDING_WAKE.iter() {
         let pid = r.swap(0, core::sync::atomic::Ordering::SeqCst);
         if pid == 0 { continue; }
         for p in &guard.processes {
@@ -208,7 +208,7 @@ pub fn consumir_despertar_pendiente() {
                     // (`Running` sin CPU), como en el camino normal.
                     if (*pp).state == ProcessState::Blocked
                         || ((*pp).state == ProcessState::Running
-                            && (*pp).en_cpu == crate::process::types::SIN_CPU) {
+                            && (*pp).en_cpu == crate::process::types::NO_CPU) {
                         (*pp).state = ProcessState::Ready;
                     }
                 }
@@ -233,27 +233,27 @@ pub fn get_cow_metrics() -> (u64, u64) {
 
 /// [2.2.0] Tareas ejecutables (`Ready` o `Running`, hilos incluidos) para la
 /// carga media. Sin esperar: desde el tick, si la tabla está ocupada, `None`.
-pub fn ejecutables_sin_esperar() -> Option<u64> {
+pub fn runnable_without_waiting() -> Option<u64> {
     let ptab = PROCESS_TABLE.try_lock()?;
-    Some(contar_ejecutables(&ptab.processes).0)
+    Some(count_runnable(&ptab.processes).0)
 }
 
-fn contar_ejecutables(procs: &[core::mem::MaybeUninit<Process>]) -> (u64, u64) {
-    let (mut listos, mut tareas) = (0u64, 0u64);
+fn count_runnable(procs: &[core::mem::MaybeUninit<Process>]) -> (u64, u64) {
+    let (mut ready_count, mut tasks) = (0u64, 0u64);
     for p in procs.iter() {
         let q = unsafe { &*p.as_ptr() };
         if q.pid == 0 || q.state == ProcessState::Dead || q.state == ProcessState::Zombie { continue; }
-        tareas += 1;
-        if q.state == ProcessState::Running || q.state == ProcessState::Ready { listos += 1; }
+        tasks += 1;
+        if q.state == ProcessState::Running || q.state == ProcessState::Ready { ready_count += 1; }
     }
-    (listos, tareas)
+    (ready_count, tasks)
 }
 
 /// [2.2.0] (ejecutables, tareas vivas): `procs_running` de `/proc/stat` y el
 /// cuarto campo de `/proc/loadavg`.
-pub fn ejecutables_y_tareas() -> (u64, u64) {
+pub fn runnable_and_tasks() -> (u64, u64) {
     let ptab = PROCESS_TABLE.lock();
-    contar_ejecutables(&ptab.processes)
+    count_runnable(&ptab.processes)
 }
 
 /// [2.2.0] Último PID asignado. Los PID no se reutilizan, así que es también
@@ -262,26 +262,26 @@ pub fn ejecutables_y_tareas() -> (u64, u64) {
 /// voluntario (esperaba: `Blocked`, `Zombie`, `Stopped`, o venía de un punto
 /// de espera del núcleo) o involuntario (seguía listo: fin de rodaja,
 /// `sched_yield`). Sin cerrojos: se llama desde el tick.
-pub fn contar_salida_de_cpu(en_espera: bool) {
+pub fn count_cpu_leave(waiting: bool) {
     unsafe {
-        let cur = scheduler::current_estricto();
+        let cur = scheduler::current_strict();
         if cur.is_null() { return; }
-        let listo = matches!((*cur).state, ProcessState::Running | ProcessState::Ready);
-        if en_espera || !listo { (*cur).ev.nvcsw += 1; } else { (*cur).ev.nivcsw += 1; }
+        let ready = matches!((*cur).state, ProcessState::Running | ProcessState::Ready);
+        if waiting || !ready { (*cur).ev.nvcsw += 1; } else { (*cur).ev.nivcsw += 1; }
     }
 }
 
 /// [2.2.0] Fallo de página resuelto para el proceso en curso; `mayor` si hubo
 /// que leer la página de un fichero o del swap. Sin cerrojos.
-pub fn contar_fallo(mayor: bool) {
+pub fn count_fault(highest: bool) {
     unsafe {
-        let cur = scheduler::current_estricto();
+        let cur = scheduler::current_strict();
         if cur.is_null() { return; }
-        if mayor { (*cur).ev.majflt += 1; } else { (*cur).ev.minflt += 1; }
+        if highest { (*cur).ev.majflt += 1; } else { (*cur).ev.minflt += 1; }
     }
 }
 
-pub fn ultimo_pid() -> u64 {
+pub fn last_pid() -> u64 {
     PROCESS_TABLE.lock().next_pid.saturating_sub(1)
 }
 
@@ -347,8 +347,8 @@ pub fn init() {
 
 
 pub mod signals;
-pub mod temporizadores;
-pub mod carga; // [2.2.0] /proc/stat, /proc/loadavg, /proc/uptime y sysinfo reales
+pub mod timers;
+pub mod cpu_stats; // [2.2.0] /proc/stat, /proc/loadavg, /proc/uptime y sysinfo reales
 pub use signals::*;
 
 pub mod scheduler;

@@ -75,7 +75,7 @@ TRAMPOLINBIN = BUILD / "smp_trampoline.bin"
 EFIBIN     = BUILD / "BOOTX64.EFI"
 
 PERSISTENT_DISK = DIST / "portix-persistent.img"
-PERSISTENT_MB   = 2304   # raíz ext2 de 2048 MiB + cabecera y margen (persistencia.rs)
+PERSISTENT_MB   = 2304   # raíz ext2 de 2048 MiB + cabecera y margen (persistence.rs)
 
 # ── Imágenes de distribución (2.1.0: cuatro, todas BIOS+UEFI) ────────────────
 # portix.img arranca en BIOS (MBR + stage2) y en UEFI (la FAT de arranque es
@@ -125,7 +125,7 @@ ROOTFS_PXR        = IMAGENES_TRABAJO / "rootfs.pxr"
 EXT2_STAGING      = BUILD / "rootfs-ext2"                # arbol exportado de la FAT para `mke2fs -d`
 # [2.1.0] Área de arranque de portix.img (sectores 0 .. inicio de la ext2) dentro
 # de la propia raíz para la orden `install` del núcleo; desde T-238 sin copias
-# del núcleo (scripts/boot_zone.py y kernel/src/drivers/storage/instalador.rs).
+# del núcleo (scripts/boot_zone.py y kernel/src/drivers/storage/installer.rs).
 HELLO_ELF         = BUILD / "hello.elf"
 # El userland reemplaza hello.elf después de compilar el kernel. El fallback
 # embebido necesita una entrada independiente y estable entre builds.
@@ -3126,7 +3126,7 @@ def main():
         size = mb * 1024 * 1024
         # Archivo disperso, ceros lógicos. La cabecera PXPERS01 sin vincular
         # (bloques lógicos = 0) hace que el núcleo lo adopte en el primer
-        # arranque de la ISO (kernel/src/drivers/storage/persistencia.rs).
+        # arranque de la ISO (kernel/src/drivers/storage/persistence.rs).
         cab = bytearray(512)
         cab[0:8] = b"PXPERS01"
         struct.pack_into("<II", cab, 8, 1, 4096)

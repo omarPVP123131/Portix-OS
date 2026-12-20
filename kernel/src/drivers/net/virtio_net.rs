@@ -37,56 +37,56 @@ const AVAIL_NO_INT: u16 = 1;
 
 const QMAX: usize = 1024; // tamaño de cola máximo admitido (VirtualBox: 256; QEMU: hasta 1024)
 const PAG: usize = 4096;
-const BYTES_COLA: usize = 8 * PAG; // vring legacy de 1024 entradas: 16384 + 2054 → 20480 + 8198
+const QUEUE_BYTES: usize = 8 * PAG; // vring legacy de 1024 entradas: 16384 + 2054 → 20480 + 8198
 const HDR: usize = 10;
 const BUF: usize = 2048;
 const NUM_RX: usize = 32;
 const NUM_TX: usize = 16;
 
 #[repr(C, align(4096))]
-struct Cola([u8; BYTES_COLA]);
+struct QueueArea([u8; QUEUE_BYTES]);
 
 struct Vring {
     base: usize, // dirección virtual de la cola
     n: usize,
-    ultimo_usado: u16,
+    last_used: u16,
 }
 
 impl Vring {
-    const fn vacia() -> Self { Vring { base: 0, n: 0, ultimo_usado: 0 } }
+    const fn empty() -> Self { Vring { base: 0, n: 0, last_used: 0 } }
     fn desc(&self, i: usize) -> *mut u8 { (self.base + 16 * i) as *mut u8 }
     fn avail(&self) -> usize { self.base + 16 * self.n }
     fn used(&self) -> usize { (self.avail() + 6 + 2 * self.n + PAG - 1) & !(PAG - 1) }
-    unsafe fn poner_desc(&self, i: usize, addr: u64, len: u32, flags: u16, next: u16) {
+    unsafe fn set_desc(&self, i: usize, addr: u64, len: u32, flags: u16, next: u16) {
         let d = self.desc(i);
         core::ptr::write_volatile(d as *mut u64, addr);
         core::ptr::write_volatile(d.add(8) as *mut u32, len);
         core::ptr::write_volatile(d.add(12) as *mut u16, flags);
         core::ptr::write_volatile(d.add(14) as *mut u16, next);
     }
-    unsafe fn ofrecer(&self, cabeza: u16) {
+    unsafe fn offer(&self, head: u16) {
         let a = self.avail();
         let idx = core::ptr::read_volatile((a + 2) as *const u16);
-        core::ptr::write_volatile((a + 4 + 2 * (idx as usize % self.n)) as *mut u16, cabeza);
+        core::ptr::write_volatile((a + 4 + 2 * (idx as usize % self.n)) as *mut u16, head);
         fence(Ordering::SeqCst);
         core::ptr::write_volatile((a + 2) as *mut u16, idx.wrapping_add(1));
         fence(Ordering::SeqCst);
     }
     /// Siguiente elemento usado por el dispositivo: (cabeza, bytes escritos).
-    unsafe fn usado(&mut self) -> Option<(u16, u32)> {
+    unsafe fn pop_used(&mut self) -> Option<(u16, u32)> {
         let u = self.used();
         let idx = core::ptr::read_volatile((u + 2) as *const u16);
-        if idx == self.ultimo_usado { return None; }
+        if idx == self.last_used { return None; }
         fence(Ordering::SeqCst);
-        let e = u + 4 + 8 * (self.ultimo_usado as usize % self.n);
+        let e = u + 4 + 8 * (self.last_used as usize % self.n);
         let id = core::ptr::read_volatile(e as *const u32) as u16;
         let len = core::ptr::read_volatile((e + 4) as *const u32);
-        self.ultimo_usado = self.ultimo_usado.wrapping_add(1);
+        self.last_used = self.last_used.wrapping_add(1);
         Some((id, len))
     }
 }
 
-struct Estado {
+struct State {
     io: u16,
     mac: [u8; 6],
     rxq: Vring,
@@ -95,34 +95,34 @@ struct Estado {
     rx_buf: [[u8; BUF]; NUM_RX],
     tx_hdr: [[u8; HDR]; NUM_TX],
     tx_buf: [[u8; BUF]; NUM_TX],
-    tx_ocupado: [bool; NUM_TX],
+    tx_busy: [bool; NUM_TX],
     n_rx: usize,
     n_tx: usize,
     cur_tx: usize,
-    rx_paquetes: u64,
-    tx_paquetes: u64,
-    activo: bool,
+    rx_packets: u64,
+    tx_packets: u64,
+    active: bool,
 }
 
-static mut COLA_RX: Cola = Cola([0; BYTES_COLA]);
-static mut COLA_TX: Cola = Cola([0; BYTES_COLA]);
+static mut RX_QUEUE: QueueArea = QueueArea([0; QUEUE_BYTES]);
+static mut TX_QUEUE: QueueArea = QueueArea([0; QUEUE_BYTES]);
 
-static VIRTIO: Spinlock<Estado> = Spinlock::new(Estado {
+static VIRTIO: Spinlock<State> = Spinlock::new(State {
     io: 0,
     mac: [0; 6],
-    rxq: Vring::vacia(),
-    txq: Vring::vacia(),
+    rxq: Vring::empty(),
+    txq: Vring::empty(),
     rx_hdr: [[0; HDR]; NUM_RX],
     rx_buf: [[0; BUF]; NUM_RX],
     tx_hdr: [[0; HDR]; NUM_TX],
     tx_buf: [[0; BUF]; NUM_TX],
-    tx_ocupado: [false; NUM_TX],
+    tx_busy: [false; NUM_TX],
     n_rx: 0,
     n_tx: 0,
     cur_tx: 0,
-    rx_paquetes: 0,
-    tx_paquetes: 0,
-    activo: false,
+    rx_packets: 0,
+    tx_packets: 0,
+    active: false,
 });
 
 fn fis(p: usize) -> u64 { paging::virt_to_phys(p) as u64 }
@@ -134,7 +134,7 @@ pub fn es_virtio_net(dev: &PciDevice) -> bool {
 }
 
 /// Configura la cola `q` sobre `mem`. Devuelve su tamaño o None.
-unsafe fn preparar_cola(io: u16, q: u16, mem: usize) -> Option<Vring> {
+unsafe fn prepare_queue(io: u16, q: u16, mem: usize) -> Option<Vring> {
     outw(io + QUEUE_SEL, q);
     let n = inw(io + QUEUE_SIZE) as usize;
     if n == 0 || n > QMAX || !n.is_power_of_two() {
@@ -143,8 +143,8 @@ unsafe fn preparar_cola(io: u16, q: u16, mem: usize) -> Option<Vring> {
         serial::write_str("\n");
         return None;
     }
-    core::ptr::write_bytes(mem as *mut u8, 0, BYTES_COLA);
-    let v = Vring { base: mem, n, ultimo_usado: 0 };
+    core::ptr::write_bytes(mem as *mut u8, 0, QUEUE_BYTES);
+    let v = Vring { base: mem, n, last_used: 0 };
     // Sin interrupciones: la pila sondea.
     core::ptr::write_volatile(v.avail() as *mut u16, AVAIL_NO_INT);
     let f = fis(mem);
@@ -168,8 +168,8 @@ pub fn init(dev: &PciDevice) -> bool {
         let feats = inl(io + DEV_FEATURES);
         outl(io + GUEST_FEATURES, feats & F_MAC);
 
-        let (rx_mem, tx_mem) = (core::ptr::addr_of_mut!(COLA_RX) as usize, core::ptr::addr_of_mut!(COLA_TX) as usize);
-        let (Some(rxq), Some(txq)) = (preparar_cola(io, 0, rx_mem), preparar_cola(io, 1, tx_mem)) else {
+        let (rx_mem, tx_mem) = (core::ptr::addr_of_mut!(RX_QUEUE) as usize, core::ptr::addr_of_mut!(TX_QUEUE) as usize);
+        let (Some(rxq), Some(txq)) = (prepare_queue(io, 0, rx_mem), prepare_queue(io, 1, tx_mem)) else {
             outb(io + STATUS, S_FAILED);
             return false;
         };
@@ -188,42 +188,42 @@ pub fn init(dev: &PciDevice) -> bool {
         // Búferes de recepción: cabecera (desc 2i) + datos (desc 2i+1).
         for i in 0..g.n_rx {
             let (h, d) = (fis(g.rx_hdr[i].as_ptr() as usize), fis(g.rx_buf[i].as_ptr() as usize));
-            g.rxq.poner_desc(2 * i, h, HDR as u32, D_NEXT | D_WRITE, (2 * i + 1) as u16);
-            g.rxq.poner_desc(2 * i + 1, d, BUF as u32, D_WRITE, 0);
-            g.rxq.ofrecer((2 * i) as u16);
+            g.rxq.set_desc(2 * i, h, HDR as u32, D_NEXT | D_WRITE, (2 * i + 1) as u16);
+            g.rxq.set_desc(2 * i + 1, d, BUF as u32, D_WRITE, 0);
+            g.rxq.offer((2 * i) as u16);
         }
         for i in 0..g.n_tx {
             let (h, d) = (fis(g.tx_hdr[i].as_ptr() as usize), fis(g.tx_buf[i].as_ptr() as usize));
-            g.txq.poner_desc(2 * i, h, HDR as u32, D_NEXT, (2 * i + 1) as u16);
-            g.txq.poner_desc(2 * i + 1, d, 0, 0, 0);
+            g.txq.set_desc(2 * i, h, HDR as u32, D_NEXT, (2 * i + 1) as u16);
+            g.txq.set_desc(2 * i + 1, d, 0, 0, 0);
         }
         outb(io + STATUS, S_ACK | S_DRIVER | S_DRIVER_OK);
         outw(io + QUEUE_NOTIFY, 0);
     }
-    g.activo = true;
+    g.active = true;
     serial::write_str("[NET] virtio-net inicializada. MAC: ");
-    super::escribir_mac(&g.mac);
+    super::write_mac(&g.mac);
     serial::write_str("\n");
     true
 }
 
 pub fn get_mac() -> [u8; 6] { VIRTIO.lock().mac }
-pub fn is_active() -> bool { VIRTIO.lock().activo }
-pub fn get_stats() -> (u64, u64) { let g = VIRTIO.lock(); (g.rx_paquetes, g.tx_paquetes) }
+pub fn is_active() -> bool { VIRTIO.lock().active }
+pub fn get_stats() -> (u64, u64) { let g = VIRTIO.lock(); (g.rx_packets, g.tx_packets) }
 
 pub fn send_packet(p: &[u8]) -> Result<(), &'static str> {
     if p.len() > BUF { return Err("trama demasiado grande"); }
     let mut g = VIRTIO.lock();
-    if !g.activo { return Err(super::nic::ERR_SIN_NIC); }
+    if !g.active { return Err(super::nic::ERR_NO_NIC); }
     // Recuperar las transmisiones ya terminadas.
     unsafe {
-        while let Some((id, _)) = g.txq.usado() {
+        while let Some((id, _)) = g.txq.pop_used() {
             let s = id as usize / 2;
-            if s < NUM_TX { g.tx_ocupado[s] = false; }
+            if s < NUM_TX { g.tx_busy[s] = false; }
         }
     }
     let s = g.cur_tx;
-    if g.tx_ocupado[s] { return Err("cola de transmision llena"); }
+    if g.tx_busy[s] { return Err("cola de transmision llena"); }
     g.tx_hdr[s] = [0; HDR];
     g.tx_buf[s][..p.len()].copy_from_slice(p);
     // Relleno hasta 60 bytes (el dispositivo no lo hace por nosotros).
@@ -231,33 +231,33 @@ pub fn send_packet(p: &[u8]) -> Result<(), &'static str> {
     if len > p.len() { for b in &mut g.tx_buf[s][p.len()..len] { *b = 0; } }
     unsafe {
         let d = fis(g.tx_buf[s].as_ptr() as usize);
-        g.txq.poner_desc(2 * s + 1, d, len as u32, 0, 0);
-        g.txq.ofrecer((2 * s) as u16);
+        g.txq.set_desc(2 * s + 1, d, len as u32, 0, 0);
+        g.txq.offer((2 * s) as u16);
         outw(g.io + QUEUE_NOTIFY, 1);
     }
-    g.tx_ocupado[s] = true;
+    g.tx_busy[s] = true;
     g.cur_tx = (s + 1) % g.n_tx;
-    g.tx_paquetes += 1;
+    g.tx_packets += 1;
     Ok(())
 }
 
 pub fn poll_packet(buf: &mut [u8]) -> Option<usize> {
     let mut g = VIRTIO.lock();
-    if !g.activo { return None; }
-    let (id, len) = unsafe { g.rxq.usado()? };
+    if !g.active { return None; }
+    let (id, len) = unsafe { g.rxq.pop_used()? };
     let i = id as usize / 2;
     if i >= g.n_rx { return None; }
     let n = (len as usize).saturating_sub(HDR).min(BUF).min(buf.len());
     buf[..n].copy_from_slice(&g.rx_buf[i][..n]);
     unsafe {
-        g.rxq.ofrecer(id);
+        g.rxq.offer(id);
         outw(g.io + QUEUE_NOTIFY, 0);
     }
-    g.rx_paquetes += 1;
+    g.rx_packets += 1;
     if n == 0 { return None; }
     Some(n)
 }
 
 // La cola de QMAX entradas cabe en BYTES_COLA (descriptores + avail, alineado
 // a página, + used).
-const _: () = assert!(((16 * QMAX + 6 + 2 * QMAX + PAG - 1) & !(PAG - 1)) + 6 + 8 * QMAX <= BYTES_COLA);
+const _: () = assert!(((16 * QMAX + 6 + 2 * QMAX + PAG - 1) & !(PAG - 1)) + 6 + 8 * QMAX <= QUEUE_BYTES);

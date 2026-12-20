@@ -94,7 +94,7 @@ pub(super) fn sys_exit_thread(status: usize, _current_rsp: u64) -> SyscallResult
     let (is_thread, pid, tgid) = unsafe { ((*cur).is_thread, (*cur).pid, (*cur).tgid) };
     if !is_thread {
         let alive = process::has_live_threads(pid);
-        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[T-005] exit(2) del lider pid=");
             serial::write_usize(pid as usize);
             serial::write_str(if alive { " con hilos vivos\n" } else { " sin hilos vivos\n" });
@@ -113,7 +113,7 @@ pub(super) fn sys_exit_thread(status: usize, _current_rsp: u64) -> SyscallResult
             (*cur).state = process::ProcessState::Blocked;
             (*cur).sleep_until = 0;
         }
-        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[T-005] lider pid=");
             serial::write_usize(pid as usize);
             serial::write_str(" salio con hilos vivos: espera al ultimo\n");
@@ -183,7 +183,7 @@ pub(super) fn sys_exit_group(status: usize) -> ! {
             process::terminate_group_thread(t, status as i32); // [E3d]
         }
         if n > 0 {
-            { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[T-005] exit_group: ");
                 serial::write_usize(n);
                 serial::write_str(" hilos terminados junto al llamador\n");

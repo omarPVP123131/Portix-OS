@@ -616,7 +616,7 @@ pub(in crate::syscall) fn linux_syscall_match(
             // (contador + mapa de bits, visible en /proc/abi y `abicoverage`)
             // y se devuelve -ENOSYS (38), que es lo que glibc/musl esperan.
             crate::system::devsuite::note_linux_fallback(num);
-            { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[ABI] syscall Linux sin traduccion nr=");
                 serial::write_usize(num as usize);
                 serial::write_str(" -> ENOSYS\n");

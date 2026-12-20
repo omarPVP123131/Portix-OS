@@ -15,7 +15,7 @@ fn es_e1000(v: u16, d: u16) -> bool {
     v == 0x8086 && matches!(d, 0x100E | 0x1004 | 0x100F | 0x10D3)
 }
 
-pub(crate) fn escribir_mac(mac: &[u8; 6]) {
+pub(crate) fn write_mac(mac: &[u8; 6]) {
     // «AA:BB:CC:DD:EE:FF» de una sola escritura (no se intercala con la otra CPU).
     let h = b"0123456789ABCDEF";
     let mut t = [b':'; 17];
@@ -23,23 +23,23 @@ pub(crate) fn escribir_mac(mac: &[u8; 6]) {
         t[i * 3] = h[(b >> 4) as usize];
         t[i * 3 + 1] = h[(b & 0xF) as usize];
     }
-    serial::linea(format_args!("{}", core::str::from_utf8(&t).unwrap_or("??:??:??:??:??:??")));
+    serial::line(format_args!("{}", core::str::from_utf8(&t).unwrap_or("??:??:??:??:??:??")));
 }
 
 pub fn init() {
     let bus = PciBus::scan();
     // Orden de preferencia: e1000 (la más probada), virtio-net, PCnet.
-    for pasada in 0..3 {
+    for round in 0..3 {
         for i in 0..bus.count {
             let dev = &bus.devices[i];
-            let (ok, t) = match pasada {
-                0 if es_e1000(dev.vendor_id, dev.device_id) => (e1000::init(dev), nic::Tarjeta::E1000),
-                1 if virtio_net::es_virtio_net(dev) => (virtio_net::init(dev), nic::Tarjeta::Virtio),
-                2 if pcnet::es_pcnet(dev) => (pcnet::init(dev), nic::Tarjeta::Pcnet),
+            let (ok, t) = match round {
+                0 if es_e1000(dev.vendor_id, dev.device_id) => (e1000::init(dev), nic::Card::E1000),
+                1 if virtio_net::es_virtio_net(dev) => (virtio_net::init(dev), nic::Card::Virtio),
+                2 if pcnet::es_pcnet(dev) => (pcnet::init(dev), nic::Card::Pcnet),
                 _ => continue,
             };
             if ok {
-                nic::fijar(t);
+                nic::set(t);
                 return;
             }
         }
@@ -58,6 +58,6 @@ pub fn init() {
         }
     }
     serial::write_str(" Portix reconoce: ");
-    serial::write_str(nic::RECONOCIDAS);
+    serial::write_str(nic::SUPPORTED);
     serial::write_str("\n");
 }

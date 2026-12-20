@@ -365,7 +365,7 @@ fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
                     if let Some(p) = ptab.pipes.get_mut(write_pipe as usize) { p.writers += 1; }
                 }
                 FdType::Device(info) if info.dev_type == DeviceType::Drm => {
-                    crate::drivers::gpu::drm_device::retener_archivo(info.pos);
+                    crate::drivers::gpu::drm_device::retain_file(info.pos);
                 }
                 FdType::EventFd(id) => {
                     eventfd_retain(id);

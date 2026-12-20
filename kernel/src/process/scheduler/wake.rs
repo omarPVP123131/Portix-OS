@@ -219,7 +219,7 @@ pub fn wait_hlt_preemptible() {
         // [2.2.0] Volcado diferido de ext2 vencido: con todo el sistema esperando
         // (un shell en `read`) no hay finales de syscall que lo hagan. Sólo si
         // esta espera tenía el cerrojo grande y nadie tiene el VFS.
-        crate::drivers::storage::vfs::volcar_si_vencido();
+        crate::drivers::storage::vfs::flush_if_due();
         // [T-026/b203] Cierre diferido del líder de consola. Cuando un hilo del
         // grupo muere en un AP, `cerrar_lider_dormido` deja al líder con
         // `exit_alone` + SIGKILL interno y estado Ready para que lo termine el
@@ -233,7 +233,7 @@ pub fn wait_hlt_preemptible() {
         if !cur.is_null() && (*cur).leader_exited && (*cur).exit_alone
             && !(*cur).is_thread && (*cur).ppid == 0
             && ((*cur).sig_pending & (1u64 << crate::process::signals::SIGKILL as u64)) != 0 {
-            { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 crate::drivers::serial::write_str("[T-005] cierre diferido del lider completado en su espera: pid=");
                 crate::drivers::serial::write_usize((*cur).pid as usize);
                 crate::drivers::serial::write_str(" rip=");

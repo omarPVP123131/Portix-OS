@@ -163,10 +163,10 @@ pub(super) fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64,
         }
         FdType::Device(ref info) if info.dev_type == process::DeviceType::Drm => {
             loop {
-                match crate::drivers::gpu::drm_device::leer_eventos(info.pos, buf, count) {
+                match crate::drivers::gpu::drm_device::read_events(info.pos, buf, count) {
                     Ok(n) => return (n as i64, 0),
                     Err(-11) => {
-                        match crate::drivers::gpu::drm_device::flags_archivo(info.pos) {
+                        match crate::drivers::gpu::drm_device::file_flags(info.pos) {
                             Ok(flags) if force_nonblock || flags & 0x800 != 0 => return (-11, 0),
                             Ok(_) => {},
                             Err(e) => return (e, 0),
@@ -554,7 +554,7 @@ pub(super) fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: proce
     const CHUNK: usize = 256 * 1024;
     let path = core::str::from_utf8(&info.path[..info.path_len]).map_err(|_| 0)?;
     // [CICLO 51] escritura por el contrato `SistemaDeFicheros`
-    let tam = |p: &str| crate::drivers::storage::vfs::con_fs(p, |fs| fs.metadatos(p).map(|m| m.tam).unwrap_or(0)).unwrap_or(0);
+    let tam = |p: &str| crate::drivers::storage::vfs::with_fs(p, |fs| fs.metadatos(p).map(|m| m.tam).unwrap_or(0)).unwrap_or(0);
     if (info.flags & 0x0400) != 0 {
         // POSIX O_APPEND: Seek to end of file before writing
         info.pos = tam(path);
@@ -577,7 +577,7 @@ pub(super) fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: proce
         // El VFS solo lee de `origen`.
         let origin = unsafe { core::slice::from_raw_parts((buf + n) as *const u8, k) };
         let pos = info.pos + n as u64;
-        match crate::drivers::storage::vfs::con_fs(path, |fs| fs.escribir(path, pos, origin)) {
+        match crate::drivers::storage::vfs::with_fs(path, |fs| fs.escribir(path, pos, origin)) {
             Some(Ok(w)) => { n += w; if w < k { break; } }
             Some(Err(e)) => { if n > 0 { break; } return Err(e); }
             None => { if n > 0 { break; } return Err(0); }

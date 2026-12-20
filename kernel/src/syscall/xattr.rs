@@ -140,8 +140,8 @@ struct Target {
 impl Target {
     /// `path`: la ruta del VFS que sirve el inodo, si la hay.
     fn new(st: &Stat, path: Option<&str>) -> Target {
-        let fs = path.filter(|p| vfs::es_ruta_fs(p))
-            .and_then(|p| vfs::con_fs(p, |fs| (fs.tipo(), fs.solo_lectura())));
+        let fs = path.filter(|p| vfs::is_fs_path(p))
+            .and_then(|p| vfs::with_fs(p, |fs| (fs.tipo(), fs.solo_lectura())));
         let (storable, read_only) = match fs {
             Some(("ext2", read_only)) | Some(("ramfs", read_only)) => (true, read_only),
             Some((_, read_only)) => (false, read_only),

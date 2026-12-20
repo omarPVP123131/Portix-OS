@@ -44,7 +44,7 @@ pub(super) fn append_zeroes(path: &str, from: usize, to: usize) -> i64 {
     let mut pos = from;
     while pos < to {
         let chunk = (to - pos).min(ZERO_CHUNK.len());
-        match vfs::escribir_fs(path, pos as u64, &ZERO_CHUNK[..chunk]) {
+        match vfs::write_fs(path, pos as u64, &ZERO_CHUNK[..chunk]) {
             Ok(written) if written > 0 => pos += written,
             _ => return -28, // -ENOSPC
         }
@@ -170,7 +170,7 @@ pub(super) fn sys_sendto(
                         Ok(sent) => return sent as i64,
                         // [2.1.1] Sin tarjeta: ENETUNREACH (como Linux sin ruta),
                         // no EINVAL, para que el programa pueda explicarlo.
-                        Err(e) if e == crate::drivers::net::nic::ERR_SIN_NIC => return -101,
+                        Err(e) if e == crate::drivers::net::nic::ERR_NO_NIC => return -101,
                         Err(_) => return -22,
                     }
                 }

@@ -6,9 +6,9 @@ use super::*;
 
 impl XhciController {
     /// Escribe un TRB en un anillo concreto en la posición indicada.
-    pub(super) fn escribir_trb_anillo(&self, anillo: &DmaBuffer, idx: usize, ciclo: bool, p0: u64, status: u32, tipo: u32, extra: u32) {
-        let control = (tipo << 10) | (if ciclo { 1 } else { 0 }) | extra;
-        self.escribir_trb(anillo, idx, p0, status, control);
+    pub(super) fn write_trb_in_ring(&self, ring: &DmaBuffer, idx: usize, cycle: bool, p0: u64, status: u32, kind: u32, extra: u32) {
+        let control = (kind << 10) | (if cycle { 1 } else { 0 }) | extra;
+        self.write_trb(ring, idx, p0, status, control);
     }
 
     /// Escribe el TRB de enlace (Link) del final de un anillo con el ciclo de la
@@ -17,33 +17,33 @@ impl XhciController {
     /// este TRB el controlador se sale del anillo y deja de responder.
     /// Avanza el índice de un anillo; al dar la vuelta cierra la vuelta con el
     /// TRB de enlace y conmuta el ciclo del productor.
-    pub(super) fn avanzar(idx: &mut usize, ciclo: &mut bool, total: usize, anillo: &DmaBuffer) {
+    pub(super) fn advance(idx: &mut usize, cycle: &mut bool, total: usize, ring: &DmaBuffer) {
         *idx += 1;
         if *idx >= total - 1 {
-            let control = (TRB_LINK << 10) | (1 << 1) | (if *ciclo { 1 } else { 0 });
+            let control = (TRB_LINK << 10) | (1 << 1) | (if *cycle { 1 } else { 0 });
             // Se escribe el enlace con el ciclo de la vuelta que termina.
-            let dir = anillo.vaddr + (total - 1) * 16;
+            let dir = ring.vaddr + (total - 1) * 16;
             unsafe {
-                core::ptr::write_volatile(dir as *mut u32, anillo.paddr as u32);
-                core::ptr::write_volatile((dir + 4) as *mut u32, (anillo.paddr >> 32) as u32);
+                core::ptr::write_volatile(dir as *mut u32, ring.paddr as u32);
+                core::ptr::write_volatile((dir + 4) as *mut u32, (ring.paddr >> 32) as u32);
                 core::ptr::write_volatile((dir + 8) as *mut u32, 0);
                 core::ptr::write_volatile((dir + 12) as *mut u32, control);
             }
             *idx = 0;
-            *ciclo = !*ciclo;
+            *cycle = !*cycle;
         }
     }
 
     /// Transferencia de control por EP0 (SETUP + DATA + STATUS) sobre el anillo
     /// de transferencia del endpoint, que avanza transferencia a transferencia:
     /// así el controlador siempre encuentra TRBs nuevos con el ciclo correcto.
-    fn transferencia_control(
+    fn control_transfer(
         &mut self,
         bm_request_type: u8,
         b_request: u8,
         w_value: u16,
         w_index: u16,
-        datos: &mut [u8],
+        data: &mut [u8],
         es_in: bool,
     ) -> bool {
         const TRBS_EP0: usize = 256; // 4096 B / 16
@@ -51,31 +51,31 @@ impl XhciController {
             | ((b_request as u64) << 8)
             | ((w_value as u64) << 16)
             | ((w_index as u64) << 32)
-            | ((datos.len() as u64) << 48);
-        let trt: u32 = if datos.is_empty() { 0 } else if es_in { 3 } else { 2 };
-        self.escribir_trb_anillo(&self.trb_buf.clone(), self.ep0_idx, self.ep0_cycle, setup, 8,
+            | ((data.len() as u64) << 48);
+        let trt: u32 = if data.is_empty() { 0 } else if es_in { 3 } else { 2 };
+        self.write_trb_in_ring(&self.trb_buf.clone(), self.ep0_idx, self.ep0_cycle, setup, 8,
                                  TRB_SETUP_STAGE, (1 << 6) | (trt << 16));
-        let anillo_ep0 = self.trb_buf.clone();
-        Self::avanzar(&mut self.ep0_idx, &mut self.ep0_cycle, TRBS_EP0, &anillo_ep0);
-        if !datos.is_empty() {
-            self.escribir_trb_anillo(&self.trb_buf.clone(), self.ep0_idx, self.ep0_cycle,
-                                     self.desc_buf.paddr, datos.len() as u32,
+        let ep0_ring = self.trb_buf.clone();
+        Self::advance(&mut self.ep0_idx, &mut self.ep0_cycle, TRBS_EP0, &ep0_ring);
+        if !data.is_empty() {
+            self.write_trb_in_ring(&self.trb_buf.clone(), self.ep0_idx, self.ep0_cycle,
+                                     self.desc_buf.paddr, data.len() as u32,
                                      TRB_DATA_STAGE, (es_in as u32) << 16);
-            let anillo_ep0 = self.trb_buf.clone();
-        Self::avanzar(&mut self.ep0_idx, &mut self.ep0_cycle, TRBS_EP0, &anillo_ep0);
+            let ep0_ring = self.trb_buf.clone();
+        Self::advance(&mut self.ep0_idx, &mut self.ep0_cycle, TRBS_EP0, &ep0_ring);
         }
-        self.escribir_trb_anillo(&self.trb_buf.clone(), self.ep0_idx, self.ep0_cycle, 0, 0,
+        self.write_trb_in_ring(&self.trb_buf.clone(), self.ep0_idx, self.ep0_cycle, 0, 0,
                                  TRB_STATUS_STAGE, (1 << 5)
                                      | (if es_in { 0 } else { 1 << 16 }));
-        let anillo_ep0 = self.trb_buf.clone();
-        Self::avanzar(&mut self.ep0_idx, &mut self.ep0_cycle, TRBS_EP0, &anillo_ep0);
-        mmio::barrera();
+        let ep0_ring = self.trb_buf.clone();
+        Self::advance(&mut self.ep0_idx, &mut self.ep0_cycle, TRBS_EP0, &ep0_ring);
+        mmio::barrier();
         // La puerta del dispositivo es su Slot ID; el objetivo es el DCI del
         // endpoint (EP0 = 1).
-        let puerta = self.slot_id as usize;
-        self.doorbell(puerta, 1);
+        let door = self.slot_id as usize;
+        self.doorbell(door, 1);
 
-        match self.esperar_evento(TRB_EVENT_TRANSFER, 8_000_000) {
+        match self.wait_event(TRB_EVENT_TRANSFER, 8_000_000) {
             Some((TRB_EVENT_TRANSFER, _, status, _control)) => {
                 let code = ((status >> 24) & 0xFF) as u8;
                 let residual = (status & 0x00FF_FFFF) as usize;
@@ -83,17 +83,17 @@ impl XhciController {
                     serial::write_str("[USB-XHCI] Transferencia de control: código ");
                     serial::write_u32(code as u32);
                     serial::write_str("\n");
-                    self.errores += 1;
+                    self.errors += 1;
                     return false;
                 }
-                if !datos.is_empty() {
-                    let leidos = datos.len().saturating_sub(residual).min(datos.len());
-                    mmio::copiar_desde_dma(&self.desc_buf, &mut datos[..leidos]);
+                if !data.is_empty() {
+                    let nread = data.len().saturating_sub(residual).min(data.len());
+                    mmio::copy_from_dma(&self.desc_buf, &mut data[..nread]);
                 }
                 true
             }
             _ => {
-                self.errores += 1;
+                self.errors += 1;
                 serial::write_str("[USB-XHCI] Transferencia de control sin evento\n");
                 false
             }
@@ -101,9 +101,9 @@ impl XhciController {
     }
 
     /// GET_DESCRIPTOR(DEVICE): los 18 bytes que el dispositivo declara de sí mismo.
-    pub(super) fn leer_descriptor_dispositivo(&mut self) -> bool {
+    pub(super) fn read_device_descriptor(&mut self) -> bool {
         let mut desc = [0u8; 18];
-        if !self.transferencia_control(0x80, 0x06, 0x0100, 0, &mut desc, true) {
+        if !self.control_transfer(0x80, 0x06, 0x0100, 0, &mut desc, true) {
             return false;
         }
         if desc[0] < 18 || desc[1] != 0x01 {
@@ -113,9 +113,9 @@ impl XhciController {
         self.desc_device = desc;
         self.desc_device_ok = true;
         self.bcd_usb = u16::from_le_bytes([desc[2], desc[3]]);
-        self.clase = desc[4];
-        self.subclase = desc[5];
-        self.protocolo = desc[6];
+        self.class = desc[4];
+        self.subclass = desc[5];
+        self.protocol = desc[6];
         self.vid = u16::from_le_bytes([desc[8], desc[9]]);
         self.pid = u16::from_le_bytes([desc[10], desc[11]]);
         self.num_configs = desc[17];
@@ -129,11 +129,11 @@ impl XhciController {
         serial::write_str(".");
         serial::write_u32((self.bcd_usb & 0xFF) as u32);
         serial::write_str(" clase=");
-        serial::write_hex(self.clase as usize);
+        serial::write_hex(self.class as usize);
         serial::write_str("/");
-        serial::write_hex(self.subclase as usize);
+        serial::write_hex(self.subclass as usize);
         serial::write_str("/");
-        serial::write_hex(self.protocolo as usize);
+        serial::write_hex(self.protocol as usize);
         serial::write_str(" configuraciones=");
         serial::write_u32(self.num_configs as u32);
         serial::write_str("\n");
@@ -141,23 +141,23 @@ impl XhciController {
     }
 
     /// Descriptor de configuración completo y localización de los endpoints bulk.
-    pub(super) fn iniciar_mass_storage(&mut self) -> bool {
+    pub(super) fn init_mass_storage(&mut self) -> bool {
         // Primero 9 bytes para conocer wTotalLength, después el bloque completo.
-        let mut cabecera = [0u8; 9];
-        if !self.transferencia_control(0x80, 0x06, 0x0200, 0, &mut cabecera, true) {
+        let mut header = [0u8; 9];
+        if !self.control_transfer(0x80, 0x06, 0x0200, 0, &mut header, true) {
             serial::write_str("[USB-XHCI] GET_DESCRIPTOR(Configuration) falló\n");
             return false;
         }
         serial::write_str("[USB-XHCI] Configuracion: wTotalLength=");
-        serial::write_u32(u16::from_le_bytes([cabecera[2], cabecera[3]]) as u32);
+        serial::write_u32(u16::from_le_bytes([header[2], header[3]]) as u32);
         serial::write_str("\n");
-        let total = u16::from_le_bytes([cabecera[2], cabecera[3]]) as usize;
+        let total = u16::from_le_bytes([header[2], header[3]]) as usize;
         let total = total.min(512);
         if total < 9 {
             return false;
         }
         let mut conf = [0u8; 512];
-        if !self.transferencia_control(0x80, 0x06, 0x0200, 0, &mut conf[..total], true) {
+        if !self.control_transfer(0x80, 0x06, 0x0200, 0, &mut conf[..total], true) {
             return false;
         }
         self.desc_config[..total].copy_from_slice(&conf[..total]);
@@ -169,15 +169,15 @@ impl XhciController {
         let mut i = 0usize;
         let mut en_mass = false;
         while i + 1 < total {
-            let largo = conf[i] as usize;
-            let tipo = conf[i + 1];
-            if largo < 2 || i + largo > total { break; }
-            if tipo == 0x04 && largo >= 9 {
-                self.clase = conf[i + 5];
-                self.subclase = conf[i + 6];
-                self.protocolo = conf[i + 7];
-                en_mass = self.clase == 0x08 && self.subclase == 0x06 && (self.protocolo == 0x50 || self.protocolo == 0x62);
-            } else if tipo == 0x05 && largo >= 7 && en_mass {
+            let desc_len = conf[i] as usize;
+            let kind = conf[i + 1];
+            if desc_len < 2 || i + desc_len > total { break; }
+            if kind == 0x04 && desc_len >= 9 {
+                self.class = conf[i + 5];
+                self.subclass = conf[i + 6];
+                self.protocol = conf[i + 7];
+                en_mass = self.class == 0x08 && self.subclass == 0x06 && (self.protocol == 0x50 || self.protocol == 0x62);
+            } else if kind == 0x05 && desc_len >= 7 && en_mass {
                 let dir = conf[i + 2] & 0x80 != 0;
                 let attr = conf[i + 3] & 0x03;
                 let mps = u16::from_le_bytes([conf[i + 4], conf[i + 5]]);
@@ -191,7 +191,7 @@ impl XhciController {
                     }
                 }
             }
-            i += largo;
+            i += desc_len;
         }
         if self.bulk_in_ep != 0 && self.bulk_out_ep != 0 {
             self.es_mass_storage = true;
@@ -207,11 +207,11 @@ impl XhciController {
             serial::write_u32(self.bulk_out_maxpkt as u32);
             serial::write_str(")\n");
             // Elegir la configuración 1 del dispositivo.
-            if self.transferencia_control(0x00, 0x09, 1, 0, &mut [], false) {
+            if self.control_transfer(0x00, 0x09, 1, 0, &mut [], false) {
                 serial::write_str("[USB-XHCI] Configuración 1 seleccionada\n");
             }
-            self.configurar_endpoints_bulk();
-            self.leer_capacidad_scsi();
+            self.configure_bulk_endpoints();
+            self.read_scsi_capacity();
         } else {
             serial::write_str("[USB-XHCI] El dispositivo no expone almacenamiento masivo\n");
         }
@@ -221,7 +221,7 @@ impl XhciController {
     /// Vuelca el contexto de dispositivo que el controlador mantiene en memoria:
     /// es la prueba de qué aceptó realmente el Configure Endpoint (estado del
     /// endpoint, tipo, tamaño de paquete y puntero de desencolado).
-    pub(super) fn volcar_contexto_salida(&self) {
+    pub(super) fn dump_output_context(&self) {
         let csz = self.ctx_size;
         let out = self.output_ctx.vaddr;
         // Contexto de slot en el desplazamiento 0; el contexto del endpoint DCI n

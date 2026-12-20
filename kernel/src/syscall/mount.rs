@@ -6,7 +6,7 @@
 // conocido añadía una entrada vacía a la tabla (un «ext2» en /mnt sin nada
 // detrás). Ahora:
 //
-//   - el origen es un nodo de bloque de /dev (`/dev/sdc1`, `bloques.rs`) o
+//   - el origen es un nodo de bloque de /dev (`/dev/sdc1`, `blocks.rs`) o
 //     `UUID=…` / `LABEL=…`, que se resuelven aquí, en el núcleo, leyendo los
 //     superbloques (en Linux lo hace mount(8) con libblkid);
 //   - ENOENT si no existe, ENOTBLK si no es de bloques, EINVAL si no hay ext2
@@ -30,7 +30,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use crate::arch::Spinlock;
 use crate::drivers::serial;
-use crate::drivers::storage::bloques;
+use crate::drivers::storage::blocks;
 use crate::drivers::storage::vfs;
 use crate::mem::paging;
 use crate::process;
@@ -59,7 +59,7 @@ fn errno_name(e: i32) -> &'static str {
 fn record(operation: &str, e: i32, reason: &str) -> i32 {
     let line = alloc::format!("{}: {} ({}): {}\n", operation, errno_name(e), -e, reason);
     {
-        let _l = serial::bloque();
+        let _l = serial::block();
         serial::write_str("[MONTAJE] ");
         serial::write_str(&line);
     }
@@ -96,17 +96,17 @@ fn read_uuid(s: &str) -> Option<[u8; 16]> {
 }
 
 /// El nodo de bloque que nombra `origen`, o (errno, motivo).
-fn resolve_source(origin: &str) -> Result<bloques::Nodo, (i32, String)> {
+fn resolve_source(origin: &str) -> Result<blocks::Node, (i32, String)> {
     let by_volume = |matches: &dyn Fn(&[u8; 16], &str) -> bool, what: &str| {
-        let found: Vec<bloques::Nodo> = bloques::nodos().into_iter()
-            .filter(|n| n.mayor == 8 || n.mayor == 1 || n.mayor == 259) // [T-209] NVMe
-            .filter(|n| bloques::volumen_ext2(n).map_or(false, |(u, l)| matches(&u, &l)))
+        let found: Vec<blocks::Node> = blocks::nodes().into_iter()
+            .filter(|n| n.major == 8 || n.major == 1 || n.major == 259) // [T-209] NVMe
+            .filter(|n| blocks::ext2_volume(n).map_or(false, |(u, l)| matches(&u, &l)))
             .collect();
         match found.len() {
             0 => Err((ENOENT, alloc::format!("ningún volumen ext2 tiene {}", what))),
             1 => Ok(found[0].clone()),
             _ => {
-                let names: Vec<String> = found.iter().map(|n| n.ruta()).collect();
+                let names: Vec<String> = found.iter().map(|n| n.path()).collect();
                 Err((EINVAL, alloc::format!("{} es ambiguo: lo tienen {}; se monta por nodo", what, names.join(" y "))))
             }
         }
@@ -121,12 +121,12 @@ fn resolve_source(origin: &str) -> Result<bloques::Nodo, (i32, String)> {
         return by_volume(&|_, l| l == v, origin);
     }
     if let Some(name) = origin.strip_prefix("/dev/") {
-        if let Some(n) = bloques::buscar(name) { return Ok(n); }
+        if let Some(n) = blocks::find(name) { return Ok(n); }
         if vfs::resolve_devfs(origin).is_some() {
             return Err((ENOTBLK, alloc::format!("{} es un dispositivo de caracteres, no de bloques", origin)));
         }
         return Err((ENOENT, alloc::format!("{} no existe: los nodos de bloque son {}", origin,
-            bloques::nodos().iter().map(|n| n.nombre.clone()).collect::<Vec<_>>().join(" "))));
+            blocks::nodes().iter().map(|n| n.name.clone()).collect::<Vec<_>>().join(" "))));
     }
     match super::stat_path_internal(origin) {
         Ok(st) => {
@@ -199,34 +199,34 @@ fn mount_ext2(op: &str, origin: &str, dir: &str, flags: u64) -> i32 {
         Err((e, m)) => return record(op, e, &m),
     };
     let is_read_only = flags & MS_RDONLY != 0;
-    let mut info = vfs::MontajeDispositivo {
-        id: 0, origen: node.ruta(), dispositivo: node.dispositivo, lba: node.lba,
-        sectores: node.sectores, solo_lectura: is_read_only, motivo_ro: None,
+    let mut info = vfs::DeviceMount {
+        id: 0, source: node.path(), device: node.device, lba: node.lba,
+        sectors: node.sectors, read_only: is_read_only, ro_reason: None,
     };
     // Antes de leer el volumen: montarlo otra vez lo corrompería.
-    if let Err((e, m)) = vfs::comprobar_libre(&info) { return record(op, e, &m); }
-    let (fs, ro_reason) = match crate::fs::ext2::Ext2::montar_con(node.dispositivo, node.lba, node.sectores, is_read_only, true) {
+    if let Err((e, m)) = vfs::check_free(&info) { return record(op, e, &m); }
+    let (fs, ro_reason) = match crate::fs::ext2::Ext2::montar_con(node.device, node.lba, node.sectors, is_read_only, true) {
         Ok(x) => x,
         Err(r) => {
-            let text = alloc::format!("{}: {}", node.ruta(), r.texto());
+            let text = alloc::format!("{}: {}", node.path(), r.texto());
             let e = if text.contains("no se pudo leer") { EIO } else { EINVAL };
             return record(op, e, &text);
         }
     };
-    info.solo_lectura = is_read_only || ro_reason.is_some();
-    info.motivo_ro = ro_reason.clone();
+    info.read_only = is_read_only || ro_reason.is_some();
+    info.ro_reason = ro_reason.clone();
     let boxed: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros> = alloc::boxed::Box::new(fs);
-    match vfs::montar_dispositivo(dir, vfs::FsType::Ext2, boxed, info.clone()) {
+    match vfs::mount_device(dir, vfs::FsType::Ext2, boxed, info.clone()) {
         Ok(id) => {
-            let vol = bloques::volumen_ext2(&node)
-                .map(|(u, l)| alloc::format!(" (LABEL={} UUID={})", l, bloques::uuid_texto(&u)))
+            let vol = blocks::ext2_volume(&node)
+                .map(|(u, l)| alloc::format!(" (LABEL={} UUID={})", l, blocks::uuid_text(&u)))
                 .unwrap_or_default();
             let mode = match (&ro_reason, is_read_only) {
                 (Some(m), _) => alloc::format!("solo lectura automático: {}", m),
                 (None, true) => String::from("solo lectura (MS_RDONLY)"),
                 (None, false) => String::from("lectura y escritura"),
             };
-            record(op, 0, &alloc::format!("{}{} montado en {}, {}, montaje {}", node.ruta(), vol, dir, mode, id));
+            record(op, 0, &alloc::format!("{}{} montado en {}, {}, montaje {}", node.path(), vol, dir, mode, id));
             0
         }
         Err((e, m)) => record(op, e, &m),
@@ -249,21 +249,21 @@ pub(super) fn sys_umount2(target_ptr: usize, _flags: i32) -> i32 {
     if target == "/" {
         return record(&op, EBUSY, "la raíz no se desmonta");
     }
-    let table = vfs::montajes();
-    if !table.iter().any(|m| m.punto == target) {
+    let table = vfs::mounts();
+    if !table.iter().any(|m| m.point == target) {
         return record(&op, EINVAL, "no es un punto de montaje");
     }
     // [T-090] Ocupado: un montaje dentro, o un proceso con algo abierto o su
     // directorio de trabajo en el árbol. Linux da el mismo EBUSY; aquí además
     // se dice quién.
-    if let Some(h) = table.iter().find(|m| m.punto.len() > target.len() && m.punto.starts_with(target)
-        && m.punto.as_bytes()[target.len()] == b'/') {
-        return record(&op, EBUSY, &alloc::format!("dentro está montado {}", h.punto));
+    if let Some(h) = table.iter().find(|m| m.point.len() > target.len() && m.point.starts_with(target)
+        && m.point.as_bytes()[target.len()] == b'/') {
+        return record(&op, EBUSY, &alloc::format!("dentro está montado {}", h.point));
     }
     if let Some((pid, what)) = process::who_uses_path(target) {
         return record(&op, EBUSY, &alloc::format!("lo usa el PID {}: {}", pid, what));
     }
-    let origin = table.iter().rev().find(|m| m.punto == target).map(|m| m.origen.clone()).unwrap_or_default();
+    let origin = table.iter().rev().find(|m| m.point == target).map(|m| m.source.clone()).unwrap_or_default();
     if vfs::unmount(target) {
         record(&op, 0, &alloc::format!("{} desmontado; lo pendiente se volcó antes de soltarlo", origin));
         0

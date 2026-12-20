@@ -99,7 +99,7 @@ impl Terminal {
         // sustituye por '.' como en el hexdump. Antes la cadena iba cruda al
         // UART y una prueba con `\x00` embebido (etiquetas DNS con longitud)
         // metía ceros en la serie y rompía la observabilidad.
-        crate::drivers::serial::write_bytes_texto(s);
+        crate::drivers::serial::write_bytes_text(s);
         crate::drivers::serial::write_str("\r\n");
         a_pantalla(s, color);
         self.guardar_en_anillo(s, color);
@@ -251,7 +251,7 @@ impl Terminal {
         echo.extend_from_slice(b"$ ");
         echo.extend_from_slice(&self.input);
         // [T-112] En la pantalla el prompt y lo tecleado ya están: sólo baja de línea.
-        crate::drivers::serial::write_bytes_texto(&echo);
+        crate::drivers::serial::write_bytes_text(&echo);
         crate::drivers::serial::write_str("\r\n");
         self.guardar_en_anillo(&echo, LineColor::Prompt);
         crate::ui::terminal_r3::escribir(b"\r\n");

@@ -63,8 +63,8 @@ impl RamFs {
 
 impl SistemaDeFicheros for RamFs {
     fn tipo(&self) -> &'static str { "ramfs" }
-    fn montado_en(&self) -> &str { self.prefijo_montaje() }
-    fn fijar_montaje(&mut self, prefijo: &str) { self.fijar_prefijo_montaje(prefijo); }
+    fn montado_en(&self) -> &str { self.mount_prefix() }
+    fn fijar_montaje(&mut self, prefijo: &str) { self.set_mount_prefix(prefijo); }
 
     fn metadatos(&self, ruta: &str) -> Resultado<Metadatos> {
         let c = limpiar(ruta);
@@ -224,7 +224,7 @@ impl SistemaDeFicheros for RamFs {
 
     /// [T-172] ramfs no sigue enlaces en sus metadatos: `seguir` no cambia nada.
     fn fijar_tiempos(&mut self, ruta: &str, atime: Option<u64>, mtime: Option<u64>, _seguir: bool) -> Resultado<()> {
-        RamFs::fijar_tiempos(self, ruta, atime, mtime).map_err(|e| if e < 0 { -e } else { e })
+        RamFs::set_times(self, ruta, atime, mtime).map_err(|e| if e < 0 { -e } else { e })
     }
 
     fn enlazar(&mut self, existente: &str, nuevo: &str) -> Resultado<()> {

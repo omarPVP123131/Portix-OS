@@ -11,7 +11,7 @@ use super::*;
 /// los habilitó (XCR0), como hace Linux: un programa que los vea puede usarlos.
 pub(super) fn cpuinfo_real() -> (String, String, u32, u32, u32, String) {
     use core::arch::x86_64::{__cpuid, __cpuid_count, CpuidResult};
-    let cero = CpuidResult { eax: 0, ebx: 0, ecx: 0, edx: 0 };
+    let zero = CpuidResult { eax: 0, ebx: 0, ecx: 0, edx: 0 };
     let l0 = __cpuid(0);
     let mut v = [0u8; 12];
     v[0..4].copy_from_slice(&l0.ebx.to_le_bytes());
@@ -20,14 +20,14 @@ pub(super) fn cpuinfo_real() -> (String, String, u32, u32, u32, String) {
     let vendor = String::from(core::str::from_utf8(&v).unwrap_or("desconocido"));
     let l1 = __cpuid(1);
     let base_fam = (l1.eax >> 8) & 0xF;
-    let familia = if base_fam == 0xF { base_fam + ((l1.eax >> 20) & 0xFF) } else { base_fam };
-    let mut modelo = (l1.eax >> 4) & 0xF;
-    if base_fam == 0x6 || base_fam == 0xF { modelo |= ((l1.eax >> 16) & 0xF) << 4; }
-    let paso = l1.eax & 0xF;
+    let family = if base_fam == 0xF { base_fam + ((l1.eax >> 20) & 0xFF) } else { base_fam };
+    let mut model = (l1.eax >> 4) & 0xF;
+    if base_fam == 0x6 || base_fam == 0xF { model |= ((l1.eax >> 16) & 0xF) << 4; }
+    let stepping = l1.eax & 0xF;
     let ext = __cpuid(0x8000_0000).eax;
-    let l7 = if l0.eax >= 7 { __cpuid_count(7, 0) } else { cero };
-    let e1 = if ext >= 0x8000_0001 { __cpuid(0x8000_0001) } else { cero };
-    let marca = {
+    let l7 = if l0.eax >= 7 { __cpuid_count(7, 0) } else { zero };
+    let e1 = if ext >= 0x8000_0001 { __cpuid(0x8000_0001) } else { zero };
+    let brand = {
         let hw = crate::arch::hardware::HardwareInfo::detect_all();
         let b = hw.cpu.brand_str();
         if b.is_empty() { String::from("x86_64") } else { String::from(b) }
@@ -36,7 +36,7 @@ pub(super) fn cpuinfo_real() -> (String, String, u32, u32, u32, String) {
     let osxsave = l1.ecx & (1 << 27) != 0;
     let bit = |r: u32, n: u32| r & (1 << n) != 0;
     let mut f = String::new();
-    let mut add = |nombre: &str, si: bool| { if si { if !f.is_empty() { f.push(' '); } f.push_str(nombre); } };
+    let mut add = |name: &str, si: bool| { if si { if !f.is_empty() { f.push(' '); } f.push_str(name); } };
     // CPUID.1:EDX
     for (n, nom) in [(0, "fpu"), (1, "vme"), (2, "de"), (3, "pse"), (4, "tsc"), (5, "msr"), (6, "pae"), (7, "mce"),
                      (8, "cx8"), (9, "apic"), (11, "sep"), (12, "mtrr"), (13, "pge"), (14, "mca"), (15, "cmov"),
@@ -72,7 +72,7 @@ pub(super) fn cpuinfo_real() -> (String, String, u32, u32, u32, String) {
     add("smap", bit(l7.ebx, 20));
     add("clflushopt", bit(l7.ebx, 23));
     add("sha_ni", bit(l7.ebx, 29));
-    (vendor, marca, familia, modelo, paso, f)
+    (vendor, brand, family, model, stepping, f)
 }
 
 /// `/proc/net/tcp` con el formato de Linux (lo leen `netstat` y `ss`): una
@@ -107,7 +107,7 @@ pub(super) fn proc_net_dev() -> String {
     let mut out = String::from("Inter-|   Receive                                                |  Transmit\n face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n");
     if crate::drivers::net::nic::is_active() {
         let (rxp, txp) = crate::drivers::net::nic::get_stats();
-        let (rxb, txb, txe) = crate::drivers::net::nic::contadores_bytes();
+        let (rxb, txb, txe) = crate::drivers::net::nic::byte_counters();
         out.push_str(&format!(
             "  eth0: {:>8} {:>7}    0    0    0     0          0         0 {:>8} {:>7} {:>4}    0    0     0       0          0\n",
             rxb, rxp, txb, txp, txe
@@ -118,7 +118,7 @@ pub(super) fn proc_net_dev() -> String {
 
 /// [2.2.0] /proc/perfil_exec: reparto acumulado de `execve` por fases
 /// (`exec_ciclos_<fase>`), más fork y la liberación del espacio al salir.
-pub(super) fn perfil_exec() -> String {
+pub(super) fn exec_profile() -> String {
     use core::sync::atomic::Ordering::Relaxed;
     use crate::syscall::exec_profile as p;
     let mut s = String::new();
@@ -156,11 +156,11 @@ pub(super) fn perfil_exec() -> String {
 
 /// [2.2.0] /proc/perfil_disco: contadores acumulados del ext2 y del IDE
 /// (`clave valor`, ciclos TSC). Quien mide resta dos lecturas.
-pub(super) fn perfil_disco() -> String {
+pub(super) fn disk_profile() -> String {
     use core::sync::atomic::Ordering::Relaxed;
     use crate::fs::ext2::perfil as e;
-    use crate::drivers::storage::ata::perfil as a;
-    let filas: [(&str, u64); 32] = [
+    use crate::drivers::storage::ata::profile as a;
+    let rows: [(&str, u64); 32] = [
         ("tsc_hz", crate::time::pit::tsc_hz_cacheado()),
         ("ext2_escrituras", e::ESCRITURAS.load(Relaxed)),
         ("ext2_ciclos_escritura", e::CICLOS_ESCRITURA.load(Relaxed)),
@@ -185,24 +185,24 @@ pub(super) fn perfil_disco() -> String {
         ("ext2_ciclos_leer_mapear", e::CICLOS_LEER_MAPEAR.load(Relaxed)),
         ("ext2_ciclos_leer_tramo", e::CICLOS_LEER_TRAMO.load(Relaxed)),
         ("ext2_ciclos_leer_bloques", e::CICLOS_LEER_BLOQUES.load(Relaxed)),
-        ("ata_ordenes_escritura", a::ORDENES_ESCRITURA.load(Relaxed)),
-        ("ata_sectores_escritos", a::SECTORES_ESCRITOS.load(Relaxed)),
-        ("ata_ordenes_lectura", a::ORDENES_LECTURA.load(Relaxed)),
-        ("ata_sectores_leidos", a::SECTORES_LEIDOS.load(Relaxed)),
-        ("ata_ciclos_orden", a::CICLOS_ORDEN.load(Relaxed)),
-        ("ata_ciclos_espera", a::CICLOS_ESPERA.load(Relaxed)),
-        ("ata_sondeos", a::SONDEOS.load(Relaxed)),
-        ("ata_vaciados_cache", a::VACIADOS_CACHE.load(Relaxed)),
+        ("ata_ordenes_escritura", a::WRITE_COMMANDS.load(Relaxed)),
+        ("ata_sectores_escritos", a::SECTORS_WRITTEN.load(Relaxed)),
+        ("ata_ordenes_lectura", a::READ_COMMANDS.load(Relaxed)),
+        ("ata_sectores_leidos", a::SECTORS_READ.load(Relaxed)),
+        ("ata_ciclos_orden", a::COMMAND_CYCLES.load(Relaxed)),
+        ("ata_ciclos_espera", a::WAIT_CYCLES.load(Relaxed)),
+        ("ata_sondeos", a::POLLS.load(Relaxed)),
+        ("ata_vaciados_cache", a::CACHE_FLUSHES.load(Relaxed)),
     ];
     let mut s = String::new();
-    for (k, v) in filas.iter() { s.push_str(&format!("{} {}\n", k, v)); }
-    s.push_str(&format!("ata_ciclos_vaciado_cache {}\n", a::CICLOS_VACIADO_CACHE.load(Relaxed)));
+    for (k, v) in rows.iter() { s.push_str(&format!("{} {}\n", k, v)); }
+    s.push_str(&format!("ata_ciclos_vaciado_cache {}\n", a::CACHE_FLUSH_CYCLES.load(Relaxed)));
     s.push_str(&format!("ext2_bloques_directos {}\n", e::LECT_BLOQUES_DIRECTOS.load(Relaxed)));
     // [2.2.0] El reloj frente al TSC: entre dos lecturas, CLOCK_MONOTONIC
     // debe avanzar lo mismo que el TSC (la línea base lo compara alrededor de
     // px-banco), y los ticks compensados y los reinyectados que se descontaron.
-    let reloj = crate::time::pit::monotonic_ns();
-    s.push_str(&format!("reloj_ns {}\ntsc_ahora {}\n", reloj, crate::syscall::exec_profile::tsc()));
+    let clock = crate::time::pit::monotonic_ns();
+    s.push_str(&format!("reloj_ns {}\ntsc_ahora {}\n", clock, crate::syscall::exec_profile::tsc()));
     s.push_str(&format!("irq0_perdidos {}\nirq0_reinyectados {}\n",
         crate::time::pit::IRQ0_PERDIDOS.load(Relaxed), crate::time::pit::IRQ0_REINYECTADOS.load(Relaxed)));
     {

@@ -405,7 +405,7 @@ pub(super) fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64, reinici
     drop(guard);
 
     if serial::trace_enabled() {
-        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[SYS] READ stdin chars=");
             serial::write_usize(copied);
             serial::write_str("\n");

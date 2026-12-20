@@ -12,7 +12,7 @@
 //   * LECTURA (0x02) y ESCRITURA (0x01) DE BLOQUES por DMA con PRP1 + lista PRP,
 //     esperando la completación por el Phase Tag de la cola de completación.
 //   * [T-209] DISCO DE BLOQUES: cada namespace activo (lista CNS=2, hasta
-//     NVME_MAX_ESPACIOS) es un `BlockDevice` del registro (`NvmeDisco`), con
+//     NVME_MAX_ESPACIOS) es un `BlockDevice` del registro (`NvmeDisk`), con
 //     nombre `nvme<c>n<n>` en /dev y /proc/diskstats. El contrato habla en
 //     sectores de 512; en un namespace de 4096 B el driver traduce: las partes
 //     de un bloque se leen enteras y las escrituras parciales se hacen con
@@ -71,7 +71,7 @@ pub const NVME_IO_WRITE: u8 = 0x01;
 pub const NVME_IO_READ: u8 = 0x02;
 
 /// [T-209] Namespaces que se registran como discos (el resto se ignora).
-pub const NVME_MAX_ESPACIOS: usize = 4;
+pub const NVME_MAX_NAMESPACES: usize = 4;
 
 /// Entrada de la cola de completación (16 bytes, layout NVMe 1.4).
 #[derive(Clone, Copy, Debug)]
@@ -128,7 +128,7 @@ pub struct NvmeControllerState {
     pub cap_mpsmin: u32,
     pub ver_major: u16,
     pub ver_minor: u16,
-    pub ver_tercio: u8,
+    pub ver_tertiary: u8,
     pub doorbell_stride: u32,
     // ── Silicio identificado (IDENTIFY CONTROLLER) ───────────────────────────
     pub serial_num: [u8; 20],
@@ -145,14 +145,14 @@ pub struct NvmeControllerState {
     pub nn: u32,
     /// [T-209] Namespaces activos utilizables: (NSID, bloques, LBADS). Los
     /// campos de arriba (`nsze_blocks`…) son los del primero.
-    pub espacios: [(u32, u64, u8); NVME_MAX_ESPACIOS],
-    pub num_espacios: usize,
+    pub namespaces: [(u32, u64, u8); NVME_MAX_NAMESPACES],
+    pub num_namespaces: usize,
     /// [T-209] Traducción a sectores de 512 en namespaces de bloque mayor:
     /// lecturas de una parte de un bloque y escrituras parciales (lectura,
     /// modificación y escritura del bloque entero), y FLUSH enviados.
-    pub lecturas_parciales: u64,
-    pub escrituras_rmw: u64,
-    pub vaciados: u64,
+    pub partial_reads: u64,
+    pub rmw_writes: u64,
+    pub flushes: u64,
     // ── Colas ────────────────────────────────────────────────────────────────
     pub admin_sq_tail: u16,
     pub admin_cq_head: u16,
@@ -202,7 +202,7 @@ impl NvmeControllerState {
             cap_mpsmin: 0,
             ver_major: 0,
             ver_minor: 0,
-            ver_tercio: 0,
+            ver_tertiary: 0,
             doorbell_stride: 4,
             serial_num: [0; 20],
             model_num: [0; 40],
@@ -215,11 +215,11 @@ impl NvmeControllerState {
             total_sectors: 0,
             capacity_gb: 0.0,
             nn: 0,
-            espacios: [(0, 0, 0); NVME_MAX_ESPACIOS],
-            num_espacios: 0,
-            lecturas_parciales: 0,
-            escrituras_rmw: 0,
-            vaciados: 0,
+            namespaces: [(0, 0, 0); NVME_MAX_NAMESPACES],
+            num_namespaces: 0,
+            partial_reads: 0,
+            rmw_writes: 0,
+            flushes: 0,
             admin_sq_tail: 0,
             admin_cq_head: 0,
             admin_cq_phase: true,
@@ -260,38 +260,38 @@ impl NvmeControllerState {
     fn wr64(&self, off: usize, val: u64) { mmio::mmio_write64(self.mmio_base, off, val) }
 
     /// Timbre de puerta (doorbell) de la cola indicada: SQ es 2*qid, CQ es 2*qid+1.
-    fn doorbell(&self, qid: u32, es_cq: bool, valor: u32) {
+    fn doorbell(&self, qid: u32, es_cq: bool, value: u32) {
         let idx = (2 * qid + if es_cq { 1 } else { 0 }) as usize;
         let off = NVME_DOORBELL_BASE + idx * self.doorbell_stride as usize;
-        mmio::mmio_write32(self.mmio_base, off, valor);
+        mmio::mmio_write32(self.mmio_base, off, value);
     }
 
     /// Escribe un SQE (16 dwords) en la cola indicada.
-    fn escribir_sqe(&self, cola: &DmaBuffer, idx: u16, sqe: &[u32; 16]) {
+    fn write_sqe(&self, queue: &DmaBuffer, idx: u16, sqe: &[u32; 16]) {
         for (i, dw) in sqe.iter().enumerate() {
-            let dir = cola.vaddr + (idx as usize) * 64 + i * 4;
+            let dir = queue.vaddr + (idx as usize) * 64 + i * 4;
             unsafe { core::ptr::write_volatile(dir as *mut u32, *dw) };
         }
     }
 
     /// Publica el SQE y toca el timbre; después espera la completación.
     /// Devuelve (status_field, dw0) o None si el dispositivo no responde.
-    fn enviar_cmd(&mut self, sqe: &[u32; 16], qid: u32, es_admin: bool) -> Option<(u16, u32)> {
+    fn send_cmd(&mut self, sqe: &[u32; 16], qid: u32, es_admin: bool) -> Option<(u16, u32)> {
         if es_admin {
             let tail = self.admin_sq_tail;
-            self.escribir_sqe(&self.admin_sq, tail, sqe);
-            mmio::barrera();
+            self.write_sqe(&self.admin_sq, tail, sqe);
+            mmio::barrier();
             self.admin_sq_tail = (tail + 1) % NVME_ADMIN_QUEUE_ENTRIES as u16;
             self.doorbell(qid, false, self.admin_sq_tail as u32);
             self.admin_cmds += 1;
 
             let head = self.admin_cq_head;
-            let fase = self.admin_cq_phase;
+            let phase = self.admin_cq_phase;
             let dir = self.admin_cq.vaddr + (head as usize) * 16;
             let ok = mmio::mmio_wait(
                 || {
                     let st = unsafe { core::ptr::read_volatile((dir + 14) as *const u16) };
-                    ((st & 1) != 0) == fase
+                    ((st & 1) != 0) == phase
                 },
                 20_000_000,
             );
@@ -313,19 +313,19 @@ impl NvmeControllerState {
             Some((status, dw0))
         } else {
             let tail = self.io_sq_tail;
-            self.escribir_sqe(&self.io_sq, tail, sqe);
-            mmio::barrera();
+            self.write_sqe(&self.io_sq, tail, sqe);
+            mmio::barrier();
             self.io_sq_tail = (tail + 1) % NVME_IO_QUEUE_ENTRIES as u16;
             self.doorbell(qid, false, self.io_sq_tail as u32);
             self.io_cmds += 1;
 
             let head = self.io_cq_head;
-            let fase = self.io_cq_phase;
+            let phase = self.io_cq_phase;
             let dir = self.io_cq.vaddr + (head as usize) * 16;
             let ok = mmio::mmio_wait(
                 || {
                     let st = unsafe { core::ptr::read_volatile((dir + 14) as *const u16) };
-                    ((st & 1) != 0) == fase
+                    ((st & 1) != 0) == phase
                 },
                 20_000_000,
             );
@@ -348,7 +348,7 @@ impl NvmeControllerState {
         }
     }
 
-    fn siguiente_cid(&mut self) -> u16 {
+    fn next_cid(&mut self) -> u16 {
         self.cid_seq = self.cid_seq.wrapping_add(1);
         self.cid_seq
     }
@@ -360,11 +360,11 @@ impl NvmeControllerState {
         }
         self.probing = true;
         if !self.probed_once {
-            self.escanear_pci();
+            self.scan_pci();
             self.probed_once = true;
         }
         if self.is_hardware_present {
-            if !self.arrancar_controlador() {
+            if !self.start_controller() {
                 serial::write_str("[NVME] El controlador no completó la secuencia de arranque\n");
             }
         }
@@ -374,13 +374,13 @@ impl NvmeControllerState {
 }
 
 /// Convierte un campo de texto con relleno de espacios en `&str`.
-fn texto(campo: &[u8]) -> &str {
-    let fin = campo.iter().position(|&c| c == 0 || c == b' ').unwrap_or(campo.len());
-    core::str::from_utf8(&campo[..fin]).unwrap_or("")
+fn text(field: &[u8]) -> &str {
+    let end = field.iter().position(|&c| c == 0 || c == b' ').unwrap_or(field.len());
+    core::str::from_utf8(&field[..end]).unwrap_or("")
 }
 
-fn escribir_texto(campo: &[u8]) {
-    for &c in campo {
+fn write_text(field: &[u8]) {
+    for &c in field {
         if c == 0 { break; }
         if c >= 0x20 && c < 0x7F {
             serial::write_byte(c);
@@ -400,57 +400,57 @@ use crate::drivers::storage::ata::{AtaError, DriveId, DriveInfo, DriveType};
 
 /// Un namespace NVMe como `BlockDevice`: sectores de 512, sea cual sea su
 /// bloque nativo (ver la cabecera).
-pub struct NvmeDisco {
-    /// Índice en `espacios` del controlador.
-    indice: usize,
+pub struct NvmeDisk {
+    /// Índice en `namespaces` del controlador.
+    index: usize,
     /// Sectores de 512 por bloque nativo (1 en 512 B, 8 en 4096 B).
     factor: u64,
     info: DriveInfo,
 }
 
-impl NvmeDisco {
-    fn transferir(&mut self, lba: u64, count: usize, mut leer: Option<&mut [u8]>, escribir: Option<&[u8]>) -> Result<(), AtaError> {
+impl NvmeDisk {
+    fn transfer(&mut self, lba: u64, count: usize, mut read: Option<&mut [u8]>, write: Option<&[u8]>) -> Result<(), AtaError> {
         if count == 0 { return Ok(()); }
         match lba.checked_add(count as u64) {
-            Some(fin) if fin <= self.info.total_sectors => {}
+            Some(end) if end <= self.info.total_sectors => {}
             _ => return Err(AtaError::OutOfRange),
         }
         let f = self.factor;
         let bs = (f * 512) as usize;
         // Búfer de un bloque nativo para las partes (fuera de los cerrojos).
-        let mut parte = if f > 1 { alloc::vec![0u8; bs] } else { alloc::vec::Vec::new() };
-        let maximo = NVME_MAX_BLOCKS_PER_CMD / f as usize;
-        let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
+        let mut part = if f > 1 { alloc::vec![0u8; bs] } else { alloc::vec::Vec::new() };
+        let max_blocks = NVME_MAX_BLOCKS_PER_CMD / f as usize;
+        let _io = crate::drivers::storage::traits::IO_LOCK.lock();
         let mut c = GLOBAL_NVME.lock();
-        let fin = lba + count as u64;
+        let end = lba + count as u64;
         let mut s = lba;
-        while s < fin {
-            let nativo = s / f;
-            let dentro = (s % f) as usize;
-            let resto = fin - s;
-            let desde = ((s - lba) * 512) as usize;
-            if dentro != 0 || resto < f {
+        while s < end {
+            let native = s / f;
+            let inside = (s % f) as usize;
+            let rest = end - s;
+            let from = ((s - lba) * 512) as usize;
+            if inside != 0 || rest < f {
                 // Una parte de un bloque nativo: se lee entero; si se escribe,
                 // se modifica la parte y se escribe entero.
-                let n = ((f as usize - dentro) as u64).min(resto) as usize;
-                let tramo = dentro * 512..(dentro + n) * 512;
-                if !c.leer_ns(self.indice, nativo, 1, &mut parte) { return Err(AtaError::DriveFault); }
-                if let Some(b) = leer.as_deref_mut() {
-                    b[desde..desde + n * 512].copy_from_slice(&parte[tramo]);
-                    c.lecturas_parciales += 1;
-                } else if let Some(b) = escribir {
-                    parte[tramo].copy_from_slice(&b[desde..desde + n * 512]);
-                    if !c.escribir_ns(self.indice, nativo, 1, &parte) { return Err(AtaError::DriveFault); }
-                    c.escrituras_rmw += 1;
+                let n = ((f as usize - inside) as u64).min(rest) as usize;
+                let span = inside * 512..(inside + n) * 512;
+                if !c.read_ns(self.index, native, 1, &mut part) { return Err(AtaError::DriveFault); }
+                if let Some(b) = read.as_deref_mut() {
+                    b[from..from + n * 512].copy_from_slice(&part[span]);
+                    c.partial_reads += 1;
+                } else if let Some(b) = write {
+                    part[span].copy_from_slice(&b[from..from + n * 512]);
+                    if !c.write_ns(self.index, native, 1, &part) { return Err(AtaError::DriveFault); }
+                    c.rmw_writes += 1;
                 }
                 s += n as u64;
             } else {
-                let k = ((resto / f) as usize).min(maximo);
+                let k = ((rest / f) as usize).min(max_blocks);
                 let bytes = k * bs;
-                let ok = if let Some(b) = leer.as_deref_mut() {
-                    c.leer_ns(self.indice, nativo, k as u16, &mut b[desde..desde + bytes])
-                } else if let Some(b) = escribir {
-                    c.escribir_ns(self.indice, nativo, k as u16, &b[desde..desde + bytes])
+                let ok = if let Some(b) = read.as_deref_mut() {
+                    c.read_ns(self.index, native, k as u16, &mut b[from..from + bytes])
+                } else if let Some(b) = write {
+                    c.write_ns(self.index, native, k as u16, &b[from..from + bytes])
                 } else { true };
                 if !ok { return Err(AtaError::DriveFault); }
                 s += k as u64 * f;
@@ -460,27 +460,27 @@ impl NvmeDisco {
     }
 }
 
-impl crate::drivers::storage::traits::BlockDevice for NvmeDisco {
+impl crate::drivers::storage::traits::BlockDevice for NvmeDisk {
     fn read_sectors(&mut self, lba: u64, count: usize, buf: &mut [u8]) -> Result<(), AtaError> {
         if buf.len() < count * 512 { return Err(AtaError::BadBuffer); }
-        self.transferir(lba, count, Some(buf), None)
+        self.transfer(lba, count, Some(buf), None)
     }
     fn write_sectors(&mut self, lba: u64, count: usize, buf: &[u8]) -> Result<(), AtaError> {
         if buf.len() < count * 512 { return Err(AtaError::BadBuffer); }
-        self.transferir(lba, count, None, Some(buf))
+        self.transfer(lba, count, None, Some(buf))
     }
     fn flush_cache(&mut self) -> Result<(), AtaError> {
-        let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
-        if GLOBAL_NVME.lock().vaciar_ns(self.indice) { Ok(()) } else { Err(AtaError::DriveFault) }
+        let _io = crate::drivers::storage::traits::IO_LOCK.lock();
+        if GLOBAL_NVME.lock().flush_ns(self.index) { Ok(()) } else { Err(AtaError::DriveFault) }
     }
     fn total_sectors(&self) -> u64 { self.info.total_sectors }
     fn device_info(&self) -> DriveInfo { self.info }
-    fn bloque_logico(&self) -> u32 { (self.factor * 512) as u32 }
+    fn logical_block(&self) -> u32 { (self.factor * 512) as u32 }
 }
 
 /// Namespaces del controlador arrancado, listos para el registro (vacío sin
 /// NVMe: nada cambia).
-pub fn discos_nvme() -> alloc::vec::Vec<NvmeDisco> {
+pub fn nvme_disks() -> alloc::vec::Vec<NvmeDisk> {
     let c = GLOBAL_NVME.lock();
     let mut v = alloc::vec::Vec::new();
     if !c.is_initialized { return v; }
@@ -490,22 +490,22 @@ pub fn discos_nvme() -> alloc::vec::Vec<NvmeDisco> {
     for (i, &b) in c.serial_num.iter().enumerate() { serial[i] = if b == 0 { b' ' } else { b }; }
     let mut firmware = [b' '; 8];
     for (i, &b) in c.firmware_rev.iter().enumerate() { firmware[i] = if b == 0 { b' ' } else { b }; }
-    for (indice, &(nsid, nsze, lbads)) in c.espacios[..c.num_espacios].iter().enumerate() {
+    for (index, &(nsid, nsze, lbads)) in c.namespaces[..c.num_namespaces].iter().enumerate() {
         let factor = 1u64 << (lbads - 9);
         let total = nsze * factor;
-        v.push(NvmeDisco {
-            indice,
+        v.push(NvmeDisk {
+            index,
             factor,
             info: DriveInfo {
                 id: DriveId::Primary0,
-                kind: DriveType::Nvme { controlador: 0, espacio: nsid },
+                kind: DriveType::Nvme { controller: 0, namespace: nsid },
                 total_sectors: total,
                 capacity_mib: total / 2048,
                 lba48: true,
                 model,
                 firmware,
                 serial,
-                modo_dma: 0,
+                dma_mode: 0,
             },
         });
     }

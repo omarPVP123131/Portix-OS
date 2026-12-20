@@ -266,8 +266,8 @@ pub(in crate::syscall) fn sys_read_device(fd: i32, buf: usize, count: usize, inf
         process::DeviceType::Block(code) => {
             // [T-090] Lectura del nodo: sus sectores, desde su LBA, sin pasar
             // del final (EOF). Antes siempre el disco 0 desde el sector 0.
-            let Some(node) = crate::drivers::storage::bloques::por_codigo(code) else { return (-6, 0) }; // -ENXIO
-            crate::drivers::storage::vfs::volcar_pendientes(); // [2.2.0] leer lo ya escrito por ext2
+            let Some(node) = crate::drivers::storage::blocks::by_code(code) else { return (-6, 0) }; // -ENXIO
+            crate::drivers::storage::vfs::flush_pending_now(); // [2.2.0] leer lo ya escrito por ext2
             let pos = info.pos as u64;
             if pos >= node.bytes() || count == 0 { return (0, 0); }
             let count = (count as u64).min(node.bytes() - pos).min(64 * 1024) as usize;
@@ -275,7 +275,7 @@ pub(in crate::syscall) fn sys_read_device(fd: i32, buf: usize, count: usize, inf
             let count_sectors = (offset + count + 511) / 512;
             let mut kbuf = alloc::vec![0u8; count_sectors * 512];
             let lba = node.lba + pos / 512;
-            let ok = crate::drivers::storage::registry::with_device(node.dispositivo, |d| {
+            let ok = crate::drivers::storage::registry::with_device(node.device, |d| {
                 d.map_or(false, |d| d.read_sectors(lba, count_sectors, &mut kbuf).is_ok())
             });
             if !ok { return (-5, 0); }
@@ -292,7 +292,7 @@ pub(in crate::syscall) fn sys_read_device(fd: i32, buf: usize, count: usize, inf
             }
             if serial::trace_enabled() {
                 serial::write_str("[DEV] /dev/");
-                serial::write_str(&node.nombre);
+                serial::write_str(&node.name);
                 serial::write_str(" read LBA=");
                 serial::write_usize(lba as usize);
                 serial::write_str(" bytes=");

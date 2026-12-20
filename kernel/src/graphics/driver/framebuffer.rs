@@ -105,7 +105,7 @@ fn bochs_vbe_setup() -> (u32, u32, u32, u32) {
         };
 
         serial::log("VBE", if active { "resolution OK (active)" } else { "resolution OK (init)" });
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[VBE] stride_dwords=");
             serial::write_usize(stride_dwords as usize);
             serial::write_str(" pitch_bytes=");
@@ -396,7 +396,7 @@ impl Framebuffer {
             serial::write_byte(b'x');
             serial::write_usize(bpp as usize);
             serial::write_byte(b'\n');
-            serial::linea(format_args!("[VBE] framebuffer activo {}x{}x{} pitch_bytes={}\n", w, h, bpp as usize, lfb_pitch));
+            serial::line(format_args!("[VBE] framebuffer activo {}x{}x{} pitch_bytes={}\n", w, h, bpp as usize, lfb_pitch));
             // [FRENTE B-3] Modo real publicado para Ring 3 (SYS_FB_INFO): el
             // compositor portix-wm no debe suponer 32 bpp ni pitch = ancho*4.
             FB_MODE.lock().set(lfb, w, h, bpp, lfb_pitch);

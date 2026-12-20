@@ -5,7 +5,7 @@
 use super::*;
 
 impl XhciController {
-    pub(super) fn escanear_pci(&mut self) {
+    pub(super) fn scan_pci(&mut self) {
         serial::write_str("[USB-XHCI] Buscando controlador USB 3.0 xHCI en el bus PCI...\n");
         for b in 0u8..=1u8 {
             for d in 0u8..32u8 {
@@ -30,7 +30,7 @@ impl XhciController {
                         self.mmio_base = mmio_base;
                         // El espacio de capacidad + operativo + puertos + timbres
                         // de un xHCI ocupa varios KiB; se mapea el doble por holgura.
-                        self.is_hardware_present = crate::drivers::mmio::mapear_mmio(mmio_base, 0x10000);
+                        self.is_hardware_present = crate::drivers::mmio::map_mmio(mmio_base, 0x10000);
                         serial::write_str("[USB-XHCI] Controlador USB 3.0 xHCI detectado en PCI ");
                         serial::write_hex(b as usize);
                         serial::write_str(":");
@@ -45,7 +45,7 @@ impl XhciController {
         }
     }
 
-    pub(super) fn iniciar_controlador(&mut self) -> bool {
+    pub(super) fn init_controller(&mut self) -> bool {
         // ── Capacidades del silicio ─────────────────────────────────────────
         let caplen_ver = self.cap32(XHCI_REG_CAPLENGTH);
         self.cap_length = (caplen_ver & 0xFF) as u8;
@@ -100,7 +100,7 @@ impl XhciController {
         serial::write_str(if reset_ok { "completado" } else { "NO completado" });
         serial::write_str("\n");
         if !reset_ok {
-            self.errores += 1;
+            self.errors += 1;
             return false;
         }
 
@@ -129,7 +129,7 @@ impl XhciController {
             }
         }
         // El anillo de comandos termina en un TRB de enlace al inicio (TC=1).
-        self.escribir_trb(&self.cmd_ring, 63, self.cmd_ring.paddr, 0, TRB_LINK << 10 | (1 << 1) | 1);
+        self.write_trb(&self.cmd_ring, 63, self.cmd_ring.paddr, 0, TRB_LINK << 10 | (1 << 1) | 1);
 
         // Tabla de segmentos del anillo de eventos (1 segmento de 64 TRBs).
         unsafe {
@@ -154,54 +154,54 @@ impl XhciController {
         self.op_write64(XHCI_OP_CRCR, self.cmd_ring.paddr | 1); // RCS = 1
         let cmd = self.op32(XHCI_OP_USBCMD);
         self.op_write32(XHCI_OP_USBCMD, cmd | XHCI_CMD_RS);
-        let corriendo = mmio::mmio_wait(|| (self.op32(XHCI_OP_USBSTS) & XHCI_STS_HCH) == 0, 20_000_000);
-        self.is_running = corriendo;
+        let running = mmio::mmio_wait(|| (self.op32(XHCI_OP_USBSTS) & XHCI_STS_HCH) == 0, 20_000_000);
+        self.is_running = running;
         serial::write_str("[USB-XHCI] Anillos activos (comandos + eventos), RS=");
-        serial::write_str(if corriendo { "1" } else { "0" });
+        serial::write_str(if running { "1" } else { "0" });
         serial::write_str("\n");
 
         // ── Estado real de cada puerto raíz ─────────────────────────────────
-        let mut conectados = 0u32;
+        let mut connected_count = 0u32;
         for p in 0..(self.max_ports as usize).min(32) {
             let sc = self.port32(p);
-            let conectado = (sc & XHCI_PORTSC_CCS) != 0;
-            let velocidad = ((sc & XHCI_PORTSC_SPEED_MASK) >> 10) as u8;
+            let connected = (sc & XHCI_PORTSC_CCS) != 0;
+            let speed = ((sc & XHCI_PORTSC_SPEED_MASK) >> 10) as u8;
             let pls = ((sc & XHCI_PORTSC_PLS_MASK) >> 5) as u8;
-            self.puertos[p].conectado = conectado;
-            self.puertos[p].habilitado = (sc & XHCI_PORTSC_PED) != 0;
-            self.puertos[p].velocidad = velocidad;
-            self.puertos[p].pls = pls;
-            self.puertos[p].speed_id = velocidad;
-            if conectado {
-                conectados += 1;
-                if self.puerto_raiz == 0 {
-                    self.puerto_raiz = (p + 1) as u8;
-                    self.speed_id = velocidad;
+            self.ports[p].connected = connected;
+            self.ports[p].enabled = (sc & XHCI_PORTSC_PED) != 0;
+            self.ports[p].speed = speed;
+            self.ports[p].pls = pls;
+            self.ports[p].speed_id = speed;
+            if connected {
+                connected_count += 1;
+                if self.root_port == 0 {
+                    self.root_port = (p + 1) as u8;
+                    self.speed_id = speed;
                 }
                 serial::write_str("[USB-XHCI] Dispositivo en puerto ");
                 serial::write_u32(p as u32 + 1);
                 serial::write_str(" (velocidad=");
-                serial::write_u32(velocidad as u32);
-                serial::write_str(if velocidad == 4 { " SuperSpeed)" } else if velocidad == 3 { " HighSpeed)" } else { " Full/Low)" });
+                serial::write_u32(speed as u32);
+                serial::write_str(if speed == 4 { " SuperSpeed)" } else if speed == 3 { " HighSpeed)" } else { " Full/Low)" });
                 serial::write_str("\n");
             }
         }
-        self.connected_ports = conectados;
+        self.connected_ports = connected_count;
 
-        if self.puerto_raiz == 0 {
+        if self.root_port == 0 {
             serial::write_str("[USB-XHCI] Ningún dispositivo conectado a los puertos raíz\n");
             return true;
         }
 
         // ── Habilitar slot y direccionar el dispositivo ─────────────────────
-        if !self.habilitar_slot() {
+        if !self.enable_slot() {
             return true;
         }
-        if !self.direccionar_dispositivo() {
+        if !self.address_device() {
             return true;
         }
         // ── Leer el descriptor de dispositivo REAL ──────────────────────────
-        if !self.leer_descriptor_dispositivo() {
+        if !self.read_device_descriptor() {
             return true;
         }
         // Con el descriptor en la mano se exploran las interfaces: si alguna es
@@ -209,31 +209,31 @@ impl XhciController {
         // condicionaba a `es_mass_storage`, bandera que sólo se enciende dentro
         // de esta misma función: un cerrojo circular que nunca la ejecutaba.
         if self.desc_device_ok {
-            self.iniciar_mass_storage();
+            self.init_mass_storage();
         }
         true
     }
 
-    fn habilitar_slot(&mut self) -> bool {
-        self.encolar_comando(0, 0, TRB_ENABLE_SLOT, 0);
-        match self.esperar_evento(TRB_EVENT_CMD_COMPLETE, 8_000_000) {
+    fn enable_slot(&mut self) -> bool {
+        self.enqueue_command(0, 0, TRB_ENABLE_SLOT, 0);
+        match self.wait_event(TRB_EVENT_CMD_COMPLETE, 8_000_000) {
             Some((TRB_EVENT_CMD_COMPLETE, _, _, control)) => {
                 // El slot devuelto viaja en dw3 bits 31:24.
                 let slot = ((control >> 24) & 0xFF) as u8;
                 if slot == 0 {
-                    self.errores += 1;
+                    self.errors += 1;
                     serial::write_str("[USB-XHCI] ENABLE SLOT devolvió slot 0\n");
                     return false;
                 }
                 self.slot_id = slot;
-                self.slot_habilitado = true;
+                self.slot_enabled = true;
                 serial::write_str("[USB-XHCI] Slot ");
                 serial::write_u32(slot as u32);
                 serial::write_str(" habilitado por el controlador\n");
                 true
             }
             _ => {
-                self.errores += 1;
+                self.errors += 1;
                 serial::write_str("[USB-XHCI] ENABLE SLOT sin evento de completación\n");
                 false
             }
@@ -241,7 +241,7 @@ impl XhciController {
     }
 
     /// Escribe el contexto de slot y de EP0 en el contexto de ENTRADA.
-    fn programar_contexto_input(&mut self, entries: u32) {
+    fn program_input_context(&mut self, entries: u32) {
         let csz = self.ctx_size;
         // Limpiar el contexto de entrada completo.
         for i in 0..(33 * csz) {
@@ -254,9 +254,9 @@ impl XhciController {
         }
         // Slot Context (primer contexto tras los 32 B de control).
         let slot = self.input_ctx.vaddr + 32;
-        let velocidad = (self.speed_id & 0xF) as u32;
-        let dw0 = (velocidad << 20) | ((entries & 0x1F) << 27);
-        let dw1 = ((self.puerto_raiz as u32) & 0xFF) << 16;
+        let speed = (self.speed_id & 0xF) as u32;
+        let dw0 = (speed << 20) | ((entries & 0x1F) << 27);
+        let dw1 = ((self.root_port as u32) & 0xFF) << 16;
         unsafe {
             core::ptr::write_volatile(slot as *mut u32, dw0);
             core::ptr::write_volatile((slot + 4) as *mut u32, dw1);
@@ -282,27 +282,27 @@ impl XhciController {
         }
     }
 
-    fn direccionar_dispositivo(&mut self) -> bool {
-        self.programar_contexto_input(1);
+    fn address_device(&mut self) -> bool {
+        self.program_input_context(1);
         // DCBAA[slot] = dirección del Device Context que el controlador rellenará
         // (y donde vive el estado de cada endpoint). Sin esta entrada el
         // controlador direcciona a 0: los contextos de salida quedan vacíos y los
         // endpoints distintos del EP0 no llegan a arrancar nunca.
-        let entrada = self.slot_id as usize * 8;
-        mmio::copiar_hacia_dma_offset(&self.dcbaa, entrada, &self.output_ctx.paddr.to_le_bytes());
-        let leido = unsafe {
-            let lo = core::ptr::read_volatile((self.dcbaa.vaddr + entrada) as *const u32) as u64;
-            let hi = core::ptr::read_volatile((self.dcbaa.vaddr + entrada + 4) as *const u32) as u64;
+        let entry = self.slot_id as usize * 8;
+        mmio::copy_to_dma_offset(&self.dcbaa, entry, &self.output_ctx.paddr.to_le_bytes());
+        let got = unsafe {
+            let lo = core::ptr::read_volatile((self.dcbaa.vaddr + entry) as *const u32) as u64;
+            let hi = core::ptr::read_volatile((self.dcbaa.vaddr + entry + 4) as *const u32) as u64;
             lo | (hi << 32)
         };
         serial::write_str("[USB-XHCI] DCBAA[");
         serial::write_u32(self.slot_id as u32);
         serial::write_str("] = ");
-        serial::write_hex(leido as usize);
+        serial::write_hex(got as usize);
         serial::write_str(" (Device Context)\n");
         let ic = self.input_ctx.paddr;
-        self.encolar_comando(ic, 0, TRB_ADDRESS_DEVICE, (self.slot_id as u32) << 24);
-        match self.esperar_evento(TRB_EVENT_CMD_COMPLETE, 8_000_000) {
+        self.enqueue_command(ic, 0, TRB_ADDRESS_DEVICE, (self.slot_id as u32) << 24);
+        match self.wait_event(TRB_EVENT_CMD_COMPLETE, 8_000_000) {
             Some((TRB_EVENT_CMD_COMPLETE, _, status, _)) => {
                 let code = ((status >> 24) & 0xFF) as u8;
                 if code != 1 {
@@ -310,11 +310,11 @@ impl XhciController {
                     serial::write_u32(code as u32);
                     serial::write_str(" (1 = exito)
 ");
-                    self.errores += 1;
+                    self.errors += 1;
                     return false;
                 }
-                self.ep0_configurado = true;
-                self.direccion_usb = 1;
+                self.ep0_configured = true;
+                self.usb_address = 1;
                 serial::write_str("[USB-XHCI] ADDRESS DEVICE completado (slot ");
                 serial::write_u32(self.slot_id as u32);
                 serial::write_str(", código de completación ");
@@ -323,7 +323,7 @@ impl XhciController {
                 true
             }
             _ => {
-                self.errores += 1;
+                self.errors += 1;
                 serial::write_str("[USB-XHCI] ADDRESS DEVICE sin completación\n");
                 false
             }

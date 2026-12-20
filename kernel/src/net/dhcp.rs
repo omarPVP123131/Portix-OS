@@ -167,8 +167,8 @@ pub fn handle_packet(payload: &[u8]) {
 
     match msg_type {
         DHCP_OFFER if advance(DhcpState::Discovering, DhcpState::Requesting) => {
-            // Una sola escritura: la suite busca la línea entera (ver serial::linea).
-            serial::linea(format_args!("[DHCP] Received Offer: IP {} from server {}. Sending Request...\n",
+            // Una sola escritura: la suite busca la línea entera (ver serial::line).
+            serial::line(format_args!("[DHCP] Received Offer: IP {} from server {}. Sending Request...\n",
                 Ipv4Text(yiaddr), Ipv4Text(server_id)));
             let _ = send_dhcp_request(yiaddr, server_id);
         }
@@ -180,8 +180,8 @@ pub fn handle_packet(payload: &[u8]) {
             if dns != [0, 0, 0, 0] {
                 RESOLV_PENDIENTE.store(true, Ordering::SeqCst);
             }
-            // Una sola escritura: la suite busca la línea entera (ver serial::linea).
-            serial::linea(format_args!("[DHCP] Lease Bound! Assigned IP: {} Netmask: {} Gateway: {} DNS: {}\n",
+            // Una sola escritura: la suite busca la línea entera (ver serial::line).
+            serial::line(format_args!("[DHCP] Lease Bound! Assigned IP: {} Netmask: {} Gateway: {} DNS: {}\n",
                 Ipv4Text(yiaddr), Ipv4Text(netmask), Ipv4Text(router), Ipv4Text(dns)));
         }
         _ => {}
@@ -211,7 +211,7 @@ pub fn escribir_resolv_pendiente() {
     let texto = alloc::format!(
         "# Generado por Portix con el DNS que dio el DHCP.\nnameserver {}.{}.{}.{}\n",
         d[0], d[1], d[2], d[3]);
-    if crate::drivers::storage::vfs::escribir_fichero_fs("/etc/resolv.conf", texto.as_bytes()) {
+    if crate::drivers::storage::vfs::write_file_fs("/etc/resolv.conf", texto.as_bytes()) {
         serial::write_str("[DHCP] /etc/resolv.conf actualizado\n");
     }
 }

@@ -125,7 +125,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     marks.mark(0);
 
     if serial::trace_enabled() {
-        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[SYS] EXECVE path='");
             serial::write_str(path);
             serial::write_str("'\n");
@@ -643,7 +643,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     }
 
     if serial::trace_enabled() {
-        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[SYS] EXECVE done: entry=");
             serial::write_hex(initial_rip as usize);
             serial::write_str(" rsp=");

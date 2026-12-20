@@ -237,7 +237,7 @@ pub fn actual() -> &'static PerCpu {
 fn current_gs_invalid(p: u64) -> &'static PerCpu {
     {
         // GS no instalado (arranque temprano: no cuenta) o invariante swapgs
-        // roto tras `instalar()`: se contabiliza para que /proc/smp lo delate
+        // roto tras `install()`: se contabiliza para que /proc/smp lo delate
         // (la suite exige `gs_invalido: 0`).
         if !unsafe { (*core::ptr::addr_of!(BLOCKS[0])).installed.load(Ordering::Relaxed) } {
             return unsafe { &*core::ptr::addr_of!(BLOCKS[0]) };

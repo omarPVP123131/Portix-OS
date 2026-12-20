@@ -90,18 +90,18 @@ pub const TRB_EVENT_PORT_STATUS: u32 = 34;
 
 /// Un puerto raíz con su estado LEÍDO de PORTSC.
 #[derive(Clone, Copy)]
-pub struct XhciPuerto {
-    pub numero: u8,
-    pub conectado: bool,
-    pub habilitado: bool,
+pub struct XhciPort {
+    pub number: u8,
+    pub connected: bool,
+    pub enabled: bool,
     pub pls: u8,
-    pub velocidad: u8,
+    pub speed: u8,
     pub speed_id: u8,
 }
 
-impl XhciPuerto {
-    pub const fn vacio(n: u8) -> Self {
-        Self { numero: n, conectado: false, habilitado: false, pls: 0, velocidad: 0, speed_id: 0 }
+impl XhciPort {
+    pub const fn empty(n: u8) -> Self {
+        Self { number: n, connected: false, enabled: false, pls: 0, speed: 0, speed_id: 0 }
     }
 }
 
@@ -134,14 +134,14 @@ pub struct XhciController {
     pub ac64: bool,
     pub is_running: bool,
     pub is_hardware_present: bool,
-    pub puertos: [XhciPuerto; 32],
-    pub puerto_raiz: u8,
+    pub ports: [XhciPort; 32],
+    pub root_port: u8,
     pub speed_id: u8,
     // Slot y dispositivo direccionado
     pub slot_id: u8,
-    pub direccion_usb: u8,
-    pub slot_habilitado: bool,
-    pub ep0_configurado: bool,
+    pub usb_address: u8,
+    pub slot_enabled: bool,
+    pub ep0_configured: bool,
     // Descriptores LEÍDOS del dispositivo
     pub desc_device: [u8; 18],
     pub desc_device_ok: bool,
@@ -152,16 +152,16 @@ pub struct XhciController {
     pub pid: u16,
     pub bcd_usb: u16,
     pub num_configs: u8,
-    pub clase: u8,
-    pub subclase: u8,
-    pub protocolo: u8,
+    pub class: u8,
+    pub subclass: u8,
+    pub protocol: u8,
     // Almacenamiento masivo (si el descriptor lo declara)
     pub es_mass_storage: bool,
     pub bulk_in_ep: u8,
     pub bulk_out_ep: u8,
     pub bulk_in_maxpkt: u16,
     pub bulk_out_maxpkt: u16,
-    pub capacidad_sectores: u64,
+    pub capacity_sectors: u64,
     pub round_trip_ok: bool,
     pub round_trip_lba: u32,
     // Campos que consume la interfaz (semántica real ahora)
@@ -173,8 +173,8 @@ pub struct XhciController {
     pub mount_path: [u8; 32],
     pub device_node: [u8; 16],
     pub sectors_transferred: u64,
-    pub comandos: u64,
-    pub errores: u64,
+    pub commands: u64,
+    pub errors: u64,
     pub probing: bool,
     // Buffers DMA del controlador
     pub dcbaa: DmaBuffer,
@@ -224,22 +224,22 @@ impl XhciController {
             ac64: false,
             is_running: false,
             is_hardware_present: false,
-            puertos: [
-                XhciPuerto::vacio(0), XhciPuerto::vacio(1), XhciPuerto::vacio(2), XhciPuerto::vacio(3),
-                XhciPuerto::vacio(4), XhciPuerto::vacio(5), XhciPuerto::vacio(6), XhciPuerto::vacio(7),
-                XhciPuerto::vacio(8), XhciPuerto::vacio(9), XhciPuerto::vacio(10), XhciPuerto::vacio(11),
-                XhciPuerto::vacio(12), XhciPuerto::vacio(13), XhciPuerto::vacio(14), XhciPuerto::vacio(15),
-                XhciPuerto::vacio(16), XhciPuerto::vacio(17), XhciPuerto::vacio(18), XhciPuerto::vacio(19),
-                XhciPuerto::vacio(20), XhciPuerto::vacio(21), XhciPuerto::vacio(22), XhciPuerto::vacio(23),
-                XhciPuerto::vacio(24), XhciPuerto::vacio(25), XhciPuerto::vacio(26), XhciPuerto::vacio(27),
-                XhciPuerto::vacio(28), XhciPuerto::vacio(29), XhciPuerto::vacio(30), XhciPuerto::vacio(31),
+            ports: [
+                XhciPort::empty(0), XhciPort::empty(1), XhciPort::empty(2), XhciPort::empty(3),
+                XhciPort::empty(4), XhciPort::empty(5), XhciPort::empty(6), XhciPort::empty(7),
+                XhciPort::empty(8), XhciPort::empty(9), XhciPort::empty(10), XhciPort::empty(11),
+                XhciPort::empty(12), XhciPort::empty(13), XhciPort::empty(14), XhciPort::empty(15),
+                XhciPort::empty(16), XhciPort::empty(17), XhciPort::empty(18), XhciPort::empty(19),
+                XhciPort::empty(20), XhciPort::empty(21), XhciPort::empty(22), XhciPort::empty(23),
+                XhciPort::empty(24), XhciPort::empty(25), XhciPort::empty(26), XhciPort::empty(27),
+                XhciPort::empty(28), XhciPort::empty(29), XhciPort::empty(30), XhciPort::empty(31),
             ],
-            puerto_raiz: 0,
+            root_port: 0,
             speed_id: 0,
             slot_id: 0,
-            direccion_usb: 0,
-            slot_habilitado: false,
-            ep0_configurado: false,
+            usb_address: 0,
+            slot_enabled: false,
+            ep0_configured: false,
             desc_device: [0; 18],
             desc_device_ok: false,
             desc_config: [0; 512],
@@ -249,15 +249,15 @@ impl XhciController {
             pid: 0,
             bcd_usb: 0,
             num_configs: 0,
-            clase: 0,
-            subclase: 0,
-            protocolo: 0,
+            class: 0,
+            subclass: 0,
+            protocol: 0,
             es_mass_storage: false,
             bulk_in_ep: 0,
             bulk_out_ep: 0,
             bulk_in_maxpkt: 0,
             bulk_out_maxpkt: 0,
-            capacidad_sectores: 0,
+            capacity_sectors: 0,
             round_trip_ok: false,
             round_trip_lba: 0,
             mass_storage_attached: false,
@@ -268,8 +268,8 @@ impl XhciController {
             mount_path: *b"/media/usb0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
             device_node: *b"/dev/sdb\0\0\0\0\0\0\0\0",
             sectors_transferred: 0,
-            comandos: 0,
-            errores: 0,
+            commands: 0,
+            errors: 0,
             probing: false,
             dcbaa: DmaBuffer::empty(),
             cmd_ring: DmaBuffer::empty(),
@@ -313,21 +313,21 @@ impl XhciController {
     #[inline(always)]
     fn rt_write64(&self, off: usize, val: u64) { mmio::mmio_write64(self.mmio_base, self.rt_offset + off, val) }
     #[inline(always)]
-    fn port32(&self, puerto: usize) -> u32 {
-        mmio::mmio_read32(self.mmio_base, self.cap_length as usize + 0x400 + puerto * 0x10)
+    fn port32(&self, port: usize) -> u32 {
+        mmio::mmio_read32(self.mmio_base, self.cap_length as usize + 0x400 + port * 0x10)
     }
     #[inline(always)]
-    fn port_write32(&self, puerto: usize, val: u32) {
-        mmio::mmio_write32(self.mmio_base, self.cap_length as usize + 0x400 + puerto * 0x10, val)
+    fn port_write32(&self, port: usize, val: u32) {
+        mmio::mmio_write32(self.mmio_base, self.cap_length as usize + 0x400 + port * 0x10, val)
     }
     /// Timbre de puerta del anillo de comandos del slot 0 / dispositivo.
-    fn doorbell(&self, indice: usize, valor: u32) {
-        mmio::mmio_write32(self.mmio_base, self.db_offset + indice * 4, valor);
+    fn doorbell(&self, index: usize, value: u32) {
+        mmio::mmio_write32(self.mmio_base, self.db_offset + index * 4, value);
     }
 
     // ── Anillo de comandos ───────────────────────────────────────────────────
-    fn escribir_trb(&self, anillo: &DmaBuffer, idx: usize, p0: u64, status: u32, control: u32) {
-        let dir = anillo.vaddr + idx * 16;
+    fn write_trb(&self, ring: &DmaBuffer, idx: usize, p0: u64, status: u32, control: u32) {
+        let dir = ring.vaddr + idx * 16;
         unsafe {
             core::ptr::write_volatile(dir as *mut u32, p0 as u32);
             core::ptr::write_volatile((dir + 4) as *mut u32, (p0 >> 32) as u32);
@@ -337,19 +337,19 @@ impl XhciController {
     }
 
     /// Encola un TRB de comando y toca el timbre del host.
-    fn encolar_comando(&mut self, p0: u64, status: u32, tipo: u32, extra: u32) {
+    fn enqueue_command(&mut self, p0: u64, status: u32, kind: u32, extra: u32) {
         let idx = self.cmd_enqueue;
-        let control = tipo << 10 | (if self.cmd_cycle { 1 } else { 0 }) | extra;
-        self.escribir_trb(&self.cmd_ring, idx, p0, status, control);
-        mmio::barrera();
+        let control = kind << 10 | (if self.cmd_cycle { 1 } else { 0 }) | extra;
+        self.write_trb(&self.cmd_ring, idx, p0, status, control);
+        mmio::barrier();
         self.cmd_enqueue = idx + 1;
         if self.cmd_enqueue >= 255 {
             // La vuelta se cierra con el TRB de enlace; el anillo se reutiliza.
             let ring = self.cmd_ring.clone();
-            Self::avanzar(&mut self.cmd_enqueue, &mut self.cmd_cycle, 256, &ring);
+            Self::advance(&mut self.cmd_enqueue, &mut self.cmd_cycle, 256, &ring);
             self.cmd_enqueue = 0;
         }
-        self.comandos += 1;
+        self.commands += 1;
         self.doorbell(0, 0);
     }
 
@@ -360,24 +360,24 @@ impl XhciController {
     /// traza): el controlador intercala eventos de cambio de puerto, de anillo
     /// de host, etc. Antes se devolvía el primero que llegara y quien llamaba lo
     /// tomaba como "el transfer falló", desincronizando el anillo de eventos.
-    fn esperar_evento(&mut self, tipo_esperado: u32, limite: u32) -> Option<(u32, u64, u32, u32)> {
+    fn wait_event(&mut self, expected_type: u32, limit: u32) -> Option<(u32, u64, u32, u32)> {
         for _ in 0..16 {
             let dir = self.evt_ring.vaddr + self.evt_dequeue * 16;
-            let mut visto = false;
+            let mut seen = false;
             let _ = mmio::mmio_wait(
                 || {
                     let ctrl = unsafe { core::ptr::read_volatile((dir + 12) as *const u32) };
-                    let ciclo = (ctrl & 1) != 0;
-                    if ciclo == self.evt_cycle {
-                        visto = true;
+                    let cycle = (ctrl & 1) != 0;
+                    if cycle == self.evt_cycle {
+                        seen = true;
                         return true;
                     }
                     false
                 },
-                limite,
+                limit,
             );
-            if !visto {
-                self.errores += 1;
+            if !seen {
+                self.errors += 1;
                 return None;
             }
             let p0 = unsafe {
@@ -387,7 +387,7 @@ impl XhciController {
             };
             let status = unsafe { core::ptr::read_volatile((dir + 8) as *const u32) };
             let control = unsafe { core::ptr::read_volatile((dir + 12) as *const u32) };
-            let tipo = (control >> 10) & 0x3F;
+            let kind = (control >> 10) & 0x3F;
             // Avanzar el desencolador del anillo de eventos.
             self.evt_dequeue += 1;
             if self.evt_dequeue >= 64 {
@@ -397,27 +397,27 @@ impl XhciController {
             // Publicar el nuevo desencolador (ERDP con EHB para desenmascarar).
             let erdp = self.evt_ring.paddr + (self.evt_dequeue * 16) as u64;
             self.rt_write64(0x20 + 0x18, erdp | 0x08);
-            if tipo_esperado == 0 || tipo == tipo_esperado {
-                return Some((tipo, p0, status, control));
+            if expected_type == 0 || kind == expected_type {
+                return Some((kind, p0, status, control));
             }
             serial::write_str("[USB-XHCI] Evento intercalado tipo=");
-            serial::write_u32(tipo);
+            serial::write_u32(kind);
             serial::write_str(" (se descarta y se sigue esperando)\n");
         }
-        self.errores += 1;
+        self.errors += 1;
         None
     }
 
     /// Espera un evento de completación de comando y devuelve el código.
-    fn completar_comando(&mut self) -> Option<(u8, u8)> {
+    fn complete_command(&mut self) -> Option<(u8, u8)> {
         for _ in 0..4 {
-            match self.esperar_evento(TRB_EVENT_CMD_COMPLETE, 8_000_000) {
-                Some((TRB_EVENT_CMD_COMPLETE, _, estado, control)) => {
+            match self.wait_event(TRB_EVENT_CMD_COMPLETE, 8_000_000) {
+                Some((TRB_EVENT_CMD_COMPLETE, _, state, control)) => {
                     // El código de completación está en el dword de estado
                     // (dw2, bits 31:24) y el Slot ID en dw3 (bits 31:24).
                     // Leerlo de dw3 devolvía el slot y hacía pasar por buenos
                     // comandos que en realidad habían fallado.
-                    let code = ((estado >> 24) & 0xFF) as u8;
+                    let code = ((state >> 24) & 0xFF) as u8;
                     let slot = ((control >> 24) & 0xFF) as u8;
                     return Some((slot, code));
                 }
@@ -435,10 +435,10 @@ impl XhciController {
         }
         self.probing = true;
         if !self.is_hardware_present {
-            self.escanear_pci();
+            self.scan_pci();
         }
         if self.is_hardware_present {
-            self.iniciar_controlador();
+            self.init_controller();
         } else {
             serial::write_str("[USB-XHCI] Sin controlador xHCI en el bus PCI\n");
         }
@@ -447,8 +447,8 @@ impl XhciController {
 
 }
 
-fn escribir_texto(campo: &[u8]) {
-    for &c in campo {
+fn write_text(field: &[u8]) {
+    for &c in field {
         if c == 0 { break; }
         if c >= 0x20 && c < 0x7F { serial::write_byte(c); }
     }

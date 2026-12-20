@@ -15,7 +15,7 @@ pub(super) fn sys_socket(domain: i32, sock_type: i32, protocol: i32) -> i64 {
             if let Some(proc) = process::current_process() {
                 if let Some(fd) = process::fd_alloc(proc, fd_entry) {
                     if serial::trace_enabled() {
-                        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                             serial::write_str("[SYS] SOCKET created fd=");
                             serial::write_usize(fd);
                             serial::write_str("\n");
@@ -74,7 +74,7 @@ fn may_bind_unix(path: &str) -> i32 {
         Err(e) if es_reintento(e) => return -11,
         Err(_) => {}
     }
-    if is_read_only(path) || vfs::con_fs(path, |_| ()).is_none() { return -30; } // -EROFS
+    if is_read_only(path) || vfs::with_fs(path, |_| ()).is_none() { return -30; } // -EROFS
     may_write_parent(&c, path)
 }
 
@@ -128,7 +128,7 @@ pub(super) fn sys_bind(fd: i32, addr_ptr: usize, addrlen: u32) -> i64 {
                 if let Err(e) = crate::net::socket::socket_bind(sock_id, port) { return e as i64; }
                 {
                     if serial::trace_enabled() {
-                        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                             serial::write_str("[SYS] SOCKET fd=");
                             serial::write_usize(fd as usize);
                             serial::write_str(" bound to port ");

@@ -10,7 +10,7 @@ pub(crate) struct Channel {
 }
 
 /// [2.1.1] Sectores por orden de lectura PIO (cabe en el contador de 8 bits).
-pub(super) const SECTORES_POR_ORDEN: usize = 128;
+pub(super) const SECTORS_PER_COMMAND: usize = 128;
 
 impl Channel {
     pub(crate) const fn primary()   -> Self { Channel { base: 0x1F0, control: 0x3F6 } }
@@ -72,7 +72,7 @@ impl Channel {
     /// lecturas del estado alternativo de antes son 4 salidas de la máquina
     /// virtual con KVM/VirtualBox (más de 1 µs cada una). Sin TSC, como antes.
     #[inline] pub(crate) unsafe fn delay400ns(&self) {
-        if !espera_ns(400) {
+        if !wait_ns(400) {
             for _ in 0..4 { let _ = self.ctrl_inb(); }
         }
     }
@@ -107,14 +107,14 @@ impl Channel {
             if st == 0xFF { return false; }
             if st & status::BSY == 0 { return true; }
         }
-        self.volcar_estado_timeout();
+        self.dump_timeout_state();
         false
     }
 
     /// [b190] Diagnóstico: qué decía el dispositivo cuando se agotó el plazo.
-    pub(crate) unsafe fn volcar_estado_timeout(&self) {
+    pub(crate) unsafe fn dump_timeout_state(&self) {
         let st = self.ctrl_inb();
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             crate::drivers::serial::write_str("[ATA] TIMEOUT con estado alternativo=");
             crate::drivers::serial::write_hex(st as usize);
             crate::drivers::serial::write_str(" error=");
@@ -126,33 +126,33 @@ impl Channel {
     }
 
     pub(crate) unsafe fn wait_not_busy(&self) -> AtaResult<u8> {
-        let mut plazo = PlazoAta::nuevo("BSY=0");
-        while plazo.sigue() {
+        let mut deadline = AtaDeadline::new("BSY=0");
+        while deadline.keep_waiting() {
             let st = self.ctrl_inb();
             if st & status::BSY == 0 {
                 return Ok(self.inb(reg::STATUS));
             }
         }
-        self.volcar_estado_timeout();
+        self.dump_timeout_state();
         Err(AtaError::Timeout)
     }
 
     pub(crate) unsafe fn wait_ready(&self) -> AtaResult<()> {
-        let mut plazo = PlazoAta::nuevo("RDY");
-        while plazo.sigue() {
+        let mut deadline = AtaDeadline::new("RDY");
+        while deadline.keep_waiting() {
             let st = self.ctrl_inb();
             if st & status::BSY == 0 && st & status::RDY != 0 {
                 let _ = self.inb(reg::STATUS);
                 return Ok(());
             }
         }
-        self.volcar_estado_timeout();
+        self.dump_timeout_state();
         Err(AtaError::Timeout)
     }
 
     pub(crate) unsafe fn wait_drq(&self) -> AtaResult<()> {
-        let mut plazo = PlazoAta::nuevo("DRQ");
-        while plazo.sigue() {
+        let mut deadline = AtaDeadline::new("DRQ");
+        while deadline.keep_waiting() {
             let st = self.ctrl_inb();
             if st & status::BSY != 0 { continue; }
             if st & status::ERR != 0 {
@@ -168,7 +168,7 @@ impl Channel {
                 return Ok(());
             }
         }
-        self.volcar_estado_timeout();
+        self.dump_timeout_state();
         Err(AtaError::Timeout)
     }
 
@@ -225,74 +225,74 @@ impl Channel {
 /// hilo; sondear sin pausa eran ~220 lecturas de 0x3F6 por orden y, con KVM,
 /// cada una una salida de la VM que además disputa el cerrojo de QEMU al hilo
 /// que debe terminar la lectura.
-pub(crate) struct PlazoAta { iter: u32, tsc_ini: u64, etiqueta: &'static str }
+pub(crate) struct AtaDeadline { iter: u32, tsc_ini: u64, label: &'static str }
 
 /// [2.1.1] Espera activa de `ns` nanosegundos con el TSC (sin E/S: con KVM no
 /// sale de la VM). Devuelve `false`, sin esperar, si el TSC aún no está calibrado.
 #[inline]
-pub(crate) fn espera_ns(ns: u64) -> bool {
+pub(crate) fn wait_ns(ns: u64) -> bool {
     let hz = crate::time::pit::tsc_hz_cacheado();
     if hz == 0 { return false; }
-    let ciclos = (hz / 1_000_000).max(1) * ns / 1000;
+    let cycles = (hz / 1_000_000).max(1) * ns / 1000;
     let t0 = unsafe { core::arch::x86_64::_rdtsc() };
-    while unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0) < ciclos {
+    while unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0) < cycles {
         core::hint::spin_loop();
     }
     true
 }
 
-impl PlazoAta {
+impl AtaDeadline {
     /// Sondeos antes de avisar de lentitud: ~1 s con *backoff* (TSC calibrado)
     /// o el presupuesto antiguo, sin pausas, si aún no lo está.
-    const ITER_RAPIDAS: u32 = 1_000_000;
-    const ITER_RAPIDAS_CON_PAUSAS: u32 = 16_000;
-    const CICLOS_MAX: u64 = 30_000_000_000;
-    #[inline] pub(crate) fn nuevo(etiqueta: &'static str) -> Self { PlazoAta { iter: 0, tsc_ini: 0, etiqueta } }
-    #[inline] pub(crate) fn sigue(&mut self) -> bool {
-        let calibrado = crate::time::pit::tsc_hz_cacheado() != 0;
-        let limite = if calibrado { Self::ITER_RAPIDAS_CON_PAUSAS } else { Self::ITER_RAPIDAS };
-        if self.iter < limite {
+    const FAST_ITERATIONS: u32 = 1_000_000;
+    const FAST_ITERATIONS_WITH_PAUSES: u32 = 16_000;
+    const MAX_CYCLES: u64 = 30_000_000_000;
+    #[inline] pub(crate) fn new(label: &'static str) -> Self { AtaDeadline { iter: 0, tsc_ini: 0, label } }
+    #[inline] pub(crate) fn keep_waiting(&mut self) -> bool {
+        let calibrated = crate::time::pit::tsc_hz_cacheado() != 0;
+        let limit = if calibrated { Self::FAST_ITERATIONS_WITH_PAUSES } else { Self::FAST_ITERATIONS };
+        if self.iter < limit {
             self.iter += 1;
-            if self.iter > 16 && calibrado {
-                let _ = espera_ns(1000u64 << ((self.iter - 16) / 16).min(6));
+            if self.iter > 16 && calibrated {
+                let _ = wait_ns(1000u64 << ((self.iter - 16) / 16).min(6));
             }
             return true;
         }
-        let ahora = unsafe { core::arch::x86_64::_rdtsc() };
+        let now = unsafe { core::arch::x86_64::_rdtsc() };
         if self.tsc_ini == 0 {
-            self.tsc_ini = ahora;
-            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            self.tsc_ini = now;
+            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 crate::drivers::serial::write_str("[ATA] el dispositivo tarda mas de lo habitual: se espera hasta 10 s (");
-                crate::drivers::serial::write_str(self.etiqueta);
+                crate::drivers::serial::write_str(self.label);
                 crate::drivers::serial::write_str(")\n");
             }
             return true;
         }
         // Fase larga (más de ~1 s): pausa máxima entre sondeos.
-        if calibrado { let _ = espera_ns(64_000); }
-        ahora.wrapping_sub(self.tsc_ini) < Self::CICLOS_MAX
+        if calibrated { let _ = wait_ns(64_000); }
+        now.wrapping_sub(self.tsc_ini) < Self::MAX_CYCLES
     }
 }
 
-impl Drop for PlazoAta {
+impl Drop for AtaDeadline {
     /// Telemetría honesta: cuánto duró de verdad una espera larga (en ms,
     /// con el TSC calibrado si ya lo está; si no, en millones de ciclos).
     fn drop(&mut self) {
         if self.tsc_ini == 0 { return; }
-        let ciclos = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(self.tsc_ini);
+        let cycles = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(self.tsc_ini);
         let hz = crate::time::pit::tsc_hz_cacheado();
-        let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
         crate::drivers::serial::write_str("[ATA] espera larga terminada (");
-        crate::drivers::serial::write_str(self.etiqueta);
+        crate::drivers::serial::write_str(self.label);
         crate::drivers::serial::write_str("): ");
         if hz > 0 {
-            crate::drivers::serial::write_usize((ciclos / (hz / 1000).max(1)) as usize);
+            crate::drivers::serial::write_usize((cycles / (hz / 1000).max(1)) as usize);
             crate::drivers::serial::write_str(" ms");
         } else {
-            crate::drivers::serial::write_usize((ciclos / 1_000_000) as usize);
+            crate::drivers::serial::write_usize((cycles / 1_000_000) as usize);
             crate::drivers::serial::write_str(" Mciclos");
         }
-        crate::drivers::serial::write_str(if ciclos < Self::CICLOS_MAX { " (completada)\n" } else { " (TIMEOUT)\n" });
+        crate::drivers::serial::write_str(if cycles < Self::MAX_CYCLES { " (completada)\n" } else { " (TIMEOUT)\n" });
     }
 }
 

@@ -208,7 +208,7 @@ los cambios se pierden al apagar.
 
 **Persistencia opcional.** Un disco sin particiones cuyo sector 0 lleva la
 firma `PXPERS01` guarda los bloques modificados de la raíz
-(`kernel/src/drivers/storage/persistencia.rs`). Se crea desde el propio sistema
+(`kernel/src/drivers/storage/persistence.rs`). Se crea desde el propio sistema
 con `persistencia crear N confirmar` (N = número de disco de `persistencia`) o
 en QEMU con `build.py --mode=iso --persistence`. En cada arranque de la ISO el
 núcleo lo detecta y recupera los bloques (`[PERSIST] ... N bloques

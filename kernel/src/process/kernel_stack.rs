@@ -127,7 +127,7 @@ pub fn is_guard_address(fault_addr: u64) -> bool {
 pub fn report_overflow(source: &str, fault_addr: u64, rip: u64, rsp: u64) {
     let guard = (fault_addr as usize) & !(PAGE_SIZE - 1);
     // La línea sale entera aunque otra CPU escriba a la vez (el runner la busca literal).
-    let _line = serial::bloque();
+    let _line = serial::block();
     serial::write_str("[PILA-DESBORDADA] pila de nucleo desbordada (");
     serial::write_str(source);
     serial::write_str("): pid=");
@@ -153,7 +153,7 @@ pub fn report_overflow(source: &str, fault_addr: u64, rip: u64, rsp: u64) {
 /// arrancada aparte del runner, nunca la suite principal.
 pub fn exhaust_for_test() -> i64 {
     if let Some(p) = crate::process::current_process() {
-        let _line = serial::bloque();
+        let _line = serial::block();
         serial::write_str("[PILA-PRUEBA] recursion sin fin en la pila de nucleo: pid=");
         serial::write_usize(p.pid as usize);
         serial::write_str(" base=");

@@ -8,7 +8,7 @@ acepta escalado de ventana …` (RFC 7323) aunque el núcleo hacía lo correcto.
 
 Esta prueba busca en el núcleo los `serial::write_str("[ETIQUETA] …")` que no
 terminan la línea y falla si `headless_runner.py` espera un texto que empieza
-por ese trozo y sigue después: esa traza tiene que ir con `serial::linea`.
+por ese trozo y sigue después: esa traza tiene que ir con `serial::line`.
 """
 import re
 import unittest
@@ -37,7 +37,7 @@ class TrazasDeUnaLinea(unittest.TestCase):
     def test_trazas_buscadas_enteras_van_con_serial_linea(self):
         malas = trazas_partidas_que_la_suite_busca()
         self.assertEqual(malas, [], "trazas en varios trozos que la suite busca enteras "
-                         "(usar serial::linea):\n" + "\n".join(malas))
+                         "(usar serial::line):\n" + "\n".join(malas))
 
 
 if __name__ == "__main__":

@@ -36,8 +36,8 @@ pub const HDA_REG_RIRBSIZE:   usize = 0x5E;
 /// memoria). RIRBCTL: bit 1 habilita el DMA de respuestas (bit 0 = interrupción).
 pub const HDA_CORBCTL_RUN:    u8 = 1 << 1;
 pub const HDA_RBCTL_DMA_EN:   u8 = 1 << 1;
-pub const HDA_CORB_ENTRADAS:  usize = 256;
-pub const HDA_RIRB_ENTRADAS:  usize = 256;
+pub const HDA_CORB_ENTRIES:  usize = 256;
+pub const HDA_RIRB_ENTRIES:  usize = 256;
 
 // Descriptores de Stream de Salida (Output Stream 0 Offset: 0x100)
 pub const HDA_SD_OFFSET:     usize = 0x100;
@@ -89,14 +89,14 @@ pub struct IntelHdaController {
     pub gctl_crst: bool,
     pub codec_vendor_id: u32,
     pub codec_revision: u32,
-    pub codec_subordinados: u32,
+    pub codec_children: u32,
     pub codec_fg_type: u32,
     pub afg_caps: u32,
     pub afg_pcm_sizes: u32,
     pub afg_stream_formats: u32,
     pub afg_input_amps: u32,
     pub afg_output_amps: u32,
-    pub verbo_ok: bool,
+    pub verb_ok: bool,
     pub sample_rate: u32,
     pub channels: u8,
     pub bit_depth: u8,
@@ -109,14 +109,14 @@ pub struct IntelHdaController {
     pub muted: bool,
     /// Búfer de audio real (memoria física contigua) que direcciona el BDL.
     pub buffer_audio: crate::drivers::mmio::DmaBuffer,
-    pub bdl_programada: bool,
+    pub bdl_programmed: bool,
     /// Motores de comandos y respuestas del enlace (CORB/RIRB) en memoria real.
     pub corb: crate::drivers::mmio::DmaBuffer,
     pub rirb: crate::drivers::mmio::DmaBuffer,
     pub corb_wp: u16,
     pub rirb_wp: u16,
-    pub corb_activo: bool,
-    pub verbos_enviados: u64,
+    pub corb_active: bool,
+    pub verbs_sent: u64,
 }
 
 impl IntelHdaController {
@@ -134,14 +134,14 @@ impl IntelHdaController {
             gctl_crst: false,
             codec_vendor_id: 0,
             codec_revision: 0,
-            codec_subordinados: 0,
+            codec_children: 0,
             codec_fg_type: 0,
             afg_caps: 0,
             afg_pcm_sizes: 0,
             afg_stream_formats: 0,
             afg_input_amps: 0,
             afg_output_amps: 0,
-            verbo_ok: false,
+            verb_ok: false,
             sample_rate: 48000,
             channels: 2,
             bit_depth: 16,
@@ -158,13 +158,13 @@ impl IntelHdaController {
             master_volume: 80,
             muted: false,
             buffer_audio: crate::drivers::mmio::DmaBuffer::empty(),
-            bdl_programada: false,
+            bdl_programmed: false,
             corb: crate::drivers::mmio::DmaBuffer::empty(),
             rirb: crate::drivers::mmio::DmaBuffer::empty(),
             corb_wp: 0,
             rirb_wp: 0,
-            corb_activo: false,
-            verbos_enviados: 0,
+            corb_active: false,
+            verbs_sent: 0,
         }
     }
 
@@ -211,18 +211,18 @@ impl IntelHdaController {
         // Salir de reset (GCTL.CRST = 1) y leer el estado global.
         let gctl = crate::drivers::mmio::mmio_read32(base_addr, HDA_REG_GCTL);
         crate::drivers::mmio::mmio_write32(base_addr, HDA_REG_GCTL, gctl | HDA_GCTL_CRST);
-        let listo = crate::drivers::mmio::mmio_wait(
+        let ready = crate::drivers::mmio::mmio_wait(
             || {
                 let g = crate::drivers::mmio::mmio_read32(base_addr, HDA_REG_GCTL);
                 (g & HDA_GCTL_CRST) != 0 && g != 0xFFFF_FFFF
             },
             10_000_000,
         );
-        self.gctl_crst = listo;
+        self.gctl_crst = ready;
         // STATESTS marca, bit a bit, qué códecs respondieron en el enlace.
         self.codecs_detected = mmio(base_addr, HDA_REG_STATESTS);
         crate::drivers::serial::write_str("[HDA] GCTL.CRST=");
-        crate::drivers::serial::write_str(if listo { "1" } else { "0" });
+        crate::drivers::serial::write_str(if ready { "1" } else { "0" });
         crate::drivers::serial::write_str(" STATESTS=");
         crate::drivers::serial::write_hex(self.codecs_detected as usize);
         crate::drivers::serial::write_str("\n");
@@ -234,9 +234,9 @@ impl IntelHdaController {
         }
 
         // ── Motor de comandos y lectura de la identidad del códec ───────────
-        self.iniciar_corb_rirb();
+        self.init_corb_rirb();
         let codec = (self.codecs_detected.trailing_zeros()) as u32;
-        let vendor = self.verbo(codec, 0, 0xF00, 0);
+        let vendor = self.verb(codec, 0, 0xF00, 0);
         crate::drivers::serial::write_str("[HDA] Verbo 0xF00 (VendorId) del codec ");
         crate::drivers::serial::write_u32(codec);
         match vendor {
@@ -248,17 +248,17 @@ impl IntelHdaController {
             None => crate::drivers::serial::write_str(" -> sin respuesta (CORBWP/RIRBWP no avanzan)\n"),
         }
         self.codec_vendor_id = vendor.unwrap_or(0);
-        self.codec_revision = self.verbo(codec, 0, 0xF02, 0).unwrap_or(0);
-        self.codec_subordinados = self.verbo(codec, 0, 0xF04, 0).unwrap_or(0);
-        self.codec_fg_type = self.verbo(codec, 0, 0xF05, 0).unwrap_or(0);
-        let num_fg = self.codec_subordinados & 0xFF;
+        self.codec_revision = self.verb(codec, 0, 0xF02, 0).unwrap_or(0);
+        self.codec_children = self.verb(codec, 0, 0xF04, 0).unwrap_or(0);
+        self.codec_fg_type = self.verb(codec, 0, 0xF05, 0).unwrap_or(0);
+        let num_fg = self.codec_children & 0xFF;
         if num_fg > 0 {
-            let fg = (self.codec_subordinados >> 16) & 0xFF;
-            self.afg_caps = self.verbo(codec, fg, 0xF00, 0x00).unwrap_or(0);
-            self.afg_pcm_sizes = self.verbo(codec, fg, 0xF00, 0x0A).unwrap_or(0);
-            self.afg_stream_formats = self.verbo(codec, fg, 0xF00, 0x0B).unwrap_or(0);
-            self.afg_input_amps = self.verbo(codec, fg, 0xF00, 0x0D).unwrap_or(0);
-            self.afg_output_amps = self.verbo(codec, fg, 0xF00, 0x0C).unwrap_or(0);
+            let fg = (self.codec_children >> 16) & 0xFF;
+            self.afg_caps = self.verb(codec, fg, 0xF00, 0x00).unwrap_or(0);
+            self.afg_pcm_sizes = self.verb(codec, fg, 0xF00, 0x0A).unwrap_or(0);
+            self.afg_stream_formats = self.verb(codec, fg, 0xF00, 0x0B).unwrap_or(0);
+            self.afg_input_amps = self.verb(codec, fg, 0xF00, 0x0D).unwrap_or(0);
+            self.afg_output_amps = self.verb(codec, fg, 0xF00, 0x0C).unwrap_or(0);
             crate::drivers::serial::write_str("[HDA] Codec #");
             crate::drivers::serial::write_u32(codec);
             crate::drivers::serial::write_str(" VendorId=");
@@ -275,13 +275,13 @@ impl IntelHdaController {
             crate::drivers::serial::write_hex(self.afg_stream_formats as usize);
             crate::drivers::serial::write_str("\n");
         }
-        self.verbo_ok = self.codec_vendor_id != 0 && self.codec_vendor_id != 0xFFFF_FFFF;
+        self.verb_ok = self.codec_vendor_id != 0 && self.codec_vendor_id != 0xFFFF_FFFF;
 
         // Formato de la salida real del códec: si declara soportar 48 kHz se
         // publica como tal; si no, se conserva 48 kHz como preferencia del
         // mezclador (no como capacidad del hardware).
         self.setup_bdl_ring();
-        self.is_operational = listo && self.verbo_ok;
+        self.is_operational = ready && self.verb_ok;
         crate::drivers::serial::write_str("[HDA] Subsistema de audio ");
         crate::drivers::serial::write_str(if self.is_operational { "OPERATIVO" } else { "presente pero no operativo" });
         crate::drivers::serial::write_str("\n");
@@ -290,13 +290,13 @@ impl IntelHdaController {
 
     /// Envía un verbo por el mejor camino disponible: el motor CORB/RIRB si
     /// está activo y, si no, el registro de comandos inmediatos.
-    fn verbo(&mut self, codec: u32, node: u32, verbo: u16, payload: u8) -> Option<u32> {
-        if self.corb_activo {
-            if let Some(r) = self.verbo_corb(codec, node, verbo, payload) {
+    fn verb(&mut self, codec: u32, node: u32, verb: u16, payload: u8) -> Option<u32> {
+        if self.corb_active {
+            if let Some(r) = self.verb_corb(codec, node, verb, payload) {
                 return Some(r);
             }
         }
-        self.verbo_inmediato(codec, node, verbo, payload)
+        self.verb_immediate(codec, node, verb, payload)
     }
 
     /// Arranca el motor de comandos CORB/RIRB: dos anillos DMA en memoria física
@@ -304,15 +304,15 @@ impl IntelHdaController {
     /// cualquier sistema operativo) para hablar con los códecs: se escribe el
     /// verbo en el CORB, el controlador lo toma al avanzar el puntero de escritura
     /// y publica la respuesta en el RIRB avanzando el suyo.
-    fn iniciar_corb_rirb(&mut self) -> bool {
+    fn init_corb_rirb(&mut self) -> bool {
         if !self.corb.is_valid() {
-            match crate::drivers::mmio::dma_alloc(HDA_CORB_ENTRADAS * 4, 1024) {
+            match crate::drivers::mmio::dma_alloc(HDA_CORB_ENTRIES * 4, 1024) {
                 Some(b) => self.corb = b,
                 None => return false,
             }
         }
         if !self.rirb.is_valid() {
-            match crate::drivers::mmio::dma_alloc(HDA_RIRB_ENTRADAS * 8, 2048) {
+            match crate::drivers::mmio::dma_alloc(HDA_RIRB_ENTRIES * 8, 2048) {
                 Some(b) => self.rirb = b,
                 None => return false,
             }
@@ -347,50 +347,50 @@ impl IntelHdaController {
         mmio_write8(base, HDA_REG_RIRBCTL, HDA_RBCTL_DMA_EN);
         self.corb_wp = 0;
         self.rirb_wp = 0;
-        let activo = (mmio_read8(base, HDA_REG_CORBCTL) & HDA_CORBCTL_RUN) != 0;
-        self.corb_activo = activo;
+        let active = (mmio_read8(base, HDA_REG_CORBCTL) & HDA_CORBCTL_RUN) != 0;
+        self.corb_active = active;
         crate::drivers::serial::write_str("[HDA] CORB/RIRB: motores ");
-        crate::drivers::serial::write_str(if activo { "arrancados" } else { "no arrancaron" });
+        crate::drivers::serial::write_str(if active { "arrancados" } else { "no arrancaron" });
         crate::drivers::serial::write_str(" (CORB=");
         crate::drivers::serial::write_hex(self.corb.paddr as usize);
         crate::drivers::serial::write_str(" RIRB=");
         crate::drivers::serial::write_hex(self.rirb.paddr as usize);
         crate::drivers::serial::write_str(")\n");
-        activo
+        active
     }
 
     /// Envía un verbo por el CORB y espera su respuesta en el RIRB.
-    fn verbo_corb(&mut self, codec: u32, node: u32, verbo: u16, payload: u8) -> Option<u32> {
-        if !self.corb_activo {
+    fn verb_corb(&mut self, codec: u32, node: u32, verb: u16, payload: u8) -> Option<u32> {
+        if !self.corb_active {
             return None;
         }
         let base = self.mmio_base;
-        let comando = ((codec & 0xF) << 28) | ((node & 0xFF) << 20) | ((verbo as u32) << 8) | (payload as u32);
-        self.corb_wp = (self.corb_wp + 1) % HDA_CORB_ENTRADAS as u16;
+        let command = ((codec & 0xF) << 28) | ((node & 0xFF) << 20) | ((verb as u32) << 8) | (payload as u32);
+        self.corb_wp = (self.corb_wp + 1) % HDA_CORB_ENTRIES as u16;
         // El puntero de escritura del RIRB se lee ANTES de emitir: hay
         // controladoras que responden de forma síncrona dentro de la propia
         // escritura de CORBWP, y entonces leerlo después daría por hecho que la
         // respuesta ya estaba y el sondeo no vería ningún avance.
-        let previo = crate::drivers::mmio::mmio_read16(base, HDA_REG_RIRBWP) & 0xFF;
+        let prev = crate::drivers::mmio::mmio_read16(base, HDA_REG_RIRBWP) & 0xFF;
         let dir = self.corb.vaddr + (self.corb_wp as usize) * 4;
-        unsafe { core::ptr::write_volatile(dir as *mut u32, comando) };
-        crate::drivers::mmio::barrera();
+        unsafe { core::ptr::write_volatile(dir as *mut u32, command) };
+        crate::drivers::mmio::barrier();
         crate::drivers::mmio::mmio_write16(base, HDA_REG_CORBWP, self.corb_wp);
-        self.verbos_enviados += 1;
+        self.verbs_sent += 1;
         // El controlador responde avanzando el puntero de escritura del RIRB.
-        let mut nuevo = previo;
+        let mut new_wp = prev;
         let _ = crate::drivers::mmio::mmio_wait(
             || {
-                nuevo = crate::drivers::mmio::mmio_read16(base, HDA_REG_RIRBWP) & 0xFF;
-                nuevo != previo
+                new_wp = crate::drivers::mmio::mmio_read16(base, HDA_REG_RIRBWP) & 0xFF;
+                new_wp != prev
             },
             8_000_000,
         );
-        if nuevo == previo {
+        if new_wp == prev {
             crate::drivers::serial::write_str("[HDA] CORB/RIRB: el RIRBWP no avanzo (CORBWP=");
             crate::drivers::serial::write_u32(self.corb_wp as u32);
             crate::drivers::serial::write_str(" RIRBWP=");
-            crate::drivers::serial::write_u32(previo as u32);
+            crate::drivers::serial::write_u32(prev as u32);
             crate::drivers::serial::write_str(" CORBRP=");
             crate::drivers::serial::write_u32(crate::drivers::mmio::mmio_read16(base, HDA_REG_CORBRP) as u32);
             crate::drivers::serial::write_str(" CORBSTS=");
@@ -400,41 +400,41 @@ impl IntelHdaController {
             crate::drivers::serial::write_str(")\n");
             return None;
         }
-        self.rirb_wp = nuevo;
+        self.rirb_wp = new_wp;
         let dir = self.rirb.vaddr + (self.rirb_wp as usize) * 8;
-        let respuesta = unsafe { core::ptr::read_volatile(dir as *const u32) };
+        let response = unsafe { core::ptr::read_volatile(dir as *const u32) };
         let info = unsafe { core::ptr::read_volatile((dir + 4) as *const u32) };
         let codec_resp = (info >> 28) & 0xF;
         if codec_resp != codec {
             return None;
         }
-        Some(respuesta)
+        Some(response)
     }
 
     /// Envía un verbo por el bus de comandos inmediatos del controlador (IC/IR)
     /// y devuelve la respuesta del códec, o `None` si no responde.
-    fn verbo_inmediato(&self, codec: u32, node: u32, verbo: u16, payload: u8) -> Option<u32> {
+    fn verb_immediate(&self, codec: u32, node: u32, verb: u16, payload: u8) -> Option<u32> {
         const IC: usize = 0x60;  // comando inmediato (sólo escritura, 32 bits)
         const IR: usize = 0x64;  // respuesta inmediata (sólo lectura)
         const IRS: usize = 0x68; // estado: bit 0 = ocupado, bit 1 = respuesta válida
-        let comando = ((codec & 0xF) << 28) | ((node & 0xFF) << 20) | ((verbo as u32) << 8) | (payload as u32);
+        let command = ((codec & 0xF) << 28) | ((node & 0xFF) << 20) | ((verb as u32) << 8) | (payload as u32);
         // Esperar a que la interfaz esté libre antes de emitir.
         let _ = crate::drivers::mmio::mmio_wait(
             || (crate::drivers::mmio::mmio_read16(self.mmio_base, IRS) & 0x0001) == 0,
             1_000_000,
         );
-        crate::drivers::mmio::mmio_write32(self.mmio_base, IC, comando);
-        let lista = crate::drivers::mmio::mmio_wait(
+        crate::drivers::mmio::mmio_write32(self.mmio_base, IC, command);
+        let list = crate::drivers::mmio::mmio_wait(
             || (crate::drivers::mmio::mmio_read16(self.mmio_base, IRS) & 0x0002) != 0,
             10_000_000,
         );
-        if !lista {
+        if !list {
             return None;
         }
-        let respuesta = crate::drivers::mmio::mmio_read32(self.mmio_base, IR);
+        let response = crate::drivers::mmio::mmio_read32(self.mmio_base, IR);
         // La bandera de "respuesta válida" se limpia escribiendo un 1 en su bit.
         crate::drivers::mmio::mmio_write16(self.mmio_base, IRS, 0x0002);
-        Some(respuesta)
+        Some(response)
     }
 
     /// Configura los 4 descriptores BDL sobre un búfer de audio RESERVADO de
@@ -450,7 +450,7 @@ impl IntelHdaController {
             for e in self.bdl_entries.iter_mut() {
                 *e = HdaBdlEntry { paddr_low: 0, paddr_high: 0, length: 0, flags: 0 };
             }
-            self.bdl_programada = false;
+            self.bdl_programmed = false;
             return;
         }
         for i in 0..4 {
@@ -462,7 +462,7 @@ impl IntelHdaController {
                 flags: 1, // IOC = 1 para generar interrupción al completar cada período
             };
         }
-        self.bdl_programada = true;
+        self.bdl_programmed = true;
     }
 
     /// Escribe muestras de audio PCM de 16 bits en el búfer DMA cíclico REAL
@@ -473,12 +473,12 @@ impl IntelHdaController {
         }
         let bytes_to_write = samples.len() * 2;
         let cap = self.buffer_audio.len;
-        let destino = self.buffer_audio.bytes_mut();
+        let dest = self.buffer_audio.bytes_mut();
         for (i, s) in samples.iter().enumerate() {
             let off = (self.dma_write_offset + i * 2) % cap;
             let b = s.to_le_bytes();
-            destino[off] = b[0];
-            destino[(off + 1) % cap] = b[1];
+            dest[off] = b[0];
+            dest[(off + 1) % cap] = b[1];
         }
         self.dma_write_offset = (self.dma_write_offset + bytes_to_write) % cap;
         self.dma_lpib = (self.dma_lpib + bytes_to_write as u32) % (cap as u32);
@@ -508,9 +508,9 @@ impl IntelHdaController {
                               self.outpay, self.inpay, self.gcap));
         out.push_str(&format!("[HDA] STATESTS=0x{:04x} -> {} codec(s) respondieron\n",
                               self.codecs_detected, self.codecs_detected.count_ones()));
-        if self.verbo_ok {
+        if self.verb_ok {
             out.push_str(&format!("[HDA] Codec VendorId=0x{:08x} Revision=0x{:08x} SubNodes=0x{:08x}\n",
-                                  self.codec_vendor_id, self.codec_revision, self.codec_subordinados));
+                                  self.codec_vendor_id, self.codec_revision, self.codec_children));
             out.push_str(&format!("[HDA] AFG caps=0x{:08x} PCM sizes=0x{:08x} formats=0x{:08x} amps(in/out)=0x{:08x}/0x{:08x}\n",
                                   self.afg_caps, self.afg_pcm_sizes, self.afg_stream_formats,
                                   self.afg_input_amps, self.afg_output_amps));
@@ -518,10 +518,10 @@ impl IntelHdaController {
             out.push_str("[HDA] El codec no respondio a los verbos inmediatos\n");
         }
         out.push_str(&format!("[HDA] Motor de comandos CORB/RIRB: {} | verbos enviados={}\n",
-                              if self.corb_activo { "activo" } else { "inactivo" }, self.verbos_enviados));
+                              if self.corb_active { "activo" } else { "inactivo" }, self.verbs_sent));
         out.push_str(&format!("[HDA] BDL: {} descriptores {} | buffer de audio {} bytes\n",
                               self.bdl_entries.len(),
-                              if self.bdl_programada { "programados en memoria real" } else { "sin memoria" },
+                              if self.bdl_programmed { "programados en memoria real" } else { "sin memoria" },
                               self.buffer_audio.len));
         out.push_str(&format!("[HDA] Periodos DMA completados: {} | Posicion del enlace: {}\n",
                               self.total_dma_periods, self.dma_lpib));

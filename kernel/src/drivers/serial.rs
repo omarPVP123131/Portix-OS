@@ -102,8 +102,8 @@ pub fn init() {
         // [2.1.1] ¿FIFO de 16 bytes operativa? (16550A: IIR bits 7:6 = 11 tras FCR).
         // Con ella, THRE=1 significa FIFO de transmisión vacía: caben 16 bytes.
         let fifo = inb(COM1 + 2) & 0xC0 == 0xC0;
-        TX_HUECOS_FIFO.store(if fifo { 16 } else { 1 }, Ordering::Relaxed);
-        TX_CREDITO.store(0, Ordering::Relaxed);
+        TX_FIFO_SLOTS.store(if fifo { 16 } else { 1 }, Ordering::Relaxed);
+        TX_CREDIT.store(0, Ordering::Relaxed);
         SERIAL_OK.store(true, Ordering::Release);
     }
 
@@ -224,53 +224,53 @@ static mut KMSG: [u8; KMSG_TAM] = [0; KMSG_TAM];
 static KMSG_POS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 #[inline(always)]
-fn kmsg_guardar(b: u8) {
+fn kmsg_store(b: u8) {
     if b == b'\r' { return; }
     let p = KMSG_POS.fetch_add(1, Ordering::Relaxed);
     unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(KMSG).cast::<u8>().add(p % KMSG_TAM), b); }
 }
 
 /// Copia del registro del núcleo (como mucho los últimos 128 KiB), en orden.
-pub fn kmsg_copia() -> alloc::vec::Vec<u8> {
-    let fin = KMSG_POS.load(Ordering::Acquire);
-    let ini = fin.saturating_sub(KMSG_TAM);
-    let mut v = alloc::vec::Vec::with_capacity(fin - ini);
+pub fn kmsg_copy() -> alloc::vec::Vec<u8> {
+    let end = KMSG_POS.load(Ordering::Acquire);
+    let ini = end.saturating_sub(KMSG_TAM);
+    let mut v = alloc::vec::Vec::with_capacity(end - ini);
     let base = core::ptr::addr_of!(KMSG).cast::<u8>();
-    for i in ini..fin {
+    for i in ini..end {
         v.push(unsafe { core::ptr::read_volatile(base.add(i % KMSG_TAM)) });
     }
     v
 }
 
 /// [2.2.0] Capacidad del anillo (lo que `syslog(SYSLOG_ACTION_SIZE_BUFFER)` devuelve).
-pub const KMSG_CAPACIDAD: usize = KMSG_TAM;
+pub const KMSG_CAPACITY: usize = KMSG_TAM;
 
 /// [2.2.0] Bytes del registro entre las posiciones absolutas `ini..fin` (las de
-/// `kmsg_estado().0`), recortadas a lo que sigue en el anillo. Para `syslog(2)`.
-pub fn kmsg_rango(ini: usize, fin: usize) -> (usize, alloc::vec::Vec<u8>) {
-    let escrito = KMSG_POS.load(Ordering::Acquire);
-    let fin = fin.min(escrito);
-    let ini = ini.max(escrito.saturating_sub(KMSG_TAM)).min(fin);
-    let mut v = alloc::vec::Vec::with_capacity(fin - ini);
+/// `kmsg_state().0`), recortadas a lo que sigue en el anillo. Para `syslog(2)`.
+pub fn kmsg_range(ini: usize, end: usize) -> (usize, alloc::vec::Vec<u8>) {
+    let written = KMSG_POS.load(Ordering::Acquire);
+    let end = end.min(written);
+    let ini = ini.max(written.saturating_sub(KMSG_TAM)).min(end);
+    let mut v = alloc::vec::Vec::with_capacity(end - ini);
     let base = core::ptr::addr_of!(KMSG).cast::<u8>();
-    for i in ini..fin {
+    for i in ini..end {
         v.push(unsafe { core::ptr::read_volatile(base.add(i % KMSG_TAM)) });
     }
     (ini, v)
 }
 
 /// Bytes escritos desde el arranque y cuántos se perdieron por el tamaño del anillo.
-pub fn kmsg_estado() -> (usize, usize) {
-    let fin = KMSG_POS.load(Ordering::Relaxed);
-    (fin, fin.saturating_sub(KMSG_TAM))
+pub fn kmsg_state() -> (usize, usize) {
+    let end = KMSG_POS.load(Ordering::Relaxed);
+    (end, end.saturating_sub(KMSG_TAM))
 }
 
 /// [2.1.1] Bytes que aún caben en la FIFO de transmisión desde la última vez que
 /// se vio THRE=1. Antes se leía el LSR dos veces por byte: con KVM o VirtualBox
 /// cada lectura es una salida de la máquina virtual (~2 por carácter escrito).
 /// Ahora se pregunta una vez cada 16 bytes (o cada byte si no hay FIFO).
-static TX_CREDITO: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-static TX_HUECOS_FIFO: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(1);
+static TX_CREDIT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static TX_FIFO_SLOTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(1);
 
 /// [2.2.0] Plazo de la consola cuando el anfitrión no lee (stdout de QEMU
 /// lleno: el UART no vacía su FIFO y el virtserialport retiene los búferes).
@@ -343,7 +343,7 @@ pub fn uart_wait_stats() -> (u64, u64) {
 }
 
 pub fn write_byte(b: u8) {
-    kmsg_guardar(b);
+    kmsg_store(b);
     let kmsg_only_mask = KMSG_ONLY_CPUS.load(Ordering::Relaxed);
     if kmsg_only_mask != 0 && kmsg_only_mask & (1u64 << (crate::arch::percpu::current_index() & 63)) != 0 {
         KMSG_ONLY_BYTES.fetch_add(1, Ordering::Relaxed);
@@ -358,12 +358,12 @@ pub fn write_byte(b: u8) {
     if !SERIAL_OK.load(Ordering::Relaxed) {
         return;
     }
-    let credito = TX_CREDITO.load(Ordering::Relaxed);
-    if credito == 0 {
+    let credit = TX_CREDIT.load(Ordering::Relaxed);
+    if credit == 0 {
         if !wait_uart_tx_ready() { return; }
-        TX_CREDITO.store(TX_HUECOS_FIFO.load(Ordering::Relaxed) - 1, Ordering::Relaxed);
+        TX_CREDIT.store(TX_FIFO_SLOTS.load(Ordering::Relaxed) - 1, Ordering::Relaxed);
     } else {
-        TX_CREDITO.store(credito - 1, Ordering::Relaxed);
+        TX_CREDIT.store(credit - 1, Ordering::Relaxed);
     }
     unsafe { outb(COM1, b); }
 }
@@ -373,11 +373,11 @@ pub fn write_byte(b: u8) {
 // escriban mientras el hilo de esa CPU tiene el cerrojo no se bloquean, como
 // hasta ahora). Entre CPUs distintas serializa cada llamada completa, de modo
 // que las líneas no se mezclan byte a byte. Nunca espera más de ~50 ms.
-const SIN_DUENO: u32 = u32::MAX;
-static DUENO: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(SIN_DUENO);
+const NO_OWNER: u32 = u32::MAX;
+static OWNER: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(NO_OWNER);
 static ANIDAMIENTO: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
-struct GuardSerie(bool);
+struct SerialGuard(bool);
 /// [T-045] Si no se consigue el turno se devuelve `None` y **no se escribe**.
 /// Antes se devolvía un guarda «falso» y el llamador escribía igual: cuando otra
 /// CPU sostenía el cerrojo (por ejemplo inundando la consola), las dos series se
@@ -385,41 +385,41 @@ struct GuardSerie(bool);
 /// y las pruebas que buscan una cadena literal fallaban por el transporte, no
 /// por el núcleo. Es preferible perder una línea entera (se cuenta y se anuncia)
 /// que corromper las de todo el mundo.
-fn tomar() -> Option<GuardSerie> {
+fn acquire() -> Option<SerialGuard> {
     let yo = crate::arch::percpu::current_index() as u32;
-    if DUENO.load(Ordering::Acquire) == yo {
+    if OWNER.load(Ordering::Acquire) == yo {
         ANIDAMIENTO.fetch_add(1, Ordering::Relaxed);
-        return Some(GuardSerie(false));
+        return Some(SerialGuard(false));
     }
-    let mut intentos = 0u32;
-    while DUENO.compare_exchange_weak(SIN_DUENO, yo, Ordering::Acquire, Ordering::Relaxed).is_err() {
+    let mut attempts = 0u32;
+    while OWNER.compare_exchange_weak(NO_OWNER, yo, Ordering::Acquire, Ordering::Relaxed).is_err() {
         core::hint::spin_loop();
-        intentos += 1;
+        attempts += 1;
         // [2.2.0] Si el dueño espera a un anfitrión que no lee, se le espera
         // (su espera ya tiene plazo): abandonar la línea la perdería entera.
-        if output_blocked() { intentos = 0; }
-        if intentos > 5_000_000 { return None; } // nunca colgar la consola
+        if output_blocked() { attempts = 0; }
+        if attempts > 5_000_000 { return None; } // nunca colgar la consola
     }
-    Some(GuardSerie(true))
+    Some(SerialGuard(true))
 }
 
 /// Escrituras abandonadas por falta de turno (se anuncian, nunca se ocultan).
-static PERDIDAS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-static PERDIDAS_ANUNCIADAS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static LOST: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static LOST_REPORTED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
 /// Ya con el turno en la mano: deja constancia de las escrituras perdidas.
-fn anunciar_perdidas() {
-    let p = PERDIDAS.load(Ordering::Relaxed);
-    if p != PERDIDAS_ANUNCIADAS.load(Ordering::Relaxed) {
-        PERDIDAS_ANUNCIADAS.store(p, Ordering::Relaxed);
+fn report_lost() {
+    let p = LOST.load(Ordering::Relaxed);
+    if p != LOST_REPORTED.load(Ordering::Relaxed) {
+        LOST_REPORTED.store(p, Ordering::Relaxed);
         for &b in b"[SERIE-SIN-TURNO] escrituras perdidas=" { write_byte(b); }
         write_num(p as u64);
         write_byte(b'\n');
     }
 }
-impl Drop for GuardSerie {
+impl Drop for SerialGuard {
     fn drop(&mut self) {
-        if self.0 { DUENO.store(SIN_DUENO, Ordering::Release); }
+        if self.0 { OWNER.store(NO_OWNER, Ordering::Release); }
         else if ANIDAMIENTO.load(Ordering::Relaxed) > 0 { ANIDAMIENTO.fetch_sub(1, Ordering::Relaxed); }
     }
 }
@@ -436,15 +436,15 @@ impl Drop for GuardSerie {
 /// turno: la espera se hace con IF como estuviera). El cerrojo es reentrante en
 /// la misma CPU, así que sin esto el `SCHED[...]` del temporizador se colaba en
 /// mitad de la línea igual que antes lo hacía la otra CPU.
-pub struct Bloque { turno: Option<GuardSerie>, if_previo: bool, kmsg_only: bool }
+pub struct Block { turn: Option<SerialGuard>, prev_if: bool, kmsg_only: bool }
 #[must_use = "el turno se suelta al salir del bloque; guárdalo en una variable"]
-pub fn bloque() -> Bloque {
-    let turno = tomar();
+pub fn block() -> Block {
+    let turn = acquire();
     let flags: u64;
     unsafe {
         core::arch::asm!("pushfq", "pop {}", "cli", out(reg) flags, options(preserves_flags));
     }
-    Bloque { turno, if_previo: flags & 0x200 != 0, kmsg_only: false }
+    Block { turn, prev_if: flags & 0x200 != 0, kmsg_only: false }
 }
 
 /// [2.2.0] `bloque()` para una traza del ciclo de vida de los procesos: si
@@ -452,27 +452,27 @@ pub fn bloque() -> Bloque {
 /// del núcleo (dmesg) y no al UART. Con las interrupciones cortadas la tarea no
 /// cambia de CPU ni otra traza de esta CPU se cuela en el modo «sólo dmesg».
 #[must_use = "el turno se suelta al salir del bloque; guárdalo en una variable"]
-pub fn process_line_block() -> Bloque {
-    let mut b = bloque();
+pub fn process_line_block() -> Block {
+    let mut b = block();
     if !process_traces_enabled() {
         KMSG_ONLY_CPUS.fetch_or(1u64 << (crate::arch::percpu::current_index() & 63), Ordering::Relaxed);
         b.kmsg_only = true;
     }
     b
 }
-impl Drop for Bloque {
+impl Drop for Block {
     fn drop(&mut self) {
         if self.kmsg_only {
             KMSG_ONLY_CPUS.fetch_and(!(1u64 << (crate::arch::percpu::current_index() & 63)), Ordering::Relaxed);
         }
-        drop(self.turno.take());
-        if self.if_previo { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }
+        drop(self.turn.take());
+        if self.prev_if { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }
     }
 }
 
 pub fn write_str(s: &str) {
-    let _g = match tomar() { Some(g) => g, None => { PERDIDAS.fetch_add(1, Ordering::Relaxed); return; } };
-    anunciar_perdidas();
+    let _g = match acquire() { Some(g) => g, None => { LOST.fetch_add(1, Ordering::Relaxed); return; } };
+    report_lost();
     for b in s.bytes() {
         if b == b'\n' {
             write_byte(b'\r');
@@ -487,10 +487,10 @@ pub fn write_bytes_raw(s: &[u8]) {
     // pid y punto de llamada. Sirve para identificar quién inunda la consola
     // con memoria cruda (ceros, rodata del núcleo) y rompe las pruebas de texto.
     if s.len() >= 256 {
-        static VISTOS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-        if VISTOS.fetch_add(1, Ordering::Relaxed) < 60 {
+        static SEEN: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+        if SEEN.fetch_add(1, Ordering::Relaxed) < 60 {
             let loc = core::panic::Location::caller();
-            let _g = match tomar() { Some(g) => g, None => GuardSerie(false) };
+            let _g = match acquire() { Some(g) => g, None => SerialGuard(false) };
             for &b in b"[SERIE-BULTO] n=" { write_byte(b); }
             write_num(s.len() as u64);
             for &b in b" pid=" { write_byte(b); }
@@ -502,8 +502,8 @@ pub fn write_bytes_raw(s: &[u8]) {
             write_byte(b'\n');
         }
     }
-    let _g = match tomar() { Some(g) => g, None => { PERDIDAS.fetch_add(1, Ordering::Relaxed); return; } };
-    anunciar_perdidas();
+    let _g = match acquire() { Some(g) => g, None => { LOST.fetch_add(1, Ordering::Relaxed); return; } };
+    report_lost();
     for &b in s {
         write_byte(b);
     }
@@ -517,9 +517,9 @@ pub fn write_bytes_raw(s: &[u8]) {
 /// a diferencia de `write_bytes_raw`, sin el rastro `[SERIE-BULTO]` (un bloque
 /// de usuario de 256 B es normal) y sin descartar nunca los datos: si no hay
 /// turno se escribe igual, porque perder salida de usuario es peor.
-pub fn write_bytes_usuario(s: &[u8]) {
-    let _g = tomar();
-    if _g.is_some() { anunciar_perdidas(); } else { PERDIDAS.fetch_add(1, Ordering::Relaxed); }
+pub fn write_bytes_user(s: &[u8]) {
+    let _g = acquire();
+    if _g.is_some() { report_lost(); } else { LOST.fetch_add(1, Ordering::Relaxed); }
     for &b in s {
         write_byte(b);
     }
@@ -537,7 +537,7 @@ pub fn write_bytes_usuario(s: &[u8]) {
 /// secuencias de color que el runner interpreta); todo lo demás por debajo de
 /// 0x20, el 0x7F y los bytes >= 0x80 se sustituyen por `.`. No es una pérdida
 /// silenciosa: la prueba de T-045 exige que la serie no lleve NUL.
-pub fn write_bytes_texto(s: &[u8]) {
+pub fn write_bytes_text(s: &[u8]) {
     let mut buf = [0u8; 128];
     let mut n = 0usize;
     for &b in s {
@@ -639,27 +639,27 @@ pub fn write_hex(n: usize) {
 /// ocupado, el trozo se descarta. La suite busca algunas trazas literalmente
 /// (T1b `[SYS] MMAP perezoso … off=`) y fallaba de vez en cuando sólo en la CI.
 /// Formatea en la pila (hasta 192 bytes, sin montículo) y escribe sin perder.
-pub fn linea(args: core::fmt::Arguments) {
+pub fn line(args: core::fmt::Arguments) {
     // 256 B en la pila; si la línea no cabe se corta pero conserva el salto
     // final (si no, la siguiente traza quedaría pegada a ésta).
-    struct Buf { b: [u8; 256], n: usize, cortada: bool, salto: bool }
+    struct Buf { b: [u8; 256], n: usize, truncated: bool, line_break: bool }
     impl core::fmt::Write for Buf {
         fn write_str(&mut self, s: &str) -> core::fmt::Result {
             for &c in s.as_bytes() {
-                if self.n + 4 > self.b.len() { self.cortada = true; break; }
+                if self.n + 4 > self.b.len() { self.truncated = true; break; }
                 if c == b'\n' { self.b[self.n] = b'\r'; self.n += 1; }
                 self.b[self.n] = c; self.n += 1;
-                self.salto = c == b'\n';
+                self.line_break = c == b'\n';
             }
             Ok(())
         }
     }
-    let mut buf = Buf { b: [0; 256], n: 0, cortada: false, salto: false };
+    let mut buf = Buf { b: [0; 256], n: 0, truncated: false, line_break: false };
     let _ = core::fmt::write(&mut buf, args);
-    if buf.cortada && !buf.salto {
+    if buf.truncated && !buf.line_break {
         buf.b[buf.n] = b'\r'; buf.b[buf.n + 1] = b'\n'; buf.n += 2;
     }
-    write_bytes_usuario(&buf.b[..buf.n]);
+    write_bytes_user(&buf.b[..buf.n]);
 }
 
 /// Mensaje simple — compatibilidad con el código existente: log("TAG", "msg")

@@ -66,7 +66,7 @@ struct Lock {
 }
 
 static TABLE: Spinlock<[Option<Lock>; MAX_LOCKS]> = Spinlock::new([None; MAX_LOCKS]);
-/// [2.2.0] ¿Puede haber alguna entrada en `TABLA`? Se pone a true (con la
+/// [2.2.0] ¿Puede haber alguna entrada en `TABLE`? Se pone a true (con la
 /// tabla tomada) al crear un cerrojo y se recalcula al soltarlos. Así `close`,
 /// `dup` y la salida no recorren las 128 entradas (~8 KiB, hasta tres veces
 /// por `close`) cuando nadie usa cerrojos, que es lo normal.

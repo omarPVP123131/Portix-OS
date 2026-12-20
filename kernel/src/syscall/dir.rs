@@ -32,7 +32,7 @@ pub(super) fn sys_getdents(path_ptr: usize, buf: usize, count: usize) -> i64 {
 
     // [CICLO 51 / L3c] cualquier montaje bajo el contrato (raiz ext2, ramfs,
     // /boot): antes solo ramfs, y la FAT (ya sin arbol) devolvia 0 entradas.
-    if crate::drivers::storage::vfs::es_ruta_fs(path) {
+    if crate::drivers::storage::vfs::is_fs_path(path) {
         return sys_getdents_ramfs(path, buf, count);
     }
 
@@ -134,12 +134,12 @@ pub(super) fn sys_mkdir(path_ptr: usize, mode: u32) -> i64 {
     }
     let r = may_write_parent(&Credential::for_files(), path); // [T-189]
     if r != 0 { return r as i64; }
-    if vfs::es_ruta_fs(path) {
+    if vfs::is_fs_path(path) {
         // [CICLO 51] contrato `SistemaDeFicheros`: EEXIST / ENOENT / ENOTDIR / ENOSPC exactos
         // [T-189] El modo pedido (permisos y sticky) menos la umask, como
         // Linux; antes siempre 0777 & !umask (ramfs) o 0755 (ext2).
         let m = mode & 0o1777 & !process::current_umask();
-        return match vfs::con_fs(path, |fs| fs.crear_directorio(path, m).and_then(|()| if m == 0 { fs.cambiar_modo(path, 0) } else { Ok(()) })) { Some(Ok(())) => 0, Some(Err(e)) => -(e as i64), None => -2 };
+        return match vfs::with_fs(path, |fs| fs.crear_directorio(path, m).and_then(|()| if m == 0 { fs.cambiar_modo(path, 0) } else { Ok(()) })) { Some(Ok(())) => 0, Some(Err(e)) => -(e as i64), None => -2 };
     }
 
     // [T-001] Sin raiz montada bajo el contrato no hay sistema de ficheros
@@ -164,10 +164,10 @@ pub(super) fn sys_rmdir(path_ptr: usize) -> i32 {
     let r = may_delete(&Credential::for_files(), path); // [T-189]
     if r != 0 { return r; }
 
-    if vfs::es_ruta_fs(path) {
+    if vfs::is_fs_path(path) {
         let dying = xattr::inode_dying_with(path); // [T-170]
         // [CICLO 51] contrato `SistemaDeFicheros`: ENOENT / ENOTDIR / ENOTEMPTY exactos
-        return match vfs::con_fs(path, |fs| fs.eliminar_directorio(path)) {
+        return match vfs::with_fs(path, |fs| fs.eliminar_directorio(path)) {
             Some(Ok(())) => { xattr::forget_removed_inode(dying); 0 }
             Some(Err(e)) => -e,
             None => -2,
@@ -232,13 +232,13 @@ fn create_special_node(raw: &str, mode: u32) -> i32 {
         // Dispositivos fuera de ramfs: EPERM, nunca un 0 sin nodo detrás.
         if mode & 0o170000 == 0o100000 || mode & 0o170000 == 0o010000 {
             // [T-001] fichero regular o FIFO: el contrato recibe tipo + permisos
-            return match vfs::con_fs(path, |fs| fs.crear(path, (mode & 0o170000) | (mode & 0o777 & !umask))) {
+            return match vfs::with_fs(path, |fs| fs.crear(path, (mode & 0o170000) | (mode & 0o777 & !umask))) {
                 Some(Ok(())) => 0,
                 Some(Err(e)) => -e,
                 None => -30, // EROFS: /boot FAT, devfs
             };
         }
-        return if vfs::con_fs(path, |_| ()).is_some() { -1 } else { -30 };
+        return if vfs::with_fs(path, |_| ()).is_some() { -1 } else { -30 };
     }
     if vfs::with_ramfs(|ram| ram.get_metadata(path).is_some()) { return -17; } // -EEXIST
     let ok = vfs::with_ramfs(|ram| ram.create(path) && ram.set_type(path, mode & 0o170000, mode & 0o777 & !umask));
@@ -318,7 +318,7 @@ pub(super) fn sys_getdents64(fd: i32, buf_ptr: usize, count: usize) -> i64 {
         process::FdType::FsFile(info) => {
             let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("");
             let mut list = alloc::vec::Vec::new();
-            list.extend(crate::drivers::storage::vfs::listar_fs(path_str));
+            list.extend(crate::drivers::storage::vfs::list_fs(path_str));
             list
         }
         _ => return -20, // -ENOTDIR

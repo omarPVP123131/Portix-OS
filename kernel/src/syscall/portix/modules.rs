@@ -148,7 +148,7 @@ pub(in crate::syscall) fn sys_finit_module(fd: i32, uargs_ptr: usize, flags: i32
     let mut img = alloc::vec![0u8; tam];
     let mut done = 0usize;
     while done < tam {
-        match crate::drivers::storage::vfs::leer_fs(path, done as u64, &mut img[done..]) {
+        match crate::drivers::storage::vfs::read_fs(path, done as u64, &mut img[done..]) {
             Ok(n) if n > 0 => done += n,
             _ => return -5,                                        // EIO
         }

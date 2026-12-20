@@ -21,7 +21,7 @@ impl AtaDrive {
     pub fn info(&self) -> &DriveInfo { &self.info }
 
     pub fn read_sectors(&mut self, lba: u64, count: usize, buf: &mut [u8]) -> AtaResult<()> {
-        let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
+        let _io = crate::drivers::storage::traits::IO_LOCK.lock();
         self.check(lba, count, buf.len())?;
         if count == 0 { return Ok(()); }
         if self.info.lba48 || lba >= (1 << 28) {
@@ -32,7 +32,7 @@ impl AtaDrive {
     }
 
     pub fn write_sectors(&mut self, lba: u64, count: usize, buf: &[u8]) -> AtaResult<()> {
-        let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
+        let _io = crate::drivers::storage::traits::IO_LOCK.lock();
         self.check(lba, count, buf.len())?;
         if count == 0 { return Ok(()); }
         if self.info.lba48 || lba >= (1 << 28) {
@@ -45,40 +45,40 @@ impl AtaDrive {
     /// [2.2.0] `write_sectors` con los datos en trozos seguidos. Si cabe en
     /// una orden DMA (LBA48), los trozos se copian directamente al búfer de
     /// DMA; si no, o si el DMA falla, se juntan y se escribe como siempre.
-    pub fn write_sectors_trozos(&mut self, lba: u64, count: usize, trozos: &[&[u8]]) -> AtaResult<()> {
-        let total: usize = trozos.iter().map(|t| t.len()).sum();
+    pub fn write_sectors_chunks(&mut self, lba: u64, count: usize, chunks: &[&[u8]]) -> AtaResult<()> {
+        let total: usize = chunks.iter().map(|t| t.len()).sum();
         {
-            let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
+            let _io = crate::drivers::storage::traits::IO_LOCK.lock();
             self.check(lba, count, total)?;
             if count == 0 { return Ok(()); }
-            if self.info.lba48 && count <= dma_sectores_max() && self.dma_usable() {
+            if self.info.lba48 && count <= dma_max_sectors() && self.dma_usable() {
                 unsafe {
                     let dbuf = &*core::ptr::addr_of!(DMA_BUF);
                     let mut off = 0usize;
-                    for t in trozos {
+                    for t in chunks {
                         core::ptr::copy_nonoverlapping(t.as_ptr(), (dbuf.vaddr as *mut u8).add(off), t.len());
                         off += t.len();
                     }
                     // Puntero nulo: los datos ya están en el búfer de DMA.
-                    if self.dma_orden(lba, count, core::ptr::null_mut(), 0, true, true).is_ok() { return Ok(()); }
+                    if self.dma_command(lba, count, core::ptr::null_mut(), 0, true, true).is_ok() { return Ok(()); }
                 }
             }
         }
         let mut v = alloc::vec::Vec::with_capacity(total);
-        for t in trozos { v.extend_from_slice(t); }
+        for t in chunks { v.extend_from_slice(t); }
         self.write_sectors(lba, count, &v)
     }
 
     pub fn flush(&mut self) -> AtaResult<()> {
-        let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
-        let t0 = perfil::tsc();
-        let r = self.flush_sin_cerrojo();
-        perfil::sumar(&perfil::VACIADOS_CACHE, 1);
-        perfil::sumar(&perfil::CICLOS_VACIADO_CACHE, perfil::tsc().wrapping_sub(t0));
+        let _io = crate::drivers::storage::traits::IO_LOCK.lock();
+        let t0 = profile::tsc();
+        let r = self.flush_unlocked();
+        profile::add(&profile::CACHE_FLUSHES, 1);
+        profile::add(&profile::CACHE_FLUSH_CYCLES, profile::tsc().wrapping_sub(t0));
         r
     }
 
-    fn flush_sin_cerrojo(&mut self) -> AtaResult<()> {
+    fn flush_unlocked(&mut self) -> AtaResult<()> {
         unsafe {
             let c = self.chan;
             let head = if self.is_slave { 0xB0u8 } else { 0xA0u8 };
@@ -105,9 +105,9 @@ impl AtaDrive {
         // la preparación del comando son ~12 accesos a puertos por orden.
         let mut s = 0usize;
         while s < count {
-            let n = (count - s).min(SECTORES_POR_ORDEN);
+            let n = (count - s).min(SECTORS_PER_COMMAND);
             let cur = lba + s as u64;
-            if self.dma_usable() && self.dma_orden(cur, n, buf.as_mut_ptr(), s, false, false).is_ok() {
+            if self.dma_usable() && self.dma_command(cur, n, buf.as_mut_ptr(), s, false, false).is_ok() {
                 s += n;
                 continue;
             }
@@ -119,7 +119,7 @@ impl AtaDrive {
             c.outb(reg::LBA_HI,     (cur >> 16) as u8);
             c.outb(reg::COMMAND,     cmd::READ_PIO);
             c.delay400ns();
-            Self::leer_sectores_orden(c, buf, s, n)?;
+            Self::read_sectors_command(c, buf, s, n)?;
             s += n;
         }
         Ok(())
@@ -131,9 +131,9 @@ impl AtaDrive {
         // [2.1.1] Hasta SECTORES_POR_ORDEN sectores por orden (antes uno).
         let mut s = 0usize;
         while s < count {
-            let n = (count - s).min(SECTORES_POR_ORDEN);
+            let n = (count - s).min(SECTORS_PER_COMMAND);
             let cur = lba + s as u64;
-            if self.dma_usable() && self.dma_orden(cur, n, buf.as_ptr() as *mut u8, s, true, false).is_ok() {
+            if self.dma_usable() && self.dma_command(cur, n, buf.as_ptr() as *mut u8, s, true, false).is_ok() {
                 s += n;
                 continue;
             }
@@ -145,7 +145,7 @@ impl AtaDrive {
             c.outb(reg::LBA_HI,     (cur >> 16) as u8);
             c.outb(reg::COMMAND,     cmd::WRITE_PIO);
             c.delay400ns();
-            Self::escribir_sectores_orden(c, buf, s, n)?;
+            Self::write_sectors_command(c, buf, s, n)?;
             s += n;
         }
         // [T-012, 89ª] Sin FLUSH CACHE por cada escritura: era un fsync del fichero
@@ -162,13 +162,13 @@ impl AtaDrive {
         while s < count {
             let cur = lba + s as u64;
             if self.dma_usable() {
-                let n = (count - s).min(dma_sectores_max()); // [2.2.0] órdenes grandes
-                if self.dma_orden(cur, n, buf.as_mut_ptr(), s, false, true).is_ok() {
+                let n = (count - s).min(dma_max_sectors()); // [2.2.0] órdenes grandes
+                if self.dma_command(cur, n, buf.as_mut_ptr(), s, false, true).is_ok() {
                     s += n;
                     continue;
                 }
             }
-            let n = (count - s).min(SECTORES_POR_ORDEN);
+            let n = (count - s).min(SECTORS_PER_COMMAND);
             c.select_drive(0xE0 | slave_bit)?;
             c.outb(reg::FEATURES,    0);
             c.outb(reg::SECTOR_CNT,  0); // byte alto del contador (n <= 128)
@@ -182,7 +182,7 @@ impl AtaDrive {
             c.outb(reg::LBA_HI,     (cur >> 16) as u8);
             c.outb(reg::COMMAND,     cmd::READ_PIO_EXT);
             c.delay400ns();
-            Self::leer_sectores_orden(c, buf, s, n)?;
+            Self::read_sectors_command(c, buf, s, n)?;
             s += n;
         }
         Ok(())
@@ -195,13 +195,13 @@ impl AtaDrive {
         while s < count {
             let cur = lba + s as u64;
             if self.dma_usable() {
-                let n = (count - s).min(dma_sectores_max()); // [2.2.0] órdenes grandes
-                if self.dma_orden(cur, n, buf.as_ptr() as *mut u8, s, true, true).is_ok() {
+                let n = (count - s).min(dma_max_sectors()); // [2.2.0] órdenes grandes
+                if self.dma_command(cur, n, buf.as_ptr() as *mut u8, s, true, true).is_ok() {
                     s += n;
                     continue;
                 }
             }
-            let n = (count - s).min(SECTORES_POR_ORDEN);
+            let n = (count - s).min(SECTORS_PER_COMMAND);
             c.select_drive(0xE0 | slave_bit)?;
             c.outb(reg::FEATURES,    0);
             c.outb(reg::SECTOR_CNT,  0); // byte alto del contador (n <= 128)
@@ -215,7 +215,7 @@ impl AtaDrive {
             c.outb(reg::LBA_HI,     (cur >> 16) as u8);
             c.outb(reg::COMMAND,     cmd::WRITE_PIO_EXT);
             c.delay400ns();
-            Self::escribir_sectores_orden(c, buf, s, n)?;
+            Self::write_sectors_command(c, buf, s, n)?;
             s += n;
         }
         // [T-012, 89ª] Sin FLUSH CACHE por cada escritura: era un fsync del fichero
@@ -234,10 +234,10 @@ impl AtaDrive {
 
     /// Recoge los `n` sectores de una orden de lectura PIO: el disco levanta DRQ
     /// para cada uno. Tras cada sector pasan las IRQ pendientes ([T-026]).
-    unsafe fn leer_sectores_orden(c: &Channel, buf: &mut [u8], primero: usize, n: usize) -> AtaResult<()> {
+    unsafe fn read_sectors_command(c: &Channel, buf: &mut [u8], first: usize, n: usize) -> AtaResult<()> {
         for k in 0..n {
             c.wait_drq()?;
-            Self::pio_read_sector(c, buf, (primero + k) * 512);
+            Self::pio_read_sector(c, buf, (first + k) * 512);
             crate::mem::paging::breathe(); // [T-026] un sector leído: pasan las IRQ pendientes
             let st = c.inb(reg::STATUS);
             if st & status::ERR != 0 {
@@ -254,10 +254,10 @@ impl AtaDrive {
     /// pide cada uno con DRQ. Tras el último se espera a que lo grabe y se mira
     /// el estado (antes, con un sector por orden, el error del último no se veía
     /// hasta la orden siguiente).
-    unsafe fn escribir_sectores_orden(c: &Channel, buf: &[u8], primero: usize, n: usize) -> AtaResult<()> {
+    unsafe fn write_sectors_command(c: &Channel, buf: &[u8], first: usize, n: usize) -> AtaResult<()> {
         for k in 0..n {
             c.wait_drq()?;
-            Self::pio_write_sector(c, buf, (primero + k) * 512);
+            Self::pio_write_sector(c, buf, (first + k) * 512);
             crate::mem::paging::breathe(); // [T-026]
         }
         let st = c.wait_not_busy()?;
@@ -294,8 +294,8 @@ impl BlockDevice for AtaDrive {
         self.write_sectors(lba, count, buf)
     }
 
-    fn write_sectors_trozos(&mut self, lba: u64, count: usize, trozos: &[&[u8]]) -> Result<(), AtaError> {
-        self.write_sectors_trozos(lba, count, trozos)
+    fn write_sectors_chunks(&mut self, lba: u64, count: usize, chunks: &[&[u8]]) -> Result<(), AtaError> {
+        self.write_sectors_chunks(lba, count, chunks)
     }
 
     fn flush_cache(&mut self) -> Result<(), AtaError> {

@@ -84,7 +84,7 @@ pub(super) fn sys_uname(buf_ptr: usize) -> i64 {
 pub(super) fn sys_uptime() -> u64 {
     let ticks = crate::time::pit::ticks();
     if serial::trace_enabled() {
-        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[SYS] UPTIME ticks=");
             serial::write_usize(ticks as usize);
             serial::write_str("\n");

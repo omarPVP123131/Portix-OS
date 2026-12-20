@@ -264,7 +264,7 @@ pub struct MountEntry {
 }
 
 /// [T-103] Siguiente id de montaje; nunca se reutiliza (como en Linux).
-static SIGUIENTE_ID_MONTAJE: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
+static NEXT_MOUNT_ID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
 
 #[derive(Copy, Clone)]
 pub struct UniversalSymlink {

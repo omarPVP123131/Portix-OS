@@ -102,7 +102,7 @@ pub fn medir() -> Medidas {
             let mut leido = 0u64;
             let t0 = crate::system::devsuite::read_tsc();
             while (leido as usize) < tam {
-                match crate::drivers::storage::vfs::leer_fs(FICHERO_LECTURA, leido, &mut buf) {
+                match crate::drivers::storage::vfs::read_fs(FICHERO_LECTURA, leido, &mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => leido += n as u64,
                 }
@@ -115,11 +115,11 @@ pub fn medir() -> Medidas {
             else { m.ext2_bytes = leido; m.ext2_us = us; m.ext2_kbps = kbps; }
         };
         // Fria de verdad: se descarta la cache antes (es write-through, no se pierde nada).
-        let _ = crate::drivers::storage::vfs::con_fs(FICHERO_LECTURA, |fs| fs.descartar_cache_bloques());
+        let _ = crate::drivers::storage::vfs::with_fs(FICHERO_LECTURA, |fs| fs.descartar_cache_bloques());
         pasada(&mut m, false);
         pasada(&mut m, true);
     }
-    if let Some(Some((a, f, bytes))) = crate::drivers::storage::vfs::con_fs(FICHERO_LECTURA, |fs| fs.cache_bloques()) {
+    if let Some(Some((a, f, bytes))) = crate::drivers::storage::vfs::with_fs(FICHERO_LECTURA, |fs| fs.cache_bloques()) {
         m.cache_aciertos = a; m.cache_fallos = f; m.cache_bytes = bytes as u64;
     }
     *ULTIMAS.lock() = Some(m);

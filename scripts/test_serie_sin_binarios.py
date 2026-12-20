@@ -92,7 +92,7 @@ class SalvaguardasDelTransporte(unittest.TestCase):
 
         El patron del defecto era `for … { serial::write_byte(buf[i]) }` sobre
         un buffer del llamador: asi `sendfile` a stdout inundaba la consola con
-        ceros y punteros. La forma correcta es `serial::write_bytes_texto(..)`,
+        ceros y punteros. La forma correcta es `serial::write_bytes_text(..)`,
         que sanea lo no imprimible; esta prueba acepta esa y ninguna otra.
         """
         sospechosos = []
@@ -107,7 +107,7 @@ class SalvaguardasDelTransporte(unittest.TestCase):
                 linea = texto[: m.start()].count("\n") + 1
                 # La unica forma admitida es delegar en el saneador de texto.
                 fragmento = texto[m.start(): m.start() + 400]
-                if "write_bytes_texto" in fragmento:
+                if "write_bytes_text" in fragmento:
                     continue
                 sospechosos.append(f"{ruta.relative_to(ROOT)}:{linea}")
         self.assertEqual(

@@ -91,7 +91,7 @@ static FILES: Spinlock<DrmFiles> = Spinlock::new(DrmFiles::new());
 static FLIP_BUSY: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 static FIRST_FLIP_REPORTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
-pub fn abrir_archivo(flags: u32) -> Result<u32, i64> {
+pub fn open_file(flags: u32) -> Result<u32, i64> {
     let mut files = FILES.lock();
     if files.files.len() >= MAX_DRM_FILES { return Err(-23); } // ENFILE
     if files.files.try_reserve(1).is_err() { return Err(-12); }
@@ -101,13 +101,13 @@ pub fn abrir_archivo(flags: u32) -> Result<u32, i64> {
     Ok(id)
 }
 
-pub fn retener_archivo(id: u32) {
+pub fn retain_file(id: u32) {
     if let Some(file) = FILES.lock().files.iter_mut().find(|f| f.id == id) {
         file.refs = file.refs.saturating_add(1);
     }
 }
 
-pub fn cerrar_archivo(id: u32) {
+pub fn close_file(id: u32) {
     let mut files = FILES.lock();
     if let Some(i) = files.files.iter().position(|f| f.id == id) {
         let file = &mut files.files[i];
@@ -116,24 +116,24 @@ pub fn cerrar_archivo(id: u32) {
     }
 }
 
-pub fn flags_archivo(id: u32) -> Result<u32, i64> {
+pub fn file_flags(id: u32) -> Result<u32, i64> {
     FILES.lock().files.iter().find(|f| f.id == id && f.refs != 0).map(|f| f.flags).ok_or(-9)
 }
 
-pub fn cambiar_flags_archivo(id: u32, flags: u32) -> Result<(), i64> {
+pub fn set_file_flags(id: u32, flags: u32) -> Result<(), i64> {
     let mut files = FILES.lock();
     let file = files.files.iter_mut().find(|f| f.id == id && f.refs != 0).ok_or(-9i64)?;
     file.flags = (file.flags & !0x800) | (flags & 0x800); // F_SETFL: O_NONBLOCK
     Ok(())
 }
 
-pub fn tiene_eventos(id: u32) -> bool {
+pub fn has_events(id: u32) -> bool {
     FILES.lock().files.iter().any(|f| f.id == id && f.refs != 0 && !f.events.is_empty())
 }
 
 /// Devuelve sólo eventos completos; un búfer pequeño no consume el siguiente.
 /// -EAGAIN indica cola vacía; el syscall decide si debe bloquear o devolverlo.
-pub fn leer_eventos(id: u32, buf: usize, count: usize) -> Result<usize, i64> {
+pub fn read_events(id: u32, buf: usize, count: usize) -> Result<usize, i64> {
     let mut files = FILES.lock();
     let file = files.files.iter_mut().find(|f| f.id == id && f.refs != 0).ok_or(-9i64)?;
     if file.events.is_empty() { return Err(-11); }
@@ -151,7 +151,7 @@ pub fn leer_eventos(id: u32, buf: usize, count: usize) -> Result<usize, i64> {
     Ok(copied)
 }
 
-fn reservar_evento(id: u32) -> Result<(), i64> {
+fn reserve_event(id: u32) -> Result<(), i64> {
     let mut files = FILES.lock();
     let file = files.files.iter_mut().find(|f| f.id == id && f.refs != 0).ok_or(-9i64)?;
     if file.events.len() + file.pending >= MAX_DRM_EVENTS { return Err(-12); }
@@ -160,16 +160,16 @@ fn reservar_evento(id: u32) -> Result<(), i64> {
     Ok(())
 }
 
-fn completar_flip(id: u32, user_data: u64, reservado: bool, exito: bool) {
+fn complete_flip(id: u32, user_data: u64, reserved: bool, success: bool) {
     let mut files = FILES.lock();
-    if exito { files.sequence = files.sequence.wrapping_add(1); }
+    if success { files.sequence = files.sequence.wrapping_add(1); }
     let sequence = files.sequence;
-    if !reservado { return; }
+    if !reserved { return; }
     let ticks = crate::time::pit::ticks();
     if let Some(i) = files.files.iter().position(|f| f.id == id) {
         let file = &mut files.files[i];
         file.pending = file.pending.saturating_sub(1);
-        if exito && file.refs != 0 {
+        if success && file.refs != 0 {
             file.events.push(FlipEvent {
                 kind: 2, length: 32, user_data,
                 tv_sec: (ticks / 100) as u32, tv_usec: ((ticks % 100) * 10_000) as u32,
@@ -180,12 +180,12 @@ fn completar_flip(id: u32, user_data: u64, reservado: bool, exito: bool) {
     }
 }
 
-pub fn disponible() -> bool {
+pub fn available() -> bool {
     let mode = crate::graphics::driver::framebuffer::FB_MODE.lock();
     mode.phys != 0 && mode.width != 0 && mode.height != 0 && matches!(mode.bpp, 24 | 32)
 }
 
-fn liberar_paginas(pages: &[usize]) {
+fn release_pages(pages: &[usize]) {
     for &page in pages { paging::free_user_frame(page); }
 }
 
@@ -193,7 +193,7 @@ pub fn create_dumb(width: u32, height: u32, bpp: u32, flags: u32) -> Result<Dumb
     if flags != 0 || bpp != 32 || width == 0 || height == 0 || width > 4096 || height > 4096 {
         return Err(-22);
     }
-    if !disponible() { return Err(-19); }
+    if !available() { return Err(-19); }
     let pitch = (width as usize).checked_mul(4).ok_or(-22i64)?;
     let size = pitch.checked_mul(height as usize).ok_or(-12i64)?;
     if size > MAX_DUMB_BYTES { return Err(-12); }
@@ -206,13 +206,13 @@ pub fn create_dumb(width: u32, height: u32, bpp: u32, flags: u32) -> Result<Dumb
     if pages.try_reserve(count).is_err() { return Err(-12); }
     for _ in 0..count {
         let Some(page) = paging::allocate_user_frame() else {
-            liberar_paginas(&pages);
+            release_pages(&pages);
             return Err(-12);
         };
         unsafe { core::ptr::write_bytes(paging::phys_to_virt(page) as *mut u8, 0, paging::PAGE_SIZE); }
         if frames::retain(page) == 0 {
             paging::free_user_frame(page);
-            liberar_paginas(&pages);
+            release_pages(&pages);
             return Err(-12);
         }
         pages.push(page);
@@ -245,7 +245,7 @@ pub fn retain_mapping(offset: u64, len: usize) -> Result<Vec<usize>, i64> {
     if pages.try_reserve(count).is_err() { return Err(-12); }
     for &page in &object.pages[..count] {
         if frames::retain(page) == 0 {
-            liberar_paginas(&pages);
+            release_pages(&pages);
             return Err(-12);
         }
         pages.push(page);
@@ -297,15 +297,15 @@ pub fn destroy_dumb(handle: u32) -> Result<(), i64> {
         state.total_dumb_bytes = state.total_dumb_bytes.saturating_sub(object.info.size as usize);
         object.pages
     };
-    liberar_paginas(&pages);
+    release_pages(&pages);
     Ok(())
 }
 
-fn copiar_a_lfb(crtc_id: u32, fb_id: u32, x: u32, y: u32,
-                 mode_valid: u32, width: u16, height: u16, anunciar: bool) -> Result<(), i64> {
+fn copy_to_lfb(crtc_id: u32, fb_id: u32, x: u32, y: u32,
+                 mode_valid: u32, width: u16, height: u16, announce: bool) -> Result<(), i64> {
     if crtc_id != 1 || fb_id == 0 || x != 0 || y != 0 || mode_valid != 1 { return Err(-22); }
     let mode = *crate::graphics::driver::framebuffer::FB_MODE.lock();
-    if !disponible() || mode.width != width as usize || mode.height != height as usize { return Err(-22); }
+    if !available() || mode.width != width as usize || mode.height != height as usize { return Err(-22); }
     let fb = get_fb(fb_id)?;
     if fb.width as usize != mode.width || fb.height as usize != mode.height { return Err(-22); }
     let (offset, size) = {
@@ -327,7 +327,7 @@ fn copiar_a_lfb(crtc_id: u32, fb_id: u32, x: u32, y: u32,
                     let page_index = object_offset / paging::PAGE_SIZE;
                     let within = object_offset & (paging::PAGE_SIZE - 1);
                     let chunk = (paging::PAGE_SIZE - within).min(row_bytes - done);
-                    if page_index >= pages.len() { liberar_paginas(&pages); return Err(-22); }
+                    if page_index >= pages.len() { release_pages(&pages); return Err(-22); }
                     unsafe {
                         let src = (paging::phys_to_virt(pages[page_index]) + within) as *const u8;
                         let dst = (mode.phys as usize + row * mode.pitch + done) as *mut u8;
@@ -344,7 +344,7 @@ fn copiar_a_lfb(crtc_id: u32, fb_id: u32, x: u32, y: u32,
                     let object_offset = row * fb.pitch as usize + x * 4;
                     let page_index = object_offset / paging::PAGE_SIZE;
                     let within = object_offset & (paging::PAGE_SIZE - 1);
-                    if page_index >= pages.len() { liberar_paginas(&pages); return Err(-22); }
+                    if page_index >= pages.len() { release_pages(&pages); return Err(-22); }
                     unsafe {
                         let src = (paging::phys_to_virt(pages[page_index]) + within) as *const u8;
                         let dst = (mode.phys as usize + row * mode.pitch + x * 3) as *mut u8;
@@ -355,11 +355,11 @@ fn copiar_a_lfb(crtc_id: u32, fb_id: u32, x: u32, y: u32,
                 }
             }
         }
-        _ => { liberar_paginas(&pages); return Err(-19); }
+        _ => { release_pages(&pages); return Err(-19); }
     }
-    liberar_paginas(&pages);
+    release_pages(&pages);
     STATE.lock().current_fb = fb_id;
-    if anunciar {
+    if announce {
         serial::write_str("[DRM] SETCRTC shadow->LFB fb=");
         serial::write_usize(fb_id as usize);
         serial::write_str(" mode=");
@@ -373,7 +373,7 @@ fn copiar_a_lfb(crtc_id: u32, fb_id: u32, x: u32, y: u32,
 
 pub fn set_crtc(crtc_id: u32, fb_id: u32, x: u32, y: u32,
                 mode_valid: u32, width: u16, height: u16) -> Result<(), i64> {
-    copiar_a_lfb(crtc_id, fb_id, x, y, mode_valid, width, height, true)
+    copy_to_lfb(crtc_id, fb_id, x, y, mode_valid, width, height, true)
 }
 
 /// Presentación software acotada: se copia el BO al LFB y SOLO después se
@@ -383,7 +383,7 @@ pub fn page_flip(id: u32, crtc_id: u32, fb_id: u32, flags: u32,
                  reserved: u32, user_data: u64) -> Result<(), i64> {
     use core::sync::atomic::Ordering;
     if crtc_id != 1 || fb_id == 0 || reserved != 0 || (flags & !1) != 0 { return Err(-22); }
-    flags_archivo(id)?;
+    file_flags(id)?;
     if current_fb() == 0 { return Err(-22); }
     if FLIP_BUSY.swap(true, Ordering::Acquire) { return Err(-16); }
     struct FlipGuard;
@@ -391,11 +391,11 @@ pub fn page_flip(id: u32, crtc_id: u32, fb_id: u32, flags: u32,
         fn drop(&mut self) { FLIP_BUSY.store(false, Ordering::Release); }
     }
     let _guard = FlipGuard;
-    let reservar = flags & 1 != 0;
-    if reservar { reservar_evento(id)?; }
+    let reserve = flags & 1 != 0;
+    if reserve { reserve_event(id)?; }
     let mode = *crate::graphics::driver::framebuffer::FB_MODE.lock();
-    let result = copiar_a_lfb(crtc_id, fb_id, 0, 0, 1, mode.width as u16, mode.height as u16, false);
-    completar_flip(id, user_data, reservar, result.is_ok());
+    let result = copy_to_lfb(crtc_id, fb_id, 0, 0, 1, mode.width as u16, mode.height as u16, false);
+    complete_flip(id, user_data, reserve, result.is_ok());
     if result.is_ok() && !FIRST_FLIP_REPORTED.swap(true, Ordering::Relaxed) {
         // Marca informativa de la primera copia real, útil para capturar la
         // pantalla mientras el cliente vive. No implica vblank de hardware.

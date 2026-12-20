@@ -35,11 +35,11 @@ pub struct FileVma {
 static TABLE: Spinlock<Vec<FileVma>> = Spinlock::new(Vec::new());
 
 // [2.2.0] Lectura sin cerrojo para el fallo de página sin el cerrojo grande.
-// `file_backed` se pregunta en CADA fallo anónimo; con `TABLA.try_lock()` dos
+// `file_backed` se pregunta en CADA fallo anónimo; con `TABLE.try_lock()` dos
 // CPU llenando memoria se quitaban la línea del cerrojo en cada página (y la
 // que perdía se iba al camino lento). Ahora el lector sólo marca su celda (de
 // su CPU), comprueba que nadie está escribiendo y recorre la tabla; quien la
-// MODIFICA (`registrar`, `trim`, `forget`, `duplicate`) toma `TABLA`,
+// MODIFICA (`registrar`, `trim`, `forget`, `duplicate`) toma `TABLE`,
 // anuncia `WRITING` y espera a que no quede ningún lector dentro antes de
 // tocar el Vec (que puede reubicarse). Un lector que ve `WRITING` no espera:
 // devuelve None y el fallo va por el camino de siempre. Con orden SeqCst en
@@ -203,7 +203,7 @@ pub fn fill_from_file(cr3: u64, vaddr: usize, frame: &mut [u8]) -> Fill {
     // página siguiente al fin; aquí la cola queda a cero, como el .bss).
     let mut done = 0usize;
     while done < frame.len() {
-        let (reason, err) = match crate::drivers::storage::vfs::con_fs(path_str, |fs| fs.leer(path_str, off + done as u64, &mut frame[done..])) {
+        let (reason, err) = match crate::drivers::storage::vfs::with_fs(path_str, |fs| fs.leer(path_str, off + done as u64, &mut frame[done..])) {
             Some(Ok(n)) if n > 0 => { done += n; continue }
             Some(Ok(_)) => ("lectura 0", 0),
             Some(Err(e)) => ("error del fs", e as i64),
@@ -231,7 +231,7 @@ fn fill_failed(reason: &str, vaddr: usize, off: u64, done: usize, err: i64, path
     }
     FAILED_FILLS.fetch_add(1, Ordering::Relaxed);
     use crate::drivers::serial::{write_str, write_hex};
-    let _line = crate::drivers::serial::bloque(); // una sola línea en la serie
+    let _line = crate::drivers::serial::block(); // una sola línea en la serie
     write_str("[VMA] relleno incompleto: ");
     write_str(reason);
     write_str(" vaddr=");

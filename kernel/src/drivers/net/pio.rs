@@ -54,6 +54,6 @@ pub fn bar0_io(dev: &crate::drivers::bus::pci::PciDevice) -> Option<u16> {
 }
 
 /// Espera activa corta (~1 µs por iteración: un acceso al puerto 0x80).
-pub fn espera_us(n: u32) {
+pub fn wait_us(n: u32) {
     for _ in 0..n { unsafe { outb(0x80, 0); } }
 }

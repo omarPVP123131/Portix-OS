@@ -50,7 +50,7 @@ pub fn send_udp(
     payload: &[u8],
 ) -> Result<(), &'static str> {
     if !nic::is_active() {
-        return Err(crate::drivers::net::nic::ERR_SIN_NIC);
+        return Err(crate::drivers::net::nic::ERR_NO_NIC);
     }
 
     let my_mac = nic::get_mac();

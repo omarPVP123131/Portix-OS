@@ -16,7 +16,7 @@ use crate::drivers::storage::ata::{AtaError, DriveInfo};
 /// No hay puntos de conmutación dentro de las secciones (el PIO son bucles de
 /// sondeo con `breathe()`), así que un `Spinlock` llano basta: nadie puede
 /// reentrar en la misma CPU. No usar desde contexto de interrupción.
-pub static IO_BLOQUE: Spinlock<()> = Spinlock::new(());
+pub static IO_LOCK: Spinlock<()> = Spinlock::new(());
 
 pub trait BlockDevice: Send {
     fn read_sectors(&mut self, lba: u64, count: usize, buf: &mut [u8]) -> Result<(), AtaError>;
@@ -25,9 +25,9 @@ pub trait BlockDevice: Send {
     /// de sus largos es `count` × 512): el volcado del ext2 pasa sus bloques
     /// sin juntarlos antes. Por defecto se juntan en un búfer; el IDE con DMA
     /// los copia directamente a su búfer de DMA (una copia de menos).
-    fn write_sectors_trozos(&mut self, lba: u64, count: usize, trozos: &[&[u8]]) -> Result<(), AtaError> {
+    fn write_sectors_chunks(&mut self, lba: u64, count: usize, chunks: &[&[u8]]) -> Result<(), AtaError> {
         let mut v = alloc::vec::Vec::with_capacity(count * 512);
-        for t in trozos { v.extend_from_slice(t); }
+        for t in chunks { v.extend_from_slice(t); }
         self.write_sectors(lba, count, &v)
     }
     fn flush_cache(&mut self) -> Result<(), AtaError>;
@@ -37,6 +37,6 @@ pub trait BlockDevice: Send {
     /// este contrato va en sectores de 512 (un NVMe de 4096 traduce dentro
     /// del driver), pero las tablas de particiones de un disco de 4 KiB
     /// cuentan en bloques de 4096: quien las lea multiplica por
-    /// `bloque_logico() / 512`.
-    fn bloque_logico(&self) -> u32 { 512 }
+    /// `logical_block() / 512`.
+    fn logical_block(&self) -> u32 { 512 }
 }

@@ -15,7 +15,7 @@ fn stat_from_metadata(st: &mut Stat, path: &str, m: &crate::fs::Metadatos) {
     st.st_gid = m.gid;
     st.st_size = m.tam as i64;
     st.st_ino = m.ino;
-    st.st_dev = vfs::st_dev_de(path);
+    st.st_dev = vfs::st_dev_of(path);
     st.st_blksize = 4096;
     // [T-001] bloques reales asignados (ficheros dispersos); ramfs no los cuenta
     st.st_blocks = if m.bloques > 0 || m.tam == 0 { m.bloques as i64 } else { (st.st_size + 511) / 512 };
@@ -29,7 +29,7 @@ fn stat_from_metadata(st: &mut Stat, path: &str, m: &crate::fs::Metadatos) {
 /// sin seguir el enlace); fuera de los sistemas de ficheros del contrato cae en `stat`.
 pub(super) fn lstat_path_internal(path: &str) -> Result<Stat, i32> {
     if !path.is_empty() {
-        if let Some(Some(Ok(m))) = vfs::metadatos_de(path, false) {
+        if let Some(Some(Ok(m))) = vfs::metadata_of(path, false) {
             let mut st = Stat::default();
             stat_from_metadata(&mut st, path, &m);
             return Ok(st);
@@ -105,7 +105,7 @@ fn stat_one_node(path: &str) -> Result<StatNode, i32> {
         crate::arch::bkl::abort_attempt();
         return Err(-11);
     }
-    if path == "/" && !vfs::es_ruta_fs("/") && !crate::arch::bkl::attempt_aborted() {
+    if path == "/" && !vfs::is_fs_path("/") && !crate::arch::bkl::attempt_aborted() {
         let mut st = Stat::default();
         st.st_mode = 0o040755;
         st.st_size = 4096;
@@ -129,7 +129,7 @@ fn stat_one_node(path: &str) -> Result<StatNode, i32> {
             st.st_nlink = 2;
             return Ok(StatNode::Done(st));
         }
-        if let Some(n) = path.strip_prefix("/dev/").and_then(crate::drivers::storage::bloques::buscar) {
+        if let Some(n) = path.strip_prefix("/dev/").and_then(crate::drivers::storage::blocks::find) {
             block_identity(&mut st, &n);
             return Ok(StatNode::Done(st));
         }
@@ -145,12 +145,12 @@ fn stat_one_node(path: &str) -> Result<StatNode, i32> {
     let mut st = Stat::default();
     // [CICLO 51] metadatos por el contrato `SistemaDeFicheros`; errno exacto.
     // [2.2.0] Con el VFS compartido si el sistema lo admite (`vfs::metadatos_de`).
-    if let Some(r) = vfs::metadatos_de(path, true) {
+    if let Some(r) = vfs::metadata_of(path, true) {
         return match r {
             Some(Ok(m)) if m.modo & 0o170000 == 0o120000 => {
                 // [T-257] El sistema no lo siguió: se lee el destino y se
                 // vuelve a resolver desde el VFS.
-                match vfs::con_fs(path, |fs| fs.leer_enlace(path)) {
+                match vfs::with_fs(path, |fs| fs.leer_enlace(path)) {
                     Some(Ok(d)) if !d.is_empty() => Ok(StatNode::Link(link_target(path, &d))),
                     Some(Ok(_)) => Err(-2), // destino vacío: ENOENT, como Linux
                     Some(Err(e)) => Err(-e),
@@ -229,15 +229,15 @@ fn devfs_identity(st: &mut Stat, name: &str) {
 /// [T-090] Identidad de un nodo de bloque: S_IFBLK 0660 root:disk, su
 /// mayor/menor de Linux e inodo propio (0x10000 + código, fuera de los de
 /// `DEVFS_ENTRIES`). `st_size` 0, como Linux (el tamaño es `BLKGETSIZE64`).
-fn block_identity(st: &mut Stat, n: &crate::drivers::storage::bloques::Nodo) {
+fn block_identity(st: &mut Stat, n: &crate::drivers::storage::blocks::Node) {
     st.st_mode = 0o060660;
     st.st_gid = 6;
     st.st_blksize = 512;
     st.st_nlink = 1;
     st.st_dev = DEVFS_ST_DEV;
-    let (larger, smaller) = (n.mayor as u64, n.menor as u64);
+    let (larger, smaller) = (n.major as u64, n.minor as u64);
     st.st_rdev = ((larger & 0xfff) << 8) | (smaller & 0xff) | ((smaller & !0xff) << 12);
-    st.st_ino = 0x10000 + n.codigo() as u64;
+    st.st_ino = 0x10000 + n.code() as u64;
 }
 
 pub(super) fn sys_fstat(fd: i32, statbuf_ptr: usize) -> i32 {
@@ -274,7 +274,7 @@ pub(super) fn fstat_inner(fd: i32) -> Result<Stat, i32> {
         process::FdType::FsFile(info) => {
             let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("");
             // [T-001] fstat por el contrato: inodo, nlink y bloques reales (no inventados).
-            if let Some(Ok(m)) = crate::drivers::storage::vfs::con_fs(path_str, |fs| fs.metadatos(path_str)) {
+            if let Some(Ok(m)) = crate::drivers::storage::vfs::with_fs(path_str, |fs| fs.metadatos(path_str)) {
                 stat_from_metadata(&mut st, path_str, &m);
             } else if let Some((mode, uid, gid, sz, is_dir, _is_symlink)) = crate::drivers::storage::vfs::meta_fs(path_str) {
                 st.st_mode = mode;
@@ -284,7 +284,7 @@ pub(super) fn fstat_inner(fd: i32) -> Result<Stat, i32> {
                 st.st_blksize = 512;
                 st.st_blocks = (st.st_size + 511) / 512;
                 st.st_nlink = if is_dir { 2 } else { 1 };
-                st.st_dev = vfs::st_dev_de(path_str);
+                st.st_dev = vfs::st_dev_of(path_str);
             } else {
                 st.st_mode = 0o100644;
                 st.st_size = info.size as i64;
@@ -301,7 +301,7 @@ pub(super) fn fstat_inner(fd: i32) -> Result<Stat, i32> {
                 D::Drm => "dri/card0", D::Tty => "tty",
                 D::Recovery => "recuperacion",
                 D::Block(c) => {
-                    match crate::drivers::storage::bloques::por_codigo(c) {
+                    match crate::drivers::storage::blocks::by_code(c) {
                         Some(n) => block_identity(&mut st, &n),
                         None => { st.st_mode = 0o060660; st.st_rdev = c as u64; }
                     }
@@ -366,7 +366,7 @@ pub(super) fn sys_lstat(path_ptr: usize, statbuf_ptr: usize) -> i64 {
 
     {
         // [CICLO 51] contrato `SistemaDeFicheros` (lstat no sigue el enlace: metadatos del propio nodo)
-        let stat_res = match vfs::metadatos_de(path, false).flatten() {
+        let stat_res = match vfs::metadata_of(path, false).flatten() {
             Some(Ok(m)) => {
                 let mut st = Stat::default();
                 stat_from_metadata(&mut st, path, &m);

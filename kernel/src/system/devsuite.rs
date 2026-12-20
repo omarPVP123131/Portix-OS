@@ -821,7 +821,7 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
         // [T-179] Como Linux: 1 caché de páginas, 2 dentries/inodos, 3 ambas.
         // Aquí las tres vacían la caché de bloques y la de rutas de cada sistema.
         ("drop_caches", "1" | "2" | "3") => {
-            crate::drivers::storage::vfs::descartar_caches();
+            crate::drivers::storage::vfs::drop_caches();
             data.len() as i64
         }
         ("drop_caches", _) => -22,

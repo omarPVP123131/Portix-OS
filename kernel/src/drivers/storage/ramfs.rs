@@ -34,7 +34,7 @@ pub struct RamFile {
     pub ino: u64,
 }
 
-fn ahora_epoch() -> u32 {
+fn now_epoch() -> u32 {
     let t = crate::time::rtc::now_epoch();
     if t < 0 { 0 } else if t > u32::MAX as i64 { u32::MAX } else { t as u32 }
 }
@@ -44,18 +44,18 @@ pub struct RamFs {
     /// [T-170] Siguiente número de inodo libre (el 1 es la raíz del montaje).
     next_ino: u64,
     /// [CICLO 51] prefijo de montaje para el contrato `SistemaDeFicheros`.
-    prefijo: [u8; 64],
-    prefijo_len: usize,
+    prefix: [u8; 64],
+    prefix_len: usize,
 }
 
 impl RamFs {
-    pub fn prefijo_montaje(&self) -> &str {
-        core::str::from_utf8(&self.prefijo[..self.prefijo_len]).unwrap_or("/tmp")
+    pub fn mount_prefix(&self) -> &str {
+        core::str::from_utf8(&self.prefix[..self.prefix_len]).unwrap_or("/tmp")
     }
-    pub fn fijar_prefijo_montaje(&mut self, p: &str) {
+    pub fn set_mount_prefix(&mut self, p: &str) {
         let n = p.len().min(64);
-        self.prefijo[..n].copy_from_slice(&p.as_bytes()[..n]);
-        self.prefijo_len = n;
+        self.prefix[..n].copy_from_slice(&p.as_bytes()[..n]);
+        self.prefix_len = n;
     }
     /// [T-170] Reserva un número de inodo nuevo; nunca se reutiliza.
     fn allocate_ino(&mut self) -> u64 {
@@ -65,8 +65,8 @@ impl RamFs {
     }
 
     pub fn new() -> Self {
-        let mut fs = RamFs { files: Vec::new(), next_ino: 2, prefijo: [0u8; 64], prefijo_len: 0 };
-        fs.fijar_prefijo_montaje("/tmp");
+        let mut fs = RamFs { files: Vec::new(), next_ino: 2, prefix: [0u8; 64], prefix_len: 0 };
+        fs.set_mount_prefix("/tmp");
         let mut root_name = [0u8; MAX_NAME];
         root_name[0] = b'/';
         let ino = 1;
@@ -80,9 +80,9 @@ impl RamFs {
             uid: 0,
             gid: 0,
             data: Vec::new(),
-            mtime: ahora_epoch(),
-            atime: ahora_epoch(),
-            ctime: ahora_epoch(),
+            mtime: now_epoch(),
+            atime: now_epoch(),
+            ctime: now_epoch(),
         });
         if serial::trace_enabled() {
             serial::write_str("[RAMFS] created (root /)\n");
@@ -132,12 +132,12 @@ impl RamFs {
             uid: euid,
             gid: egid,
             data: Vec::new(),
-            mtime: ahora_epoch(),
-            atime: ahora_epoch(),
-            ctime: ahora_epoch(),
+            mtime: now_epoch(),
+            atime: now_epoch(),
+            ctime: now_epoch(),
         });
         if serial::trace_enabled() {
-            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[RAMFS] mkdir '");
                 serial::write_str(clean);
                 serial::write_str("'\n");
@@ -182,12 +182,12 @@ impl RamFs {
             uid: euid,
             gid: egid,
             data: Vec::new(),
-            mtime: ahora_epoch(),
-            atime: ahora_epoch(),
-            ctime: ahora_epoch(),
+            mtime: now_epoch(),
+            atime: now_epoch(),
+            ctime: now_epoch(),
         });
         if serial::trace_enabled() {
-            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[RAMFS] create '");
                 serial::write_str(clean);
                 serial::write_str("'\n");
@@ -202,7 +202,7 @@ impl RamFs {
             if !self.files[idx].is_dir {
                 self.files.remove(idx);
                 if serial::trace_enabled() {
-                    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                         serial::write_str("[RAMFS] unlink '");
                         serial::write_str(path);
                         serial::write_str("'\n");
@@ -247,7 +247,7 @@ impl RamFs {
             file.data.resize(end, 0);
         }
         file.data[start..end].copy_from_slice(data);
-        file.mtime = ahora_epoch();
+        file.mtime = now_epoch();
         file.ctime = file.mtime;
         crate::process::inotify_notify(path, crate::process::IN_MODIFY);
         Ok(data.len())
@@ -266,7 +266,7 @@ impl RamFs {
                     if self.files[idx].data.try_reserve_exact(extra).is_err() { return false; }
                 }
                 self.files[idx].data.resize(length, 0);
-                self.files[idx].mtime = ahora_epoch();
+                self.files[idx].mtime = now_epoch();
                 self.files[idx].ctime = self.files[idx].mtime;
                 return true;
             }
@@ -299,7 +299,7 @@ impl RamFs {
 
         self.files.remove(idx);
         if serial::trace_enabled() {
-            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[RAMFS] rmdir '");
                 serial::write_str(clean);
                 serial::write_str("'\n");
@@ -368,7 +368,7 @@ impl RamFs {
             }
         }
         if serial::trace_enabled() {
-            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[RAMFS] rename '");
                 serial::write_str(clean_old);
                 serial::write_str("' -> '");
@@ -460,12 +460,12 @@ impl RamFs {
             uid: old_file.uid,
             gid: old_file.gid,
             data: old_file.data.clone(),
-            mtime: ahora_epoch(),
-            atime: ahora_epoch(),
-            ctime: ahora_epoch(),
+            mtime: now_epoch(),
+            atime: now_epoch(),
+            ctime: now_epoch(),
         });
         if serial::trace_enabled() {
-            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[RAMFS] link '");
                 serial::write_str(clean_new);
                 serial::write_str("' -> '");
@@ -501,12 +501,12 @@ impl RamFs {
             uid: euid,
             gid: egid,
             data: target.as_bytes().to_vec(),
-            mtime: ahora_epoch(),
-            atime: ahora_epoch(),
-            ctime: ahora_epoch(),
+            mtime: now_epoch(),
+            atime: now_epoch(),
+            ctime: now_epoch(),
         });
         if serial::trace_enabled() {
-            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[RAMFS] symlink '");
                 serial::write_str(clean);
                 serial::write_str("' -> '");
@@ -529,7 +529,7 @@ impl RamFs {
         let idx = self.find(path).ok_or(-2)?; // -ENOENT
         let cur_mode = self.files[idx].mode;
         self.files[idx].mode = (cur_mode & 0o170000) | (mode & 0o7777);
-        self.files[idx].ctime = ahora_epoch(); // [T-172]
+        self.files[idx].ctime = now_epoch(); // [T-172]
         Ok(())
     }
 
@@ -541,20 +541,20 @@ impl RamFs {
         if gid != 0xFFFF_FFFF {
             self.files[idx].gid = gid;
         }
-        self.files[idx].ctime = ahora_epoch(); // [T-172]
+        self.files[idx].ctime = now_epoch(); // [T-172]
         Ok(())
     }
 
     /// [T-172] utimensat(2): atime/mtime (`None` = no tocar) y ctime = ahora.
     /// Los nodos guardan segundos de 32 bits: fuera de rango, EINVAL.
-    pub fn fijar_tiempos(&mut self, path: &str, atime: Option<u64>, mtime: Option<u64>) -> Result<(), i32> {
+    pub fn set_times(&mut self, path: &str, atime: Option<u64>, mtime: Option<u64>) -> Result<(), i32> {
         let idx = self.find(path).ok_or(-2)?; // -ENOENT
         if atime.map_or(false, |t| t > u32::MAX as u64) || mtime.map_or(false, |t| t > u32::MAX as u64) {
             return Err(-22); // -EINVAL
         }
         if let Some(t) = atime { self.files[idx].atime = t as u32; }
         if let Some(t) = mtime { self.files[idx].mtime = t as u32; }
-        self.files[idx].ctime = ahora_epoch();
+        self.files[idx].ctime = now_epoch();
         Ok(())
     }
 

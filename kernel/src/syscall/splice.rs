@@ -60,7 +60,7 @@ pub(super) fn sys_copy_file_range(fd_in: i32, off_in_ptr: usize, fd_out: i32, of
                     Ok(s) => s,
                     Err(_) => return -22,
                 };
-                match crate::drivers::storage::vfs::leer_fs(path_str, cur_in_off as u64, &mut chunk[..to_copy]) {
+                match crate::drivers::storage::vfs::read_fs(path_str, cur_in_off as u64, &mut chunk[..to_copy]) {
                     Ok(n) => n,
                     Err(_) => break,
                 }
@@ -78,7 +78,7 @@ pub(super) fn sys_copy_file_range(fd_in: i32, off_in_ptr: usize, fd_out: i32, of
                     Ok(s) => s,
                     Err(_) => return -22,
                 };
-                match crate::drivers::storage::vfs::escribir_fs(path_str, cur_out_off as u64, &chunk[..read_bytes]) {
+                match crate::drivers::storage::vfs::write_fs(path_str, cur_out_off as u64, &chunk[..read_bytes]) {
                     Ok(n) => n,
                     Err(_) => break,
                 }
@@ -210,7 +210,7 @@ pub(super) fn sys_splice(fd_in: i32, off_in_ptr: usize, fd_out: i32, off_out_ptr
                     Ok(s) => s,
                     Err(_) => break,
                 };
-                match crate::drivers::storage::vfs::leer_fs(path_str, info.pos as u64, &mut chunk[..to_read]) {
+                match crate::drivers::storage::vfs::read_fs(path_str, info.pos as u64, &mut chunk[..to_read]) {
                     Ok(n) => {
                         if let Some(fde) = process::fd_get_mut(proc, fd_in as usize) {
                             if let process::FdType::FsFile(ref mut i) = fde.fd_type {
@@ -275,7 +275,7 @@ pub(super) fn sys_splice(fd_in: i32, off_in_ptr: usize, fd_out: i32, off_out_ptr
                     Ok(s) => s,
                     Err(_) => break,
                 };
-                match crate::drivers::storage::vfs::escribir_fs(path_str, info.pos as u64, &chunk[..n]) {
+                match crate::drivers::storage::vfs::write_fs(path_str, info.pos as u64, &chunk[..n]) {
                     Ok(w) => {
                         if let Some(fde) = process::fd_get_mut(proc, fd_out as usize) {
                             if let process::FdType::FsFile(ref mut i) = fde.fd_type {
@@ -480,7 +480,7 @@ pub(super) fn sys_sendfile(out_fd: i32, in_fd: i32, offset_ptr: usize, count: us
                     Ok(s) => s,
                     Err(_) => break,
                 };
-                match crate::drivers::storage::vfs::leer_fs(path_str, (cur_in_off as u64) + (total_transferred as u64), &mut chunk[..to_read]) {
+                match crate::drivers::storage::vfs::read_fs(path_str, (cur_in_off as u64) + (total_transferred as u64), &mut chunk[..to_read]) {
                     Ok(n) => n,
                     Err(_) => break,
                 }
@@ -534,7 +534,7 @@ pub(super) fn sys_sendfile(out_fd: i32, in_fd: i32, offset_ptr: usize, count: us
                     Ok(s) => s,
                     Err(_) => break,
                 };
-                match crate::drivers::storage::vfs::escribir_fs(path_str, info.pos as u64, &chunk[..read_bytes]) {
+                match crate::drivers::storage::vfs::write_fs(path_str, info.pos as u64, &chunk[..read_bytes]) {
                     Ok(n) => {
                         if let Some(fde) = process::fd_get_mut(proc, out_fd as usize) {
                             if let process::FdType::FsFile(ref mut i) = fde.fd_type {
@@ -553,7 +553,7 @@ pub(super) fn sys_sendfile(out_fd: i32, in_fd: i32, offset_ptr: usize, count: us
                 // de la consola. Antes se copiaban crudos al UART y un
                 // `sendfile` de un binario a stdout inundaba la serie con
                 // ceros, rompiendo las comprobaciones de texto.
-                serial::write_bytes_texto(&chunk[..read_bytes]);
+                serial::write_bytes_text(&chunk[..read_bytes]);
                 read_bytes
             }
             _ => break,

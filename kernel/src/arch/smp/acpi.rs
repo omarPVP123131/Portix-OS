@@ -51,7 +51,7 @@ pub(super) fn free_acpi_mappings() {
     }
     reg.1 = 0;
     if n != 0 {
-        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[SMP] tablas ACPI leidas fuera del mapa directo: ");
             serial::write_usize(n);
             serial::write_str(" paginas mapeadas y liberadas\n");
@@ -109,7 +109,7 @@ pub(super) fn find_rsdp() -> Option<(usize, &'static str)> {
     // 1. Tabla entregada por el cargador (UEFI: ConfigurationTable).
     if let Some(info) = crate::bootinfo::get() {
         let tables = crate::bootinfo::firmware_tables(info);
-        let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
         serial::write_str("[SMP] tablas de firmware del cargador: ");
         serial::write_usize(tables.len());
         for e in tables {

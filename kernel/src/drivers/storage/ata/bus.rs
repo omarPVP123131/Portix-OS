@@ -109,7 +109,7 @@ const DUMMY_INFO: DriveInfo = DriveInfo {
     model:         [b' '; 40],
     firmware:      [b' ';  8],
     serial:        [b' '; 20],
-    modo_dma:      0,
+    dma_mode:      0,
 };
 
 static CACHED_DRIVE: Spinlock<CachedDrive> = Spinlock::new(CachedDrive {
@@ -200,7 +200,7 @@ fn parse_identify(words: [u16; 256], id: DriveId) -> DriveInfo {
 
     // Palabra 49 bit 8: DMA. Modo seleccionado: palabra 63 bits 10:8 (MWDMA) o,
     // si la 88 es válida (palabra 53 bit 2), sus bits 14:8 (UDMA).
-    let modo_dma = if words[49] & (1 << 8) == 0 {
+    let dma_mode = if words[49] & (1 << 8) == 0 {
         0
     } else if words[63] & 0x0700 != 0 || (words[53] & (1 << 2) != 0 && words[88] & 0x7F00 != 0) {
         2
@@ -211,7 +211,7 @@ fn parse_identify(words: [u16; 256], id: DriveId) -> DriveInfo {
     DriveInfo {
         id, kind, total_sectors,
         capacity_mib: total_sectors / 2048,
-        lba48, model, firmware, serial, modo_dma,
+        lba48, model, firmware, serial, dma_mode,
     }
 }
 

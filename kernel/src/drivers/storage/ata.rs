@@ -144,14 +144,14 @@ pub enum DriveType {
     RamDisk,
     /// [T-209] Namespace `espacio` (NSID) del controlador NVMe `controlador`:
     /// en /dev y /proc/diskstats es `nvme<c>n<n>` (mayor 259).
-    Nvme { controlador: u8, espacio: u32 },
+    Nvme { controller: u8, namespace: u32 },
 }
 
 impl DriveType {
     /// [T-209] Disco de datos (IDE/SATA o NVMe): ni un lector óptico ni la
     /// raíz en RAM de la ISO. Es lo que puede llevar la raíz, montarse y
     /// recibir el instalador.
-    pub fn es_disco(self) -> bool {
+    pub fn is_disk(self) -> bool {
         matches!(self, DriveType::Ata | DriveType::Nvme { .. })
     }
 }
@@ -169,7 +169,7 @@ pub struct DriveInfo {
     /// [2.1.1] DMA según IDENTIFY: 0 = no lo declara (o no es un disco IDE),
     /// 1 = lo declara sin modo seleccionado, 2 = con un modo (MWDMA/UDMA)
     /// ya seleccionado (lo deja la BIOS en hardware real).
-    pub modo_dma:      u8,
+    pub dma_mode:      u8,
 }
 
 impl DriveInfo {

@@ -12,7 +12,7 @@ verdad), arman la zona como `create_raw` y comprueban que:
 - el manifiesto se lee igual que se escribe y rechaza líneas mal formadas;
 - `build._write_boot_zone_for_install` deja en la raíz el núcleo una sola vez;
 - la CI elige el disco libre de la lista de `install` y compara la zona de arranque;
-- las rutas de Python y las de `instalador.rs` son las mismas.
+- las rutas de Python y las de `installer.rs` son las mismas.
 
 Lo que hace `install` en el núcleo con esas piezas lo prueba `scripts/ci_arranque.py`
 (instala desde la ISO en un disco vacío y lo arranca en BIOS y en UEFI).
@@ -36,7 +36,7 @@ import build  # noqa: E402
 import install_check  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
-INSTALLER_RS = REPO / "kernel" / "src" / "drivers" / "storage" / "instalador.rs"
+INSTALLER_RS = REPO / "kernel" / "src" / "drivers" / "storage" / "installer.rs"
 MIB = 1 << 20
 KERNEL_PROBE = 64 * 1024          # trozo del núcleo que se busca para contar copias
 
@@ -155,7 +155,7 @@ class BootZoneWithoutKernelCopiesTest(unittest.TestCase):
 
     def test_installer_reads_the_same_paths(self):
         source = INSTALLER_RS.read_text(encoding="utf-8")
-        for constant, path in (("RUTA_ARRANQUE", boot_zone.BOOT_ZONE_IN_ROOT),
+        for constant, path in (("BOOT_IMAGE_PATH", boot_zone.BOOT_ZONE_IN_ROOT),
                                ("BOOT_PIECES_PATH", boot_zone.BOOT_PIECES_IN_ROOT)):
             with self.subTest(constant=constant):
                 self.assertRegex(source, rf'const {constant}: &str = "{re.escape(path)}";')

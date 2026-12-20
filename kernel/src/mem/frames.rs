@@ -228,7 +228,7 @@ pub fn release(paddr: usize) -> Option<u32> {
 }
 
 /// [2.2.0] ¿La cuenta de este marco se lleva sin cerrojo (`COUNTS`)? El fallo
-/// COW sin el cerrojo grande corre con IF=0 y no debe esperar el de `TABLA`.
+/// COW sin el cerrojo grande corre con IF=0 y no debe esperar el de `TABLE`.
 pub fn lockfree(paddr: usize) -> bool {
     let paddr = crate::mem::paging::virt_to_phys(paddr);
     valid(paddr) && frame_slot(paddr).is_some()

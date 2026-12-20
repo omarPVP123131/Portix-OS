@@ -40,52 +40,52 @@ struct Desc {
     addr: u32,
     flags: u32,
     misc: u32,
-    reservado: u32,
+    reserved: u32,
 }
 
 #[repr(C, align(16))]
 #[derive(Copy, Clone)]
-struct BloqueInit {
-    modo: u16,
+struct InitBlock {
+    mode: u16,
     rlen: u8,
     tlen: u8,
     mac: [u8; 6],
-    reservado: u16,
+    reserved: u16,
     ladrf: [u32; 2], // 64 bits en dos u32: con u64 repr(C) lo alinearía a 16
     rdra: u32,
     tdra: u32,
 }
 
-struct Estado {
+struct State {
     io: u16,
     mac: [u8; 6],
-    init: BloqueInit,
+    init: InitBlock,
     rx: [Desc; NUM_RX],
     tx: [Desc; NUM_TX],
     rx_buf: [[u8; BUF]; NUM_RX],
     tx_buf: [[u8; BUF]; NUM_TX],
     cur_rx: usize,
     cur_tx: usize,
-    rx_paquetes: u64,
-    tx_paquetes: u64,
-    activo: bool,
+    rx_packets: u64,
+    tx_packets: u64,
+    active: bool,
 }
 
-const D0: Desc = Desc { addr: 0, flags: 0, misc: 0, reservado: 0 };
+const D0: Desc = Desc { addr: 0, flags: 0, misc: 0, reserved: 0 };
 
-static PCNET: Spinlock<Estado> = Spinlock::new(Estado {
+static PCNET: Spinlock<State> = Spinlock::new(State {
     io: 0,
     mac: [0; 6],
-    init: BloqueInit { modo: 0, rlen: 0, tlen: 0, mac: [0; 6], reservado: 0, ladrf: [0; 2], rdra: 0, tdra: 0 },
+    init: InitBlock { mode: 0, rlen: 0, tlen: 0, mac: [0; 6], reserved: 0, ladrf: [0; 2], rdra: 0, tdra: 0 },
     rx: [D0; NUM_RX],
     tx: [D0; NUM_TX],
     rx_buf: [[0; BUF]; NUM_RX],
     tx_buf: [[0; BUF]; NUM_TX],
     cur_rx: 0,
     cur_tx: 0,
-    rx_paquetes: 0,
-    tx_paquetes: 0,
-    activo: false,
+    rx_packets: 0,
+    tx_packets: 0,
+    active: false,
 });
 
 fn bcnt(n: usize) -> u32 {
@@ -120,7 +120,7 @@ pub fn init(dev: &PciDevice) -> bool {
         // ambos modos) y paso a DWIO con una escritura de 32 bits en RDP.
         let _ = inl(io + RESET);
         let _ = pio::inw(io + 0x14);
-        pio::espera_us(10);
+        pio::wait_us(10);
         outl(io + RDP, 0);
 
         // SWSTYLE = 2: descriptores y bloque de inicialización de 32 bits.
@@ -139,20 +139,20 @@ pub fn init(dev: &PciDevice) -> bool {
     // Anillos.
     for i in 0..NUM_RX {
         let Some(f) = fis32(g.rx_buf[i].as_ptr() as usize) else { return false; };
-        g.rx[i] = Desc { addr: f, flags: OWN | bcnt(BUF), misc: 0, reservado: 0 };
+        g.rx[i] = Desc { addr: f, flags: OWN | bcnt(BUF), misc: 0, reserved: 0 };
     }
     for i in 0..NUM_TX {
         let Some(f) = fis32(g.tx_buf[i].as_ptr() as usize) else { return false; };
-        g.tx[i] = Desc { addr: f, flags: 0, misc: 0, reservado: 0 };
+        g.tx[i] = Desc { addr: f, flags: 0, misc: 0, reserved: 0 };
     }
     let (Some(rdra), Some(tdra)) = (fis32(g.rx.as_ptr() as usize), fis32(g.tx.as_ptr() as usize)) else { return false; };
     let mac = g.mac;
-    g.init = BloqueInit {
-        modo: 0,
+    g.init = InitBlock {
+        mode: 0,
         rlen: LOG2_RX << 4,
         tlen: LOG2_TX << 4,
         mac,
-        reservado: 0,
+        reserved: 0,
         // Filtro lógico abierto: acepta toda la multidifusión (NDP de IPv6).
         ladrf: [u32::MAX; 2],
         rdra,
@@ -180,21 +180,21 @@ pub fn init(dev: &PciDevice) -> bool {
         // STRT y limpiar IDON (escribir 1 lo borra). IENA queda a 0.
         csr_w(io, 0, 0x0102);
     }
-    g.activo = true;
+    g.active = true;
     serial::write_str("[NET] PCnet inicializada. MAC: ");
-    super::escribir_mac(&g.mac);
+    super::write_mac(&g.mac);
     serial::write_str("\n");
     true
 }
 
 pub fn get_mac() -> [u8; 6] { PCNET.lock().mac }
-pub fn is_active() -> bool { PCNET.lock().activo }
-pub fn get_stats() -> (u64, u64) { let g = PCNET.lock(); (g.rx_paquetes, g.tx_paquetes) }
+pub fn is_active() -> bool { PCNET.lock().active }
+pub fn get_stats() -> (u64, u64) { let g = PCNET.lock(); (g.rx_packets, g.tx_packets) }
 
 pub fn send_packet(p: &[u8]) -> Result<(), &'static str> {
     if p.len() > BUF { return Err("trama demasiado grande"); }
     let mut g = PCNET.lock();
-    if !g.activo { return Err(super::nic::ERR_SIN_NIC); }
+    if !g.active { return Err(super::nic::ERR_NO_NIC); }
     let cur = g.cur_tx;
     let flags = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(g.tx[cur].flags)) };
     if flags & OWN != 0 { return Err("cola de transmision llena"); }
@@ -207,21 +207,21 @@ pub fn send_packet(p: &[u8]) -> Result<(), &'static str> {
         csr_w(g.io, 0, 0x0008);
     }
     g.cur_tx = (cur + 1) % NUM_TX;
-    g.tx_paquetes += 1;
+    g.tx_packets += 1;
     Ok(())
 }
 
 pub fn poll_packet(buf: &mut [u8]) -> Option<usize> {
     let mut g = PCNET.lock();
-    if !g.activo { return None; }
+    if !g.active { return None; }
     loop {
         let cur = g.cur_rx;
         let flags = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(g.rx[cur].flags)) };
         if flags & OWN != 0 { return None; }
         let mcnt = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(g.rx[cur].misc)) } & 0x0FFF;
-        let valida = flags & ERR == 0 && flags & STP != 0 && flags & ENP != 0 && mcnt > 4;
+        let valid = flags & ERR == 0 && flags & STP != 0 && flags & ENP != 0 && mcnt > 4;
         let mut n = 0;
-        if valida {
+        if valid {
             // MCNT incluye los 4 bytes de FCS.
             n = (mcnt as usize - 4).min(buf.len());
             buf[..n].copy_from_slice(&g.rx_buf[cur][..n]);
@@ -230,15 +230,15 @@ pub fn poll_packet(buf: &mut [u8]) -> Option<usize> {
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
         unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(g.rx[cur].flags), OWN | bcnt(BUF)); }
         g.cur_rx = (cur + 1) % NUM_RX;
-        if valida {
-            g.rx_paquetes += 1;
+        if valid {
+            g.rx_packets += 1;
             return Some(n);
         }
     }
 }
 
 const _: () = assert!(core::mem::size_of::<Desc>() == 16);
-const _: () = assert!(core::mem::size_of::<BloqueInit>() == 32); // 28 útiles + relleno de alineación
-const _: () = assert!(core::mem::offset_of!(BloqueInit, ladrf) == 12);
-const _: () = assert!(core::mem::offset_of!(BloqueInit, rdra) == 20);
-const _: () = assert!(core::mem::offset_of!(BloqueInit, tdra) == 24);
+const _: () = assert!(core::mem::size_of::<InitBlock>() == 32); // 28 útiles + relleno de alineación
+const _: () = assert!(core::mem::offset_of!(InitBlock, ladrf) == 12);
+const _: () = assert!(core::mem::offset_of!(InitBlock, rdra) == 20);
+const _: () = assert!(core::mem::offset_of!(InitBlock, tdra) == 24);

@@ -462,7 +462,7 @@ pub fn kill_group_by_signal(pid: u64, code: i32, term_signal: u8) -> usize {
         request_leader_close(tgid, code, term_signal);
     }
     if n > 0 || is_thread {
-        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[T-005] senal fatal en el grupo ");
             serial::write_usize(group as usize);
             serial::write_str(": ");

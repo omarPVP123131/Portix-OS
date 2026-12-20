@@ -328,7 +328,7 @@ impl PathCache {
 const TRAMO_BYTES: usize = 64 * 1024;
 
 /// [2.2.0] Tramo máximo al VOLCAR bloques contiguos: lo que admite una orden
-/// DMA grande del IDE (ver `ata::DMA_BYTES_GRANDE`). La lectura adelantada
+/// DMA grande del IDE (ver `ata::DMA_BYTES_LARGE`). La lectura adelantada
 /// sigue en TRAMO_BYTES para no barrer la caché.
 const TRAMO_ESCRITURA_BYTES: usize = 2 * 1024 * 1024;
 
@@ -394,7 +394,7 @@ impl CacheBloques {
         }
         let ranuras = frames.len() * (MARCO / bs);
         {
-            let _linea = crate::drivers::serial::bloque();
+            let _linea = crate::drivers::serial::block();
             crate::drivers::serial::write_str("[EXT2] cache de bloques grande: ");
             crate::drivers::serial::write_usize(frames.len() * MARCO / 1024);
             crate::drivers::serial::write_str(" KiB en marcos fisicos\n");
@@ -552,7 +552,7 @@ pub mod perfil {
     pub static LECT_BLOQUES_DIRECTOS: AtomicU64 = AtomicU64::new(0);
     pub static CICLOS_LEER_BLOQUES: AtomicU64 = AtomicU64::new(0);
 }
-use crate::drivers::storage::ata::perfil::{tsc as p_tsc, sumar as p_sumar};
+use crate::drivers::storage::ata::profile::{tsc as p_tsc, add as p_sumar};
 
 /// [2.2.0] Al desmontar (se suelta la instancia) no se pierde lo pendiente.
 impl Drop for Ext2 {
@@ -634,7 +634,7 @@ pub fn hallar_particion_en(device_id: usize) -> Option<(u64, u64)> {
     registry::with_device(device_id, |d| {
         let d = d?;
         // [T-209] Las tablas de un disco de 4 KiB cuentan en bloques de 4096.
-        let f = (d.bloque_logico() / 512).max(1) as u64;
+        let f = (d.logical_block() / 512).max(1) as u64;
         let mut mbr = [0u8; 512];
         d.read_sectors(0, 1, &mut mbr).ok()?;
         if crate::drivers::storage::gpt::is_gpt_disk(&mbr) {
@@ -695,7 +695,7 @@ impl Ext2 {
         });
         if r.is_ok() { self.cache.lock().guardar(b, bs, buf); }
         if r.is_err() {
-            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 crate::drivers::serial::write_str("[EXT2] fallo de lectura en bloque ");
                 crate::drivers::serial::write_usize(b as usize);
                 crate::drivers::serial::write_str("\n");
@@ -848,12 +848,12 @@ impl Ext2 {
     }
 
     /// [2.2.0] Si queda algo sin volcar, anota desde cuándo y avisa al VFS del
-    /// plazo (`vfs::anunciar_volcado`).
+    /// plazo (`vfs::announce_flush`).
     fn armar_volcado(&mut self) {
         let hay_bloques = self.lote.lock().as_ref().map_or(false, |m| !m.is_empty());
         if !hay_bloques && !self.sucio { return; }
         if self.sucio_desde == 0 { self.sucio_desde = crate::time::pit::ticks().max(1); }
-        crate::drivers::storage::vfs::anunciar_volcado(self.sucio_desde + plazo());
+        crate::drivers::storage::vfs::announce_flush(self.sucio_desde + plazo());
     }
 
     /// [2.1.1] Escribe los bloques pendientes del lote (sigue abierto).
@@ -917,7 +917,7 @@ impl Ext2 {
         let max = (TRAMO_ESCRITURA_BYTES / bs).max(1) as u32;
         let mut it = pend.into_iter().peekable();
         // [2.2.0] Los bloques del tramo se pasan al disco tal cual
-        // (`write_sectors_trozos`), sin juntarlos antes en un búfer: con DMA van
+        // (`write_sectors_chunks`), sin juntarlos antes en un búfer: con DMA van
         // directos al búfer del IDE (16 MiB copiados de menos por cada 16 MiB).
         let mut tramo: Vec<Vec<u8>> = Vec::new();
         let mut error = false;
@@ -939,7 +939,7 @@ impl Ext2 {
             let td = p_tsc();
             let trozos: Vec<&[u8]> = tramo.iter().map(|d| &d[..bs]).collect();
             let r = registry::with_device(self.device_id, |d| match d {
-                Some(d) => d.write_sectors_trozos(lba, n as usize * self.spb() as usize, &trozos).is_ok(),
+                Some(d) => d.write_sectors_chunks(lba, n as usize * self.spb() as usize, &trozos).is_ok(),
                 None => false,
             });
             drop(trozos);
@@ -952,7 +952,7 @@ impl Ext2 {
             }
             if !r {
                 error = true;
-                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                     crate::drivers::serial::write_str("[EXT2] fallo al volcar el lote en el bloque ");
                     crate::drivers::serial::write_usize(b0 as usize);
                     crate::drivers::serial::write_str("\n");

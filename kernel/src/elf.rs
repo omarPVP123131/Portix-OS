@@ -123,7 +123,7 @@ pub mod imagenes {
     /// llama la lee como siempre).
     pub fn abrir(path: &str, tam: usize) -> Option<FuenteElf<'static>> {
         if tam > IMAGEN_CACHE_MAX { return None; }
-        let (gen, m) = crate::drivers::storage::vfs::con_fs(path, |fs| (fs.generacion(), fs.metadatos(path)))?;
+        let (gen, m) = crate::drivers::storage::vfs::with_fs(path, |fs| (fs.generacion(), fs.metadatos(path)))?;
         let gen = gen?;
         let m = m.ok()?;
         if m.es_dir() || m.tam as usize != tam { return None; }
@@ -145,7 +145,7 @@ pub mod imagenes {
         FALLOS.fetch_add(1, Ordering::Relaxed);
         // Leer no cambia el volumen; si algo lo cambió entretanto (no debería:
         // execve va bajo el cerrojo grande), la entrada no se guarda.
-        let gen2 = crate::drivers::storage::vfs::con_fs(path, |fs| fs.generacion()).flatten();
+        let gen2 = crate::drivers::storage::vfs::with_fs(path, |fs| fs.generacion()).flatten();
         if gen2 == Some(gen) {
             let mut c = CACHE.lock();
             c.retain(|e| e.ruta != path);
@@ -167,7 +167,7 @@ impl<'a> FuenteElf<'a> {
         match Self::abrir_directo(path) {
             Some(f) => Some(f),
             None => {
-                let suf = crate::drivers::storage::vfs::sufijo_usrmerge(path)?;
+                let suf = crate::drivers::storage::vfs::usrmerge_suffix(path)?;
                 let alt = alloc::format!("/usr/{}", suf);
                 Self::abrir_directo(&alt)
             }
@@ -175,7 +175,7 @@ impl<'a> FuenteElf<'a> {
     }
 
     fn abrir_directo(path: &str) -> Option<FuenteElf<'static>> {
-        if !crate::drivers::storage::vfs::es_ruta_fs(path) { crate::syscall::without_root(path); return None; }
+        if !crate::drivers::storage::vfs::is_fs_path(path) { crate::syscall::without_root(path); return None; }
         let tam = crate::drivers::storage::vfs::tam_fs(path).unwrap_or(0);
         if tam == 0 { return None; }
         if let Some(f) = imagenes::abrir(path, tam) { return Some(f); }
@@ -236,7 +236,7 @@ impl<'a> FuenteElf<'a> {
 fn leer_exacto(path: &str, off: usize, buf: &mut [u8]) -> bool {
     let mut hecho = 0;
     while hecho < buf.len() {
-        match crate::drivers::storage::vfs::leer_fs(path, (off + hecho) as u64, &mut buf[hecho..]) {
+        match crate::drivers::storage::vfs::read_fs(path, (off + hecho) as u64, &mut buf[hecho..]) {
             Ok(0) | Err(()) => return false,
             Ok(n) => hecho += n,
         }
@@ -390,7 +390,7 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
 
     if por_trozos {
         let (tot, libres, pico, respaldo) = crate::mem::frame_alloc::stats();
-        serial::linea(format_args!("[ELF] imagen cargada por trozos desde disco: {} bytes marcos={}/{} pico={} respaldo_heap={} refs_pico={} tabla_llena={}\n",
+        serial::line(format_args!("[ELF] imagen cargada por trozos desde disco: {} bytes marcos={}/{} pico={} respaldo_heap={} refs_pico={} tabla_llena={}\n",
             fuente.len(), libres, tot, pico, respaldo as usize,
             crate::mem::frames::PEAK_TRACKED.load(core::sync::atomic::Ordering::Relaxed) as usize,
             crate::mem::frames::TABLE_FULL.load(core::sync::atomic::Ordering::Relaxed) as usize));
@@ -514,7 +514,7 @@ fn crear_proceso_desde_fuente(fuente: &mut FuenteElf, name: &str, cmdline: &str)
     let mut info = elf_load_raw(fuente.cabecera()).ok()?;
     let cr3 = paging::new_address_space()?;
 
-    serial::linea(format_args!("[ELF] loading {}{}0x{:016X} segments={} stack={}K\n",
+    serial::line(format_args!("[ELF] loading {}{}0x{:016X} segments={} stack={}K\n",
         name, if info.is_pie { " (PIE): entry=" } else { ": entry=" },
         info.entry as usize, info.segment_count, info.stack_size / 1024));
 
@@ -536,7 +536,7 @@ fn crear_proceso_desde_fuente(fuente: &mut FuenteElf, name: &str, cmdline: &str)
     // perfilado simbólico y la simbolización del depurador de Ring 3.
     if let Some(data) = fuente.imagen() { crate::system::symbols::register_for_pid_con_huella(pid, data, info.load_bias, fuente.huella()); }
     process::set_process_image_end(pid, info.total_size as usize);
-    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
         serial::write_str("[ELF] loaded ");
         serial::write_str(name);
         serial::write_str(" PID=");
@@ -561,7 +561,7 @@ pub fn cargar_interprete(cr3: u64, info: &mut ElfLoader) -> Option<u64> {
     let mut cargado = info.interp_path.is_none();
     // Comprobar si requiere intérprete dinámico (PT_INTERP: ld-linux-x86-64.so.2 o ld-portix.so)
     if let Some(ref interp) = info.interp_path {
-        serial::linea(format_args!("[ELF] PT_INTERP requested: {}\n", interp));
+        serial::line(format_args!("[ELF] PT_INTERP requested: {}\n", interp));
 
         // Intentar leer el intérprete dinámico
         // [T-004] Sólo la ruta pedida (más /usr para raíces merged-/usr sin el
@@ -584,7 +584,7 @@ pub fn cargar_interprete(cr3: u64, info: &mut ElfLoader) -> Option<u64> {
                     initial_rip = interp_bias + (interp_info.entry - interp_info.load_bias);
                     info.auxv.base = interp_bias;
                     cargado = true;
-                    serial::linea(format_args!("[ELF] Dynamic linker mapped @ 0x{:016X} entry=0x{:016X}\n",
+                    serial::line(format_args!("[ELF] Dynamic linker mapped @ 0x{:016X} entry=0x{:016X}\n",
                         interp_bias as usize, initial_rip as usize));
                 }
             }
@@ -597,12 +597,12 @@ pub fn cargar_interprete(cr3: u64, info: &mut ElfLoader) -> Option<u64> {
 
 pub fn read_binary_file(path: &str) -> Option<alloc::vec::Vec<u8>> {
     let mut file_data = alloc::vec::Vec::new();
-    if crate::drivers::storage::vfs::es_ruta_fs(path) {
+    if crate::drivers::storage::vfs::is_fs_path(path) {
         // [CICLO 51] contrato `SistemaDeFicheros` (ramfs hoy; ext2 en el lote 2)
         let sz = crate::drivers::storage::vfs::tam_fs(path).unwrap_or(0);
         if sz == 0 { return None; }
         file_data.resize(sz, 0);
-        let ok = crate::drivers::storage::vfs::leer_fs(path, 0, &mut file_data).is_ok();
+        let ok = crate::drivers::storage::vfs::read_fs(path, 0, &mut file_data).is_ok();
         if ok && !file_data.is_empty() { return Some(file_data); }
         return None;
     }

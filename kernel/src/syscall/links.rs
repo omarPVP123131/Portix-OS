@@ -16,11 +16,11 @@ pub(super) fn sys_unlink(path_ptr: usize) -> i32 {
     if path.is_empty() { return -2; } // [T-180] -ENOENT con la ruta vacía, como Linux
     let r = may_delete(&Credential::for_files(), path); // [T-189]
     if r != 0 { return r; }
-    if vfs::es_ruta_fs(path) {
+    if vfs::is_fs_path(path) {
         // [T-170] Con el último enlace se van los atributos extendidos del inodo.
         let dying = xattr::inode_dying_with(path);
         // [CICLO 51] contrato `SistemaDeFicheros`: ENOENT / EISDIR exactos
-        return match vfs::con_fs(path, |fs| fs.eliminar(path)) {
+        return match vfs::with_fs(path, |fs| fs.eliminar(path)) {
             Some(Ok(())) => { xattr::forget_removed_inode(dying); 0 }
             Some(Err(e)) => -e,
             None => -2,
@@ -54,10 +54,10 @@ pub(super) fn sys_rename(old_ptr: usize, new_ptr: usize) -> i32 {
 
     // [CICLO 47] POSIX: rename entre sistemas de ficheros distintos (ramfs /tmp
     // <-> FAT32) no mueve datos: devuelve EXDEV y el usuario copia+borra.
-    if vfs::es_ruta_fs(old_path) != vfs::es_ruta_fs(new_path) {
+    if vfs::is_fs_path(old_path) != vfs::is_fs_path(new_path) {
         return -18; // -EXDEV
     }
-    if vfs::es_ruta_fs(old_path) && vfs::es_ruta_fs(new_path) {
+    if vfs::is_fs_path(old_path) && vfs::is_fs_path(new_path) {
         // [CICLO 51] contrato `SistemaDeFicheros`; entre montajes distintos, EXDEV
         let (old_type, idx_old) = vfs::resolve_fs(old_path);
         let (new_type, idx_new) = vfs::resolve_fs(new_path);
@@ -72,7 +72,7 @@ pub(super) fn sys_rename(old_ptr: usize, new_ptr: usize) -> i32 {
         // destino que existía y pierde su último enlace se lleva los suyos.
         let source = lstat_path_internal(old_path).ok().map(|st| (st.st_dev, st.st_ino));
         let replaced = xattr::inode_dying_with(new_path).filter(|id| Some(*id) != source);
-        return match vfs::con_fs(old_path, |fs| fs.renombrar(old_path, new_path)) {
+        return match vfs::with_fs(old_path, |fs| fs.renombrar(old_path, new_path)) {
             Some(Ok(())) => { xattr::forget_removed_inode(replaced); 0 }
             Some(Err(e)) => -e,
             None => -2,
@@ -125,9 +125,9 @@ pub(super) fn sys_readlink(path_ptr: usize, buf_ptr: usize, bufsiz: usize) -> i6
         }
     }
 
-    if vfs::es_ruta_fs(path) {
+    if vfs::is_fs_path(path) {
         // [CICLO 51] contrato `SistemaDeFicheros`: EINVAL si no es enlace, ENOENT si no existe
-        match vfs::con_fs(path, |fs| fs.leer_enlace(path)) {
+        match vfs::with_fs(path, |fs| fs.leer_enlace(path)) {
             Some(Ok(resolved_target)) => {
                 let to_copy = resolved_target.len().min(bufsiz);
                 if paging::copy_to_user(buf_ptr, &resolved_target.as_bytes()[..to_copy]).is_ok() { to_copy as i64 } else { -14 }
@@ -165,9 +165,9 @@ pub(super) fn sys_symlink(target_ptr: usize, linkpath_ptr: usize) -> i32 {
     let r = may_write_parent(&Credential::for_files(), absolute_path(linkpath, &mut abuf)); // [T-189]
     if r != 0 { return r; }
 
-    if vfs::es_ruta_fs(linkpath) {
+    if vfs::is_fs_path(linkpath) {
         // [CICLO 51] contrato `SistemaDeFicheros`: EEXIST / ENOENT / ENOTDIR exactos
-        match vfs::con_fs(linkpath, |fs| fs.enlace_simbolico(target, linkpath)) { Some(Ok(())) => 0, Some(Err(e)) => -e, None => -2 }
+        match vfs::with_fs(linkpath, |fs| fs.enlace_simbolico(target, linkpath)) { Some(Ok(())) => 0, Some(Err(e)) => -e, None => -2 }
     } else {
         if vfs::create_symlink_universal(target, linkpath) {
             0
@@ -196,7 +196,7 @@ pub(super) fn sys_link(oldpath_ptr: usize, newpath_ptr: usize) -> i64 {
     }
     // [T-001] Enlaces duros por el contrato (ramfs y ext2). Ambas rutas deben
     // caer en el MISMO sistema montado: si no, EXDEV como en Linux.
-    let same_one = vfs::mismo_sistema(old_path, new_path);
+    let same_one = vfs::same_fs(old_path, new_path);
     if same_one == Some(false) { return -18; } // EXDEV
     // [T-189] Búsqueda hasta el origen y w y x en el padre del nuevo (después
     // de EXDEV, como Linux).
@@ -205,7 +205,7 @@ pub(super) fn sys_link(oldpath_ptr: usize, newpath_ptr: usize) -> i64 {
     if r != 0 { return r as i64; }
     let r = may_write_parent(&c, new_path);
     if r != 0 { return r as i64; }
-    match vfs::con_fs(old_path, |fs| fs.enlazar(old_path, new_path)) {
+    match vfs::with_fs(old_path, |fs| fs.enlazar(old_path, new_path)) {
         Some(Ok(())) => 0,
         Some(Err(e)) => -(e as i64),
         // FAT32 (/boot) y los sistemas virtuales no soportan enlaces duros:

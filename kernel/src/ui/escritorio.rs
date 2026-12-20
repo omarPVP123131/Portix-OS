@@ -39,7 +39,7 @@ pub fn sesion() -> u64 { SESION.load(Ordering::Acquire) }
 pub fn al_frente() -> bool { AL_FRENTE.load(Ordering::Acquire) }
 
 fn linea(texto: &str, pid: u64, fin: &str) {
-    let _l = serial::bloque();
+    let _l = serial::block();
     serial::write_str(texto);
     serial::write_usize(pid as usize);
     serial::write_str(fin);

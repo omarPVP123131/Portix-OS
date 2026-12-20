@@ -55,7 +55,7 @@ pub(crate) fn do_open_path(path: &str, flags: u32, mode: u32) -> i64 {
 
     // [CICLO 51] VFS: toda ruta servida por un sistema bajo el contrato
     // `SistemaDeFicheros` (ramfs, ext2...) pasa por la apertura genérica.
-    if crate::drivers::storage::vfs::es_ruta_fs(path) {
+    if crate::drivers::storage::vfs::is_fs_path(path) {
         return sys_open_ramfs(path, &path_buf, actual_len, flags, mode);
     }
     if crate::arch::bkl::attempt_active() { crate::arch::bkl::abort_attempt(); return -11; }
@@ -96,7 +96,7 @@ pub(super) fn sys_open(path_ptr: usize, flags: u32, mode: u32) -> i64 {
 fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u32, mode: u32) -> i64 {
     use crate::drivers::storage::vfs;
     // [2.2.0] Con el VFS compartido si el sistema lo admite.
-    let meta = vfs::metadatos_de(path, true).flatten().unwrap_or(Err(crate::fs::errno::ENOENT));
+    let meta = vfs::metadata_of(path, true).flatten().unwrap_or(Err(crate::fs::errno::ENOENT));
     if crate::arch::bkl::attempt_active() {
         // Un intento (sólo lectura, ver `es_intento`) no crea, no trunca y no
         // abre FIFOs; abortado, no reserva el fd.
@@ -164,7 +164,7 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
             // lo dejaba legible por todos y un binario recién escrito no tenía x.
             // Los sistemas toman 0 por «el de siempre»: un 0 pedido se fija aparte.
             let m = mode & 0o7777 & !process::current_umask();
-            match vfs::con_fs(path, |fs| fs.crear(path, m).and_then(|()| if m == 0 { fs.cambiar_modo(path, 0) } else { Ok(()) })) {
+            match vfs::with_fs(path, |fs| fs.crear(path, m).and_then(|()| if m == 0 { fs.cambiar_modo(path, 0) } else { Ok(()) })) {
                 Some(Ok(())) => {}
                 Some(Err(e)) => return -(e as i64),
                 None => return -2i64,
@@ -176,14 +176,14 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
             return -2i64;
         }
     } else if (flags & 0x0200) != 0 && (flags & 0x0003) != 0 {
-        if let Some(Err(e)) = vfs::con_fs(path, |fs| fs.truncar(path, 0)) { return -(e as i64); }
+        if let Some(Err(e)) = vfs::with_fs(path, |fs| fs.truncar(path, 0)) { return -(e as i64); }
     }
     // [2.2.0] El tamaño de los metadatos de arriba si nada lo cambió (antes,
     // otra resolución de la ruta en cada `open`). Creado: 0; truncado: 0.
     let size = match &meta {
         Ok(m) if (flags & 0x0200) == 0 || (flags & 0x0003) == 0 => m.tam,
         Ok(_) => 0,
-        Err(_) => vfs::con_fs(path, |fs| fs.metadatos(path).map(|m| m.tam).unwrap_or(0)).unwrap_or(0),
+        Err(_) => vfs::with_fs(path, |fs| fs.metadatos(path).map(|m| m.tam).unwrap_or(0)).unwrap_or(0),
     };
     let pos = if (flags & 0x0400) != 0 { size } else { 0 };
     let mut rpath = [0u8; 256];
@@ -202,7 +202,7 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
         match process::fd_alloc(proc, fd_entry) {
             Some(fd) => {
                 if serial::trace_enabled() {
-                    { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                         serial::write_str("[RAMFS] OPEN -> fd=");
                         serial::write_usize(fd);
                         serial::write_str(" path='");
@@ -226,29 +226,29 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
 
 pub(super) fn sys_read_ramfile(fd: i32, buf: usize, count: usize, info: &process::FsFileInfo) -> (i64, u64) {
     if fd < 0 || fd as usize >= process::MAX_FDS { return (-9, 0); }
-    let t0 = crate::drivers::storage::ata::perfil::tsc();
+    let t0 = crate::drivers::storage::ata::profile::tsc();
     let r = sys_read_ramfile_timed(fd, buf, count, info, t0);
     use crate::fs::ext2::perfil as pf;
-    crate::drivers::storage::ata::perfil::sumar(&pf::LECT_LLAMADAS, 1);
-    crate::drivers::storage::ata::perfil::sumar(&pf::LECT_CICLOS, crate::drivers::storage::ata::perfil::tsc().wrapping_sub(t0));
+    crate::drivers::storage::ata::profile::add(&pf::LECT_LLAMADAS, 1);
+    crate::drivers::storage::ata::profile::add(&pf::LECT_CICLOS, crate::drivers::storage::ata::profile::tsc().wrapping_sub(t0));
     r
 }
 
 /// [2.2.0] Cuerpo de `sys_read_ramfile`, con el reparto de /proc/perfil_disco.
 fn sys_read_ramfile_timed(fd: i32, buf: usize, count: usize, info: &process::FsFileInfo, t0: u64) -> (i64, u64) {
-    use crate::drivers::storage::ata::perfil::{tsc, sumar};
+    use crate::drivers::storage::ata::profile::{tsc, add};
     use crate::fs::ext2::perfil as pf;
     let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("/tmp/f");
     // [CICLO 51] lectura por el contrato `SistemaDeFicheros`
     let attempt = crate::arch::bkl::attempt_active();
-    let actual_size = match crate::drivers::storage::vfs::metadatos_de(path_str, true) {
+    let actual_size = match crate::drivers::storage::vfs::metadata_of(path_str, true) {
         Some(Some(Ok(m))) => m.tam,
         _ => info.size,
     };
     // [2.2.0] Un intento abortado no sigue: la posición no debe avanzar dos veces.
     if attempt && crate::arch::bkl::attempt_aborted() { return (-11, 0); }
     let t1 = tsc();
-    sumar(&pf::LECT_CICLOS_METADATOS, t1.wrapping_sub(t0));
+    add(&pf::LECT_CICLOS_METADATOS, t1.wrapping_sub(t0));
     if info.pos >= actual_size { return (0, 0); }
     // [T-002] lectura acotada a 1 MiB por llamada: el usuario reintenta
     // (lectura corta POSIX) y el heap del núcleo no se agota con `read(9 MiB)`.
@@ -275,9 +275,9 @@ fn sys_read_ramfile_timed(fd: i32, buf: usize, count: usize, info: &process::FsF
     // sigue así hasta el final por lo que explica el comentario de arriba (cerrojo grande o
     // proceso sin hilos con IF=0). Nadie más tiene una referencia de Rust a esa memoria.
     let target = unsafe { core::slice::from_raw_parts_mut(buf as *mut u8, to_read) };
-    sumar(&pf::LECT_CICLOS_VALIDAR, tsc().wrapping_sub(t1));
+    add(&pf::LECT_CICLOS_VALIDAR, tsc().wrapping_sub(t1));
 
-    let read_count = crate::drivers::storage::vfs::leer_de(path_str, info.pos as u64, target);
+    let read_count = crate::drivers::storage::vfs::read_from(path_str, info.pos as u64, target);
     if attempt && crate::arch::bkl::attempt_aborted() { return (-11, 0); }
     let n = match read_count {
         Some(Ok(n)) => n.min(to_read),
@@ -298,7 +298,7 @@ fn sys_read_ramfile_timed(fd: i32, buf: usize, count: usize, info: &process::FsF
     }
 
     if serial::trace_enabled() {
-        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[RAMFS] READ fd=");
             serial::write_usize(fd as usize);
             serial::write_str(" bytes=");
@@ -313,7 +313,7 @@ fn sys_read_ramfile_timed(fd: i32, buf: usize, count: usize, info: &process::FsF
 pub(super) fn sys_getdents_ramfs(path: &str, buf: usize, count: usize) -> i64 {
     let mut entries: alloc::vec::Vec<([u8; 64], usize, bool)> = alloc::vec::Vec::new();
     // [CICLO 51] listado por el contrato `SistemaDeFicheros`
-    match crate::drivers::storage::vfs::con_fs(path, |fs| fs.listar(path)) {
+    match crate::drivers::storage::vfs::with_fs(path, |fs| fs.listar(path)) {
         Some(Ok(list)) => for e in list {
             let mut nb = [0u8; 64];
             let nl = e.nombre.len().min(63);
@@ -340,7 +340,7 @@ pub(super) fn sys_getdents_ramfs(path: &str, buf: usize, count: usize) -> i64 {
     }
 
     if serial::trace_enabled() {
-        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[RAMFS] GETDIRENTS path='");
             serial::write_str(path);
             serial::write_str("' entries=");
@@ -358,7 +358,7 @@ pub(super) fn sys_getdents_devfs(path: &str, buf: usize, count: usize) -> i64 {
     let is_root = path == "/dev" || path == "/dev/";
     let es_dri = path == "/dev/dri" || path == "/dev/dri/";
     if !is_root && !es_dri { return -2; }
-    let mut block_nodes: alloc::vec::Vec<crate::drivers::storage::bloques::Nodo> = alloc::vec::Vec::new();
+    let mut block_nodes: alloc::vec::Vec<crate::drivers::storage::blocks::Node> = alloc::vec::Vec::new();
     let mut entries: alloc::vec::Vec<(&str, u8)> = alloc::vec::Vec::new();
     if es_dri {
         entries.push(("card0", 1));
@@ -366,9 +366,9 @@ pub(super) fn sys_getdents_devfs(path: &str, buf: usize, count: usize) -> i64 {
         for &name in crate::drivers::storage::vfs::DEVFS_ENTRIES { entries.push((name, 1)); }
         entries.push(("dri", 2));
         // [T-090] Nodos de bloque del registro de discos (d_type DT_BLK).
-        block_nodes = crate::drivers::storage::bloques::nodos();
+        block_nodes = crate::drivers::storage::blocks::nodes();
     }
-    for n in &block_nodes { entries.push((n.nombre.as_str(), 6)); }
+    for n in &block_nodes { entries.push((n.name.as_str(), 6)); }
     let mut total = 0usize;
     for &(name, d_type) in &entries {
         let name_bytes = name.as_bytes();
@@ -490,10 +490,10 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
 
 fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: u32) -> i64 {
     // [T-090] Nodos de bloque (`sdX`, `sdXN`, `srN`, `ramN`): root:disk 0660.
-    if let Some(n) = path.strip_prefix("/dev/").and_then(crate::drivers::storage::bloques::buscar) {
+    if let Some(n) = path.strip_prefix("/dev/").and_then(crate::drivers::storage::blocks::find) {
         let (euid, egid) = process::current_process().map(|p| (p.euid, p.egid)).unwrap_or((u32::MAX, u32::MAX));
         if euid != 0 && egid != 6 { return -13; } // -EACCES
-        let info = process::DeviceInfo { dev_type: process::DeviceType::Block(n.codigo()), pos: 0 };
+        let info = process::DeviceInfo { dev_type: process::DeviceType::Block(n.code()), pos: 0 };
         let fd_entry = process::FdEntry::new(process::FdType::Device(info));
         return match process::current_process().and_then(|p| process::fd_alloc(p, fd_entry)) {
             Some(fd) => fd as i64,
@@ -556,9 +556,9 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
         }
         "dsp" | "audio" => process::DeviceType::Dsp,
         "dri/card0" => {
-            if !crate::drivers::gpu::drm_device::disponible() {
+            if !crate::drivers::gpu::drm_device::available() {
                 let mode = *crate::graphics::driver::framebuffer::FB_MODE.lock();
-                let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[DRM] card0 sin LFB24/32: phys=");
                 serial::write_hex(mode.phys as usize);
                 serial::write_str(" mode=");
@@ -584,7 +584,7 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
     // comparten y close libera su referencia. Los demás dispositivos conservan
     // su interpretación previa de pos.
     let pos = if dev_type == process::DeviceType::Drm {
-        match crate::drivers::gpu::drm_device::abrir_archivo(flags) {
+        match crate::drivers::gpu::drm_device::open_file(flags) {
             Ok(id) => id,
             Err(e) => return e,
         }
@@ -605,13 +605,13 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
                 return fd as i64;
             }
             None => {
-                if dev_type == process::DeviceType::Drm { crate::drivers::gpu::drm_device::cerrar_archivo(pos); }
+                if dev_type == process::DeviceType::Drm { crate::drivers::gpu::drm_device::close_file(pos); }
                 serial::write_str("[DEVFS] OPEN: no free fd\n");
                 return -24;
             }
         }
     }
-    if dev_type == process::DeviceType::Drm { crate::drivers::gpu::drm_device::cerrar_archivo(pos); }
+    if dev_type == process::DeviceType::Drm { crate::drivers::gpu::drm_device::close_file(pos); }
     -1
 }
 

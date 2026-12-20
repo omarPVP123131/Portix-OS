@@ -24,7 +24,7 @@ unsafe fn io_wait() {
 fn sync_disks() {
     // [2.2.0] Lo que ext2 tenga pendiente (volcado diferido), si el VFS está
     // libre: un apagado desde dentro de una operación de ficheros no se cuelga.
-    crate::drivers::storage::vfs::sincronizar_todos_si_libre();
+    crate::drivers::storage::vfs::sync_all_if_free();
     crate::drivers::storage::registry::flush_all();
     // [2.2.0] La consola virtio agrupa líneas hasta el siguiente tick: lo que
     // quede tiene que llegar al anfitrión antes de que la VM se pare.

@@ -51,6 +51,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | anotar | record | |
 | antes | before | |
 | anterior | previous | |
+| anunciar | announce, report | `anunciar_perdidas` → `report_lost` |
 | arbol | tree | |
 | archivo | archive | un .tar o .apk; un fichero suelto es `file` |
 | arnés | harness | |
@@ -67,10 +68,12 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | cabecera | header | |
 | cadena | string | |
 | campo | field | |
+| capacidad | capacity | |
 | captura | capture | |
 | carga | load | |
 | cargar | load | |
 | carrera | race | carrera entre CPU |
+| ceder, cesión | yield | `Cesion` → `Yielder` |
 | celda | cell | |
 | cerrar | close | |
 | cerrojo | lock | |
@@ -86,12 +89,15 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | consola | console | |
 | contador | counter | |
 | contenido | content | |
+| controlador | controller | el controlador de un dispositivo |
 | copia, copiar | copy | |
 | crear | create | |
 | crecer | grow | |
+| crédito | credit | |
 | cuenta | count | cuenta de usuario es `account` |
 | cuerpo | body | |
 | datos, dato | data | |
+| degradado | degraded | |
 | descarte, descartar | discard | |
 | desplazamiento | offset | |
 | despertar | wake | |
@@ -101,6 +107,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | dirección | address | dirección de memoria o de red |
 | directorio | directory | |
 | disco | disk | |
+| disponible | available | |
 | dispositivo | device | |
 | dueño | owner | |
 | duplicar | duplicate | |
@@ -111,6 +118,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | enviar | send | |
 | escribir, escritura | write | |
 | escritorio | desktop | |
+| espacio | namespace | espacio de nombres de NVMe |
 | espera, esperar | wait | |
 | esperado | expected | |
 | espurio | spurious | |
@@ -142,6 +150,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | imagen | image | |
 | índice | index | |
 | inicio | start | |
+| instalador | installer | |
 | instalar | install | |
 | intento | attempt | |
 | interno | inner | como sufijo, la variante sin cerrojo o sin comprobaciones: `count_ofd_inner` |
@@ -159,6 +168,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | marca | mark | |
 | marco | frame | marco de página o de pila |
 | materializar | materialize | dar marco a una página perezosa |
+| mayor, menor | major, minor | números de dispositivo |
 | memoria | memory | |
 | modo | mode | |
 | montaje, montar | mount | |
@@ -183,10 +193,12 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | pendiente | pending | |
 | perezoso | lazy | |
 | perfil | profile | |
+| persistencia | persistence | |
 | pila | stack | |
 | plazo | deadline | |
 | prefijo | prefix | |
 | preparar | prepare | |
+| presente | present | |
 | proceso | process | |
 | profundidad | depth | |
 | prueba | test | |
@@ -197,6 +209,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | rango | range | |
 | raíz | root | |
 | rápido, rápida | fast | |
+| rechazo | rejection | |
 | recortar | trim | |
 | recuperación | recovery | |
 | registro | log | registro de la CPU es `register` |
@@ -219,12 +232,16 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | sesión | session | |
 | siguiente | next | |
 | silencio | silence | |
+| sincronizar | sync | |
+| solapar | overlap | |
 | soltar | release | soltar un cerrojo |
 | sonda | probe | |
+| sondeo | poll | |
 | sueño | sleep | |
 | suma, sumar | sum | |
 | tabla | table | |
 | tamaño | size | |
+| tarjeta | card | |
 | tecla | key | |
 | teclado | keyboard | |
 | temporizador | timer | |
@@ -238,6 +255,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | trabajo | job | |
 | tramo | span | |
 | trampolín | trampoline | |
+| transferencia | transfer | |
 | traza | trace | |
 | trozo | chunk | los trozos de la suite |
 | tubería | pipe | |
@@ -247,10 +265,13 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | vaciar | drain | vaciar una cola; vaciar un búfer es `flush` |
 | vacío | empty | |
 | valor | value | |
+| vencido | due | `volcar_si_vencido` → `flush_if_due` |
 | ventana | window | |
+| verbo | verb | verbo de un códec HDA |
 | veredicto | verdict | |
 | verificar | verify | |
 | viejo | old | |
+| volcar, volcado | flush | escribir a disco lo pendiente |
 | vuelta | round | vuelta de un bucle es `iteration` |
 
 ## Palabras permitidas

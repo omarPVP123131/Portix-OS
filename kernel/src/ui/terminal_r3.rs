@@ -228,7 +228,7 @@ pub fn sesion(comando: &str, cwd: &str) -> bool {
     } else {
         ["/bin/", "/usr/bin/", "/usr/local/bin/"].iter().find_map(|dir| {
             let ruta = alloc::format!("{}{}", dir, nombre);
-            if !crate::drivers::storage::vfs::es_ruta_fs(&ruta) { return None; }
+            if !crate::drivers::storage::vfs::is_fs_path(&ruta) { return None; }
             crate::elf::elf_load_from_path_and_create_args(&ruta, nombre, comando)
         })
     };
@@ -266,7 +266,7 @@ pub fn sesion(comando: &str, cwd: &str) -> bool {
 
     terminar_sesion();
     crate::drivers::serial::write_str("[TERM-R3] sesion terminada; de vuelta a la consola\n");
-    let _ = crate::drivers::storage::vfs::sincronizar_todos();
+    let _ = crate::drivers::storage::vfs::sync_all();
     true
 }
 

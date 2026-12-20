@@ -23,7 +23,7 @@ pub(super) fn sys_close(fd: i32) -> i64 {
         }
         process::fd_close(&mut proc, fd as usize);
         if serial::trace_enabled() {
-            { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[SYS] CLOSE fd=");
                 serial::write_usize(fd as usize);
                 serial::write_str("\n");
@@ -62,7 +62,7 @@ pub(super) fn sys_dup2(oldfd: i32, newfd: i32) -> i64 {
     let _ = process::fd_alloc_at(proc, newfd as usize, src);
 
     if serial::trace_enabled() {
-        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[SYS] DUP2 oldfd=");
             serial::write_usize(oldfd as usize);
             serial::write_str(" newfd=");
@@ -90,7 +90,7 @@ pub(super) fn sys_dup(oldfd: i32) -> i64 {
     match process::fd_alloc(proc, src) {
         Some(newfd) => {
             if serial::trace_enabled() {
-                { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                     serial::write_str("[SYS] DUP oldfd=");
                     serial::write_usize(oldfd as usize);
                     serial::write_str(" newfd=");
@@ -150,7 +150,7 @@ pub(super) fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
                 if process::fd_table(proc)[i].is_none() {
                     process::fd_table(proc)[i] = Some(entry);
                     if serial::trace_enabled() {
-                        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                             serial::write_str("[SYS] FCNTL F_DUPFD fd=");
                             serial::write_usize(fd as usize);
                             serial::write_str(" -> newfd=");
@@ -193,7 +193,7 @@ pub(super) fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
                         2 | if process::fd_no_bloqueante(e) { 0x800 } else { 0 } // O_RDWR
                     }
                     FdType::Device(info) if info.dev_type == process::DeviceType::Drm => {
-                        match crate::drivers::gpu::drm_device::flags_archivo(info.pos) {
+                        match crate::drivers::gpu::drm_device::file_flags(info.pos) {
                             Ok(flags) => flags as i64,
                             Err(e) => e,
                         }
@@ -211,7 +211,7 @@ pub(super) fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
                         0
                     }
                     FdType::Device(info) if info.dev_type == process::DeviceType::Drm => {
-                        match crate::drivers::gpu::drm_device::cambiar_flags_archivo(info.pos, arg as u32) {
+                        match crate::drivers::gpu::drm_device::set_file_flags(info.pos, arg as u32) {
                             Ok(()) => 0,
                             Err(e) => e,
                         }
@@ -349,7 +349,7 @@ pub(super) fn sys_pipe2(pipefd_ptr: usize, flags: i32) -> i32 {
     }
 
     if serial::trace_enabled() {
-        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[SYS] PIPE2 created fd0=");
             serial::write_usize(fd0);
             serial::write_str(" fd1=");

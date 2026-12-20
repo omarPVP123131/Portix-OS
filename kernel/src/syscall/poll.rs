@@ -37,7 +37,7 @@ pub(super) fn check_fd_poll(proc: &process::Process, fd: i32, events: i16) -> i1
                     }
                 }
                 process::DeviceType::Drm => {
-                    if crate::drivers::gpu::drm_device::tiene_eventos(info.pos) { revents |= POLLIN; }
+                    if crate::drivers::gpu::drm_device::has_events(info.pos) { revents |= POLLIN; }
                 }
                 process::DeviceType::Null | process::DeviceType::Block(_) | process::DeviceType::Zero | process::DeviceType::Urandom | process::DeviceType::Dsp | process::DeviceType::Tty
                 | process::DeviceType::Recovery => {

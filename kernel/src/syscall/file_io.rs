@@ -25,10 +25,10 @@ pub(super) fn sys_fsync(fd: i32) -> i64 {
         process::FdType::FsFile(info) => {
             let path = match core::str::from_utf8(&info.path[..info.path_len]) { Ok(p) => p, Err(_) => return -5 };
             let t0 = exec_profile::tsc();
-            let v0 = crate::drivers::storage::ata::perfil::CICLOS_VACIADO_CACHE.load(core::sync::atomic::Ordering::Relaxed);
-            let r = vfs::con_fs(path, |fs| fs.sincronizar_fichero());
+            let v0 = crate::drivers::storage::ata::profile::CACHE_FLUSH_CYCLES.load(core::sync::atomic::Ordering::Relaxed);
+            let r = vfs::with_fs(path, |fs| fs.sincronizar_fichero());
             if r.is_some() {
-                let v1 = crate::drivers::storage::ata::perfil::CICLOS_VACIADO_CACHE.load(core::sync::atomic::Ordering::Relaxed);
+                let v1 = crate::drivers::storage::ata::profile::CACHE_FLUSH_CYCLES.load(core::sync::atomic::Ordering::Relaxed);
                 crate::fs::ext2::anotar_fsync(t0, exec_profile::tsc().wrapping_sub(t0), v1.wrapping_sub(v0));
             }
             match r {
@@ -130,7 +130,7 @@ pub(super) fn sys_pread64(fd: i32, buf: usize, count: usize, offset: i64) -> i64
             };
             let count = count.min(1 << 20); // [T-002] lectura corta antes que agotar el heap
             let mut kbuf = alloc::vec![0u8; count];
-            let res = crate::drivers::storage::vfs::leer_fs(path_str, offset as u64, &mut kbuf);
+            let res = crate::drivers::storage::vfs::read_fs(path_str, offset as u64, &mut kbuf);
             match res {
                 Ok(n) => {
                     if n > 0 && paging::copy_to_user(buf, &kbuf[..n]).is_err() {
@@ -193,7 +193,7 @@ pub(super) fn sys_pwrite64(fd: i32, buf: usize, count: usize, offset: i64) -> i6
             if paging::copy_from_user(&mut kbuf, buf, count).is_err() {
                 return -14;
             }
-            let res = crate::drivers::storage::vfs::escribir_fs(path_str, offset as u64, &kbuf);
+            let res = crate::drivers::storage::vfs::write_fs(path_str, offset as u64, &kbuf);
             match res {
                 Ok(n) => n as i64,
                 Err(_) => -5,
@@ -214,7 +214,7 @@ pub(super) fn sys_pwrite64(fd: i32, buf: usize, count: usize, offset: i64) -> i6
 pub(super) fn sys_sync() -> i64 {
     // [T-012] `sync(2)` vuelca también el superbloque/GDT diferidos del ext2 raíz.
     // [2.2.0] Y los bloques diferidos de TODOS los montajes (antes sólo "/").
-    let _ = vfs::sincronizar_todos();
+    let _ = vfs::sync_all();
     // [T-209] Y la caché de TODOS los discos (antes sólo la del 0): la raíz
     // puede estar en un NVMe, que recibe su FLUSH.
     crate::drivers::storage::registry::flush_all();
@@ -273,7 +273,7 @@ fn precargar(path: &[u8], tam: u64, offset: i64, len: i64) {
     let mut pos = ini;
     while pos < end {
         let n = ((end - pos) as usize).min(CHUNK);
-        match crate::drivers::storage::vfs::leer_fs(path, pos, &mut buf[..n]) {
+        match crate::drivers::storage::vfs::read_fs(path, pos, &mut buf[..n]) {
             Ok(read_bytes) if read_bytes > 0 => pos += read_bytes as u64,
             _ => break,
         }

@@ -29,9 +29,9 @@ pub fn dispatch(
     // (se suelta antes que el cerrojo grande). Como hasta ahora en la consola.
     struct VolcarAlSalir;
     impl Drop for VolcarAlSalir {
-        fn drop(&mut self) { crate::drivers::storage::vfs::volcar_pendientes(); }
+        fn drop(&mut self) { crate::drivers::storage::vfs::flush_pending_now(); }
     }
-    crate::drivers::storage::vfs::volcar_pendientes();
+    crate::drivers::storage::vfs::flush_pending_now();
     let _volcar = VolcarAlSalir;
     match cmd {
         // ── Ayuda ────────────────────────────────────────────────────────────
@@ -58,7 +58,7 @@ pub fn dispatch(
         // contadores, arbol de directorios y enlaces). Imprime una linea por
         // montaje: LIMPIO o INCOHERENTE con el detalle.
         b"fsverify" | b"verificar-fs" => {
-            let informes = crate::drivers::storage::vfs::verificar_todos();
+            let informes = crate::drivers::storage::vfs::verify_all();
             if informes.is_empty() {
                 t.write_line("  [FSVERIFY] sin sistemas de ficheros bajo contrato", LineColor::Error);
             }
@@ -110,26 +110,26 @@ pub fn dispatch(
             // `silicio test` vuelve a ejecutar el ensayo sobre el hardware vivo.
             let reensayar = core::str::from_utf8(args).unwrap_or("").trim() == "test";
             let res = if reensayar {
-                let r = crate::drivers::silicon::ejecutar_ensayo();
-                crate::drivers::silicon::registrar_resultado(r);
+                let r = crate::drivers::silicon::run_test();
+                crate::drivers::silicon::record_result(r);
                 r
             } else {
-                crate::drivers::silicon::ultimo_resultado()
+                crate::drivers::silicon::last_result()
             };
             if !reensayar {
-                let rep = crate::drivers::silicon::informe();
+                let rep = crate::drivers::silicon::report();
                 for l in rep.lines() {
                     t.write_line(l, LineColor::Normal);
                 }
             }
             let l1 = alloc::format!(
                 "  [SILICIO] NVMe {} | SATA {} | USB {} | HDA {} | veredicto {}",
-                if res.nvme_presente { if res.nvme_operativo && res.nvme_round_trip && res.nvme_firma_ok { "verificado" } else { "presente sin verificar" } } else { "ausente" },
-                if res.sata_presente { if res.sata_round_trip && res.sata_firma_ok { "verificado" } else { "presente sin verificar" } } else { "ausente" },
-                if res.usb_presente { if res.usb_descriptor { "descriptor leido" } else { "presente sin descriptor" } } else { "ausente" },
-                if res.hda_presente { if res.hda_codec { "codec identificado" } else { "sin codec" } } else { "ausente" },
-                res.veredicto());
-            t.write_line(&l1, if res.todo_ok() { LineColor::Success } else { LineColor::Error });
+                if res.nvme_present { if res.nvme_operational && res.nvme_round_trip && res.nvme_signature_ok { "verificado" } else { "presente sin verificar" } } else { "ausente" },
+                if res.sata_present { if res.sata_round_trip && res.sata_signature_ok { "verificado" } else { "presente sin verificar" } } else { "ausente" },
+                if res.usb_present { if res.usb_descriptor { "descriptor leido" } else { "presente sin descriptor" } } else { "ausente" },
+                if res.hda_present { if res.hda_codec { "codec identificado" } else { "sin codec" } } else { "ausente" },
+                res.verdict());
+            t.write_line(&l1, if res.all_ok() { LineColor::Success } else { LineColor::Error });
         },
         b"ip6" | b"ipv6" => {
             // [IPv6 REAL] todo lo mostrado procede de la MAC del e1000 y del
@@ -184,7 +184,7 @@ pub fn dispatch(
         },
         b"abstatus" | b"ab" | b"abslot" | b"rollback" => {
             // [T-009] Estado A/B leido del DISCO, no de una variable en RAM.
-            let texto = crate::drivers::storage::ab_slot::texto_estado();
+            let texto = crate::drivers::storage::ab_slot::status_text();
             for linea in texto.lines() {
                 t.write_line(linea, LineColor::Info);
             }
@@ -317,13 +317,13 @@ pub fn dispatch(
                 let l = alloc::format!("        inet {}.{}.{}.{}  netmask {}.{}.{}.{}  gateway {}.{}.{}.{}", ip[0], ip[1], ip[2], ip[3], nm[0], nm[1], nm[2], nm[3], gw[0], gw[1], gw[2], gw[3]);
                 t.write_line(&l, LineColor::Normal);
                 let mac_str = alloc::format!("        ether {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}  ({})",
-                    mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], crate::drivers::net::nic::nombre());
+                    mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], crate::drivers::net::nic::name());
                 t.write_line(&mac_str, LineColor::Normal);
                 let stats_str = alloc::format!("        RX packets {} | TX packets {}", rx, tx);
                 t.write_line(&stats_str, LineColor::Info);
             } else {
                 t.write_line("  Sin red: no hay ninguna tarjeta de red compatible.", LineColor::Warning);
-                let l = alloc::format!("  Portix reconoce: {}.", crate::drivers::net::nic::RECONOCIDAS);
+                let l = alloc::format!("  Portix reconoce: {}.", crate::drivers::net::nic::SUPPORTED);
                 t.write_line(&l, LineColor::Warning);
                 t.write_line("  En VirtualBox: Configuracion > Red > Avanzado > Tipo de adaptador.", LineColor::Warning);
             }
@@ -715,7 +715,7 @@ fn try_run_binary(t: &mut Terminal, cmd: &[u8], _args: &[u8]) -> bool {
         crate::drivers::serial::write_str("[RUN] de vuelta en la consola: sincronizando ext2\n");
         // [T-012] Al volver a la consola se vuelca lo diferido del ext2 (superbloque/GDT
         // + FLUSH CACHE): la imagen en el anfitrión queda coherente al terminar cada `run`.
-        let _ = crate::drivers::storage::vfs::sincronizar_todos();
+        let _ = crate::drivers::storage::vfs::sync_all();
         crate::drivers::serial::write_str("[RUN] ext2 sincronizado: prompt en camino\n");
         return true;
     }

@@ -77,8 +77,8 @@ static STATE: Spinlock<State> = Spinlock::new(State {
 /// Devuelve (posición absoluta de `datos[0]`, datos, registros como rangos
 /// `ini..fin` dentro de `datos`, ¿se perdió `desde` por el tamaño del anillo?).
 fn records(since: usize) -> (usize, Vec<u8>, Vec<(usize, usize)>, bool) {
-    let end = serial::kmsg_estado().0;
-    let (base, data) = serial::kmsg_rango(since, end);
+    let end = serial::kmsg_state().0;
+    let (base, data) = serial::kmsg_range(since, end);
     let mut i = 0usize;
     let lost = base > since;
     if lost {
@@ -252,7 +252,7 @@ pub fn sys_syslog(kind: i32, buf: usize, len: i32) -> i64 {
             0
         }
         9 => unread(),
-        10 => serial::KMSG_CAPACIDAD as i64,
+        10 => serial::KMSG_CAPACITY as i64,
         _ => EINVAL,
     }
 }

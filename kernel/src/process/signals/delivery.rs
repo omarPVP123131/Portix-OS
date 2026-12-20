@@ -111,7 +111,7 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
                     stat_bump(2);
                     if pid != 0 {
                         crate::process::stop_for_tracer(pid, sig as u8, 0);
-                        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                             crate::drivers::serial::write_str("[JOB] ");
                             crate::drivers::serial::write_str(signal_name(sig));
                             crate::drivers::serial::write_str(" -> PID ");
@@ -132,7 +132,7 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
                     let pid = current_process_pid();
                     consume_signal(sig);
                     stat_bump(2);
-                    { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                         crate::drivers::serial::write_str("[SIG] Accion por defecto ");
                         crate::drivers::serial::write_str(signal_name(sig));
                         crate::drivers::serial::write_str(" -> terminacion PID ");
@@ -223,7 +223,7 @@ fn kill_by_sigkill() {
     let pid = current_process_pid();
     consume_signal(SIGKILL);
     stat_bump(2);
-    { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
         crate::drivers::serial::write_str("[SIG] SIGKILL -> terminacion PID ");
         crate::drivers::serial::write_usize(pid as usize);
         crate::drivers::serial::write_str("\n");
@@ -351,7 +351,7 @@ pub fn raise_for_pid_res(pid: u64, sig: u32, code: i32, value: u64) -> i32 {
                         (*proc).state = ProcessState::Ready;
                         (*proc).stop_signal = 0;
                         (*proc).stop_reported = true;
-                        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                             crate::drivers::serial::write_str("[JOB] SIGCONT -> PID ");
                             crate::drivers::serial::write_usize(pid as usize);
                             crate::drivers::serial::write_str(" reanudado\n");

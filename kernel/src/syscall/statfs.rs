@@ -15,7 +15,7 @@ fn statvfs_from_fs(path: &str, buf_ptr: usize) -> i32 {
     let (free_count, totals, block) = if crate::drivers::storage::procfs::is_procfs_path(path) {
         (0, 0, 4096)
     } else {
-        let Some(values) = vfs::con_fs(path, |fs| fs.espacio()) else { return -2; };
+        let Some(values) = vfs::with_fs(path, |fs| fs.espacio()) else { return -2; };
         values
     };
     let block = block as u64;
@@ -60,7 +60,7 @@ pub(super) fn sys_statvfs(path_ptr: usize, buf_ptr: usize) -> i32 {
         true
     } else if crate::drivers::storage::procfs::is_procfs_path(path) {
         crate::drivers::storage::procfs::resolve_proc_path(path).is_some()
-    } else if vfs::es_ruta_fs(path) {
+    } else if vfs::is_fs_path(path) {
         vfs::meta_fs(path).is_some()
     } else {
         false
@@ -109,7 +109,7 @@ fn fs_magic(kind: &str) -> i64 {
 /// reales del sistema de ficheros que sirve `ruta` (`espacio()` y `tipo()`).
 fn statfs_linux(path: &str, buf_ptr: usize) -> i64 {
     if !verify_user_buffer(buf_ptr, 120) { return -14; }
-    let Some((free_count, totals, block, kind)) = crate::drivers::storage::vfs::con_fs(path, |fs| { let (l, t, b) = fs.espacio(); (l, t, b, fs.tipo()) }) else { return -2; };
+    let Some((free_count, totals, block, kind)) = crate::drivers::storage::vfs::with_fs(path, |fs| { let (l, t, b) = fs.espacio(); (l, t, b, fs.tipo()) }) else { return -2; };
     let f_type = fs_magic(kind);
     let mut b = [0u8; 120];
     let mut w = |o: usize, v: u64| b[o..o + 8].copy_from_slice(&v.to_le_bytes());
@@ -157,7 +157,7 @@ pub(super) fn sys_fstatfs(fd: i32, buf_ptr: usize) -> i64 {
 
 /// [T-103] statmount nativa con datos reales de la tabla de montajes (antes,
 /// un montaje inventado). `req.mnt_id` es el id estable del montaje
-/// (`vfs::montajes_con_id`). Rellena id, padre y tipo (el mismo número que
+/// (`vfs::mounts_with_id`). Rellena id, padre y tipo (el mismo número que
 /// `statfs` sobre su punto); `mnt_root`/`mnt_point` quedan a 0 y fuera de
 /// `mask`, que dice qué campos son válidos.
 const STATMOUNT_ID: u64 = 0x1;
@@ -183,7 +183,7 @@ pub(super) fn sys_statmount(req_ptr: usize, buf_ptr: usize, bufsize: usize, flag
         return -14;
     }
     let mnt_id = u64::from_ne_bytes(rb[8..16].try_into().unwrap_or_default());
-    let Some((id, parent, _point, name)) = crate::drivers::storage::vfs::montajes_con_id()
+    let Some((id, parent, _point, name)) = crate::drivers::storage::vfs::mounts_with_id()
         .into_iter().find(|(i, _, _, _)| *i == mnt_id) else {
         return -2; // -ENOENT
     };
@@ -231,7 +231,7 @@ pub(super) fn sys_listmount(req_ptr: usize, mnt_ids_ptr: usize, nr_mnt_ids: usiz
     }
     let parent = u64::from_ne_bytes(rb[8..16].try_into().unwrap_or_default());
     let since = u64::from_ne_bytes(rb[16..24].try_into().unwrap_or_default());
-    let mounts = crate::drivers::storage::vfs::montajes_con_id();
+    let mounts = crate::drivers::storage::vfs::mounts_with_id();
     if parent != 0 && !mounts.iter().any(|(i, _, _, _)| *i == parent) {
         return -2; // -ENOENT
     }

@@ -186,7 +186,7 @@ pub(super) fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uad
                 let (kc2, ku2) = futex::key(cr3, uaddr2, private);
                 n += futex::wake(kc2, ku2, timeout_ptr as u32, !0);
             }
-            { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[FUTEX] WAKE_OP op="); serial::write_usize((op & 7) as usize);
                 serial::write_str(" cmp="); serial::write_usize(cmp as usize);
                 serial::write_str(" anterior="); serial::write_usize(previous as usize);
@@ -348,7 +348,7 @@ pub(super) fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uad
                     // ~25 000 traspasos; el total sale en `/proc/smp` como despertares).
                     static TRACED_HANDOFFS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
                     if TRACED_HANDOFFS.fetch_add(1, SeqCst) < 8 {
-                        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                             serial::write_str("[FUTEX] UNLOCK_PI traspaso tid=");
                             serial::write_usize(tid as usize);
                             serial::write_str(" -> tid=");

@@ -39,7 +39,7 @@ llamadas de ficheros (syscall/)
 - Las rutas llegan absolutas y los errores son `errno` positivos; la llamada los niega al devolverlos
   (`fs/mod.rs:14-19`, la lista en `fs/mod.rs:27-44`).
 - `verificar()` es el verificador de invariantes de cada sistema (`fs/mod.rs:169`). El de ext2 recuenta
-  mapas de bits y contadores y recorre el árbol (`fs/ext2.rs:2284-2289`); `vfs::verificar_todos` lo
+  mapas de bits y contadores y recorre el árbol (`fs/ext2.rs:2284-2289`); `vfs::verify_all` lo
   pasa a todos tras volcar lo pendiente (`drivers/storage/vfs/flush.rs:81-83`), y el runner contrasta el
   resultado con `e2fsck -fn` del anfitrión (`scripts/headless_runner.py:1664-1675`).
 - Dos capacidades opcionales: `metadatos_concurrentes` (`fs/mod.rs:108`), que ext2 declara
@@ -53,21 +53,21 @@ llamadas de ficheros (syscall/)
   (`drivers/storage/vfs/state.rs:196`). Cada entrada tiene un id que nunca se reutiliza (T-103,
   `drivers/storage/vfs.rs:261-267`).
 - **Resolución.** Gana el punto de montaje con el prefijo más largo (`drivers/storage/vfs/state.rs:147-176`).
-  `con_fs` entrega el sistema de esa entrada (`drivers/storage/vfs/access.rs:167`); `/dev` y `/proc` quedan
+  `with_fs` entrega el sistema de esa entrada (`drivers/storage/vfs/access.rs:167`); `/dev` y `/proc` quedan
   fuera del contrato (`drivers/storage/vfs/access.rs:54-59`).
-- **Montar.** `montar_generico` pone un `SistemaDeFicheros` en la tabla (`drivers/storage/vfs/access.rs:38`).
+- **Montar.** `mount_generic` pone un `SistemaDeFicheros` en la tabla (`drivers/storage/vfs/access.rs:38`).
   `mount` a secas (`drivers/storage/vfs/access.rs:7`) solo añade la entrada y, si es ramfs, crea la única
   instancia de ramfs (`drivers/storage/vfs/state.rs:62-64`), que sirven todos los montajes ramfs
-  (`drivers/storage/vfs/access.rs:176-186`). Un dispositivo se monta con `montar_dispositivo`, que antes
+  (`drivers/storage/vfs/access.rs:176-186`). Un dispositivo se monta con `mount_device`, que antes
   comprueba que el volumen no esté ya montado (`drivers/storage/vfs/mounts.rs:88`,
   `drivers/storage/vfs/mounts.rs:93`).
 - **Desmontar** vuelca lo pendiente del sistema saliente y desplaza las instancias con la tabla
   (`drivers/storage/vfs/state.rs:82-106`).
 - **Vistas de la tabla.** `/proc/mounts`, `/proc/self/mountinfo`, `statmount` y `listmount` salen de
-  una sola función, `vfs::montajes()` (T-158, `drivers/storage/vfs/mounts.rs:176`). `/proc` y `/dev` llevan
+  una sola función, `vfs::mounts()` (T-158, `drivers/storage/vfs/mounts.rs:176`). `/proc` y `/dev` llevan
   ids propios, tomados al arrancar (`drivers/storage/vfs/mounts.rs:143-154`).
 - **Volcado diferido.** Un sistema con cambios sin volcar anuncia su plazo
-  (`drivers/storage/vfs/flush.rs:11`). `volcar_si_vencido` lo cumple solo con el cerrojo grande en la mano
+  (`drivers/storage/vfs/flush.rs:11`). `flush_if_due` lo cumple solo con el cerrojo grande en la mano
   y el VFS libre (`drivers/storage/vfs/flush.rs:28-41`). Lo llaman el planificador
   (`process/scheduler/wake.rs:222`), el bucle principal (`main.rs:692`) y dos caminos de llamadas
   (`syscall/portix/dispatch.rs:421`, `syscall/linux/dispatch.rs:245`). `sync(2)` vuelca todos los sistemas
@@ -143,12 +143,12 @@ En orden, en `kmain`:
 - **devfs.** Es todo `/dev` salvo `/dev/shm` (`drivers/storage/vfs/helpers.rs:11-13`). Los nombres son una
   lista fija (`drivers/storage/vfs/helpers.rs:17-27`), más los nodos de bloque `sdX`, `sdXN`, `srN` y `ramN`
   y los NVMe `nvme<c>n<n>` y `nvme<c>n<n>p<N>`
-  (`drivers/storage/bloques.rs:1-28`), `pts/*` y `dri/card0`
+  (`drivers/storage/blocks.rs:1-28`), `pts/*` y `dri/card0`
   (`drivers/storage/vfs/helpers.rs:45-50`). No es un `SistemaDeFicheros`: cada llamada lo resuelve por su
   cuenta.
 - **procfs.** Es `/proc` (`drivers/storage/procfs.rs:23`). Se resuelve ruta a ruta en
   `resolve_proc_path` (`drivers/storage/procfs.rs:28`). Las entradas de almacenamiento:
-  - `mounts` y `self/mountinfo`, de `vfs::montajes()`;
+  - `mounts` y `self/mountinfo`, de `vfs::mounts()`;
   - `diskstats`, con los contadores del registro (`drivers/storage/procfs.rs:106`,
     `drivers/storage/registry.rs:111`);
   - `sys/vm/dirty_expire_centisecs` y `sys/vm/drop_caches`. Este último descarta las cachés limpias
@@ -162,7 +162,7 @@ En orden, en `kmain`:
 
 - **Registro.** Tiene 8 huecos (`drivers/storage/registry.rs:6`). `register_device` envuelve cada
   disco en un contador de lecturas, escrituras y vaciados (`drivers/storage/registry.rs:59-94`).
-  Toda la E/S de bloque pasa por un cerrojo único, `IO_BLOQUE`, porque con SMP dos CPU podían entrar
+  Toda la E/S de bloque pasa por un cerrojo único, `IO_LOCK`, porque con SMP dos CPU podían entrar
   a la vez en el mismo canal ATA (`drivers/storage/traits.rs:4-17`). El contrato `BlockDevice` está
   en `drivers/storage/traits.rs:19`.
 - **ATA/IDE** (`drivers/storage/ata.rs`).
@@ -192,7 +192,7 @@ En orden, en `kmain`:
   de persistencia si hay uno (`drivers/storage/ramdisk.rs:410-444`).
 - **NVMe** (`drivers/storage/nvme.rs`). Inicializa el controlador y sus colas al arrancar
   (`main.rs:318`, `drivers/storage/nvme.rs:393`) y busca sus namespaces activos, hasta 4
-  (`drivers/storage/nvme/init.rs:238`). Desde T-209 cada uno es un disco del registro, `NvmeDisco`
+  (`drivers/storage/nvme/init.rs:238`). Desde T-209 cada uno es un disco del registro, `NvmeDisk`
   (`drivers/storage/nvme.rs:403`, `drivers/storage/nvme.rs:483`): `/dev/nvme<c>n<n>` y sus
   particiones, mayor 259 con menores fijos 16·i+p (Linux los da dinámicos). Puede llevar la raíz y
   montarse. El contrato es de sectores de 512; en un namespace de 4096 B el driver lee los bloques
@@ -204,20 +204,20 @@ En orden, en `kmain`:
 
 ## Persistencia, A/B e instalador
 
-- **Persistencia** (`drivers/storage/persistencia.rs:1-24`). Un disco preparado con
+- **Persistencia** (`drivers/storage/persistence.rs:1-24`). Un disco preparado con
   `persistencia crear` guarda cada bloque cambiado de la raíz en RAM. Al arrancar desde la misma ISO,
-  esos bloques se cargan encima antes de montar (`drivers/storage/persistencia.rs:113`,
+  esos bloques se cargan encima antes de montar (`drivers/storage/persistence.rs:113`,
   `drivers/storage/ramdisk.rs:323`). El formato es de correspondencia directa, sin registro que
   compactar.
 - **Esquema A/B** (`drivers/storage/ab_slot.rs:1-30`). El registro vive en los últimos 4 sectores del
-  disco primario, con dos copias de la cabecera. `init_arranque` cuenta el intento antes de montar
+  disco primario, con dos copias de la cabecera. `init_boot` cuenta el intento antes de montar
   (`main.rs:419`). En un disco sin la distribución de Portix no escribe nada
   (`drivers/storage/ab_slot.rs:276-285`).
-- **Instalador** (`drivers/storage/instalador.rs:1-18`, orden `install`,
+- **Instalador** (`drivers/storage/installer.rs:1-18`, orden `install`,
   `console/terminal/commands/mod.rs:518`). Copia el área de arranque de `portix.img` tal cual. Después
   copia la raíz en uso, solo los bloques que marcan los mapas de bits
-  (`drivers/storage/instalador.rs:155`). No deja instalar sobre el disco de persistencia
-  (`drivers/storage/instalador.rs:103`).
+  (`drivers/storage/installer.rs:155`). No deja instalar sobre el disco de persistencia
+  (`drivers/storage/installer.rs:103`).
 
 ## Llamadas
 

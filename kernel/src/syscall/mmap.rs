@@ -58,7 +58,7 @@ pub(super) fn sys_brk(addr: usize) -> i64 {
     // `alloc+free` medidos por portix-bench. Las ampliaciones reales de la
     // arena (nuevas páginas) sí se registran para auditoría.
     if new_brk > current_end && serial::trace_enabled() {
-        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[SYS] BRK arena → ");
             serial::write_hex(proc.program_break_end);
             serial::write_str("\n");
@@ -123,7 +123,7 @@ pub(super) fn flush_shared(e: &SharedMmapEntry, cr3: u64, ini: usize, end: usize
         if pos >= tam { break; }
         let n = ((until - v) as u64).min(tam - pos) as usize;
         if paging::read_remote(cr3, v, &mut buf[..n]) {
-            let _ = crate::drivers::storage::vfs::escribir_fs(path, pos, &buf[..n]);
+            let _ = crate::drivers::storage::vfs::write_fs(path, pos, &buf[..n]);
         }
         v = until;
     }
@@ -149,7 +149,7 @@ fn read_fd_at(entry: &process::FdEntry, offset: usize, kbuf: &mut [u8]) -> Resul
     match &entry.fd_type {
         process::FdType::FsFile(info) => {
             let path_str = core::str::from_utf8(&info.path[..info.path_len]).map_err(|_| -22i64)?;
-            crate::drivers::storage::vfs::leer_fs(path_str, offset as u64, kbuf)
+            crate::drivers::storage::vfs::read_fs(path_str, offset as u64, kbuf)
                 .map_err(|_| -5i64)
         }
         _ => Err(-19), // -ENODEV: no es un fichero mapeable
@@ -409,12 +409,12 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
         paging::end_tlb_batch();
         for k in 0..n_lib { paging::free_user_frame(lib[k]); }
         if serial::trace_enabled() {
-            // Una sola escritura: T1b busca esta línea literalmente (ver serial::linea).
+            // Una sola escritura: T1b busca esta línea literalmente (ver serial::line).
             if with_file {
-                serial::linea(format_args!("[SYS] MMAP perezoso addr=0x{:016X} pages={} prot={} fd={} off=0x{:016X}\n",
+                serial::line(format_args!("[SYS] MMAP perezoso addr=0x{:016X} pages={} prot={} fd={} off=0x{:016X}\n",
                     aligned_addr, pages, prot as usize, fd as usize, offset as usize));
             } else {
-                serial::linea(format_args!("[SYS] MMAP perezoso addr=0x{:016X} pages={} prot={}\n",
+                serial::line(format_args!("[SYS] MMAP perezoso addr=0x{:016X} pages={} prot={}\n",
                     aligned_addr, pages, prot as usize));
             }
         }
@@ -588,7 +588,7 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
 
     if serial::trace_enabled() {
         let (_, free_count, _, _) = crate::mem::frame_alloc::stats(); // fuera del turno de la serie
-        let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
         serial::write_str("[SYS] MMAP addr=");
         serial::write_hex(aligned_addr);
         serial::write_str(" pages=");

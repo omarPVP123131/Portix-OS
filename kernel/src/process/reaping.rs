@@ -118,7 +118,7 @@ pub fn reap_orphans(pid: u64) {
             process_exit(zombie_pid, status);
         }
         for &stopped_pid in &stopped[..stopped_count] {
-            { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 crate::drivers::serial::write_str("[JOB] proceso detenido huerfano PID ");
                 crate::drivers::serial::write_usize(stopped_pid as usize);
                 crate::drivers::serial::write_str(" -> SIGHUP + SIGCONT\n");

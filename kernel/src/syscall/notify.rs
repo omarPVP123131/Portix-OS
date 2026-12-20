@@ -24,7 +24,7 @@ pub(super) fn sys_eventfd2(initval: u32, flags: i32) -> i32 {
     match process::fd_alloc(proc, entry) {
         Some(fd) => {
             if serial::trace_enabled() {
-                { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                     serial::write_str("[SYS] EVENTFD created fd=");
                     serial::write_usize(fd);
                     serial::write_str("\n");

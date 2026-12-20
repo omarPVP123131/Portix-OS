@@ -744,7 +744,7 @@ fn send_dad_solicitation(target: &Ipv6Addr) -> Result<(), &'static str> {
     let r = emit_ipv6(multicast_mac(&dst), &Ipv6Addr::UNSPECIFIED, &dst, NEXT_HEADER_ICMPV6, 255, &p);
     if r.is_ok() {
         IPV6_STATE.lock().dad_ns_tx += 1;
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             crate::drivers::serial::write_str("[IPV6-DAD] Neighbor Solicitation (origen ::) por "); crate::drivers::serial::write_str(&target.to_string());
             crate::drivers::serial::write_str(" -> "); crate::drivers::serial::write_str(&dst.to_string()); crate::drivers::serial::write_str("; escuchando 1000 ms\n");
         }
@@ -759,7 +759,7 @@ fn dad_duplicate(target: &Ipv6Addr, motivo: &str) {
         st.ll_dad_status = 3; st.dad_dup += 1; st.rs_pending = false;
         st.ll_dad_elapsed_ms = crate::time::pit::ticks().wrapping_sub(st.ll_dad_started) * 10;
         drop(st);
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             crate::drivers::serial::write_str("[IPV6-DAD] direccion de ENLACE DUPLICADA "); crate::drivers::serial::write_str(&target.to_string());
             crate::drivers::serial::write_str(" ("); crate::drivers::serial::write_str(motivo); crate::drivers::serial::write_str("): IPv6 deshabilitado en la interfaz (RFC 4862 5.4.5)\n");
         }
@@ -768,7 +768,7 @@ fn dad_duplicate(target: &Ipv6Addr, motivo: &str) {
     st.tentative = None; st.dad_status = 3; st.dad_dup += 1;
     st.dad_elapsed_ms = crate::time::pit::ticks().wrapping_sub(st.dad_started) * 10;
     drop(st);
-    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
         crate::drivers::serial::write_str("[IPV6-DAD] direccion DUPLICADA "); crate::drivers::serial::write_str(&target.to_string());
         crate::drivers::serial::write_str(" ("); crate::drivers::serial::write_str(motivo); crate::drivers::serial::write_str("): descartada, no se configura\n");
     }
@@ -787,7 +787,7 @@ pub fn dad_tick() {
         } else { None }
     };
     if let Some((ll, ms, rs)) = ll_done {
-        crate::drivers::serial::linea(format_args!("[IPV6-DAD] enlace {} verificada: sin respuesta al NS en {} ms; pasa a preferida y se emite la Router Solicitation\n",
+        crate::drivers::serial::line(format_args!("[IPV6-DAD] enlace {} verificada: sin respuesta al NS en {} ms; pasa a preferida y se emite la Router Solicitation\n",
             ll.to_string(), ms as usize));
         if rs { let _ = send_router_solicitation(); }
     }
@@ -804,7 +804,7 @@ pub fn dad_tick() {
         }
     };
     if let Some((g, ms)) = done {
-        crate::drivers::serial::linea(format_args!("[IPV6-DAD] {} verificada: sin respuesta al NS en {} ms (sin duplicados); pasa a preferida\n",
+        crate::drivers::serial::line(format_args!("[IPV6-DAD] {} verificada: sin respuesta al NS en {} ms (sin duplicados); pasa a preferida\n",
             g.to_string(), ms as usize));
     }
 }
@@ -844,7 +844,7 @@ pub fn ndp_resolve(ip: &Ipv6Addr, timeout_ticks: u64) -> Option<[u8; 6]> {
 
 /// Envía un datagrama IPv6 resolviendo el siguiente salto por NDP.
 pub fn send_ipv6(dst: &Ipv6Addr, next_hdr: u8, payload: &[u8]) -> Result<(), &'static str> {
-    if !crate::drivers::net::nic::is_active() { return Err(crate::drivers::net::nic::ERR_SIN_NIC); }
+    if !crate::drivers::net::nic::is_active() { return Err(crate::drivers::net::nic::ERR_NO_NIC); }
     let src = pick_source(dst);
     if is_local_v6(dst) { return emit_ipv6([0; 6], &src, dst, next_hdr, 64, payload); }
     let hop = next_hop_v6(dst).ok_or("sin encaminador IPv6 (no se recibio Router Advertisement)")?;
@@ -964,7 +964,7 @@ fn handle_icmpv6(src: &Ipv6Addr, dst: &Ipv6Addr, icmp: &[u8], src_mac: [u8; 6]) 
             let mut mac = src_mac; let mut i = 24;
             while i + 8 <= icmp.len() { let l = icmp[i + 1] as usize * 8; if l == 0 { break; } if icmp[i] == 2 && l >= 8 { mac.copy_from_slice(&icmp[i + 2..i + 8]); } i += l; }
             ndp_insert(Ipv6Addr(t), mac);
-            crate::drivers::serial::linea(format_args!("[IPV6] NDP resuelto {} -> {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}\n",
+            crate::drivers::serial::line(format_args!("[IPV6] NDP resuelto {} -> {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}\n",
                 Ipv6Addr(t).to_string(), mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]));
         }
         ICMPV6_ROUTER_ADVERT => {
@@ -1011,7 +1011,7 @@ fn handle_icmpv6(src: &Ipv6Addr, dst: &Ipv6Addr, icmp: &[u8], src_mac: [u8; 6]) 
             let cambio = dad_pending.is_some() || r_antes != st.router || d_antes != st.dns;
             drop(st);
             if cambio {
-                let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 crate::drivers::serial::write_str("[IPV6] Router Advertisement de "); crate::drivers::serial::write_str(&src.to_string());
                 if let Some(g) = g { crate::drivers::serial::write_str(": SLAAC "); crate::drivers::serial::write_str(&g.to_string()); crate::drivers::serial::write_str("/64"); }
                 if dad_pending.is_some() { crate::drivers::serial::write_str(" (tentativa, DAD en curso)"); }
@@ -1038,7 +1038,7 @@ fn handle_icmpv6(src: &Ipv6Addr, dst: &Ipv6Addr, icmp: &[u8], src_mac: [u8; 6]) 
             let sport = u16::from_be_bytes([inner[40], inner[41]]);
             let dport = u16::from_be_bytes([inner[42], inner[43]]);
             let motivo = match icmp[1] { 0 => "sin ruta al destino", 1 => "prohibido administrativamente", 3 => "direccion inalcanzable", 4 => "puerto inalcanzable", _ => "otro" };
-            let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             crate::drivers::serial::write_str("[IPV6] ICMPv6 destino inalcanzable de "); crate::drivers::serial::write_str(&src.to_string());
             crate::drivers::serial::write_str(" ("); crate::drivers::serial::write_str(motivo); crate::drivers::serial::write_str(") para ");
             // [T-026/IPv6] El paquete citado puede ser ICMPv6 (un `ping6`), no

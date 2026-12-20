@@ -288,7 +288,7 @@ pub struct RwSpin<T> {
 
 // Como `Spinlock`: el acceso exclusivo sólo exige `Send`. El acceso compartido
 // (`read`) da `&T` a varias CPU a la vez; quien lo usa debe limitarse a la
-// parte de `T` que lo admite (ver `vfs::VfsLectura`).
+// parte de `T` que lo admite (ver `vfs::VfsRead`).
 unsafe impl<T: Send> Send for RwSpin<T> {}
 unsafe impl<T: Send> Sync for RwSpin<T> {}
 

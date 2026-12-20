@@ -262,7 +262,7 @@ pub fn apic_id_bsp() -> u32 { APIC_ID_BSP.load(Ordering::SeqCst) }
 pub fn is_bsp() -> bool { current_cpu_id() as u32 == APIC_ID_BSP.load(Ordering::Relaxed) }
 
 /// APIC ID inicial del procesador actual (CPUID.1:EBX[31:24]).
-/// [2.2.0] Leído del bloque por CPU (lo guarda `percpu::instalar` con el de
+/// [2.2.0] Leído del bloque por CPU (lo guarda `percpu::install` con el de
 /// CPUID): con KVM cada `CPUID` sale de la VM, y esto lo llamaban el
 /// planificador en cada elección, cada tick y cada vuelta ociosa (`is_bsp`).
 /// En el perfil de la CI eran 252 000 de las 292 000 salidas de `test_posix` y

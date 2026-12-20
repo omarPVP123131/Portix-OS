@@ -108,10 +108,10 @@ impl DirEntry83 {
     fn mtime(&self) -> u64 {
         let d: u16 = unsafe { core::ptr::read_unaligned(core::ptr::addr_of!(self.wrt_date)) };
         let t: u16 = unsafe { core::ptr::read_unaligned(core::ptr::addr_of!(self.wrt_time)) };
-        let (y, m, dia) = (1980 + (d >> 9) as i64, ((d >> 5) & 0xF) as i64, (d & 0x1F) as i64);
-        if d == 0 || !(1..=12).contains(&m) || dia == 0 { return 0; }
+        let (y, m, day) = (1980 + (d >> 9) as i64, ((d >> 5) & 0xF) as i64, (d & 0x1F) as i64);
+        if d == 0 || !(1..=12).contains(&m) || day == 0 { return 0; }
         let (h, mi, se) = ((t >> 11) as i64, ((t >> 5) & 0x3F) as i64, ((t & 0x1F) * 2) as i64);
-        let e = crate::time::rtc::days_from_civil(y, m, dia) * 86400 + h * 3600 + mi * 60 + se;
+        let e = crate::time::rtc::days_from_civil(y, m, day) * 86400 + h * 3600 + mi * 60 + se;
         if e < 0 { 0 } else { e as u64 }
     }
     fn cluster(&self) -> u32 {

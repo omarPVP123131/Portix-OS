@@ -13,7 +13,7 @@ pub enum AudioDriverType {
     Ac97,
     IntelHda,
     /// [T-151] Sin controlador: `/dev/dsp` acepta las muestras y las descarta.
-    Descarte,
+    Discard,
 }
 
 pub struct AudioDevice {
@@ -120,8 +120,8 @@ pub fn audio_init() {
                             // La base del BAR se publica al driver HDA, que es quien
                             // sale del reset y lee la identidad del códec. Aquí no se
                             // informa de ningún estado que no se haya medido.
-                            let mapeado = crate::drivers::mmio::mapear_mmio(dev.mmio_base, 0x4000);
-                            hda::registrar_mmio_base(if mapeado { dev.mmio_base } else { 0 });
+                            let mapped = crate::drivers::mmio::map_mmio(dev.mmio_base, 0x4000);
+                            hda::registrar_mmio_base(if mapped { dev.mmio_base } else { 0 });
                             serial::write_str("[AUDIO] Detectado controlador Intel HDA PCI (");
                             serial::write_hex(vid as usize);
                             serial::write_str(":");
@@ -140,7 +140,7 @@ pub fn audio_init() {
     }
 
     if !found {
-        dev.driver_type = AudioDriverType::Descarte;
+        dev.driver_type = AudioDriverType::Discard;
         serial::write_str("[AUDIO] Hardware PCI de sonido no presente\n");
     }
 
@@ -257,12 +257,12 @@ pub fn audio_ioctl(cmd: u64, arg: usize) -> i32 {
 // notas) cuyo `mix_samples` no llamaba nadie: no sonaba nada. Solo se conserva
 // el volumen que leen y escriben los ioctl.
 
-static VOLUMEN: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(100);
+static VOLUME: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(100);
 
 pub fn audio_set_master_volume(vol: u8) {
-    VOLUMEN.store(vol.min(100), core::sync::atomic::Ordering::Relaxed);
+    VOLUME.store(vol.min(100), core::sync::atomic::Ordering::Relaxed);
 }
 
 pub fn audio_get_master_volume() -> u8 {
-    VOLUMEN.load(core::sync::atomic::Ordering::Relaxed)
+    VOLUME.load(core::sync::atomic::Ordering::Relaxed)
 }

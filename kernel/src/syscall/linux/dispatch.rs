@@ -145,7 +145,7 @@ fn is_stat_attempt(num: u64, a1: u64, a2: u64, a3: u64, a4: u64) -> bool {
 /// igual que si hubiera llegado justo después de esta comprobación.
 #[inline]
 fn return_work_pending() -> bool {
-    if crate::drivers::storage::vfs::volcado_vencido() { return true; }
+    if crate::drivers::storage::vfs::flush_due() { return true; }
     if crate::arch::percpu::actual().replanificar.load(core::sync::atomic::Ordering::Relaxed) { return true; }
     // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de esta CPU,
     // que nadie más mueve ni libera mientras corre (ver `current_raw`). Solo se leen campos.
@@ -242,7 +242,7 @@ fn finish_linux_syscall(
         // [2.2.0] Punto seguro: si un tick dentro de esta syscall agotó la
         // rodaja, se cede aquí la CPU (el resultado ya va en el frame saliente).
         // [2.2.0] Volcado diferido de ext2 vencido (barato si no hay nada).
-        crate::drivers::storage::vfs::volcar_si_vencido();
+        crate::drivers::storage::vfs::flush_if_due();
         // [2.2.0] Fuera de su máscara de afinidad: deja esta CPU ya.
         let sw = crate::process::scheduler::migrate_if_outside_mask(current_rsp, saved_cs_from_rsp(current_rsp), res.0 as u64);
         if sw != 0 { record_syscall(num, 2); return SyscallResult(res.0, sw); }

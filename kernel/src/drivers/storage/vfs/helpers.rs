@@ -13,7 +13,7 @@ pub fn is_devfs_path(path: &str) -> bool {
 }
 
 /// Known device names under /dev/. [T-090] Los nodos de bloque (antes un
-/// `sda` fijo) salen del registro de discos: `bloques::nodos()`.
+/// `sda` fijo) salen del registro de discos: `blocks::nodes()`.
 pub const DEVFS_ENTRIES: &[&str] = &[
     "kbd", "null", "zero", "urandom", "ptmx", "dsp", "audio",
     "tty",
@@ -70,57 +70,57 @@ where F: FnOnce(&mut RamFs) -> R
 }
 // ── [CICLO 51] Ayudas de compatibilidad sobre el contrato `SistemaDeFicheros` ──
 // Permiten migrar los puntos de `syscall/mod.rs` que hablaban con ramfs por su
-// API propia sin reescribirlos uno a uno; el errno exacto queda en `con_fs`.
+// API propia sin reescribirlos uno a uno; el errno exacto queda en `with_fs`.
 
-pub fn leer_fs(path: &str, off: u64, buf: &mut [u8]) -> Result<usize, ()> {
-    match con_fs(path, |fs| fs.leer(path, off, buf)) { Some(Ok(n)) => Ok(n), _ => Err(()) }
+pub fn read_fs(path: &str, off: u64, buf: &mut [u8]) -> Result<usize, ()> {
+    match with_fs(path, |fs| fs.leer(path, off, buf)) { Some(Ok(n)) => Ok(n), _ => Err(()) }
 }
 
-pub fn escribir_fs(path: &str, off: u64, datos: &[u8]) -> Result<usize, ()> {
-    match con_fs(path, |fs| fs.escribir(path, off, datos)) { Some(Ok(n)) => Ok(n), _ => Err(()) }
+pub fn write_fs(path: &str, off: u64, data: &[u8]) -> Result<usize, ()> {
+    match with_fs(path, |fs| fs.escribir(path, off, data)) { Some(Ok(n)) => Ok(n), _ => Err(()) }
 }
 
 /// Tamaño si existe y no es directorio (como `RamFs::file_size`).
 pub fn tam_fs(path: &str) -> Option<usize> {
-    match con_fs(path, |fs| fs.metadatos(path)) { Some(Ok(m)) if !m.es_dir() => Some(m.tam as usize), _ => None }
+    match with_fs(path, |fs| fs.metadatos(path)) { Some(Ok(m)) if !m.es_dir() => Some(m.tam as usize), _ => None }
 }
 
 /// `true` si `path` existe en un sistema bajo el contrato (fichero, carpeta o
-/// enlace). `es_ruta_fs` sólo dice qué sistema atendería la ruta, no si existe.
-pub fn existe_fs(path: &str) -> bool {
-    matches!(con_fs(path, |fs| fs.metadatos(path)), Some(Ok(_)))
+/// enlace). `is_fs_path` sólo dice qué sistema atendería la ruta, no si existe.
+pub fn exists_fs(path: &str) -> bool {
+    matches!(with_fs(path, |fs| fs.metadatos(path)), Some(Ok(_)))
 }
 
 pub fn es_dir_fs(path: &str) -> bool {
-    matches!(con_fs(path, |fs| fs.metadatos(path)), Some(Ok(m)) if m.es_dir())
+    matches!(with_fs(path, |fs| fs.metadatos(path)), Some(Ok(m)) if m.es_dir())
 }
 
 /// (modo, uid, gid, tamaño, es_dir, es_enlace) — misma forma que `RamFs::get_metadata`.
 pub fn meta_fs(path: &str) -> Option<(u32, u32, u32, usize, bool, bool)> {
-    match con_fs(path, |fs| fs.metadatos(path)) {
+    match with_fs(path, |fs| fs.metadatos(path)) {
         Some(Ok(m)) => Some((m.modo, m.uid, m.gid, m.tam as usize, m.es_dir(), m.es_enlace())),
         _ => None,
     }
 }
 
-pub fn listar_fs(path: &str) -> Vec<(String, bool)> {
-    match con_fs(path, |fs| fs.listar(path)) {
+pub fn list_fs(path: &str) -> Vec<(String, bool)> {
+    match with_fs(path, |fs| fs.listar(path)) {
         Some(Ok(l)) => l.into_iter().map(|e| (e.nombre.clone(), e.es_dir())).collect(),
         _ => Vec::new(),
     }
 }
 
-pub fn truncar_fs(path: &str, len: u64) -> bool {
-    matches!(con_fs(path, |fs| fs.truncar(path, len)), Some(Ok(())))
+pub fn truncate_fs(path: &str, len: u64) -> bool {
+    matches!(with_fs(path, |fs| fs.truncar(path, len)), Some(Ok(())))
 }
 
-pub fn chmod_fs(path: &str, modo: u32) -> Result<(), i32> {
-    match con_fs(path, |fs| fs.cambiar_modo(path, modo)) { Some(Ok(())) => Ok(()), Some(Err(e)) => Err(-e), None => Err(-2) }
+pub fn chmod_fs(path: &str, mode: u32) -> Result<(), i32> {
+    match with_fs(path, |fs| fs.cambiar_modo(path, mode)) { Some(Ok(())) => Ok(()), Some(Err(e)) => Err(-e), None => Err(-2) }
 }
 
 /// (nombre, es_dir, tamaño) para el `ls` del terminal del nucleo.
-pub fn listar_fs_tam(path: &str) -> Result<Vec<(String, bool, u64)>, i32> {
-    match con_fs(path, |fs| fs.listar(path)) {
+pub fn list_fs_sized(path: &str) -> Result<Vec<(String, bool, u64)>, i32> {
+    match with_fs(path, |fs| fs.listar(path)) {
         Some(Ok(l)) => Ok(l.into_iter().map(|e| (e.nombre.clone(), e.es_dir(), e.tam)).collect()),
         Some(Err(e)) => Err(e),
         None => Err(2),
@@ -129,13 +129,13 @@ pub fn listar_fs_tam(path: &str) -> Result<Vec<(String, bool, u64)>, i32> {
 
 /// Escribe un fichero completo (crea si no existe, trunca) por el contrato.
 /// [2.1.1] `mkdir -p` sobre el contrato (el escritorio guarda aquí sus marcas).
-pub fn crear_directorios(path: &str) -> bool {
+pub fn create_directories(path: &str) -> bool {
     let mut actual = String::new();
-    for parte in path.split('/').filter(|p| !p.is_empty()) {
+    for part in path.split('/').filter(|p| !p.is_empty()) {
         actual.push('/');
-        actual.push_str(parte);
+        actual.push_str(part);
         if es_dir_fs(&actual) { continue; }
-        match con_fs(&actual, |fs| fs.crear_directorio(&actual, 0o755)) {
+        match with_fs(&actual, |fs| fs.crear_directorio(&actual, 0o755)) {
             Some(Ok(())) => {}
             _ => return false,
         }
@@ -143,13 +143,13 @@ pub fn crear_directorios(path: &str) -> bool {
     true
 }
 
-pub fn escribir_fichero_fs(path: &str, datos: &[u8]) -> bool {
-    match con_fs(path, |fs| {
+pub fn write_file_fs(path: &str, data: &[u8]) -> bool {
+    match with_fs(path, |fs| {
         if fs.metadatos(path).is_err() { fs.crear(path, 0o644)?; }
         fs.truncar(path, 0)?;
-        fs.escribir(path, 0, datos)
+        fs.escribir(path, 0, data)
     }) {
-        Some(Ok(n)) => n == datos.len(),
+        Some(Ok(n)) => n == data.len(),
         _ => false,
     }
 }

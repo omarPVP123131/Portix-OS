@@ -109,7 +109,7 @@ extern "C" fn isr_double_fault(_ec: u64) {
     let cr2: u64;
     // SAFETY: leer CR2 en ring 0 no tiene efectos.
     unsafe { core::arch::asm!("mov {r}, cr2", r = out(reg) cr2, options(nostack, preserves_flags)); }
-    let line = crate::drivers::serial::bloque();
+    let line = crate::drivers::serial::block();
     crate::drivers::serial::write_str("[EXCEPTION] #DF CR2=");
     crate::drivers::serial::write_hex(cr2 as usize);
     crate::drivers::serial::write_str(" RIP=");

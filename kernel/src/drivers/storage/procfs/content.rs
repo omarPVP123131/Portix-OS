@@ -16,25 +16,25 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             // [2.2.0] El segundo campo es la suma del tiempo ocioso de todas las
             // CPU, como en Linux (antes repetía el tiempo encendido).
             let ticks = crate::time::pit::ticks();
-            let ocioso: u64 = process::cpu_stats::times_per_cpu().iter().map(|(_, t)| t.idle).sum();
-            format!("{}.{:02} {}.{:02}\n", ticks / 100, ticks % 100, ocioso / 100, ocioso % 100).into_bytes()
+            let idle: u64 = process::cpu_stats::times_per_cpu().iter().map(|(_, t)| t.idle).sum();
+            format!("{}.{:02} {}.{:02}\n", ticks / 100, ticks % 100, idle / 100, idle % 100).into_bytes()
         }
         ProcFileType::Frames => {
             let (cow_f, cow_c, dem_f, _, _, _) = crate::mem::paging::get_vm_advanced_stats();
             let mut s = crate::mem::frames::report();
             s.push_str(&format!("[COW] fallos resueltos={} paginas clonadas={} demanda={}\n", cow_f, cow_c, dem_f));
             // [2.2.0] fork: páginas compartidas con COW frente a copiadas.
-            let (compartidas, _) = crate::process::get_cow_metrics();
-            s.push_str(&format!("[COW] fork compartidas={} fork copiadas={}\n", compartidas,
+            let (shared, _) = crate::process::get_cow_metrics();
+            s.push_str(&format!("[COW] fork compartidas={} fork copiadas={}\n", shared,
                 crate::process::FORK_PAGES_COPIED.load(core::sync::atomic::Ordering::Relaxed)));
             s.into_bytes()
         }
         ProcFileType::Meminfo => {
             // [b191 / T-011] Memoria física real para procesos (marcos de usuario), no el
             // montículo del núcleo: el JVM dimensiona su montículo con MemTotal.
-            let (total_m, libres_m, _, _) = crate::mem::frame_alloc::stats();
+            let (total_m, free_m, _, _) = crate::mem::frame_alloc::stats();
             let total_kb = total_m * 4;
-            let free_kb = libres_m * 4;
+            let free_kb = free_m * 4;
             format!(
                 "MemTotal:       {:8} kB\nMemFree:        {:8} kB\nMemAvailable:   {:8} kB\nBuffers:               0 kB\nCached:                0 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\nDirty:          {:8} kB\nWriteback:             0 kB\n",
                 total_kb, free_kb, free_kb,
@@ -50,7 +50,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             // `flags` tiene que caer en los primeros 256 B (TEST 490 lee eso).
             let count = crate::arch::smp::cpu_count();
             let mhz = crate::time::pit::tsc_hz_cacheado() / 1_000_000;
-            let (vendor, marca, familia, modelo, paso, flags) = cpuinfo_real();
+            let (vendor, brand, family, model, stepping, flags) = cpuinfo_real();
             let mut info = String::new();
             for i in 0..count {
                 use core::fmt::Write;
@@ -58,7 +58,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 let _ = write!(
                     info,
                     "processor\t: {}\nvendor_id\t: {}\ncpu family\t: {}\nmodel\t\t: {}\nmodel name\t: {}\nstepping\t: {}\ncpu MHz\t\t: {}.000\nphysical id\t: 0\nsiblings\t: {}\ncore id\t\t: {}\ncpu cores\t: {}\napicid\t\t: {}\nflags\t\t: {}\n\n",
-                    i, vendor, familia, modelo, marca, paso, mhz, count, i, count, apic, flags
+                    i, vendor, family, model, brand, stepping, mhz, count, i, count, apic, flags
                 );
             }
             info.into_bytes()
@@ -81,22 +81,22 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 if v != 0 { let _ = write!(s, " {}={:#x}{}", i, v, if v & 0x6000_0000 != 0 { "(SIN CACHE)" } else { "" }); }
             }
             let _ = write!(s, "\nerms: {}\n", crate::arch::isr_handlers::erms() as u8);
-            let motivo = smp::single_core_reason();
-            if !motivo.is_empty() { let _ = write!(s, "un_nucleo: {}\n", motivo); }
-            let (tlb_env, tlb_ack, tlb_sin) = smp::tlb_stats();
+            let reason = smp::single_core_reason();
+            if !reason.is_empty() { let _ = write!(s, "un_nucleo: {}\n", reason); }
+            let (tlb_env, tlb_ack, tlb_missing) = smp::tlb_stats();
             {
                 use core::sync::atomic::Ordering as O;
-                let sitio = crate::time::pit::IRQ0_SITIO.load(O::Relaxed);
+                let site = crate::time::pit::IRQ0_SITIO.load(O::Relaxed);
                 let _ = write!(s, "irq0_perdidos: {} irq0_peor_hueco_us: {} irq0_sitio: pid {} syscall {} rip {:#x}\n",
                     crate::time::pit::IRQ0_PERDIDOS.load(O::Relaxed), crate::time::pit::IRQ0_PEOR_HUECO_US.load(O::Relaxed),
-                    sitio >> 32, sitio & 0xFFFF_FFFF, crate::time::pit::IRQ0_SITIO_RIP.load(O::Relaxed));
+                    site >> 32, site & 0xFFFF_FFFF, crate::time::pit::IRQ0_SITIO_RIP.load(O::Relaxed));
                 // [T-026] ¿El peor hueco cayó dentro de un syscall con IF=0
                 // (culpa del núcleo) o fuera (el anfitrión no dio CPU al vCPU)?
-                let dentro = crate::time::pit::IRQ0_HUECO_DENTRO.load(O::Relaxed);
+                let inside = crate::time::pit::IRQ0_HUECO_DENTRO.load(O::Relaxed);
                 let _ = write!(s, "irq0_hueco_tick: {}\n", crate::time::pit::IRQ0_HUECO_TICK.load(O::Relaxed));
                 let _ = write!(s, "irq0_reinyectados: {}\n", crate::time::pit::IRQ0_REINYECTADOS.load(O::Relaxed));
                 let _ = write!(s, "irq0_hueco_dentro: {} irq0_hueco_ventana_us: {}\n",
-                    if dentro == u64::MAX { "sin_medir" } else if dentro == 1 { "1" } else { "0" },
+                    if inside == u64::MAX { "sin_medir" } else if inside == 1 { "1" } else { "0" },
                     crate::time::pit::IRQ0_HUECO_VENTANA_US.load(O::Relaxed));
                 let nr_abi = crate::time::pit::VENTANA_PEOR_NR.load(O::Relaxed);
                 let _ = write!(s, "ventanas_if0: abiertas {} peor_us {} pid {} abi {} nr {} a1 {:#x} a2 {:#x} a3 {:#x} cpu {} rip_in {:#x} rip_out {:#x}\n",
@@ -197,9 +197,9 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     crate::mem::vmas::PAGES_FROM_FILE.load(O::Relaxed), crate::mem::vmas::BYTES_FROM_FILE.load(O::Relaxed),
                     crate::mem::vmas::FAILED_FILLS.load(O::Relaxed), crate::mem::vmas::DEFERRED_FILLS.load(O::Relaxed));
             }
-            let (tlb_tarde, tlb_peor) = smp::tlb_late();
-            let _ = write!(s, "tlb_shootdowns: {} acuses: {} sin_acuse: {} fallos_pf_espurios: {} acuses_tardios: {} peor_acuse_us: {}\n", tlb_env, tlb_ack, tlb_sin,
-                crate::mem::paging::SPURIOUS_FAULTS.load(core::sync::atomic::Ordering::Relaxed), tlb_tarde, tlb_peor);
+            let (tlb_late_count, tlb_worst) = smp::tlb_late();
+            let _ = write!(s, "tlb_shootdowns: {} acuses: {} sin_acuse: {} fallos_pf_espurios: {} acuses_tardios: {} peor_acuse_us: {}\n", tlb_env, tlb_ack, tlb_missing,
+                crate::mem::paging::SPURIOUS_FAULTS.load(core::sync::atomic::Ordering::Relaxed), tlb_late_count, tlb_worst);
             // [T-025 E3d] Cerrojo grande del núcleo: tomas y veces que una CPU esperó a otra.
             // [2.2.0] Reservas y liberaciones del montículo del núcleo desde el
             // arranque (portix-bench meta las resta: reservas por operación).
@@ -274,8 +274,8 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     let hz = crate::time::pit::tsc_hz_estimate();
                     let tsc_d = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(n.tsc_at_boot.load(Ordering::SeqCst));
                     let tsc = if hz > 0 { tsc_d / (hz / 100).max(1) } else { 0 };
-                    let referencia = if tsc > 0 { tsc } else { pit };
-                    let ok_reloj = referencia >= 50 && lapic * 100 >= referencia * 85 && lapic * 100 <= referencia * 115;
+                    let reference = if tsc > 0 { tsc } else { pit };
+                    let clock_ok = reference >= 50 && lapic * 100 >= reference * 85 && lapic * 100 <= reference * 115;
                     // [T-027] El veredicto del reloj se publica como `reloj fuera`
                     // en vez de `FALLO`. Motivo medido: la prueba «ninguna IPI sin
                     // respuesta» buscaba la cadena `FALLO` en TODO el bloque de
@@ -291,7 +291,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     let _ = write!(s, " ticks_lapic {} pit {} tsc {} pit_perdidos {} lapic_perdidos {} periodo {} reloj {}",
                         lapic, pit, tsc, tsc.saturating_sub(pit),
                         crate::arch::smp::LAPIC_TICKS_LOST.load(Ordering::SeqCst),
-                        n.lapic_period.load(Ordering::SeqCst), if ok_reloj { "OK" } else { "fuera" });
+                        n.lapic_period.load(Ordering::SeqCst), if clock_ok { "OK" } else { "fuera" });
                 }
                 s.push('\n');
             }
@@ -308,16 +308,16 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             let r = smp::concurrent_stress(4000);
             let mut s = String::new();
             let _ = write!(s, "nucleos: {} rondas: {} us: {}\n", r.cores, r.rounds, r.us);
-            let mut errores = 0u64;
+            let mut errors = 0u64;
             for i in 0..smp::MAX_CORES {
                 if r.ok_per_core[i] == 0 && r.err_per_core[i] == 0 { continue; }
                 let _ = write!(s, "nucleo {} ok {} errores {}\n", i, r.ok_per_core[i], r.err_per_core[i]);
-                errores += r.err_per_core[i];
+                errors += r.err_per_core[i];
             }
             let _ = write!(s, "contador: {} esperado: {}\nmarcos_libres: {} -> {}\nsin_respuesta: {}\ntlb_shootdown: {}\n",
                 r.counter, r.expected_counter, r.free_before, r.free_after, r.unresponsive,
                 if r.tlb_ok { "acusado" } else { "SIN ACUSE" });
-            let ok = errores == 0 && r.counter == r.expected_counter && r.free_before == r.free_after
+            let ok = errors == 0 && r.counter == r.expected_counter && r.free_before == r.free_after
                 && r.unresponsive == 0 && r.tlb_ok && r.cores == smp::cores_online();
             let _ = write!(s, "resultado: {}\n", if ok { "OK" } else { "FALLO" });
             s.into_bytes()
@@ -332,9 +332,9 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             let (e0, f0) = process::cpu_stats::whole_and_hundredths(c[0]);
             let (e1, f1) = process::cpu_stats::whole_and_hundredths(c[1]);
             let (e2, f2) = process::cpu_stats::whole_and_hundredths(c[2]);
-            let (listos, tareas) = process::runnable_and_tasks();
+            let (runnable, tasks) = process::runnable_and_tasks();
             format!("{}.{:02} {}.{:02} {}.{:02} {}/{} {}\n", e0, f0, e1, f1, e2, f2,
-                listos, tareas, process::last_pid()).into_bytes()
+                runnable, tasks, process::last_pid()).into_bytes()
         }
         ProcFileType::Mounts => {
             crate::drivers::storage::vfs::proc_mounts().into_bytes()
@@ -361,14 +361,14 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             for (n, t) in &cpus {
                 out.push_str(&format!("cpu{} {} 0 {} {} 0 0 0 0 0 0\n", n, t.user, t.system, t.idle));
             }
-            let (total, por) = process::cpu_stats::interrupts();
+            let (total, per_cpu) = process::cpu_stats::interrupts();
             out.push_str(&format!("intr {}", total));
-            for n in por.iter() { out.push_str(&format!(" {}", n)); }
-            let (listos, _) = process::runnable_and_tasks();
+            for n in per_cpu.iter() { out.push_str(&format!(" {}", n)); }
+            let (runnable, _) = process::runnable_and_tasks();
             let btime = crate::time::rtc::now_epoch() - (crate::time::pit::ticks() / crate::time::pit::PIT_HZ as u64) as i64;
             out.push_str(&format!(
                 "\nctxt {}\nbtime {}\nprocesses {}\nprocs_running {}\nprocs_blocked 0\n",
-                process::cpu_stats::context_switches(), btime, process::last_pid(), listos
+                process::cpu_stats::context_switches(), btime, process::last_pid(), runnable
             ));
             out.into_bytes()
         }
@@ -399,8 +399,8 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         }
         ProcFileType::VirtioConsole => crate::drivers::virtio_console::proc_report().into_bytes(),
         ProcFileType::Diskstats => crate::drivers::storage::registry::diskstats().into_bytes(),
-        ProcFileType::DiskProfile => perfil_disco().into_bytes(),
-        ProcFileType::ExecProfile => perfil_exec().into_bytes(),
+        ProcFileType::DiskProfile => disk_profile().into_bytes(),
+        ProcFileType::ExecProfile => exec_profile().into_bytes(),
         ProcFileType::DropCaches => Vec::from(&b"0\n"[..]),
         ProcFileType::DirtyExpire => format!("{}\n",
             crate::fs::ext2::VOLCADO_PLAZO.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
@@ -439,7 +439,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 // antes el 13 llevaba la rodaja `ticks_used` (que se reinicia
                 // cada 100 ms), utime/stime eran 0 y el RSS era vmsize/4.
                 let tgid = process::with_process(pid, |p| if p.is_thread { p.tgid } else { p.pid }).unwrap_or(pid);
-                let hilos = 1 + process::group_threads(tgid, 0);
+                let threads = 1 + process::group_threads(tgid, 0);
                 // [2.2.0] 10-13: minflt, cminflt, majflt, cmajflt (antes 0).
                 let (ut, st, cut, cst, ev, cev) = match process::group_usage(pid) {
                     Some(u) if tgid == pid => (u.utime, u.stime, u.cutime, u.cstime, u.ev, u.cev),
@@ -448,7 +448,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 format!(
                     "{} ({}) {} {} 0 0 0 0 0 {} {} {} {} {} {} {} {} 20 0 {} 0 0 {} {} 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
                     snap.pid, name, state_ch, snap.ppid, ev.minflt, cev.minflt, ev.majflt, cev.majflt,
-                    ut, st, cut, cst, hilos, vsize, snap.rss_pages
+                    ut, st, cut, cst, threads, vsize, snap.rss_pages
                 ).into_bytes()
             } else {
                 Vec::new()
@@ -467,7 +467,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 };
                 // [T-017] Threads: hilos vivos del grupo de verdad (antes siempre 1).
                 let tgid = process::with_process(pid, |p| if p.is_thread { p.tgid } else { p.pid }).unwrap_or(pid);
-                let hilos = 1 + process::group_threads(tgid, 0);
+                let threads = 1 + process::group_threads(tgid, 0);
                 // [T-162] Máscaras de señales como Linux (bit `sig - 1`): el
                 // núcleo guarda el bit `sig`. Portix no separa las pendientes
                 // del grupo (ShdPnd) de las del hilo: todas van en SigPnd.
@@ -484,7 +484,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 }).unwrap_or((0, 0, 0, 0));
                 // [T-207] Ficha de muerte: un Zombie conserva cuánto ocupó al
                 // morir y cuántos marcos devolvió al salir (Linux los pierde).
-                let ficha = if snap.state == ProcessState::Zombie && snap.without_mm {
+                let mm_line = if snap.state == ProcessState::Zombie && snap.without_mm {
                     format!("VmRSSalMorir:\t{:8} kB\nLiberado:\t{} marcos al salir\n", snap.rss_at_death * 4, snap.freed_on_exit)
                 } else { String::new() };
                 format!(
@@ -492,7 +492,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     name, state_ch, state_str, tgid, snap.pid, snap.ppid,
                     snap.uid, snap.uid, snap.uid, snap.uid,
                     snap.gid, snap.gid, snap.gid, snap.gid,
-                    snap.vmsize_kb, snap.maxrss_pag.max(snap.rss_pages) * 4, snap.rss_pages * 4, ficha, hilos,
+                    snap.vmsize_kb, snap.maxrss_pag.max(snap.rss_pages) * 4, snap.rss_pages * 4, mm_line, threads,
                     pnd, 0u64, blk, ign, cgt,
                     snap.ev.nvcsw, snap.ev.nivcsw
                 ).into_bytes()

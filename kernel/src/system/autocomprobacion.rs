@@ -256,10 +256,10 @@ pub fn run_certification() -> (u32, u32) {
     // Antes leía `vfs::list_mounts()`, que añadía un «/ fat32» fijo: la lista
     // nunca estaba vacía y la comprobación no podía fallar.
     {
-        let mounts = crate::drivers::storage::vfs::montajes();
-        let degraded = crate::drivers::storage::vfs::en_modo_degradado();
-        let (state, detail) = match mounts.iter().find(|m| m.punto == "/") {
-            Some(root) => (CheckState::Pass, format!("{} montajes, raiz {} en {}", mounts.len(), root.tipo, root.origen)),
+        let mounts = crate::drivers::storage::vfs::mounts();
+        let degraded = crate::drivers::storage::vfs::in_degraded_mode();
+        let (state, detail) = match mounts.iter().find(|m| m.point == "/") {
+            Some(root) => (CheckState::Pass, format!("{} montajes, raiz {} en {}", mounts.len(), root.kind, root.source)),
             None if degraded => (CheckState::Warn, format!("{} montajes, sin raiz (modo degradado)", mounts.len())),
             None => (CheckState::Fail, format!("{} montajes, sin raiz", mounts.len())),
         };

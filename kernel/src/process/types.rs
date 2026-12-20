@@ -36,7 +36,7 @@ pub struct FsFileInfo {
 pub enum DeviceType {
     Kbd,
     /// [T-090] Nodo de bloque (`sdX`, `sdXN`, `srN`, `ramN`) por su código
-    /// mayor·256+menor (`drivers/storage/bloques.rs`). Antes sólo `Sda`, que
+    /// mayor·256+menor (`drivers/storage/blocks.rs`). Antes sólo `Sda`, que
     /// siempre leía el disco 0.
     Block(u32),
     Null,

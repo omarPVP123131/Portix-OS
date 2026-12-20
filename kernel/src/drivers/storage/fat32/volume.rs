@@ -172,29 +172,29 @@ impl<'a> Fat32Volume<'a> {
     /// (clústeres libres, clústeres de datos, bytes por clúster), contando las
     /// entradas a cero de la primera FAT (para statvfs/`df`). No se fía del
     /// FSInfo, que puede estar desfasado.
-    pub fn espacio(&mut self) -> FatResult<(u64, u64, u32)> {
+    pub fn namespace(&mut self) -> FatResult<(u64, u64, u32)> {
         let total = self.clus_count as u64;
-        let mut libres = 0u64;
-        let por_sector = (self.bytes_per_sec as u64) / 4;
+        let mut free_count = 0u64;
+        let per_sector = (self.bytes_per_sec as u64) / 4;
         let mut buf = [0u8; 4096];
-        let sectores_buf = (buf.len() / self.bytes_per_sec as usize) as u64;
+        let buf_sectors = (buf.len() / self.bytes_per_sec as usize) as u64;
         let mut cluster = 0u64; // índice de entrada FAT
-        let ultimo = total + 2; // entradas 2..total+2 describen datos
+        let last = total + 2; // entradas 2..total+2 describen datos
         let mut lba = self.part_lba + self.reserved_secs as u64;
-        while cluster < ultimo {
-            let n = sectores_buf.min((ultimo - cluster + por_sector - 1) / por_sector).max(1);
+        while cluster < last {
+            let n = buf_sectors.min((last - cluster + per_sector - 1) / per_sector).max(1);
             self.drive.read_sectors(lba, n as usize, &mut buf[..(n as usize) * self.bytes_per_sec as usize])
                 .map_err(FatError::Ata)?;
-            for i in 0..(n * por_sector) as usize {
+            for i in 0..(n * per_sector) as usize {
                 let c = cluster + i as u64;
-                if c < 2 || c >= ultimo { continue; }
+                if c < 2 || c >= last { continue; }
                 let v = u32::from_le_bytes([buf[i * 4], buf[i * 4 + 1], buf[i * 4 + 2], buf[i * 4 + 3]]) & 0x0FFF_FFFF;
-                if v == 0 { libres += 1; }
+                if v == 0 { free_count += 1; }
             }
-            cluster += n * por_sector;
+            cluster += n * per_sector;
             lba += n;
         }
-        Ok((libres, total, self.sec_per_clus * self.bytes_per_sec as u32))
+        Ok((free_count, total, self.sec_per_clus * self.bytes_per_sec as u32))
     }
 
     pub fn list_dir<F>(&mut self, dir_cluster: u32, mut cb: F) -> FatResult<()>
@@ -292,16 +292,16 @@ impl<'a> Fat32Volume<'a> {
         if to_read == 0 { return Ok(0); }
         // [2.1.1] Un sector de FAT por cada 128 clústeres (antes uno por clúster
         // en cada llamada) y lecturas agrupadas por tramos contiguos.
-        let cadena = self.cadena(entry.cluster)?;
-        self.leer_cadena(&cadena, offset, &mut buf[..to_read])
+        let chain = self.chain(entry.cluster)?;
+        self.read_chain(&chain, offset, &mut buf[..to_read])
     }
 
     /// [2.1.1] Cadena completa de clústeres a partir de `primero`. Cada sector
     /// de la FAT se lee una sola vez mientras la cadena siga dentro de él
     /// (128 entradas por sector), en lugar de un sector por clúster.
-    pub fn cadena(&mut self, primero: u32) -> FatResult<alloc::vec::Vec<u32>> {
+    pub fn chain(&mut self, first: u32) -> FatResult<alloc::vec::Vec<u32>> {
         let mut v = alloc::vec::Vec::new();
-        let mut clus = primero;
+        let mut clus = first;
         let mut sec = [0u8; 512];
         let mut sec_lba = u64::MAX;
         while clus >= 2 && !self.is_eoc(clus) {
@@ -322,8 +322,8 @@ impl<'a> Fat32Volume<'a> {
     /// completos van directos a `buf` y los clústeres contiguos se piden en una
     /// sola orden; sólo los bordes no alineados pasan por un sector temporal.
     /// `buf` ya viene recortado al tamaño del fichero.
-    pub fn leer_cadena(&mut self, cadena: &[u32], offset: usize, buf: &mut [u8]) -> FatResult<usize> {
-        const MAX_SECTORES: usize = 256; // 128 KiB por orden
+    pub fn read_chain(&mut self, chain: &[u32], offset: usize, buf: &mut [u8]) -> FatResult<usize> {
+        const MAX_SECTORS: usize = 256; // 128 KiB por orden
         let bps = self.bytes_per_sec as usize;
         let spc = self.sec_per_clus as usize;
         let bpc = bps * spc;
@@ -331,27 +331,27 @@ impl<'a> Fat32Volume<'a> {
         while done < buf.len() {
             let pos = offset + done;
             let idx = pos / bpc;
-            if idx >= cadena.len() { break; }
-            let dentro = pos % bpc;
-            let mut tramo = 1usize; // clústeres contiguos desde idx
-            while idx + tramo < cadena.len()
-                && cadena[idx + tramo] == cadena[idx] + tramo as u32
-                && tramo * spc < MAX_SECTORES + spc
+            if idx >= chain.len() { break; }
+            let inside = pos % bpc;
+            let mut span = 1usize; // clústeres contiguos desde idx
+            while idx + span < chain.len()
+                && chain[idx + span] == chain[idx] + span as u32
+                && span * spc < MAX_SECTORS + spc
             {
-                tramo += 1;
+                span += 1;
             }
-            let lba = self.cluster_lba(cadena[idx]) + (dentro / bps) as u64;
-            let quedan_tramo = tramo * spc - dentro / bps; // sectores hasta el fin del tramo
-            let resto = buf.len() - done;
-            if dentro % bps == 0 && resto >= bps {
-                let n = (resto / bps).min(quedan_tramo).min(MAX_SECTORES);
+            let lba = self.cluster_lba(chain[idx]) + (inside / bps) as u64;
+            let span_left = span * spc - inside / bps; // sectores hasta el fin del tramo
+            let rest = buf.len() - done;
+            if inside % bps == 0 && rest >= bps {
+                let n = (rest / bps).min(span_left).min(MAX_SECTORS);
                 self.drive.read_sectors(lba, n, &mut buf[done..done + n * bps])?;
                 done += n * bps;
             } else {
                 let mut sec = [0u8; 512];
                 self.drive.read_sectors(lba, 1, &mut sec[..bps.min(512)])?;
-                let ini = dentro % bps;
-                let n = (bps - ini).min(resto);
+                let ini = inside % bps;
+                let n = (bps - ini).min(rest);
                 buf[done..done + n].copy_from_slice(&sec[ini..ini + n]);
                 done += n;
             }

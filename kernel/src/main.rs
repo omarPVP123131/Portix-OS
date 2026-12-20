@@ -236,7 +236,7 @@ fn verificar_mitad_superior() {
         && main_pa >= KERNEL_PHYS_BASE && main_pa < KERNEL_PHYS_BASE + 0x40_0000
         && traducido == Some(main_pa)
         && tabla_ok;
-    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
         drivers::serial::write_str(if ok { "[HH] nucleo en mitad superior: rip=" } else { "[HH-FALLO] mapa de la mitad superior incoherente: rip=" });
         drivers::serial::write_hex(rip);
         drivers::serial::write_str(" rsp=");
@@ -323,8 +323,8 @@ unsafe {
     // ENSAYO DE SILICIO: comprueba sobre el hardware real (identidad leída del
     // controlador, firmas escritas por el anfitrión y ensayos de ida y vuelta)
     // que los cuatro controladores operan de verdad.
-    let silicio = crate::drivers::silicon::ejecutar_ensayo();
-    crate::drivers::silicon::registrar_resultado(silicio);
+    let silicio = crate::drivers::silicon::run_test();
+    crate::drivers::silicon::record_result(silicio);
     crate::arch::smp::init();
 
     let mut kbd = drivers::input::keyboard::KeyboardState::new();
@@ -403,7 +403,7 @@ unsafe {
     term.write_empty();
 
     // [T-158] /proc y /dev, montajes del núcleo, con id antes que el resto.
-    crate::drivers::storage::vfs::registrar_montajes_del_nucleo();
+    crate::drivers::storage::vfs::register_kernel_mounts();
     crate::drivers::storage::vfs::mount("/tmp", crate::drivers::storage::vfs::FsType::RamFs);
     crate::drivers::storage::vfs::mount("/dev/shm", crate::drivers::storage::vfs::FsType::RamFs);
 
@@ -422,7 +422,7 @@ unsafe {
         // [T-009] Esquema A/B REAL. Va AQUI y no antes: necesita el cache de
         // Primary0 que se acaba de poblar, y debe ocurrir antes de montar la
         // raiz, para contar el intento incluso si el montaje falla.
-        crate::drivers::storage::ab_slot::init_arranque();
+        crate::drivers::storage::ab_slot::init_boot();
 
         // Registrar todos los drives en el DeviceRegistry
         for info in bus.iter() {
@@ -434,7 +434,7 @@ unsafe {
             registry::register_device(dev);
         }
         // Discos SATA (AHCI): VirtualBox y el hardware actual los ponen ahí.
-        for disco in crate::drivers::storage::ahci::discos_sata() {
+        for disco in crate::drivers::storage::ahci::sata_disks() {
             if let Some(id) = registry::register_device(Box::new(disco)) {
                 serial::write_str("[AHCI] disco SATA registrado como device=");
                 serial::write_usize(id);
@@ -443,13 +443,13 @@ unsafe {
         }
         // [T-209] Cada namespace NVMe es un disco más: /dev/nvme<c>n<n>, la
         // misma E/S que un SATA, y puede llevar la raíz.
-        for disco in crate::drivers::storage::nvme::discos_nvme() {
-            let (kind, sectores, bloque) = (disco.device_info().kind, disco.total_sectors(), disco.bloque_logico());
+        for disco in crate::drivers::storage::nvme::nvme_disks() {
+            let (kind, sectores, bloque) = (disco.device_info().kind, disco.total_sectors(), disco.logical_block());
             if let Some(id) = registry::register_device(Box::new(disco)) {
-                let _linea = crate::drivers::serial::bloque();
+                let _linea = crate::drivers::serial::block();
                 serial::write_str("[NVME] namespace registrado como device=");
                 serial::write_usize(id);
-                if let DriveType::Nvme { controlador, espacio } = kind {
+                if let DriveType::Nvme { controller: controlador, namespace: espacio } = kind {
                     serial::write_str(" nombre=nvme");
                     serial::write_u32(controlador as u32);
                     serial::write_str("n");
@@ -476,7 +476,7 @@ unsafe {
         serial::write_usize(match dev0_kind { Some(DriveType::Ata) => 1, Some(DriveType::Atapi) => 2, Some(DriveType::RamDisk) => 3, Some(DriveType::Nvme { .. }) => 4, None => 0 });
         serial::write_str("\n");
         // [T-209] También si el disco 0 es un NVMe (arranque sólo desde NVMe).
-        if dev0_kind.map_or(false, |k| k.es_disco()) {
+        if dev0_kind.map_or(false, |k| k.is_disk()) {
             serial::write_str("[FS] Attempting FAT32 mount...\n");
             registry::with_device(0, |d| {
                 if let Some(drive) = d {
@@ -517,15 +517,15 @@ unsafe {
         // Arranque desde ISO: el cargador dejó la raíz ext2 en RAM (módulo
         // MODULE_ROOTFS). Tiene prioridad sobre cualquier disco: es el sistema
         // con el que se arrancó.
-        if let Some(rd) = crate::drivers::storage::ramdisk::registrar_desde_bootinfo() {
+        if let Some(rd) = crate::drivers::storage::ramdisk::register_from_bootinfo() {
             let n = registry::with_device(rd, |d| d.map(|d| d.total_sectors()).unwrap_or(0));
             match crate::fs::ext2::Ext2::montar_en(rd, 0, n) {
                 Ok(fs) => {
                     let caja: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros> = alloc::boxed::Box::new(fs);
-                    if crate::drivers::storage::vfs::montar_generico("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
-                        crate::drivers::storage::vfs::fijar_origen("/", "/dev/ram0");
-                        crate::drivers::storage::vfs::fijar_raiz_dispositivo(rd, 0, n);
-                        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    if crate::drivers::storage::vfs::mount_generic("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
+                        crate::drivers::storage::vfs::set_source("/", "/dev/ram0");
+                        crate::drivers::storage::vfs::set_root_device(rd, 0, n);
+                        { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                             serial::write_str("[EXT2] montado en / (raiz): ramdisk de la ISO device=");
                             serial::write_usize(rd);
                             serial::write_str("\n");
@@ -534,7 +534,7 @@ unsafe {
                     }
                 }
                 Err(m) => {
-                    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                         serial::write_str("[EXT2] ramdisk de la ISO no montado: ");
                         serial::write_str(m);
                         serial::write_str("\n");
@@ -545,21 +545,21 @@ unsafe {
         for ext2_device_id in 0..registry::device_count() {
             if root_ext2_mounted { break; }
             let kind = registry::with_device(ext2_device_id, |d| d.map(|d| d.device_info().kind));
-            if !kind.map_or(false, |k| k.es_disco()) { continue; }
+            if !kind.map_or(false, |k| k.is_disk()) { continue; }
             let Some((lba, n)) = crate::fs::ext2::hallar_particion_en(ext2_device_id) else { continue; };
             match crate::fs::ext2::Ext2::montar_en(ext2_device_id, lba, n) {
                 Ok(fs) => {
                     let (bs, bt, bl, it, il) = fs.resumen();
                     let caja: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros> = alloc::boxed::Box::new(fs);
-                    if crate::drivers::storage::vfs::montar_generico("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
+                    if crate::drivers::storage::vfs::mount_generic("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
                         let disco = (b'a' + ext2_device_id.min(25) as u8) as char;
                         // [T-090] El nodo de la partición (`/dev/sda3`), el mismo de /dev.
-                        let origen = crate::drivers::storage::bloques::nombre_de(ext2_device_id, lba)
+                        let origen = crate::drivers::storage::blocks::name_of(ext2_device_id, lba)
                             .map(|n| alloc::format!("/dev/{}", n))
                             .unwrap_or_else(|| alloc::format!("/dev/sd{}", disco));
-                        crate::drivers::storage::vfs::fijar_origen("/", &origen);
-                        crate::drivers::storage::vfs::fijar_raiz_dispositivo(ext2_device_id, lba, n);
-                        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        crate::drivers::storage::vfs::set_source("/", &origen);
+                        crate::drivers::storage::vfs::set_root_device(ext2_device_id, lba, n);
+                        { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                             serial::write_str("[EXT2] montado en / (raiz): device=");
                             serial::write_usize(ext2_device_id);
                             serial::write_str(" lba=");
@@ -586,7 +586,7 @@ unsafe {
                         };
                         if fat_ok {
                             let fat = alloc::boxed::Box::new(crate::fs::fat_adaptador::FatSoloLectura::nuevo(ext2_device_id));
-                            if crate::drivers::storage::vfs::montar_generico("/boot", crate::drivers::storage::vfs::FsType::Fat32, fat) {
+                            if crate::drivers::storage::vfs::mount_generic("/boot", crate::drivers::storage::vfs::FsType::Fat32, fat) {
                                 serial::log("FS", "FAT de arranque montada en /boot (solo lectura)");
                             }
                         }
@@ -597,7 +597,7 @@ unsafe {
                     }
                 }
                 Err(m) => {
-                    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                         serial::write_str("[EXT2] no montado en device=");
                         serial::write_usize(ext2_device_id);
                         serial::write_str(": ");
@@ -645,7 +645,7 @@ unsafe {
     let mut r3_loaded = false;
     // [CICLO 51 / L3] PID 1 se carga desde la RAIZ ext2 por el contrato;
     // la FAT queda solo como rescate si la raiz no se monto.
-    if crate::drivers::storage::vfs::es_ruta_fs("/bin/init") {
+    if crate::drivers::storage::vfs::is_fs_path("/bin/init") {
         for name in ["/bin/init", "/bin/sh"] {
             if let Some(buf) = elf::read_binary_file(name) {
                 serial::write_str("[FS] "); serial::write_str(name);
@@ -660,7 +660,7 @@ unsafe {
                     process::set_tss_rsp0(stack_top);
                     // [2.2.0] Una sola línea: linea_base.py y el runner esperan este texto
                     // entero, y una traza de otra CPU colada en medio podía partirlo.
-                    { let _linea = serial::bloque();
+                    { let _linea = serial::block();
                       serial::write_str("[R3] "); serial::write_str(&name[5..]); serial::write_str(" process PID=1 registered\n"); }
                     r3_loaded = true;
                     break;
@@ -674,7 +674,7 @@ unsafe {
         // `hello.elf` embebido que fingia un PID 1. Ahora: sin PID 1, consola
         // del nucleo solamente, y un mensaje inequivoco por el serie y la
         // pantalla. La suite comprueba este camino arrancando sin P3.
-        crate::drivers::storage::vfs::marcar_modo_degradado();
+        crate::drivers::storage::vfs::mark_degraded_mode();
         serial::write_str("[MODO DEGRADADO] raiz ext2 no montada o sin /bin/init: sin PID 1; consola del nucleo solamente\n");
         term.write_line("MODO DEGRADADO: raiz ext2 no montada o sin /bin/init.", console::terminal::LineColor::Error);
         term.write_line("No hay PID 1 ni programas de usuario; solo la consola del nucleo.", console::terminal::LineColor::Error);
@@ -697,9 +697,9 @@ unsafe {
 
         // [2.2.0] Volcado diferido de ext2: con la consola ociosa, lo pendiente
         // de un proceso que sigue en un AP (o en segundo plano) vence aquí.
-        if crate::drivers::storage::vfs::volcado_pendiente() {
+        if crate::drivers::storage::vfs::flush_pending() {
             let _cgn = crate::arch::bkl::Guard::acquire();
-            crate::drivers::storage::vfs::volcar_si_vencido();
+            crate::drivers::storage::vfs::flush_if_due();
         }
 
         // ── Poll Network (e1000 / ARP / ICMP / IPv4) ─────────────────────
@@ -766,7 +766,7 @@ unsafe {
                 32..=126 => {
                     // [2.2.0] Con turno: un write_byte suelto se colaba en mitad
                     // de la línea que otra CPU estuviera escribiendo.
-                    drivers::serial::write_bytes_usuario(&[b]);
+                    drivers::serial::write_bytes_user(&[b]);
                     term.type_char(b);
                 }
                 _ => {}

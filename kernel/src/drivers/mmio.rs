@@ -62,33 +62,33 @@ impl DmaBuffer {
 /// escribimos antes de lanzar el comando (propagación de almacenamiento a carga)
 /// y devolver un búfer vacío aunque el hardware haya transferido de verdad —
 /// un fallo silencioso que se ve como "el disco responde pero sin datos".
-pub fn copiar_desde_dma(buf: &DmaBuffer, destino: &mut [u8]) {
-    let n = destino.len().min(buf.len);
+pub fn copy_from_dma(buf: &DmaBuffer, dest: &mut [u8]) {
+    let n = dest.len().min(buf.len);
     core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
     for i in 0..n {
-        destino[i] = unsafe { core::ptr::read_volatile((buf.vaddr + i) as *const u8) };
+        dest[i] = unsafe { core::ptr::read_volatile((buf.vaddr + i) as *const u8) };
     }
 }
 
 /// Copia HACIA un búfer DMA con escrituras volátiles, para que el controlador
 /// vea exactamente lo que el CPU escribió antes de tocar el timbre.
-pub fn copiar_hacia_dma(buf: &DmaBuffer, origen: &[u8]) {
-    let n = origen.len().min(buf.len);
+pub fn copy_to_dma(buf: &DmaBuffer, source: &[u8]) {
+    let n = source.len().min(buf.len);
     for i in 0..n {
-        unsafe { core::ptr::write_volatile((buf.vaddr + i) as *mut u8, origen[i]) };
+        unsafe { core::ptr::write_volatile((buf.vaddr + i) as *mut u8, source[i]) };
     }
     core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
 }
 
 /// Copia HACIA un búfer DMA en un desplazamiento dado (para limpiar por tramos).
-pub fn copiar_hacia_dma_offset(buf: &DmaBuffer, off: usize, origen: &[u8]) {
-    copiar_hacia_dma_slice(buf, off, origen);
+pub fn copy_to_dma_offset(buf: &DmaBuffer, off: usize, source: &[u8]) {
+    copy_to_dma_slice(buf, off, source);
 }
 
-fn copiar_hacia_dma_slice(buf: &DmaBuffer, off: usize, origen: &[u8]) {
-    let n = origen.len().min(buf.len.saturating_sub(off));
+fn copy_to_dma_slice(buf: &DmaBuffer, off: usize, source: &[u8]) {
+    let n = source.len().min(buf.len.saturating_sub(off));
     for i in 0..n {
-        unsafe { core::ptr::write_volatile((buf.vaddr + off + i) as *mut u8, origen[i]) };
+        unsafe { core::ptr::write_volatile((buf.vaddr + off + i) as *mut u8, source[i]) };
     }
     core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
 }
@@ -100,8 +100,8 @@ fn copiar_hacia_dma_slice(buf: &DmaBuffer, off: usize, origen: &[u8]) {
 /// explícitamente en lugar de programar un puntero inválido en el hardware.
 pub fn dma_alloc(len: usize, align: usize) -> Option<DmaBuffer> {
     let align = align.max(paging::PAGE_SIZE);
-    let len_alineado = (len + align - 1) & !(align - 1);
-    let layout = core::alloc::Layout::from_size_align(len_alineado, align).ok()?;
+    let aligned_len = (len + align - 1) & !(align - 1);
+    let layout = core::alloc::Layout::from_size_align(aligned_len, align).ok()?;
     let ptr = unsafe { alloc::alloc::alloc_zeroed(layout) };
     if ptr.is_null() {
         return None;
@@ -118,11 +118,11 @@ pub fn dma_alloc(len: usize, align: usize) -> Option<DmaBuffer> {
     };
     // Los controladores de PC hablan con memoria de 32 bits (o con buses que
     // sólo direccionan los primeros 4 GiB). Fuera de ese rango, no es utilizable.
-    if paddr == 0 || paddr + len_alineado as u64 > 0x1_0000_0000 {
+    if paddr == 0 || paddr + aligned_len as u64 > 0x1_0000_0000 {
         unsafe { alloc::alloc::dealloc(ptr, layout) };
         return None;
     }
-    Some(DmaBuffer { vaddr, paddr, len: len_alineado })
+    Some(DmaBuffer { vaddr, paddr, len: aligned_len })
 }
 
 /// Libera un búfer reservado con `dma_alloc`. Idempotente con búferes vacíos.
@@ -147,23 +147,23 @@ pub fn dma_free(buf: &mut DmaBuffer) {
 /// viejos y las escrituras podrían no llegar nunca al hardware).
 ///
 /// Devuelve `true` si el rango queda accesible.
-pub fn mapear_mmio(paddr: u64, bytes: usize) -> bool {
+pub fn map_mmio(paddr: u64, bytes: usize) -> bool {
     if paddr == 0 || bytes == 0 {
         return false;
     }
-    let inicio = (paddr as usize) & !(paging::PAGE_SIZE - 1);
-    let fin = ((paddr as usize) + bytes + paging::PAGE_SIZE - 1) & !(paging::PAGE_SIZE - 1);
+    let start = (paddr as usize) & !(paging::PAGE_SIZE - 1);
+    let end = ((paddr as usize) + bytes + paging::PAGE_SIZE - 1) & !(paging::PAGE_SIZE - 1);
     let cr3 = paging::read_cr3();
     // Si ya está mapeado (por ejemplo, el framebuffer del cargador) no se toca.
-    if let Some(_) = paging::translate(cr3, inicio) {
+    if let Some(_) = paging::translate(cr3, start) {
         return true;
     }
-    let paginas = (fin - inicio) / paging::PAGE_SIZE;
+    let pages = (end - start) / paging::PAGE_SIZE;
     // PRESENT | WRITABLE | PCD (caché deshabilitada)
     const FLAGS_MMIO: u64 = 0x1 | 0x2 | 0x10;
     let mut ok = true;
-    for i in 0..paginas {
-        let dir = inicio + i * paging::PAGE_SIZE;
+    for i in 0..pages {
+        let dir = start + i * paging::PAGE_SIZE;
         if paging::map_page(cr3, dir, dir, FLAGS_MMIO).is_err() {
             ok = false;
             break;
@@ -172,18 +172,18 @@ pub fn mapear_mmio(paddr: u64, bytes: usize) -> bool {
     }
     if ok {
         crate::drivers::serial::write_str("[MMIO] Rango de registros mapeado en identidad: ");
-        crate::drivers::serial::write_hex(inicio);
+        crate::drivers::serial::write_hex(start);
         crate::drivers::serial::write_str(" - ");
-        crate::drivers::serial::write_hex(fin);
+        crate::drivers::serial::write_hex(end);
         crate::drivers::serial::write_str(" (");
-        crate::drivers::serial::write_usize(paginas);
+        crate::drivers::serial::write_usize(pages);
         crate::drivers::serial::write_str(" paginas, cache deshabilitada)\n");
     } else {
         crate::drivers::serial::write_str("[MMIO] NO se pudo mapear el rango de registros ");
-        crate::drivers::serial::write_hex(inicio);
+        crate::drivers::serial::write_hex(start);
         crate::drivers::serial::write_str("\n");
     }
-    ok && paging::translate(cr3, inicio).is_some()
+    ok && paging::translate(cr3, start).is_some()
 }
 
 // ── Accesos MMIO ─────────────────────────────────────────────────────────────
@@ -235,23 +235,23 @@ pub fn mmio_write64(base: u64, off: usize, val: u64) {
 /// el kernel esperando a hardware que no existe).
 ///
 /// [2.1.1] Además del límite de iteraciones, un plazo en tiempo real de
-/// `PLAZO_MAX_MS` (si el TSC ya está calibrado). Con KVM cada lectura de un
+/// `MAX_DEADLINE_MS` (si el TSC ya está calibrado). Con KVM cada lectura de un
 /// registro del dispositivo sale de la VM y cuesta microsegundos: 10 millones
 /// de iteraciones eran minutos, y el arranque de la suite en la CI se daba por
 /// colgado en el reset del xHCI.
-pub const PLAZO_MAX_MS: u64 = 2000;
+pub const MAX_DEADLINE_MS: u64 = 2000;
 
-pub fn mmio_wait(mut cond: impl FnMut() -> bool, limite: u32) -> bool {
+pub fn mmio_wait(mut cond: impl FnMut() -> bool, limit: u32) -> bool {
     // Sin calibrar todavía (los drivers arrancan antes): se supone 4 GHz, así
     // que el plazo real sólo puede ser MÁS largo que PLAZO_MAX_MS, nunca más corto.
     let hz = match crate::time::pit::tsc_hz_cacheado() { 0 => 4_000_000_000, v => v };
-    let limite_tsc = unsafe { core::arch::x86_64::_rdtsc() }.saturating_add(hz / 1000 * PLAZO_MAX_MS);
-    for i in 0..limite {
+    let tsc_limit = unsafe { core::arch::x86_64::_rdtsc() }.saturating_add(hz / 1000 * MAX_DEADLINE_MS);
+    for i in 0..limit {
         if cond() {
             return true;
         }
         core::hint::spin_loop();
-        if i & 0xFF == 0 && unsafe { core::arch::x86_64::_rdtsc() } > limite_tsc {
+        if i & 0xFF == 0 && unsafe { core::arch::x86_64::_rdtsc() } > tsc_limit {
             return cond();
         }
     }
@@ -261,6 +261,6 @@ pub fn mmio_wait(mut cond: impl FnMut() -> bool, limite: u32) -> bool {
 /// Barrera de memoria para ordenar accesos MMIO frente a escrituras de datos
 /// (por ejemplo: escribir el comandos en la cola ANTES de tocar el doorbell).
 #[inline(always)]
-pub fn barrera() {
+pub fn barrier() {
     unsafe { core::arch::asm!("mfence", options(nostack, preserves_flags)) };
 }

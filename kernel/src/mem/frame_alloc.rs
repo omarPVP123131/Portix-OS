@@ -205,7 +205,7 @@ pub fn init() -> usize {
     e.initialized = true;
     INITIALIZED.store(true, Ordering::Release);
     drop(e);
-    { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
         serial::write_str("[MARCOS] asignador de marcos fisicos: ");
         serial::write_usize(registered);
         serial::write_str(" marcos (");
@@ -391,7 +391,7 @@ pub fn allocate_contiguous(n: usize) -> Option<usize> {
 }
 
 fn warn_double_free(p: usize) {
-    let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
     serial::write_str("[MARCOS] AVISO: doble liberacion de 0x");
     serial::write_hex(p);
     serial::write_str("\n");

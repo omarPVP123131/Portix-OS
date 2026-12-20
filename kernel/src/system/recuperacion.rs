@@ -93,7 +93,7 @@ pub fn escribir(bytes: &[u8]) -> i64 {
         None => (orden, ""),
     };
     {
-        let _linea = serial::bloque();
+        let _linea = serial::block();
         serial::write_str("[RECUPERACION] orden '");
         serial::write_str(nombre);
         serial::write_str("' pid=");
@@ -104,12 +104,12 @@ pub fn escribir(bytes: &[u8]) -> i64 {
         "install" | "instalar" => {
             // La copia lee la raíz en crudo: primero, lo diferido del ext2 al disco.
             if args.split_whitespace().nth(1) == Some("confirmar") {
-                let _ = crate::drivers::storage::vfs::sincronizar_todos();
+                let _ = crate::drivers::storage::vfs::sync_all();
             }
-            crate::drivers::storage::instalador::orden_install_con(args, &mut |l| anadir(&l), &mut ceder);
+            crate::drivers::storage::installer::cmd_install_with(args, &mut |l| anadir(&l), &mut ceder);
         }
         "persistencia" | "persistence" =>
-            crate::drivers::storage::instalador::orden_persistencia(args).iter().for_each(|l| anadir(l)),
+            crate::drivers::storage::installer::cmd_persistence(args).iter().for_each(|l| anadir(l)),
         "dmesg" => crate::system::dmesg::orden_dmesg(args).iter().for_each(|l| anadir(l)),
         "depuracion" | "debug" => crate::system::dmesg::orden_depuracion(args).iter().for_each(|l| anadir(l)),
         "ayuda" | "help" => ayuda().iter().for_each(|l| anadir(l)),

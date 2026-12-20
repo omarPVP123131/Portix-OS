@@ -1,9 +1,9 @@
 // console/terminal/commands/install.rs — `install` y `persistencia` en la consola
 //
-// La lógica vive en `drivers::storage::instalador` y `persistencia`, compartida
+// La lógica vive en `drivers::storage::installer` y `persistence`, compartida
 // con `/dev/recuperacion` (system::recuperacion, que usa portix-wm). Hasta 2.0.0
 // este fichero instalaba el diseño de la v0.8 (raíz FAT32 sin ext2): el disco
-// resultante arrancaba sin bash. Ver `instalador.rs`.
+// resultante arrancaba sin bash. Ver `installer.rs`.
 
 // Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
 #![deny(clippy::undocumented_unsafe_blocks)]
@@ -29,7 +29,7 @@ fn texto(args: &[u8]) -> &str {
 
 pub fn cmd_install(t: &mut Terminal, args: &[u8]) {
     t.separador("INSTALACION - PORTIX EN DISCO");
-    volcar(t, crate::drivers::storage::instalador::orden_install(texto(args)));
+    volcar(t, crate::drivers::storage::installer::cmd_install(texto(args)));
 }
 
 pub fn cmd_lineas(t: &mut Terminal, lineas: alloc::vec::Vec<alloc::string::String>) {
@@ -39,5 +39,5 @@ pub fn cmd_lineas(t: &mut Terminal, lineas: alloc::vec::Vec<alloc::string::Strin
 
 pub fn cmd_persistencia(t: &mut Terminal, args: &[u8]) {
     t.separador("PERSISTENCIA DE LA ISO");
-    volcar(t, crate::drivers::storage::instalador::orden_persistencia(texto(args)));
+    volcar(t, crate::drivers::storage::installer::cmd_persistence(texto(args)));
 }

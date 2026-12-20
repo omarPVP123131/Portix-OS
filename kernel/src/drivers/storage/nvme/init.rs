@@ -5,7 +5,7 @@
 use super::*;
 
 impl NvmeControllerState {
-    pub(super) fn escanear_pci(&mut self) {
+    pub(super) fn scan_pci(&mut self) {
         serial::write_str("[NVME] Escaneando bus PCI en busca de controlador NVM Express...\n");
         for b in 0u8..=1u8 {
             for d in 0u8..32u8 {
@@ -33,7 +33,7 @@ impl NvmeControllerState {
                         self.vendor_id = vid;
                         self.device_id = (fid >> 16) as u16;
                         self.mmio_base = mmio;
-                        self.is_hardware_present = crate::drivers::mmio::mapear_mmio(mmio, 0x4000);
+                        self.is_hardware_present = crate::drivers::mmio::map_mmio(mmio, 0x4000);
                         serial::write_str("[NVME] Silicio NVMe detectado en PCI ");
                         serial::write_hex(b as usize);
                         serial::write_str(":");
@@ -52,7 +52,7 @@ impl NvmeControllerState {
     }
 
     /// Secuencia de arranque del controlador descrita por la especificación.
-    pub(super) fn arrancar_controlador(&mut self) -> bool {
+    pub(super) fn start_controller(&mut self) -> bool {
         let cap = self.reg64(NVME_REG_CAP);
         let vs = self.reg32(NVME_REG_VS);
 
@@ -63,7 +63,7 @@ impl NvmeControllerState {
         self.doorbell_stride = 4u32 << self.cap_dstrd;
         self.ver_major = ((vs >> 16) & 0xFFFF) as u16;
         self.ver_minor = ((vs >> 8) & 0xFF) as u16;
-        self.ver_tercio = (vs & 0xFF) as u8;
+        self.ver_tertiary = (vs & 0xFF) as u8;
 
         serial::write_str("[NVME] CAP=");
         serial::write_hex(cap as usize);
@@ -82,8 +82,8 @@ impl NvmeControllerState {
         // ── 1. Deshabilitar el controlador y esperar a que se detenga ────────
         let cc = self.reg32(NVME_REG_CC);
         self.wr32(NVME_REG_CC, cc & !NVME_CC_EN);
-        let detenido = mmio::mmio_wait(|| (self.reg32(NVME_REG_CSTS) & NVME_CSTS_RDY) == 0, 20_000_000);
-        if !detenido {
+        let stopped = mmio::mmio_wait(|| (self.reg32(NVME_REG_CSTS) & NVME_CSTS_RDY) == 0, 20_000_000);
+        if !stopped {
             serial::write_str("[NVME] El controlador no se detuvo (CSTS.RDY sigue activo)\n");
             return false;
         }
@@ -120,9 +120,9 @@ impl NvmeControllerState {
         // ── 3. Habilitar con MPS=4 KiB y los tamaños de entrada de la spec ──
         self.wr32(NVME_REG_CC, NVME_CC_EN | NVME_CC_CSS_NVM | NVME_CC_MPS_4K
                                 | NVME_CC_IOSQES | NVME_CC_IOCQES);
-        let listo = mmio::mmio_wait(|| (self.reg32(NVME_REG_CSTS) & NVME_CSTS_RDY) != 0, 20_000_000);
+        let ready = mmio::mmio_wait(|| (self.reg32(NVME_REG_CSTS) & NVME_CSTS_RDY) != 0, 20_000_000);
         let csts = self.reg32(NVME_REG_CSTS);
-        if !listo || (csts & NVME_CSTS_CFS) != 0 {
+        if !ready || (csts & NVME_CSTS_CFS) != 0 {
             serial::write_str("[NVME] Fallo al habilitar: CSTS=");
             serial::write_hex(csts as usize);
             serial::write_str("\n");
@@ -132,7 +132,7 @@ impl NvmeControllerState {
         serial::write_str("[NVME] Controlador arrancado (CSTS.RDY=1)\n");
 
         // ── 4. Cola de E/S (qid 1) ───────────────────────────────────────────
-        if !self.crear_cola_io() {
+        if !self.create_io_queue() {
             return false;
         }
 
@@ -140,7 +140,7 @@ impl NvmeControllerState {
         if !self.identify_controller() {
             return false;
         }
-        if !self.enumerar_espacios() {
+        if !self.enumerate_namespaces() {
             return false;
         }
 
@@ -154,42 +154,42 @@ impl NvmeControllerState {
         true
     }
 
-    fn crear_cola_io(&mut self) -> bool {
+    fn create_io_queue(&mut self) -> bool {
         // Create I/O Completion Queue (qid 1): CDW10 = (qid) | ((size-1) << 16),
         // CDW11 = PC=1 (físicamente contigua).
-        let cid_cq = self.siguiente_cid();
+        let cid_cq = self.next_cid();
         let mut sqe = [0u32; 16];
         sqe[0] = (NVME_ADMIN_CREATE_CQ as u32) | ((cid_cq as u32) << 16);
         sqe[10] = 1 | (((NVME_IO_QUEUE_ENTRIES as u32) - 1) << 16);
         sqe[11] = 1; // PC = 1
         sqe[6] = self.io_cq.paddr as u32;
         sqe[7] = (self.io_cq.paddr >> 32) as u32;
-        match self.enviar_cmd(&sqe, 0, true) {
+        match self.send_cmd(&sqe, 0, true) {
             Some((0, _)) => serial::write_str("[NVME] Cola I/O CQ creada (qid=1)\n"),
-            otro => {
+            other => {
                 serial::write_str("[NVME] Fallo al crear la cola I/O CQ (status=");
-                serial::write_u32(otro.map(|(s, _)| s as u32).unwrap_or(0xFFFF));
+                serial::write_u32(other.map(|(s, _)| s as u32).unwrap_or(0xFFFF));
                 serial::write_str(")\n");
                 return false;
             }
         }
 
         // Create I/O Submission Queue (qid 1): CDW11 = PC=1 | CQID(1) << 16.
-        let cid_sq = self.siguiente_cid();
+        let cid_sq = self.next_cid();
         let mut sqe = [0u32; 16];
         sqe[0] = (NVME_ADMIN_CREATE_SQ as u32) | ((cid_sq as u32) << 16);
         sqe[10] = 1 | (((NVME_IO_QUEUE_ENTRIES as u32) - 1) << 16);
         sqe[11] = 1 | (1 << 16); // PC=1, CQID=1
         sqe[6] = self.io_sq.paddr as u32;
         sqe[7] = (self.io_sq.paddr >> 32) as u32;
-        match self.enviar_cmd(&sqe, 0, true) {
+        match self.send_cmd(&sqe, 0, true) {
             Some((0, _)) => {
                 serial::write_str("[NVME] Cola I/O SQ creada (qid=1)\n");
                 true
             }
-            otro => {
+            other => {
                 serial::write_str("[NVME] Fallo al crear la cola I/O SQ (status=");
-                serial::write_u32(otro.map(|(s, _)| s as u32).unwrap_or(0xFFFF));
+                serial::write_u32(other.map(|(s, _)| s as u32).unwrap_or(0xFFFF));
                 serial::write_str(")\n");
                 false
             }
@@ -199,35 +199,35 @@ impl NvmeControllerState {
     /// IDENTIFY CONTROLLER: número de serie, modelo y firmware LEÍDOS del silicio.
     fn identify_controller(&mut self) -> bool {
         for b in self.identify_buf.bytes_mut().iter_mut() { *b = 0; }
-        let cid = self.siguiente_cid();
+        let cid = self.next_cid();
         let mut sqe = [0u32; 16];
         sqe[0] = (NVME_ADMIN_IDENTIFY as u32) | ((cid as u32) << 16);
         sqe[1] = 0; // NSID = 0 para el controlador
         sqe[10] = 1; // CNS = 1 (Identify Controller)
         sqe[6] = self.identify_buf.paddr as u32;
         sqe[7] = (self.identify_buf.paddr >> 32) as u32;
-        match self.enviar_cmd(&sqe, 0, true) {
+        match self.send_cmd(&sqe, 0, true) {
             Some((0, _)) => {}
-            otro => {
+            other => {
                 serial::write_str("[NVME] IDENTIFY CONTROLLER falló (status=");
-                serial::write_u32(otro.map(|(s, _)| s as u32).unwrap_or(0xFFFF));
+                serial::write_u32(other.map(|(s, _)| s as u32).unwrap_or(0xFFFF));
                 serial::write_str(")\n");
                 return false;
             }
         }
-        let mut copia = [0u8; 4096];
-        mmio::copiar_desde_dma(&self.identify_buf, &mut copia);
-        let datos = &copia[..];
-        self.serial_num.copy_from_slice(&datos[4..24]);
-        self.model_num.copy_from_slice(&datos[24..64]);
-        self.firmware_rev.copy_from_slice(&datos[64..72]);
-        self.nn = u32::from_le_bytes([datos[516], datos[517], datos[518], datos[519]]);
+        let mut copy = [0u8; 4096];
+        mmio::copy_from_dma(&self.identify_buf, &mut copy);
+        let data = &copy[..];
+        self.serial_num.copy_from_slice(&data[4..24]);
+        self.model_num.copy_from_slice(&data[24..64]);
+        self.firmware_rev.copy_from_slice(&data[64..72]);
+        self.nn = u32::from_le_bytes([data[516], data[517], data[518], data[519]]);
         serial::write_str("[NVME] IDENTIFY Controller: serie=\"");
-        escribir_texto(&self.serial_num);
+        write_text(&self.serial_num);
         serial::write_str("\" modelo=\"");
-        escribir_texto(&self.model_num);
+        write_text(&self.model_num);
         serial::write_str("\" fw=\"");
-        escribir_texto(&self.firmware_rev);
+        write_text(&self.firmware_rev);
         serial::write_str("\"\n");
         true
     }
@@ -235,58 +235,58 @@ impl NvmeControllerState {
     /// [T-209] Namespaces activos: la lista de IDENTIFY CNS=2 (NVMe 1.1+) o,
     /// si el controlador no la da, los NSID 1…min(NN, NVME_MAX_ESPACIOS). Se
     /// guardan los que tienen bloques y un tamaño de bloque de 512 a 4096 B.
-    fn enumerar_espacios(&mut self) -> bool {
-        let mut ids = [0u32; NVME_MAX_ESPACIOS];
+    fn enumerate_namespaces(&mut self) -> bool {
+        let mut ids = [0u32; NVME_MAX_NAMESPACES];
         let mut n_ids = 0usize;
-        match self.lista_activos() {
-            Some(lista) => {
-                for nsid in lista.iter().copied().take_while(|&x| x != 0) {
-                    if n_ids == NVME_MAX_ESPACIOS { break; }
+        match self.active_list() {
+            Some(list) => {
+                for nsid in list.iter().copied().take_while(|&x| x != 0) {
+                    if n_ids == NVME_MAX_NAMESPACES { break; }
                     ids[n_ids] = nsid;
                     n_ids += 1;
                 }
             }
             None => {
-                let tope = self.nn.max(1).min(NVME_MAX_ESPACIOS as u32);
-                for nsid in 1..=tope {
+                let cap = self.nn.max(1).min(NVME_MAX_NAMESPACES as u32);
+                for nsid in 1..=cap {
                     ids[n_ids] = nsid;
                     n_ids += 1;
                 }
             }
         }
-        self.num_espacios = 0;
+        self.num_namespaces = 0;
         for &nsid in &ids[..n_ids] {
             if let Some((nsze, lbads)) = self.identify_namespace(nsid) {
-                self.espacios[self.num_espacios] = (nsid, nsze, lbads);
-                self.num_espacios += 1;
+                self.namespaces[self.num_namespaces] = (nsid, nsze, lbads);
+                self.num_namespaces += 1;
             }
         }
-        if self.num_espacios == 0 {
+        if self.num_namespaces == 0 {
             serial::write_str("[NVME] Sin namespace utilizable\n");
             return false;
         }
-        let (_, nsze, lbads) = self.espacios[0];
+        let (_, nsze, lbads) = self.namespaces[0];
         self.nsze_blocks = nsze;
         self.total_sectors = nsze;
         self.lba_shift = lbads;
         self.sector_size_bytes = 1u32 << lbads;
-        self.total_namespaces = self.num_espacios as u32;
+        self.total_namespaces = self.num_namespaces as u32;
         let bytes = nsze as u128 * self.sector_size_bytes as u128;
         self.capacity_gb = (bytes as f64 / 1_073_741_824.0) as f32;
         true
     }
 
     /// IDENTIFY CNS=2: hasta 16 NSID activos, en orden; `None` si falla.
-    fn lista_activos(&mut self) -> Option<[u32; 16]> {
+    fn active_list(&mut self) -> Option<[u32; 16]> {
         for b in self.identify_buf.bytes_mut().iter_mut() { *b = 0; }
-        let cid = self.siguiente_cid();
+        let cid = self.next_cid();
         let mut sqe = [0u32; 16];
         sqe[0] = (NVME_ADMIN_IDENTIFY as u32) | ((cid as u32) << 16);
         sqe[1] = 0; // los NSID mayores que 0
         sqe[10] = 2; // CNS = 2 (Active Namespace ID list)
         sqe[6] = self.identify_buf.paddr as u32;
         sqe[7] = (self.identify_buf.paddr >> 32) as u32;
-        match self.enviar_cmd(&sqe, 0, true) {
+        match self.send_cmd(&sqe, 0, true) {
             Some((0, _)) => {}
             _ => {
                 // Un error de orden no es un fallo del controlador: se prueba
@@ -295,11 +295,11 @@ impl NvmeControllerState {
                 return None;
             }
         }
-        let mut copia = [0u8; 64];
-        mmio::copiar_desde_dma(&self.identify_buf, &mut copia);
+        let mut copy = [0u8; 64];
+        mmio::copy_from_dma(&self.identify_buf, &mut copy);
         let mut v = [0u32; 16];
         for (i, x) in v.iter_mut().enumerate() {
-            *x = u32::from_le_bytes([copia[4 * i], copia[4 * i + 1], copia[4 * i + 2], copia[4 * i + 3]]);
+            *x = u32::from_le_bytes([copy[4 * i], copy[4 * i + 1], copy[4 * i + 2], copy[4 * i + 3]]);
         }
         Some(v)
     }
@@ -307,27 +307,27 @@ impl NvmeControllerState {
     /// IDENTIFY NAMESPACE: NSZE (bloques) y LBADS (tamaño de bloque) reales.
     fn identify_namespace(&mut self, nsid: u32) -> Option<(u64, u8)> {
         for b in self.identify_buf.bytes_mut().iter_mut() { *b = 0; }
-        let cid = self.siguiente_cid();
+        let cid = self.next_cid();
         let mut sqe = [0u32; 16];
         sqe[0] = (NVME_ADMIN_IDENTIFY as u32) | ((cid as u32) << 16);
         sqe[1] = nsid;
         sqe[10] = 0; // CNS = 0 (Identify Namespace)
         sqe[6] = self.identify_buf.paddr as u32;
         sqe[7] = (self.identify_buf.paddr >> 32) as u32;
-        match self.enviar_cmd(&sqe, 0, true) {
+        match self.send_cmd(&sqe, 0, true) {
             Some((0, _)) => {}
-            otro => {
+            other => {
                 serial::write_str("[NVME] IDENTIFY NAMESPACE ");
                 serial::write_u32(nsid);
                 serial::write_str(" falló (status=");
-                serial::write_u32(otro.map(|(s, _)| s as u32).unwrap_or(0xFFFF));
+                serial::write_u32(other.map(|(s, _)| s as u32).unwrap_or(0xFFFF));
                 serial::write_str(")\n");
                 return None;
             }
         }
-        let mut copia = [0u8; 4096];
-        mmio::copiar_desde_dma(&self.identify_buf, &mut copia);
-        let d = &copia[..];
+        let mut copy = [0u8; 4096];
+        mmio::copy_from_dma(&self.identify_buf, &mut copy);
+        let d = &copy[..];
         let nsze = u64::from_le_bytes([d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]]);
         let flbas = d[26] & 0x0F;
         let lbads = d[128 + (flbas as usize) * 4 + 2];

@@ -575,7 +575,7 @@ pub fn unix_bind(id: usize, path: &[u8], modo: u32) -> Result<(), i32> {
     // nombre en esta tabla: `ls /tmp` no mostraba nada y un cliente que
     // descubriera el socket por su ruta (D-Bus lo hace asi) no lo encontraba.
     let r = match core::str::from_utf8(path) {
-        Ok(ruta_str) => match crate::drivers::storage::vfs::con_fs(ruta_str, |fs| fs.crear_nodo_socket(ruta_str, modo)) {
+        Ok(ruta_str) => match crate::drivers::storage::vfs::with_fs(ruta_str, |fs| fs.crear_nodo_socket(ruta_str, modo)) {
             Some(Ok(true)) => Ok(()),
             Some(Ok(false)) => Err(-98), // la ruta apareció entre la comprobación y la creación
             Some(Err(e)) => Err(-e),

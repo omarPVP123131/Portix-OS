@@ -34,7 +34,7 @@ pub fn fd_clone_entry(entry: &FdEntry) -> FdEntry {
             }
         }
         FdType::Device(info) if info.dev_type == DeviceType::Drm => {
-            crate::drivers::gpu::drm_device::retener_archivo(info.pos);
+            crate::drivers::gpu::drm_device::retain_file(info.pos);
         }
         FdType::EventFd(id) => {
             eventfd_retain(id);
@@ -124,7 +124,7 @@ fn clone_fd_from_pid_inner(target_pid: u64, target_fd: usize) -> Option<FdEntry>
     None
 }
 
-/// [T-090] ¿Quién usa algo bajo `punto`? El primer proceso vivo con un
+/// [T-090] ¿Quién usa algo bajo `point`? El primer proceso vivo con un
 /// descriptor abierto en una ruta de ese árbol o con su directorio de trabajo
 /// dentro: (pid, qué). Lo usa `umount2` para negarse con EBUSY y decir quién
 /// lo retiene (Linux sólo da EBUSY; hay que buscarlo con `fuser -m`).
@@ -248,7 +248,7 @@ pub fn fd_entry_release(entry: FdEntry) {
             pipe_close_writer(write_pipe);
         }
         FdType::Device(info) if info.dev_type == DeviceType::Drm => {
-            crate::drivers::gpu::drm_device::cerrar_archivo(info.pos);
+            crate::drivers::gpu::drm_device::close_file(info.pos);
         }
         FdType::EventFd(id) => {
             eventfd_close(id);

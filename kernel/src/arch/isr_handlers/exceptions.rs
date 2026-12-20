@@ -89,7 +89,7 @@ pub(super) fn try_sigreturn_trampoline(cr2: u64) -> bool {
     match crate::process::signals::sigreturn_restore(f.rsp) {
         Ok(()) => {
             crate::process::signals::note_trap_sigreturn();
-            { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                 crate::drivers::serial::write_str("[SIG] rt_sigreturn via trampolin: contexto de usuario restaurado (RIP=");
                 crate::drivers::serial::write_hex(f.rip as usize);
                 crate::drivers::serial::write_str(")\n");
@@ -289,7 +289,7 @@ fn handle_debug_trap(reason: &str, adjust_rip: bool) -> u64 {
         crate::process::signals::FaultInfo { code: if adjust_rip { 1 } else { 2 }, addr: rip, err: 0, trapno: if adjust_rip { 3 } else { 1 } },
     );
     if handled {
-        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             crate::drivers::serial::write_str("[SIG] SIGTRAP entregado a manejador de usuario PID=");
             crate::drivers::serial::write_usize(pid as usize);
             crate::drivers::serial::write_str(" (");
@@ -344,7 +344,7 @@ pub(super) fn try_recover_ring3(reason: &str, ec: u64, sig: u32) -> u64 {
     let f = frame();
     let pid = crate::arch::percpu::pid_actual();
     if pid == 0 { halt_loop(); }
-    let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
     crate::drivers::serial::write_str("[R3-EXC] ");
     crate::drivers::serial::write_str(reason);
     crate::drivers::serial::write_str(" PID=");

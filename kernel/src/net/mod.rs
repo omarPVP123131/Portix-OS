@@ -464,7 +464,7 @@ fn handle_icmp(icmp: &[u8], sender_ip: &[u8], sender_mac: &[u8]) {
 
 pub fn send_ipv4(dst_ip: [u8; 4], protocol: u8, payload: &[u8]) -> Result<(), &'static str> {
     if !nic::is_active() {
-        return Err(crate::drivers::net::nic::ERR_SIN_NIC);
+        return Err(crate::drivers::net::nic::ERR_NO_NIC);
     }
 
     let my_ip = get_ip();
@@ -541,7 +541,7 @@ pub fn ping_rtt(target_ip: [u8; 4], seq: u16, timeout_ticks: u64) -> Result<(usi
 }
 
 pub fn send_ping(target_ip: [u8; 4], seq: u16) -> Result<(), &'static str> {
-    if !nic::is_active() { return Err(crate::drivers::net::nic::ERR_SIN_NIC); }
+    if !nic::is_active() { return Err(crate::drivers::net::nic::ERR_NO_NIC); }
 
     let my_mac = nic::get_mac();
     let my_ip = get_ip();

@@ -10,7 +10,7 @@ pub(super) struct VfsState {
     pub(super) ramfs: Option<RamFs>,
     /// [CICLO 51] sistemas montados bajo el contrato `SistemaDeFicheros`
     /// (ext2 y sucesores), indexados igual que `table`.
-    pub(super) genericos: [Option<alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros>>; MAX_MOUNTS],
+    pub(super) generic_fs: [Option<alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros>>; MAX_MOUNTS],
     symlinks: [UniversalSymlink; MAX_SYMLINKS],
     symlink_count: usize,
 }
@@ -38,7 +38,7 @@ impl VfsState {
             ],
             count: 0,
             ramfs: None,
-            genericos: [const { None }; MAX_MOUNTS],
+            generic_fs: [const { None }; MAX_MOUNTS],
             symlinks: [UniversalSymlink::empty(); MAX_SYMLINKS],
             symlink_count: 0,
         }
@@ -55,7 +55,7 @@ impl VfsState {
         self.table[self.count].path[n] = 0;
         self.table[self.count].path_len = n;
         self.table[self.count].fs_type = fs_type;
-        let id = SIGUIENTE_ID_MONTAJE.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        let id = NEXT_MOUNT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         self.table[self.count].id = id;
         self.count += 1;
 
@@ -88,18 +88,18 @@ impl VfsState {
                 // su instancia se desplaza con la tabla: antes sólo se movía la
                 // tabla y cada montaje posterior quedaba con la instancia del
                 // siguiente (o sin ella).
-                let id_saliente = self.table[i].id;
-                let saliente = self.genericos[i].take();
-                if let Some(mut fs) = saliente { let _ = fs.sincronizar(); }
+                let outgoing_id = self.table[i].id;
+                let outgoing = self.generic_fs[i].take();
+                if let Some(mut fs) = outgoing { let _ = fs.sincronizar(); }
                 for j in i..(self.count - 1) {
                     self.table[j] = self.table[j + 1];
-                    self.genericos[j] = self.genericos[j + 1].take();
+                    self.generic_fs[j] = self.generic_fs[j + 1].take();
                 }
                 self.count -= 1;
                 serial::write_str("[VFS] unmounted ");
                 serial::write_str(path);
                 serial::write_str("\n");
-                return Some(id_saliente);
+                return Some(outgoing_id);
             }
         }
         None
@@ -151,25 +151,25 @@ impl VfsState {
     pub(super) fn resolve_fs(&self, path: &str) -> (FsType, usize) {
         let path_bytes = path.as_bytes();
         let path_len = path_bytes.len();
-        let mut mejor: Option<(usize, usize)> = None; // (longitud, indice)
+        let mut best: Option<(usize, usize)> = None; // (longitud, indice)
         for i in 0..self.count {
             let mp_len = self.table[i].path_len;
             if mp_len == 0 { continue; }
-            let es_raiz = mp_len == 1 && self.table[i].path[0] == b'/';
-            let coincide = if es_raiz {
+            let is_root = mp_len == 1 && self.table[i].path[0] == b'/';
+            let coincide = if is_root {
                 path_len >= 1 && path_bytes[0] == b'/'
             } else {
                 path_len >= mp_len && &self.table[i].path[..mp_len] == &path_bytes[..mp_len]
                     && (path_len == mp_len || path_bytes[mp_len] == b'/' || self.table[i].path[mp_len - 1] == b'/')
             };
             if coincide {
-                match mejor {
+                match best {
                     Some((l, _)) if l > mp_len => {}
-                    _ => mejor = Some((mp_len, i)),
+                    _ => best = Some((mp_len, i)),
                 }
             }
         }
-        match mejor {
+        match best {
             Some((_, i)) => (self.table[i].fs_type, i),
             None => (FsType::Fat32, usize::MAX),
         }
@@ -191,6 +191,6 @@ impl VfsState {
 }
 
 /// [2.2.0] Cerrojo de lectores y escritor: `lock()` es exclusivo, como antes;
-/// `read()` sólo para `VfsLectura` (resolver montajes y `metadatos` de los
+/// `read()` sólo para `VfsRead` (resolver montajes y `metadatos` de los
 /// sistemas que declaran `metadatos_concurrentes`).
 pub(super) static VFS: crate::arch::spinlock::RwSpin<VfsState> = crate::arch::spinlock::RwSpin::new(VfsState::new());

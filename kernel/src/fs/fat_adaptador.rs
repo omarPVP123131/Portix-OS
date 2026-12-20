@@ -95,11 +95,11 @@ impl SistemaDeFicheros for FatSoloLectura {
             let n = ((tam - desplazamiento) as usize).min(buf.len());
             let vale = matches!(&cache, Some((r, c, t, _)) if *r == rel && *c == e.cluster && *t == e.size);
             if !vale {
-                let cadena = vol.cadena(e.cluster).map_err(|_| errno::EIO)?;
+                let cadena = vol.chain(e.cluster).map_err(|_| errno::EIO)?;
                 cache = Some((rel.clone(), e.cluster, e.size, cadena));
             }
             let cadena = &cache.as_ref().unwrap().3;
-            vol.leer_cadena(cadena, desplazamiento as usize, &mut buf[..n]).map_err(|_| errno::EIO)
+            vol.read_chain(cadena, desplazamiento as usize, &mut buf[..n]).map_err(|_| errno::EIO)
         });
         self.cache = cache;
         r
@@ -163,6 +163,6 @@ impl SistemaDeFicheros for FatSoloLectura {
 
     /// (libres, totales, tamaño de bloque) en clústeres, contados en la FAT.
     fn espacio(&self) -> (u64, u64, u32) {
-        self.con_volumen(|vol| vol.espacio().map_err(|_| errno::EIO)).unwrap_or((0, 0, 512))
+        self.con_volumen(|vol| vol.namespace().map_err(|_| errno::EIO)).unwrap_or((0, 0, 512))
     }
 }

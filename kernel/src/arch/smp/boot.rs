@@ -73,7 +73,7 @@ fn boot_ap(idx: usize) -> bool {
 
 fn declare_single_core(reason: &'static str) {
     *SINGLE_CORE_REASON.lock() = reason;
-    { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
         serial::write_str("[SMP] 1 nucleo: ");
         serial::write_str(reason);
         serial::write_str("\n");
@@ -123,7 +123,7 @@ pub fn init() {
     free_acpi_mappings();
     N_MADT.store(n, Ordering::SeqCst);
     let base = LAPIC_BASE.load(Ordering::SeqCst);
-    let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
     serial::write_str("[SMP] RSDP (");
     serial::write_str(source);
     serial::write_str(") MADT en ");
@@ -160,7 +160,7 @@ pub fn init() {
         lapic_write(LAPIC_SVR, (svr & !0xFF) | crate::arch::idt::VECTOR_IPI_SPURIOUS as u32);
     }
     lapic_write(LAPIC_TPR, 0);
-    { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
         serial::write_str("[SMP] BSP APIC ID ");
         serial::write_usize(bsp_apic as usize);
         serial::write_str(" version ");
@@ -214,7 +214,7 @@ pub fn init() {
         // [2.2.0] La prueba de IPI va ANTES de tomar el turno de la serie: el AP
         // podría escribir mientras responde y no debe esperar a esta línea.
         let ipi_result = if ok { Some(test_ipi(idx)) } else { None };
-        let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie (hasta el final de la vuelta)
+        let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie (hasta el final de la vuelta)
         serial::write_str("[SMP] AP ");
         serial::write_usize(idx);
         serial::write_str(" (APIC ID ");
@@ -236,7 +236,7 @@ pub fn init() {
         }
     }
     let online = N_ONLINE.load(Ordering::SeqCst);
-    serial::linea(format_args!("[SMP] {} de {} nucleos en linea (planificacion SMP encendida por defecto; `smp off` la apaga)\n",
+    serial::line(format_args!("[SMP] {} de {} nucleos en linea (planificacion SMP encendida por defecto; `smp off` la apaga)\n",
         online, total));
     if online <= 1 {
         declare_single_core("ningun AP de la MADT respondio al INIT-SIPI-SIPI");

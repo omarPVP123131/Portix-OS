@@ -208,7 +208,7 @@ fn drm_mode() -> Result<DrmModeInfo, i64> {
 }
 
 pub(super) fn sys_drm_ioctl(file_id: u32, request: u64, arg: usize) -> i64 {
-    if !crate::drivers::gpu::drm_device::disponible() { return -19; }
+    if !crate::drivers::gpu::drm_device::available() { return -19; }
     match request {
         DRM_IOCTL_VERSION => {
             let mut v = match drm_read::<DrmVersion>(arg) { Ok(v) => v, Err(e) => return e };

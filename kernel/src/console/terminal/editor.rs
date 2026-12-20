@@ -328,7 +328,7 @@ pub fn handle_key(&mut self, key: Key, ctrl: bool) -> bool {
 
         // [2.2.0] Primero lo que ext2 tiene pendiente (volcado diferido): si no,
         // un volcado posterior de ese bloque pisaría este sector.
-        crate::drivers::storage::vfs::volcar_pendientes();
+        crate::drivers::storage::vfs::flush_pending_now();
         let result = registry::with_device(self.device_id, |d| {
             let drive = match d {
                 Some(d) => d,
@@ -565,8 +565,8 @@ fn handle_key_text(&mut self, key: Key, ctrl: bool) -> bool {
         // [CICLO 51 / L3] por el contrato si la ruta pertenece a un montaje
         // (raiz ext2, ramfs); la FAT queda como rescate.
         if let Ok(ruta) = core::str::from_utf8(&self.file_path[..self.file_path_len]) {
-            if crate::drivers::storage::vfs::es_ruta_fs(ruta) {
-                if crate::drivers::storage::vfs::escribir_fichero_fs(ruta, &self.text_buf[..self.text_len]) {
+            if crate::drivers::storage::vfs::is_fs_path(ruta) {
+                if crate::drivers::storage::vfs::write_file_fs(ruta, &self.text_buf[..self.text_len]) {
                     self.dirty = false;
                     let mut m = [0u8; 80]; let mut p = 0;
                     let ok = b"[OK] Guardado: ";

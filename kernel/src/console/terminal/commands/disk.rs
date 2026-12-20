@@ -329,10 +329,10 @@ pub fn cmd_ls(t: &mut Terminal, args: &[u8]) {
             n += 1;
         }
         // [T-090] Nodos de bloque reales (discos y particiones).
-        for nodo in crate::drivers::storage::bloques::nodos() {
+        for nodo in crate::drivers::storage::blocks::nodes() {
             let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
             append_str(&mut buf, &mut pos, b"  [BLK]  ");
-            append_str(&mut buf, &mut pos, nodo.nombre.as_bytes());
+            append_str(&mut buf, &mut pos, nodo.name.as_bytes());
             t.write_bytes(&buf[..pos], LineColor::Normal);
             n += 1;
         }
@@ -345,7 +345,7 @@ pub fn cmd_ls(t: &mut Terminal, args: &[u8]) {
         return;
     }
 
-    if crate::drivers::storage::vfs::es_ruta_fs(abs_str) {
+    if crate::drivers::storage::vfs::is_fs_path(abs_str) {
         {
             let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
             append_str(&mut buf, &mut pos, b"  Directorio: ");
@@ -361,7 +361,7 @@ pub fn cmd_ls(t: &mut Terminal, args: &[u8]) {
         let mut total_bytes = 0u64;
 
         // [CICLO 51] por el contrato SistemaDeFicheros (ramfs o ext2 raiz)
-        let result = crate::drivers::storage::vfs::listar_fs_tam(abs_str).map(|lista| {
+        let result = crate::drivers::storage::vfs::list_fs_sized(abs_str).map(|lista| {
             for (name, is_dir, size) in lista.iter() {
                 let (name, is_dir, size) = (name.as_str(), *is_dir, *size);
                 let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
@@ -654,13 +654,13 @@ pub fn cmd_cat(t: &mut Terminal, args: &[u8]) {
         }
     }
 
-    if crate::drivers::storage::vfs::es_ruta_fs(abs_str) {
+    if crate::drivers::storage::vfs::is_fs_path(abs_str) {
         let mut content = [0u8; 8192];
         // [CICLO 51] por el contrato SistemaDeFicheros (ramfs o ext2 raiz)
         let read_res = if crate::drivers::storage::vfs::es_dir_fs(abs_str) {
             Err("es un directorio. Usa 'ls' para listar su contenido.")
         } else {
-            match crate::drivers::storage::vfs::leer_fs(abs_str, 0, &mut content) {
+            match crate::drivers::storage::vfs::read_fs(abs_str, 0, &mut content) {
                 Ok(n) => Ok(n),
                 Err(_) => Err("Entrada no encontrada"),
             }
@@ -888,8 +888,8 @@ pub fn cmd_write(t: &mut Terminal, args: &[u8]) {
     let abs_str = core::str::from_utf8(&abs[..abs_len]).unwrap_or("");
 
     // [CICLO 51 / L3] ramfs o raiz ext2: por el contrato SistemaDeFicheros
-    if crate::drivers::storage::vfs::es_ruta_fs(abs_str) {
-        let res = if crate::drivers::storage::vfs::escribir_fichero_fs(abs_str, content) { Ok(content.len()) } else { Err(()) };
+    if crate::drivers::storage::vfs::is_fs_path(abs_str) {
+        let res = if crate::drivers::storage::vfs::write_file_fs(abs_str, content) { Ok(content.len()) } else { Err(()) };
         match res {
             Ok(bytes) => {
                 let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
@@ -1021,12 +1021,12 @@ pub fn cmd_rm(t: &mut Terminal, args: &[u8]) {
 
     // [b188] Raiz ext2 (o cualquier volumen del contrato SistemaDeFicheros): `rm` del
     // shell del nucleo solo sabia de RamFS y FAT; sobre / decia "no encontrado".
-    if crate::drivers::storage::vfs::es_ruta_fs(abs_str) && !crate::drivers::storage::vfs::is_ramfs_path(abs_str) {
+    if crate::drivers::storage::vfs::is_fs_path(abs_str) && !crate::drivers::storage::vfs::is_ramfs_path(abs_str) {
         let es_dir = crate::drivers::storage::vfs::es_dir_fs(abs_str);
         // [T-170] ext2 reutiliza los números de inodo: los atributos extendidos
         // del borrado no pasan al siguiente fichero que reciba el suyo.
         let dying = crate::syscall::xattr::inode_dying_with(abs_str);
-        let r = crate::drivers::storage::vfs::con_fs(abs_str, |fs| if es_dir { fs.eliminar_directorio(abs_str) } else { fs.eliminar(abs_str) });
+        let r = crate::drivers::storage::vfs::with_fs(abs_str, |fs| if es_dir { fs.eliminar_directorio(abs_str) } else { fs.eliminar(abs_str) });
         match r {
             Some(Ok(())) => {
                 crate::syscall::xattr::forget_removed_inode(dying);
@@ -1298,20 +1298,20 @@ pub fn cmd_edit(t: &mut Terminal, args: &[u8]) {
     }
 
     // [CICLO 51 / L3] edicion por el contrato SistemaDeFicheros (raiz ext2,
-    // ramfs): el editor guarda con `escribir_fichero_fs`; la FAT solo si la
+    // ramfs): el editor guarda con `write_file_fs`; la FAT solo si la
     // raiz no esta montada.
     {
         let mut abs = [0u8; 256];
         let abs_len = make_abs_path(&t.cwd, t.cwd_len, args, &mut abs);
         let abs_str = core::str::from_utf8(&abs[..abs_len]).unwrap_or("");
-        if crate::drivers::storage::vfs::es_ruta_fs(abs_str) {
+        if crate::drivers::storage::vfs::is_fs_path(abs_str) {
             if crate::drivers::storage::vfs::es_dir_fs(abs_str) {
                 t.write_line("  edit: es un directorio.", LineColor::Error);
                 return;
             }
             let existe = crate::drivers::storage::vfs::tam_fs(abs_str).is_some();
             if !existe {
-                if !crate::drivers::storage::vfs::escribir_fichero_fs(abs_str, &[]) {
+                if !crate::drivers::storage::vfs::write_file_fs(abs_str, &[]) {
                     t.write_line("  edit: no se pudo crear el archivo.", LineColor::Error);
                     return;
                 }
@@ -1325,7 +1325,7 @@ pub fn cmd_edit(t: &mut Terminal, args: &[u8]) {
                 use alloc::vec;
                 vec![0u8; crate::console::terminal::editor::EDITOR_MAX_BYTES].try_into().unwrap_or_else(|_| alloc::boxed::Box::new([0u8; crate::console::terminal::editor::EDITOR_MAX_BYTES]))
             };
-            let content_len = crate::drivers::storage::vfs::leer_fs(abs_str, 0, &mut *content).unwrap_or(0);
+            let content_len = crate::drivers::storage::vfs::read_fs(abs_str, 0, &mut *content).unwrap_or(0);
             let drive_info = registry::with_device(0, |d| d.map(|d| d.device_info()));
             if let Some(drive_info) = drive_info {
                 t.editor = Some(EditorState::new_text_contrato(content, content_len, drive_info, &abs[..abs_len]));

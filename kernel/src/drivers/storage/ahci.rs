@@ -69,7 +69,7 @@ pub const PORT_CMD_FRE: u32 = 1 << 4;
 pub const PORT_CMD_FR: u32 = 1 << 14;
 pub const PORT_CMD_CR: u32 = 1 << 15;
 
-pub const MAX_PUERTOS: usize = 8;
+pub const MAX_PORTS: usize = 8;
 
 // Estructura de FIS Register Host to Device (H2D)
 #[repr(C, packed)]
@@ -112,7 +112,7 @@ impl FisRegH2D {
     }
 
     /// Rellena LBA de 48 bits y cuenta de sectores (1..65536).
-    pub fn con_lba48(&mut self, lba: u64, count: u16) {
+    pub fn set_lba48(&mut self, lba: u64, count: u16) {
         self.device = 1 << 6; // Modo LBA
         self.lba0 = (lba & 0xFF) as u8;
         self.lba1 = ((lba >> 8) & 0xFF) as u8;
@@ -150,49 +150,49 @@ pub struct HbaCmdHeader {
 /// Estado observado de un puerto SATA (todo procede de PxSSTS/PxSIG/PxCMD y del
 /// IDENTIFY DEVICE del propio disco).
 #[derive(Clone, Copy)]
-pub struct AhciPuerto {
-    pub numero: u8,
-    pub implementado: bool,
-    pub presente: bool,
+pub struct AhciPort {
+    pub number: u8,
+    pub implemented: bool,
+    pub present: bool,
     pub sig: u32,
     pub det: u8,
-    pub velocidad_gen: u8,
+    pub speed_gen: u8,
     pub es_atapi: bool,
-    pub modelo: [u8; 40],
-    pub serie: [u8; 20],
+    pub model: [u8; 40],
+    pub serial: [u8; 20],
     pub firmware: [u8; 8],
-    pub sectores_lba48: u64,
-    pub soporta_lba48: bool,
-    pub soporta_dma: bool,
-    pub slots_comando: u32,
-    pub lecturas: u64,
-    pub escrituras: u64,
-    pub bytes_transferidos: u64,
-    pub errores: u64,
+    pub lba48_sectors: u64,
+    pub supports_lba48: bool,
+    pub supports_dma: bool,
+    pub command_slots: u32,
+    pub reads: u64,
+    pub writes: u64,
+    pub bytes_transferred: u64,
+    pub errors: u64,
     pub round_trip_ok: bool,
 }
 
-impl AhciPuerto {
-    pub const fn vacio(numero: u8) -> Self {
+impl AhciPort {
+    pub const fn empty(number: u8) -> Self {
         Self {
-            numero,
-            implementado: false,
-            presente: false,
+            number,
+            implemented: false,
+            present: false,
             sig: 0,
             det: 0,
-            velocidad_gen: 0,
+            speed_gen: 0,
             es_atapi: false,
-            modelo: [0; 40],
-            serie: [0; 20],
+            model: [0; 40],
+            serial: [0; 20],
             firmware: [0; 8],
-            sectores_lba48: 0,
-            soporta_lba48: false,
-            soporta_dma: false,
-            slots_comando: 0,
-            lecturas: 0,
-            escrituras: 0,
-            bytes_transferidos: 0,
-            errores: 0,
+            lba48_sectors: 0,
+            supports_lba48: false,
+            supports_dma: false,
+            command_slots: 0,
+            reads: 0,
+            writes: 0,
+            bytes_transferred: 0,
+            errors: 0,
             round_trip_ok: false,
         }
     }
@@ -212,38 +212,38 @@ pub struct AhciController {
     pub pci_bus: u8,
     pub pci_device: u8,
     pub pci_function: u8,
-    pub puertos: [AhciPuerto; MAX_PUERTOS],
-    pub disco_activo: i8, // índice del primer puerto SATA con disco identificado
+    pub ports: [AhciPort; MAX_PORTS],
+    pub active_disk: i8, // índice del primer puerto SATA con disco identificado
     pub probing: bool,
     pub probed_once: bool,
     pub cmd_list: DmaBuffer,
     pub fis_base: DmaBuffer,
     pub cmd_table: DmaBuffer,
-    pub datos: DmaBuffer,
+    pub data: DmaBuffer,
     pub identify: DmaBuffer,
     // Contadores de comandos realmente emitidos al HBA
-    pub comandos_emitidos: u64,
+    pub commands_issued: u64,
     pub timeouts: u64,
 }
 
 /// Copia texto ATA (palabras de 16 bits con bytes intercambiados y relleno).
-fn acopiar_texto_ata(origen: &[u8], destino: &mut [u8]) {
+fn copy_ata_text(source: &[u8], dest: &mut [u8]) {
     let mut n = 0;
-    for par in origen.chunks(2) {
-        if par.len() < 2 || n >= destino.len() { break; }
-        destino[n] = par[1];
-        if n + 1 < destino.len() { destino[n + 1] = par[0]; }
+    for pair in source.chunks(2) {
+        if pair.len() < 2 || n >= dest.len() { break; }
+        dest[n] = pair[1];
+        if n + 1 < dest.len() { dest[n + 1] = pair[0]; }
         n += 2;
     }
 }
 
-fn texto(campo: &[u8]) -> &str {
-    let fin = campo.iter().position(|&c| c == 0).unwrap_or(campo.len());
-    core::str::from_utf8(&campo[..fin]).unwrap_or("").trim()
+fn text(field: &[u8]) -> &str {
+    let end = field.iter().position(|&c| c == 0).unwrap_or(field.len());
+    core::str::from_utf8(&field[..end]).unwrap_or("").trim()
 }
 
-fn escribir_texto(campo: &[u8]) {
-    for &c in campo {
+fn write_text(field: &[u8]) {
+    for &c in field {
         if c == 0 { break; }
         if c >= 0x20 && c < 0x7F { serial::write_byte(c); }
     }
@@ -258,9 +258,9 @@ pub fn ahci_init() {
     }
     ctrl.probing = true;
     serial::write_str("[AHCI] Buscando controlador AHCI SATA en el bus PCI...\n");
-    let encontrado = ctrl.escanear_pci();
-    if encontrado {
-        ctrl.iniciar_controlador();
+    let found = ctrl.scan_pci();
+    if found {
+        ctrl.init_controller();
     } else {
         serial::write_str("[AHCI] Controlador AHCI no presente (modo IDE ATA activo por defecto)\n");
     }
@@ -279,54 +279,54 @@ pub fn ahci_init() {
 
 use crate::drivers::storage::ata::{AtaError, DriveId, DriveInfo, DriveType};
 
-pub struct AhciDisco {
-    puerto: usize,
+pub struct AhciDisk {
+    port: usize,
     info: DriveInfo,
 }
 
-const SECTORES_TRAMO: usize = 8;
+const SPAN_SECTORS: usize = 8;
 
-impl AhciDisco {
-    fn transferir(&mut self, lba: u64, count: usize, leer: Option<&mut [u8]>, escribir: Option<&[u8]>) -> Result<(), AtaError> {
+impl AhciDisk {
+    fn transfer(&mut self, lba: u64, count: usize, read: Option<&mut [u8]>, write: Option<&[u8]>) -> Result<(), AtaError> {
         match lba.checked_add(count as u64) {
-            Some(fin) if fin <= self.info.total_sectors => {}
+            Some(end) if end <= self.info.total_sectors => {}
             _ => return Err(AtaError::OutOfRange),
         }
-        let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
+        let _io = crate::drivers::storage::traits::IO_LOCK.lock();
         let mut c = GLOBAL_AHCI.lock();
-        let previo = c.disco_activo;
-        c.disco_activo = self.puerto as i8;
+        let prev = c.active_disk;
+        c.active_disk = self.port as i8;
         let mut r = Ok(());
-        let mut hecho = 0usize;
-        let mut leer = leer;
-        while hecho < count {
-            let n = (count - hecho).min(SECTORES_TRAMO);
-            let rango = hecho * 512..(hecho + n) * 512;
-            let ok = if let Some(buf) = leer.as_deref_mut() {
-                c.read_blocks(lba + hecho as u64, n as u16, &mut buf[rango])
-            } else if let Some(buf) = escribir {
-                c.write_blocks(lba + hecho as u64, n as u16, &buf[rango])
+        let mut done = 0usize;
+        let mut read = read;
+        while done < count {
+            let n = (count - done).min(SPAN_SECTORS);
+            let range = done * 512..(done + n) * 512;
+            let ok = if let Some(buf) = read.as_deref_mut() {
+                c.read_blocks(lba + done as u64, n as u16, &mut buf[range])
+            } else if let Some(buf) = write {
+                c.write_blocks(lba + done as u64, n as u16, &buf[range])
             } else { true };
             if !ok {
-                c.puertos[self.puerto].errores += 1;
+                c.ports[self.port].errors += 1;
                 r = Err(AtaError::DriveFault);
                 break;
             }
-            hecho += n;
+            done += n;
         }
-        c.disco_activo = previo;
+        c.active_disk = prev;
         r
     }
 }
 
-impl crate::drivers::storage::traits::BlockDevice for AhciDisco {
+impl crate::drivers::storage::traits::BlockDevice for AhciDisk {
     fn read_sectors(&mut self, lba: u64, count: usize, buf: &mut [u8]) -> Result<(), AtaError> {
         if buf.len() < count * 512 { return Err(AtaError::BadBuffer); }
-        self.transferir(lba, count, Some(buf), None)
+        self.transfer(lba, count, Some(buf), None)
     }
     fn write_sectors(&mut self, lba: u64, count: usize, buf: &[u8]) -> Result<(), AtaError> {
         if buf.len() < count * 512 { return Err(AtaError::BadBuffer); }
-        self.transferir(lba, count, None, Some(buf))
+        self.transfer(lba, count, None, Some(buf))
     }
     fn flush_cache(&mut self) -> Result<(), AtaError> { Ok(()) }
     fn total_sectors(&self) -> u64 { self.info.total_sectors }
@@ -334,31 +334,31 @@ impl crate::drivers::storage::traits::BlockDevice for AhciDisco {
 }
 
 /// Discos SATA identificados por `ahci_init`, listos para el registro.
-pub fn discos_sata() -> alloc::vec::Vec<AhciDisco> {
+pub fn sata_disks() -> alloc::vec::Vec<AhciDisk> {
     let c = GLOBAL_AHCI.lock();
     let mut v = alloc::vec::Vec::new();
     if !c.is_hardware_present { return v; }
-    for p in 0..MAX_PUERTOS {
-        let pu = &c.puertos[p];
-        if !pu.presente || pu.es_atapi || pu.sectores_lba48 == 0 { continue; }
+    for p in 0..MAX_PORTS {
+        let pu = &c.ports[p];
+        if !pu.present || pu.es_atapi || pu.lba48_sectors == 0 { continue; }
         let mut model = [b' '; 40];
-        for (i, &b) in pu.modelo.iter().enumerate() { model[i] = if b == 0 { b' ' } else { b }; }
+        for (i, &b) in pu.model.iter().enumerate() { model[i] = if b == 0 { b' ' } else { b }; }
         let mut serial = [b' '; 20];
-        for (i, &b) in pu.serie.iter().enumerate() { serial[i] = if b == 0 { b' ' } else { b }; }
+        for (i, &b) in pu.serial.iter().enumerate() { serial[i] = if b == 0 { b' ' } else { b }; }
         let mut firmware = [b' '; 8];
         for (i, &b) in pu.firmware.iter().enumerate() { firmware[i] = if b == 0 { b' ' } else { b }; }
-        v.push(AhciDisco {
-            puerto: p,
+        v.push(AhciDisk {
+            port: p,
             info: DriveInfo {
                 id: DriveId::Primary0,
                 kind: DriveType::Ata,
-                total_sectors: pu.sectores_lba48,
-                capacity_mib: pu.sectores_lba48 / 2048,
-                lba48: pu.soporta_lba48,
+                total_sectors: pu.lba48_sectors,
+                capacity_mib: pu.lba48_sectors / 2048,
+                lba48: pu.supports_lba48,
                 model,
                 firmware,
                 serial,
-                modo_dma: 0,
+                dma_mode: 0,
             },
         });
     }

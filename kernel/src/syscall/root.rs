@@ -108,7 +108,7 @@ pub fn sys_chroot(path_ptr: usize) -> i64 {
     };
     if path.is_empty() { return -2; } // -ENOENT, como cualquier ruta vacía
     let is_root = path == "/";
-    if !is_root && !vfs::existe_fs(path) { return -2; } // -ENOENT
+    if !is_root && !vfs::exists_fs(path) { return -2; } // -ENOENT
     if !is_root && !vfs::es_dir_fs(path) { return -20; } // -ENOTDIR
     let Some(p) = process::current_process() else { return -3 };
     if p.euid != 0 { return -1; } // -EPERM: sin CAP_SYS_CHROOT

@@ -5,7 +5,7 @@
 use super::*;
 
 impl AhciController {
-    pub(super) fn escanear_pci(&mut self) -> bool {
+    pub(super) fn scan_pci(&mut self) -> bool {
         for b in 0u8..=1u8 {
             for d in 0u8..32u8 {
                 let f0_id = unsafe { pci_read32(b, d, 0, 0) };
@@ -31,7 +31,7 @@ impl AhciController {
                         self.vendor_id = vid;
                         self.device_id = (fid >> 16) as u16;
                         self.abar = abar;
-                        self.is_hardware_present = crate::drivers::mmio::mapear_mmio(abar, 0x2000);
+                        self.is_hardware_present = crate::drivers::mmio::map_mmio(abar, 0x2000);
                         serial::write_str("[AHCI] Controlador AHCI detectado en PCI ");
                         serial::write_hex(b as usize);
                         serial::write_str(":");
@@ -47,7 +47,7 @@ impl AhciController {
         false
     }
 
-    pub(super) fn iniciar_controlador(&mut self) -> bool {
+    pub(super) fn init_controller(&mut self) -> bool {
         self.cap = self.r32(0x00);
         self.cap2 = self.r32(0x24);
         self.version = self.r32(0x10);
@@ -74,14 +74,14 @@ impl AhciController {
         let cmd_list = mmio::dma_alloc(1024, 1024);
         let fis_base = mmio::dma_alloc(256, 256);
         let cmd_table = mmio::dma_alloc(256, 256);
-        let datos = mmio::dma_alloc(4096, 4096);
+        let data = mmio::dma_alloc(4096, 4096);
         let identify = mmio::dma_alloc(512, 512);
-        match (cmd_list, fis_base, cmd_table, datos, identify) {
+        match (cmd_list, fis_base, cmd_table, data, identify) {
             (Some(a), Some(b), Some(c), Some(d), Some(e)) => {
                 self.cmd_list = a;
                 self.fis_base = b;
                 self.cmd_table = c;
-                self.datos = d;
+                self.data = d;
                 self.identify = e;
             }
             _ => {
@@ -91,40 +91,40 @@ impl AhciController {
         }
 
         // ── Reconocimiento de puertos: DET y SIG leídos del silicio ─────────
-        let mut algun_disco = false;
-        for p in 0..MAX_PUERTOS {
+        let mut any_disk = false;
+        for p in 0..MAX_PORTS {
             let imp = (pi & (1 << p)) != 0;
-            self.puertos[p].implementado = imp;
+            self.ports[p].implemented = imp;
             if !imp { continue; }
-            let base = self.base_puerto(p);
+            let base = self.port_base(p);
             let ssts = mmio::mmio_read32(base, PORT_SSTS);
             let det = (ssts & 0x0F) as u8;
             let sig = mmio::mmio_read32(base, PORT_SIG);
-            self.puertos[p].det = det;
-            self.puertos[p].sig = sig;
-            self.puertos[p].velocidad_gen = ((ssts >> 4) & 0x0F) as u8;
-            self.puertos[p].presente = det == 0x03;
-            self.puertos[p].es_atapi = sig == 0xEB14_0101;
+            self.ports[p].det = det;
+            self.ports[p].sig = sig;
+            self.ports[p].speed_gen = ((ssts >> 4) & 0x0F) as u8;
+            self.ports[p].present = det == 0x03;
+            self.ports[p].es_atapi = sig == 0xEB14_0101;
             serial::write_str("[AHCI] Puerto ");
             serial::write_u32(p as u32);
             serial::write_str(": DET=");
             serial::write_u32(det as u32);
             serial::write_str(" SIG=");
             serial::write_hex(sig as usize);
-            serial::write_str(if self.puertos[p].presente { " -> DISCO PRESENTE" } else { " -> sin dispositivo" });
+            serial::write_str(if self.ports[p].present { " -> DISCO PRESENTE" } else { " -> sin dispositivo" });
             serial::write_str("\n");
-            if self.puertos[p].presente && !self.puertos[p].es_atapi {
-                if self.arrancar_motor(p) {
+            if self.ports[p].present && !self.ports[p].es_atapi {
+                if self.start_engine(p) {
                     if self.identify_device(p) {
-                        if self.disco_activo < 0 {
-                            self.disco_activo = p as i8;
+                        if self.active_disk < 0 {
+                            self.active_disk = p as i8;
                         }
-                        algun_disco = true;
+                        any_disk = true;
                     }
                 }
             }
         }
-        if !algun_disco && self.disco_activo < 0 {
+        if !any_disk && self.active_disk < 0 {
             serial::write_str("[AHCI] Controlador operativo sin disco ATA identificado\n");
         }
         true

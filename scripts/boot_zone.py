@@ -12,7 +12,7 @@ Ahora la raíz guarda:
 - el núcleo una vez, en `/usr/lib/portix/kernel.bin`;
 - `arranque.piezas`: en qué bytes de la zona escribe `install` cada fichero.
 
-`install` (kernel/src/drivers/storage/instalador.rs) escribe la zona y encima las
+`install` (kernel/src/drivers/storage/installer.rs) escribe la zona y encima las
 piezas. El build comprueba que la zona así compuesta es, byte a byte, la de
 `portix.img` (`split_boot_zone`), y `scripts/ci_arranque.py` instala desde la ISO
 en un disco vacío y lo arranca en BIOS y en UEFI.
@@ -90,7 +90,7 @@ def render_manifest(pieces: list[BootPiece]) -> str:
 
 
 def parse_manifest(text: str) -> list[BootPiece]:
-    """Mismo formato que lee `instalador.rs`: líneas «byte fichero»; vacías y con # se saltan."""
+    """Mismo formato que lee `installer.rs`: líneas «byte fichero»; vacías y con # se saltan."""
     pieces = []
     for number, line in enumerate(text.splitlines(), 1):
         line = line.strip()

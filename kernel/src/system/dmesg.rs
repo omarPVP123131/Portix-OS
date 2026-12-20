@@ -1,6 +1,6 @@
 // kernel/src/system/dmesg.rs — `dmesg`, /var/log/dmesg y el modo de depuración
 //
-// El registro del núcleo vive en un anillo de 128 KiB (`serial::kmsg_copia`)
+// El registro del núcleo vive en un anillo de 128 KiB (`serial::kmsg_copy`)
 // que se llena aunque no haya puerto serie. Aquí están:
 //
 //   * `orden_dmesg`         la orden `dmesg [N|-g PATRON]` de las terminales del
@@ -24,7 +24,7 @@ pub const RUTA_LOG: &str = "/var/log/dmesg";
 pub const RUTA_INTERRUPTOR: &str = "/etc/portix/depuracion";
 
 fn lineas() -> Vec<String> {
-    let bruto = serial::kmsg_copia();
+    let bruto = serial::kmsg_copy();
     let texto = String::from_utf8_lossy(&bruto);
     texto.lines().map(String::from).collect()
 }
@@ -32,7 +32,7 @@ fn lineas() -> Vec<String> {
 pub fn orden_dmesg(args: &str) -> Vec<String> {
     let mut l = lineas();
     let a = args.trim();
-    let (escritos, perdidos) = serial::kmsg_estado();
+    let (escritos, perdidos) = serial::kmsg_state();
     if let Some(patron) = a.strip_prefix("-g ").map(str::trim) {
         // sin distinguir mayúsculas (ASCII): `dmesg -g ext2` encuentra «[EXT2]»
         let p = patron.to_ascii_lowercase();
@@ -80,8 +80,8 @@ pub fn aplicar_interruptor() {
 /// Al final del arranque: guarda el registro en /var/log/dmesg.
 pub fn guardar_arranque() {
     if !vfs::es_dir_fs("/var/log") { return; }
-    let datos = serial::kmsg_copia();
-    if vfs::escribir_fichero_fs(RUTA_LOG, &datos) {
+    let datos = serial::kmsg_copy();
+    if vfs::write_file_fs(RUTA_LOG, &datos) {
         serial::write_str("[DMESG] registro de arranque guardado en /var/log/dmesg\n");
     }
 }

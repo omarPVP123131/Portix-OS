@@ -385,8 +385,8 @@ pub fn self_test() -> bool {
     let x = hex("C9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721");
     let mut xd = [0u8; 32]; xd.copy_from_slice(&x);
     let sk = match P256PrivateKey::from_scalar(&xd) { Some(k) => k, None => return false };
-    let firmado = sk.sign_der(&digest);
-    let (fr, fs) = match parse_der_sig(&firmado) { Some(v) => v, None => return false };
+    let signed_der = sk.sign_der(&digest);
+    let (fr, fs) = match parse_der_sig(&signed_der) { Some(v) => v, None => return false };
     let det_ok = fr[..] == r[..] && fs[..] == s[..] && sk.public_sec1() == pk;
     ok && !key.verify_der(&digest, &bad) && det_ok
 }

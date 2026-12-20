@@ -362,11 +362,11 @@ pub fn read(path: &str) -> Result<alloc::vec::Vec<u8>, i64> {
 pub fn write(path: &str, data: &[u8]) -> Result<(), i64> {
     let file = File::open(path, O_WRONLY | O_CREAT | O_TRUNC)?;
     // [T-002] escrituras cortas POSIX: reintentar hasta completar.
-    let mut hecho = 0usize;
-    while hecho < data.len() {
-        let n = file.write(&data[hecho..])?;
+    let mut written = 0usize;
+    while written < data.len() {
+        let n = file.write(&data[written..])?;
         if n == 0 { return Err(-5); }
-        hecho += n;
+        written += n;
     }
     Ok(())
 }

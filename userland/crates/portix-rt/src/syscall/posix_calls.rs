@@ -368,8 +368,8 @@ pub fn sys_kcmp(pid1: i64, pid2: i64, ktype: i32, idx1: u64, idx2: u64) -> i32 {
     unsafe { syscall!(SYS_KCMP, pid1 as u64, pid2 as u64, ktype as u64, idx1, idx2) as i32 }
 }
 
-pub fn sys_personality(persona: u64) -> i32 {
-    unsafe { syscall!(SYS_PERSONALITY, persona) as i32 }
+pub fn sys_personality(personality: u64) -> i32 {
+    unsafe { syscall!(SYS_PERSONALITY, personality) as i32 }
 }
 
 pub fn sys_setns(fd: i32, nstype: i32) -> i32 {

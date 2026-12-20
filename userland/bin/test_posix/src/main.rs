@@ -38647,10 +38647,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // limpieza 2c] Antes solo abria /etc/resolv.conf y parseaba "10.0.2.3".
     {
         let srv = [10, 0, 2, 2];
-        let a = portix_rt::net::dns_query_puerto("portix-prueba.test", srv, 10053);
-        let b = portix_rt::net::dns_query_puerto("otro.portix-prueba.test", srv, 10053);
-        let c = portix_rt::net::dns_query_puerto("cname.portix-prueba.test", srv, 10053);
-        let d = portix_rt::net::dns_query_puerto("no-existe.portix-prueba.test", srv, 10053);
+        let a = portix_rt::net::dns_query_port("portix-prueba.test", srv, 10053);
+        let b = portix_rt::net::dns_query_port("otro.portix-prueba.test", srv, 10053);
+        let c = portix_rt::net::dns_query_port("cname.portix-prueba.test", srv, 10053);
+        let d = portix_rt::net::dns_query_port("no-existe.portix-prueba.test", srv, 10053);
         if a == Some([10, 0, 2, 2]) && b == Some([192, 0, 2, 77]) && c == Some([192, 0, 2, 77]) && d.is_none() {
             println!("[TEST 2731] dns rfc 1035 real contra 10.0.2.2:10053: dos registros A, CNAME con compresion y NXDOMAIN correctos");
         } else {
@@ -38665,7 +38665,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let lo = portix_rt::net::gethostbyname("localhost");
         let px = portix_rt::net::gethostbyname("portix");
         let lit = portix_rt::net::gethostbyname("10.1.2.3");
-        let fuera = portix_rt::net::resolver_hosts("crates.io");
+        let fuera = portix_rt::net::lookup_hosts("crates.io");
         let nada = portix_rt::net::gethostbyname("no-existe.invalid");
         if lo == Some([127, 0, 0, 1]) && px == Some([127, 0, 0, 1]) && lit == Some([10, 1, 2, 3]) && fuera.is_none() && nada.is_none() {
             println!("[TEST 2732] gethostbyname real: /etc/hosts (localhost y portix -> 127.0.0.1), literal, y un nombre inexistente da None");
@@ -38840,7 +38840,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // runner de la suite atiende NTP en el anfitrión (127.0.0.1:10123, que la red
     // de usuario de QEMU publica como 10.0.2.2:10123; el 123 exige root en el
     // anfitrión). Antes ntp_query devolvía una marca fija si nadie contestaba.
-    let ntp_consulta = portix_rt::net::ntp_query_puerto([10, 0, 2, 2], 10123);
+    let ntp_consulta = portix_rt::net::ntp_query_port([10, 0, 2, 2], 10123);
     // 2754. Kernel Clock Synchronization via NTP
     {
         let mut reloj = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
@@ -46809,7 +46809,7 @@ fn t189_sonda_1001() -> u32 {
     if t189_ejecutar(b"/bin/false\0") != 1 { f |= 1 << 8; }
     if sc::sys_unlink(b"/tmp/t189_r\0".as_ptr()) != -1
         || sc::sys_rename(b"/tmp/t189_r\0".as_ptr(), b"/tmp/t189_r2\0".as_ptr()) != -1 { f |= 1 << 9; }
-    let fd = sc::sys_open_modo(b"/tmp/t189_m\0".as_ptr(), 0xC1, 0o600);
+    let fd = sc::sys_open_mode(b"/tmp/t189_m\0".as_ptr(), 0xC1, 0o600);
     if fd >= 0 { let _ = sc::sys_close(fd as i32); }
     if fd < 0 || t189_modo("/tmp/t189_m") != Some((0o600, 1001)) || sc::sys_unlink(b"/tmp/t189_m\0".as_ptr()) != 0 { f |= 1 << 10; }
     if sc::sys_mkdir(b"/tmp/t189_md\0".as_ptr(), 0o700) != 0 || t189_modo("/tmp/t189_md") != Some((0o700, 1001))
@@ -46843,7 +46843,7 @@ fn t189_dac() -> u32 {
     for (fich, dir) in [("/tmp/t189_c", "/tmp/t189_cd"), ("/t189_c.dat", "/t189_cd")] {
         let mut fz = alloc::vec::Vec::from(fich.as_bytes()); fz.push(0);
         let mut dz = alloc::vec::Vec::from(dir.as_bytes()); dz.push(0);
-        let fd = sc::sys_open_modo(fz.as_ptr(), 0x241, 0o750);
+        let fd = sc::sys_open_mode(fz.as_ptr(), 0x241, 0o750);
         if fd >= 0 { let _ = sc::sys_close(fd as i32); }
         let _ = sc::sys_mkdir(dz.as_ptr(), 0o710);
         if fd < 0 || t189_modo(fich) != Some((0o750, 0)) || t189_modo(dir) != Some((0o710, 0)) { modos = false; }

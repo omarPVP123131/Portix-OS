@@ -58,17 +58,17 @@ macro_rules! eprintln {
 /// en la suite 88a: curl y httpd a la vez). Ahora la línea se compone en un
 /// búfer y se emite con un solo `write` (como el stdio de la libc: una línea,
 /// una escritura); si no cabe, se vacía por partes de 1 KiB.
-struct Linea<'a, W: Write> { buf: [u8; 1024], n: usize, salida: &'a mut W }
+struct LineBuffer<'a, W: Write> { buf: [u8; 1024], n: usize, out: &'a mut W }
 
-impl<'a, W: Write> Linea<'a, W> {
-    fn vaciar(&mut self) -> fmt::Result {
+impl<'a, W: Write> LineBuffer<'a, W> {
+    fn flush(&mut self) -> fmt::Result {
         if self.n > 0 {
             // Los trozos entran por `write_str`, así que `buf[..n]` es UTF-8 válido
             // salvo que un carácter multibyte haya partido el límite: en ese caso
             // `from_utf8` falla y se escribe lo que haya como bytes sueltos.
             let n = self.n;
             match core::str::from_utf8(&self.buf[..n]) {
-                Ok(t) => { self.salida.write_str(t)?; self.n = 0; }
+                Ok(t) => { self.out.write_str(t)?; self.n = 0; }
                 Err(e) => {
                     // Se emite el prefijo válido y la cola del carácter partido
                     // se conserva al principio del búfer para la siguiente vuelta.
@@ -76,7 +76,7 @@ impl<'a, W: Write> Linea<'a, W> {
                     if v > 0 {
                         // SAFETY: `from_utf8` certifica que `[..v]` es UTF-8 válido.
                         let t = unsafe { core::str::from_utf8_unchecked(&self.buf[..v]) };
-                        self.salida.write_str(t)?;
+                        self.out.write_str(t)?;
                     }
                     self.buf.copy_within(v..n, 0);
                     self.n = n - v;
@@ -88,13 +88,13 @@ impl<'a, W: Write> Linea<'a, W> {
     }
 }
 
-impl<'a, W: Write> Write for Linea<'a, W> {
+impl<'a, W: Write> Write for LineBuffer<'a, W> {
     fn write_str(&mut self, s: &str) -> fmt::Result {
         let mut b = s.as_bytes();
         while !b.is_empty() {
-            let libre = self.buf.len() - self.n;
-            if libre == 0 { self.vaciar()?; continue; }
-            let k = libre.min(b.len());
+            let free_space = self.buf.len() - self.n;
+            if free_space == 0 { self.flush()?; continue; }
+            let k = free_space.min(b.len());
             self.buf[self.n..self.n + k].copy_from_slice(&b[..k]);
             self.n += k;
             b = &b[k..];
@@ -106,15 +106,15 @@ impl<'a, W: Write> Write for Linea<'a, W> {
 #[doc(hidden)]
 pub fn _print_stdout(args: fmt::Arguments) {
     let mut w = PortixStdout;
-    let mut l = Linea { buf: [0u8; 1024], n: 0, salida: &mut w };
+    let mut l = LineBuffer { buf: [0u8; 1024], n: 0, out: &mut w };
     let _ = l.write_fmt(args);
-    let _ = l.vaciar();
+    let _ = l.flush();
 }
 
 #[doc(hidden)]
 pub fn _print_stderr(args: fmt::Arguments) {
     let mut w = PortixStderr;
-    let mut l = Linea { buf: [0u8; 1024], n: 0, salida: &mut w };
+    let mut l = LineBuffer { buf: [0u8; 1024], n: 0, out: &mut w };
     let _ = l.write_fmt(args);
-    let _ = l.vaciar();
+    let _ = l.flush();
 }

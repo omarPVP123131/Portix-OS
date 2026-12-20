@@ -217,13 +217,13 @@ pub fn parse_ipv4(s: &str) -> Option<[u8; 4]> {
 
 /// [2.1.1] Primer `nameserver` IPv4 de /etc/resolv.conf (el núcleo lo escribe
 /// con el DNS del DHCP); 10.0.2.3 (QEMU y NAT de VirtualBox) si no hay.
-pub fn servidor_dns() -> [u8; 4] {
+pub fn dns_server() -> [u8; 4] {
     let mut buf = [0u8; 1024];
     if let Ok(f) = crate::fs::File::open("/etc/resolv.conf", 0) {
         let n = f.read(&mut buf).unwrap_or(0);
-        if let Ok(texto) = core::str::from_utf8(&buf[..n]) {
-            for linea in texto.lines() {
-                let mut p = linea.split_whitespace();
+        if let Ok(text) = core::str::from_utf8(&buf[..n]) {
+            for line in text.lines() {
+                let mut p = line.split_whitespace();
                 if p.next() == Some("nameserver") {
                     if let Some(ip) = p.next().and_then(parse_ipv4) {
                         return ip;
@@ -236,7 +236,7 @@ pub fn servidor_dns() -> [u8; 4] {
 }
 
 /// [2.1.1] Texto para el usuario según el error de `sendto`/`connect`.
-pub fn explicar_error_red(e: i64) -> &'static str {
+pub fn explain_net_error(e: i64) -> &'static str {
     match e {
         -101 => "no hay red: Portix no encontro ninguna tarjeta de red compatible (reconoce Intel PRO/1000, AMD PCnet y virtio-net; en VirtualBox: Configuracion > Red > Avanzado > Tipo de adaptador)",
         -113 => "destino inalcanzable",
@@ -248,16 +248,16 @@ pub fn explicar_error_red(e: i64) -> &'static str {
 
 /// Busca `host` en `/etc/hosts` (sólo entradas IPv4). Devuelve la primera
 /// dirección cuya línea nombra al host (nombre canónico o alias).
-pub fn resolver_hosts(host: &str) -> Option<[u8; 4]> {
+pub fn lookup_hosts(host: &str) -> Option<[u8; 4]> {
     let mut buf = [0u8; 2048];
     let f = crate::fs::File::open("/etc/hosts", 0).ok()?;
     let n = f.read(&mut buf).unwrap_or(0);
-    let texto = core::str::from_utf8(&buf[..n]).ok()?;
-    for linea in texto.lines() {
-        let linea = linea.split('#').next().unwrap_or("");
-        let mut p = linea.split_whitespace();
+    let text = core::str::from_utf8(&buf[..n]).ok()?;
+    for line in text.lines() {
+        let line = line.split('#').next().unwrap_or("");
+        let mut p = line.split_whitespace();
         let ip = match p.next().and_then(parse_ipv4) { Some(ip) => ip, None => continue };
-        if p.any(|nombre| nombre.eq_ignore_ascii_case(host)) {
+        if p.any(|name| name.eq_ignore_ascii_case(host)) {
             return Some(ip);
         }
     }
@@ -265,7 +265,7 @@ pub fn resolver_hosts(host: &str) -> Option<[u8; 4]> {
 }
 
 /// Salta un nombre DNS (etiquetas o puntero de compresión) desde `off`.
-fn dns_saltar_nombre(r: &[u8], mut off: usize) -> Option<usize> {
+fn dns_skip_name(r: &[u8], mut off: usize) -> Option<usize> {
     loop {
         let len = *r.get(off)? as usize;
         if len == 0 { return Some(off + 1); }
@@ -275,7 +275,7 @@ fn dns_saltar_nombre(r: &[u8], mut off: usize) -> Option<usize> {
     }
 }
 
-/// Consulta DNS real (RFC 1035, registro A, UDP) a `server:puerto`.
+/// Consulta DNS real (RFC 1035, registro A, UDP) a `server:server_port`.
 ///
 /// [2.2.0, limpieza 2c] Antes `gethostbyname` enviaba la consulta, no leía
 /// la respuesta y devolvía 10.0.2.2 para cualquier nombre. Ahora sólo se
@@ -285,7 +285,7 @@ fn dns_saltar_nombre(r: &[u8], mut off: usize) -> Option<usize> {
 ///   * contenga un registro A de clase IN con 4 bytes de datos.
 /// Sin respuesta (el núcleo corta un recv bloqueante a los 5 s), NXDOMAIN o
 /// respuesta mal formada: `None`.
-pub fn dns_query_puerto(host: &str, server: [u8; 4], puerto: u16) -> Option<[u8; 4]> {
+pub fn dns_query_port(host: &str, server: [u8; 4], server_port: u16) -> Option<[u8; 4]> {
     if host.is_empty() || host.len() > 253 { return None; }
     let sock = UdpSocket::bind([0, 0, 0, 0], 0).ok()?;
     let mut id = [0u8; 2];
@@ -297,41 +297,41 @@ pub fn dns_query_puerto(host: &str, server: [u8; 4], puerto: u16) -> Option<[u8;
     q[2] = 0x01; // RD
     q[5] = 0x01; // QDCOUNT = 1
     let mut off = 12;
-    for parte in host.trim_end_matches('.').split('.') {
-        let len = parte.len();
+    for label in host.trim_end_matches('.').split('.') {
+        let len = label.len();
         if len == 0 || len > 63 || off + len + 6 >= q.len() { return None; }
         q[off] = len as u8;
-        q[off + 1..off + 1 + len].copy_from_slice(parte.as_bytes());
+        q[off + 1..off + 1 + len].copy_from_slice(label.as_bytes());
         off += 1 + len;
     }
     q[off] = 0;
     q[off + 1] = 0; q[off + 2] = 1; // QTYPE A
     q[off + 3] = 0; q[off + 4] = 1; // QCLASS IN
     off += 5;
-    sock.send_to(&q[..off], server, puerto).ok()?;
+    sock.send_to(&q[..off], server, server_port).ok()?;
 
     let mut r = [0u8; 512];
     let (len, ip, port) = sock.recv_from(&mut r).ok()?;
     let r = &r[..len];
-    if len < 12 || ip != server || port != puerto { return None; }
+    if len < 12 || ip != server || port != server_port { return None; }
     if r[0] != id[0] || r[1] != id[1] { return None; }
     if r[2] & 0x80 == 0 || r[3] & 0x0F != 0 { return None; } // QR y RCODE
     let qd = u16::from_be_bytes([r[4], r[5]]) as usize;
     let an = u16::from_be_bytes([r[6], r[7]]) as usize;
     let mut p = 12;
     for _ in 0..qd {
-        p = dns_saltar_nombre(r, p)? + 4;
+        p = dns_skip_name(r, p)? + 4;
     }
     for _ in 0..an {
-        p = dns_saltar_nombre(r, p)?;
+        p = dns_skip_name(r, p)?;
         let cab = r.get(p..p + 10)?;
-        let tipo = u16::from_be_bytes([cab[0], cab[1]]);
-        let clase = u16::from_be_bytes([cab[2], cab[3]]);
+        let rtype = u16::from_be_bytes([cab[0], cab[1]]);
+        let rclass = u16::from_be_bytes([cab[2], cab[3]]);
         let rdlen = u16::from_be_bytes([cab[8], cab[9]]) as usize;
         p += 10;
-        let datos = r.get(p..p + rdlen)?;
-        if tipo == 1 && clase == 1 && rdlen == 4 {
-            return Some([datos[0], datos[1], datos[2], datos[3]]);
+        let rdata = r.get(p..p + rdlen)?;
+        if rtype == 1 && rclass == 1 && rdlen == 4 {
+            return Some([rdata[0], rdata[1], rdata[2], rdata[3]]);
         }
         p += rdlen; // CNAME u otros: seguir con la siguiente respuesta
     }
@@ -345,10 +345,10 @@ pub fn gethostbyname(host: &str) -> Option<[u8; 4]> {
     if let Some(ip) = parse_ipv4(host) {
         return Some(ip);
     }
-    if let Some(ip) = resolver_hosts(host) {
+    if let Some(ip) = lookup_hosts(host) {
         return Some(ip);
     }
-    dns_query_puerto(host, servidor_dns(), 53)
+    dns_query_port(host, dns_server(), 53)
 }
 
 // ── Sincronización Horaria RFC 5905 (Cliente NTP UDP 123) ───────────────────
@@ -357,10 +357,10 @@ pub const NTP_EPOCH_DELTA: u64 = 2_208_988_800;
 
 /// Consulta NTP (RFC 5905, modo cliente) al puerto estándar 123.
 pub fn ntp_query(server: [u8; 4]) -> Option<u64> {
-    ntp_query_puerto(server, 123)
+    ntp_query_port(server, 123)
 }
 
-/// Consulta NTP a `server:puerto`. Devuelve los segundos UNIX del servidor, o
+/// Consulta NTP a `server:server_port`. Devuelve los segundos UNIX del servidor, o
 /// `None` si nadie contesta o la respuesta no es válida. [2.1.1] Antes
 /// devolvía una marca de tiempo fija cuando no había respuesta; ahora sólo se
 /// acepta una respuesta real:
@@ -369,7 +369,7 @@ pub fn ntp_query(server: [u8; 4]) -> Option<u64> {
 ///   * que copia en «originate» (bytes 24..32) el «transmit» del cliente
 ///     (bytes 40..48), que lleva un nonce aleatorio: no vale una respuesta vieja
 ///     ni ajena.
-pub fn ntp_query_puerto(server: [u8; 4], puerto: u16) -> Option<u64> {
+pub fn ntp_query_port(server: [u8; 4], server_port: u16) -> Option<u64> {
     let sock = UdpSocket::bind([0, 0, 0, 0], 0).ok()?;
     let mut pkt = [0u8; 48];
     pkt[0] = 0x23; // LI=0, VN=4, Mode=3 (cliente)
@@ -380,17 +380,17 @@ pub fn ntp_query_puerto(server: [u8; 4], puerto: u16) -> Option<u64> {
         nonce = a.to_be_bytes();
     }
     pkt[40..48].copy_from_slice(&nonce);
-    sock.send_to(&pkt, server, puerto).ok()?;
+    sock.send_to(&pkt, server, server_port).ok()?;
 
     let mut resp = [0u8; 48];
     // El núcleo corta la espera de un recv bloqueante (5 s): sin servidor, None.
     let (len, ip, port) = sock.recv_from(&mut resp).ok()?;
-    if len < 48 || ip != server || port != puerto {
+    if len < 48 || ip != server || port != server_port {
         return None;
     }
-    let modo = resp[0] & 0x07;
+    let mode = resp[0] & 0x07;
     let stratum = resp[1];
-    if modo != 4 || stratum == 0 || stratum > 15 || resp[24..32] != nonce {
+    if mode != 4 || stratum == 0 || stratum > 15 || resp[24..32] != nonce {
         return None;
     }
     let tx_sec = ((resp[40] as u64) << 24)

@@ -110,7 +110,7 @@ pub(super) fn verify_cert_verify(leaf: &Certificate, mb: &[u8], th: &[u8; 32], s
         (PublicKey::EcP256(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] clave P-256 con algoritmo 0x{:04x}", alg)),
         (PublicKey::EcP384(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] clave P-384 con algoritmo 0x{:04x}", alg)),
         (PublicKey::Ed25519(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] clave Ed25519 con algoritmo 0x{:04x}", alg)),
-        (PublicKey::EcOtra, _) => return Err(String::from("[TLS-SIG-ALG-NO-SOPORTADO] curva EC distinta de P-256/P-384")),
+        (PublicKey::EcOther, _) => return Err(String::from("[TLS-SIG-ALG-NO-SOPORTADO] curva EC distinta de P-256/P-384")),
         _ => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] algoritmo de firma 0x{:04x}", alg)),
     };
     if !ok { return Err(String::from("[TLS-CERT-VERIFY-FAIL] la firma sobre el transcript NO verifica")); }
@@ -301,14 +301,14 @@ impl TlsClient {
         // 4. Mensajes cifrados del servidor hasta Finished
         let mut chain: Vec<Certificate> = Vec::new();
         let mut th_before_cv = [0u8; 32];
-        let mut th_before_fin = sha256(&transcript);
+        let mut th_before_finished = sha256(&transcript);
         let mut server_finished_ok = false;
         let mut cert_verified = resumed;
         while !server_finished_ok {
             let msg = hr.next_encrypted(&mut client.rec)?;
             let mtype = msg[0]; let mb = &msg[4..];
             match mtype {
-                HS_ENCRYPTED_EXT => { transcript.extend_from_slice(&msg); th_before_fin = sha256(&transcript); log("[TLS] EncryptedExtensions recibidas"); }
+                HS_ENCRYPTED_EXT => { transcript.extend_from_slice(&msg); th_before_finished = sha256(&transcript); log("[TLS] EncryptedExtensions recibidas"); }
                 HS_CERT_REQUEST => {
                     if resumed { return Err(String::from("CertificateRequest inesperado en una reanudacion PSK")); }
                     transcript.extend_from_slice(&msg);
@@ -350,7 +350,7 @@ impl TlsClient {
                         (PublicKey::EcP256(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] clave P-256 con algoritmo 0x{:04x}", alg)),
                         (PublicKey::EcP384(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] clave P-384 con algoritmo 0x{:04x}", alg)),
                         (PublicKey::Ed25519(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] clave Ed25519 con algoritmo 0x{:04x}", alg)),
-                        (PublicKey::EcOtra, _) => return Err(String::from("[TLS-SIG-ALG-NO-SOPORTADO] curva EC distinta de P-256/P-384")),
+                        (PublicKey::EcOther, _) => return Err(String::from("[TLS-SIG-ALG-NO-SOPORTADO] curva EC distinta de P-256/P-384")),
                         _ => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] algoritmo de firma 0x{:04x}", alg)),
                     };
                     if !ok { return Err(String::from("[TLS-CERT-VERIFY-FAIL] la firma del servidor sobre el transcript NO verifica")); }
@@ -361,11 +361,11 @@ impl TlsClient {
                     cert_verified = true;
                     log(&alloc::format!("[TLS] Cadena X.509 valida: '{}' -> raiz de confianza '{}' (host y vigencia comprobados)", chain[0].subject_cn, anchor));
                     transcript.extend_from_slice(&msg);
-                    th_before_fin = sha256(&transcript);
+                    th_before_finished = sha256(&transcript);
                 }
                 HS_FINISHED => {
                     if !cert_verified { return Err(String::from("Finished sin certificado verificado")); }
-                    let expected = finished_mac(&s_hs, &th_before_fin);
+                    let expected = finished_mac(&s_hs, &th_before_finished);
                     if !ct_eq(&expected, mb) { return Err(String::from("[TLS-FINISHED-FAIL] el Finished del servidor no coincide")); }
                     transcript.extend_from_slice(&msg);
                     server_finished_ok = true;
@@ -376,11 +376,11 @@ impl TlsClient {
         }
 
         // 5. Secretos de aplicación
-        let th_fin = sha256(&transcript);
+        let th_finished = sha256(&transcript);
         let derived2 = derive_secret(&hs_secret, "derived", &sha256(&[]));
         let master = hkdf_extract(&derived2, &[0u8; 32]);
-        let c_ap = derive_secret(&master, "c ap traffic", &th_fin);
-        let s_ap = derive_secret(&master, "s ap traffic", &th_fin);
+        let c_ap = derive_secret(&master, "c ap traffic", &th_finished);
+        let s_ap = derive_secret(&master, "s ap traffic", &th_finished);
 
         // 6. (mTLS) Certificate + CertificateVerify del cliente, aún con claves de handshake
         write_all(fd, &[REC_CCS, 3, 3, 0, 1, 1])?;
@@ -407,11 +407,11 @@ impl TlsClient {
             }
         }
         // 7. Finished del cliente
-        let th_client_fin = sha256(&transcript);
-        let verify = finished_mac(&c_hs, &th_client_fin);
-        let fin = hs_msg(HS_FINISHED, &verify);
-        client.rec.send_hs(&fin)?;
-        transcript.extend_from_slice(&fin);
+        let th_client_finished = sha256(&transcript);
+        let verify = finished_mac(&c_hs, &th_client_finished);
+        let finished = hs_msg(HS_FINISHED, &verify);
+        client.rec.send_hs(&finished)?;
+        transcript.extend_from_slice(&finished);
         client.res_master = derive_secret(&master, "res master", &sha256(&transcript));
         client.transcript_hash_final = sha256(&transcript);
         client.rec.set_write(&c_ap);

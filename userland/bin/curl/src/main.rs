@@ -82,7 +82,7 @@ fn resolve_dns(sock: &UdpSocket, host: &str, dns_server: [u8; 4]) -> Option<[u8;
     let query = build_dns_query(host, 1);
     if let Err(e) = sock.send_to(&query, dns_server, 53) {
         // [2.1.1] Decir la causa real: sin tarjeta no es «sin respuesta DNS».
-        println!("[CURL-SIN-RED] {}", portix_rt::net::explicar_error_red(e));
+        println!("[CURL-SIN-RED] {}", portix_rt::net::explain_net_error(e));
         return None;
     }
     // [FRENTE B] Respuesta DNS REAL: se espera (recvfrom bloqueante, 5 s) y se
@@ -294,7 +294,7 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
     } else if dest_ip6.is_some() {
         [0, 0, 0, 0]
     } else {
-        let dns = portix_rt::net::servidor_dns();
+        let dns = portix_rt::net::dns_server();
         println!("[CURL] Resolviendo DNS para host '{}' via UDP {}.{}.{}.{}:53...", host, dns[0], dns[1], dns[2], dns[3]);
         match resolve_dns(&sock, host, dns) {
             Some(ip) => { println!("[CURL] DNS: '{}' -> {}.{}.{}.{} (registro A recibido)", host, ip[0], ip[1], ip[2], ip[3]); ip }
@@ -331,7 +331,7 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
     };
     if rc < 0 {
         // [2.1.1] La causa según el errno (antes, siempre «sin SYN-ACK»).
-        let causa = if rc == -110 || rc == -1 { "sin SYN-ACK del servidor" } else { portix_rt::net::explicar_error_red(rc as i64) };
+        let causa = if rc == -110 || rc == -1 { "sin SYN-ACK del servidor" } else { portix_rt::net::explain_net_error(rc as i64) };
         println!("[CURL-FAIL] connect() fallo (err={}): {}", rc, causa);
         portix_rt::syscall::sys_close(fd);
         return 1;

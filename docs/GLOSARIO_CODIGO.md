@@ -41,6 +41,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 
 | Español | Inglés | Notas |
 |---|---|---|
+| abajo, arriba | down, up | teclas de flecha; también `izquierda`/`derecha` → `left`/`right` |
 | abortar | abort | |
 | abrir | open | |
 | aceptar, aceptado | accept | |
@@ -105,6 +106,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | datos, dato | data | |
 | degradado | degraded | |
 | descarte, descartar | discard | |
+| desconocido | unknown | |
 | desplazamiento | offset | |
 | despertar | wake | |
 | después | after | |
@@ -140,6 +142,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | etiqueta | label | |
 | evento | event | |
 | expirar | expire | |
+| explicar | explain | |
 | fallo | failure | fallo de página es `fault`; fallo de caché es `miss` |
 | falla | fails | en nombres de pruebas |
 | fase | phase | |
@@ -152,6 +155,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | física | physical | memoria física |
 | fuente | source | código fuente; fuente de letra es `font` |
 | generación | generation | |
+| grande | large | |
 | grupo | group | |
 | guardar | save | |
 | guion | script | |
@@ -166,6 +170,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | índice | index | |
 | informe | report | `InformeVerificacion` → `VerifyReport` |
 | inicio | start | |
+| insertar | insert | la tecla Supr (`suprimir`) es `DELETE` |
 | instalador | installer | |
 | instalar | install | |
 | intento | attempt | |
@@ -251,10 +256,12 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | romper | break | romper un COW |
 | ruta | path | |
 | salida | output | salida de un proceso es `exit` |
+| saltar | skip | |
 | sección | section | |
 | sello | stamp | |
 | señal | signal | |
 | serie | serial | el puerto serie |
+| servidor | server | |
 | sesión | session | |
 | siguiente | next | |
 | silencio | silence | |
@@ -302,6 +309,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | veredicto | verdict | |
 | verificar | verify | |
 | viejo | old | |
+| vigilar, vigilancia | watch | puntos de vigilancia del depurador: *watchpoints* |
 | volcar, volcado | flush | escribir a disco lo pendiente |
 | vuelta | round | vuelta de un bucle es `iteration` |
 
@@ -321,6 +329,9 @@ Están en el léxico porque también son palabras del español, pero en el códi
 Nombres enteros que tienen una palabra del léxico pero no están en español:
 
 - `DosDateTime`: la fecha de MS-DOS en las entradas de FAT.
+- `EPOLL_CTL_DEL`: la operación de quitar un descriptor de `epoll_ctl` de Linux.
 - `FinWait1`, `FinWait2` y `TCP_FLAG_FIN`: los estados FIN-WAIT-1 y FIN-WAIT-2 y la bandera FIN de TCP (RFC 793).
+- `sin_family`, `sin_port`, `sin_addr`, `sin_zero` y `sin6_family`, `sin6_port`, `sin6_flowinfo`, `sin6_addr`, `sin6_scope_id`: los campos de `sockaddr_in` y `sockaddr_in6` de Linux.
 - `snd_una`: la variable SND.UNA de TCP (RFC 793), el primer byte enviado sin acuse.
+- `ssi_signo`: el número de señal de `signalfd_siginfo` de Linux.
 - `VecDeque`: la cola doble de `alloc`.

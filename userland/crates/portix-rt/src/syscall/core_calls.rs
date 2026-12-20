@@ -28,12 +28,12 @@ pub fn sys_read(fd: i32, buf: *mut u8, len: usize) -> i64 {
 
 /// Con O_CREAT el fichero sale 0666 menos la umask (como `fopen`).
 pub fn sys_open(path: *const u8, flags: u32) -> i64 {
-    sys_open_modo(path, flags, 0o666)
+    sys_open_mode(path, flags, 0o666)
 }
 
 /// [T-189] open con el modo de creación explícito (menos la umask).
-pub fn sys_open_modo(path: *const u8, flags: u32, modo: u32) -> i64 {
-    unsafe { syscall!(SYS_OPEN, path as u64, flags as u64, modo as u64) as i64 }
+pub fn sys_open_mode(path: *const u8, flags: u32, mode: u32) -> i64 {
+    unsafe { syscall!(SYS_OPEN, path as u64, flags as u64, mode as u64) as i64 }
 }
 
 pub fn sys_close(fd: i32) -> i64 {

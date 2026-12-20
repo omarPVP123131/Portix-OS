@@ -8,7 +8,7 @@ fn idle_pause() {
     let req = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 5_000_000 };
     let _ = portix_rt::process::nanosleep(&req, None);
 }
-use portix_rt::gfx::{poll_tecla, teclas};
+use portix_rt::gfx::{poll_key_code, keys};
 
 extern crate alloc;
 
@@ -1549,24 +1549,24 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         //    son de bash o nano. Varias teclas por vuelta mientras vayan a una sesión.
         let mut salir = false;
         for _ in 0..32 {
-            let Some(cod) = poll_tecla() else { break };
+            let Some(cod) = poll_key_code() else { break };
             user_active = true;
             teclas_recibidas += 1;
             let mut cambiar_esc = None;
             match cod {
-                c if c == teclas::F1 + 11 => { salir = true; break; } // F12
-                c if c == teclas::F1 + 10 => { // F11
+                c if c == keys::F1 + 11 => { salir = true; break; } // F12
+                c if c == keys::F1 + 10 => { // F11
                     if ventanas::tab(&mut wins, current_workspace, &mut z_counter).is_some() { needs_redraw = true; }
                     break;
                 }
-                c if c == teclas::F1 + 8 => { // F9
+                c if c == keys::F1 + 8 => { // F9
                     tiling_mode = !tiling_mode;
                     if tiling_mode { ventanas::entrar_mosaico(&mut wins, current_workspace, fb.width, fb.height); }
                     else { ventanas::salir_mosaico(&mut wins); }
                     needs_redraw = true;
                     break;
                 }
-                c if c >= teclas::F1 + 4 && c <= teclas::F1 + 7 => cambiar_esc = Some((c - teclas::F1 - 3) as usize),
+                c if c >= keys::F1 + 4 && c <= keys::F1 + 7 => cambiar_esc = Some((c - keys::F1 - 3) as usize),
                 _ => {}
             }
             if let Some(n) = cambiar_esc {

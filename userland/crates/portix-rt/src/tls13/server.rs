@@ -218,8 +218,8 @@ impl TlsServer {
         let resumed = psk.is_some();
         if !resumed {
             // RFC 8446 §4.4.2.2: hace falta alguna identidad cuyo esquema anuncie el cliente.
-            let alguna = info.sigalgs.contains(&cfg.key.scheme()) || cfg.extra.iter().any(|id| info.sigalgs.contains(&id.key.scheme()));
-            if !alguna {
+            let any_supported = info.sigalgs.contains(&cfg.key.scheme()) || cfg.extra.iter().any(|id| info.sigalgs.contains(&id.key.scheme()));
+            if !any_supported {
                 let _ = write_plain_record(fd, REC_ALERT, &[2, ALERT_HANDSHAKE_FAILURE]);
                 return Err(alloc::format!("[TLS-SRV] el cliente no acepta ninguno de nuestros esquemas de firma ({} identidad(es): {}{})", cfg.extra.len() + 1, cfg.key.scheme_name(), if cfg.extra.is_empty() { String::new() } else { alloc::format!(" + {} mas", cfg.extra.len()) }));
             }
@@ -288,15 +288,15 @@ impl TlsServer {
         }
         // Finished del servidor
         let th = sha256(&transcript);
-        let fin = hs_msg(HS_FINISHED, &finished_mac(&s_hs, &th));
-        rec.send_hs(&fin)?; transcript.extend_from_slice(&fin);
+        let finished = hs_msg(HS_FINISHED, &finished_mac(&s_hs, &th));
+        rec.send_hs(&finished)?; transcript.extend_from_slice(&finished);
 
         // Secretos de aplicación
-        let th_fin = sha256(&transcript);
+        let th_finished = sha256(&transcript);
         let derived2 = derive_secret(&hs_secret, "derived", &sha256(&[]));
         let master = hkdf_extract(&derived2, &[0u8; 32]);
-        let c_ap = derive_secret(&master, "c ap traffic", &th_fin);
-        let s_ap = derive_secret(&master, "s ap traffic", &th_fin);
+        let c_ap = derive_secret(&master, "c ap traffic", &th_finished);
+        let s_ap = derive_secret(&master, "s ap traffic", &th_finished);
         rec.set_write(&s_ap);
 
         // (mTLS) Certificate + CertificateVerify del cliente
@@ -320,10 +320,10 @@ impl TlsServer {
             client_cn = Some(chain[0].subject_cn.clone());
         }
         // Finished del cliente (con claves de handshake del cliente)
-        let th_client_fin = sha256(&transcript);
+        let th_client_finished = sha256(&transcript);
         let cfin = hr.next_encrypted(&mut rec)?;
         if cfin[0] != HS_FINISHED { return Err(alloc::format!("[TLS-SRV] se esperaba Finished del cliente, llego tipo {}", cfin[0])); }
-        let expected = finished_mac(&c_hs, &th_client_fin);
+        let expected = finished_mac(&c_hs, &th_client_finished);
         if !ct_eq(&expected, &cfin[4..]) { let _ = rec.send(REC_ALERT, &[2, 51]); return Err(String::from("[TLS-SRV] Finished del cliente invalido (decrypt_error)")); }
         transcript.extend_from_slice(&cfin);
         rec.set_read(&c_ap);

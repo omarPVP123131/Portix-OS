@@ -68,10 +68,10 @@ unsafe fn ensure(st: &mut State, need: usize) -> bool {
         st.end = cur as usize;
     }
     if st.cursor + need <= st.end { return true; }
-    let falta = st.cursor + need - st.end;
-    let grow = ((falta + CHUNK - 1) / CHUNK) * CHUNK;
-    let nuevo = syscall::sys_brk(st.end + grow);
-    if nuevo < (st.end + grow) as i64 { return false; }
+    let missing = st.cursor + need - st.end;
+    let grow = ((missing + CHUNK - 1) / CHUNK) * CHUNK;
+    let new_brk = syscall::sys_brk(st.end + grow);
+    if new_brk < (st.end + grow) as i64 { return false; }
     st.end += grow;
     true
 }
@@ -104,7 +104,7 @@ unsafe impl GlobalAlloc for PortixAllocator {
             // reutiliza de inmediato; `pkg` llegaba a 238 MiB de brk con un
             // .apk de 23 MiB y agotaba la RAM física del sistema.
             let total = size.max(layout.align());
-            liberar_grande(st, ptr as usize, total);
+            free_large(st, ptr as usize, total);
         }
         unlock();
     }
@@ -126,13 +126,13 @@ unsafe impl GlobalAlloc for PortixAllocator {
             }
             unlock();
         }
-        let nuevo_layout = match Layout::from_size_align(new_size, layout.align()) { Ok(l) => l, Err(_) => return core::ptr::null_mut() };
-        let nuevo = self.alloc(nuevo_layout);
-        if !nuevo.is_null() {
-            core::ptr::copy_nonoverlapping(ptr, nuevo, layout.size().min(new_size));
+        let new_layout = match Layout::from_size_align(new_size, layout.align()) { Ok(l) => l, Err(_) => return core::ptr::null_mut() };
+        let new_ptr = self.alloc(new_layout);
+        if !new_ptr.is_null() {
+            core::ptr::copy_nonoverlapping(ptr, new_ptr, layout.size().min(new_size));
             self.dealloc(ptr, layout);
         }
-        nuevo
+        new_ptr
     }
 }
 
@@ -160,20 +160,20 @@ unsafe fn alloc_locked(st: &mut State, size: usize, align: usize) -> *mut u8 {
     // 2. Bloques grandes: [T-004] mejor ajuste entre los huecos liberados (tamaño
     //    >= pedido, alineación respetada); el sobrante vuelve a la lista.
     let total = size.max(align);
-    let mut mejor: Option<usize> = None;
+    let mut best: Option<usize> = None;
     for (i, e) in st.big.iter().enumerate() {
         if e.0 == 0 { continue; }
         let ini = (e.0 + align - 1) & !(align - 1);
         if ini + total > e.0 + e.1 { continue; }
-        if mejor.map(|m| e.1 < st.big[m].1).unwrap_or(true) { mejor = Some(i); }
+        if best.map(|m| e.1 < st.big[m].1).unwrap_or(true) { best = Some(i); }
     }
-    if let Some(i) = mejor {
+    if let Some(i) = best {
         let (base, tam) = st.big[i];
         st.big[i] = (0, 0);
         let ini = (base + align - 1) & !(align - 1);
-        if ini > base { insertar_grande(st, base, ini - base); }
-        let fin = ini + total;
-        if base + tam > fin { insertar_grande(st, fin, base + tam - fin); }
+        if ini > base { insert_large(st, base, ini - base); }
+        let end = ini + total;
+        if base + tam > end { insert_large(st, end, base + tam - end); }
         return ini as *mut u8;
     }
     let aligned = (st.cursor + align - 1) & !(align - 1);
@@ -185,26 +185,26 @@ unsafe fn alloc_locked(st: &mut State, size: usize, align: usize) -> *mut u8 {
 
 /// Inserta un hueco grande en la tabla (sin fusionar). Si la tabla está llena, el
 /// hueco se pierde hasta que el proceso termine.
-unsafe fn insertar_grande(st: &mut State, base: usize, tam: usize) {
+unsafe fn insert_large(st: &mut State, base: usize, tam: usize) {
     if tam == 0 { return; }
     if let Some(slot) = st.big.iter_mut().find(|e| e.0 == 0) { *slot = (base, tam); }
 }
 
 /// Libera un bloque grande: fusiona con huecos vecinos y, si queda al final de
 /// la arena, retrocede el cursor (patrón `Vec` que dobla: 1, 2, 4, 8… MiB).
-unsafe fn liberar_grande(st: &mut State, mut base: usize, mut tam: usize) {
+unsafe fn free_large(st: &mut State, mut base: usize, mut tam: usize) {
     // fusión con vecinos (iterar hasta que no haya cambios)
     loop {
-        let mut hubo = false;
+        let mut merged = false;
         for e in st.big.iter_mut() {
             if e.0 == 0 { continue; }
-            if e.0 + e.1 == base { base = e.0; tam += e.1; *e = (0, 0); hubo = true; }
-            else if base + tam == e.0 { tam += e.1; *e = (0, 0); hubo = true; }
+            if e.0 + e.1 == base { base = e.0; tam += e.1; *e = (0, 0); merged = true; }
+            else if base + tam == e.0 { tam += e.1; *e = (0, 0); merged = true; }
         }
-        if !hubo { break; }
+        if !merged { break; }
     }
     if base + tam == st.cursor { st.cursor = base; return; }
-    insertar_grande(st, base, tam);
+    insert_large(st, base, tam);
 }
 
 #[alloc_error_handler]

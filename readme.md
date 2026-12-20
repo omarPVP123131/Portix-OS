@@ -84,7 +84,7 @@ si no hay disco de persistencia.
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3293/3293/0** en la run
-  [50654515525](https://github.com/omarPVP123131/Portix-OS/actions/runs/50654515525) (`b28fd8f`).
+  [50658272468](https://github.com/omarPVP123131/Portix-OS/actions/runs/50658272468) (`564a8f4`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
 - **Lo último:** la 2.2.0-alpha.18 (certificada con 3293). Empieza la etapa R (RFC-0026): `process/`,

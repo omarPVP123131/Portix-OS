@@ -56,9 +56,9 @@ const OID_BASIC_CONSTRAINTS: &[u8] = &[0x55,0x1d,0x13];
 const OID_CN: &[u8] = &[0x55,0x04,0x03];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SigAlg { RsaPkcs1(Hash), EcdsaSha256, EcdsaSha384, Desconocido, Ed25519 }
+pub enum SigAlg { RsaPkcs1(Hash), EcdsaSha256, EcdsaSha384, Unknown, Ed25519 }
 
-pub enum PublicKey { Rsa(RsaPublicKey), EcP256(super::p256::P256PublicKey), EcP384(super::ecgen::P384PublicKey), Ed25519(super::ed25519::Ed25519PublicKey), EcOtra, Desconocida }
+pub enum PublicKey { Rsa(RsaPublicKey), EcP256(super::p256::P256PublicKey), EcP384(super::ecgen::P384PublicKey), Ed25519(super::ed25519::Ed25519PublicKey), EcOther, Unknown }
 
 pub struct Certificate {
     pub raw: Vec<u8>,
@@ -91,49 +91,49 @@ fn num(b: &[u8]) -> Option<i64> { let mut v = 0i64; for &c in b { if !c.is_ascii
 
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400;
+    let cycle = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - cycle * 400;
     let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146097 + doe - 719468
+    let day_of_year = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + day_of_year;
+    cycle * 146097 + doe - 719468
 }
 
 fn sig_alg_from(seq: &Der) -> SigAlg {
-    let oid = match expect(seq.body, TAG_OID) { Some((o, _)) => o.body, None => return SigAlg::Desconocido };
+    let oid = match expect(seq.body, TAG_OID) { Some((o, _)) => o.body, None => return SigAlg::Unknown };
     if oid == OID_SHA256_RSA { SigAlg::RsaPkcs1(Hash::Sha256) }
     else if oid == OID_SHA384_RSA { SigAlg::RsaPkcs1(Hash::Sha384) }
     else if oid == OID_SHA512_RSA { SigAlg::RsaPkcs1(Hash::Sha512) }
     else if oid == OID_ECDSA_SHA256 { SigAlg::EcdsaSha256 }
     else if oid == OID_ECDSA_SHA384 { SigAlg::EcdsaSha384 }
     else if oid == OID_ED25519 { SigAlg::Ed25519 }
-    else { SigAlg::Desconocido }
+    else { SigAlg::Unknown }
 }
 
 fn parse_spki(spki: &Der) -> PublicKey {
-    let (alg, rest) = match expect(spki.body, TAG_SEQ) { Some(v) => v, None => return PublicKey::Desconocida };
-    let oid = match expect(alg.body, TAG_OID) { Some((o, _)) => o.body, None => return PublicKey::Desconocida };
-    let (bits, _) = match expect(rest, TAG_BITSTR) { Some(v) => v, None => return PublicKey::Desconocida };
-    if bits.body.is_empty() { return PublicKey::Desconocida; }
+    let (alg, rest) = match expect(spki.body, TAG_SEQ) { Some(v) => v, None => return PublicKey::Unknown };
+    let oid = match expect(alg.body, TAG_OID) { Some((o, _)) => o.body, None => return PublicKey::Unknown };
+    let (bits, _) = match expect(rest, TAG_BITSTR) { Some(v) => v, None => return PublicKey::Unknown };
+    if bits.body.is_empty() { return PublicKey::Unknown; }
     let key = &bits.body[1..];
     if oid == OID_RSA_ENC {
-        let (seq, _) = match expect(key, TAG_SEQ) { Some(v) => v, None => return PublicKey::Desconocida };
-        let (n, rest) = match expect(seq.body, TAG_INT) { Some(v) => v, None => return PublicKey::Desconocida };
-        let (e, _) = match expect(rest, TAG_INT) { Some(v) => v, None => return PublicKey::Desconocida };
+        let (seq, _) = match expect(key, TAG_SEQ) { Some(v) => v, None => return PublicKey::Unknown };
+        let (n, rest) = match expect(seq.body, TAG_INT) { Some(v) => v, None => return PublicKey::Unknown };
+        let (e, _) = match expect(rest, TAG_INT) { Some(v) => v, None => return PublicKey::Unknown };
         PublicKey::Rsa(RsaPublicKey { n: BigUint::from_be_bytes(n.body), e: BigUint::from_be_bytes(e.body) })
     } else if oid == OID_EC_PUBKEY {
         // Parámetros: namedCurve OID; sólo prime256v1 (1.2.840.10045.3.1.7).
         let curve = alg.body.get(2 + oid.len()..).and_then(|r| expect(r, TAG_OID)).map(|(c, _)| c.body);
         if curve == Some(OID_PRIME256V1) {
-            return match super::p256::P256PublicKey::from_sec1(key) { Some(k) => PublicKey::EcP256(k), None => PublicKey::EcOtra };
+            return match super::p256::P256PublicKey::from_sec1(key) { Some(k) => PublicKey::EcP256(k), None => PublicKey::EcOther };
         }
         if curve == Some(OID_SECP384R1) {
-            return match super::ecgen::P384PublicKey::from_sec1(key) { Some(k) => PublicKey::EcP384(k), None => PublicKey::EcOtra };
+            return match super::ecgen::P384PublicKey::from_sec1(key) { Some(k) => PublicKey::EcP384(k), None => PublicKey::EcOther };
         }
-        PublicKey::EcOtra
+        PublicKey::EcOther
     } else if oid == OID_ED25519 {
-        match super::ed25519::Ed25519PublicKey::from_bytes(key) { Some(k) => PublicKey::Ed25519(k), None => PublicKey::Desconocida }
-    } else { PublicKey::Desconocida }
+        match super::ed25519::Ed25519PublicKey::from_bytes(key) { Some(k) => PublicKey::Ed25519(k), None => PublicKey::Unknown }
+    } else { PublicKey::Unknown }
 }
 
 fn find_cn(name: &[u8]) -> String {
@@ -222,7 +222,7 @@ pub fn verify_signature(child: &Certificate, issuer: &Certificate) -> Result<(),
         (PublicKey::EcP384(k), SigAlg::EcdsaSha384) => if k.verify_der(&crate::tls13::crypto::sha384(&child.tbs), &child.signature) { Ok(()) } else { Err("firma ECDSA P-384 invalida") },
         (PublicKey::EcP384(k), SigAlg::EcdsaSha256) => if k.verify_der(&crate::tls::sha256(&child.tbs), &child.signature) { Ok(()) } else { Err("firma ECDSA P-384/SHA-256 invalida") },
         (PublicKey::Ed25519(k), SigAlg::Ed25519) => if k.verify(&child.tbs, &child.signature) { Ok(()) } else { Err("firma Ed25519 invalida") },
-        (PublicKey::EcOtra, _) => Err("[TLS-SIG-ALG-NO-SOPORTADO] curva EC del emisor distinta de P-256/P-384"),
+        (PublicKey::EcOther, _) => Err("[TLS-SIG-ALG-NO-SOPORTADO] curva EC del emisor distinta de P-256/P-384"),
         (PublicKey::Rsa(_), SigAlg::EcdsaSha256) | (PublicKey::Rsa(_), SigAlg::EcdsaSha384) => Err("firma ECDSA con clave RSA: incoherente"),
         _ => Err("algoritmo de firma desconocido"),
     }

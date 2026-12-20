@@ -224,31 +224,31 @@ pub fn get_mouse() -> Option<MouseEvent> {
 /// el núcleo da `EACCES` (-13), que aquí también se ve como `None`.
 pub fn poll_key() -> Option<char> {
     loop {
-        match poll_tecla()? {
+        match poll_key_code()? {
             c @ 0..=0xFF => return Some(c as u8 as char),
             _ => continue, // [T-111] tecla especial: quien pide un carácter no la ve
         }
     }
 }
 
-/// [T-111] Siguiente tecla global, incluidas las que no son un byte (`teclas::ARRIBA`…, ≥ 0x100).
-pub fn poll_tecla() -> Option<u32> {
+/// [T-111] Siguiente tecla global, incluidas las que no son un byte (`keys::UP`…, ≥ 0x100).
+pub fn poll_key_code() -> Option<u32> {
     let res = syscall::sys_poll_key();
     if res >= 0 { Some(res as u32) } else { None }
 }
 
-/// [T-111] Códigos de `poll_tecla` para las teclas que no son un byte.
-pub mod teclas {
-    pub const ARRIBA: u32 = 0x101;
-    pub const ABAJO: u32 = 0x102;
-    pub const IZQUIERDA: u32 = 0x103;
-    pub const DERECHA: u32 = 0x104;
-    pub const INICIO: u32 = 0x105;
-    pub const FIN: u32 = 0x106;
-    pub const REPAG: u32 = 0x107;
-    pub const AVPAG: u32 = 0x108;
-    pub const INSERTAR: u32 = 0x109;
-    pub const SUPRIMIR: u32 = 0x10A;
+/// [T-111] Códigos de `poll_key_code` para las teclas que no son un byte.
+pub mod keys {
+    pub const UP: u32 = 0x101;
+    pub const DOWN: u32 = 0x102;
+    pub const LEFT: u32 = 0x103;
+    pub const RIGHT: u32 = 0x104;
+    pub const HOME: u32 = 0x105;
+    pub const END: u32 = 0x106;
+    pub const PAGE_UP: u32 = 0x107;
+    pub const PAGE_DOWN: u32 = 0x108;
+    pub const INSERT: u32 = 0x109;
+    pub const DELETE: u32 = 0x10A;
     /// F1 = 0x111 … F12 = 0x11C.
     pub const F1: u32 = 0x111;
 }

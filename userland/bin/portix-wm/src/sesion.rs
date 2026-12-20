@@ -197,7 +197,7 @@ impl Sesion {
         }
     }
 
-    /// Una tecla (código de `poll_tecla`): bytes xterm al maestro y la cuenta de lo pendiente.
+    /// Una tecla (código de `poll_key_code`): bytes xterm al maestro y la cuenta de lo pendiente.
     pub fn tecla(&mut self, codigo: u32) {
         let mut v = Vec::new();
         crate::vt::tecla(codigo, self.vt.cursor_aplicacion, &mut v);

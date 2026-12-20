@@ -56,7 +56,7 @@ fn write_file(path: &str, data: &[u8]) -> bool {
     p.push(0);
     // O_WRONLY | O_CREAT | O_TRUNC; 0777 menos la umask, como `ld` (T-189:
     // execve ya pide el bit x)
-    let fd = syscall::sys_open_modo(p.as_ptr(), 0x241, 0o777);
+    let fd = syscall::sys_open_mode(p.as_ptr(), 0x241, 0o777);
     if fd < 0 { return false; }
     let mut off = 0usize;
     while off < data.len() {

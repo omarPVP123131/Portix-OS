@@ -86,6 +86,11 @@ class Stripping(unittest.TestCase):
         names = self.names("a.rs", source)
         self.assertEqual(names, ["read", "x", "str", "r", "c", "s", "b", "q", "next_block"])
 
+    def test_number_literals_do_not_count(self):
+        # T-267: `0x2de92c6f` (una constante de SHA-256) no es el nombre `x2de92c6f`.
+        names = self.names("a.rs", "const K: [u32; 2] = [0x2de92c6f, 0xC0DE]; let n = 1u32 + 2e5 + 0b1010;\n")
+        self.assertEqual(names, ["K", "u32", "n"])
+
     def test_rust_lines_keep_their_numbers(self):
         source = '/* uno\ndos */\nlet "a\nb";\nfn proceso() {}\n'
         self.assertEqual(co.identifiers(Path("a.rs"), source)[-1], (5, "proceso"))

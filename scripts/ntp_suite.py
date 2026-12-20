@@ -4,7 +4,7 @@ TEST 2754/2755 de test_posix consultan NTP de verdad: el anfitrión atiende en
 127.0.0.1:10123 y la red de usuario de QEMU lo publica al invitado como
 10.0.2.2:10123 (el puerto 123 exige root en el anfitrión). Sólo contesta a
 peticiones de cliente bien formadas (48 bytes, modo 3) y copia su «transmit» en
-«originate», que es lo que comprueba portix_rt::net::ntp_query_puerto.
+«originate», que es lo que comprueba portix_rt::net::ntp_query_port.
 Lo usan scripts/headless_runner.py y scripts/perfil_kvm.py.
 """
 import socket

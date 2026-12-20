@@ -38,7 +38,7 @@ use portix_rt::{
         watch_cfg, DR7_RW_WRITE, DR7_RW_RW, DR7_RW_EXEC,
         PTRACE_SETBPCOND, PTRACE_GETBPCOND, PTRACE_CLEARBPCOND, PTRACE_SETBPCIGNORE,
         PTRACE_SETBPCOND2, BpCond2, PTRACE_SETBPCONDN, BpCondN, CondClause,
-        PTRACE_GETTRAPINFO, TrapInfo, repartir_vigilancia,
+        PTRACE_GETTRAPINFO, TrapInfo, split_watch_range,
         BpCond, BpCondStat,
         CREG_RAX, CREG_RBX, CREG_RCX, CREG_RDX, CREG_RSI, CREG_RDI, CREG_RBP,
         CREG_RSP, CREG_R8, CREG_R9, CREG_R10, CREG_R11, CREG_R12, CREG_R13,
@@ -478,7 +478,7 @@ fn cmd_watch(pid: u64, token: &str, len: u64, rw: u64) -> i32 {
     let nombre = simbolizar(&syms, addr).unwrap_or_else(|| String::from(token));
     // [FRENTE C] Un búfer mayor de 8 bytes (o no alineado) no cabe en una
     // ranura: se reparte en trozos alineados de 8/4/2/1 bytes entre DR0-DR3.
-    let trozos = match repartir_vigilancia(addr, len.max(1), 4) {
+    let trozos = match split_watch_range(addr, len.max(1), 4) {
         Some(t) => t,
         None => {
             println!("[WATCH-FAIL] el búfer de {} B en 0x{:016x} necesita más de 4 ranuras de hardware (máximo 32 B alineados)", len, addr);
@@ -584,7 +584,7 @@ fn cmd_buftest(programa: &str) -> i32 {
         println!("[SESSION-FAIL] el búfer 0x{:016x}+{} no está en la pila del objetivo", marco, TAM);
         return 1;
     }
-    let trozos = match repartir_vigilancia(marco, TAM, 4) {
+    let trozos = match split_watch_range(marco, TAM, 4) {
         Some(t) => t,
         None => { println!("[SESSION-FAIL] el búfer no se puede repartir en 4 ranuras"); return 1; }
     };

@@ -105,6 +105,6 @@ los otros dos.
 - En local pasan `cargo check` (`portix-rt` y el workspace), `build.py`, `test_modulos_vivos`,
   `code_order.py`, `verificar_reglas.py` y `check_repo.py`.
 - `--trozo base` en local: 187/187/0.
-- Suite completa en la CI: pendiente del commit.
+- Suite completa en la CI: **3293/3293/0**, run 50658272468, `564a8f4`, con todos los jobs al primer intento.
 - Los nombres en español de la zona y de la API pública pasan al inglés en la parte 2, a la vez en
   todos los programas que los usan.

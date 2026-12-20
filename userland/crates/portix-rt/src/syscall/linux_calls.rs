@@ -552,13 +552,13 @@ pub struct TrapInfo {
 /// que es lo único que el hardware x86-64 sabe vigilar (DR7.LENn exige que la
 /// dirección esté alineada a la longitud). Devuelve `None` si hacen falta más
 /// de `max_slots` ranuras.
-pub fn repartir_vigilancia(addr: u64, len: u64, max_slots: usize) -> Option<alloc::vec::Vec<(u64, u64)>> {
+pub fn split_watch_range(addr: u64, len: u64, max_slots: usize) -> Option<alloc::vec::Vec<(u64, u64)>> {
     let mut out = alloc::vec::Vec::new();
-    let (mut a, fin) = (addr, addr.checked_add(len)?);
-    while a < fin {
-        let resto = fin - a;
+    let (mut a, end) = (addr, addr.checked_add(len)?);
+    while a < end {
+        let remaining = end - a;
         let mut tam = 8u64;
-        while tam > 1 && (a % tam != 0 || tam > resto) { tam /= 2; }
+        while tam > 1 && (a % tam != 0 || tam > remaining) { tam /= 2; }
         out.push((a, tam));
         if out.len() > max_slots { return None; }
         a += tam;

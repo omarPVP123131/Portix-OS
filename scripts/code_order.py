@@ -49,7 +49,8 @@ GLOSSARY_FILE = "docs/GLOSARIO_CODIGO.md"
 NAMES_DEBT_FILE = "scripts/deuda_nombres.txt"
 SIZE_DEBT_FILE = "scripts/deuda_tamano.txt"
 
-IDENTIFIER = re.compile(r"[^\W\d]\w*", re.UNICODE)
+# T-267: no empieza detrás de una cifra, para que `0x2de92c6f` o `1u32` no cuenten como nombres.
+IDENTIFIER = re.compile(r"(?<!\w)[^\W\d]\w*", re.UNICODE)
 
 RUST_KEYWORDS = set("""as async await break const continue crate dyn else enum extern false fn for if impl in
 let loop match mod move mut pub ref return self Self static struct super trait true type union unsafe use

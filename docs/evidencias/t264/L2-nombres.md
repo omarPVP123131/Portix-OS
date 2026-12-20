@@ -115,6 +115,8 @@ String::from(path), … }`).
 
 ## Resultado
 
-- Suite completa en la CI: pendiente de la run del commit.
+- La parte 1 quedó certificada con la suite completa en la CI: **3293/3293/0**, run 50602511618,
+  `48f4c3d` (el código de `ecff0d9`).
+- Suite completa en la CI: **3293/3293/0**, run 50603545421, `6d34def`, con todos los jobs al primer intento.
 - La deuda de nombres baja de 8 401 a 7 789 entradas; en la zona solo quedan dos nombres de
-  `system/symbols.rs` y `xC0DE`.
+  `system/symbols.rs` y `xC0DE`. T-264 queda hecho.

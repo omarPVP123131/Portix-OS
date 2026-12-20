@@ -69,4 +69,12 @@ avisar. El estado de la CI es el de una descarga a medias.
 ## Cierre
 
 El criterio del ticket pide tres runs seguidas de «Comprobaciones del repositorio» en verde y sin
-reintentos a mano. La run de este commit es la primera. Las siguientes se anotan aquí y en la hoja.
+reintentos a mano. Se cumplió con los tres pushes siguientes al arreglo, todos al primer intento:
+
+| Commit | Run | «Comprobaciones del repositorio» | Intento | Duración del job |
+|---|---|---|---|---|
+| `a14989d` (este arreglo) | 50554105332 | verde | 1 | 51 s |
+| `ad90eab` (T-260) | 50555361621 | verde | 1 | 1 min 15 s |
+| `b30a25a` (T-261, parte 1) | 50564311834 | verde | 1 | 1 min 12 s |
+
+Ningún «missing manifest» desde el arreglo. **T-259 hecho** (2026-12-20).

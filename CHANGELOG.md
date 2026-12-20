@@ -32,7 +32,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 - *Antes:* ese job no instalaba Rust. rustup bajaba el nightly en la primera prueba que compila. Si la descarga no terminaba, el toolchain quedaba sin manifiesto y las 4 pruebas `test_t033_*_host.py` fallaban con «missing manifest» (3 de las últimas 10 runs, entre ellas el nightly de `00911ed` y el push de `4981cf7`).
 - *Cambio:* `scripts/toolchain.py --instalar` instala el canal de `rust-toolchain.toml` con sus componentes y comprueba que quedó entero (rustc, manifiesto y componentes). Si no, lo desinstala y lo reintenta hasta 3 veces. Lo ejecutan ese job, antes de `check_repo.py`, y la acción `preparar` de los demás jobs.
 - *Prueba:* 5 pruebas nuevas con un rustup de mentira que falla o deja el toolchain sin manifiesto, y otra que comprueba el orden en el job. En local, una descarga cortada con `kill -9` da el mismo «missing manifest» de la CI, y `--instalar` lo repara.
-- *Resultado:* `test_toolchain.py` 29/29 y `check_repo.py` en verde. El ticket se cierra con tres runs seguidas en verde.
+- *Resultado:* `test_toolchain.py` 29/29 y `check_repo.py` en verde. «Comprobaciones del repositorio» pasó al primer intento en las tres runs siguientes (`a14989d`, `ad90eab` y `b30a25a`), y el ticket queda cerrado.
 
 **El escritorio abierto desde el arranque ya no rompe las pruebas de Wayland ni frena a los procesos fijados a una CPU (T-112, arreglo de la parte 2).** Evidencia en [`docs/evidencias/t112/L2.md`](docs/evidencias/t112/L2.md#arreglo-tras-la-ci).
 - *Antes:* la suite completa de `4981cf7` dio 3289/3293 (run 50535422004), con TEST 4937, 4988, 5023 y 5027 en el trozo «ecosistema».

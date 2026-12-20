@@ -100,7 +100,7 @@ impl Window {
         // Título de ventana centrado con sombra tipográfica
         let title_str = self.dynamic_title.as_deref().unwrap_or(self.title);
         let title_len = title_str.chars().count();
-        let title_x = self.x + (self.width.saturating_sub(title_len * 8)) / 2;
+        let title_x = self.x + (self.width.saturating_sub(title_len * font::cell_w())) / 2;
         let title_fg = if self.active { 0xf8fafc } else { 0x94a3b8 };
         font::draw_str(fb, title_x + 1, self.y + 11, title_str, 0x0b0e14);
         font::draw_str(fb, title_x, self.y + 10, title_str, title_fg);
@@ -127,7 +127,7 @@ impl Window {
         font::draw_str(fb, btn_x + 14, self.y + 42, "Subir", 0xffffff);
         fb.fill_rect(self.x + 18, self.y + 60, self.width - 36, 1, 0x3b4261);
         if self.entries.is_empty() {
-            font::draw_str(fb, self.x + 24, self.y + 70, "(directorio vacio o ilegible)", 0x565f89);
+            font::draw_str(fb, self.x + 24, self.y + 70, "(directorio vacío o ilegible)", 0x565f89);
         }
         let rows = (self.height.saturating_sub(80)) / 18;
         for (i, (name, es_dir)) in self.entries.iter().take(rows).enumerate() {
@@ -137,7 +137,7 @@ impl Window {
             }
             let (pre, col) = if *es_dir { ("[DIR]  ", 0x7dcfff) } else { ("       ", 0xc0caf5) };
             font::draw_str(fb, self.x + 24, row_y + 1, pre, col);
-            font::draw_str(fb, self.x + 24 + 7 * 8, row_y + 1, name, col);
+            font::draw_str(fb, self.x + 24 + 7 * font::cell_w(), row_y + 1, name, col);
         }
         if self.entries.len() > rows {
             let more = alloc::format!("... y {} mas", self.entries.len() - rows);
@@ -147,7 +147,7 @@ impl Window {
 
     fn draw_help(&self, fb: &Framebuffer) {
         fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, self.height - 46, 0x1a1b26);
-        let max_c = (self.width.saturating_sub(40)) / 8;
+        let max_c = (self.width.saturating_sub(40)) / font::cell_w();
         let rows = (self.height.saturating_sub(56)) / 16;
         let without_bash = pty_session::terminal_program().3;  // [T-248]
         for (i, l) in HELP_TEXT.iter().map(|l| pty_session::help_line(l, without_bash)).take(rows).enumerate() {
@@ -162,7 +162,7 @@ impl Window {
         fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, 24, 0x24283b);
         let cab = alloc::format!("{} (solo lectura)", self.path);
         font::draw_str(fb, self.x + 20, self.y + 42, &cab, 0x7aa2f7);
-        let max_c = (self.width.saturating_sub(40)) / 8;
+        let max_c = (self.width.saturating_sub(40)) / font::cell_w();
         let rows = (self.height.saturating_sub(80)) / 18;
         for (i, (line, col)) in self.lines.iter().take(rows).enumerate() {
             let end = line.char_indices().nth(max_c).map(|(k, _)| k).unwrap_or(line.len());
@@ -195,7 +195,7 @@ impl Window {
         fb.fill_rect(self.x + 12, panel_y, self.width - 24, self.height - 72, 0x1a1b26);
         fb.draw_rect(self.x + 12, panel_y, self.width - 24, self.height - 72, 0x24283b);
 
-        let max_c = (self.width.saturating_sub(48)) / 8;
+        let max_c = (self.width.saturating_sub(48)) / font::cell_w();
         let mut y = panel_y + 14;
         for (line, col) in self.lines.iter() {
             if y + 16 > panel_y + self.height - 72 { break; }
@@ -221,25 +221,28 @@ impl Window {
         let (x0, y0, w, h) = area_vt(self);
         fb.fill_rect(x0, y0, w, h, vt::BG_DEF);
         let Some(s) = session else {
-            let text = if self.id == 2 { "La terminal no esta abierta: pulsa Intro" } else if pty_session::nano_path().is_none() {
-                "nano no esta instalado. En la Terminal, con red: pkg deb-add bash nano" } else { "nano no esta abierto" };
+            let text = if self.id == 2 { "La terminal no está abierta: pulsa Intro" } else if pty_session::nano_path().is_none() {
+                "nano no está instalado. En la Terminal, con red: pkg deb-add bash nano" } else { "nano no está abierto" };
             font::draw_str(fb, x0 + 8, y0 + 8, text, 0xe0af68);
             return;
         };
         let v = &s.vt;
+        // [T-227] Celdas de la fuente monoespaciada; cada una guarda un byte de Windows-1252.
+        let cw = font::cell_w();
+        let visible = |ch: u8| ch > b' ' && ch != 0x7F && ch != 0xA0;
         for y in 0..v.filas.min(h / CEL_H) {
-            for x in 0..v.cols.min(w / 8) {
+            for x in 0..v.cols.min(w / cw) {
                 let c = v.celda(x, y);
-                let (px, py) = (x0 + x * 8, y0 + y * CEL_H);
-                if c.bg != vt::BG_DEF { fb.fill_rect(px, py, 8, CEL_H, c.bg); }
-                if c.ch > b' ' && c.ch < 0x7F { font::draw_char(fb, px, py + 2, c.ch as char, c.fg); }
+                let (px, py) = (x0 + x * cw, y0 + y * CEL_H);
+                if c.bg != vt::BG_DEF { fb.fill_rect(px, py, cw, CEL_H, c.bg); }
+                if visible(c.ch) { font::draw_char(fb, px, py + CEL_TEXT_Y, vt::cp1252_char(c.ch), c.fg); }
             }
         }
         if s.alive && v.cursor_visible && self.active && v.x < v.cols && v.y < v.filas {
             let c = v.celda(v.x, v.y);
-            let (px, py) = (x0 + v.x * 8, y0 + v.y * CEL_H);
-            fb.fill_rect(px, py, 8, CEL_H, vt::FG_DEF);
-            if c.ch > b' ' && c.ch < 0x7F { font::draw_char(fb, px, py + 2, c.ch as char, vt::BG_DEF); }
+            let (px, py) = (x0 + v.x * cw, y0 + v.y * CEL_H);
+            fb.fill_rect(px, py, cw, CEL_H, vt::FG_DEF);
+            if visible(c.ch) { font::draw_char(fb, px, py + CEL_TEXT_Y, vt::cp1252_char(c.ch), vt::BG_DEF); }
         }
     }
 
@@ -252,7 +255,7 @@ impl Window {
         fb.draw_rect(lcd_x, lcd_y, lcd_w, 36, 0x414868);
 
         let disp_text = calc.display_str();
-        let disp_x = lcd_x + lcd_w - 16 - disp_text.len() * 8;
+        let disp_x = lcd_x + lcd_w - 16 - font::text_width(disp_text);
         font::draw_str(fb, disp_x, lcd_y + 10, disp_text, 0x73daca);
 
         // 4x4 Calculator Buttons

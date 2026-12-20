@@ -132,6 +132,16 @@ pub(in crate::syscall) fn sys_iowrite(port: u16, value: u8) -> i64 {
 
 // ── SYS_MMAP_DEVICE ─────────────────────────────────────────────────────
 
+/// [T-278] El framebuffer que publica el núcleo (FB_MODE) siempre es memoria de dispositivo,
+/// esté donde esté: con GOP bajo OVMF la BAR de la VGA queda en 0x8000_0000, fuera de las
+/// ventanas fijas de abajo.
+fn is_linear_framebuffer(phys: usize, size: usize) -> bool {
+    let m = *crate::graphics::driver::framebuffer::FB_MODE.lock();
+    let fb = m.phys as usize;
+    let fb_len = (m.pitch * m.height + paging::PAGE_SIZE - 1) & !(paging::PAGE_SIZE - 1);
+    m.width != 0 && fb != 0 && phys >= fb && phys + size <= fb + fb_len.max(0x40_0000)
+}
+
 pub(in crate::syscall) fn sys_mmap_device(phys: usize, size: usize) -> i64 {
     if !can_touch_hardware() { return -1; } // -EPERM (T-057)
     if phys == 0 || size == 0 || size > 0x100_0000 {
@@ -144,7 +154,8 @@ pub(in crate::syscall) fn sys_mmap_device(phys: usize, size: usize) -> i64 {
     //   - Also allow framebuffer at 0xFD00_0000 (QEMU stdvga)
     let allow = (phys >= 0xA0000 && phys < 0xC0000)
              || (phys >= 0xE000_0000)
-             || (phys >= 0xFC00_0000 && phys < 0xFE00_0000);
+             || (phys >= 0xFC00_0000 && phys < 0xFE00_0000)
+             || is_linear_framebuffer(phys, size);
     if !allow {
         serial::write_str("[MMAP_DEV] DENIED phys ");
         serial::write_hex(phys);

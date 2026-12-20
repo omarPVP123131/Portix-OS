@@ -384,6 +384,9 @@ impl Consola {
         c.fill_rect(px, py, CEL_W, CEL_H, Color(bg));
         if cel.ch > b' ' && cel.ch < 0x7F {
             c.draw_char_tall(px, py, cel.ch as char, Color(fg), Color(bg));
+        } else if cel.ch >= 0x80 {
+            // [T-227] Windows-1252 en la celda; la fuente de la consola del núcleo es ASCII.
+            c.draw_char_tall(px, py, '?', Color(fg), Color(bg));
         }
         c.fb_mut().dirty.mark(px, py, CEL_W, CEL_H);
     }

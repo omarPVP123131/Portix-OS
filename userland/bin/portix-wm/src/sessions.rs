@@ -5,8 +5,11 @@
 use super::*;
 
 // ── Terminal y Editor de texto: programas reales en un pty (T-111 L2) ──────────
-/// Alto de una celda de la rejilla en píxeles (fuente de 8x8 y 4 px de interlineado).
-pub const CEL_H: usize = 12;
+/// Alto de una celda de la rejilla en píxeles: [T-227] la altura de línea de DejaVu Sans Mono a
+/// 13,3 px (ascendente 12,3 + descendente 3,1), redondeada.
+pub const CEL_H: usize = 16;
+/// Del borde de arriba de la celda al `y` de `font::draw_char`: la línea base queda a 12 px.
+pub const CEL_TEXT_Y: usize = 4;
 
 /// La Terminal (bash) y el Editor de texto (nano): cada uno en su pty (pty_session.rs, vt.rs).
 pub(super) struct Sessions {
@@ -77,7 +80,7 @@ impl Sessions {
 pub(super) fn grid_size(win: &Window) -> (usize, usize) {
     let (x0, y0, w, h) = area_vt(win);
     let _ = (x0, y0);
-    ((h / CEL_H).max(2), (w / 8).max(10))
+    ((h / CEL_H).max(2), (w / font::cell_w()).max(10))
 }
 
 /// Área de la rejilla dentro de la ventana: bajo la barra de título, con 6 px de margen.

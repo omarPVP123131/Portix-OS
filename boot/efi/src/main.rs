@@ -68,10 +68,13 @@ struct Guid {
     data4: [u8; 8],
 }
 
-// GOP GUID: A531EB5E-38B9-4BCD-ADEC-4AB08A8F9E16
+// GOP GUID: 9042A9DE-23DC-4A38-96FB-7ADED080516A (EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID de la
+// especificación UEFI). [T-278] Antes ponía A531EB5E-38B9-4BCD-ADEC-4AB08A8F9E16, que no es GOP:
+// LocateHandleBuffer daba EFI_NOT_FOUND («GOP=14 N»), el cargador no pasaba framebuffer y el núcleo
+// programaba Bochs VBE a 1024x768 (solo en QEMU y VirtualBox; en hardware real, sin pantalla).
 const GOP_GUID: Guid = Guid {
-    data1: 0xA531EB5E, data2: 0x38B9, data3: 0x4BCD,
-    data4: [0xAD, 0xEC, 0x4A, 0xB0, 0x8A, 0x8F, 0x9E, 0x16],
+    data1: 0x9042A9DE, data2: 0x23DC, data3: 0x4A38,
+    data4: [0x96, 0xFB, 0x7A, 0xDE, 0xD0, 0x80, 0x51, 0x6A],
 };
 
 // FS GUID: 0964E5B2-6459-11D2-8E39-00A0C969723B

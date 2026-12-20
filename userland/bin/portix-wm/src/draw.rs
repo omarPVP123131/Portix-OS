@@ -99,7 +99,7 @@ pub(super) fn draw_wallpaper(fb: &Framebuffer) {
 
     draw_circle(fb, ac_x + 18, ac_y + 14, 8, 0x2563eb, 0x38bdf8);
     font::draw_str(fb, ac_x + 14, ac_y + 10, "*", 0xffffff);
-    font::draw_str(fb, ac_x + 34, ac_y + 10, "PORTIX-WM -- COMO SE USA", 0x38bdf8);
+    font::draw_str(fb, ac_x + 34, ac_y + 10, "PORTIX-WM — CÓMO SE USA", 0x38bdf8);
 
     font::draw_str(fb, ac_x + 16, ac_y + 38, "Gestor de ventanas en Ring 3. Lo que muestra se lee del sistema.", 0xf8fafc);
     font::draw_str(fb, ac_x + 16, ac_y + 54, "Clientes Wayland reales: portix-wm --wayland-exec <programa>", 0x94a3b8);
@@ -108,7 +108,7 @@ pub(super) fn draw_wallpaper(fb: &Framebuffer) {
         // [T-111 L3] Lo que hace hoy cada cosa (antes: /bin/sh -c, «ws 4» y «q sale», de antes de L2).
         ("Terminal", "bash en un pty; nano guarda", 0x38bdf8),
         ("Archivos", "Navega; abre ficheros en nano", 0x10b981),
-        ("Recuperacion", "Menu: consola e instalar", 0xfb923c),
+        ("Recuperación", "Menú: consola e instalar", 0xfb923c),
         ("Portix-Store", "F8: instala con /bin/pkg", 0xa855f7),
     ];
 
@@ -123,15 +123,15 @@ pub(super) fn draw_wallpaper(fb: &Framebuffer) {
 
     fb.fill_rect(ac_x + 12, ac_y + 200, ac_w - 24, 28, 0x16161e);
     fb.draw_rect(ac_x + 12, ac_y + 200, ac_w - 24, 28, 0x334155);
-    font::draw_str(fb, ac_x + 20, ac_y + 208, "F5-F8 escritorios - F9 mosaico - F11 otra ventana - F12 sale", 0x38bdf8);
+    font::draw_str(fb, ac_x + 20, ac_y + 208, "F5-F8 escritorios · F9 mosaico · F11 otra ventana · F12 sale", 0x38bdf8);
 
     let brand = "PORTIX OS";
-    let sub = "Nucleo en Rust con ABI propia y compatibilidad con Linux";
-    let bx = (fb.width.saturating_sub(brand.len() * 8)) / 2;
+    let sub = "Núcleo en Rust con ABI propia y compatibilidad con Linux";
+    let bx = (fb.width.saturating_sub(font::text_width(brand))) / 2;
     let by = 375;
     font::draw_str(fb, bx + 1, by + 1, brand, 0x050810);
     font::draw_str(fb, bx, by, brand, 0x38bdf8);
-    let sx = (fb.width.saturating_sub(sub.len() * 8)) / 2;
+    let sx = (fb.width.saturating_sub(font::text_width(sub))) / 2;
     font::draw_str(fb, sx + 1, by + 19, sub, 0x050810);
     font::draw_str(fb, sx, by + 18, sub, 0x64748b);
 }
@@ -177,8 +177,9 @@ pub(super) fn draw_start_menu(fb: &Framebuffer, is_open: bool) {
 
     draw_circle(fb, sm_x + 24, sm_y + 24, 12, 0x2563eb, 0x60a5fa);
     font::draw_str(fb, sm_x + 18, sm_y + 20, "PX", 0xffffff);
-    font::draw_str(fb, sm_x + 44, sm_y + 16, "root (Administrador)", 0xf8fafc);
-    font::draw_str(fb, sm_x + 44, sm_y + 28, "Portix - escritorio portix-wm", 0x38bdf8);
+    // [T-227] Dos líneas de la fuente TrueType: 14 px entre líneas base (antes 12, con la de 8x8).
+    font::draw_str(fb, sm_x + 44, sm_y + 15, "root (Administrador)", 0xf8fafc);
+    font::draw_str(fb, sm_x + 44, sm_y + 29, "Escritorio portix-wm", 0x38bdf8);
 
     fb.fill_rect(sm_x + 12, sm_y + 44, sm_w - 24, 20, 0x1e293b);
     fb.draw_rect(sm_x + 12, sm_y + 44, sm_w - 24, 20, 0x475569);

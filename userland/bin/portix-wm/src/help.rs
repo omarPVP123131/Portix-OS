@@ -4,33 +4,33 @@
 
 use super::*;
 
-/// Texto de la Ayuda (una pantalla). Solo ASCII: la fuente no tiene acentos.
+/// Texto de la Ayuda (una pantalla). [T-227] Con acentos: la fuente TrueType los tiene.
 pub(super) const HELP_TEXT: &[&str] = &[
     "BIENVENIDO A PORTIX",
     "",
     "La terminal",
-    "  Boton PORTIX OS > Terminal: GNU bash en una ventana.",
+    "  Botón PORTIX OS > Terminal: GNU bash en una ventana.",
     "  Editor de texto abre nano: Ctrl+O guarda y Ctrl+X sale.",
     "",
     "Instalar programas (en la terminal, con red)",
-    "  pkg deb-update            descarga el indice de Debian 13",
+    "  pkg deb-update            descarga el índice de Debian 13",
     "  pkg deb-add tcc           instala un paquete y sus dependencias",
     "",
-    "Donde estan tus ficheros",
-    "  /home/user es tu carpeta. Abrela con Archivos;",
+    "Dónde están tus ficheros",
+    "  /home/user es tu carpeta. Ábrela con Archivos;",
     "  los ficheros de texto se abren en el Editor de texto.",
     "",
     "Instalar Portix en un disco",
-    "  Boton PORTIX OS > Instalar en un disco: eliges el disco y,",
-    "  si escribes confirmar, se BORRA y se instala Portix en el.",
+    "  Botón PORTIX OS > Instalar en un disco: eliges el disco y,",
+    "  si escribes confirmar, se BORRA y se instala Portix en él.",
     "",
     "Si algo falla",
-    "  Boton PORTIX OS > Consola de recuperacion. Si el escritorio no",
+    "  Botón PORTIX OS > Consola de recuperación. Si el escritorio no",
     "  arranca, queda la consola de texto del sistema.",
     "  Informa del fallo en github.com/omarPVP123131/Portix-OS/issues",
     "",
-    "Cierra esta ventana con la x; no volvera a abrirse sola.",
-    "Para verla otra vez: Boton PORTIX OS > Ayuda.",
+    "Cierra esta ventana con la x; no volverá a abrirse sola.",
+    "Para verla otra vez: Botón PORTIX OS > Ayuda.",
 ];
 
 /// [T-112 L2] La sesión volvió de la consola (SIGCONT): la pantalla la pintó la consola.

@@ -13,6 +13,7 @@ use portix_rt::gfx::{poll_key_code, keys};
 extern crate alloc;
 
 mod font;
+mod truetype; // [T-227] lector y rasterizador de la fuente de `font.rs`
 mod pty_session;
 mod store;
 mod window_logic;
@@ -98,6 +99,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         }
     };
     keyboard_layout::load(); // [T-229] la distribución que tiene el núcleo, para la barra
+    font::init(fb.width, fb.height); // [T-227] glifos de la fuente TrueType, antes de pintar
 
     println!("[PORTIX-WM] Framebuffer mapeado: {}x{}x{} pitch={} (modo real via SYS_FB_INFO)", fb.width, fb.height, fb.bpp, fb.pitch);
 
@@ -127,8 +129,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         }
     }
 
-    // [T-111 L2] Terminal y Editor de texto: 80x32 celdas si caben (8x12 px cada una).
-    let vt_width = (80 * 8 + 12).min(fb.width.saturating_sub(24));
+    // [T-111 L2] Terminal y Editor de texto: 80x32 celdas si caben (T-227: 8x16 px cada una).
+    let vt_width = (80 * font::cell_w() + 12).min(fb.width.saturating_sub(24));
     let vt_height = (32 * CEL_H + 38).min(fb.height.saturating_sub(100));
     let mut wins = [
         Window::new(1, 60, 45, 460, 310, "Monitor del Sistema (Ring 3)", false, 1),
@@ -143,7 +145,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         Window::new(14, 620, 420, 254, 282, "Cliente Wayland 4 (wl_shm)", false, 1),
         Window::new(7, 80, 60, vt_width, vt_height, "Editor de texto", false, 1),
         Window::new(8, 100, 70, vt_width, vt_height, "Consola de recuperación", false, 1),
-        Window::new(15, 120, 60, (68 * 8 + 40).min(fb.width.saturating_sub(24)), (HELP_TEXT.len() * 16 + 60).min(fb.height.saturating_sub(100)), "Ayuda", false, 1),
+        Window::new(15, 120, 60, (68 * font::cell_w() + 40).min(fb.width.saturating_sub(24)), (HELP_TEXT.len() * 16 + 60).min(fb.height.saturating_sub(100)), "Ayuda", false, 1),
     ];
     for w in wins.iter_mut().skip(IDX_WL0) { w.visible = false; }
     wins[IDX_VISOR].path = alloc::string::String::from("/etc/os-release");

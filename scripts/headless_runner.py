@@ -27,7 +27,7 @@ import socket
 import threading
 import argparse
 
-import qemu_console, keyboard_layout_check  # [2.2.0] consola por virtio-console (o UART); [T-229] teclado es
+import qemu_console, keyboard_layout_check, font_check  # [2.2.0] consola por virtio-console (o UART); [T-229] teclado es; [T-227] fuente
 
 # Versión de referencia: la del núcleo. Las comprobaciones que esperan la
 # versión impresa por un programa la toman de aquí (scripts/subir_version.py).
@@ -1656,7 +1656,7 @@ class PortixHeadlessRunner:
         solo \\r (Enter, como el teclado): el \\r\\n de send_command son dos Enter y
         el segundo le llegaría a nano."""
         if not self._seccion_activa():
-            self.omitidas += 8  # las 8 comprobaciones de abajo
+            self.omitidas += 10  # las 10 comprobaciones de abajo (2 de T-227, en font_check.py)
             return
         idx_t = self.get_log_len()
         t_run = time.monotonic()
@@ -1684,7 +1684,7 @@ class PortixHeadlessRunner:
         detalle = f"stty size={visto.groups() if visto else None} rejilla={rejillas[-1] if rejillas else None}"
         print(f"  {GREEN if ok else RED}{'✓' if ok else '✗'}{RESET} {etiqueta} [{'PASS' if ok else 'FAIL'}] ({detalle})")
         # La q, y cualquier tecla, son de bash: antes la q cerraba el escritorio.
-        idx_q = self.get_log_len()
+        font_check.run(self, idx_t); idx_q = self.get_log_len()  # [T-227] antes, la fuente y los acentos
         self.send_raw("echo quiero-q\r")
         self.check_pattern("[WM-PTY] > quiero-q", "WM: la q llega a bash (antes cerraba el escritorio)", start_idx=idx_q, timeout=10.0, motivo=motivo)
         # Flecha arriba por el teclado PS/2 real (QMP): el historial de bash repite la orden.

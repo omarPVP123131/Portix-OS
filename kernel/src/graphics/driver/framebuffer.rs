@@ -318,15 +318,15 @@ impl FbMode {
     }
 }
 pub static FB_MODE: crate::arch::spinlock::Spinlock<FbMode> = crate::arch::spinlock::Spinlock::new(FbMode::empty());
-
 impl Framebuffer {
     pub fn new() -> Self {
+        // SAFETY: arranque, un solo hilo: lee el bootinfo o las direcciones fijas de stage2, los puertos de Bochs VBE y el back buffer, ya mapeado.
         unsafe {
             let mut needs_vbe_init;
             let (mut lfb, mut w_raw, mut h_raw, mut p_raw, mut bpp_raw) =
                 if let Some(info) = bootinfo::get() {
                     let fb = &info.framebuffer;
-                    needs_vbe_init = fb.source != 1;
+                    needs_vbe_init = !(fb.source == 1 || (fb.source == 2 && fb.base != 0 && fb.width > 0)); // [T-278] VBE de stage2 o GOP: se respeta
                     (
                         fb.base,
                         fb.width as usize,

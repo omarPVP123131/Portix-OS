@@ -160,7 +160,7 @@ impl Store {
     pub fn draw(&self, fb: &Framebuffer, x: usize, y: usize, w: usize, h: usize) {
         fb.fill_rect(x + 10, y + 36, w - 20, h - 46, 0x1a1b26);
         fb.fill_rect(x + 10, y + 36, w - 20, 26, 0x24283b);
-        font::draw_str(fb, x + 18, y + 42, "Portix-Store  -  repositorio HTTPS (TLS 1.3) + SHA-256 via /bin/pkg", 0x7aa2f7);
+        font::draw_str(fb, x + 18, y + 42, "Portix-Store — repositorio HTTPS (TLS 1.3) + SHA-256 vía /bin/pkg", 0x7aa2f7);
         // Fuente del índice + botón actualizar
         let src = alloc::format!("Indice: {}", self.index_source);
         font::draw_str(fb, x + 18, y + 68, &src, 0xa9b1d6);
@@ -169,7 +169,7 @@ impl Store {
         font::draw_str(fb, x + w - 142, y + 66, "[u] Actualizar", 0xffffff);
         // Filas
         if self.pkgs.is_empty() {
-            font::draw_str(fb, x + 18, y + Self::ROW_Y0 + 4, "No hay indice. Pulse Actualizar (pkg update).", 0xe0af68);
+            font::draw_str(fb, x + 18, y + Self::ROW_Y0 + 4, "No hay índice. Pulse Actualizar (pkg update).", 0xe0af68);
         }
         for (i, p) in self.pkgs.iter().enumerate() {
             let row_y = y + Self::ROW_Y0 + i * Self::ROW_H;

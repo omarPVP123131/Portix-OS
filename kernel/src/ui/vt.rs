@@ -16,7 +16,9 @@
 //     (S T), región de desplazamiento (r), guardar/restaurar (s u), REP (b), SGR de 16/256/24 bits,
 //     modos privados (?1 teclas de cursor, ?7 autoajuste, ?25 cursor, ?47/?1047/?1049 pantalla
 //     alterna) e informes (CSI 5n, 6n, c), cuya respuesta queda en `respuesta` para el maestro.
-//   * OSC (título) y DCS se consumen sin efecto; UTF-8 se ve como '?' (la fuente es ASCII).
+//   * OSC (título) y DCS se consumen sin efecto. [T-227] UTF-8 se decodifica y la celda guarda
+//     el byte de Windows-1252 (Latin-1 más €, comillas tipográficas, rayas, … y •, en 0x80-0x9F);
+//     lo que no cabe se ve como '?'. `cp1252_char` lo devuelve a carácter para pintarlo.
 //
 // Un LF sin CR baja sin volver a la columna 0: ONLCR es cosa del pty (o de la consola del núcleo,
 // que lo aplica antes de alimentar).
@@ -57,7 +59,8 @@ impl Celda {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Modo { Normal, Esc, Csi, Osc, OscEsc, Charset, Utf8(u8) }
+/// `Utf8(quedan, punto)`: bytes de continuación que faltan y el punto de código acumulado.
+enum Modo { Normal, Esc, Csi, Osc, OscEsc, Charset, Utf8(u8, u32) }
 
 /// Teclas que no son un byte (códigos ≥ 0x100 de `portix_rt::gfx::poll_tecla`).
 pub mod teclas {
@@ -239,9 +242,16 @@ impl Vt {
             }
             Modo::OscEsc => { self.modo = if b == b'\\' { Modo::Normal } else { Modo::Osc }; }
             Modo::Charset => { self.lineas_dec = b == b'0'; self.modo = Modo::Normal; }
-            Modo::Utf8(resto) => {
+            Modo::Utf8(resto, code) => {
                 if b & 0xC0 != 0x80 { self.modo = Modo::Normal; self.normal(b); return; }
-                if resto <= 1 { self.modo = Modo::Normal; self.imprimir(b'?'); } else { self.modo = Modo::Utf8(resto - 1); }
+                let code = (code << 6) | (b & 0x3F) as u32;
+                if resto <= 1 {
+                    self.modo = Modo::Normal;
+                    // [T-227] La rejilla guarda bytes: los de Windows-1252, y '?' lo que no cabe.
+                    self.imprimir(cp1252_byte(code).unwrap_or(b'?'));
+                } else {
+                    self.modo = Modo::Utf8(resto - 1, code);
+                }
             }
         }
     }
@@ -263,9 +273,9 @@ impl Vt {
             b'\t' => { let n = ((self.x / 8) + 1) * 8; self.x = n.min(self.cols - 1); }
             0x07 | 0x00 | 0x0E | 0x0F | 0x7F => {}
             0x20..=0x7E => self.imprimir(b),
-            0xC0..=0xDF => self.modo = Modo::Utf8(1),
-            0xE0..=0xEF => self.modo = Modo::Utf8(2),
-            0xF0..=0xF7 => self.modo = Modo::Utf8(3),
+            0xC0..=0xDF => self.modo = Modo::Utf8(1, (b & 0x1F) as u32),
+            0xE0..=0xEF => self.modo = Modo::Utf8(2, (b & 0x0F) as u32),
+            0xF0..=0xF7 => self.modo = Modo::Utf8(3, (b & 0x07) as u32),
             _ => {}
         }
     }
@@ -538,6 +548,28 @@ impl Vt {
         self.autoajuste = true; self.cursor_visible = true; self.lineas_dec = false; self.cursor_aplicacion = false;
         for c in self.celdas.iter_mut() { *c = Celda::vacia(BG_DEF); }
         for p in self.partida.iter_mut() { *p = false; }
+    }
+}
+
+/// [T-227] Caracteres de Windows-1252 en 0x80-0x9F (los huecos de la tabla, sin carácter).
+const CP1252_HIGH: [char; 32] = [
+    '€', '\0', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\0', 'Ž', '\0',
+    '\0', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\0', 'ž', 'Ÿ',
+];
+
+/// [T-227] El byte de Windows-1252 de un punto de código imprimible, si lo tiene.
+pub fn cp1252_byte(code: u32) -> Option<u8> {
+    if (0xA0..=0xFF).contains(&code) { return Some(code as u8); }
+    let c = char::from_u32(code)?;
+    if c == '\0' { return None; }
+    CP1252_HIGH.iter().position(|&h| h == c).map(|i| 0x80 + i as u8)
+}
+
+/// [T-227] El carácter que guarda una celda (Windows-1252; ASCII y Latin-1 son el mismo código).
+pub fn cp1252_char(b: u8) -> char {
+    match b {
+        0x80..=0x9F => match CP1252_HIGH[(b - 0x80) as usize] { '\0' => '?', c => c },
+        _ => b as char,
     }
 }
 

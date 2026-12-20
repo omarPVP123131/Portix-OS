@@ -106,7 +106,7 @@ impl PtySession {
         let r = sc::sys_ptsname_r(m, path.as_mut_ptr(), path.len());
         if r != 0 { let _ = sc::sys_close(m); return Err(alloc::format!("ptsname_r rc={}", r)); }
         let vt = Vt::nuevo(rows, cols);
-        let ws = sc::WinSize { ws_row: vt.filas as u16, ws_col: vt.cols as u16, ws_xpixel: (vt.cols * 8) as u16, ws_ypixel: (vt.filas * crate::CEL_H) as u16 };
+        let ws = sc::WinSize { ws_row: vt.filas as u16, ws_col: vt.cols as u16, ws_xpixel: (vt.cols * crate::font::cell_w()) as u16, ws_ypixel: (vt.filas * crate::CEL_H) as u16 };
         let _ = sc::sys_ioctl(m, sc::TIOCSWINSZ, &ws as *const _ as usize);
         // Todo lo que el hijo necesita se prepara antes del fork.
         let args: Vec<Vec<u8>> = argv.iter().map(|a| cstr(a)).collect();
@@ -154,7 +154,9 @@ impl PtySession {
             let resp = self.vt.tomar_respuesta();
             if !resp.is_empty() { self.write(&resp); }
             for l in self.vt.tomar_lineas() {
-                println!("[{}] > {}", self.label, String::from_utf8_lossy(&l));
+                // [T-227] La rejilla guarda Windows-1252: a la serie, en UTF-8.
+                let text: alloc::string::String = l.iter().map(|&b| crate::vt::cp1252_char(b)).collect();
+                println!("[{}] > {}", self.label, text);
             }
             let alt = self.vt.en_alterna();
             if alt != self.was_alternate {
@@ -213,7 +215,7 @@ impl PtySession {
     /// Nuevo tamaño de la rejilla: emulador y pty (el núcleo avisa con SIGWINCH).
     pub fn redimensionar(&mut self, rows: usize, cols: usize) {
         self.vt.redimensionar(rows, cols);
-        let ws = sc::WinSize { ws_row: self.vt.filas as u16, ws_col: self.vt.cols as u16, ws_xpixel: (self.vt.cols * 8) as u16, ws_ypixel: (self.vt.filas * crate::CEL_H) as u16 };
+        let ws = sc::WinSize { ws_row: self.vt.filas as u16, ws_col: self.vt.cols as u16, ws_xpixel: (self.vt.cols * crate::font::cell_w()) as u16, ws_ypixel: (self.vt.filas * crate::CEL_H) as u16 };
         let _ = sc::sys_ioctl(self.master, sc::TIOCSWINSZ, &ws as *const _ as usize);
         println!("[{}] rejilla {}x{}", self.label, self.vt.filas, self.vt.cols);
     }
@@ -289,7 +291,7 @@ pub fn nano_path() -> Option<&'static [u8]> { first_present(&NANO_PATHS).map(|r|
 /// La línea `l` de la Ayuda, reescrita si la imagen no trae bash (las de la Terminal y nano).
 pub fn help_line(l: &'static str, without_bash: bool) -> &'static str {
     if !without_bash { return l; }
-    if l.contains("GNU bash") { return "  Boton PORTIX OS > Terminal: /bin/sh de Portix (sin bash)."; }
+    if l.contains("GNU bash") { return "  Botón PORTIX OS > Terminal: /bin/sh de Portix (sin bash)."; }
     if l.contains("abre nano") { return "  Para bash y nano, en la terminal con red: pkg deb-add bash nano"; }
     l
 }

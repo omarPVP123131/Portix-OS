@@ -56,6 +56,11 @@ EXITO = ("[EXT2] montado en / (raiz)", "init process PID=1 registered")
 VBOX_RAM = "3583M"
 VBOX_CPUS = 6
 ACPI_OUTSIDE_MAP = "[SMP] tablas ACPI leidas fuera del mapa directo: "
+# [T-278] En UEFI el núcleo usa el framebuffer de GOP tal cual: el cargador lo encuentra
+# («EFI:fb Y») y, en img-uefi, con la VGA anunciando 1920x1080 el escritorio sale a ese
+# tamaño (antes GOP no se encontraba y el núcleo forzaba Bochs VBE a 1024x768).
+GOP_FOUND = "EFI:fb Y"
+GOP_1080 = "[VBE] framebuffer activo 1920x1080x32"
 FALLO = ("=== KERNEL PANIC ===", "[MODO DEGRADADO]", "EXCEPCION NO RECUPERABLE")
 
 OVMF = (
@@ -109,6 +114,8 @@ def comando(caso: str, log: Path, memoria: str, cpu: str | None = None) -> list[
         if not fw:
             raise SystemExit("[ARRANQUE] OVMF no encontrado (apt install ovmf)")
         base += ["-drive", f"if=pflash,format=raw,readonly=on,file={fw}"]
+        if medio == "img":
+            base += ["-global", "VGA.xres=1920", "-global", "VGA.yres=1080"]
     return base
 
 
@@ -133,6 +140,10 @@ def probar(caso: str, plazo: float, memoria: str, cpu: str | None = None, sufijo
                 if caso.startswith("vbox") and firmware_bios(caso) and ACPI_OUTSIDE_MAP not in texto:
                     motivo = "PID 1 sin pasar por las tablas ACPI fuera del mapa directo (T-276)"
                     break
+                gop = gop_problem(caso, texto)
+                if gop:
+                    motivo = gop
+                    break
                 ok, motivo = True, "raíz ext2 montada y PID 1 registrado"
                 break
             if proc.poll() is not None:
@@ -148,6 +159,17 @@ def probar(caso: str, plazo: float, memoria: str, cpu: str | None = None, sufijo
             except subprocess.TimeoutExpired:
                 proc.kill()
     return ok, motivo, time.monotonic() - t0
+
+
+def gop_problem(caso: str, texto: str) -> str | None:
+    """[T-278] Qué falta del framebuffer de GOP en un caso UEFI (None si nada)."""
+    if firmware_bios(caso):
+        return None
+    if GOP_FOUND not in texto:
+        return "el cargador UEFI no encontró GOP (T-278)"
+    if caso == "img-uefi" and GOP_1080 not in texto:
+        return "con GOP a 1920x1080 el núcleo no usa ese modo (T-278)"
+    return None
 
 
 def firmware_bios(caso: str) -> bool:

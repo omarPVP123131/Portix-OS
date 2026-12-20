@@ -347,7 +347,6 @@ d77f007517603c97	kernel/src/fs/ext2/cache.rs:186	unsafe { core::slice::from_raw_
 199f18d4c390775c	kernel/src/graphics/driver/framebuffer.rs:74	unsafe {
 d1ada4e8f073ffb5	kernel/src/graphics/driver/framebuffer.rs:120	unsafe {
 68a51dec525dcdef	kernel/src/graphics/driver/framebuffer.rs:131	unsafe { ALPHA_LUT[a as usize][v as usize] }
-2b66c95773b2a567	kernel/src/graphics/driver/framebuffer.rs:324	unsafe {
 f42b4c75b5699cb6	kernel/src/graphics/driver/framebuffer.rs:554	unsafe {
 c2f9f39b21a4b512	kernel/src/graphics/driver/framebuffer.rs:621	unsafe {
 b2af50a6757e9169	kernel/src/graphics/driver/framebuffer.rs:638	unsafe { Self::fast_fill_u32(self.backbuf as *mut u32, val, total); }

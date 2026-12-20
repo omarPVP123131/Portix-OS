@@ -137,8 +137,11 @@ fn informes_y_secuencias_ignoradas() {
     let mut vt = Vt::nuevo(2, 10);
     vt.alimentar(b"\x1b]0;root@portix: ~\x07a\x1b]2;t\x1b\\b\x1b(0q\x1b(Bq");
     assert_eq!(texto(&vt, 0), "ab-q", "OSC (título) no pinta; líneas DEC se ven como ASCII");
-    vt.alimentar("\r\x1b[Kñ€!".as_bytes());
-    assert_eq!(texto(&vt, 0), "??!", "un carácter UTF-8 ocupa una celda");
+    vt.alimentar("\r\x1b[Kñ€!→\u{1F600}".as_bytes());
+    // [T-227] Cada carácter UTF-8 ocupa una celda con su byte de Windows-1252; el que no cabe, '?'.
+    assert_eq!(vt.texto_fila(0), vec![0xF1, 0x80, b'!', b'?', b'?'], "un carácter UTF-8 ocupa una celda");
+    assert_eq!((vt::cp1252_char(0xF1), vt::cp1252_char(0x80), vt::cp1252_char(0x93), vt::cp1252_char(0x81)), ('ñ', '€', '“', '?'));
+    assert_eq!((vt::cp1252_byte(0xE1), vt::cp1252_byte(0x2014), vt::cp1252_byte(0x2190), vt::cp1252_byte(0)), (Some(0xE1), Some(0x97), None, None));
 }
 
 #[test]

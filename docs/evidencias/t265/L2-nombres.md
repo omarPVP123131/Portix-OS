@@ -90,5 +90,7 @@ destino inalcanzable, así que pasa a `unreach_reason`.
 
 ## Resultado
 
-- Suite completa en la CI: pendiente de la run del commit.
-- La deuda de nombres baja de 7 780 a 7 739 entradas; en la zona no queda ninguna.
+- La parte 1 quedó certificada con la suite completa en la CI: **3293/3293/0**, run 50607927094,
+  `b131051`.
+- Suite completa en la CI: **3293/3293/0**, run 50609278253, `fa9122c`, con todos los jobs al primer intento.
+- La deuda de nombres baja de 7 780 a 7 739 entradas; en la zona no queda ninguna. T-265 queda hecho.

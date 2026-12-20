@@ -136,7 +136,7 @@ pub(super) fn sys_ptrace(request: i64, pid: i64, addr: usize, data: usize) -> i6
             let Some(cr3) = target_cr3 else { return -3; };
             let bytes = (data as u64).to_ne_bytes();
             // [T-160, RFC-0025] En una copia privada del objetivo (FOLL_FORCE).
-            if paging::escribir_forzado(cr3, addr, &bytes) { 0 } else { -14 }
+            if paging::force_write(cr3, addr, &bytes) { 0 } else { -14 }
         }
         // [CICLO v6.x] Vigilancia por hardware (DR0-DR3): el proceso objetivo
         // queda armado y el kernel carga los registros en cada cambio de

@@ -37,11 +37,11 @@ pub const GLOBAL: u64        = 1 << 8;
 pub const NO_EXECUTE: u64    = 1 << 63;
 pub const NX: u64            = NO_EXECUTE;
 /// [T1b.2] `true` cuando EFER.NXE está activo: sólo entonces se escribe el bit 63.
-static NX_ACTIVO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-pub fn activar_nx() { NX_ACTIVO.store(true, Ordering::SeqCst); serial::write_str("[NX] EFER.NXE=1: paginas de usuario no ejecutables salvo PROT_EXEC/PF_X\n"); }
-pub fn nx_activo() -> bool { NX_ACTIVO.load(Ordering::Relaxed) }
+static NX_ENABLED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+pub fn enable_nx() { NX_ENABLED.store(true, Ordering::SeqCst); serial::write_str("[NX] EFER.NXE=1: paginas de usuario no ejecutables salvo PROT_EXEC/PF_X\n"); }
+pub fn nx_enabled() -> bool { NX_ENABLED.load(Ordering::Relaxed) }
 /// Bit NX a aplicar a una página que NO debe ejecutarse (0 si la CPU no lo soporta).
-#[inline] pub fn nx_bit() -> u64 { if nx_activo() { NO_EXECUTE } else { 0 } }
+#[inline] pub fn nx_bit() -> u64 { if nx_enabled() { NO_EXECUTE } else { 0 } }
 pub const COW_FLAG: u64      = 1 << 9; // Bit 9 disponible para software (Copy-On-Write)
 pub const DEMAND_PAGING_FLAG: u64 = 1 << 10; // Bit 10 disponible para software (Demand Paging)
 pub const SWAP_FLAG: u64     = 1 << 11; // Bit 11 disponible para software (Swap Space)
@@ -49,7 +49,7 @@ pub const SWAP_FLAG: u64     = 1 << 11; // Bit 11 disponible para software (Swap
 /// MISMO marco (con su cuenta de referencias), no como copia. Bit 56: el
 /// hardware lo ignora en una PTE presente (52-58, sin PKU) y las PTE no
 /// presentes que usan 52-55 (perezosas/protegidas) nunca lo llevan.
-pub const COMPARTIDA_FLAG: u64 = 1 << 56;
+pub const SHARED_FLAG: u64 = 1 << 56;
 /// [2.2.0] Página COW PRESENTE cuya protección vigente NO permite escribir
 /// (`mprotect(PROT_READ)` después de un fork). El marco sigue compartido, así
 /// que la marca COW no puede quitarse (un `mprotect(PROT_WRITE)` posterior la
@@ -64,9 +64,9 @@ pub const COW_READ_ONLY: u64 = 1 << 57;
 /// con el mismo marco. Bit 58: libre (56 y 57 son de páginas de usuario presentes).
 pub const KERNEL_STACK_GUARD_FLAG: u64 = 1 << 58;
 
-pub static COW_FAULTS_TOTAL: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
-pub static COW_PAGES_CLONED: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
-pub static DEMAND_FAULTS_TOTAL: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
+pub static COW_FAULTS_TOTAL: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
+pub static COW_PAGES_CLONED: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
+pub static DEMAND_FAULTS_TOTAL: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
 pub static SWAP_IN_TOTAL: AtomicU64 = AtomicU64::new(0);
 pub static SWAP_OUT_TOTAL: AtomicU64 = AtomicU64::new(0);
 
@@ -111,7 +111,7 @@ pub const KERNEL_PHYS_BASE: usize = 0x20_0000;
 
 /// [CICLO 50 / Fase B.1] Tamaño del mapa físico directo que `_start` construye
 /// en la mitad superior (`HH_PD`: 512 páginas de 2 MiB = 1 GiB a partir de 0).
-pub const MAPA_FISICO_DIRECTO_LEN: usize = 0x4000_0000;
+pub const DIRECT_PHYS_MAP_LEN: usize = 0x4000_0000;
 
 /// [CICLO 50 / Fase B.1] Alias ALTO de una dirección física: el núcleo accede
 /// a tablas de páginas, `PortixBootInfo` y memoria baja por aquí, nunca por la
@@ -120,7 +120,7 @@ pub const MAPA_FISICO_DIRECTO_LEN: usize = 0x4000_0000;
 /// encima de 1 GiB (MMIO/LFB) se conserva la identidad (pendiente de B.3).
 #[inline(always)]
 pub fn phys_to_virt(paddr: usize) -> usize {
-    if paddr < MAPA_FISICO_DIRECTO_LEN { KERNEL_VMA_OFFSET + paddr } else { paddr }
+    if paddr < DIRECT_PHYS_MAP_LEN { KERNEL_VMA_OFFSET + paddr } else { paddr }
 }
 
 pub fn virt_to_phys(vaddr: usize) -> usize {
@@ -150,11 +150,11 @@ pub const BACKBUF_PHYS: usize = 0x0500_0000;
 pub const BACKBUF_LEN: usize = 0x0030_0000;
 /// Nota B.2/B.4: el núcleo YA NO toca el montículo por identidad (todo `alloc`
 /// devuelve alias alto y los marcos se leen con `phys_to_virt`) y desde B.4 los
-/// marcos de usuario salen de `mem::marcos` (RAM del firmware fuera del
+/// marcos de usuario salen de `mem::frame_alloc` (RAM del firmware fuera del
 /// montículo). El rango virtual 0x1000000–0x5000000 queda por tanto disponible
 /// para los procesos (prueba 4910); el back buffer sigue reservado porque es
 /// memoria del núcleo escrita por alias alto.
-pub const ZONAS_IDENTIDAD_RESERVADAS: [(usize, usize); 3] = [
+pub const RESERVED_IDENTITY_ZONES: [(usize, usize); 3] = [
     (0x0, 0x20_0000),                      // IVT/BDA/EBDA, stage2, tablas de arranque BIOS (0x1000), trampolín SMP
     (BACKBUF_PHYS, BACKBUF_PHYS + BACKBUF_LEN), // back buffer de vídeo (físico, tras el montículo)
     (0xC000_0000, 0x1_0000_0000),          // BARs PCI, LFB, APIC/IOAPIC, ACPI alto — B.3
@@ -162,10 +162,10 @@ pub const ZONAS_IDENTIDAD_RESERVADAS: [(usize, usize); 3] = [
 
 /// `true` si `[ini, fin)` puede concederse a un proceso de usuario sin
 /// solapar la mitad del núcleo ni las zonas de identidad reservadas.
-pub fn rango_usuario_permitido(ini: usize, fin: usize) -> bool {
-    if fin <= ini || fin > 0x0000_8000_0000_0000 { return false; }
-    for (zi, zf) in ZONAS_IDENTIDAD_RESERVADAS.iter() {
-        if ini < *zf && fin > *zi { return false; }
+pub fn user_range_allowed(ini: usize, end: usize) -> bool {
+    if end <= ini || end > 0x0000_8000_0000_0000 { return false; }
+    for (zi, zf) in RESERVED_IDENTITY_ZONES.iter() {
+        if ini < *zf && end > *zi { return false; }
     }
     true
 }

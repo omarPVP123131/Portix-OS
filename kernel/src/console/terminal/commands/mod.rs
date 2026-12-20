@@ -22,7 +22,7 @@ pub fn dispatch(
     // [T-025 E3d] Los mandatos de la consola tocan VFS/red/cargador desde el
     // BSP mientras un proceso huérfano puede estar en un AP: bajo el cerrojo
     // grande (se suelta mientras el proceso de primer plano corre en Ring 3).
-    let _cgn = crate::arch::bkl::Guard::tomar();
+    let _cgn = crate::arch::bkl::Guard::acquire();
     // [2.2.0] Las órdenes de la consola no difieren sus escrituras de ext2:
     // lo pendiente (de un proceso anterior) se vuelca antes, para que las
     // órdenes que leen el disco crudo vean lo escrito, y lo suyo al acabar
@@ -290,7 +290,7 @@ pub fn dispatch(
             let l2 = alloc::format!("  [SWAP] Slots: {}/1024 usados | Swap-In: {} | Swap-Out: {}", sw_used, sw_in, sw_out);
             t.write_line(&l1, LineColor::Info);
             t.write_line(&l2, LineColor::Normal);
-            for line in crate::mem::frames::informe().lines() {
+            for line in crate::mem::frames::report().lines() {
                 t.write_line(&alloc::format!("  {}", line), LineColor::Success);
             }
         },
@@ -331,19 +331,19 @@ pub fn dispatch(
         b"smp" => {
             // [T-025 E3c] `smp on|off|estado`: planificación de procesos en los AP.
             let a = args.trim_ascii();
-            if a == b"on" { crate::arch::smp::fijar_planificacion_smp(true); }
-            else if a == b"off" { crate::arch::smp::fijar_planificacion_smp(false); }
-            let n = crate::arch::smp::nucleos_en_linea();
+            if a == b"on" { crate::arch::smp::set_smp_scheduling(true); }
+            else if a == b"off" { crate::arch::smp::set_smp_scheduling(false); }
+            let n = crate::arch::smp::cores_online();
             let mut extra = alloc::string::String::new();
             for i in 1..crate::arch::smp::MAX_CORES {
-                let nu = &crate::arch::smp::NUCLEOS[i];
-                if !nu.en_linea.load(core::sync::atomic::Ordering::SeqCst) { continue; }
+                let nu = &crate::arch::smp::CORES[i];
+                if !nu.online.load(core::sync::atomic::Ordering::SeqCst) { continue; }
                 extra.push_str(&alloc::format!(" nucleo{}: arrancados={} vueltas_ocioso={}", i,
-                    nu.procesos_arrancados.load(core::sync::atomic::Ordering::SeqCst),
-                    nu.vueltas_ocioso.load(core::sync::atomic::Ordering::SeqCst)));
+                    nu.processes_started.load(core::sync::atomic::Ordering::SeqCst),
+                    nu.idle_iterations.load(core::sync::atomic::Ordering::SeqCst)));
             }
             let msg = alloc::format!("[SMP] planificacion_en_ap={} nucleos_en_linea={} nproc={}{}",
-                if crate::arch::smp::planificacion_smp_activa() { "on" } else { "off" }, n, crate::arch::smp::cpu_count(), extra);
+                if crate::arch::smp::smp_scheduling_active() { "on" } else { "off" }, n, crate::arch::smp::cpu_count(), extra);
             t.write_line(&msg, LineColor::Info);
         }
         b"arp" => {
@@ -701,14 +701,14 @@ fn try_run_binary(t: &mut Terminal, cmd: &[u8], _args: &[u8]) -> bool {
         // [CONTROL DE TRABAJOS] el proceso lanzado es el grupo de primer plano
         // de la consola: ^C/^Z por la serie le llegan como SIGINT/SIGTSTP.
         crate::process::set_fg_pgid(pid);
-        let d_cgn = crate::arch::bkl::soltar_todo(); // [E3d] el proceso corre sin el cerrojo
+        let d_cgn = crate::arch::bkl::release_all(); // [E3d] el proceso corre sin el cerrojo
         unsafe {
             crate::arch::ring3::enter_ring3_asm();
         }
-        crate::arch::bkl::retomar(d_cgn);
+        crate::arch::bkl::reacquire(d_cgn);
         crate::process::set_fg_pgid(0);
         // [T-112] Lo tecleado para el programa no es de la consola.
-        crate::arch::isr_handlers::vaciar_scancodes_consola();
+        crate::arch::isr_handlers::drain_console_scancodes();
         t.write_line(&alloc::format!("  [OK] Proceso PID {} finalizado", pid), LineColor::Info);
         // [T-042] Trazas del regreso a la consola: si el `run` muere después del
         // [OK], con estas dos líneas se sabe si se quedó en el volcado del ext2.

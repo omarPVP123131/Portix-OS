@@ -7,7 +7,7 @@
 //! para x86-64-v3 morían por SIGILL en su primer `vmovd`.
 //!
 //! Esquema (sin pereza ni CR0.TS: el propio núcleo usa SSE):
-//! * `iniciar_cpu` en cada CPU: CR4.OSXSAVE y XCR0 = todos los componentes de
+//! * `init_cpu` en cada CPU: CR4.OSXSAVE y XCR0 = todos los componentes de
 //!   usuario que anuncia la CPU y caben en el área (x87, SSE, AVX, AVX-512,
 //!   PKRU; no AMX), como Linux. [2.2.0] Antes sólo x87|SSE|AVX: con KVM, si
 //!   el XCR0 del invitado no es el del anfitrión, KVM ejecuta XSETBV en cada
@@ -46,10 +46,10 @@ const XCR0_AVX: u64 = 1 << 2;
 /// AVX, AVX-512 (opmask, ZMM_Hi256, Hi16_ZMM) y PKRU. Sin MPX (Linux ya no lo
 /// habilita, así que KVM nunca lo anuncia; sólo TCG), sin AMX (17-18: 8 KiB
 /// de estado) ni componentes desconocidos.
-const XCR0_USUARIO: u64 = 0b10_1110_0111;
+const XCR0_USER: u64 = 0b10_1110_0111;
 
 /// 0 = FXSAVE/FXRSTOR, 1 = XSAVE/XRSTOR.
-static MODO: AtomicU8 = AtomicU8::new(0);
+static MODE: AtomicU8 = AtomicU8::new(0);
 static MASCARA: AtomicU64 = AtomicU64::new(0);
 /// Bytes del área para la máscara activa (512 con FXSAVE).
 static TAM: AtomicU64 = AtomicU64::new(512);
@@ -62,7 +62,7 @@ pub const FP_XSTATE_MAGIC2: u32 = 0x4650_5845;
 
 /// Estado inicial: FCW 0x037F, MXCSR 0x1F80, cabecera XSAVE a cero (XRSTOR
 /// inicializa x87/SSE/AVX; el MXCSR siempre se lee de la memoria).
-static INICIAL: AreaFpu = {
+static INITIAL: AreaFpu = {
     let mut b = [0u8; TAM_AREA];
     b[0] = 0x7F;
     b[1] = 0x03;
@@ -71,10 +71,10 @@ static INICIAL: AreaFpu = {
     AreaFpu { bytes: b }
 };
 
-pub const fn area_inicial() -> AreaFpu { INICIAL }
+pub const fn initial_area() -> AreaFpu { INITIAL }
 
-fn cpuid(hoja: u32, sub: u32) -> (u32, u32, u32, u32) {
-    let r = core::arch::x86_64::__cpuid_count(hoja, sub);
+fn cpuid(leaf: u32, sub: u32) -> (u32, u32, u32, u32) {
+    let r = core::arch::x86_64::__cpuid_count(leaf, sub);
     (r.eax, r.ebx, r.ecx, r.edx)
 }
 
@@ -84,16 +84,16 @@ unsafe fn xsetbv(mascara: u64) {
 }
 
 /// Habilita XSAVE y AVX en la CPU actual (BSP y cada AP). Requiere OSFXSR.
-pub fn iniciar_cpu() {
+pub fn init_cpu() {
     let (_, _, ecx1, _) = cpuid(1, 0);
     unsafe {
-        let mut tmp = INICIAL;
+        let mut tmp = INITIAL;
         core::arch::asm!("fxsave64 [{}]", in(reg) &mut tmp, options(nostack, preserves_flags));
         let m = u32::from_le_bytes([tmp.bytes[28], tmp.bytes[29], tmp.bytes[30], tmp.bytes[31]]);
         MXCSR_MASK.store(if m == 0 { 0xFFBF } else { m as u64 }, Ordering::SeqCst);
     }
     if ecx1 & (1 << 26) == 0 {
-        MODO.store(0, Ordering::SeqCst);
+        MODE.store(0, Ordering::SeqCst);
         crate::drivers::serial::write_str("[FPU] sin XSAVE: FXSAVE (x87/SSE)\n");
         return;
     }
@@ -104,14 +104,14 @@ pub fn iniciar_cpu() {
         core::arch::asm!("mov cr4, {}", in(reg) cr4, options(nomem, nostack));
     }
     let (sop_lo, _, _, sop_hi) = cpuid(0xD, 0);
-    let soportado = sop_lo as u64 | (sop_hi as u64) << 32;
+    let supported = sop_lo as u64 | (sop_hi as u64) << 32;
     let mut mascara = XCR0_X87 | XCR0_SSE;
-    if ecx1 & (1 << 28) != 0 && soportado & XCR0_AVX != 0 {
+    if ecx1 & (1 << 28) != 0 && supported & XCR0_AVX != 0 {
         mascara |= XCR0_AVX;
         // [2.2.0] El resto de componentes de usuario (sólo con AVX: AVX-512
         // lo exige). Lo que anuncia la CPU de un invitado KVM es lo que el
         // anfitrión tiene en su XCR0 y KVM admite: así coinciden.
-        mascara |= soportado & XCR0_USUARIO;
+        mascara |= supported & XCR0_USER;
     }
     unsafe { xsetbv(mascara); }
     // EBX = tamaño del área para el XCR0 actual.
@@ -128,13 +128,13 @@ pub fn iniciar_cpu() {
     }
     TAM.store(tam as u64, Ordering::SeqCst);
     MASCARA.store(mascara, Ordering::SeqCst);
-    MODO.store(1, Ordering::SeqCst);
+    MODE.store(1, Ordering::SeqCst);
     let s = crate::drivers::serial::write_str;
     s("[FPU] XSAVE xcr0=");
     crate::drivers::serial::write_hex(mascara as usize);
     s(if mascara & XCR0_AVX != 0 { " AVX activo" } else { " sin AVX" });
     s(" soportado=");
-    crate::drivers::serial::write_hex(soportado as usize);
+    crate::drivers::serial::write_hex(supported as usize);
     s(" area=");
     crate::drivers::serial::write_usize(tam as usize);
     s("\n");
@@ -145,36 +145,36 @@ pub fn iniciar_cpu() {
 /// del actual, para ver en la misma máquina cuánto cuesta que el XCR0 del
 /// invitado no sea el del anfitrión. El estado del proceso se guarda antes de
 /// bajar el XCR0 (al quitar un componente se pierde) y se restaura después.
-pub fn sonda_cpuid(heredado: bool) -> u64 {
+pub fn probe_cpuid(inherited: bool) -> u64 {
     let actual = MASCARA.load(Ordering::Relaxed);
-    let prueba = if heredado { actual & (XCR0_X87 | XCR0_SSE | XCR0_AVX) } else { actual };
-    let cambia = MODO.load(Ordering::Relaxed) == 1 && prueba != actual;
+    let candidate = if inherited { actual & (XCR0_X87 | XCR0_SSE | XCR0_AVX) } else { actual };
+    let differs = MODE.load(Ordering::Relaxed) == 1 && candidate != actual;
     let flags: u64;
     unsafe { core::arch::asm!("pushfq; pop {}; cli", out(reg) flags, options(nomem)); }
-    let mut area = INICIAL;
+    let mut area = INITIAL;
     unsafe {
-        if cambia { guardar(&mut area); xsetbv(prueba); }
+        if differs { save(&mut area); xsetbv(candidate); }
     }
-    let mut mejor = u64::MAX;
+    let mut best = u64::MAX;
     for _ in 0..5 {
         let t0 = unsafe { core::arch::x86_64::_rdtsc() };
         for _ in 0..50 { core::hint::black_box(cpuid(0, 0)); }
-        mejor = mejor.min(unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0) / 50);
+        best = best.min(unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0) / 50);
     }
     unsafe {
-        if cambia { xsetbv(actual); restaurar(&area); }
+        if differs { xsetbv(actual); restore(&area); }
         if flags & 0x200 != 0 { core::arch::asm!("sti", options(nomem, nostack)); }
     }
-    mejor
+    best
 }
 
 /// `true` si AVX está habilitado (para `/proc/cpuinfo` y el diagnóstico).
-pub fn avx_activo() -> bool { MASCARA.load(Ordering::Relaxed) & XCR0_AVX != 0 }
+pub fn avx_enabled() -> bool { MASCARA.load(Ordering::Relaxed) & XCR0_AVX != 0 }
 
 /// Vuelca el estado vivo de la CPU en `area`.
 #[inline]
-pub unsafe fn guardar(area: *mut AreaFpu) {
-    if MODO.load(Ordering::Relaxed) == 1 {
+pub unsafe fn save(area: *mut AreaFpu) {
+    if MODE.load(Ordering::Relaxed) == 1 {
         let m = MASCARA.load(Ordering::Relaxed);
         core::arch::asm!("xsave64 [{}]", in(reg) area, in("eax") m as u32,
             in("edx") (m >> 32) as u32, options(nostack, preserves_flags));
@@ -185,8 +185,8 @@ pub unsafe fn guardar(area: *mut AreaFpu) {
 
 /// Carga `area` en la CPU.
 #[inline]
-pub unsafe fn restaurar(area: *const AreaFpu) {
-    if MODO.load(Ordering::Relaxed) == 1 {
+pub unsafe fn restore(area: *const AreaFpu) {
+    if MODE.load(Ordering::Relaxed) == 1 {
         let m = MASCARA.load(Ordering::Relaxed);
         core::arch::asm!("xrstor64 [{}]", in(reg) area, in("eax") m as u32,
             in("edx") (m >> 32) as u32, options(nostack, preserves_flags));
@@ -198,45 +198,45 @@ pub unsafe fn restaurar(area: *const AreaFpu) {
 /// El proceso `p` abandona esta CPU: guarda su estado. Sólo si el registro de
 /// pid de la CPU sigue nombrándolo (identidad estricta: `current_raw` puede
 /// devolver otro proceso y se le pisaría el área).
-pub unsafe fn salir(p: *mut crate::process::Process) {
+pub unsafe fn leave(p: *mut crate::process::Process) {
     if p.is_null() || (*p).pid == 0 || crate::arch::percpu::pid_actual() != (*p).pid {
         return;
     }
-    guardar(&mut (*p).fpu);
+    save(&mut (*p).fpu);
     (*p).fpu_ready = true;
 }
 
 /// El proceso `p` entra en esta CPU: carga su estado (o el inicial).
-pub unsafe fn entrar(p: *const crate::process::Process) {
+pub unsafe fn enter(p: *const crate::process::Process) {
     if p.is_null() { return; }
-    if (*p).fpu_ready { restaurar(&(*p).fpu); } else { restaurar(&INICIAL); }
+    if (*p).fpu_ready { restore(&(*p).fpu); } else { restore(&INITIAL); }
 }
 
 /// fork/clone: el hijo hereda el estado vivo (esta CPU ejecuta al padre).
-pub unsafe fn heredar(hijo: *mut crate::process::Process) {
-    guardar(&mut (*hijo).fpu);
-    (*hijo).fpu_ready = true;
+pub unsafe fn inherit(child: *mut crate::process::Process) {
+    save(&mut (*child).fpu);
+    (*child).fpu_ready = true;
 }
 
 /// exec: el proceso actual (en esta CPU) vuelve al estado inicial.
-pub unsafe fn reiniciar_actual(p: *mut crate::process::Process) {
+pub unsafe fn reset_current(p: *mut crate::process::Process) {
     (*p).fpu_ready = false;
-    restaurar(&INICIAL);
+    restore(&INITIAL);
 }
 
 /// Bytes que ocupa el estado en un marco de señal (área + `magic2`).
-pub fn tam_senal() -> usize {
-    if MODO.load(Ordering::Relaxed) == 1 { TAM.load(Ordering::Relaxed) as usize + 4 } else { 512 }
+pub fn signal_size() -> usize {
+    if MODE.load(Ordering::Relaxed) == 1 { TAM.load(Ordering::Relaxed) as usize + 4 } else { 512 }
 }
 
 /// Entrega de una señal: vuelca el estado vivo del proceso interrumpido en
 /// `dest` (el `fpstate` del ucontext, formato de Linux) y deja la CPU en el
 /// estado inicial para el manejador. Devuelve `true` si es formato XSAVE
 /// (para `UC_FP_XSTATE`). Los XMM bajos los pone el llamador desde el marco.
-pub unsafe fn volcar_para_senal(dest: &mut [u8]) -> bool {
-    let mut area = INICIAL;
-    guardar(&mut area);
-    let xsave = MODO.load(Ordering::Relaxed) == 1;
+pub unsafe fn dump_for_signal(dest: &mut [u8]) -> bool {
+    let mut area = INITIAL;
+    save(&mut area);
+    let xsave = MODE.load(Ordering::Relaxed) == 1;
     let tam = if xsave { TAM.load(Ordering::Relaxed) as usize } else { 512 };
     if dest.len() < tam + 4 { return false; }
     dest[..tam].copy_from_slice(&area.bytes[..tam]);
@@ -248,29 +248,29 @@ pub unsafe fn volcar_para_senal(dest: &mut [u8]) -> bool {
         dest[480..484].copy_from_slice(&(tam as u32).to_le_bytes());         // xstate_size
         dest[tam..tam + 4].copy_from_slice(&FP_XSTATE_MAGIC2.to_le_bytes());
     }
-    restaurar(&INICIAL);
+    restore(&INITIAL);
     xsave
 }
 
 /// `rt_sigreturn`: restaura el estado desde el `fpstate` del usuario (ya
 /// copiado a `src`), saneado para que un marco corrupto no provoque un #GP en
 /// el núcleo. Sin `magic1`/`magic2` se toma como FXSAVE puro (AVX inicial).
-pub unsafe fn restaurar_de_senal(src: &[u8]) {
-    let mut area = INICIAL;
-    let xsave = MODO.load(Ordering::Relaxed) == 1;
+pub unsafe fn restore_from_signal(src: &[u8]) {
+    let mut area = INITIAL;
+    let xsave = MODE.load(Ordering::Relaxed) == 1;
     let tam = if xsave { TAM.load(Ordering::Relaxed) as usize } else { 512 };
     let n = src.len().min(tam);
-    if n < 512 { restaurar(&INICIAL); return; }
+    if n < 512 { restore(&INITIAL); return; }
     area.bytes[..n].copy_from_slice(&src[..n]);
     let mx = u32::from_le_bytes([area.bytes[24], area.bytes[25], area.bytes[26], area.bytes[27]]);
     let mx = mx & MXCSR_MASK.load(Ordering::Relaxed) as u32;
     area.bytes[24..28].copy_from_slice(&mx.to_le_bytes());
     if xsave {
-        let leer32 = |o: usize| u32::from_le_bytes([src[o], src[o + 1], src[o + 2], src[o + 3]]);
-        let completo = n == tam && src.len() >= tam + 4
-            && leer32(464) == FP_XSTATE_MAGIC1 && leer32(tam) == FP_XSTATE_MAGIC2;
+        let read32 = |o: usize| u32::from_le_bytes([src[o], src[o + 1], src[o + 2], src[o + 3]]);
+        let complete = n == tam && src.len() >= tam + 4
+            && read32(464) == FP_XSTATE_MAGIC1 && read32(tam) == FP_XSTATE_MAGIC2;
         let m = MASCARA.load(Ordering::Relaxed);
-        let bv = if completo {
+        let bv = if complete {
             u64::from_le_bytes(area.bytes[512..520].try_into().unwrap_or([0; 8])) & m
         } else {
             for b in &mut area.bytes[576..] { *b = 0; }
@@ -279,5 +279,5 @@ pub unsafe fn restaurar_de_senal(src: &[u8]) {
         for b in &mut area.bytes[512..576] { *b = 0; }   // XCOMP_BV y reservados a cero
         area.bytes[512..520].copy_from_slice(&bv.to_le_bytes());
     }
-    restaurar(&area);
+    restore(&area);
 }

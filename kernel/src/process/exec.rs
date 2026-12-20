@@ -86,14 +86,14 @@ fn exec_leader_acked(tgid: u64, token: u64) -> bool {
             if (*p).exec_transaction != token { return false; }
             if !(*p).exec_parked && (*p).exec_retiring
                 && (*p).en_cpu == types::NO_CPU
-                && !crate::arch::percpu::pid_en_otra_cpu(tgid)
+                && !crate::arch::percpu::pid_on_other_cpu(tgid)
                 && exec_retire_allowed() {
                 (*p).exec_parked = true;
                 (*p).interruptible_wait = crate::process::WAIT_NONE; // [T-190] espera interna: ninguna señal la toca
                 (*p).state = ProcessState::Blocked;
                 (*p).sleep_until = 0;
             }
-            return (*p).exec_parked && !crate::arch::percpu::pid_en_otra_cpu(tgid);
+            return (*p).exec_parked && !crate::arch::percpu::pid_on_other_cpu(tgid);
         }
     }
     false
@@ -116,7 +116,7 @@ fn exec_request_leader_retire(tgid: u64, token: u64) -> Result<(), i64> {
         if !found { return Err(-3); }
     }
     if let Some(cpu) = running_cpu(tgid) {
-        let apic = crate::arch::smp::apic_id_de(cpu);
+        let apic = crate::arch::smp::apic_id_of(cpu);
         if apic != u32::MAX { let _ = crate::arch::smp::send_ipi(apic as u8, crate::arch::smp::IPI_VECTOR_RESCHEDULE); }
     }
     let observed = wait_without_bkl(200, || exec_leader_acked(tgid, token));
@@ -163,7 +163,7 @@ pub fn execve_from_thread(token: u64) -> Result<bool, i64> {
         let n = group_tids(pid, pid, &mut tids);
         for &t in tids.iter().take(n) { terminate_group_thread(t, 0); }
         if !wait_without_bkl(200, || group_threads(pid, pid) == 0
-            && !crate::arch::percpu::cr3_en_otra_cpu(cr3)) {
+            && !crate::arch::percpu::cr3_on_other_cpu(cr3)) {
             return Err(-11);
         }
         return Ok(false);
@@ -255,7 +255,7 @@ pub fn execve_from_thread(token: u64) -> Result<bool, i64> {
         (*cur).exec_parked = false;
         (*cur).leader_exited = false;
         (*cur).clear_child_tid = 0;
-        crate::arch::percpu::renombrar_pid_actual(tgid);
+        crate::arch::percpu::rename_current_pid(tgid);
     }
     drop(identity_table);
     crate::syscall::futex::withdraw(tid);

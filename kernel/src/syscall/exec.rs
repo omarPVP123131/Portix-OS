@@ -58,7 +58,7 @@ impl Drop for ExecCandidate {
     fn drop(&mut self) {
         if self.cr3 == 0 { return; }
         assert!(self.cr3 != paging::read_cr3()
-            && !crate::arch::percpu::cr3_en_otra_cpu(self.cr3),
+            && !crate::arch::percpu::cr3_on_other_cpu(self.cr3),
             "exec rollback: candidate is active");
         // The contiguous stack is one allocation, not sixteen independent
         // frames. Remove its mapped prefix before releasing it exactly once.
@@ -66,17 +66,17 @@ impl Drop for ExecCandidate {
             let base = process::USER_STACK_TOP - process::USER_STACK_SIZE;
             for i in 0..process::USER_STACK_SIZE / PAGE_SIZE {
                 let va = base + i * PAGE_SIZE;
-                if paging::pte_cruda(self.cr3, va).map_or(false, |pte|
-                    pte & paging::PRESENT != 0 || paging::es_protegida(pte)) {
+                if paging::raw_pte(self.cr3, va).map_or(false, |pte|
+                    pte & paging::PRESENT != 0 || paging::is_protected(pte)) {
                     paging::unmap_page(self.cr3, va).expect("exec rollback: stack unmap");
                 }
             }
-            paging::liberar_marcos_usuario_contiguos(self.stack, process::USER_STACK_SIZE / PAGE_SIZE);
+            paging::free_user_frames_contiguous(self.stack, process::USER_STACK_SIZE / PAGE_SIZE);
         }
         // Sparse walk of the lower canonical half: includes ELF/interpreter
         // and extended arguments. PTE removal prevents duplicate ref releases
         // when free_address_space subsequently destroys the private tables.
-        paging::free_user_pages_dispersos(self.cr3, 0, 0x0000_8000_0000_0000);
+        paging::free_user_pages_scattered(self.cr3, 0, 0x0000_8000_0000_0000);
         paging::free_address_space(self.cr3);
     }
 }
@@ -257,7 +257,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
         }
     };
     let _ = us_layout;
-    let us_base = match paging::asignar_marcos_usuario_contiguos(us_size / crate::mem::paging::PAGE_SIZE) { // [Fase B.4]
+    let us_base = match paging::allocate_user_frames_contiguous(us_size / crate::mem::paging::PAGE_SIZE) { // [Fase B.4]
         Some(b) => b,
         None => {
             serial::write_str("[EXEC] OOM: user stack\n");
@@ -292,7 +292,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // ── Phase 1: Place all strings ──
     // [T-004] Si las cadenas no caben con holgura en los 64 KiB iniciales (Linux
     // admite hasta 2 MiB de argumentos), van a páginas de la pila extendida
-    // justo debajo, mapeadas una a una (las libera `free_user_pages_dispersos`
+    // justo debajo, mapeadas una a una (las libera `free_user_pages_scattered`
     // en exit/execve y las copia `fork` como el resto de la pila extendida).
     const ARG_MAX_TOTAL: usize = 512 * 1024;
     let mut total_strings: usize = 0;
@@ -307,14 +307,14 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
         let np = (total_strings + paging::PAGE_SIZE - 1) / paging::PAGE_SIZE;
         for i in 0..np {
             let v = us_vaddr - (i + 1) * paging::PAGE_SIZE;
-            let Some(m) = paging::asignar_marco_usuario() else {
+            let Some(m) = paging::allocate_user_frame() else {
                 serial::write_str("[EXEC] OOM: paginas de argumentos\n");
                 return SyscallResult(-12i64 as u64, 0);
             };
-            // [T-224] Sin borrarlo aquí: `asignar_marco_usuario` ya lo entrega a cero.
+            // [T-224] Sin borrarlo aquí: `allocate_user_frame` ya lo entrega a cero.
             if paging::map_page(new_cr3, v, m, paging::PRESENT | paging::WRITABLE | paging::USER | paging::NO_EXECUTE).is_err() {
                 serial::write_str("[EXEC] mapeo de paginas de argumentos fallo\n");
-                paging::liberar_marco_usuario(m); // not installed: guard cannot see it
+                paging::free_user_frame(m); // not installed: guard cannot see it
                 return SyscallResult(-12i64 as u64, 0);
             }
             ext_pages.push(m);
@@ -558,37 +558,37 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     let forced_retire = T033_RETIRE_TIMEOUT.swap(false, core::sync::atomic::Ordering::SeqCst);
     #[cfg(not(portix_tlb_fault_test))]
     let forced_retire = false;
-    if old_cr3_pending != 0 && (forced_retire || crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pending)) {
+    if old_cr3_pending != 0 && (forced_retire || crate::arch::percpu::cr3_on_other_cpu(old_cr3_pending)) {
         // Preserve the caller's IF, as in exit and esperar_sin_cgn. The
         // temporary IRQ window must not leak into old-mm reclamation.
         let rf: u64;
         // SAFETY: `pushfq; pop` lee RFLAGS por la pila (equilibrada); no cambia nada.
         unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem, preserves_flags)); }
-        let d_cgn = crate::arch::bkl::soltar_todo();
+        let d_cgn = crate::arch::bkl::release_all();
         let t0 = crate::time::pit::ticks();
-        // SAFETY: ring 0 sin cerrojos (`soltar_todo` arriba): abrir IF solo deja entrar
+        // SAFETY: ring 0 sin cerrojos (`release_all` arriba): abrir IF solo deja entrar
         // interrupciones; abajo se restaura el IF de `rf`.
         unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
-        while (forced_retire || crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pending)) && crate::time::pit::ticks().wrapping_sub(t0) < 200 {
+        while (forced_retire || crate::arch::percpu::cr3_on_other_cpu(old_cr3_pending)) && crate::time::pit::ticks().wrapping_sub(t0) < 200 {
             core::hint::spin_loop();
         }
         // SAFETY: restaura IF=0, como estaba en `rf`.
         if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
-        crate::arch::bkl::retomar(d_cgn);
+        crate::arch::bkl::reacquire(d_cgn);
         #[cfg(portix_tlb_fault_test)]
         if forced_retire {
             let after: u64;
             // SAFETY: `pushfq; pop` lee RFLAGS por la pila (equilibrada); no cambia nada.
             unsafe { core::arch::asm!("pushfq; pop {}", out(reg) after, options(nomem, preserves_flags)); }
             assert_eq!(rf & 0x200, after & 0x200, "exec retirement leaked IF");
-            assert!(crate::arch::bkl::soy_dueno(), "exec retirement lost BKL");
+            assert!(crate::arch::bkl::is_owner(), "exec retirement lost BKL");
             serial::write_str(if rf & 0x200 == 0 {
                 "[T033-RETIRE-IF] before=0 after=0 bkl=1\n"
             } else {
                 "[T033-RETIRE-IF] before=1 after=1 bkl=1\n"
             });
         }
-        if forced_retire || crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pending) {
+        if forced_retire || crate::arch::percpu::cr3_on_other_cpu(old_cr3_pending) {
             #[cfg(portix_tlb_fault_test)]
             if forced_retire { serial::write_str("[T033-RETIRE-TIMEOUT] old_mm_and_stack_retained\n"); }
             serial::write_str("[T-017] execve: otra CPU sigue sobre el CR3 antiguo tras 2 s; tablas huerfanas\n");
@@ -605,7 +605,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
         // último muestreo de la imagen vieja antes de devolverla.
         process::muestrear_rss_actual(old_cr3_pending);
         if old_us_phys != 0 {
-            paging::liberar_marcos_usuario_contiguos(old_us_phys, us_size / crate::mem::paging::PAGE_SIZE);
+            paging::free_user_frames_contiguous(old_us_phys, us_size / crate::mem::paging::PAGE_SIZE);
         }
         if old_end_break > process::PROGRAM_BREAK_BASE {
             paging::free_user_heap_pages(old_cr3_pending, process::PROGRAM_BREAK_BASE, old_end_break);
@@ -613,8 +613,8 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
         if old_mmap_end > process::MMAP_BASE {
             paging::free_user_heap_pages(old_cr3_pending, process::MMAP_BASE, old_mmap_end);
         }
-        { let (lo, hi) = process::low_window_free(old_image_end); paging::free_user_pages_dispersos(old_cr3_pending, lo, hi); } // [Fase B.4]
-        { let (lo, hi) = process::extended_stack(); paging::free_user_pages_dispersos(old_cr3_pending, lo, hi); } // [T-004]
+        { let (lo, hi) = process::low_window_free(old_image_end); paging::free_user_pages_scattered(old_cr3_pending, lo, hi); } // [Fase B.4]
+        { let (lo, hi) = process::extended_stack(); paging::free_user_pages_scattered(old_cr3_pending, lo, hi); } // [T-004]
         paging::free_address_space(old_cr3_pending);
     }
     marks.mark(11);
@@ -629,8 +629,8 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     drop(exec_transaction);
     // Imagen nueva: estado x87/SSE/AVX inicial (FCW 0x037F, MXCSR 0x1F80), como Linux.
     // SAFETY: `proc` es el proceso en curso de esta CPU (`current_process`), que es lo que
-    // pide `fpu::reiniciar_actual`: restaura el estado FPU inicial en los registros de esta CPU.
-    unsafe { crate::arch::fpu::reiniciar_actual(proc as *mut _); }
+    // pide `fpu::reset_current`: restaura el estado FPU inicial en los registros de esta CPU.
+    unsafe { crate::arch::fpu::reset_current(proc as *mut _); }
     if proc.ptrace_traced {
         crate::process::stop_for_tracer(proc.pid, crate::process::signals::SIGTRAP as u8, initial_rip);
         crate::drivers::serial::write_str("[EXEC-STOP] PID=");
@@ -665,7 +665,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
         proc.ticks_used = 0;
         proc.fs_base = 0;
         proc.state = process::ProcessState::Ready;
-        crate::arch::smp::ap_ir_a_ocioso();
+        crate::arch::smp::ap_go_idle();
     }
 
     // Return (0, 0): no context switch, but modified IRET frame redirects to new program

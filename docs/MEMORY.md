@@ -91,7 +91,7 @@ El `stage2` de BIOS escribe las entradas E820 directamente en este formato.
 - Hoy, si el montículo se agota, el núcleo se para; RFC-0006 lo cambia por `ENOMEM` en el camino de
   las syscalls (T-062).
 
-## 4. Marcos de usuario (`mem/marcos.rs`, `mem/frames.rs`)
+## 4. Marcos de usuario (`mem/frame_alloc.rs`, `mem/frames.rs`)
 
 - La memoria de los procesos (imagen ELF, pila, `brk`, `mmap`, copias COW) sale de un asignador de
   marcos de 4 KiB independiente del montículo. Cubre la RAM utilizable que declara el firmware entre

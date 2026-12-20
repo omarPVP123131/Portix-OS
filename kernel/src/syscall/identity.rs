@@ -215,8 +215,8 @@ pub(super) fn sys_sysinfo(info_ptr: usize) -> i64 {
         loads: { let c = process::cpu_stats::load_average(0); [c[0] << (16 - process::cpu_stats::FSHIFT), c[1] << (16 - process::cpu_stats::FSHIFT), c[2] << (16 - process::cpu_stats::FSHIFT)] },
         // [b191 / T-011] Cifras reales: marcos de usuario del asignador físico (antes se
         // devolvía el montículo del núcleo, 64 MiB, y el JVM concluía "Too small maximum heap").
-        totalram: { let (t, _, _, _) = crate::mem::marcos::estadisticas(); (t * PAGE_SIZE) as u64 },
-        freeram: { let (_, l, _, _) = crate::mem::marcos::estadisticas(); (l * PAGE_SIZE) as u64 },
+        totalram: { let (t, _, _, _) = crate::mem::frame_alloc::stats(); (t * PAGE_SIZE) as u64 },
+        freeram: { let (_, l, _, _) = crate::mem::frame_alloc::stats(); (l * PAGE_SIZE) as u64 },
         sharedram: 0,
         bufferram: 0,
         totalswap: 0,

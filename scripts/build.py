@@ -71,7 +71,7 @@ BOOTBIN    = BUILD / "boot.bin"
 STAGE2BIN  = BUILD / "stage2.bin"
 KERNELBIN  = BUILD / "kernel.bin"
 ISROBJ     = BUILD / "isr.o"
-TRAMPOLINBIN = BUILD / "smp_trampolin.bin"
+TRAMPOLINBIN = BUILD / "smp_trampoline.bin"
 EFIBIN     = BUILD / "BOOTX64.EFI"
 
 PERSISTENT_DISK = DIST / "portix-persistent.img"
@@ -1237,7 +1237,7 @@ def clean():
 def fecha_de_la_fuente(generado, *fuentes):
     """[2.2.0] El fichero generado toma la fecha de su fuente más reciente.
 
-    cargo decide por fechas: `smp_trampolin.bin` (include_bytes! de smp.rs)
+    cargo decide por fechas: `smp_trampoline.bin` (include_bytes! de smp.rs)
     reensamblado con fecha de ahora recompilaba el núcleo entero en cada build,
     y en la CI siempre (build/ empieza vacío). Con la fecha de la fuente, sólo
     un cambio real en el .asm lo invalida (ver scripts/ci_cache_fuentes.py)."""
@@ -1270,11 +1270,11 @@ def assemble_boot():
     fecha_de_la_fuente(ISROBJ, *(KERNEL_DIR/"src"/"arch"/f for f in ("isr.asm", "isr_macros.inc")))  # T-262
     log(f"[OK]    isr.o — {ISROBJ.stat().st_size} bytes")
     # T-025: trampolín de arranque de los AP (binario plano, lo embebe smp.rs)
-    run(["nasm","-f","bin", KERNEL_DIR/"src"/"arch"/"smp_trampolin.asm","-o",TRAMPOLINBIN])
-    fecha_de_la_fuente(TRAMPOLINBIN, KERNEL_DIR/"src"/"arch"/"smp_trampolin.asm")
+    run(["nasm","-f","bin", KERNEL_DIR/"src"/"arch"/"smp_trampoline.asm","-o",TRAMPOLINBIN])
+    fecha_de_la_fuente(TRAMPOLINBIN, KERNEL_DIR/"src"/"arch"/"smp_trampoline.asm")
     tsz = TRAMPOLINBIN.stat().st_size
-    if tsz != 4096: log(f"[ERROR] smp_trampolin.bin={tsz}B (esperado 4096)"); sys.exit(1)
-    log(f"[OK]    smp_trampolin.bin — {tsz} bytes")
+    if tsz != 4096: log(f"[ERROR] smp_trampoline.bin={tsz}B (esperado 4096)"); sys.exit(1)
+    log(f"[OK]    smp_trampoline.bin — {tsz} bytes")
     if not STAGE2BIN.exists():
         run(["nasm","-f","bin","-w-implicit-abs-deprecated", f"-i{BOOT_DIR}/",
              "-DKERNEL_SECTORS=2400",

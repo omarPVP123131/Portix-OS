@@ -802,9 +802,9 @@ fn es_ruta_virtual(path: &str) -> bool {
 const INTENTOS_VFS: u32 = 4096;
 
 /// [2.2.0] El cerrojo del VFS; en un intento sin el cerrojo grande
-/// (`bkl::intento_activo`) no se espera: si está ocupado, el intento se aborta.
+/// (`bkl::attempt_active`) no se espera: si está ocupado, el intento se aborta.
 fn tomar_vfs() -> Option<crate::arch::spinlock::RwSpinGuard<'static, VfsState>> {
-    if crate::arch::bkl::intento_activo() {
+    if crate::arch::bkl::attempt_active() {
         // Espera acotada (el dueño suele ser otro `stat` de unos cientos de
         // ciclos): nunca indefinida con IF=0, el dueño podría estar esperando
         // el acuse de TLB de esta CPU. Agotada, el intento se repite con el
@@ -813,7 +813,7 @@ fn tomar_vfs() -> Option<crate::arch::spinlock::RwSpinGuard<'static, VfsState>> 
             if let Some(g) = VFS.try_lock() { return Some(g); }
             core::hint::spin_loop();
         }
-        crate::arch::bkl::abortar_intento();
+        crate::arch::bkl::abort_attempt();
         None
     } else {
         Some(VFS.lock())
@@ -823,7 +823,7 @@ fn tomar_vfs() -> Option<crate::arch::spinlock::RwSpinGuard<'static, VfsState>> 
 /// [2.2.0] El VFS compartido con otras CPU: sólo lo que admite lectores
 /// simultáneos (la tabla de montajes y los sistemas con
 /// `metadatos_concurrentes`). No da acceso a la ramfs ni a nada `&mut`.
-struct VfsLectura(crate::arch::spinlock::RwSpinLectura<'static, VfsState>);
+struct VfsLectura(crate::arch::spinlock::RwSpinRead<'static, VfsState>);
 impl VfsLectura {
     fn resolve_fs(&self, path: &str) -> (FsType, usize) { self.0.resolve_fs(path) }
     fn tiene_generico(&self, idx: usize) -> bool { self.0.genericos[idx].is_some() }
@@ -835,12 +835,12 @@ impl VfsLectura {
 
 /// Como `tomar_vfs`, compartido.
 fn tomar_vfs_lectura() -> Option<VfsLectura> {
-    if crate::arch::bkl::intento_activo() {
+    if crate::arch::bkl::attempt_active() {
         for _ in 0..INTENTOS_VFS {
             if let Some(g) = VFS.try_read() { return Some(VfsLectura(g)); }
             core::hint::spin_loop();
         }
-        crate::arch::bkl::abortar_intento();
+        crate::arch::bkl::abort_attempt();
         None
     } else {
         Some(VfsLectura(VFS.read()))
@@ -886,7 +886,7 @@ pub fn metadatos_de(path: &str, seguir: bool) -> Option<Option<crate::fs::Result
         if t != FsType::RamFs && !g.tiene_generico(idx) { return None; }
     }
     let r = con_fs(path, |fs| if seguir { fs.metadatos(path) } else { fs.metadatos_sin_seguir(path) });
-    if r.is_none() && crate::arch::bkl::intento_abortado() { return None; }
+    if r.is_none() && crate::arch::bkl::attempt_aborted() { return None; }
     Some(r)
 }
 
@@ -976,7 +976,7 @@ pub fn volcado_vencido() -> bool {
 pub fn volcar_si_vencido() {
     let vence = VOLCADO_VENCE.load(core::sync::atomic::Ordering::Relaxed);
     if vence == u64::MAX || crate::time::pit::ticks() < vence { return; }
-    if !crate::arch::bkl::soy_dueno() { return; }
+    if !crate::arch::bkl::is_owner() { return; }
     let Some(mut g) = VFS.try_lock() else { return; };
     VOLCADO_VENCE.store(u64::MAX, core::sync::atomic::Ordering::SeqCst);
     let ahora = crate::time::pit::ticks();

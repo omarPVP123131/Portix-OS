@@ -251,16 +251,16 @@ fn yield_stopped(frame: u64) -> u64 {
     let entry_frame = top.wrapping_sub(signals::KERNEL_FRAME_SIZE as u64);
     // `switch_away` aparca en el marco de entrada; un marco de Ring 3 lo es siempre.
     if top < signals::KERNEL_FRAME_SIZE as u64 || frame != entry_frame { return 0; }
-    let d_cgn = crate::arch::bkl::soltar_todo(); // [E3d] no retener el cerrojo detenido
+    let d_cgn = crate::arch::bkl::release_all(); // [E3d] no retener el cerrojo detenido
     loop {
         let next = process::switch_away();
         if next != 0 { return next; }
-        // SAFETY: ring 0 con IF=0 y sin cerrojos (`soltar_todo`): se espera una interrupción y se
+        // SAFETY: ring 0 con IF=0 y sin cerrojos (`release_all`): se espera una interrupción y se
         // vuelve con IF=0, como estaba.
         unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
         if !process::current_is_stopped() { break; }
     }
-    crate::arch::bkl::retomar(d_cgn);
+    crate::arch::bkl::reacquire(d_cgn);
     // SAFETY: como en `actual`: la ranura del proceso en curso de esta CPU; solo se tocan su
     // estado y sus registros de depuración.
     unsafe {

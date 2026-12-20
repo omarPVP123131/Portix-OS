@@ -371,7 +371,7 @@ impl CacheBloques {
         const MARCO: usize = 4096;
         if bs == 0 || bs > MARCO || MARCO % bs != 0 { return None; }
         if CACHE_GRANDE_OCUPADA.swap(true, Ordering::AcqRel) { return None; }
-        let (total, libres, _, _) = crate::mem::marcos::estadisticas();
+        let (total, libres, _, _) = crate::mem::frame_alloc::stats();
         let bytes = (total * MARCO / 16).min(CACHE_GRANDE_MAX).min(libres * MARCO / 4);
         // Múltiplo de VIAS ranuras: VIAS marcos dan VIAS * (MARCO / bs) ranuras.
         let quiero = (bytes / MARCO) / VIAS * VIAS;
@@ -381,14 +381,14 @@ impl CacheBloques {
         }
         let mut frames: Vec<usize> = Vec::with_capacity(quiero);
         while frames.len() < quiero {
-            match crate::mem::marcos::asignar() {
+            match crate::mem::frame_alloc::allocate() {
                 Some(p) => frames.push(crate::mem::paging::phys_to_virt(p)),
                 None => break,
             }
         }
         frames.truncate(frames.len() / VIAS * VIAS);
         if frames.len() * MARCO <= CACHE_BYTES {
-            for &v in &frames { crate::mem::marcos::liberar(crate::mem::paging::virt_to_phys(v)); }
+            for &v in &frames { crate::mem::frame_alloc::free(crate::mem::paging::virt_to_phys(v)); }
             CACHE_GRANDE_OCUPADA.store(false, Ordering::Release);
             return None;
         }
@@ -487,7 +487,7 @@ impl CacheBloques {
 impl Drop for CacheBloques {
     fn drop(&mut self) {
         if self.frames.is_empty() { return; }
-        for &v in &self.frames { crate::mem::marcos::liberar(crate::mem::paging::virt_to_phys(v)); }
+        for &v in &self.frames { crate::mem::frame_alloc::free(crate::mem::paging::virt_to_phys(v)); }
         CACHE_GRANDE_OCUPADA.store(false, core::sync::atomic::Ordering::Release);
     }
 }
@@ -687,7 +687,7 @@ impl Ext2 {
         }
         if self.cache.lock().buscar(b, bs, buf) { return Ok(()); }
         // [2.2.0] Sin el cerrojo grande no se va al disco: el intento se repite con él.
-        if crate::arch::bkl::intento_activo() { crate::arch::bkl::abortar_intento(); return Err(errno::EIO); }
+        if crate::arch::bkl::attempt_active() { crate::arch::bkl::abort_attempt(); return Err(errno::EIO); }
         let lba = self.lba_base + b as u64 * self.spb();
         let r = registry::with_device(self.device_id, |d| match d {
             Some(d) => d.read_sectors(lba, self.spb() as usize, &mut buf[..bs]).map_err(|_| errno::EIO),
@@ -790,7 +790,7 @@ impl Ext2 {
     fn leer_tramo(&self, ino: &Inodo, lb: u32, b: u32, ult_lb: u32,
                   cache_ind: &mut CacheInd, tramo: &mut Vec<u8>) {
         if self.cache.lock().contiene(b) { return; }
-        if crate::arch::bkl::intento_activo() { return; } // [2.2.0] sin disco (ver `leer_bloque`)
+        if crate::arch::bkl::attempt_active() { return; } // [2.2.0] sin disco (ver `leer_bloque`)
         let bs = self.bs as usize;
         let mut max = (TRAMO_BYTES / bs).max(1) as u32;
         // [2.2.0] Un bloque sucio (aún no volcado) no puede leerse del disco:

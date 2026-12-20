@@ -744,7 +744,7 @@ impl AtaDrive {
         for k in 0..n {
             c.wait_drq()?;
             Self::pio_read_sector(c, buf, (primero + k) * 512);
-            crate::mem::paging::respirar(); // [T-026] un sector leído: pasan las IRQ pendientes
+            crate::mem::paging::breathe(); // [T-026] un sector leído: pasan las IRQ pendientes
             let st = c.inb(reg::STATUS);
             if st & status::ERR != 0 {
                 return Err(AtaError::DeviceError(c.inb(reg::ERROR)));
@@ -764,7 +764,7 @@ impl AtaDrive {
         for k in 0..n {
             c.wait_drq()?;
             Self::pio_write_sector(c, buf, (primero + k) * 512);
-            crate::mem::paging::respirar(); // [T-026]
+            crate::mem::paging::breathe(); // [T-026]
         }
         let st = c.wait_not_busy()?;
         if st & status::ERR != 0 {
@@ -1378,7 +1378,7 @@ impl AtaDrive {
         // Limpia error e interrupción con los bits 5-6 del último sondeo.
         port_outb(bmb + bm::STATUS, (st_bm & 0x60) | 0x06);
         BM_BITS_DMA[canal].store((st_bm & 0x60) as u16, Ordering::Relaxed);
-        crate::mem::paging::respirar(); // [T-026]
+        crate::mem::paging::breathe(); // [T-026]
         // Las tres primeras órdenes dejan constancia (diagnóstico en la CI).
         if DMA_ORDENES.load(Ordering::Relaxed) < 3 {
             serial::write_str(if escribir { "[ATA-DMA] escritura lba=" } else { "[ATA-DMA] lectura lba=" });

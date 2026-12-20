@@ -186,12 +186,12 @@ pub fn tty_pump_from_irq() {
 pub fn smp_dump() {
     use crate::drivers::serial as uart;
     uart::write_str("[VOLCADO-SMP] cpus=");
-    uart::write_usize(crate::arch::smp::nucleos_en_linea());
+    uart::write_usize(crate::arch::smp::cores_online());
     uart::write_str(" cerrojo_grande dueno=");
-    uart::write_usize(crate::arch::bkl::dueno() as usize);
+    uart::write_usize(crate::arch::bkl::owner() as usize);
     uart::write_str("\n");
-    for i in 0..crate::arch::smp::nucleos_en_linea().min(crate::arch::percpu::MAX_CPUS) {
-        let b = crate::arch::percpu::por_indice(i);
+    for i in 0..crate::arch::smp::cores_online().min(crate::arch::percpu::MAX_CPUS) {
+        let b = crate::arch::percpu::by_index(i);
         uart::write_str("  cpu "); uart::write_usize(i);
         uart::write_str(" pid="); uart::write_usize(b.pid_actual.load(core::sync::atomic::Ordering::Relaxed) as usize);
         let (nr, phase) = crate::syscall::last_syscall(i);

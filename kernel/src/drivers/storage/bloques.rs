@@ -161,8 +161,8 @@ pub fn nodos() -> Vec<Nodo> {
     if let Some((c, v)) = TABLA.lock().as_ref() {
         if *c == cuenta { return v.clone(); }
     }
-    if crate::arch::bkl::intento_activo() {
-        crate::arch::bkl::abortar_intento();
+    if crate::arch::bkl::attempt_active() {
+        crate::arch::bkl::abort_attempt();
         return Vec::new();
     }
     let v = explorar(cuenta);

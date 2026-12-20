@@ -103,8 +103,8 @@ fn clear_life(r: usize, publish: bool, now: u64) {
 }
 /// Fallos de página (todos) y sus ciclos dentro del manejador.
 /// [2.2.0] Por CPU: se suman en cada fallo y la línea global rebotaba.
-pub static PAGE_FAULTS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
-pub static PAGE_FAULT_CYCLES: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
+pub static PAGE_FAULTS: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
+pub static PAGE_FAULT_CYCLES: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
 /// Pone la marca de `pid` en `marks` y, si había una en `previous_ones`,
 /// acumula el tramo `i` desde ella.
 pub fn bucket(previous_ones: Option<(&[AtomicU64; 64], usize)>, pid: u64, marks: Option<&[AtomicU64; 64]>) {

@@ -15,7 +15,7 @@ use super::*;
 /// Hasta b187 TODAS las `*at` ignoraban `dirfd` y resolvían contra `cwd`:
 /// `find /tmp/a` fallaba con ENOENT en el primer subdirectorio.
 /// [T-224] Tras un `Spinlock` en vez de dos `static mut`: solo se escribe y se lee
-/// con el cerrojo grande (los intentos sin él no lo miran: `bkl::intento_activo`),
+/// con el cerrojo grande (los intentos sin él no lo miran: `bkl::attempt_active`),
 /// así que el cerrojo propio nunca espera, y las lecturas dejan de ser `unsafe`.
 struct DirfdBase {
     path: [u8; 256],
@@ -28,7 +28,7 @@ static DIRFD_BASE: crate::arch::spinlock::Spinlock<DirfdBase> =
 /// Copia de la base del `dirfd` activo, o `None` si no hay (o en un intento sin el
 /// cerrojo grande, que siempre va con AT_FDCWD y no debe leer la de otra CPU).
 fn dirfd_base() -> Option<alloc::string::String> {
-    if crate::arch::bkl::intento_activo() { return None; }
+    if crate::arch::bkl::attempt_active() { return None; }
     let base = DIRFD_BASE.lock();
     if base.len == 0 { return None; }
     Some(alloc::string::String::from(core::str::from_utf8(&base.path[..base.len]).unwrap_or("/")))

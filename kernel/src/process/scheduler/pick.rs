@@ -55,13 +55,13 @@ pub fn setup_kernel_stack(proc: &mut Process) {
 }
 
 /// [2.2.0] Ranura del proceso `pid` (vivo) para esta CPU: primero la pista de
-/// `PerCpu::proceso_cache`, con la misma condición que el recorrido (pid y no
+/// `PerCpu::process_cache`, con la misma condición que el recorrido (pid y no
 /// `Dead`; los pid vivos son únicos), y si falla el recorrido, que la renueva.
 /// Antes cada syscall recorría la tabla de 64 ranuras varias veces.
 #[inline]
 pub(crate) unsafe fn find_by_current_pid(pid: u64) -> *mut Process {
     let pc = crate::arch::percpu::actual();
-    let c = pc.proceso_cache.load(core::sync::atomic::Ordering::Relaxed) as *mut Process;
+    let c = pc.process_cache.load(core::sync::atomic::Ordering::Relaxed) as *mut Process;
     if !c.is_null() && (*c).pid == pid && (*c).state != ProcessState::Dead {
         return c;
     }
@@ -69,7 +69,7 @@ pub(crate) unsafe fn find_by_current_pid(pid: u64) -> *mut Process {
     for p in &table.processes {
         let ptr = p.as_ptr() as *mut Process;
         if (*ptr).pid == pid && (*ptr).state != ProcessState::Dead {
-            pc.proceso_cache.store(ptr as u64, core::sync::atomic::Ordering::Relaxed);
+            pc.process_cache.store(ptr as u64, core::sync::atomic::Ordering::Relaxed);
             return ptr;
         }
     }
@@ -127,7 +127,7 @@ pub unsafe fn pick_next_ready() -> *mut Process {
     let cpu_id = crate::arch::smp::current_cpu_id();
     // [2.2.0] Los bits de la máscara son CPUs lógicas (las de `getcpu` y
     // `sched_getaffinity`), no APIC ID.
-    let cpu_mask = 1u64 << (crate::arch::percpu::indice_actual() as u64 & 63);
+    let cpu_mask = 1u64 << (crate::arch::percpu::current_index() as u64 & 63);
 
     let mut start = 0;
     for (i, p) in guard.processes.iter().enumerate() {
@@ -149,10 +149,10 @@ pub unsafe fn pick_next_ready() -> *mut Process {
         let ptr = guard.processes[start].as_ptr() as *mut Process;
         let aff = (*ptr).affinity_mask;
         let is_eligible = aff == 0 || (aff & cpu_mask) != 0;
-        let mi_idx = crate::arch::percpu::indice_actual() as u8;
+        let mi_idx = crate::arch::percpu::current_index() as u8;
         if (*ptr).state == ProcessState::Ready && !(*ptr).retire_claiming && !(*ptr).exec_parked && !(*ptr).exec_retiring && (*ptr).pid != current_pid && is_eligible
             && (is_bsp || ((*ptr).ring3_ret_addr == 0 && ((*ptr).ppid != 0 || (*ptr).is_thread || init_for_ap(&*ptr))))
-            && !crate::arch::percpu::pid_en_otra_cpu((*ptr).pid)
+            && !crate::arch::percpu::pid_on_other_cpu((*ptr).pid)
             && ((*ptr).en_cpu == crate::process::types::NO_CPU || (*ptr).en_cpu == mi_idx) {
             (*ptr).last_cpu = cpu_id;
             (*ptr).en_cpu = mi_idx; // [E3d] esta CPU se sube a su contexto
@@ -189,7 +189,7 @@ pub unsafe fn pick_next_ready() -> *mut Process {
 pub fn warn_if_double(pid: u64, where_cpu: &str) {
     if let Some(c) = crate::process::running_cpu(pid) {
         serial::write_str("[DOBLE] cpu ");
-        serial::write_usize(crate::arch::percpu::indice_actual());
+        serial::write_usize(crate::arch::percpu::current_index());
         serial::write_str(" reanuda PID ");
         serial::write_usize(pid as usize);
         serial::write_str(" que ejecuta la cpu ");
@@ -258,12 +258,12 @@ pub unsafe fn prepare_cpu_for(next: *mut Process) {
     warn_if_double((*next).pid, "preparar_cpu_para");
     (*next).state = ProcessState::Running;
     (*next).interruptible_wait = crate::process::WAIT_NONE; // [T-190]
-    (*next).en_cpu = crate::arch::percpu::indice_actual() as u8;
+    (*next).en_cpu = crate::arch::percpu::current_index() as u8;
     (*next).ticks_used = 0;
     set_tss_rsp0((*next).kernel_stack_top as u64);
-    crate::arch::percpu::fijar_pid_actual((*next).pid);
+    crate::arch::percpu::set_current_pid((*next).pid);
     crate::arch::debug_regs::apply_for(&*next);
-    crate::arch::fpu::entrar(next);
+    crate::arch::fpu::enter(next);
     let current_cr3 = paging::read_cr3();
     if (*next).cr3 != current_cr3 {
         paging::write_cr3((*next).cr3);

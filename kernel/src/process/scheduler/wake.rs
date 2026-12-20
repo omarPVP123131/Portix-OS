@@ -22,7 +22,7 @@ pub static SLICE_WITHOUT_OTHER: core::sync::atomic::AtomicU64 = core::sync::atom
 static PICK_WITHOUT_LOCK: [core::sync::atomic::AtomicBool; crate::arch::percpu::MAX_CPUS] =
     [const { core::sync::atomic::AtomicBool::new(false) }; crate::arch::percpu::MAX_CPUS];
 pub(super) fn pick_without_lock() -> &'static core::sync::atomic::AtomicBool {
-    &PICK_WITHOUT_LOCK[crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1)]
+    &PICK_WITHOUT_LOCK[crate::arch::percpu::current_index().min(crate::arch::percpu::MAX_CPUS - 1)]
 }
 pub static WAKE_WOKEN: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// Barridos en los que un plazo YA vencido seguía sin despertar (una vez por
@@ -207,13 +207,13 @@ pub fn wait_hlt_preemptible() {
         // [T-025 E3d] Punto de espera: se suelta el cerrojo grande para que
         // otra CPU pueda entrar al núcleo (el escritor de la tubería que este
         // lector espera, por ejemplo) y se retoma al despertar.
-        let d_cgn = crate::arch::bkl::soltar_todo();
+        let d_cgn = crate::arch::bkl::release_all();
         crate::arch::percpu::actual().preempt_ok.store(true, core::sync::atomic::Ordering::SeqCst);
         // [T-112] Una IPI de replanificar que llegó entre dos `hlt` se atiende ahora.
         crate::arch::smp::resend_pending_reschedule();
         core::arch::asm!("sti; hlt; cli", options(nomem, nostack));
         crate::arch::percpu::actual().preempt_ok.store(false, core::sync::atomic::Ordering::SeqCst);
-        crate::arch::bkl::retomar(d_cgn);
+        crate::arch::bkl::reacquire(d_cgn);
         // [T-112] Lo que el proceso escribió antes de esperar se ve ya en la consola.
         crate::ui::terminal_r3::pintar_pendiente();
         // [2.2.0] Volcado diferido de ext2 vencido: con todo el sistema esperando

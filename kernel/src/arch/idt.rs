@@ -77,8 +77,8 @@ struct Stack16K([u8; 16384]);
 // init_idt() antes de que cualquier concurrencia sea posible. No necesitan
 // Spinlock porque son read-only después del boot.
 // [T-025 E3b] Una pila de #DF y una TSS por CPU (índice lógico de `percpu`).
-pub const N_CPUS_TABLAS: usize = crate::arch::smp::MAX_CORES;
-const TSS_VACIA: Tss = Tss {
+pub const N_CPU_TABLES: usize = crate::arch::smp::MAX_CORES;
+const EMPTY_TSS: Tss = Tss {
     _res0:0, rsp:[0;3], _res1:0, ist:[0;7], _res2:0, _res3:0,
     iomap_base: core::mem::size_of::<Tss>() as u16,
 };
@@ -87,8 +87,8 @@ const TSS_VACIA: Tss = Tss {
 // estáticas de 16 KiB lo pisaban (el asignador de marcos arrancaba con 0 marcos).
 // Las de los AP se reservan en el montículo al arrancar cada AP.
 static mut DF_STACK: Stack16K = Stack16K([0u8; 16384]);
-static mut DF_STACK_AP: [u64; N_CPUS_TABLAS] = [0; N_CPUS_TABLAS];
-static mut TSS: [Tss; N_CPUS_TABLAS] = [TSS_VACIA; N_CPUS_TABLAS];
+static mut DF_STACK_AP: [u64; N_CPU_TABLES] = [0; N_CPU_TABLES];
+static mut TSS: [Tss; N_CPU_TABLES] = [EMPTY_TSS; N_CPU_TABLES];
 
 // ── GDT con 7 entradas: NULL | KERN_CODE | KERN_DATA | USER_DATA | USER_CODE | TSS_LOW | TSS_HIGH
 #[repr(C, align(16))]
@@ -117,10 +117,10 @@ const GDT_BASE: Gdt = Gdt {
 // sólo el descriptor de TSS (0x28) apunta a la TSS de esa CPU. Antes había una
 // única TSS y los AP ni siquiera cargaban `tr` (no podían recibir una
 // interrupción desde Ring 3 ni un #DF con pila propia).
-static mut GDT: [Gdt; N_CPUS_TABLAS] = [GDT_BASE; N_CPUS_TABLAS];
+static mut GDT: [Gdt; N_CPU_TABLES] = [GDT_BASE; N_CPU_TABLES];
 
 // SAFETY: Init-once. GDT_PTR e IDT_PTR se escriben antes de lgdt/lidt.
-static mut GDT_PTR: [GdtPtr; N_CPUS_TABLAS] = [GdtPtr { limit:0, base:0 }; N_CPUS_TABLAS];
+static mut GDT_PTR: [GdtPtr; N_CPU_TABLES] = [GdtPtr { limit:0, base:0 }; N_CPU_TABLES];
 static mut IDT_PTR: IdtPtr = IdtPtr { limit:0, base:0 };
 
 // SAFETY: Init-once. IDT se escribe en init_idt() antes de habilitar IRQs.
@@ -140,7 +140,7 @@ extern "C" {
     pub fn ipi_stub_f1();
     pub fn ipi_stub_f2();
     pub fn ap_timer_handler();
-    pub fn ipi_stub_espurio();
+    pub fn ipi_stub_spurious();
     fn irq0_handler();
     fn irq1_handler();
     fn irq12_handler();
@@ -154,14 +154,14 @@ extern "C" {
 
 /// TSS de la CPU que ejecuta (índice lógico por `percpu`).
 pub fn get_tss_ptr() -> *mut Tss {
-    let i = crate::arch::percpu::indice_actual().min(N_CPUS_TABLAS - 1);
+    let i = crate::arch::percpu::current_index().min(N_CPU_TABLES - 1);
     unsafe { core::ptr::addr_of_mut!(TSS[i]) }
 }
 
 /// [E3b] Dirección de la TSS de la CPU `i` (para `/proc/smp`: cada CPU debe
 /// tener la suya, distinta de las demás).
-pub fn tss_direccion(i: usize) -> u64 {
-    unsafe { core::ptr::addr_of!(TSS[i.min(N_CPUS_TABLAS - 1)]) as u64 }
+pub fn tss_address(i: usize) -> u64 {
+    unsafe { core::ptr::addr_of!(TSS[i.min(N_CPU_TABLES - 1)]) as u64 }
 }
 
 /// [E3b] Selector `tr` cargado en la CPU que ejecuta (0 si no hay TSS).
@@ -173,8 +173,8 @@ pub fn tr_actual() -> u16 {
 
 /// [E3b] Rellena la TSS `i` (IST1 = pila de #DF propia, RSP0 = `rsp0`) y el
 /// descriptor de TSS de la GDT `i`; deja `GDT_PTR[i]` listo para `lgdt`.
-unsafe fn preparar_tablas_cpu(i: usize, rsp0: u64) {
-    let i = i.min(N_CPUS_TABLAS - 1);
+unsafe fn prepare_cpu_tables(i: usize, rsp0: u64) {
+    let i = i.min(N_CPU_TABLES - 1);
     let df_top = if i == 0 {
         (core::ptr::addr_of!(DF_STACK) as *const u8).add(core::mem::size_of::<Stack16K>()) as u64
     } else {
@@ -209,7 +209,7 @@ pub unsafe fn init_idt() {
     let kernel_stack_top = core::ptr::addr_of!(crate::__stack_top) as u64;
 
     // 1-2. [E3b] TSS/GDT de la CPU 0 (BSP): IST1 para #DF + RSP0 para ring 3 → ring 0.
-    preparar_tablas_cpu(0, kernel_stack_top);
+    prepare_cpu_tables(0, kernel_stack_top);
 
     // 3. Dump GDT content to serial for debugging
     {
@@ -352,7 +352,7 @@ pub unsafe fn init_idt() {
     core::arch::asm!("out 0xA1, al", in("al") 0xAFu8, options(nostack, nomem)); // Unmask IRQ12 (bit4), IRQ14 (bit6), IRQ15 (bit7)
 
     // 13. MSR setup for syscall/sysret ([E3d] compartido con los AP)
-    configurar_msrs_syscall(true);
+    configure_syscall_msrs(true);
 
     // 14. Enable interrupts
     asm!("sti", options(nostack, preserves_flags));
@@ -364,7 +364,7 @@ pub unsafe fn init_idt() {
 /// `syscall` (musl/glibc) de un proceso en un AP saltaba a LSTAR=0 con CS=0 y
 /// sin `swapgs` (`[GS!]` con RSP de usuario, `invalid_opcode` RIP=0x3). Los
 /// binarios nativos (`int 0x80`) no lo delataban.
-pub unsafe fn configurar_msrs_syscall(imprimir: bool) {
+pub unsafe fn configure_syscall_msrs(verbose: bool) {
     // Enable SCE (System Call Extension) bit 0 in IA32_EFER (0xC000_0080)
     let efer_msr = 0xC000_0080u32;
     let mut efer_lo: u32;
@@ -391,7 +391,7 @@ pub unsafe fn configurar_msrs_syscall(imprimir: bool) {
     // respondía #GP en este wrmsr y los 4 arranques reales morían aquí.
     let star = (KERNEL_CS as u64) << 32 | ((KERNEL_DS as u64) | 3) << 48;
     // DEBUG: print star before wrmsr
-    if imprimir {
+    if verbose {
     crate::drivers::serial::write_str("star=");
     let hex = b"0123456789ABCDEF";
     let hi = (star >> 32) as u32;
@@ -432,31 +432,31 @@ pub unsafe fn configurar_msrs_syscall(imprimir: bool) {
 // ─────────────────────────────────────────────────────────────────────────────
 // T-025 SMP — SOLO AÑADIDOS. Vectores de IPI y carga de tablas en los AP.
 // ─────────────────────────────────────────────────────────────────────────────
-pub const VECTOR_IPI_PRUEBA: u8 = 0xF0;
+pub const VECTOR_IPI_TEST: u8 = 0xF0;
 pub const VECTOR_IPI_TLB: u8 = 0xF1;
 pub const VECTOR_IPI_REPLANIFICAR: u8 = 0xF2;
 /// [E3b] Temporizador LAPIC de cada AP (no es una IPI, pero comparte el stub).
-pub const VECTOR_TEMPORIZADOR_LAPIC: u8 = 0xF3;
-pub const VECTOR_IPI_ESPURIO: u8 = 0xFF;
+pub const VECTOR_LAPIC_TIMER: u8 = 0xF3;
+pub const VECTOR_IPI_SPURIOUS: u8 = 0xFF;
 
 /// Instala los vectores de IPI en la IDT compartida (DPL 0, puerta de
 /// interrupción). Debe llamarse en el BSP tras `init_idt`, antes de arrancar
 /// los AP. No toca ningún vector existente.
-pub unsafe fn instalar_vectores_ipi() {
+pub unsafe fn install_ipi_vectors() {
     macro_rules! h { ($f:expr) => { $f as *const () as u64 } }
-    IDT[VECTOR_IPI_PRUEBA as usize].set_handler(h!(ipi_stub_f0));
+    IDT[VECTOR_IPI_TEST as usize].set_handler(h!(ipi_stub_f0));
     IDT[VECTOR_IPI_TLB as usize].set_handler(h!(ipi_stub_f1));
     IDT[VECTOR_IPI_REPLANIFICAR as usize].set_handler(h!(ipi_stub_f2));
-    IDT[VECTOR_TEMPORIZADOR_LAPIC as usize].set_handler(h!(ap_timer_handler));
-    IDT[VECTOR_IPI_ESPURIO as usize].set_handler(h!(ipi_stub_espurio));
+    IDT[VECTOR_LAPIC_TIMER as usize].set_handler(h!(ap_timer_handler));
+    IDT[VECTOR_IPI_SPURIOUS as usize].set_handler(h!(ipi_stub_spurious));
 }
 
 /// [E3b] Carga en el núcleo actual (el AP de índice lógico `idx`) su GDT (con
 /// su propia TSS: IST1 de #DF y RSP0 propios), recarga CS/DS/SS, carga `tr` y
 /// la IDT compartida. `rsp0` = cima de la pila de núcleo de ese AP.
-pub unsafe fn cargar_tablas_ap(idx: usize, rsp0: u64) {
-    let i = idx.min(N_CPUS_TABLAS - 1);
-    preparar_tablas_cpu(i, rsp0);
+pub unsafe fn load_ap_tables(idx: usize, rsp0: u64) {
+    let i = idx.min(N_CPU_TABLES - 1);
+    prepare_cpu_tables(i, rsp0);
     asm!("lgdt [{p}]", p = in(reg) core::ptr::addr_of!(GDT_PTR[i]),
          options(nostack, preserves_flags, readonly));
     reload_segments();
@@ -468,7 +468,7 @@ pub unsafe fn cargar_tablas_ap(idx: usize, rsp0: u64) {
         out("ax") _, options(nostack, preserves_flags)
     );
     asm!("ltr ax", in("ax") TSS_SEL, options(nostack, preserves_flags));
-    configurar_msrs_syscall(false); // [E3d] puerta `syscall` también en el AP
+    configure_syscall_msrs(false); // [E3d] puerta `syscall` también en el AP
     asm!("lidt [{p}]", p = in(reg) core::ptr::addr_of!(IDT_PTR),
          options(nostack, preserves_flags, readonly));
 }

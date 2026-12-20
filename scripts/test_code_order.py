@@ -100,6 +100,12 @@ class Stripping(unittest.TestCase):
         self.assertEqual(self.names("a.asm", 'leer_disco: mov ax, 1 ; proceso\n db "tabla", 0\n'),
                          ["leer_disco", "mov", "ax", "db"])
 
+    def test_nasm_include_files_count_like_asm(self):
+        """Los trozos `.inc` que se meten con `%include` (T-262) se miran como el `.asm`."""
+        self.assertIn(".inc", co.EXTENSIONS)
+        self.assertEqual(self.names("a.inc", '.sin_punto: inc word [rd_lecturas] ; fin\n'),
+                         ["sin_punto", "inc", "word", "rd_lecturas"])
+
     def test_shell_counts_only_defined_names(self):
         source = ('# proceso\nleer_tabla() { local hijo=1; RUTA=x; echo "fin de proceso"; }\n'
                   'for fichero in a b; do cp origen destino; done\n')

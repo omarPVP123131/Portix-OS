@@ -186,7 +186,7 @@ pub fn disponible() -> bool {
 }
 
 fn liberar_paginas(pages: &[usize]) {
-    for &page in pages { paging::liberar_marco_usuario(page); }
+    for &page in pages { paging::free_user_frame(page); }
 }
 
 pub fn create_dumb(width: u32, height: u32, bpp: u32, flags: u32) -> Result<DumbInfo, i64> {
@@ -205,13 +205,13 @@ pub fn create_dumb(width: u32, height: u32, bpp: u32, flags: u32) -> Result<Dumb
     let mut pages = Vec::new();
     if pages.try_reserve(count).is_err() { return Err(-12); }
     for _ in 0..count {
-        let Some(page) = paging::asignar_marco_usuario() else {
+        let Some(page) = paging::allocate_user_frame() else {
             liberar_paginas(&pages);
             return Err(-12);
         };
         unsafe { core::ptr::write_bytes(paging::phys_to_virt(page) as *mut u8, 0, paging::PAGE_SIZE); }
         if frames::retain(page) == 0 {
-            paging::liberar_marco_usuario(page);
+            paging::free_user_frame(page);
             liberar_paginas(&pages);
             return Err(-12);
         }

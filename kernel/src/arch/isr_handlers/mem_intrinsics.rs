@@ -10,7 +10,7 @@ use super::*;
 #[no_mangle]
 #[allow(suspicious_runtime_symbol_definitions)]
 // [T-026] `rep stosq`/`rep movsq` en vez de un bucle de bytes `volatile`: el
-// perfil de `marcos::asignar` (/proc/smp `marcos_perfil_mciclos`) daba ~78 000
+// perfil de `frame_alloc::allocate` (/proc/smp `marcos_perfil_mciclos`) daba ~78 000
 // ciclos por poner a cero un marco de 4 KiB (14 009 Mciclos en una pasada de la
 // JVM), diez veces más que copiar el mismo marco. Todo el núcleo pasa por aquí
 // (`write_bytes`, `copy_nonoverlapping`, `vec![0; n]`). Inline asm: el
@@ -61,7 +61,7 @@ pub unsafe extern "C" fn memcpy(d: *mut u8, s: *const u8, n: usize) -> *mut u8 {
 
 /// [2.2.0] La CPU anuncia ERMS (fijado una vez al arrancar, `init_cpu_features`).
 static ERMS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-pub fn fijar_erms(si: bool) { ERMS.store(si, Ordering::Relaxed); }
+pub fn set_erms(si: bool) { ERMS.store(si, Ordering::Relaxed); }
 pub fn erms() -> bool { ERMS.load(Ordering::Relaxed) }
 
 #[no_mangle]

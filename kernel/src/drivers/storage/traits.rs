@@ -14,7 +14,7 @@ use crate::drivers::storage::ata::{AtaError, DriveInfo};
 /// de bloque pasa por aquí: un único turno por operación de dispositivo.
 ///
 /// No hay puntos de conmutación dentro de las secciones (el PIO son bucles de
-/// sondeo con `respirar()`), así que un `Spinlock` llano basta: nadie puede
+/// sondeo con `breathe()`), así que un `Spinlock` llano basta: nadie puede
 /// reentrar en la misma CPU. No usar desde contexto de interrupción.
 pub static IO_BLOQUE: Spinlock<()> = Spinlock::new(());
 

@@ -24,18 +24,18 @@ static ACTIVE: AtomicU64 = AtomicU64::new(0);
 const PAGE_SIZE: usize = 4096;
 mod process { pub const USER_STACK_SIZE: usize = 4 * 4096; pub const USER_STACK_TOP: usize = 0x100000; }
 mod crate_arch_stub { pub fn active(c: u64) -> bool { c == super::ACTIVE.load(super::Ordering::SeqCst) } }
-mod arch { pub mod percpu { pub fn cr3_en_otra_cpu(c: u64) -> bool { super::super::crate_arch_stub::active(c) } } }
+mod arch { pub mod percpu { pub fn cr3_on_other_cpu(c: u64) -> bool { super::super::crate_arch_stub::active(c) } } }
 mod paging {
     pub const PRESENT: u64 = 1;
     pub fn read_cr3() -> u64 { super::ACTIVE.load(super::Ordering::SeqCst) }
-    pub fn es_protegida(_: u64) -> bool { false }
-    pub fn pte_cruda(_: u64, va: usize) -> Option<u64> {
+    pub fn is_protected(_: u64) -> bool { false }
+    pub fn raw_pte(_: u64, va: usize) -> Option<u64> {
         let base = super::process::USER_STACK_TOP - super::process::USER_STACK_SIZE;
         if va < base + 2 * super::PAGE_SIZE { Some(PRESENT) } else { None }
     }
     pub fn unmap_page(_: u64, _: usize) -> Result<(), &'static str> { super::LOG.lock().unwrap().push("unmap"); Ok(()) }
-    pub fn liberar_marcos_usuario_contiguos(_: usize, _: usize) { super::LOG.lock().unwrap().push("stack_free"); }
-    pub fn free_user_pages_dispersos(_: u64, lo: usize, hi: usize) { assert_eq!(lo, 0); assert_eq!(hi, 0x800000000000); super::LOG.lock().unwrap().push("sparse_free"); }
+    pub fn free_user_frames_contiguous(_: usize, _: usize) { super::LOG.lock().unwrap().push("stack_free"); }
+    pub fn free_user_pages_scattered(_: u64, lo: usize, hi: usize) { assert_eq!(lo, 0); assert_eq!(hi, 0x800000000000); super::LOG.lock().unwrap().push("sparse_free"); }
     pub fn free_address_space(_: u64) { super::LOG.lock().unwrap().push("root_free"); }
 }
 '''

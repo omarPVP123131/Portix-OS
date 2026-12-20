@@ -123,7 +123,7 @@ pub(super) fn setup_user_handler(
     // señal. Es lo que Linux hace y lo que faltaba tras arreglar la página de
     // RSP: con `alloca(8192)` en el manejador, `frame_ptr` quedaba sin mapear y
     // la rama D terminaba el proceso (code=145).
-    if !crate::mem::paging::preparar_rango_de_pila(frame_ptr as usize, SIGFRAME_SIZE + 16) {
+    if !crate::mem::paging::prepare_stack_range(frame_ptr as usize, SIGFRAME_SIZE + 16) {
         crate::drivers::serial::write_str("[SIGX-F] fp=");
         crate::drivers::serial::write_hex(frame_ptr as usize);
         crate::drivers::serial::write_str(" rsp=");
@@ -131,7 +131,7 @@ pub(super) fn setup_user_handler(
         crate::drivers::serial::write_str("\n");
         return Err(-14);
     }
-    if !crate::mem::paging::preparar_rango_de_pila(slot as usize, 8) {
+    if !crate::mem::paging::prepare_stack_range(slot as usize, 8) {
         crate::drivers::serial::write_str("[SIGX-E]\n");
         return Err(-14);
     }
@@ -214,7 +214,7 @@ pub(super) fn setup_user_handler(
         // Linux); el manejador arranca con el inicial. Antes: FCW y MXCSR fijos y
         // sin YMM, y un manejador con AVX (vzeroupper) borraba las mitades altas
         // del código interrumpido (el JIT del JVM).
-        if unsafe { crate::arch::fpu::volcar_para_senal(&mut uc[UC_FXSAVE..]) } {
+        if unsafe { crate::arch::fpu::dump_for_signal(&mut uc[UC_FXSAVE..]) } {
             w(&mut uc, 0, 1); // uc_flags = UC_FP_XSTATE
         }
         let xmm = unsafe { core::slice::from_raw_parts(frame_rsp as *const u8, 256) };

@@ -133,7 +133,7 @@ pub fn report_overflow(source: &str, fault_addr: u64, rip: u64, rsp: u64) {
     serial::write_str("): pid=");
     serial::write_usize(crate::arch::percpu::pid_actual() as usize);
     serial::write_str(" cpu=");
-    serial::write_usize(crate::arch::percpu::indice_actual());
+    serial::write_usize(crate::arch::percpu::current_index());
     serial::write_str(" cr2=");
     serial::write_hex(fault_addr as usize);
     serial::write_str(" guarda=[");

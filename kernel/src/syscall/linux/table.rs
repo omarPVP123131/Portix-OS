@@ -383,7 +383,7 @@ pub(in crate::syscall) fn linux_syscall_match(
             SyscallResult(0, 0)
         }
         309 => { // sys_getcpu [b191]; sin esto glibc cae al vsyscall 0xFFFFFFFFFF600800 (#PF). [T-017] núcleo real.
-            let cpu = crate::arch::percpu::indice_actual() as u32;
+            let cpu = crate::arch::percpu::current_index() as u32;
             if a1 != 0 && paging::copy_to_user(a1 as usize, &cpu.to_ne_bytes()).is_err() { return SyscallResult((-14i64) as u64, 0); }
             if a2 != 0 && paging::copy_to_user(a2 as usize, &0u32.to_ne_bytes()).is_err() { return SyscallResult((-14i64) as u64, 0); }
             SyscallResult(0, 0)
@@ -593,7 +593,7 @@ pub(in crate::syscall) fn linux_syscall_match(
         }
         #[cfg(portix_tlb_fault_test)]
         499 => { // Sólo en imagen desechable: hacer fallar el próximo TLB shootdown.
-            crate::arch::smp::tlb_test_fallar_siguiente();
+            crate::arch::smp::tlb_test_fail_next();
             SyscallResult(0, 0)
         }
         #[cfg(portix_tlb_fault_test)]

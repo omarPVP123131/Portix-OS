@@ -59,18 +59,18 @@ pub fn pop_scancode() -> Option<u8> {
 /// [T-112] Las teclas se copian a los dos anillos, pero el de la consola solo vale mientras la
 /// consola está en primer plano: lo tecleado para un programa (`run`, la sesión de bash o
 /// portix-wm, que las lee del anillo de Ring 3) no debe aparecer en la línea de la consola al
-/// volver. Se llama al terminar cada programa en primer plano; `tomar_vaciado` avisa al bucle
+/// volver. Se llama al terminar cada programa en primer plano; `claim_drain` avisa al bucle
 /// principal de que reinicie el estado del teclado (Mayúsculas o Ctrl pulsadas a medias).
-pub fn vaciar_scancodes_consola() {
+pub fn drain_console_scancodes() {
     while pop_scancode().is_some() {}
-    VACIADO_CONSOLA.store(true, Ordering::Release);
+    CONSOLE_DRAIN.store(true, Ordering::Release);
 }
 
-static VACIADO_CONSOLA: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static CONSOLE_DRAIN: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// ¿Se vació el anillo de la consola desde la última vez? (Y lo olvida.)
-pub fn tomar_vaciado() -> bool {
-    VACIADO_CONSOLA.swap(false, Ordering::AcqRel)
+pub fn claim_drain() -> bool {
+    CONSOLE_DRAIN.swap(false, Ordering::AcqRel)
 }
 
 pub fn pop_ring3_scancode() -> Option<u8> {
@@ -110,31 +110,31 @@ pub fn clear_stdin_blocked_si(pid: u64) {
 pub fn stdin_blocked_pid() -> u64 { BLOCKED_STDIN_PID.load(Ordering::Acquire) }
 
 /// [T-191] Despertar del lector del teclado aplazado (tabla ocupada).
-static DESPERTAR_STDIN_PENDIENTE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static STDIN_WAKEUP_PENDING: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// [T-191, RFC-0025] Despierta al proceso bloqueado leyendo el teclado SIN
 /// esperar por la tabla de procesos: la llaman la IRQ 1 y el bombeo del
 /// terminal desde el tick, donde un `lock()` giraría para siempre con IF=0 si
 /// la CPU interrumpida ya tenía la tabla (antes buscaba el pid con
 /// `process_by_pid`, que la toma con espera). Con la tabla ocupada lo deja al
-/// tick (`despertar_stdin_desde_tick`), que reintenta hasta lograrlo: el
+/// tick (`wake_stdin_from_tick`), que reintenta hasta lograrlo: el
 /// despertar no se pierde y se retrasa como mucho un tick.
 pub fn wake_stdin_blocked() {
-    if !intentar_despertar_stdin() {
-        DESPERTARES_STDIN_APLAZADOS.fetch_add(1, Ordering::Relaxed);
-        DESPERTAR_STDIN_PENDIENTE.store(true, Ordering::Release);
+    if !try_wake_stdin() {
+        DEFERRED_STDIN_WAKEUPS.fetch_add(1, Ordering::Relaxed);
+        STDIN_WAKEUP_PENDING.store(true, Ordering::Release);
     }
 }
 
 /// true si no queda nada por hacer; false si la tabla estaba ocupada.
-fn intentar_despertar_stdin() -> bool {
+fn try_wake_stdin() -> bool {
     let pid = BLOCKED_STDIN_PID.load(Ordering::Acquire);
     if pid == 0 { return true; }
     match crate::process::wake_blocked_without_wait(pid) {
         None => false,
-        Some(desperto) => {
+        Some(woke) => {
             // Sólo si sigue siendo el mismo lector (otro pudo registrarse ya).
-            if desperto { let _ = BLOCKED_STDIN_PID.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Relaxed); }
+            if woke { let _ = BLOCKED_STDIN_PID.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Relaxed); }
             true
         }
     }
@@ -142,31 +142,31 @@ fn intentar_despertar_stdin() -> bool {
 
 /// [T-191] Lo llama el tick del planificador en cada CPU: reintenta el
 /// despertar aplazado con `try_lock` (si la tabla sigue ocupada, al siguiente).
-pub fn despertar_stdin_desde_tick() {
-    if !DESPERTAR_STDIN_PENDIENTE.load(Ordering::Acquire) { return; }
-    if !DESPERTAR_STDIN_PENDIENTE.swap(false, Ordering::AcqRel) { return; }
-    if !intentar_despertar_stdin() { DESPERTAR_STDIN_PENDIENTE.store(true, Ordering::Release); }
+pub fn wake_stdin_from_tick() {
+    if !STDIN_WAKEUP_PENDING.load(Ordering::Acquire) { return; }
+    if !STDIN_WAKEUP_PENDING.swap(false, Ordering::AcqRel) { return; }
+    if !try_wake_stdin() { STDIN_WAKEUP_PENDING.store(true, Ordering::Release); }
 }
 
 /// [T-191] Manejadores de la IRQ 1 terminados (gancho «irq1_con_tabla» de
 /// /proc/ipc: sabe así que la IRQ acabó, no sólo que entró).
-pub static IRQ1_TERMINADAS: AtomicU64 = AtomicU64::new(0);
+pub static IRQ1_COMPLETED: AtomicU64 = AtomicU64::new(0);
 /// [T-191] Despertares del lector del teclado que la IRQ (o el bombeo del
 /// tick) no pudo hacer porque la tabla de procesos estaba ocupada y dejó al
 /// tick (`despertares_teclado_aplazados` de /proc/ipc).
-pub static DESPERTARES_STDIN_APLAZADOS: AtomicU64 = AtomicU64::new(0);
+pub static DEFERRED_STDIN_WAKEUPS: AtomicU64 = AtomicU64::new(0);
 
 #[no_mangle]
 extern "C" fn irq1_handler_rust(scancode: u8) {
     // [T-191] Todo el manejador cuenta como aviso de IRQ: una toma con espera
     // aquí sube `cerrojos_con_espera_en_aviso_irq` de /proc/ipc.
-    let _marca = crate::arch::spinlock::entrar_aviso_irq();
+    let _mark = crate::arch::spinlock::enter_irq_notification();
     if crate::ipc::irq_routed(1) != 0 { // [2.2.0] sin volver a contar la IRQ (ya la contó el stub)
         crate::ipc::notify_irq(1);
     }
     push_scancode(scancode);
     wake_stdin_blocked();
-    IRQ1_TERMINADAS.fetch_add(1, Ordering::Release);
+    IRQ1_COMPLETED.fetch_add(1, Ordering::Release);
 }
 
 static IRQ12_COUNT: AtomicU64 = AtomicU64::new(0);
@@ -177,7 +177,7 @@ pub fn mouse_last_irq_tick() -> u64 { IRQ12_LAST_TICK.load(core::sync::atomic::O
 
 #[no_mangle]
 extern "C" fn irq12_handler_rust(byte: u8) {
-    let _marca = crate::arch::spinlock::entrar_aviso_irq(); // [T-191]
+    let _mark = crate::arch::spinlock::enter_irq_notification(); // [T-191]
     IRQ12_COUNT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     IRQ12_LAST_TICK.store(crate::time::pit::ticks(), core::sync::atomic::Ordering::Relaxed);
     if crate::ipc::irq_routed(12) != 0 {

@@ -11,9 +11,9 @@ pub(super) fn sys_close(fd: i32) -> i64 {
     if let Some(mut proc) = process::current_process() {
         // [2.2.0] Sin el cerrojo grande sólo un fichero del VFS sin cerrojos
         // POSIX/flock vivos (soltarlos puede despertar a otros procesos).
-        if crate::arch::bkl::intento_activo() {
+        if crate::arch::bkl::attempt_active() {
             let file = matches!(process::fd_table(proc)[fd as usize], Some(process::FdEntry { fd_type: process::FdType::FsFile(_), .. }));
-            if !file || file_locks::has_locks() { crate::arch::bkl::abortar_intento(); return -11; }
+            if !file || file_locks::has_locks() { crate::arch::bkl::abort_attempt(); return -11; }
         }
         if process::fd_table(proc)[fd as usize].is_none() {
             if serial::trace_enabled() {

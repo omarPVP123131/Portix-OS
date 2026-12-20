@@ -30,19 +30,19 @@ pub fn set_current(pid: u64) -> Option<()> {
         unsafe {
             let pp = p.as_ptr() as *mut Process;
             if (*pp).state == ProcessState::Running && (*pp).pid == mine {
-                if mine != pid { crate::arch::fpu::salir(pp); }
+                if mine != pid { crate::arch::fpu::leave(pp); }
                 (*pp).state = ProcessState::Ready;
                 (*pp).en_cpu = crate::process::types::NO_CPU;
             }
         }
     }
     unsafe {
-        if mine != pid { crate::arch::fpu::entrar(target); }
+        if mine != pid { crate::arch::fpu::enter(target); }
         (*target).state = ProcessState::Running;
-        (*target).en_cpu = crate::arch::percpu::indice_actual() as u8;
+        (*target).en_cpu = crate::arch::percpu::current_index() as u8;
         set_tss_rsp0((*target).kernel_stack_top as u64);
     }
-    crate::arch::percpu::fijar_pid_actual(pid);
+    crate::arch::percpu::set_current_pid(pid);
     drop(guard);
     serial::write_str("PROC: set_current PID=");
     serial::write_usize(pid as usize);
@@ -53,7 +53,7 @@ pub fn set_current(pid: u64) -> Option<()> {
 /// [T-005 / T-025 E3d] Kernel stack del último contexto muerto EN ESTA CPU,
 /// pendiente de liberar. Es por CPU: la CPU que sale de un proceso sigue
 /// ejecutando sobre su kernel stack (trampolín de salida, bucle de espera,
-/// `ap_ir_a_ocioso`) hasta conmutar; sólo ella sabe cuándo la ha abandonado
+/// `ap_go_idle`) hasta conmutar; sólo ella sabe cuándo la ha abandonado
 /// (la próxima vez que pase por aquí ya está sobre otra pila). Con una ranura
 /// global, un hilo que moría en el AP veía su pila liberada por el siguiente
 /// exit en el BSP mientras aún la usaba (montículo corrupto tras `run java`).
@@ -62,7 +62,7 @@ static ORPHAN_STACK: [core::sync::atomic::AtomicUsize; crate::arch::percpu::MAX_
     [ORPHAN_STACK_INIT; crate::arch::percpu::MAX_CPUS];
 
 fn orphan_stack_slot() -> &'static core::sync::atomic::AtomicUsize {
-    &ORPHAN_STACK[crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1)]
+    &ORPHAN_STACK[crate::arch::percpu::current_index().min(crate::arch::percpu::MAX_CPUS - 1)]
 }
 
 pub(super) fn release_pending_orphan_stack() {
@@ -131,11 +131,11 @@ pub fn defer_own_stack(pid: u64) {
 /// `pid` (su `pid_actual`), o `None`.
 pub fn running_cpu(pid: u64) -> Option<usize> {
     if pid == 0 { return None; }
-    let yo = crate::arch::percpu::indice_actual();
-    let n = crate::arch::smp::nucleos_en_linea().min(crate::arch::percpu::MAX_CPUS);
+    let yo = crate::arch::percpu::current_index();
+    let n = crate::arch::smp::cores_online().min(crate::arch::percpu::MAX_CPUS);
     for i in 0..n {
         if i == yo { continue; }
-        if crate::arch::percpu::por_indice(i).pid_actual.load(core::sync::atomic::Ordering::SeqCst) == pid {
+        if crate::arch::percpu::by_index(i).pid_actual.load(core::sync::atomic::Ordering::SeqCst) == pid {
             return Some(i);
         }
     }
@@ -175,9 +175,9 @@ pub unsafe fn exec_test_dispatch_pause(next: *mut Process) {
     } else { (*next).is_thread && (*next).tgid == group };
     if group == 0 || !eligible { return; }
     if DISPATCH_TEST_GROUP.compare_exchange(group, 0, SeqCst, SeqCst).is_err() { return; }
-    assert!(!crate::arch::bkl::soy_dueno(), "dispatch hook must not hold BKL");
+    assert!(!crate::arch::bkl::is_owner(), "dispatch hook must not hold BKL");
     assert_eq!(crate::arch::percpu::pid_actual(), 0);
-    assert_eq!((*next).en_cpu as usize, crate::arch::percpu::indice_actual());
+    assert_eq!((*next).en_cpu as usize, crate::arch::percpu::current_index());
     DISPATCH_TEST_HELD.store((*next).pid, SeqCst);
     let t0 = crate::time::pit::ticks();
     while !DISPATCH_TEST_RELEASE.load(SeqCst) {
@@ -195,7 +195,7 @@ pub unsafe fn exec_test_dispatch_pause(next: *mut Process) {
 pub fn terminate_group_thread(t: u64, code: i32) -> bool {
     // BKL pins identity until process_exit consumes the retirement claim.
     // PROCESS_TABLE makes the claim atomic against pick_next_ready.
-    assert!(crate::arch::bkl::soy_dueno(), "thread retirement requires BKL");
+    assert!(crate::arch::bkl::is_owner(), "thread retirement requires BKL");
     crate::syscall::futex::withdraw(t);
     let cpu = {
         let guard = PROCESS_TABLE.lock();
@@ -233,7 +233,7 @@ pub fn terminate_group_thread(t: u64, code: i32) -> bool {
     if let Some(cpu) = cpu {
         #[cfg(portix_tlb_fault_test)]
         if DISPATCH_TEST_HELD.load(core::sync::atomic::Ordering::SeqCst) == t {
-            assert_ne!(crate::arch::percpu::por_indice(cpu).pid_actual.load(core::sync::atomic::Ordering::SeqCst), t);
+            assert_ne!(crate::arch::percpu::by_index(cpu).pid_actual.load(core::sync::atomic::Ordering::SeqCst), t);
             {
                 let guard = PROCESS_TABLE.lock();
                 let p = guard.processes.iter().find_map(|slot| {
@@ -247,7 +247,7 @@ pub fn terminate_group_thread(t: u64, code: i32) -> bool {
             serial::write_str("[T033-DISPATCH-RETIRE] reserved=1 pid_unpublished=1 stack_owned=1 signal=1\n");
             DISPATCH_TEST_RELEASE.store(true, core::sync::atomic::Ordering::SeqCst);
         }
-        let apic = crate::arch::smp::apic_id_de(cpu);
+        let apic = crate::arch::smp::apic_id_of(cpu);
         if apic != u32::MAX { let _ = crate::arch::smp::send_ipi(apic as u8, crate::arch::smp::IPI_VECTOR_RESCHEDULE); }
         { let _line = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
             serial::write_str("[T-005] hilo tid=");

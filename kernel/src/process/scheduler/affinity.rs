@@ -19,7 +19,7 @@ pub fn set_tss_rsp0(rsp0: u64) {
         }
         current_kstack_top = rsp0;
         // [T-025 E3a] `syscall_entry` ya lee la pila por `gs:8` (por CPU).
-        crate::arch::percpu::fijar_pila_nucleo(rsp0);
+        crate::arch::percpu::set_kernel_stack(rsp0);
     }
 }
 
@@ -44,7 +44,7 @@ pub fn get_affinity(pid: u64) -> Option<u64> {
 /// [2.2.0] ¿La máscara de afinidad de `p` excluye a la CPU actual?
 pub unsafe fn outside_its_mask(p: *const Process) -> bool {
     let aff = (*p).affinity_mask;
-    aff != 0 && aff & (1u64 << (crate::arch::percpu::indice_actual() as u64 & 63)) == 0
+    aff != 0 && aff & (1u64 << (crate::arch::percpu::current_index() as u64 & 63)) == 0
 }
 
 /// [2.2.0] Procesos que sólo puede ejecutar el BSP (`pick_next_ready`): el de
@@ -78,12 +78,12 @@ pub(super) unsafe fn leave_cpu_for_affinity(cur: *mut Process, current_rsp: u64)
         serial::write_str("[AFINIDAD] pid=");
         serial::write_usize((*cur).pid as usize);
         serial::write_str(" deja la CPU ");
-        serial::write_usize(crate::arch::percpu::indice_actual());
+        serial::write_usize(crate::arch::percpu::current_index());
         serial::write_str(" (fuera de su mascara)\n");
     }
-    // `ir_a_ocioso` difiere la liberación del contexto (FPU incluida) y suelta
+    // `go_idle` difiere la liberación del contexto (FPU incluida) y suelta
     // el cerrojo grande antes de cambiar de pila.
-    crate::arch::smp::ir_a_ocioso()
+    crate::arch::smp::go_idle()
 }
 /// [2.2.0] Elecciones que encontraron la tabla ocupada y se reintentaron (tarea
 /// fuera de su máscara o llamada voluntaria; ver `schedule_tick`).

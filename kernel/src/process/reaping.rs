@@ -73,7 +73,7 @@ pub fn mark_init_adopts_orphans() {
 /// hijo ya publicó su Zombie y se trata aquí, o leerá el `ppid` nuevo.
 pub fn reap_orphans(pid: u64) {
     if pid == 0 { return; }
-    assert!(crate::arch::bkl::soy_dueno(), "recoger_huerfanos requires BKL");
+    assert!(crate::arch::bkl::is_owner(), "recoger_huerfanos requires BKL");
     loop {
         let mut zombies = [(0u64, 0i32); 16];
         let mut stopped = [0u64; 8];

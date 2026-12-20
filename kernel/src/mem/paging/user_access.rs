@@ -91,7 +91,7 @@ pub fn is_user_range_safe(vaddr: usize, count: usize) -> bool {
                 }
             }
             // [b191] Reserva perezosa: el núcleo la materializa en nombre del usuario
-            None => if !materializar_perezosa(cr3, page, false) { return false; },
+            None => if !materialize_lazy(cr3, page, false) { return false; },
         }
         if page == end_page {
             break;
@@ -109,9 +109,9 @@ pub fn is_user_range_safe(vaddr: usize, count: usize) -> bool {
 /// proceso no la ha tocado: es lo normal si la interrupción llega mientras
 /// empuja un marco pequeño). Linux mapea la pila bajo demanda también ahí; si se
 /// devuelve EFAULT, el proceso muere con la señal por defecto —el `code=145` de
-/// `cmake`—. `materializar_perezosa` ya se niega fuera de la zona de pila, así
+/// `cmake`—. `materialize_lazy` ya se niega fuera de la zona de pila, así
 /// que esto no permite escribir en memoria arbitraria.
-pub fn preparar_rango_de_pila(vaddr: usize, count: usize) -> bool {
+pub fn prepare_stack_range(vaddr: usize, count: usize) -> bool {
     if count == 0 { return true; }
     let end = match vaddr.checked_add(count) {
         Some(e) => e,
@@ -132,12 +132,12 @@ pub fn preparar_rango_de_pila(vaddr: usize, count: usize) -> bool {
                 }
             }
             // [HITO2] Hueco bajo la pila: se extiende con la misma ruta que el
-            // #PF (`crecer_pila`, que valida el límite de 8 MiB y la distancia).
+            // #PF (`grow_stack`, que valida el límite de 8 MiB y la distancia).
             // Sin esto, un manejador de señal que toca mucha pila —`alloca`,
             // `pthread_join` de glibc— quedaba sin marco y el proceso moría con
             // la señal por defecto (`code=145` de CMake).
-            None => if !materializar_perezosa(cr3, page, true)
-                       && !crecer_pila(cr3, page) { return false; },
+            None => if !materialize_lazy(cr3, page, true)
+                       && !grow_stack(cr3, page) { return false; },
         }
         if page == end_page {
             break;
@@ -151,7 +151,7 @@ pub fn preparar_rango_de_pila(vaddr: usize, count: usize) -> bool {
 /// todas las páginas ya están presentes, son de usuario y escribibles (no COW).
 /// Para los intentos sin el cerrojo grande (IF=0): sin fallos de página con el
 /// cerrojo del VFS tomado. Proceso sin hilos: nadie más cambia sus tablas.
-pub fn rango_usuario_escribible_ya(vaddr: usize, count: usize) -> bool {
+pub fn user_range_writable_now(vaddr: usize, count: usize) -> bool {
     if count == 0 { return true; }
     let end = match vaddr.checked_add(count) { Some(e) => e, None => return false };
     if vaddr < 0x1000 || end > crate::process::USER_STACK_TOP { return false; }
@@ -200,7 +200,7 @@ pub fn is_user_range_writable(vaddr: usize, count: usize) -> bool {
                     return false;
                 }
             }
-            None => if !materializar_perezosa(cr3, page, true) { return false; },
+            None => if !materialize_lazy(cr3, page, true) { return false; },
         }
         if page == end_page {
             break;
@@ -261,7 +261,7 @@ pub fn write_remote_user(cr3: u64, vaddr: usize, data: &[u8]) -> bool {
     let mut done = 0usize;
     while done < data.len() {
         let va = vaddr + done;
-        if translate(cr3, va).is_none() && !materializar_perezosa(cr3, va, true) {
+        if translate(cr3, va).is_none() && !materialize_lazy(cr3, va, true) {
             return false;
         }
         let (_, flags) = match translate(cr3, va) {
@@ -293,7 +293,7 @@ pub fn write_remote_user(cr3: u64, vaddr: usize, data: &[u8]) -> bool {
 
 /// Escribe `data` en el espacio de direcciones `cr3` a partir de `vaddr`, en el
 /// marco físico tal cual (sin mirar COW ni permisos). Ya no la usa ptrace
-/// (`escribir_forzado`, T-160).
+/// (`force_write`, T-160).
 pub fn write_remote(cr3: u64, vaddr: usize, data: &[u8]) -> bool {
     let n = data.len();
     if !remote_range_ok(vaddr, n) { return false; }
@@ -332,45 +332,45 @@ pub fn write_remote(cr3: u64, vaddr: usize, data: &[u8]) -> bool {
 ///     `VM_SHARED` sin `VM_MAYWRITE` o con `VM_IO`.
 /// Las mismas condiciones de vida que `write_remote_user`: el llamador mantiene
 /// estable el espacio de direcciones (ptrace corre con el cerrojo grande).
-pub fn escribir_forzado(cr3: u64, vaddr: usize, data: &[u8]) -> bool {
+pub fn force_write(cr3: u64, vaddr: usize, data: &[u8]) -> bool {
     if !remote_range_ok(vaddr, data.len()) { return false; }
     let mut done = 0usize;
     while done < data.len() {
         let va = vaddr + done;
         let chunk = (PAGE_SIZE - (va & (PAGE_SIZE - 1))).min(data.len() - done);
-        if !escribir_forzado_pagina(cr3, va, &data[done..done + chunk]) { return false; }
+        if !force_write_page(cr3, va, &data[done..done + chunk]) { return false; }
         done += chunk;
     }
     true
 }
 
-/// [T-160] Copias privadas hechas por `escribir_forzado` (/proc/frames).
-pub static POKE_COPIAS: AtomicU64 = AtomicU64::new(0);
+/// [T-160] Copias privadas hechas por `force_write` (/proc/frames).
+pub static POKE_COPIES: AtomicU64 = AtomicU64::new(0);
 
-fn escribir_forzado_pagina(cr3: u64, va: usize, trozo: &[u8]) -> bool {
+fn force_write_page(cr3: u64, va: usize, chunk: &[u8]) -> bool {
     let aligned = page_align_down(va);
     let off = va - aligned;
     // La entrada puede cambiar entre la decisión y el cerrojo de PTE (el propio
     // objetivo corre en otra CPU): se rehace la decisión, como `handle_cow_fault`.
     for _ in 0..4 {
-        if translate(cr3, va).is_none() && !materializar_perezosa(cr3, va, false) { return false; }
-        let pte = match pte_cruda(cr3, aligned) { Some(p) => p, None => return false };
+        if translate(cr3, va).is_none() && !materialize_lazy(cr3, va, false) { return false; }
+        let pte = match raw_pte(cr3, aligned) { Some(p) => p, None => return false };
         if pte & (PRESENT | USER) != (PRESENT | USER) { return false; }
-        let viejo = (pte & PTE_ADDR_MASK) as usize;
-        if !is_dynamic_addr(viejo) { return false; }
+        let old = (pte & PTE_ADDR_MASK) as usize;
+        if !is_dynamic_addr(old) { return false; }
         if pte & WRITABLE != 0 && pte & COW_FLAG == 0 {
             // SAFETY: `viejo` es el marco presente, escribible y no COW de `aligned`, de este espacio
-            // (es dinámico); `off + trozo.len()` no pasa de la página (`escribir_forzado` corta
+            // (es dinámico); `off + trozo.len()` no pasa de la página (`force_write` corta
             // por páginas).
-            unsafe { core::ptr::copy_nonoverlapping(trozo.as_ptr(), (phys_to_virt(viejo) + off) as *mut u8, trozo.len()); }
+            unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), (phys_to_virt(old) + off) as *mut u8, chunk.len()); }
             return true;
         }
-        if pte & COMPARTIDA_FLAG != 0 || crate::mem::shared_pages::contiene(viejo) { return false; }
+        if pte & SHARED_FLAG != 0 || crate::mem::shared_pages::contains(old) { return false; }
         if pte & COW_FLAG != 0 && pte & COW_READ_ONLY == 0 {
             if !handle_cow_fault(cr3, va) { return false; }
             continue;
         }
-        match copia_privada_sin_escritura(cr3, aligned, pte, off, trozo) {
+        match private_copy_without_write(cr3, aligned, pte, off, chunk) {
             Some(r) => return r,
             None => continue,
         }
@@ -381,31 +381,31 @@ fn escribir_forzado_pagina(cr3: u64, va: usize, trozo: &[u8]) -> bool {
 /// [T-160] Página de sólo lectura que no es `MAP_SHARED`: escribe `trozo` en
 /// `off` dejando la página sólo para `cr3`. Some(true) hecho, Some(false) sin
 /// memoria, None la entrada cambió (el llamador reintenta).
-fn copia_privada_sin_escritura(cr3: u64, aligned: usize, pte: u64, off: usize, trozo: &[u8]) -> Option<bool> {
-    let viejo = (pte & PTE_ADDR_MASK) as usize;
-    let cuenta = crate::mem::frames::count(viejo);
-    if cuenta == 1 {
+fn private_copy_without_write(cr3: u64, aligned: usize, pte: u64, off: usize, chunk: &[u8]) -> Option<bool> {
+    let old = (pte & PTE_ADDR_MASK) as usize;
+    let count = crate::mem::frames::count(old);
+    if count == 1 {
         // Sólo este espacio tiene el marco: ya es privado (nadie puede tomar
         // otra referencia sin pasar por una PTE de este espacio).
-        let _g = cerrojo_pte(cr3);
-        if pte_cruda(cr3, aligned) != Some(pte) { return None; }
+        let _g = pte_lock(cr3);
+        if raw_pte(cr3, aligned) != Some(pte) { return None; }
         // SAFETY: la PTE sigue siendo la misma con el cerrojo de PTE tomado, así que `viejo` es
         // el único dueño del marco; `off + trozo.len()` no pasa de la página.
-        unsafe { core::ptr::copy_nonoverlapping(trozo.as_ptr(), (phys_to_virt(viejo) + off) as *mut u8, trozo.len()); }
+        unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), (phys_to_virt(old) + off) as *mut u8, chunk.len()); }
         return Some(true);
     }
-    let m = match asignar_marco_usuario() { Some(m) => m, None => return Some(false) };
+    let m = match allocate_user_frame() { Some(m) => m, None => return Some(false) };
     // SAFETY: `viejo` es el marco presente de la PTE leída arriba y `m` uno recién asignado
     // que nadie ve; `off + trozo.len()` no pasa de la página.
     unsafe {
-        core::ptr::copy_nonoverlapping(phys_to_virt(viejo) as *const u8, m as *mut u8, PAGE_SIZE);
-        core::ptr::copy_nonoverlapping(trozo.as_ptr(), (m + off) as *mut u8, trozo.len());
+        core::ptr::copy_nonoverlapping(phys_to_virt(old) as *const u8, m as *mut u8, PAGE_SIZE);
+        core::ptr::copy_nonoverlapping(chunk.as_ptr(), (m + off) as *mut u8, chunk.len());
     }
-    let g = cerrojo_pte(cr3);
-    if pte_cruda(cr3, aligned) != Some(pte) {
+    let g = pte_lock(cr3);
+    if raw_pte(cr3, aligned) != Some(pte) {
         drop(g);
-        liberar_marco_usuario(m);
-        PTE_CARRERAS.fetch_add(1, Ordering::Relaxed);
+        free_user_frame(m);
+        PTE_RACES.fetch_add(1, Ordering::Relaxed);
         return None;
     }
     // La copia ya no comparte nada: sin marca COW y, como antes, sin escritura.
@@ -413,7 +413,7 @@ fn copia_privada_sin_escritura(cr3: u64, aligned: usize, pte: u64, off: usize, t
     crate::mem::frames::retain(m);
     if map_page(cr3, aligned, m, flags).is_err() {
         drop(g);
-        liberar_marco_usuario(m);
+        free_user_frame(m);
         return Some(false);
     }
     drop(g);
@@ -423,10 +423,10 @@ fn copia_privada_sin_escritura(cr3: u64, aligned: usize, pte: u64, off: usize, t
     // (cuenta 0) no se suelta: `fork` puede haberlo compartido sin cuenta (tabla
     // llena) y liberarlo dejaría al otro proceso con un marco ajeno; en el peor
     // caso se pierde una página.
-    if cuenta != 0 {
-        if let Some(0) = crate::mem::frames::release(viejo) { free_page(viejo); }
+    if count != 0 {
+        if let Some(0) = crate::mem::frames::release(old) { free_page(old); }
     }
-    POKE_COPIAS.fetch_add(1, Ordering::Relaxed);
+    POKE_COPIES.fetch_add(1, Ordering::Relaxed);
     Some(true)
 }
 
@@ -456,8 +456,8 @@ pub fn copy_cstr_from_user(dst: &mut [u8], src: usize) -> Result<usize, ()> {
     let mut i = 0usize;
     while i < dst.len() {
         let va = match src.checked_add(i) { Some(v) => v, None => return Err(()) };
-        let fin_pagina = (va & !(PAGE_SIZE - 1)) + PAGE_SIZE;
-        let n = (fin_pagina - va).min(dst.len() - i);
+        let page_end = (va & !(PAGE_SIZE - 1)) + PAGE_SIZE;
+        let n = (page_end - va).min(dst.len() - i);
         if !is_user_range_safe(va, n) {
             return if i == 0 { Err(()) } else { Ok(i) };
         }

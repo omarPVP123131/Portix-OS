@@ -22,13 +22,13 @@ pub(super) fn sys_mprotect(addr: usize, len: usize, prot: i32) -> i64 {
         None => return -3, // -ESRCH
     };
     for i in 0..pages {
-        if i & 0xFF == 0xFF { paging::respirar(); } // [T-026]
-        if !paging::pagina_del_proceso(proc.cr3, addr + i * 4096) {
+        if i & 0xFF == 0xFF { paging::breathe(); } // [T-026]
+        if !paging::is_process_page(proc.cr3, addr + i * 4096) {
             return -12; // -ENOMEM: página no mapeada para este proceso
         }
     }
     // [T-014b] MAP_SHARED de sólo lectura sobre fichero O_RDONLY: PROT_WRITE → EACCES (Linux).
-    if prot & 2 != 0 && crate::mem::vmas::hay_compartido_en(proc.cr3, addr, addr + pages * 4096) { return -13; }
+    if prot & 2 != 0 && crate::mem::vmas::has_shared_in(proc.cr3, addr, addr + pages * 4096) { return -13; }
     match paging::mprotect_range(proc.cr3, addr, pages, prot) {
         Ok(()) => 0,
         Err(_) => -12,
@@ -159,7 +159,7 @@ pub(super) fn sys_mremap(old_address: usize, old_size: usize, new_size: usize, f
                 // el marco al asignador.
                 if paging::unmap_page(cr3, vaddr).is_ok()
                     && (flags_p & paging::USER != 0) && paging::is_dynamic_addr(paddr) {
-                    paging::liberar_marco_usuario(paddr);
+                    paging::free_user_frame(paddr);
                 }
             }
         }
@@ -173,7 +173,7 @@ pub(super) fn sys_mremap(old_address: usize, old_size: usize, new_size: usize, f
     for idx in old_pages..new_pages {
         let vaddr = old_address + idx * PAGE_SIZE;
         let busy = paging::translate(cr3, vaddr).is_some()
-            || paging::pte_cruda(cr3, vaddr).map_or(false, |pte| pte != 0);
+            || paging::raw_pte(cr3, vaddr).map_or(false, |pte| pte != 0);
         if busy {
             contiguous = false;
             break;
@@ -191,7 +191,7 @@ pub(super) fn sys_mremap(old_address: usize, old_size: usize, new_size: usize, f
                 paging::free_page(page_frame);
                 return -12;
             }
-            // [T-224] Sin borrarla: `alloc_page` (`asignar_marco_usuario`) ya la da a cero.
+            // [T-224] Sin borrarla: `alloc_page` (`allocate_user_frame`) ya la da a cero.
         }
         // El espacio ampliado también deja de estar disponible para mmap(0).
         // Sin avanzar este high-water, el siguiente mmap devolvía old+old_size
@@ -227,7 +227,7 @@ pub(super) fn sys_mremap(old_address: usize, old_size: usize, new_size: usize, f
             paging::free_page(page_frame);
             return -12;
         }
-        // [T-224] Sin borrarla: `alloc_page` (`asignar_marco_usuario`) ya la da a cero.
+        // [T-224] Sin borrarla: `alloc_page` (`allocate_user_frame`) ya la da a cero.
     }
 
     // Copy old content into new region
@@ -248,7 +248,7 @@ pub(super) fn sys_mremap(old_address: usize, old_size: usize, new_size: usize, f
         if let Some((paddr, flags_p)) = paging::translate(cr3, vaddr) {
             if paging::unmap_page(cr3, vaddr).is_ok()
                 && (flags_p & paging::USER != 0) && paging::is_dynamic_addr(paddr) {
-                paging::liberar_marco_usuario(paddr);
+                paging::free_user_frame(paddr);
             }
         }
     }
@@ -360,12 +360,12 @@ fn mincore_chunk(cr3: u64, start: usize, out: &mut [u8]) -> Result<(), usize> {
         // #PF CR2=0x1B. En Linux real mincore(0) falla con ENOMEM y Mesa lee
         // correctamente `window->surface`. Un PTE nulo (Some(0)) o una tabla
         // ausente (None) = página no mapeada.
-        match paging::pte_cruda(cr3, vaddr) {
+        match paging::raw_pte(cr3, vaddr) {
             None | Some(0) => return Err(i),
             Some(p) => {
                 // Bit de residencia: presente y materializada = 1; perezosa
                 // (lazy) o protegida (mprotect) = 0, como Linux.
-                *item = if !paging::es_perezosa(p) && !paging::es_protegida(p) {
+                *item = if !paging::is_lazy(p) && !paging::is_protected(p) {
                     1
                 } else {
                     0
@@ -395,7 +395,7 @@ pub(super) fn sys_madvise(addr: usize, len: usize, advice: i32) -> i64 {
         let pages = (len + 4095) / 4096;
         for i in 0..pages {
             let vaddr = addr + i * 4096;
-            if i & 0xFF == 0xFF { paging::respirar(); } // [T-026]
+            if i & 0xFF == 0xFF { paging::breathe(); } // [T-026]
             if let Some((paddr, flags)) = paging::translate(cr3, vaddr) {
                 if flags & paging::USER != 0 {
                     // [b191 / T-014] Semántica Linux: la página privada vuelve a ser una
@@ -418,8 +418,8 @@ pub(super) fn sys_madvise(addr: usize, len: usize, advice: i32) -> i64 {
                         // el marco pueda volver al asignador. Si no hay acuse,
                         // paging se detiene en fail-closed y el marco no se libera.
                         if paging::unmap_page(cr3, vaddr).is_err() { return -12; }
-                        paging::liberar_marco_usuario(paddr);
-                        if paging::mapear_perezosa(cr3, vaddr, prot).is_err() { return -12; }
+                        paging::free_user_frame(paddr);
+                        if paging::map_lazy(cr3, vaddr, prot).is_err() { return -12; }
                     } else if flags & paging::WRITABLE != 0 {
                         // SAFETY: `translate` acaba de dar `vaddr` (alineada a 4 KiB) presente, de usuario y
                         // escribible en `cr3`, que es el cargado (el del proceso en curso); con el cerrojo grande
@@ -427,18 +427,18 @@ pub(super) fn sys_madvise(addr: usize, len: usize, advice: i32) -> i64 {
                         unsafe { core::ptr::write_bytes(vaddr as *mut u8, 0, 4096); }
                     }
                 }
-            } else if let Some(pte) = paging::pte_cruda(cr3, vaddr) {
+            } else if let Some(pte) = paging::raw_pte(cr3, vaddr) {
                 // [T-036] Página PROTEGIDA con marco (PROT_NONE/PROT_READ): no está
                 // PRESENTE, así que `translate` devuelve None y el MADV_DONTNEED se
                 // ignoraba; el contenido seguía ahí al volver a permitir el acceso
                 // (se observaba 77 en vez de 0). Se libera el marco y se deja una
                 // reserva perezosa con la MISMA protección.
-                if paging::es_protegida(pte) {
-                    let prot = paging::prot_guardada(pte);
+                if paging::is_protected(pte) {
+                    let prot = paging::saved_prot(pte);
                     let p = (pte & paging::PTE_ADDR_MASK) as usize;
                     if paging::unmap_page(cr3, vaddr).is_err() { return -12; }
-                    if paging::is_dynamic_addr(p) { paging::liberar_marco_usuario(p); }
-                    if paging::mapear_perezosa(cr3, vaddr, prot).is_err() { return -12; }
+                    if paging::is_dynamic_addr(p) { paging::free_user_frame(p); }
+                    if paging::map_lazy(cr3, vaddr, prot).is_err() { return -12; }
                 }
             }
         }
@@ -465,14 +465,14 @@ fn mlock_range(addr: usize, len: usize, populate: bool) -> i64 {
     let cr3 = match process::process_memory() { Some(p) => p.cr3, None => return -12 };
     let mut va = ini;
     while va < end {
-        if !paging::pagina_del_proceso(cr3, va) { return -12; } // -ENOMEM
+        if !paging::is_process_page(cr3, va) { return -12; } // -ENOMEM
         va += PAGE_SIZE;
     }
     if populate {
         let mut va = ini;
         while va < end {
-            if paging::pte_cruda(cr3, va).map_or(false, paging::es_perezosa) {
-                let _ = paging::materializar_perezosa(cr3, va, false); // PROT_NONE: se queda reservada
+            if paging::raw_pte(cr3, va).map_or(false, paging::is_lazy) {
+                let _ = paging::materialize_lazy(cr3, va, false); // PROT_NONE: se queda reservada
             }
             va += PAGE_SIZE;
         }

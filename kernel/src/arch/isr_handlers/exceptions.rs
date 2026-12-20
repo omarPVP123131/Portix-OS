@@ -18,7 +18,7 @@ pub(super) fn is_from_ring3() -> bool {
 /// (si existe). Devuelve `true` si el proceso dispone de manejador de usuario
 /// y el frame fue modificado: en ese caso el stub de excepción debe reanudar
 /// con `iretq` (retorno 0) y el flujo del proceso continuará en el manejador.
-pub(super) fn deliver_signal_from_exception(sig: u32, reason: &str, fallo: crate::process::signals::FaultInfo) -> bool {
+pub(super) fn deliver_signal_from_exception(sig: u32, reason: &str, fault: crate::process::signals::FaultInfo) -> bool {
     if !is_from_ring3() {
         return false;
     }
@@ -33,7 +33,7 @@ pub(super) fn deliver_signal_from_exception(sig: u32, reason: &str, fallo: crate
         f.rflags,
         f.rax, f.rbx, f.rcx, f.rdx, f.rsi, f.rdi,
         f.r8, f.r9, f.r10, f.r11, f.r12, f.r13, f.r14, f.r15, f.rbp,
-        fallo,
+        fault,
     );
     if handled {
         // [T-020] Contador por proceso; a partir de la 4ª entrega se calla.
@@ -48,8 +48,8 @@ pub(super) fn deliver_signal_from_exception(sig: u32, reason: &str, fallo: crate
         // implícito de nulo de la JVM (CR2=0, miles por sonda); de ese sólo
         // las primeras entregas y una de cada 512. Así el fallo que importa
         // queda en el registro con su EC/CR2/PTE exactos.
-        let ruido_nulo = fallo.addr == 0 && fallo.trapno == 14;
-        if ruido_nulo && n > 4 && (n % 512) != 0 { return handled; }
+        let null_noise = fault.addr == 0 && fault.trapno == 14;
+        if null_noise && n > 4 && (n % 512) != 0 { return handled; }
         crate::drivers::serial::write_str("[SIG#");
         crate::drivers::serial::write_usize(n as usize);
         crate::drivers::serial::write_str("] ");
@@ -63,13 +63,13 @@ pub(super) fn deliver_signal_from_exception(sig: u32, reason: &str, fallo: crate
         // [T-020] Con la línea `[EXCEPTION]` silenciada, la dirección del fallo
         // y el código de error viajan aquí (diagnóstico de los hs_err de la JVM).
         crate::drivers::serial::write_str(" CR2=");
-        crate::drivers::serial::write_hex(fallo.addr as usize);
+        crate::drivers::serial::write_hex(fault.addr as usize);
         crate::drivers::serial::write_str(" EC=");
-        crate::drivers::serial::write_hex(fallo.err as usize);
-        if fallo.trapno == 14 {
+        crate::drivers::serial::write_hex(fault.err as usize);
+        if fault.trapno == 14 {
             // Estado de la PTE de la dirección fallida (0 = sin tabla hoja / página grande).
             crate::drivers::serial::write_str(" PTE=");
-            crate::drivers::serial::write_hex(crate::mem::paging::pte_cruda(crate::mem::paging::read_cr3(), fallo.addr as usize).unwrap_or(0) as usize);
+            crate::drivers::serial::write_hex(crate::mem::paging::raw_pte(crate::mem::paging::read_cr3(), fault.addr as usize).unwrap_or(0) as usize);
         }
         crate::drivers::serial::write_str("\n");
     }
@@ -89,7 +89,7 @@ pub(super) fn try_sigreturn_trampoline(cr2: u64) -> bool {
     match crate::process::signals::sigreturn_restore(f.rsp) {
         Ok(()) => {
             crate::process::signals::note_trap_sigreturn();
-            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                 crate::drivers::serial::write_str("[SIG] rt_sigreturn via trampolin: contexto de usuario restaurado (RIP=");
                 crate::drivers::serial::write_hex(f.rip as usize);
                 crate::drivers::serial::write_str(")\n");
@@ -103,13 +103,13 @@ pub(super) fn try_sigreturn_trampoline(cr2: u64) -> bool {
 // ─────────────────────────────────────────────────────────────────────────────
 //  [CICLO v6.x] #DB (registros de depuración) y #BP (INT3 del depurador)
 // ─────────────────────────────────────────────────────────────────────────────
-/// Trampa de depuración. `ajustar_rip` se usa para el `INT3`, cuya semántica
+/// Trampa de depuración. `adjust_rip` se usa para el `INT3`, cuya semántica
 /// exige que el proceso reanude *después* del byte 0xCC (el depurador de Ring 3
 /// no dispone de `ucontext` para corregir el RIP por sí mismo).
 ///
 /// Devuelve 0 si el proceso reanuda con el frame modificado, o el nuevo RSP del
 /// siguiente proceso si la señal no tenía manejador (acción por defecto).
-fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
+fn handle_debug_trap(reason: &str, adjust_rip: bool) -> u64 {
     // Lectura y limpieza del estado del #DB: obligatorio antes de reanudar.
     let dr6 = crate::arch::debug_regs::clear_dr6();
 
@@ -160,8 +160,8 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
     // Sumar 1 saltaba un byte de código y desalineaba la ejecución (visible en
     // la sesión de depuración: el paso a paso avanzaba el doble de lo debido).
     let rip = f.rip;
-    let _ = ajustar_rip;
-    let (kind, extra) = if ajustar_rip {
+    let _ = adjust_rip;
+    let (kind, extra) = if adjust_rip {
         // #BP: la parada se produce justo después del byte 0xCC
         ("BREAKPOINT", crate::process::signals::SIGTRAP)
     } else if crate::arch::debug_regs::dr6_is_data_breakpoint(dr6) {
@@ -211,7 +211,7 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
         // KERNEL, con los registros reales del frame, y decide si el trazador
         // llega a enterarse. Si no se cumple, el objetivo continúa solo: ésa es
         // la semántica de `break ... if` de un depurador real.
-        let dir_bp = crate::process::bp_trap_addr(pid, f.rip, ajustar_rip, dr6);
+        let dir_bp = crate::process::bp_trap_addr(pid, f.rip, adjust_rip, dr6);
         if let crate::process::CondEval::False = crate::process::eval_bp_cond(pid, dir_bp, f) {
             // El objetivo debe ejecutar la instrucción que quedó detenida sin que
             // el hardware vuelva a disparar en el mismo punto: se pisa el punto
@@ -255,7 +255,7 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
     // [CICLO v6.x] Auto-observación: el proceso pidió un paso a paso sobre sí
     // mismo. El evento ya se cumplió, así que se consume (no se entrega SIGTRAP
     // a quien no lo espera) y la ejecución continúa con normalidad.
-    if !ajustar_rip && !crate::arch::debug_regs::dr6_is_data_breakpoint(dr6)
+    if !adjust_rip && !crate::arch::debug_regs::dr6_is_data_breakpoint(dr6)
         && crate::process::consume_self_singlestep(pid)
     {
         crate::drivers::serial::write_str("[SINGLE-STEP] PID=");
@@ -269,7 +269,7 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
     // [CICLO v6.x] Auto-observación: el proceso pidió un paso a paso sobre sí
     // mismo. El evento ya se cumplió, así que se consume (no se entrega SIGTRAP
     // a quien no lo espera) y la ejecución continúa con normalidad.
-    if !ajustar_rip && !crate::arch::debug_regs::dr6_is_data_breakpoint(dr6)
+    if !adjust_rip && !crate::arch::debug_regs::dr6_is_data_breakpoint(dr6)
         && crate::process::consume_self_singlestep(pid)
     {
         crate::drivers::serial::write_str("[SINGLE-STEP] PID=");
@@ -286,10 +286,10 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
         f.rax, f.rbx, f.rcx, f.rdx, f.rsi, f.rdi,
         f.r8, f.r9, f.r10, f.r11, f.r12, f.r13, f.r14, f.r15, f.rbp,
         // SIGTRAP: si_code TRAP_BRKPT (1) / TRAP_TRACE (2), si_addr = RIP; trapno 3 / 1
-        crate::process::signals::FaultInfo { code: if ajustar_rip { 1 } else { 2 }, addr: rip, err: 0, trapno: if ajustar_rip { 3 } else { 1 } },
+        crate::process::signals::FaultInfo { code: if adjust_rip { 1 } else { 2 }, addr: rip, err: 0, trapno: if adjust_rip { 3 } else { 1 } },
     );
     if handled {
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
             crate::drivers::serial::write_str("[SIG] SIGTRAP entregado a manejador de usuario PID=");
             crate::drivers::serial::write_usize(pid as usize);
             crate::drivers::serial::write_str(" (");
@@ -324,7 +324,7 @@ pub(super) fn try_recover_ring3(reason: &str, ec: u64, sig: u32) -> u64 {
         crate::drivers::serial::write_str("[EXCEPTION-K] ");
         crate::drivers::serial::write_str(reason);
         crate::drivers::serial::write_str(" cpu=");
-        crate::drivers::serial::write_usize(crate::arch::percpu::indice_actual());
+        crate::drivers::serial::write_usize(crate::arch::percpu::current_index());
         crate::drivers::serial::write_str(" pid=");
         crate::drivers::serial::write_usize(crate::arch::percpu::pid_actual() as usize);
         crate::drivers::serial::write_str(" RIP=");
@@ -340,11 +340,11 @@ pub(super) fn try_recover_ring3(reason: &str, ec: u64, sig: u32) -> u64 {
     }
     // Fatal user exceptions share the signal/group exit protocol. No direct
     // process_exit on this active stack, and no partial scheduler duplicate.
-    crate::arch::bkl::tomar(); // trampoline releases all levels, including #PF's
+    crate::arch::bkl::acquire(); // trampoline releases all levels, including #PF's
     let f = frame();
     let pid = crate::arch::percpu::pid_actual();
     if pid == 0 { halt_loop(); }
-    let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
     crate::drivers::serial::write_str("[R3-EXC] ");
     crate::drivers::serial::write_str(reason);
     crate::drivers::serial::write_str(" PID=");
@@ -367,7 +367,7 @@ pub(super) fn try_recover_ring3(reason: &str, ec: u64, sig: u32) -> u64 {
     crate::drivers::serial::write_str(" signal=");
     crate::drivers::serial::write_usize(sig as usize);
     crate::drivers::serial::write_str("\n");
-    drop(_linea);
+    drop(_line);
     crate::process::signals::prepare_signal_termination(sig, pid);
     crate::process::process_exit_trampoline()
 

@@ -37,10 +37,10 @@ pub(crate) fn do_open_path(path: &str, flags: u32, mode: u32) -> i64 {
     }
 
     // [2.2.0] devfs y procfs, con el cerrojo grande.
-    if crate::arch::bkl::intento_activo()
+    if crate::arch::bkl::attempt_active()
         && (crate::drivers::storage::vfs::is_devfs_path(path) || crate::drivers::storage::procfs::is_procfs_path(path))
     {
-        crate::arch::bkl::abortar_intento();
+        crate::arch::bkl::abort_attempt();
         return -11;
     }
     // VFS routing: check if path belongs to devfs (/dev)
@@ -58,7 +58,7 @@ pub(crate) fn do_open_path(path: &str, flags: u32, mode: u32) -> i64 {
     if crate::drivers::storage::vfs::es_ruta_fs(path) {
         return sys_open_ramfs(path, &path_buf, actual_len, flags, mode);
     }
-    if crate::arch::bkl::intento_activo() { crate::arch::bkl::abortar_intento(); return -11; }
+    if crate::arch::bkl::attempt_active() { crate::arch::bkl::abort_attempt(); return -11; }
 
     // [T-001] Sin raiz montada bajo el contrato no hay sistema de ficheros
     // que sirva esta ruta: ENODEV explicito (la FAT de rescate fue podada).
@@ -97,12 +97,12 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
     use crate::drivers::storage::vfs;
     // [2.2.0] Con el VFS compartido si el sistema lo admite.
     let meta = vfs::metadatos_de(path, true).flatten().unwrap_or(Err(crate::fs::errno::ENOENT));
-    if crate::arch::bkl::intento_activo() {
+    if crate::arch::bkl::attempt_active() {
         // Un intento (sólo lectura, ver `es_intento`) no crea, no trunca y no
         // abre FIFOs; abortado, no reserva el fd.
         let es_fifo = matches!(meta, Ok(m) if m.modo & 0o170000 == 0o010000);
-        if crate::arch::bkl::intento_abortado() || es_fifo || meta.is_err() && (flags & 0x0040) != 0 {
-            crate::arch::bkl::abortar_intento();
+        if crate::arch::bkl::attempt_aborted() || es_fifo || meta.is_err() && (flags & 0x0040) != 0 {
+            crate::arch::bkl::abort_attempt();
             return -11;
         }
     }
@@ -240,13 +240,13 @@ fn sys_read_ramfile_timed(fd: i32, buf: usize, count: usize, info: &process::FsF
     use crate::fs::ext2::perfil as pf;
     let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("/tmp/f");
     // [CICLO 51] lectura por el contrato `SistemaDeFicheros`
-    let attempt = crate::arch::bkl::intento_activo();
+    let attempt = crate::arch::bkl::attempt_active();
     let actual_size = match crate::drivers::storage::vfs::metadatos_de(path_str, true) {
         Some(Some(Ok(m))) => m.tam,
         _ => info.size,
     };
     // [2.2.0] Un intento abortado no sigue: la posición no debe avanzar dos veces.
-    if attempt && crate::arch::bkl::intento_abortado() { return (-11, 0); }
+    if attempt && crate::arch::bkl::attempt_aborted() { return (-11, 0); }
     let t1 = tsc();
     sumar(&pf::LECT_CICLOS_METADATOS, t1.wrapping_sub(t0));
     if info.pos >= actual_size { return (0, 0); }
@@ -268,17 +268,17 @@ fn sys_read_ramfile_timed(fd: i32, buf: usize, count: usize, info: &process::FsF
     // [2.2.0] Sin el cerrojo grande no se materializa nada: si falta alguna
     // página, el intento se repite con él.
     if attempt {
-        if !paging::rango_usuario_escribible_ya(buf, to_read) { crate::arch::bkl::abortar_intento(); return (-11, 0); }
+        if !paging::user_range_writable_now(buf, to_read) { crate::arch::bkl::abort_attempt(); return (-11, 0); }
     } else if !paging::is_user_range_writable(buf, to_read) { return (-14, 0); }
     // SAFETY: `[buf, buf + to_read)` está presente, es de usuario y escribible en el CR3
-    // cargado (`is_user_range_writable`, o `rango_usuario_escribible_ya` en un intento), y
+    // cargado (`is_user_range_writable`, o `user_range_writable_now` en un intento), y
     // sigue así hasta el final por lo que explica el comentario de arriba (cerrojo grande o
     // proceso sin hilos con IF=0). Nadie más tiene una referencia de Rust a esa memoria.
     let target = unsafe { core::slice::from_raw_parts_mut(buf as *mut u8, to_read) };
     sumar(&pf::LECT_CICLOS_VALIDAR, tsc().wrapping_sub(t1));
 
     let read_count = crate::drivers::storage::vfs::leer_de(path_str, info.pos as u64, target);
-    if attempt && crate::arch::bkl::intento_abortado() { return (-11, 0); }
+    if attempt && crate::arch::bkl::attempt_aborted() { return (-11, 0); }
     let n = match read_count {
         Some(Ok(n)) => n.min(to_read),
         Some(Err(e)) => return (-(e as i64), 0),

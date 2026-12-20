@@ -11,25 +11,25 @@ use super::*;
 // paso de tortuga. El escáner de la suite no exige que APAREZCAN todos los
 // fallos: sólo que todo «#PF CR2=» impreso tenga su resolución — suprimir las
 // dos líneas juntas tras las primeras 8 es neutro para él.
-static PF_COW_TRAZAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-static PF_PILA_TRAZAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-static PF_SWAP_TRAZAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static PF_COW_TRACES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static PF_STACK_TRACES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static PF_SWAP_TRACES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
-fn pf_traza_permitida(contador: &core::sync::atomic::AtomicU64, etiqueta: &str) -> bool {
+fn pf_trace_allowed(counter: &core::sync::atomic::AtomicU64, label: &str) -> bool {
     use core::sync::atomic::Ordering;
-    const LIMITE: u64 = 8;
-    let n = contador.fetch_add(1, Ordering::Relaxed);
-    if n == LIMITE {
-        crate::drivers::serial::write_str(etiqueta);
+    const LIMIT: u64 = 8;
+    let n = counter.fetch_add(1, Ordering::Relaxed);
+    if n == LIMIT {
+        crate::drivers::serial::write_str(label);
         crate::drivers::serial::write_str(" #PF: trazas de resolucion suprimidas tras 8 ocurrencias\n");
     }
-    n < LIMITE
+    n < LIMIT
 }
 
 /// [2.2.0] Página perezosa materializada: fallo mayor si se leyó de un fichero.
-fn contar_fallo_de_fichero() {
-    let mayor = crate::arch::percpu::actual().fallo_de_fichero.load(core::sync::atomic::Ordering::Relaxed);
-    crate::process::count_fault(mayor);
+fn count_file_fault() {
+    let major = crate::arch::percpu::actual().file_fault.load(core::sync::atomic::Ordering::Relaxed);
+    crate::process::count_fault(major);
 }
 
 #[no_mangle]
@@ -37,14 +37,14 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
     // [2.2.0] /proc/perfil_exec: fallos de página y ciclos en el manejador
     // (los que terminan matando al proceso no vuelven y no se cuentan).
     let t0 = crate::syscall::exec_profile::tsc();
-    let r = isr_page_fault_cuerpo(ec);
+    let r = isr_page_fault_body(ec);
     crate::syscall::exec_profile::PAGE_FAULTS.add_n(1);
     crate::syscall::exec_profile::PAGE_FAULT_CYCLES.add_n(crate::syscall::exec_profile::tsc().wrapping_sub(t0));
     r
 }
 
 #[inline(never)]
-fn isr_page_fault_cuerpo(ec: u64) -> u64 {
+fn isr_page_fault_body(ec: u64) -> u64 {
     let cr2: u64;
     unsafe { core::arch::asm!("mov {r}, cr2", r = out(reg) cr2, options(nostack, preserves_flags)); }
 
@@ -67,24 +67,24 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     // turnaban el cerrojo en cada página). Lo demás, por el camino de siempre.
     // [2.2.0] Igual para la escritura en una página COW (EC = presente,
     // escritura, usuario): la primera escritura de cada página tras un fork.
-    let rapida_anonima = ec & 1 == 0 && ec & 4 != 0;
-    let rapida_cow = ec & 7 == 7;
-    if (rapida_anonima || rapida_cow) && crate::syscall::BKL_FREE.load(core::sync::atomic::Ordering::Relaxed) {
+    let fast_anonymous = ec & 1 == 0 && ec & 4 != 0;
+    let fast_cow = ec & 7 == 7;
+    if (fast_anonymous || fast_cow) && crate::syscall::BKL_FREE.load(core::sync::atomic::Ordering::Relaxed) {
         // [2.2.0] La reserva anónima también con hilos: las escrituras de hoja
-        // de mmap/munmap/fork toman el mismo cerrojo de PTE (`con_hoja_bloqueada`),
+        // de mmap/munmap/fork toman el mismo cerrojo de PTE (`with_leaf_locked`),
         // una página que pasa de ausente a presente no está en la TLB de nadie
         // (no hace falta shootdown) y execve/exit no liberan el espacio mientras
         // otra CPU lo tenga cargado. El COW sigue exigiendo un proceso sin hilos:
         // cambiar una página presente sí pide invalidar la TLB de los demás hilos.
-        let (propio, solo) = unsafe {
+        let (owns_cr3, sole) = unsafe {
             let cur = crate::process::current_raw();
-            let propio = !cur.is_null() && (*cur).cr3 == crate::mem::paging::read_cr3();
-            (propio, propio && !(*cur).is_thread && (*cur).shared_cr3 != (*cur).cr3)
+            let owns_cr3 = !cur.is_null() && (*cur).cr3 == crate::mem::paging::read_cr3();
+            (owns_cr3, owns_cr3 && !(*cur).is_thread && (*cur).shared_cr3 != (*cur).cr3)
         };
-        let resuelto = (if rapida_cow { solo } else { propio }) && if rapida_cow {
-            crate::mem::paging::romper_cow_rapida(crate::mem::paging::read_cr3(), cr2 as usize) == Some(true)
+        let resolved = (if fast_cow { sole } else { owns_cr3 }) && if fast_cow {
+            crate::mem::paging::break_cow_fast(crate::mem::paging::read_cr3(), cr2 as usize) == Some(true)
         } else {
-            match crate::mem::paging::materializar_anonima_rapida(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0) {
+            match crate::mem::paging::materialize_anonymous_fast(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0) {
                 Some(true) => true,
                 // Ocupado un instante: se repite la instrucción (vuelve a
                 // fallar con IF=1 entre medias). No cuenta como fallo nuevo.
@@ -92,17 +92,17 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
                 None => false,
             }
         };
-        if resuelto {
+        if resolved {
             crate::process::count_fault(false);
             return 0;
         }
     }
     // [T-025 E3d] COW, páginas perezosas (también las respaldadas por fichero),
     // crecimiento de pila y señales tocan tablas y VFS: bajo el cerrojo grande.
-    let _cgn = crate::arch::bkl::Guard::tomar();
+    let _cgn = crate::arch::bkl::Guard::acquire();
     // [T-042] Instantánea de asignaciones denegadas: bajo el cerrojo grande
     // nadie más puede mover este contador mientras se resuelve el fallo.
-    let asignaciones_inicio = crate::mem::paging::ASIGNACION_DENEGADA_TOTAL
+    let allocations_start = crate::mem::paging::ALLOCATION_DENIED_TOTAL
         .load(core::sync::atomic::Ordering::Relaxed);
 
     // [b191 / T-014] Reserva perezosa (mmap anónimo sin marco): se materializa en
@@ -111,8 +111,8 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     // protección permite el acceso: sin asignar memoria y conservando el
     // contenido; si no lo permite, devuelve false y acaba en señal.
     if ec & 1 == 0 && ec & 4 != 0 {
-        if crate::mem::paging::materializar_perezosa(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0) {
-            contar_fallo_de_fichero(); // [2.2.0] ru_minflt / ru_majflt
+        if crate::mem::paging::materialize_lazy(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0) {
+            count_file_fault(); // [2.2.0] ru_minflt / ru_majflt
             return 0;
         }
     }
@@ -122,14 +122,14 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     // rustc moría con `[EXCEPTION-K] page_fault` en `memcpy` (CR2 dentro de un
     // mmap anónimo recién pedido). Sólo direcciones de usuario y con proceso actual.
     if ec & 1 == 0 && ec & 4 == 0 && (cr2 as usize) < 0x0000_8000_0000_0000 && crate::process::current_process().is_some() {
-        if crate::mem::paging::materializar_perezosa(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0) {
-            contar_fallo_de_fichero(); // [2.2.0] ru_minflt / ru_majflt
+        if crate::mem::paging::materialize_lazy(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0) {
+            count_file_fault(); // [2.2.0] ru_minflt / ru_majflt
             return 0;
         }
     }
     // [T-025 E3d] Fallo espurio (otra CPU ya resolvió la página mientras esta
     // esperaba el cerrojo grande): purgar TLB y reintentar, no es un error.
-    if ec & 4 != 0 && crate::mem::paging::fallo_espurio(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0, ec & 16 != 0) {
+    if ec & 4 != 0 && crate::mem::paging::spurious_fault(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0, ec & 16 != 0) {
         crate::process::count_fault(false);
         return 0;
     }
@@ -139,8 +139,8 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     // memoria virtual normal (COW, pila, swap) ni una señal con manejador que ya
     // se contó: 7 691 líneas por sonda de la JVM eran ruido. El escáner de la
     // suite sigue exigiendo que todo `#PF CR2=` que aparezca tenga su resolución.
-    let linea_pf = |etiqueta: &str| {
-        crate::drivers::serial::write_str(etiqueta);
+    let pf_line = |label: &str| {
+        crate::drivers::serial::write_str(label);
         crate::drivers::serial::write_str(" #PF CR2=");
         crate::drivers::serial::write_hex(cr2 as usize);
         crate::drivers::serial::write_str(" EC=");
@@ -165,12 +165,12 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     // con BIOS) la escritura entraba en el marco COMPARTIDO y el otro proceso
     // la veía; desde que fork comparte con COW también brk y mmap, eso era
     // cualquier búfer del montículo.
-    let escritura_nucleo_en_usuario = ec & 4 == 0 && (cr2 as usize) < 0x0000_8000_0000_0000
+    let kernel_write_to_user = ec & 4 == 0 && (cr2 as usize) < 0x0000_8000_0000_0000
         && crate::process::current_process().is_some();
-    if (ec & 2 != 0) && (ec & 1 != 0) && (ec & 4 != 0 || escritura_nucleo_en_usuario) { // escritura en página presente -> COW
+    if (ec & 2 != 0) && (ec & 1 != 0) && (ec & 4 != 0 || kernel_write_to_user) { // escritura en página presente -> COW
         if crate::mem::paging::handle_cow_fault(current_cr3, cr2 as usize) {
-            if pf_traza_permitida(&PF_COW_TRAZAS, "[COW]") {
-                linea_pf("[COW]");
+            if pf_trace_allowed(&PF_COW_TRACES, "[COW]") {
+                pf_line("[COW]");
                 crate::drivers::serial::write_str(" Page Fault resuelto exitosamente via Copy-On-Write\n");
             }
             crate::process::count_fault(false);
@@ -181,15 +181,15 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     // explícita (PROT_NONE incluida) dentro de la ventana de pila es una VMA del
     // proceso: no puede convertirse en pila escribible. Si la reserva permite el
     // acceso ya la habrán materializado los intentos anteriores; si no, este
-    // fallo debe llegar a la señal, no a `crecer_pila`.
+    // fallo debe llegar a la señal, no a `grow_stack`.
     // [T-035] Una página protegida con marco tampoco es un hueco: crecer la
     // pila encima de ella la haría escribible y perdería su contenido.
-    let hueco_de_verdad = crate::mem::paging::pte_cruda(current_cr3, cr2 as usize)
+    let real_gap = crate::mem::paging::raw_pte(current_cr3, cr2 as usize)
         .map_or(true, |pte| pte == 0);
-    if ec & 1 == 0 && ec & 4 != 0 && hueco_de_verdad { // [T-004] pila de usuario extensible (8 MiB)
-        if crate::mem::paging::crecer_pila(current_cr3, cr2 as usize) {
-            if pf_traza_permitida(&PF_PILA_TRAZAS, "[PILA]") {
-                linea_pf("[PILA]");
+    if ec & 1 == 0 && ec & 4 != 0 && real_gap { // [T-004] pila de usuario extensible (8 MiB)
+        if crate::mem::paging::grow_stack(current_cr3, cr2 as usize) {
+            if pf_trace_allowed(&PF_STACK_TRACES, "[PILA]") {
+                pf_line("[PILA]");
                 crate::drivers::serial::write_str(" pagina de pila extendida mapeada\n");
             }
             crate::process::count_fault(false);
@@ -198,8 +198,8 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     }
     if ec & 1 == 0 { // Page not present -> Demand Paging o Swap-In
         if crate::mem::paging::swap_page_in(current_cr3, cr2 as usize).is_ok() {
-            if pf_traza_permitida(&PF_SWAP_TRAZAS, "[SWAP]") {
-                linea_pf("[SWAP]");
+            if pf_trace_allowed(&PF_SWAP_TRACES, "[SWAP]") {
+                pf_line("[SWAP]");
                 crate::drivers::serial::write_str(" Page Fault resuelto exitosamente via Swap-In\n");
             }
             crate::process::count_fault(true);
@@ -212,14 +212,14 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     // terminated program cc1plus»— y no un SIGSEGV que gcc reporta como bug
     // interno del compilador. Sólo con proceso de usuario actual: un fallo del
     // núcleo sin proceso sigue siendo fatal.
-    if crate::mem::paging::ASIGNACION_DENEGADA_TOTAL
-        .load(core::sync::atomic::Ordering::Relaxed) > asignaciones_inicio
+    if crate::mem::paging::ALLOCATION_DENIED_TOTAL
+        .load(core::sync::atomic::Ordering::Relaxed) > allocations_start
     {
         if let Some(p) = crate::process::current_process() {
-            linea_pf("[OOM]");
+            pf_line("[OOM]");
             crate::drivers::serial::write_str(" acceso valido sin marcos: SIGKILL (OOM) libres=");
-            let (_, libres, _, _) = crate::mem::marcos::estadisticas();
-            crate::drivers::serial::write_usize(libres);
+            let (_, free_count, _, _) = crate::mem::frame_alloc::stats();
+            crate::drivers::serial::write_usize(free_count);
             crate::drivers::serial::write_str("\n");
             crate::process::signals::prepare_signal_termination(
                 crate::process::signals::SIGKILL, p.pid);
@@ -228,14 +228,14 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     }
     // Señal con manejador: la entrega se registra en `deliver_signal_from_exception`
     // (3 primeras por proceso + total al salir). Sin manejador: línea completa y muerte.
-    let con_manejador = is_from_ring3() && crate::process::signals::has_handler(crate::process::signals::SIGSEGV);
-    if !con_manejador {
-        linea_pf("[EXCEPTION]");
+    let has_handler = is_from_ring3() && crate::process::signals::has_handler(crate::process::signals::SIGSEGV);
+    if !has_handler {
+        pf_line("[EXCEPTION]");
         // [HITO2-DIAG] Imagen que contiene el RIP: los offsets en libgallium
         // exigían la base de carga real (fase6 #PF CR2=0x1B en SDL2/GTK4);
         // offset de fichero = vma.offset + (rip - vma.inicio).
-        if let Some((ini, _fin, path, plen, off)) =
-            crate::mem::vmas::buscar(current_cr3, f.rip as usize)
+        if let Some((ini, _end, path, plen, off)) =
+            crate::mem::vmas::find(current_cr3, f.rip as usize)
         {
             crate::drivers::serial::write_str(" mapa=[");
             crate::drivers::serial::write_str(
@@ -259,8 +259,8 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
                 crate::drivers::serial::write_usize(k);
                 crate::drivers::serial::write_str("=0x");
                 crate::drivers::serial::write_hex(val as usize);
-                if let Some((ini, _fin, path, plen, _off)) =
-                    crate::mem::vmas::buscar(current_cr3, val as usize)
+                if let Some((ini, _end, path, plen, _off)) =
+                    crate::mem::vmas::find(current_cr3, val as usize)
                 {
                     crate::drivers::serial::write_str("[");
                     crate::drivers::serial::write_str(
@@ -283,16 +283,16 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     // no se atribuyen a permisos otros fallos, p. ej. falta de memoria.
     // [T-035] Una página PROTEGIDA con marco es una dirección que existe y cuyo
     // acceso está prohibido: ACCERR, igual que la reserva perezosa sin acceso.
-    let reserva_sin_acceso = ec & 4 != 0 &&
-        crate::mem::paging::pte_cruda(current_cr3, cr2 as usize).map_or(false, |pte| {
-            crate::mem::paging::es_protegida(pte)
-                || (crate::mem::paging::es_perezosa(pte) && crate::mem::paging::prot_perezosa(pte) == 0)
+    let no_access_reserve = ec & 4 != 0 &&
+        crate::mem::paging::raw_pte(current_cr3, cr2 as usize).map_or(false, |pte| {
+            crate::mem::paging::is_protected(pte)
+                || (crate::mem::paging::is_lazy(pte) && crate::mem::paging::lazy_prot(pte) == 0)
         });
-    let fallo = crate::process::signals::FaultInfo {
-        code: if ec & 1 != 0 || reserva_sin_acceso { crate::process::signals::SEGV_ACCERR } else { crate::process::signals::SEGV_MAPERR },
+    let fault = crate::process::signals::FaultInfo {
+        code: if ec & 1 != 0 || no_access_reserve { crate::process::signals::SEGV_ACCERR } else { crate::process::signals::SEGV_MAPERR },
         addr: cr2, err: ec, trapno: 14,
     };
-    if deliver_signal_from_exception(crate::process::signals::SIGSEGV, "page_fault", fallo) {
+    if deliver_signal_from_exception(crate::process::signals::SIGSEGV, "page_fault", fault) {
         return 0;
     }
 

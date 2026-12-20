@@ -14,7 +14,7 @@ use super::*;
 /// trazado seguía ejecutando como si nada (dbg: "no se detuvo en el breakpoint");
 /// y en el #BP el AP se iba a `halt_loop` (cli;hlt) para siempre.
 pub fn wait_while_stopped() -> u64 {
-    let d_cgn = crate::arch::bkl::soltar_todo();
+    let d_cgn = crate::arch::bkl::release_all();
     loop {
         let next = switch_away();
         if next != 0 { return next; }
@@ -22,7 +22,7 @@ pub fn wait_while_stopped() -> u64 {
         unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
         if !current_is_stopped() { break; }
     }
-    crate::arch::bkl::retomar(d_cgn);
+    crate::arch::bkl::reacquire(d_cgn);
     unsafe { let cur = current_raw(); if !cur.is_null() && (*cur).state == ProcessState::Ready { (*cur).state = ProcessState::Running; } }
     // [2.2.0] Si se reanuda aquí mismo (un AP sin nadie más listo: no hubo
     // cambio de contexto ni `prepare_cpu_for`), los watchpoints que el
@@ -174,7 +174,7 @@ pub fn switch_away() -> u64 {
         crate::process::scheduler::warn_if_double((*next).pid, "switch_away");
         { let _line = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
             serial::write_str("SCHED[");
-            serial::write_usize(crate::arch::percpu::indice_actual());
+            serial::write_usize(crate::arch::percpu::current_index());
             serial::write_str("]: switch_away -> PID ");
             serial::write_usize((*next).pid as usize);
             serial::write_str("\n");
@@ -200,11 +200,11 @@ pub fn switch_away() -> u64 {
             }
             crate::process::scheduler::defer_release(cur);
         } // [E3d]
-        (*next).en_cpu = crate::arch::percpu::indice_actual() as u8;
+        (*next).en_cpu = crate::arch::percpu::current_index() as u8;
         set_tss_rsp0((*next).kernel_stack_top as u64);
-        crate::arch::percpu::fijar_pid_actual((*next).pid);
+        crate::arch::percpu::set_current_pid((*next).pid);
         crate::arch::debug_regs::apply_for(&*next);
-        crate::arch::fpu::entrar(next);
+        crate::arch::fpu::enter(next);
 
         let current_cr3 = crate::mem::paging::read_cr3();
         if (*next).cr3 != current_cr3 {

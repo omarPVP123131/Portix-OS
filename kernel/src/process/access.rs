@@ -125,7 +125,7 @@ pub fn image_window(image_end: usize) -> (usize, usize) {
 pub fn low_window_free(image_end: usize) -> (usize, usize) {
     let (ii, fi) = image_window(image_end);
     let lo = if ii == 0x20_0000 { (fi + PAGE_SIZE - 1) & !(PAGE_SIZE - 1) } else { 0x20_0000 };
-    (lo, paging::VENTANA_BAJA_FIN)
+    (lo, paging::LOW_WINDOW_END)
 }
 
 pub fn set_process_image_end(pid: u64, end: usize) {

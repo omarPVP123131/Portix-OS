@@ -251,7 +251,7 @@ pub(super) fn sys_getcpu(cpu_ptr: usize, node_ptr: usize, tcache_ptr: usize) -> 
     if cpu_ptr != 0 {
         if !verify_user_buffer(cpu_ptr, 4) { return -14; }
         // [T-025 E3c] índice lógico real de la CPU que ejecuta esta syscall.
-        let cpu = crate::arch::percpu::indice_actual() as u32;
+        let cpu = crate::arch::percpu::current_index() as u32;
         if paging::copy_to_user(cpu_ptr, &cpu.to_ne_bytes()).is_err() { return -14; }
     }
     if node_ptr != 0 {
@@ -292,7 +292,7 @@ pub(super) fn sys_sched_setaffinity(pid: i64, cpusetsize: usize, mask_ptr: usize
     if target_value != process::current_pid() {
         let end = crate::time::pit::ticks() + 5;
         loop {
-            match crate::arch::percpu::cpu_de_pid(target_value) {
+            match crate::arch::percpu::cpu_of_pid(target_value) {
                 Some(c) if (mask & online) & (1u64 << (c as u64 & 63)) == 0 => {}
                 _ => break,
             }

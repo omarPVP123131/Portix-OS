@@ -99,13 +99,13 @@ fn stat_one_node(path: &str) -> Result<StatNode, i32> {
     // suben con stat("..") hasta que dev o inodo cambian, y un «/» con
     // dev=0 ino=0 los paraba en el primer nivel (`df /usr` -> «- /usr»).
     // [2.2.0] procfs y devfs no se recorren sin el cerrojo grande.
-    if crate::arch::bkl::intento_activo()
+    if crate::arch::bkl::attempt_active()
         && (crate::drivers::storage::procfs::is_procfs_path(path) || vfs::is_devfs_path(path))
     {
-        crate::arch::bkl::abortar_intento();
+        crate::arch::bkl::abort_attempt();
         return Err(-11);
     }
-    if path == "/" && !vfs::es_ruta_fs("/") && !crate::arch::bkl::intento_abortado() {
+    if path == "/" && !vfs::es_ruta_fs("/") && !crate::arch::bkl::attempt_aborted() {
         let mut st = Stat::default();
         st.st_mode = 0o040755;
         st.st_size = 4096;
@@ -154,7 +154,7 @@ fn stat_one_node(path: &str) -> Result<StatNode, i32> {
                     Some(Ok(d)) if !d.is_empty() => Ok(StatNode::Link(link_target(path, &d))),
                     Some(Ok(_)) => Err(-2), // destino vacío: ENOENT, como Linux
                     Some(Err(e)) => Err(-e),
-                    None if crate::arch::bkl::intento_abortado() => Err(-11),
+                    None if crate::arch::bkl::attempt_aborted() => Err(-11),
                     None => Err(-2),
                 }
             }
@@ -167,7 +167,7 @@ fn stat_one_node(path: &str) -> Result<StatNode, i32> {
         };
     }
 
-    if crate::arch::bkl::intento_activo() { crate::arch::bkl::abortar_intento(); return Err(-11); }
+    if crate::arch::bkl::attempt_active() { crate::arch::bkl::abort_attempt(); return Err(-11); }
     without_root(path);
     Err(-19)
 }

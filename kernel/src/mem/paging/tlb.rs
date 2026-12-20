@@ -12,9 +12,9 @@ pub fn flush_tlb() {
     // Los cambios en un espacio de usuario sólo afectan a los núcleos que lo
     // tengan cargado; hasta E3 ningún AP ejecuta procesos, así que no se
     // difunden (E3 añadirá la máscara de CPUs por `mm`).
-    let hace_falta = cr3 == KERNEL_CR3.load(Ordering::Relaxed)
-        || (crate::arch::smp::planificacion_smp_activa() && crate::arch::percpu::cr3_en_otra_cpu(cr3));
-    if hace_falta && !crate::arch::smp::tlb_shootdown() {
+    let needed = cr3 == KERNEL_CR3.load(Ordering::Relaxed)
+        || (crate::arch::smp::smp_scheduling_active() && crate::arch::percpu::cr3_on_other_cpu(cr3));
+    if needed && !crate::arch::smp::tlb_shootdown() {
         // No continuar después de un acuse perdido: quien llama puede liberar
         // marcos inmediatamente tras el flush y una CPU remota conservaría la
         // traducción vieja. Fallar cerrado evita reutilizar memoria en silencio.
@@ -23,7 +23,7 @@ pub fn flush_tlb() {
 }
 
 /// [T-026] Lote de invalidaciones: mientras una CPU está "en lote", `flush_tlb_page`
-/// sólo hace el `invlpg` local y apunta que hay un shootdown pendiente; `fin_lote_tlb`
+/// sólo hace el `invlpg` local y apunta que hay un shootdown pendiente; `end_tlb_batch`
 /// lo difunde UNA vez. Motivo medido: el `mmap` MAP_FIXED de `modules` por la JVM
 /// (34 000 páginas sobre una reserva previa, hilos en el otro núcleo) enviaba una
 /// IPI con acuse por página, ~1,8 ms cada una en QEMU TCG: 1,5 s con IF=0.
@@ -31,10 +31,10 @@ pub fn flush_tlb() {
 /// permisos o se superponen marcos nuevos): la otra CPU puede usar una
 /// traducción vieja durante el lote, nunca una traducción a memoria ajena.
 #[allow(clippy::declare_interior_mutable_const)]
-const CERO_U32: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-pub(super) static LOTE_TLB: [core::sync::atomic::AtomicU32; crate::arch::percpu::MAX_CPUS] = [CERO_U32; crate::arch::percpu::MAX_CPUS];
-pub(super) static LOTE_TLB_PENDIENTE: [core::sync::atomic::AtomicU32; crate::arch::percpu::MAX_CPUS] = [CERO_U32; crate::arch::percpu::MAX_CPUS];
-pub static LOTES_TLB_AHORRADOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+const ZERO_U32: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+pub(super) static TLB_BATCH: [core::sync::atomic::AtomicU32; crate::arch::percpu::MAX_CPUS] = [ZERO_U32; crate::arch::percpu::MAX_CPUS];
+pub(super) static TLB_BATCH_PENDING: [core::sync::atomic::AtomicU32; crate::arch::percpu::MAX_CPUS] = [ZERO_U32; crate::arch::percpu::MAX_CPUS];
+pub static TLB_BATCHES_SAVED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// [T-027] Invalidacion TOTAL que respeta el lote de T-026. `flush_tlb()`
 /// difunde un shootdown con acuse a la otra CPU; si estamos dentro de un lote de
@@ -44,7 +44,7 @@ pub static LOTES_TLB_AHORRADOS: core::sync::atomic::AtomicU64 = core::sync::atom
 /// completo DENTRO del cerrojo de PTE; el cerrojo serializaba las dos CPUs y la
 /// ventana de la carrera desaparecia (`pte: carreras` = 0 en todas las corridas).
 /// [2.2.0] Tablas creadas sin invalidar la TLB (ver `ensure_or_create`).
-pub static TABLAS_NUEVAS_SIN_INVALIDAR: AtomicU64 = AtomicU64::new(0);
+pub static NEW_TABLES_WITHOUT_INVALIDATE: AtomicU64 = AtomicU64::new(0);
 
 /// [2.2.0] Recarga CR3 sólo en esta CPU (sin shootdown): para quien ya tiene
 /// el de las demás en un lote de TLB.
@@ -52,28 +52,28 @@ pub fn flush_tlb_local() {
     write_cr3(read_cr3());
 }
 
-pub fn flush_tlb_respetando_lote() {
-    let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
-    if LOTE_TLB[i].load(core::sync::atomic::Ordering::SeqCst) != 0 {
+pub fn flush_tlb_respecting_batch() {
+    let i = crate::arch::percpu::current_index().min(crate::arch::percpu::MAX_CPUS - 1);
+    if TLB_BATCH[i].load(core::sync::atomic::Ordering::SeqCst) != 0 {
         // Dentro del lote: basta invalidar lo local y apuntar el shootdown.
         write_cr3(read_cr3());
-        LOTE_TLB_PENDIENTE[i].store(1, core::sync::atomic::Ordering::SeqCst);
-        LOTES_TLB_AHORRADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        TLB_BATCH_PENDING[i].store(1, core::sync::atomic::Ordering::SeqCst);
+        TLB_BATCHES_SAVED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         return;
     }
     flush_tlb();
 }
 
-pub fn inicio_lote_tlb() {
-    let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
-    LOTE_TLB[i].fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+pub fn start_tlb_batch() {
+    let i = crate::arch::percpu::current_index().min(crate::arch::percpu::MAX_CPUS - 1);
+    TLB_BATCH[i].fetch_add(1, core::sync::atomic::Ordering::SeqCst);
 }
 
-pub fn fin_lote_tlb() {
+pub fn end_tlb_batch() {
     use core::sync::atomic::Ordering as O;
-    let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
-    if LOTE_TLB[i].load(O::SeqCst) == 0 { return; }
-    if LOTE_TLB[i].fetch_sub(1, O::SeqCst) == 1 && LOTE_TLB_PENDIENTE[i].swap(0, O::SeqCst) != 0
+    let i = crate::arch::percpu::current_index().min(crate::arch::percpu::MAX_CPUS - 1);
+    if TLB_BATCH[i].load(O::SeqCst) == 0 { return; }
+    if TLB_BATCH[i].fetch_sub(1, O::SeqCst) == 1 && TLB_BATCH_PENDING[i].swap(0, O::SeqCst) != 0
         && !crate::arch::smp::tlb_shootdown() {
         // Los lotes que retiran marcos sólo los liberan después de esta función.
         // Sin acuse, detenerse aquí mantiene los marcos fuera del asignador.
@@ -92,19 +92,19 @@ pub fn flush_tlb_page(vaddr: usize) {
     // SAFETY: `invlpg` solo invalida la TLB de esta CPU; no lee ni escribe memoria.
     unsafe { core::arch::asm!("invlpg [{}]", in(reg) vaddr, options(nostack, nomem)) }
     // [T-025 E2] Página de la mitad superior (núcleo): invalidar en todos los núcleos.
-    let hace_falta = if vaddr >= KERNEL_VMA_OFFSET.min(KERNEL_BASE) {
+    let needed = if vaddr >= KERNEL_VMA_OFFSET.min(KERNEL_BASE) {
         true
     } else {
         // [T-025 E3c] página de usuario de un espacio compartido con otro núcleo (hilos).
-        crate::arch::smp::planificacion_smp_activa() && crate::arch::percpu::cr3_en_otra_cpu(read_cr3())
+        crate::arch::smp::smp_scheduling_active() && crate::arch::percpu::cr3_on_other_cpu(read_cr3())
     };
     #[cfg(portix_tlb_fault_test)]
-    let hace_falta = hace_falta || crate::arch::smp::tlb_test_fallo_pendiente();
-    if !hace_falta { return; }
-    let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
-    if LOTE_TLB[i].load(core::sync::atomic::Ordering::SeqCst) != 0 {
-        LOTE_TLB_PENDIENTE[i].store(1, core::sync::atomic::Ordering::SeqCst);
-        LOTES_TLB_AHORRADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    let needed = needed || crate::arch::smp::tlb_test_failure_pending();
+    if !needed { return; }
+    let i = crate::arch::percpu::current_index().min(crate::arch::percpu::MAX_CPUS - 1);
+    if TLB_BATCH[i].load(core::sync::atomic::Ordering::SeqCst) != 0 {
+        TLB_BATCH_PENDING[i].store(1, core::sync::atomic::Ordering::SeqCst);
+        TLB_BATCHES_SAVED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         return;
     }
     if !crate::arch::smp::tlb_shootdown() {
@@ -133,12 +133,12 @@ pub fn flush_tlb_page_en(cr3: u64, vaddr: usize) {
     // que antes (no se invalidaban aquí; en TCG cada shootdown con acuse cuesta
     // ~1,8 ms con IF=0, ver T-026). Este cambio sólo cubre memoria de usuario.
     if vaddr >= KERNEL_VMA_OFFSET.min(KERNEL_BASE) { return; }
-    if !(crate::arch::smp::planificacion_smp_activa() && crate::arch::percpu::cr3_en_otra_cpu(cr3)) { return; }
-    TLB_AJENAS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-    let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
-    if LOTE_TLB[i].load(core::sync::atomic::Ordering::SeqCst) != 0 {
-        LOTE_TLB_PENDIENTE[i].store(1, core::sync::atomic::Ordering::SeqCst);
-        LOTES_TLB_AHORRADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    if !(crate::arch::smp::smp_scheduling_active() && crate::arch::percpu::cr3_on_other_cpu(cr3)) { return; }
+    TLB_FOREIGN.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    let i = crate::arch::percpu::current_index().min(crate::arch::percpu::MAX_CPUS - 1);
+    if TLB_BATCH[i].load(core::sync::atomic::Ordering::SeqCst) != 0 {
+        TLB_BATCH_PENDING[i].store(1, core::sync::atomic::Ordering::SeqCst);
+        TLB_BATCHES_SAVED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         return;
     }
     if !crate::arch::smp::tlb_shootdown() {
@@ -148,7 +148,7 @@ pub fn flush_tlb_page_en(cr3: u64, vaddr: usize) {
 
 /// [2.2.0] Invalidaciones de páginas de un espacio ajeno cargado en otra CPU
 /// (antes se omitían). Se publica en /proc/smp como `tlb_ajenas`.
-pub static TLB_AJENAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static TLB_FOREIGN: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 // [Fase B.1] Las tablas se tocan SIEMPRE por su alias alto: funciona igual
 // sobre el CR3 del núcleo que sobre el de un proceso que haya mapeado esa

@@ -61,7 +61,7 @@ impl Credential {
 /// Un `stat` que no se pudo hacer sin el cerrojo grande (intento abortado):
 /// la llamada se repetirá entera con él y su resultado se descarta.
 pub(super) fn es_reintento(_e: i32) -> bool {
-    crate::arch::bkl::intento_abortado()
+    crate::arch::bkl::attempt_aborted()
 }
 
 pub(super) fn es_dir_st(st: &Stat) -> bool { st.st_mode & 0o170000 == 0o040000 }

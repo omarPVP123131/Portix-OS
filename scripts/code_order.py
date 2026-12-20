@@ -2,7 +2,7 @@
 """Orden del código (T-260, RFC-0026): nombres en inglés y ficheros pequeños.
 
 Dos comprobaciones sobre el código propio (`kernel/`, `boot/`, `userland/`, `modules/` y `scripts/`;
-ficheros `.rs`, `.py`, `.asm`, `.S`, `.c`, `.h` y `.sh`). `legacy/` y las evidencias de `docs/` quedan
+ficheros `.rs`, `.py`, `.asm`, `.inc`, `.S`, `.c`, `.h` y `.sh`). `legacy/` y las evidencias de `docs/` quedan
 fuera: son históricas.
 
 - **Nombres.** Ningún identificador nuevo en español. Se mira el código sin comentarios ni cadenas:
@@ -40,7 +40,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ZONES = ("kernel", "boot", "userland", "modules", "scripts")
-EXTENSIONS = (".rs", ".py", ".asm", ".S", ".c", ".h", ".sh")
+EXTENSIONS = (".rs", ".py", ".asm", ".inc", ".S", ".c", ".h", ".sh")
 SKIPPED_DIRS = {"target", "build", "__pycache__", ".git", "legacy", "node_modules", ".venv"}
 MAX_LINES = 800
 
@@ -198,7 +198,7 @@ def identifiers(path: Path, source: str) -> list[tuple[int, str]]:
         return _regex_names(strip_rust(source), RUST_KEYWORDS)
     if suffix in (".c", ".h"):
         return _regex_names(strip_c(source), C_KEYWORDS)
-    if suffix == ".asm":
+    if suffix in (".asm", ".inc"):  # .inc: trozos de NASM con %include (T-262)
         return _regex_names(strip_asm(source), set())
     if suffix == ".S":
         return _regex_names(strip_gas(source), C_KEYWORDS)

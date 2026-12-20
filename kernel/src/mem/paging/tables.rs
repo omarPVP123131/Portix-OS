@@ -83,43 +83,43 @@ pub(super) fn alloc_page_table() -> Option<usize> {
 
 /// [Fase B.4] Marco de 4 KiB para el espacio de USUARIO (imagen, brk, mmap,
 /// copias COW). Sale del asignador de marcos; si éste no tiene mapa o se agotó,
-/// se recurre al montículo y se contabiliza (`marcos::RESPALDO_HEAP`).
+/// se recurre al montículo y se contabiliza (`frame_alloc::HEAP_FALLBACK`).
 /// Devuelve el ALIAS ALTO (escribible directamente; `map_page` lo normaliza).
 /// [T-003] Reserva del montículo que el respaldo de marcos NUNCA invade: si
 /// los procesos agotan la RAM física (pkg + curl con 240 MiB de brk), el
 /// respaldo llegó a comerse 42 de los 64 MiB del montículo y el núcleo
 /// acabó sin memoria para tablas de páginas (PTE con bits reservados, triple
 /// fallo en `execve`). Mejor devolver ENOMEM al proceso que corromper el núcleo.
-pub const RESERVA_MONTICULO: usize = 24 * 1024 * 1024;
+pub const HEAP_RESERVE: usize = 24 * 1024 * 1024;
 
 /// [T-042] Asignaciones de marco de usuario denegadas por AGOTAMIENTO. El
 /// manejador de #PF toma una instantánea bajo el cerrojo grande y, si este
 /// contador avanza durante un fallo sobre un acceso legítimo, la terminación
 /// es OOM (SIGKILL), nunca un SIGSEGV falso: gcc reporta «internal compiler
 /// error» ante un SIGSEGV en memoria válida y el diagnóstico miente.
-pub static ASIGNACION_DENEGADA_TOTAL: core::sync::atomic::AtomicU64 =
+pub static ALLOCATION_DENIED_TOTAL: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
 #[inline]
-fn monticulo_con_margen() -> bool {
-    let en_uso = crate::mem::allocator::ALLOC_STATS.bytes_en_uso.load(Ordering::Relaxed);
-    crate::mem::HEAP_SIZE.saturating_sub(en_uso) > RESERVA_MONTICULO
+fn heap_has_margin() -> bool {
+    let in_use = crate::mem::allocator::ALLOC_STATS.bytes_in_use.load(Ordering::Relaxed);
+    crate::mem::HEAP_SIZE.saturating_sub(in_use) > HEAP_RESERVE
 }
 
-pub fn asignar_marco_usuario() -> Option<usize> {
-    if let Some(p) = crate::mem::marcos::asignar() {
+pub fn allocate_user_frame() -> Option<usize> {
+    if let Some(p) = crate::mem::frame_alloc::allocate() {
         return Some(phys_to_virt(p));
     }
-    if !monticulo_con_margen() {
-        crate::mem::marcos::RESPALDO_DENEGADO.fetch_add(1, Ordering::Relaxed);
-        ASIGNACION_DENEGADA_TOTAL.fetch_add(1, Ordering::Relaxed);
+    if !heap_has_margin() {
+        crate::mem::frame_alloc::FALLBACK_DENIED.fetch_add(1, Ordering::Relaxed);
+        ALLOCATION_DENIED_TOTAL.fetch_add(1, Ordering::Relaxed);
         return None;
     }
-    crate::mem::marcos::RESPALDO_HEAP.fetch_add(1, Ordering::Relaxed);
+    crate::mem::frame_alloc::HEAP_FALLBACK.fetch_add(1, Ordering::Relaxed);
     match alloc_page_table() {
         Some(p) => Some(p),
         None => {
-            ASIGNACION_DENEGADA_TOTAL.fetch_add(1, Ordering::Relaxed);
+            ALLOCATION_DENIED_TOTAL.fetch_add(1, Ordering::Relaxed);
             None
         }
     }
@@ -127,47 +127,47 @@ pub fn asignar_marco_usuario() -> Option<usize> {
 
 /// [2.2.0] Marco de usuario SIN poner a cero (alias alto): sólo para quien lo
 /// sobrescribe entero antes de mapearlo donde el usuario lo vea. Sin marcos
-/// libres cae al montículo como `asignar_marco_usuario` (a cero).
-pub fn asignar_marco_usuario_sin_limpiar() -> Option<usize> {
-    if let Some(p) = crate::mem::marcos::asignar_sin_limpiar() {
+/// libres cae al montículo como `allocate_user_frame` (a cero).
+pub fn allocate_user_frame_uncleared() -> Option<usize> {
+    if let Some(p) = crate::mem::frame_alloc::allocate_uncleared() {
         return Some(phys_to_virt(p));
     }
-    asignar_marco_usuario()
+    allocate_user_frame()
 }
 
 /// [Fase B.4] `n` marcos contiguos para la pila de usuario (alias alto).
-pub fn asignar_marcos_usuario_contiguos(n: usize) -> Option<usize> {
+pub fn allocate_user_frames_contiguous(n: usize) -> Option<usize> {
     if n == 0 { return None; }
-    if let Some(p) = crate::mem::marcos::asignar_contiguos(n) {
+    if let Some(p) = crate::mem::frame_alloc::allocate_contiguous(n) {
         return Some(phys_to_virt(p));
     }
-    if !monticulo_con_margen() {
-        crate::mem::marcos::RESPALDO_DENEGADO.fetch_add(1, Ordering::Relaxed);
-        ASIGNACION_DENEGADA_TOTAL.fetch_add(1, Ordering::Relaxed);
+    if !heap_has_margin() {
+        crate::mem::frame_alloc::FALLBACK_DENIED.fetch_add(1, Ordering::Relaxed);
+        ALLOCATION_DENIED_TOTAL.fetch_add(1, Ordering::Relaxed);
         return None;
     }
-    crate::mem::marcos::RESPALDO_HEAP.fetch_add(1, Ordering::Relaxed);
+    crate::mem::frame_alloc::HEAP_FALLBACK.fetch_add(1, Ordering::Relaxed);
     let layout = Layout::from_size_align(n * PAGE_SIZE, PAGE_SIZE).ok()?;
     // SAFETY: `layout` tiene tamaño `n * PAGE_SIZE` y `n > 0` (se descarta arriba);
     // alineamiento válido.
     let ptr = unsafe { alloc::alloc::alloc_zeroed(layout) };
     if ptr.is_null() {
-        ASIGNACION_DENEGADA_TOTAL.fetch_add(1, Ordering::Relaxed);
+        ALLOCATION_DENIED_TOTAL.fetch_add(1, Ordering::Relaxed);
         None
     } else { Some(ptr as usize) }
 }
 
-/// [Fase B.4] Libera lo que entregó `asignar_marcos_usuario_contiguos`
+/// [Fase B.4] Libera lo que entregó `allocate_user_frames_contiguous`
 /// (física o alias alto), devolviéndolo a su dueño real.
-pub fn liberar_marcos_usuario_contiguos(base: usize, n: usize) {
+pub fn free_user_frames_contiguous(base: usize, n: usize) {
     if base == 0 || n == 0 { return; }
-    if crate::mem::marcos::es_marco(base) {
-        crate::mem::marcos::liberar_contiguos(virt_to_phys(base), n);
+    if crate::mem::frame_alloc::is_frame(base) {
+        crate::mem::frame_alloc::free_contiguous(virt_to_phys(base), n);
         return;
     }
     if let Ok(layout) = Layout::from_size_align(n * PAGE_SIZE, PAGE_SIZE) {
         // SAFETY: contrato de esta función: `base` y `n` son los que devolvió
-        // `asignar_marcos_usuario_contiguos` y, si no es un marco del mapa, salió del
+        // `allocate_user_frames_contiguous` y, si no es un marco del mapa, salió del
         // montículo con este mismo `layout`; se libera por su alias, como se reservó.
         unsafe { alloc::alloc::dealloc(phys_to_virt(virt_to_phys(base)) as *mut u8, layout); }
     } else {
@@ -178,13 +178,13 @@ pub fn liberar_marcos_usuario_contiguos(base: usize, n: usize) {
 pub(crate) fn free_page(paddr: usize) {
     // [Fase B.4] Los marcos del asignador físico vuelven a su mapa de bits; el
     // resto (tablas de páginas, respaldo) al montículo.
-    if crate::mem::marcos::es_marco(paddr) {
-        crate::mem::marcos::liberar(paddr);
+    if crate::mem::frame_alloc::is_frame(paddr) {
+        crate::mem::frame_alloc::free(paddr);
         return;
     }
-    // SAFETY: `paddr` no es un marco del mapa (lo comprueba `es_marco` arriba): es una tabla o
+    // SAFETY: `paddr` no es un marco del mapa (lo comprueba `is_frame` arriba): es una tabla o
     // un marco de respaldo que salió del montículo con `Layout(PAGE_SIZE, PAGE_SIZE)`
-    // (`alloc_page_table`, `asignar_marco_usuario`) y que ya no enlaza ninguna tabla.
+    // (`alloc_page_table`, `allocate_user_frame`) y que ya no enlaza ninguna tabla.
     unsafe {
         let layout = match Layout::from_size_align(PAGE_SIZE, PAGE_SIZE) {
             Ok(l) => l,
@@ -222,13 +222,13 @@ pub(super) fn master_subtable(master: Option<usize>, index: usize) -> Option<usi
 /// [FIX-ALIAS] Copia el contenido de una tabla para que el proceso tenga una
 /// versión privada antes de modificarla.
 fn clone_table(src: usize) -> Option<usize> {
-    let nueva = alloc_page_table()?;
+    let new_table = alloc_page_table()?;
     // SAFETY: `src` es una tabla viva del maestro (4 KiB) y `nueva` una página recién
     // reservada por `alloc_page_table`: no se solapan y ambas miden 4096 bytes.
     unsafe {
-        core::ptr::copy_nonoverlapping(phys_to_virt(src) as *const u8, nueva as *mut u8, 4096);
+        core::ptr::copy_nonoverlapping(phys_to_virt(src) as *const u8, new_table as *mut u8, 4096);
     }
-    Some(nueva)
+    Some(new_table)
 }
 
 fn ensure_or_create(
@@ -248,17 +248,17 @@ fn ensure_or_create(
             // `new_address_space`), primero se clona: a partir de aquí el
             // proceso trabaja sobre su propia copia y el núcleo queda intacto.
             if master_subtable(master, index) == Some(child_tbl) {
-                let privada = clone_table(child_tbl)?;
+                let private_copy = clone_table(child_tbl)?;
                 let mut flags = entry & 0xFFF;
                 flags |= PRESENT;
-                write_entry(phys, index, virt_to_phys(privada) as u64 | flags);
-                flush_tlb_respetando_lote();
+                write_entry(phys, index, virt_to_phys(private_copy) as u64 | flags);
+                flush_tlb_respecting_batch();
                 let mut updated = read_entry(phys, index);
                 if user && updated & USER == 0 {
                     updated |= USER;
                     write_entry(phys, index, updated);
                 }
-                return Some(privada);
+                return Some(private_copy);
             }
             let mut updated = entry;
             if entry & WRITABLE == 0 {
@@ -269,7 +269,7 @@ fn ensure_or_create(
             }
             if updated != entry {
                 write_entry(phys, index, updated);
-                flush_tlb_respetando_lote();
+                flush_tlb_respecting_batch();
             }
             return Some(child_tbl);
         }
@@ -286,7 +286,7 @@ fn ensure_or_create(
     // de estructuras de paginación guarda una no presente. Antes era una
     // recarga de CR3 y, si otro hilo tenía el espacio cargado, un shootdown
     // con acuse por cada tabla nueva (un mmap de cada 2 MiB nuevos).
-    TABLAS_NUEVAS_SIN_INVALIDAR.fetch_add(1, Ordering::Relaxed);
+    NEW_TABLES_WITHOUT_INVALIDATE.fetch_add(1, Ordering::Relaxed);
     Some(new_tbl)
 }
 
@@ -300,7 +300,7 @@ pub(super) fn private_leaf_table(cr3: u64, vaddr: usize, user: bool) -> Option<u
     // [b191] Igual que `map_page`: si el rango está cubierto por una página
     // grande (identidad de 1 GiB / 2 MiB de la memoria baja), se parte ANTES de
     // descender. Sin esto, `ensure_or_create` tomaba la dirección física de la
-    // página grande como si fuera una tabla y `mapear_perezosa` escribía la
+    // página grande como si fuera una tabla y `map_lazy` escribía la
     // PTE dentro de la propia memoria del rango (TEST 4910: MAP_FIXED 0x2000000
     // -> #PF EC=7 y corrupción silenciosa).
     // SAFETY: `l2` es una tabla de la ruta de `cr3` (invariante del módulo, ver `read_entry`) y `pdpt_index` da un índice < 512.
@@ -421,8 +421,8 @@ pub fn map_page(cr3: u64, vaddr: usize, paddr: usize, flags: u64) -> Result<(), 
     let clean_flags = flags & PTE_FLAGS_MASK;
     let pte_val = (paddr as u64 & PTE_ADDR_MASK) | clean_flags;
     // SAFETY: `pt_p` es la tabla hoja de `vaddr` (privada de este espacio), `pte_index` < 512
-    // y la escritura va con el cerrojo de PTE (`con_hoja_bloqueada`).
-    con_hoja_bloqueada(cr3, vaddr, || unsafe { write_entry(pt_p, pte_index, pte_val); });
+    // y la escritura va con el cerrojo de PTE (`with_leaf_locked`).
+    with_leaf_locked(cr3, vaddr, || unsafe { write_entry(pt_p, pte_index, pte_val); });
 
     // Con el cerrojo de PTE tomado (materializar una página perezosa) no se
     // espera ningún acuse de otra CPU, que podría estar esperando este mismo
@@ -431,7 +431,7 @@ pub fn map_page(cr3: u64, vaddr: usize, paddr: usize, flags: u64) -> Result<(), 
     // Sólo `invlpg` local: `flush_tlb_page` haría el shootdown a los demás
     // hilos del espacio con el cerrojo tomado (y, en el fallo sin cerrojo
     // grande, con IF=0: dos CPUs así se esperaban el acuse la una a la otra).
-    if pte_tomado().load(Ordering::Relaxed) == cr3 {
+    if pte_held().load(Ordering::Relaxed) == cr3 {
         if cr3 == read_cr3() { invlpg_local(vaddr); }
         return Ok(());
     }
@@ -443,18 +443,18 @@ pub fn map_page(cr3: u64, vaddr: usize, paddr: usize, flags: u64) -> Result<(), 
 pub fn unmap_page(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
     // [FIX-ALIAS] Se recorre la ruta privada: si la tabla venía heredada del
     // núcleo se clona antes de tocar nada.
-    let antes = ruta_cruda(cr3, vaddr);
+    let before = raw_path(cr3, vaddr);
     let pt_p = private_leaf_table(cr3, vaddr, false).ok_or("sin tabla")?;
     let pte_index = pt_index(vaddr);
     // SAFETY: `pt_p` es la tabla hoja privada de `vaddr` y `pte_index` < 512; con el cerrojo
     // de PTE; la TLB se invalida después si la entrada vieja estaba presente.
-    let vieja = con_hoja_bloqueada(cr3, vaddr, || unsafe {
+    let old_pte = with_leaf_locked(cr3, vaddr, || unsafe {
         let pte = read_entry(pt_p, pte_index);
-        if pte & PRESENT == 0 && !es_perezosa(pte) && !es_protegida(pte) { return Err("no PTE"); }
+        if pte & PRESENT == 0 && !is_lazy(pte) && !is_protected(pte) { return Err("no PTE"); }
         write_entry(pt_p, pte_index, 0);
         Ok(pte)
     })?;
-    if hace_falta_invalidar(&antes, &ruta_cruda(cr3, vaddr), vieja) { flush_tlb_page_en(cr3, vaddr); }
+    if needs_invalidation(&before, &raw_path(cr3, vaddr), old_pte) { flush_tlb_page_en(cr3, vaddr); }
 
     Ok(())
 }

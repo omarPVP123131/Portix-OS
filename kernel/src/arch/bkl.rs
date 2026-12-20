@@ -18,37 +18,37 @@
 
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
-const LIBRE: u32 = 0;
-static DUENO: AtomicU32 = AtomicU32::new(LIBRE);
+const NO_OWNER: u32 = 0;
+static OWNER: AtomicU32 = AtomicU32::new(NO_OWNER);
 const MAX: usize = crate::arch::percpu::MAX_CPUS;
 /// [2.2.0] Profundidad por CPU, cada una en su línea de caché (se escribe al
 /// tomar y al soltar; en un array plano las CPU se invalidaban la línea).
 #[repr(align(64))]
-struct Profundidad(AtomicU32);
-impl core::ops::Deref for Profundidad {
+struct Depth(AtomicU32);
+impl core::ops::Deref for Depth {
     type Target = AtomicU32;
     fn deref(&self) -> &AtomicU32 { &self.0 }
 }
 #[allow(clippy::declare_interior_mutable_const)]
-const CERO: Profundidad = Profundidad(AtomicU32::new(0));
-static PROFUNDIDAD: [Profundidad; MAX] = [CERO; MAX];
+const ZERO: Depth = Depth(AtomicU32::new(0));
+static DEPTH: [Depth; MAX] = [ZERO; MAX];
 /// Diagnóstico (/proc/smp): veces que una CPU tuvo que esperar a otra.
-pub static ESPERAS: AtomicU64 = AtomicU64::new(0);
-pub static TOMAS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
+pub static WAITS: AtomicU64 = AtomicU64::new(0);
+pub static ACQUIRES: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
 
 #[inline]
-fn yo() -> u32 { (crate::arch::percpu::indice_actual().min(MAX - 1) as u32) + 1 }
+fn yo() -> u32 { (crate::arch::percpu::current_index().min(MAX - 1) as u32) + 1 }
 
 /// Toma el cerrojo (reentrante en la misma CPU).
-pub fn tomar() {
+pub fn acquire() {
     let y = yo();
-    if DUENO.load(Ordering::SeqCst) == y {
-        let p = &PROFUNDIDAD[(y - 1) as usize];
+    if OWNER.load(Ordering::SeqCst) == y {
+        let p = &DEPTH[(y - 1) as usize];
         p.store(p.load(Ordering::Relaxed) + 1, Ordering::Relaxed);
         return;
     }
-    let mut espero = false;
-    let mut if_cerrado = false;
+    let mut waited = false;
+    let mut if_cleared = false;
     // Mientras se espera, las interrupciones deben estar ABIERTAS: la CPU
     // dueña puede estar aguardando el acuse de un TLB shootdown (IPI) de ESTA
     // CPU. Un #PF entra por puerta de interrupción (IF=0) y se bloqueaba
@@ -56,72 +56,72 @@ pub fn tomar() {
     // Se restaura IF al salir, tal como estaba. [2.2.0] RFLAGS se lee sólo si
     // hay que esperar: `pushfq` es microcódigo y el cerrojo libre es lo normal
     // (se toma en cada syscall).
-    while DUENO.compare_exchange_weak(LIBRE, y, Ordering::Acquire, Ordering::Relaxed).is_err() {
-        if !espero {
-            espero = true;
+    while OWNER.compare_exchange_weak(NO_OWNER, y, Ordering::Acquire, Ordering::Relaxed).is_err() {
+        if !waited {
+            waited = true;
             let rflags: u64;
             unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rflags, options(nomem, preserves_flags)); }
-            if_cerrado = rflags & 0x200 == 0;
-            if if_cerrado { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }
+            if_cleared = rflags & 0x200 == 0;
+            if if_cleared { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }
         }
         core::hint::spin_loop();
     }
-    if espero {
-        ESPERAS.fetch_add(1, Ordering::Relaxed);
-        if if_cerrado { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
+    if waited {
+        WAITS.fetch_add(1, Ordering::Relaxed);
+        if if_cleared { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
     }
-    TOMAS.sumar();
+    ACQUIRES.increment();
     // [2.2.0] La profundidad sólo la toca la CPU dueña: basta Relaxed (el
     // orden frente a las demás CPU lo dan el Acquire/Release de DUENO).
-    PROFUNDIDAD[(y - 1) as usize].store(1, Ordering::Relaxed);
+    DEPTH[(y - 1) as usize].store(1, Ordering::Relaxed);
 }
 
 /// Suelta un nivel. Si esta CPU no es la dueña, no hace nada (el nivel ya se
-/// soltó en un punto de espera con `soltar_todo`).
-pub fn soltar() {
+/// soltó en un punto de espera con `release_all`).
+pub fn release() {
     let y = yo();
-    if DUENO.load(Ordering::SeqCst) != y { return; }
-    let p = &PROFUNDIDAD[(y - 1) as usize];
+    if OWNER.load(Ordering::SeqCst) != y { return; }
+    let p = &DEPTH[(y - 1) as usize];
     let d = p.load(Ordering::Relaxed);
     if d <= 1 {
         p.store(0, Ordering::Relaxed);
-        DUENO.store(LIBRE, Ordering::Release);
+        OWNER.store(NO_OWNER, Ordering::Release);
     } else {
         p.store(d - 1, Ordering::Relaxed);
     }
 }
 
 /// Suelta todos los niveles de esta CPU y devuelve cuántos había (0 si no era
-/// dueña). Para los puntos de espera: `let d = soltar_todo(); … ; retomar(d);`.
-pub fn soltar_todo() -> u32 {
+/// dueña). Para los puntos de espera: `let d = release_all(); … ; reacquire(d);`.
+pub fn release_all() -> u32 {
     let y = yo();
-    if DUENO.load(Ordering::SeqCst) != y { return 0; }
-    let p = &PROFUNDIDAD[(y - 1) as usize];
+    if OWNER.load(Ordering::SeqCst) != y { return 0; }
+    let p = &DEPTH[(y - 1) as usize];
     let d = p.swap(0, Ordering::SeqCst);
-    DUENO.store(LIBRE, Ordering::Release);
+    OWNER.store(NO_OWNER, Ordering::Release);
     d
 }
 
-/// Vuelve a tomar el cerrojo con la profundidad que devolvió `soltar_todo`.
-pub fn retomar(d: u32) {
+/// Vuelve a tomar el cerrojo con la profundidad que devolvió `release_all`.
+pub fn reacquire(d: u32) {
     if d == 0 { return; }
-    tomar();
-    PROFUNDIDAD[(yo() - 1) as usize].store(d, Ordering::SeqCst);
+    acquire();
+    DEPTH[(yo() - 1) as usize].store(d, Ordering::SeqCst);
 }
 
 /// Índice de CPU dueña + 1 (0 = libre). Diagnóstico.
-pub fn dueno() -> u32 { DUENO.load(Ordering::Relaxed) }
+pub fn owner() -> u32 { OWNER.load(Ordering::Relaxed) }
 
 /// ¿Esta CPU es la dueña ahora mismo?
-pub fn soy_dueno() -> bool { DUENO.load(Ordering::SeqCst) == yo() }
+pub fn is_owner() -> bool { OWNER.load(Ordering::SeqCst) == yo() }
 
 /// Guard RAII: toma al crearse y suelta un nivel al caer.
 pub struct Guard(());
 impl Guard {
-    pub fn tomar() -> Guard { tomar(); Guard(()) }
+    pub fn acquire() -> Guard { acquire(); Guard(()) }
 }
 impl Drop for Guard {
-    fn drop(&mut self) { soltar(); }
+    fn drop(&mut self) { release(); }
 }
 
 // ── [2.2.0] Intentos de syscall sin el cerrojo grande ──────────────────────
@@ -136,51 +136,51 @@ impl Drop for Guard {
 
 /// 0 = sin intento, 1 = intento en curso, 2 = intento abortado (por CPU).
 #[repr(align(64))]
-struct Intento(core::sync::atomic::AtomicU8);
+struct Attempt(core::sync::atomic::AtomicU8);
 #[allow(clippy::declare_interior_mutable_const)]
-const SIN_INTENTO: Intento = Intento(core::sync::atomic::AtomicU8::new(0));
-static INTENTO: [Intento; MAX] = [SIN_INTENTO; MAX];
+const NO_ATTEMPT: Attempt = Attempt(core::sync::atomic::AtomicU8::new(0));
+static ATTEMPT: [Attempt; MAX] = [NO_ATTEMPT; MAX];
 /// Intentos que acabaron en el camino normal (/proc/smp).
-pub static INTENTOS_ABORTADOS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
+pub static ABORTED_ATTEMPTS: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
 /// Intentos resueltos sin el cerrojo (/proc/smp).
-pub static INTENTOS_RESUELTOS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
+pub static RESOLVED_ATTEMPTS: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
 
 #[inline]
-fn intento() -> &'static core::sync::atomic::AtomicU8 { &INTENTO[(yo() - 1) as usize].0 }
+fn attempt() -> &'static core::sync::atomic::AtomicU8 { &ATTEMPT[(yo() - 1) as usize].0 }
 
 /// ¿Corre esta CPU un intento sin el cerrojo grande? Con el cerrojo en la mano
 /// no (p. ej. un fallo de página dentro del intento, que lo toma): ahí se
 /// espera como siempre.
 #[inline]
-pub fn intento_activo() -> bool {
-    intento().load(Ordering::Relaxed) == 1 && !soy_dueno()
+pub fn attempt_active() -> bool {
+    attempt().load(Ordering::Relaxed) == 1 && !is_owner()
 }
 
 /// Lo que haya que esperar no se espera: el intento se repetirá con el cerrojo.
 #[inline]
-pub fn abortar_intento() {
-    let i = intento();
+pub fn abort_attempt() {
+    let i = attempt();
     if i.load(Ordering::Relaxed) == 1 { i.store(2, Ordering::Relaxed); }
 }
 
 /// [T-179] ¿Corre esta CPU dentro de un intento, vivo o ya abortado, sin el
-/// cerrojo grande? (`intento_activo` sólo ve los vivos: quien llega después
+/// cerrojo grande? (`attempt_active` sólo ve los vivos: quien llega después
 /// de que ext2 abortara también debe saber que su resultado no vale.)
 #[inline]
-pub fn en_intento() -> bool {
-    intento().load(Ordering::Relaxed) != 0 && !soy_dueno()
+pub fn in_attempt() -> bool {
+    attempt().load(Ordering::Relaxed) != 0 && !is_owner()
 }
 
 /// ¿Se abortó ya el intento en curso?
 #[inline]
-pub fn intento_abortado() -> bool { intento().load(Ordering::Relaxed) == 2 }
+pub fn attempt_aborted() -> bool { attempt().load(Ordering::Relaxed) == 2 }
 
-pub fn iniciar_intento() { intento().store(1, Ordering::Relaxed); }
+pub fn start_attempt() { attempt().store(1, Ordering::Relaxed); }
 
 /// Cierra el intento; true si se resolvió sin abortar.
-pub fn terminar_intento() -> bool {
-    let ok = intento().swap(0, Ordering::Relaxed) == 1;
-    if ok { INTENTOS_RESUELTOS.sumar(); } else { INTENTOS_ABORTADOS.sumar(); }
+pub fn finish_attempt() -> bool {
+    let ok = attempt().swap(0, Ordering::Relaxed) == 1;
+    if ok { RESOLVED_ATTEMPTS.increment(); } else { ABORTED_ATTEMPTS.increment(); }
     ok
 }
 
@@ -188,40 +188,40 @@ pub fn terminar_intento() -> bool {
 // `open` y `close` sin el cerrojo grande cambian la tabla de fds del propio
 // proceso (sin hilos). Quien lee la tabla de OTRO proceso (`count_ofd` del
 // flock, `pidfd_getfd`) lo hace con el cerrojo grande y debe ver entradas
-// enteras: anuncia a quién lee (`LECTOR_FDS`) y espera a que ningún intento
+// enteras: anuncia a quién lee (`FDS_READER`) y espera a que ningún intento
 // tenga marcada esa tabla; un intento que se marca y ve a un lector se aborta.
 // Con orden SeqCst en ambos lados, al menos uno de los dos ve al otro.
 
 #[repr(align(64))]
-struct MarcaFds(AtomicU64);
+struct FdsMark(AtomicU64);
 #[allow(clippy::declare_interior_mutable_const)]
-const SIN_MARCA: MarcaFds = MarcaFds(AtomicU64::new(0));
-static MARCA_FDS: [MarcaFds; MAX] = [SIN_MARCA; MAX];
+const NO_MARK: FdsMark = FdsMark(AtomicU64::new(0));
+static FDS_MARK: [FdsMark; MAX] = [NO_MARK; MAX];
 /// 0 = nadie; `u64::MAX` = todas las tablas; si no, el pid del líder.
-static LECTOR_FDS: AtomicU64 = AtomicU64::new(0);
+static FDS_READER: AtomicU64 = AtomicU64::new(0);
 
 /// Antes de cambiar la tabla de fds de `pid` en un intento. false: hay un
 /// lector; el intento queda abortado y no debe tocar la tabla.
-pub fn marcar_fds(pid: u64) -> bool {
-    let m = &MARCA_FDS[(yo() - 1) as usize].0;
+pub fn mark_fds(pid: u64) -> bool {
+    let m = &FDS_MARK[(yo() - 1) as usize].0;
     m.store(pid, Ordering::SeqCst);
-    let l = LECTOR_FDS.load(Ordering::SeqCst);
+    let l = FDS_READER.load(Ordering::SeqCst);
     if l != 0 && (l == u64::MAX || l == pid) {
         m.store(0, Ordering::SeqCst);
-        abortar_intento();
+        abort_attempt();
         return false;
     }
     true
 }
 
-pub fn desmarcar_fds() { MARCA_FDS[(yo() - 1) as usize].0.store(0, Ordering::Release); }
+pub fn desmarcar_fds() { FDS_MARK[(yo() - 1) as usize].0.store(0, Ordering::Release); }
 
 /// Lee tablas de fds ajenas (`pid`, o todas con `u64::MAX`) sin cruzarse con
 /// un intento. Con el cerrojo grande (un solo lector a la vez). La espera es
 /// corta: un intento marcado sólo copia o vacía una entrada, sin cerrojos.
-pub fn leer_fds_ajenas<R>(pid: u64, f: impl FnOnce() -> R) -> R {
-    LECTOR_FDS.store(pid, Ordering::SeqCst);
-    for m in MARCA_FDS.iter() {
+pub fn read_foreign_fds<R>(pid: u64, f: impl FnOnce() -> R) -> R {
+    FDS_READER.store(pid, Ordering::SeqCst);
+    for m in FDS_MARK.iter() {
         loop {
             let v = m.0.load(Ordering::SeqCst);
             if v == 0 || (pid != u64::MAX && v != pid) { break; }
@@ -229,6 +229,6 @@ pub fn leer_fds_ajenas<R>(pid: u64, f: impl FnOnce() -> R) -> R {
         }
     }
     let r = f();
-    LECTOR_FDS.store(0, Ordering::SeqCst);
+    FDS_READER.store(0, Ordering::SeqCst);
     r
 }

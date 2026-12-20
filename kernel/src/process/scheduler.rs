@@ -29,17 +29,17 @@ pub fn ticks_cpu() -> (u64, u64) {
 /// [E3d] Anota que esta CPU abandona el contexto de `cur`; `en_cpu` se limpia
 /// en `release_outgoing_context`, una vez sobre la pila del entrante.
 pub fn defer_release(cur: *mut Process) {
-    unsafe { crate::arch::fpu::salir(cur); }
-    crate::arch::percpu::actual().saliente.store(cur as u64, core::sync::atomic::Ordering::SeqCst);
+    unsafe { crate::arch::fpu::leave(cur); }
+    crate::arch::percpu::actual().outgoing.store(cur as u64, core::sync::atomic::Ordering::SeqCst);
 }
 
-/// [E3d] Llamado por los stubs de `isr.asm` justo después de `mov rsp, <entrante>`
+/// [E3d] Llamado por los stubs de `isr.asm` justo después de `mov rsp, <incoming>`
 /// (y por el bucle ocioso del AP ya en su pila propia): el contexto saliente
 /// deja de estar en uso por esta CPU y otra puede reclamarlo.
 #[no_mangle]
 pub extern "C" fn release_outgoing_context() {
     let pc = crate::arch::percpu::actual();
-    let p = pc.saliente.swap(0, core::sync::atomic::Ordering::SeqCst) as *mut Process;
+    let p = pc.outgoing.swap(0, core::sync::atomic::Ordering::SeqCst) as *mut Process;
     if p.is_null() { return; }
     unsafe {
         // [T-015/28 huérfanos] "¿Sigo siendo el proceso de esta CPU?" por el
@@ -49,7 +49,7 @@ pub extern "C" fn release_outgoing_context() {
         // (`en_cpu`) sin CPU que lo ejecutara. Sólo se salta la liberación si el
         // pid de esta CPU sigue nombrando a `p` (conmutación abortada, caso
         // legítimo).
-        if (*p).en_cpu == crate::arch::percpu::indice_actual() as u8
+        if (*p).en_cpu == crate::arch::percpu::current_index() as u8
             && crate::arch::percpu::pid_actual() != (*p).pid
         {
             (*p).en_cpu = crate::process::types::NO_CPU;
@@ -66,7 +66,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
     // [T-186] Avisos de IRQ con ruta aplazados por la interrupción (try_lock).
     crate::ipc::entregar_avisos_desde_tick();
     // [T-191] Despertar del lector del teclado que la IRQ 1 no pudo hacer.
-    crate::arch::isr_handlers::despertar_stdin_desde_tick();
+    crate::arch::isr_handlers::wake_stdin_from_tick();
 
     let user_cs = (crate::arch::idt::USER_CS as u64) | 3;
     let in_user = saved_cs == user_cs;
@@ -114,12 +114,12 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
     // [2.2.0] BSP en su bucle ocioso (se fue allí por afinidad): como el tick de
     // un AP ocioso, toma el siguiente proceso listo.
     if crate::arch::smp::is_bsp() && crate::arch::percpu::pid_actual() == 0
-        && crate::arch::smp::BSP_OCIOSO.load(core::sync::atomic::Ordering::SeqCst)
+        && crate::arch::smp::BSP_IDLE.load(core::sync::atomic::Ordering::SeqCst)
     {
         unsafe {
             let next = pick_next_ready();
             if next.is_null() { return 0; }
-            crate::arch::smp::BSP_OCIOSO.store(false, core::sync::atomic::Ordering::SeqCst);
+            crate::arch::smp::BSP_IDLE.store(false, core::sync::atomic::Ordering::SeqCst);
             prepare_cpu_for(next);
             { let _line = crate::drivers::serial::process_line_block(); // una sola linea; process_traces
                 serial::write_str("SCHED[0]: ocioso -> PID ");
@@ -265,19 +265,19 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         warn_if_double((*next).pid, "schedule_tick");
         // [2.2.0] Expropiado en un punto de espera del núcleo: estaba esperando,
         // así que el cambio es voluntario (`ru_nvcsw`) aunque siga `Running`.
-        if kernel_preempt { crate::arch::percpu::actual().salida_en_espera.store(true, core::sync::atomic::Ordering::SeqCst); }
+        if kernel_preempt { crate::arch::percpu::actual().exit_pending.store(true, core::sync::atomic::Ordering::SeqCst); }
 
         (*next).state = ProcessState::Running;
         (*next).interruptible_wait = crate::process::WAIT_NONE; // [T-190]
-        (*next).en_cpu = crate::arch::percpu::indice_actual() as u8;
+        (*next).en_cpu = crate::arch::percpu::current_index() as u8;
         (*next).ticks_used = 0;
         set_tss_rsp0((*next).kernel_stack_top as u64);
-        crate::arch::percpu::fijar_pid_actual((*next).pid);
+        crate::arch::percpu::set_current_pid((*next).pid);
 
         // [CICLO v6.x] Los registros de depuración son por CPU: se cargan los
         // del proceso entrante (o se desactivan si no tiene watchpoints).
         crate::arch::debug_regs::apply_for(&*next);
-        crate::arch::fpu::entrar(next);
+        crate::arch::fpu::enter(next);
 
 
         let current_cr3 = paging::read_cr3();
@@ -299,7 +299,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
 
         { let _line = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
             serial::write_str("SCHED[");
-            serial::write_usize(crate::arch::percpu::indice_actual());
+            serial::write_usize(crate::arch::percpu::current_index());
             serial::write_str("]: PID ");
             serial::write_usize((*cur).pid as usize);
             serial::write_str(" → ");
@@ -346,7 +346,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
         // [T-025 E3d] La limpieza (fds, tuberías, espacio de direcciones) toca
         // estado global: bajo el cerrojo grande. Se suelta del todo antes de
         // abandonar este contexto (salto a la consola, conmutación o bucle ocioso).
-        crate::arch::bkl::tomar();
+        crate::arch::bkl::acquire();
         if serial::trace_enabled() { serial::write_str("[EXIT-TR] bkl tomado\n"); }
         let mut ret_addr = process_get_ring3_ret_addr();
 
@@ -365,7 +365,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
             // tablas (el padre las libera al recoger) y (2) se queda con la
             // propiedad de este kernel stack, sobre el que aún ejecuta.
             {
-                let kcr3 = paging::cr3_consola();
+                let kcr3 = paging::console_cr3();
                 if kcr3 != 0 && paging::read_cr3() != kcr3 { paging::write_cr3(kcr3); }
             }
             crate::process::defer_own_stack(pid);
@@ -393,7 +393,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 (*cur).sleep_until = 0;
                 (*cur).sig_pending = 0;
                 ret_addr = 0; // console continuation transfers to exec caller
-                crate::arch::percpu::fijar_pid_actual(0);
+                crate::arch::percpu::set_current_pid(0);
                 serial::write_str("[T033-EXEC] leader quiesced; ownership retained\n");
             } else if ppid != 0 {
                 // [T-207] Su espacio (páginas, tablas, pila de usuario) se libera
@@ -448,7 +448,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
         // salió con dos ranuras armadas.
         if serial::trace_enabled() { serial::write_str("[EXIT-TR] zombie publicado\n"); }
         crate::arch::debug_regs::disable_all();
-        crate::arch::bkl::soltar_todo();
+        crate::arch::bkl::release_all();
         if serial::trace_enabled() { serial::write_str("[EXIT-TR] bkl liberado\n"); }
         // [T-025 E3d] Esta CPU deja de pertenecer al proceso que sale: vuelve al
         // CR3 del núcleo. Con una sola CPU daba igual seguir sobre las tablas del
@@ -457,9 +457,9 @@ pub extern "C" fn process_exit_trampoline() -> ! {
         // recogía (`waitpid` libera sus tablas) y hacía `fork` (reutiliza esos
         // marcos como tablas nuevas): el PML4 del BSP pasaba a ser basura y la
         // siguiente traducción era un triple fallo (reinicio tras "FORK … 151").
-        // No se usa el maestro en sí (ver `paging::cr3_consola`).
+        // No se usa el maestro en sí (ver `paging::console_cr3`).
         {
-            let kcr3 = paging::cr3_consola();
+            let kcr3 = paging::console_cr3();
             if kcr3 != 0 && paging::read_cr3() != kcr3 { paging::write_cr3(kcr3); }
         }
         if serial::trace_enabled() { serial::write_str("[EXIT-TR] cr3 consola\n"); }
@@ -489,14 +489,14 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 };
                 // [T-025 E3c] Un AP no espera aquí: devuelve el núcleo a su bucle
                 // ocioso (el BSP es quien vela por los bloqueados y la red).
-                if !crate::arch::smp::is_bsp() { crate::arch::smp::ap_ir_a_ocioso(); }
+                if !crate::arch::smp::is_bsp() { crate::arch::smp::ap_go_idle(); }
                 if remaining() {
                     if serial::trace_enabled() {
                         serial::write_str("SCHED: sin procesos listos; esperando a los bloqueados/detenidos\n");
                     }
                     while next.is_null() {
                         core::arch::asm!("sti; hlt; cli", options(nomem, nostack));
-                        { let _g = crate::arch::bkl::Guard::tomar(); crate::net::poll(); }
+                        { let _g = crate::arch::bkl::Guard::acquire(); crate::net::poll(); }
                         wake_blocked();
                         next = pick_next_ready();
                         if next.is_null() && !remaining() { break; }
@@ -515,14 +515,14 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 // se carga el FS_BASE del entrante.
                 { let _line = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
                     serial::write_str("SCHED[");
-                    serial::write_usize(crate::arch::percpu::indice_actual());
+                    serial::write_usize(crate::arch::percpu::current_index());
                     serial::write_str("]: exit switch to PID ");
                     serial::write_usize((*next).pid as usize);
                     serial::write_str("\n");
                 }
                 switch_to_process_asm((*next).kernel_rsp);
             }
-            if !crate::arch::smp::is_bsp() { crate::arch::smp::ap_ir_a_ocioso(); }
+            if !crate::arch::smp::is_bsp() { crate::arch::smp::ap_go_idle(); }
             if serial::trace_enabled() {
                 serial::write_str("SCHED: all processes exited, halting\n");
             }
@@ -540,9 +540,9 @@ pub fn schedule_from_syscall(current_rsp: u64, saved_cs: u64) -> u64 {
     // [T-025 E3d] Si se conmuta a otro proceso, este contexto de syscall se
     // abandona (el frame se reanuda por `iretq` directo a Ring 3): no puede
     // llevarse el cerrojo grande. Si no hay a quién conmutar, se retoma.
-    let d_cgn = crate::arch::bkl::soltar_todo();
+    let d_cgn = crate::arch::bkl::release_all();
     let r = schedule_tick(current_rsp, saved_cs);
-    if r == 0 { crate::arch::bkl::retomar(d_cgn); }
+    if r == 0 { crate::arch::bkl::reacquire(d_cgn); }
     // Si no hubo cambio de contexto seguimos en esta CPU y esta syscall; si lo
     // hubo, el frame entrante es otro: en ambos casos el indicador se apaga
     // (el planificador lo consulta sólo dentro de `schedule_tick`).

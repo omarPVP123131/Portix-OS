@@ -115,7 +115,7 @@ syscall_user_rsp: dq 0
 global current_kstack_top
 current_kstack_top: dq 0
 ; [2.2.0] 1 = la salida de `syscall_entry` puede volver con `sysretq` (lo pone
-; `configurar_msrs_syscall` tras programar STAR con el RPL 3 en el selector de
+; `configure_syscall_msrs` tras programar STAR con el RPL 3 en el selector de
 ; SYSRET; ver idt.rs).
 global sysret_enabled
 sysret_enabled: db 0
@@ -149,7 +149,7 @@ ISR_NOERR       19, isr_generic_handler  ; #XM  SIMD FP Exception
 ; IRQ0 -- PIT Timer (100 Hz) + Scheduler
 ; =============================================================================
 irq0_handler:
-    SWAPGS_ENTRADA 8
+    SWAPGS_ENTRY 8
     PUSH_REGS
     mov     al, 0x20
     out     0x20, al                ; EOI temprano al PIC maestro
@@ -162,9 +162,9 @@ irq0_handler:
     test    rax, rax
     jz      .no_switch
     mov     rsp, rax
-    LIBERAR_SALIENTE
+    RELEASE_OUTGOING
 .no_switch:
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 
@@ -183,7 +183,7 @@ irq0_handler:
 ; TODOS los registros (incluyendo rdi, rsi, r8-r11 que extern "C" clobberea).
 ; =============================================================================
 irq1_handler:
-    SWAPGS_ENTRADA 8
+    SWAPGS_ENTRY 8
     PUSH_REGS
     mov     edi, 1
     call    is_irq_routed
@@ -206,7 +206,7 @@ irq1_handler:
 .eoi1:
     mov     al, 0x20
     out     0x20, al                ; EOI master PIC
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 
@@ -225,7 +225,7 @@ irq1_handler:
 ; TODOS los registros (incluyendo rdi, rsi, r8-r11 que extern "C" clobberea).
 ; =============================================================================
 irq12_handler:
-    SWAPGS_ENTRADA 8
+    SWAPGS_ENTRY 8
     PUSH_REGS
     mov     edi, 12
     call    is_irq_routed
@@ -248,7 +248,7 @@ irq12_handler:
     mov     al, 0x20
     out     0xA0, al                ; EOI slave  PIC
     out     0x20, al                ; EOI master PIC (cascade)
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 
@@ -274,14 +274,14 @@ irq_stub_slave:
 ; IRQ14 -- ATA Primary Channel
 ; =============================================================================
 irq14_handler:
-    SWAPGS_ENTRADA 8
+    SWAPGS_ENTRY 8
     PUSH_REGS
     mov     edi, 14
     call    ipc_notify_irq_handler
     mov     al, 0x20
     out     0xA0, al                ; EOI slave
     out     0x20, al                ; EOI master (cascade)
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 
@@ -289,14 +289,14 @@ irq14_handler:
 ; IRQ15 -- ATA Secondary Channel
 ; =============================================================================
 irq15_handler:
-    SWAPGS_ENTRADA 8
+    SWAPGS_ENTRY 8
     PUSH_REGS
     mov     edi, 15
     call    ipc_notify_irq_handler
     mov     al, 0x20
     out     0xA0, al                ; EOI slave
     out     0x20, al                ; EOI master (cascade)
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 
@@ -324,7 +324,7 @@ reload_segments:
 ; lo restaure al volver a usuario.
 ; =============================================================================
 int80_handler:
-    SWAPGS_ENTRADA 8
+    SWAPGS_ENTRY 8
     ; [T-025 E3a] La puerta 0x80 pasa a ser de interrupcion (IF=0 al entrar)
     ; para que ninguna IRQ se cuele antes del swapgs; una vez intercambiado GS
     ; se reabre IF: la ABI nativa (int 0x80) siempre corrio con IF=1 (p. ej.
@@ -346,9 +346,9 @@ int80_handler:
     test    rdx, rdx
     jz      .cont80
     mov     rsp, rdx
-    LIBERAR_SALIENTE
+    RELEASE_OUTGOING
 .cont80:
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 
@@ -369,8 +369,8 @@ syscall_entry:
     ; sale por `.cont_sc` (sysretq si se puede); 0x5F0E, lo mismo forzando
     ; `iretq`, para comparar las dos salidas en la misma máquina.
     swapgs                          ; [E3a] SYSCALL siempre llega desde Ring 3
-    mov     [gs:16], rsp            ; RSP de usuario -> PerCpu.rsp_usuario
-    mov     rsp, [gs:8]             ; PerCpu.pila_nucleo: pila del proceso en ESTA CPU
+    mov     [gs:16], rsp            ; RSP de usuario -> PerCpu.user_rsp
+    mov     rsp, [gs:8]             ; PerCpu.kernel_stack: pila del proceso en ESTA CPU
     test    rsp, rsp
     jnz     .stack_ok
     lea     rsp, [rel __stack_top]          ; respaldo durante el arranque temprano
@@ -382,9 +382,9 @@ syscall_entry:
     push    rcx                     ; RIP usuario
     PUSH_REGS
     cmp     rax, 0x5F0B
-    je      .sonda_marco
+    je      .probe_frame
     cmp     rax, 0x5F0E
-    je      .sonda_marco_iretq
+    je      .probe_frame_iretq
     mov     r9,  r8
     mov     r8,  r10
     mov     rcx, rdx
@@ -400,7 +400,7 @@ syscall_entry:
     test    rdx, rdx
     jz      .cont_sc
     mov     rsp, rdx
-    LIBERAR_SALIENTE
+    RELEASE_OUTGOING
 .cont_sc:
     ; [2.2.0] Salida rápida con `sysretq`, en las mismas condiciones que Linux:
     ; el marco debe poder reconstruirse entero con lo que SYSRET restaura. Si
@@ -437,13 +437,13 @@ syscall_entry:
     mov     rsp, [rsp + 24]          ; RSP de usuario del marco
     o64 sysret
 .iret_sc:
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
-.sonda_marco:
+.probe_frame:
     mov     qword [rsp + 256], 0
     jmp     .cont_sc
-.sonda_marco_iretq:
+.probe_frame_iretq:
     mov     qword [rsp + 256], 0
     jmp     .iret_sc
 
@@ -456,7 +456,7 @@ syscall_entry:
 ; proceso muerto): el compilador los da por conservados y el fallo dependia de
 ; que variable viviera en ellos ("Proceso PID 17294103305076670291", reinicios
 ; al cargar el siguiente binario). Ahora se conservan en la pila del invocador
-; y la vuelta pasa por `.volver`, que los restaura antes del `ret`.
+; y la vuelta pasa por `.resume_point`, que los restaura antes del `ret`.
 enter_ring3_asm:
     push    rbp
     push    rbx
@@ -465,14 +465,14 @@ enter_ring3_asm:
     push    r14
     push    r15
     mov     [gs:56], rsp            ; [E3b] PerCpu.ring3_ret_rsp: pila del invocador (con los 6 salvados)
-    lea     rdi, [rel .volver]
+    lea     rdi, [rel .resume_point]
     call    process_save_ring3_ret_addr
     call    enter_ring3_setup       ; hace IRETQ -> nunca retorna
 .dead:
     cli
     hlt
     jmp     .dead
-.volver:                            ; rsp == ring3_ret_rsp (desde el tramp. de salida)
+.resume_point:                            ; rsp == ring3_ret_rsp (desde el tramp. de salida)
     pop     r15
     pop     r14
     pop     r13
@@ -503,8 +503,8 @@ ring3_exit_trampoline:
 ; =============================================================================
 switch_to_process_asm:
     mov     rsp, rdi
-    LIBERAR_SALIENTE
-    SWAPGS_SALIDA
+    RELEASE_OUTGOING
+    SWAPGS_EXIT
     POP_REGS
     iretq
 .dead:
@@ -518,15 +518,15 @@ switch_to_process_asm:
 ; 0xFF (espurio de la LAPIC: no lleva EOI). Cada stub salva registros, llama a
 ; `ipi_handler_rust(vector)` (que escribe el EOI en la LAPIC) y retorna.
 ; =============================================================================
-global ipi_stub_f0, ipi_stub_f1, ipi_stub_f2, ap_timer_handler, ipi_stub_espurio
+global ipi_stub_f0, ipi_stub_f1, ipi_stub_f2, ap_timer_handler, ipi_stub_spurious
 
 %macro IPI_STUB 2
 %1:
-    SWAPGS_ENTRADA 8
+    SWAPGS_ENTRY 8
     PUSH_REGS
     mov     edi, %2
     call    ipi_handler_rust
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 %endmacro
@@ -537,7 +537,7 @@ IPI_STUB ipi_stub_f1, 0xF1
 ; si este AP espera en el `hlt` de una llamada (preempt_ok), puede devolver otro RSP: el proceso
 ; despertado para esta CPU corre ya, sin esperar al siguiente tick.
 ipi_stub_f2:
-    SWAPGS_ENTRADA 8
+    SWAPGS_ENTRY 8
     PUSH_REGS
     mov     rdi, rsp
     mov     rsi, [rsp + 384]
@@ -545,9 +545,9 @@ ipi_stub_f2:
     test    rax, rax
     jz      .f2_no_switch
     mov     rsp, rax
-    LIBERAR_SALIENTE
+    RELEASE_OUTGOING
 .f2_no_switch:
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 
@@ -557,7 +557,7 @@ ipi_stub_f2:
 ; (conmutacion de proceso en el AP o arranque de uno desde el bucle ocioso).
 ; =============================================================================
 ap_timer_handler:
-    SWAPGS_ENTRADA 8
+    SWAPGS_ENTRY 8
     PUSH_REGS
     mov     rdi, rsp
     mov     rsi, [rsp + 384]
@@ -565,11 +565,11 @@ ap_timer_handler:
     test    rax, rax
     jz      .ap_no_switch
     mov     rsp, rax
-    LIBERAR_SALIENTE
+    RELEASE_OUTGOING
 .ap_no_switch:
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 
-ipi_stub_espurio:
+ipi_stub_spurious:
     iretq

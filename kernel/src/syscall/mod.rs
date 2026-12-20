@@ -17,7 +17,7 @@ use crate::arch::isr_handlers::{pop_ring3_scancode, set_stdin_blocked, clear_std
 
 fn alloc_page() -> Option<usize> {
     // [Fase B.4] brk/mmap: asignador de marcos físicos (alias alto), no montículo.
-    paging::asignar_marco_usuario()
+    paging::allocate_user_frame()
 }
 
 fn verify_user_buffer(buf: usize, len: usize) -> bool {
@@ -163,7 +163,7 @@ static LAST_SYSCALL: [LastSyscall; crate::arch::percpu::MAX_CPUS] =
     [const { LastSyscall(core::sync::atomic::AtomicU64::new(0)) }; crate::arch::percpu::MAX_CPUS];
 #[inline]
 fn record_syscall(num: u64, phase: u64) {
-    let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
+    let i = crate::arch::percpu::current_index().min(crate::arch::percpu::MAX_CPUS - 1);
     LAST_SYSCALL[i].0.store((num & 0xFFFF_FFFF) | (phase << 32), core::sync::atomic::Ordering::Relaxed);
 }
 pub fn last_syscall(cpu: usize) -> (u32, u32) {
@@ -177,16 +177,16 @@ pub fn last_syscall(cpu: usize) -> (u32, u32) {
 /// `hlt` hasta que SIGCONT/SIGKILL lo saque de `Stopped` y devuelve 0.
 /// [T-224] Antes el mismo bucle estaba copiado en la ABI nativa y en la Linux.
 fn park_stopped_current() -> u64 {
-    let d_cgn = crate::arch::bkl::soltar_todo(); // [E3d] no retener el cerrojo detenido
+    let d_cgn = crate::arch::bkl::release_all(); // [E3d] no retener el cerrojo detenido
     loop {
         let next = crate::process::switch_away();
         if next != 0 { return next; }
-        // SAFETY: ring 0 con IF=0 y sin cerrojos (`soltar_todo`): se espera una
+        // SAFETY: ring 0 con IF=0 y sin cerrojos (`release_all`): se espera una
         // interrupción y se vuelve con IF=0, como estaba.
         unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
         if !crate::process::current_is_stopped() { break; }
     }
-    crate::arch::bkl::retomar(d_cgn);
+    crate::arch::bkl::reacquire(d_cgn);
     // [2.2.0] Reanudado sin cambio de contexto: DR del trazador.
     // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de
     // esta CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`).

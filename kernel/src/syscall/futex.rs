@@ -41,8 +41,8 @@ pub const PHYSICAL_KEY: u64 = u64::MAX;
 pub fn key(cr3: u64, uaddr: usize, private: bool) -> (u64, usize) {
     if !private {
         if let Some((physical, flags)) = crate::mem::paging::translate(cr3, uaddr) {
-            if flags & crate::mem::paging::COMPARTIDA_FLAG != 0
-                || crate::mem::shared_pages::contiene(physical & !0xFFF) {
+            if flags & crate::mem::paging::SHARED_FLAG != 0
+                || crate::mem::shared_pages::contains(physical & !0xFFF) {
                 return (PHYSICAL_KEY, physical);
             }
         }
@@ -389,7 +389,7 @@ pub fn clear_if_free(pid: u64) -> bool {
 /// (TEST 4937: 100 idas y vueltas entre la CPU 0 y la 1 en 981 ms en vez de 15).
 fn notify_pinned_cpus(mask: u64) {
     if mask == 0 || mask == u64::MAX { return; }
-    let me = crate::arch::percpu::indice_actual();
+    let me = crate::arch::percpu::current_index();
     let mut m = mask;
     while m != 0 {
         let cpu = m.trailing_zeros() as usize;

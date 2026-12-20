@@ -32,7 +32,7 @@ fn linux_syscall_dispatch_core(
     // [2.2.0] Sonda de coste 0x5F0D: prólogo y epílogo completos, cuerpo vacío.
     if num == 0x5F0D { return SyscallResult(0, 0); }
     // [2.2.0] Sonda 0x5F0F: coste de un CPUID en el núcleo (a1 = 1: con el XCR0 de antes).
-    if num == 0x5F0F { return SyscallResult(crate::arch::fpu::sonda_cpuid(a1 == 1), 0); }
+    if num == 0x5F0F { return SyscallResult(crate::arch::fpu::probe_cpuid(a1 == 1), 0); }
     let result = linux_syscall_match(num, a1, a2, a3, a4, a5, current_rsp);
     if trace {
         // [b190] También el valor devuelto (así se ve QUÉ syscall falla, no solo cuál se llamó).
@@ -62,7 +62,7 @@ pub extern "C" fn linux_syscall_dispatch(
     // desde `syscall_entry`, y SYSCALL siempre entra con IF=0 (FMASK).
     let _if0_window = crate::time::pit::VentanaIf0::abrir_args(num, 1, a1, a2, a3);
     let t_bkl0 = if life { exec_profile::tsc() } else { 0 };
-    let _cgn = crate::arch::bkl::Guard::tomar(); // [T-025 E3d]
+    let _cgn = crate::arch::bkl::Guard::acquire(); // [T-025 E3d]
     let t_bkl = if life { exec_profile::tsc().wrapping_sub(t_bkl0) } else { 0 };
     crate::system::devsuite::note_linux_call();
     // [HITO2-DEFECTO10] Últimos syscalls del proceso (diagnóstico temporal).
@@ -88,7 +88,7 @@ pub extern "C" fn linux_syscall_dispatch(
 
 /// [2.2.0] /proc/sys/portix/bkl_free: las syscalls de `is_bkl_free` y los
 /// fallos de página anónimos de un proceso sin hilos
-/// (`paging::materializar_anonima_rapida`) corren sin el cerrojo grande del
+/// (`paging::materialize_anonymous_fast`) corren sin el cerrojo grande del
 /// núcleo. Con dos CPU, dos procesos que llaman a `getppid` o llenan memoria
 /// se turnaban el cerrojo en cada llamada o página.
 pub static BKL_FREE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(true);
@@ -113,7 +113,7 @@ fn is_bkl_free(num: u64, a1: u64) -> bool {
 /// [2.2.0] `stat`, `lstat`, `newfstatat` y `statx` relativos al cwd (sin
 /// dirfd: `DIRFD_BASE` es global) se intentan sin el cerrojo grande; lo que
 /// tendría que esperar aborta el intento y la syscall se repite con él (ver
-/// `bkl::intento_activo`). Con dos CPU, `stat` escalaba ×0,87: las dos se
+/// `bkl::attempt_active`). Con dos CPU, `stat` escalaba ×0,87: las dos se
 /// turnaban el cerrojo en cada llamada.
 /// [2.2.0] También `open`/`openat` de sólo lectura (sin crear ni truncar),
 /// `read` (sólo de ficheros del VFS; lo demás aborta) y `close` (sólo de
@@ -187,10 +187,10 @@ fn try_bkl_free_syscall(num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, c
             !cur.is_null() && !(*cur).is_thread && (*cur).shared_cr3 != (*cur).cr3
         };
         if !only { return None; }
-        crate::arch::bkl::iniciar_intento();
+        crate::arch::bkl::start_attempt();
         let r = linux_syscall_match(num, a1, a2, a3, a4, a5, current_rsp);
         // Abortado: se descarta y se repite entera por el camino normal.
-        if !crate::arch::bkl::terminar_intento() { return None; }
+        if !crate::arch::bkl::finish_attempt() { return None; }
         Some(r)
     } else {
         None
@@ -214,7 +214,7 @@ fn try_bkl_free_syscall(num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, c
         return Some(res);
     }
     // Hay trabajo al volver: el mismo epílogo que el camino normal, con el cerrojo.
-    let _cgn = crate::arch::bkl::Guard::tomar();
+    let _cgn = crate::arch::bkl::Guard::acquire();
     Some(finish_linux_syscall(num, a1, a2, a3, res, current_rsp, (false, 0, 0), (0, 0)))
 }
 
@@ -272,7 +272,7 @@ fn finish_linux_syscall(
         serial::write_str(" pid=");
         serial::write_usize(crate::process::current_pid() as usize);
         serial::write_str(" cpu=");
-        serial::write_usize(crate::arch::percpu::indice_actual());
+        serial::write_usize(crate::arch::percpu::current_index());
         serial::write_str(" a1=");
         serial::write_hex(a1 as usize);
         serial::write_str(" a2=");

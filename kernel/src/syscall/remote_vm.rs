@@ -85,7 +85,7 @@ fn target_space(pid: i32) -> Result<u64, i64> {
 fn read_remote(cr3: u64, va: usize, out: &mut [u8]) -> bool {
     // Una sola página por llamada (el llamador no cruza páginas).
     let present = matches!(paging::translate(cr3, va), Some((_, f)) if f & paging::PRESENT != 0);
-    if !present && !paging::materializar_perezosa(cr3, va, false) { return false; }
+    if !present && !paging::materialize_lazy(cr3, va, false) { return false; }
     paging::read_remote(cr3, va, out)
 }
 

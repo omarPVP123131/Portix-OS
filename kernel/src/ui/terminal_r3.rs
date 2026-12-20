@@ -255,14 +255,14 @@ pub fn sesion(comando: &str, cwd: &str) -> bool {
 
     crate::process::set_current(pid);
     crate::process::set_fg_pgid(pid);
-    let d_cgn = crate::arch::bkl::soltar_todo();
+    let d_cgn = crate::arch::bkl::release_all();
     // SAFETY: igual que `run` en la consola: el proceso recién creado es el actual y la
     // continuación vuelve aquí cuando termina.
     unsafe { crate::arch::ring3::enter_ring3_asm(); }
-    crate::arch::bkl::retomar(d_cgn);
+    crate::arch::bkl::reacquire(d_cgn);
     crate::process::set_fg_pgid(0);
     // Lo tecleado para el programa no es de la consola.
-    crate::arch::isr_handlers::vaciar_scancodes_consola();
+    crate::arch::isr_handlers::drain_console_scancodes();
 
     terminar_sesion();
     crate::drivers::serial::write_str("[TERM-R3] sesion terminada; de vuelta a la consola\n");

@@ -23,7 +23,7 @@
 // calibrado (Hz = 0) o el epoch no se conoce, el código cae al syscall.
 //
 // Las tablas de páginas y los marcos están DENTRO de la imagen del núcleo (no
-// son dinámicos): `free_address_space`, `free_user_pages_dispersos` y el
+// son dinámicos): `free_address_space`, `free_user_pages_scattered` y el
 // deshacer de execve los saltan, y la entrada PML4 está en el espacio maestro,
 // así que `new_address_space` la hereda en spawn, fork y execve sin más.
 

@@ -314,7 +314,7 @@ fn lock_state(timeout_ms: u64) -> Option<StateGuard> {
             unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
         }
     };
-    let me = crate::arch::percpu::indice_actual() as u32;
+    let me = crate::arch::percpu::current_index() as u32;
     if OWNER.load(Ordering::Acquire) == me {
         restore();
         return None;

@@ -397,7 +397,7 @@ pub extern "C" fn syscall_dispatch(
     let _if0_window = crate::time::pit::VentanaIf0::abrir_si_if0(num, 0, a1, a2, a3);
     // [T-025 E3d] Cerrojo grande del núcleo durante toda la syscall (se suelta
     // en los puntos de espera; ver `arch::bkl`).
-    let _cgn = crate::arch::bkl::Guard::tomar();
+    let _cgn = crate::arch::bkl::Guard::acquire();
     // [Trazador] Trazador de llamadas al sistema con marcas de tiempo TSC.
     let tsc_start = crate::system::devsuite::trace_enter();
     let rebobinado = mark_rewind_entry(current_rsp); // [T-211]

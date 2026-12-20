@@ -63,7 +63,7 @@ pub const PROGRAM_BREAK_BASE: usize = 0x2000_0000_0000;
 pub const MMAP_BASE: usize = 0x3000_0000_0000;
 pub const PAGE_SIZE_USIZE: usize = 4096;
 
-// [T-025 E3a] El PID en ejecución es POR CPU: `crate::arch::percpu::pid_actual()` / `fijar_pid_actual()`.
+// [T-025 E3a] El PID en ejecución es POR CPU: `crate::arch::percpu::pid_actual()` / `set_current_pid()`.
 
 // ── Process Table protegido por Spinlock ──────────────────────────────────
 pub struct ProcessTable {

@@ -48,7 +48,7 @@ pub fn process_create_into_args_auxv(
     let ks_top = kernel_stack.top;
 
     // [Fase B.4] pila de usuario: marcos físicos contiguos del asignador de marcos
-    let us_base = paging::asignar_marcos_usuario_contiguos(USER_STACK_SIZE / PAGE_SIZE)?;
+    let us_base = paging::allocate_user_frames_contiguous(USER_STACK_SIZE / PAGE_SIZE)?;
 
     let us_vaddr = USER_STACK_TOP - USER_STACK_SIZE;
     for i in 0..(USER_STACK_SIZE / PAGE_SIZE) {

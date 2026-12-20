@@ -134,9 +134,9 @@ pub struct EfiSystemTable {
     firmware_vendor: *mut u16,
     firmware_revision: u32,
     console_in_handle: EfiHandle,
-    con_in: *mut c_void,
+    console_in: *mut c_void,
     console_out_handle: EfiHandle,
-    con_out: *mut c_void,
+    console_out: *mut c_void,
     standard_error_handle: EfiHandle,
     std_err: *mut c_void,
     runtime_services: *mut c_void,
@@ -343,7 +343,7 @@ const MODULE_ROOTFS: u32 = 1;
 const RAMDISK_PHYS: u64 = 0x0600_0000;
 const RAMDISK_MAX: usize = 0x3000_0000;
 /// Lectura por tramos: no pedir al firmware un pool del tamaño del blob.
-const TRAMO_LECTURA: usize = 4 * 1024 * 1024;
+const READ_SPAN: usize = 4 * 1024 * 1024;
 
 const MEM_USABLE_MAPPED: u32 = 1;
 const MEM_USABLE: u32 = 2;

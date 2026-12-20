@@ -160,7 +160,7 @@ pub fn get_mempolicy(policy: usize, nmask: usize, maxnode: usize, addr: usize, f
         let (mode, policy_nodes) = if flag_bits & MPOL_F_ADDR != 0 {
             // Sin políticas por zona (no hay `mbind`), la de una dirección es la
             // por defecto; la dirección tiene que pertenecer al proceso.
-            if !paging::pagina_del_proceso(p.cr3, addr) { return EFAULT; }
+            if !paging::is_process_page(p.cr3, addr) { return EFAULT; }
             (MPOL_DEFAULT, 0u64)
         } else {
             if addr != 0 { return EINVAL; }
@@ -238,9 +238,9 @@ pub fn move_pages(pid: i32, count: usize, pages: usize, nodes: usize, state: usi
             if paging::copy_from_user(&mut nb, nodes.wrapping_add(i * 4), 4).is_err() { return EFAULT as i64; }
             if i32::from_ne_bytes(nb) != 0 { return ENODEV as i64; } // fuera de rango o sin memoria
         }
-        let st: i32 = match paging::pte_cruda(cr3, va & !(PAGE - 1)) {
-            Some(pte) if paging::es_perezosa(pte) => ENOENT,
-            _ if paging::pagina_del_proceso(cr3, va) => 0,
+        let st: i32 = match paging::raw_pte(cr3, va & !(PAGE - 1)) {
+            Some(pte) if paging::is_lazy(pte) => ENOENT,
+            _ if paging::is_process_page(cr3, va) => 0,
             _ => EFAULT,
         };
         if paging::copy_to_user(state.wrapping_add(i * 4), &st.to_ne_bytes()).is_err() { return EFAULT as i64; }

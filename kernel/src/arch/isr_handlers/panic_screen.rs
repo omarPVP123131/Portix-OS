@@ -233,8 +233,8 @@ fn panic(info: &PanicInfo) -> ! {
     // [T-225] La syscall en curso en esta CPU. Sin ella, todo pánico por una
     // reserva imposible sale en alloc.rs y el fuzzer de syscalls no distingue
     // qué llamada lo provocó (bit 31 = ABI nativa; fase 1 = dentro).
-    let cpu = crate::arch::percpu::indice_actual();
-    let (nr, fase) = crate::syscall::last_syscall(cpu);
+    let cpu = crate::arch::percpu::current_index();
+    let (nr, phase) = crate::syscall::last_syscall(cpu);
     let _ = write!(
         SerialWriter,
         "  syscall: {} {} pid={} cpu={} ({})\n",
@@ -242,7 +242,7 @@ fn panic(info: &PanicInfo) -> ! {
         nr & 0x7FFF_FFFF,
         crate::arch::percpu::pid_actual(),
         cpu,
-        if fase == 1 { "dentro" } else { "salio" },
+        if phase == 1 { "dentro" } else { "salio" },
     );
     serial::write_str("=====================\n");
 

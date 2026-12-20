@@ -8,7 +8,7 @@ pub mod allocator;
 pub mod paging;
 pub mod frames;
 pub mod shared_pages;
-pub mod marcos;
+pub mod frame_alloc;
 pub mod vmas;
 pub mod plain;
 

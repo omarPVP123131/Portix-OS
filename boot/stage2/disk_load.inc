@@ -115,7 +115,7 @@ load_ramdisk_cd:
     pusha
     mov  dword [rd_size], 0
     cmp  byte [kernel_from_cd], 1
-    jne  .fin
+    jne  .out
 
     mov  eax, [rootfs_cd_rel]
     test eax, eax
@@ -138,7 +138,7 @@ load_ramdisk_cd:
     mov  ah, 0x42
     mov  dl, [boot_drive]
     int  0x13
-    jc   .fin
+    jc   .out
 
     push es
     mov  ax, 0x5000
@@ -152,9 +152,9 @@ load_ramdisk_cd:
     mov  eax, [es:32]
     pop  es
     cmp  eax, 8192
-    jb   .fin
+    jb   .out
     cmp  eax, RAMDISK_MAX
-    ja   .fin
+    ja   .out
     mov  [rd_total], eax
     add  eax, 2047
     shr  eax, 11
@@ -164,19 +164,19 @@ load_ramdisk_cd:
     call print
 
     mov  dword [copy_dst], RAMDISK_PHYS
-.bloque:
+.block:
     call copy_cd_bounce            ; copia cdap_count sectores de 0x50000
     movzx eax, word [cdap_count]
     add  [cdap_lba_lo], eax
     sub  [rd_remain], eax
-    jz   .hecho
+    jz   .done
     ; Un punto cada 64 lecturas (4 MiB).
-    inc  word [rd_lecturas]
-    test word [rd_lecturas], 63
-    jnz  .sin_punto
+    inc  word [rd_reads]
+    test word [rd_reads], 63
+    jnz  .no_dot
     mov  al, '.'
     call print_char
-.sin_punto:
+.no_dot:
     mov  eax, [rd_remain]
     cmp  eax, 32
     jbe  .cnt
@@ -191,7 +191,7 @@ load_ramdisk_cd:
     mov  dl, [boot_drive]
     int  0x13
     pop  cx
-    jnc  .bloque
+    jnc  .block
     push cx
     xor  ah, ah
     mov  dl, [boot_drive]
@@ -200,17 +200,17 @@ load_ramdisk_cd:
     loop .retry
     mov  si, msg_rd_err
     call print
-    jmp  .fin
+    jmp  .out
 
-.hecho:
+.done:
     mov  eax, [rd_total]
     mov  [rd_size], eax
     mov  si, msg_rd_ok
     call print
-    jmp  .fin
+    jmp  .out
 .no_blob:
     pop  es
-.fin:
+.out:
     popa
     ret
 

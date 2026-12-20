@@ -258,7 +258,7 @@ pub fn cmd_mem(t: &mut Terminal, hw: &crate::arch::hardware::HardwareInfo) {
     }
     {
         // [Fase B.4] asignador de marcos de usuario (independiente del montículo)
-        let (total, libres, pico, respaldo) = crate::mem::marcos::estadisticas();
+        let (total, libres, pico, respaldo) = crate::mem::frame_alloc::stats();
         let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
         append_str(&mut buf, &mut pos, b"  Marcos de usuario: total=");
         append_u32(&mut buf, &mut pos, total as u32);

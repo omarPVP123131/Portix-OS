@@ -183,21 +183,21 @@ unsafe fn init_cpu_features() {
     // proceso. El fallo resultante lo resuelve el manejador de #PF (COW).
     cr0 |= 1 << 16;
     core::arch::asm!("mov cr0, {}", in(reg) cr0, options(nostack, nomem));
-    arch::smp::NUCLEOS_CR0[0].store(cr0, core::sync::atomic::Ordering::SeqCst);
+    arch::smp::CORES_CR0[0].store(cr0, core::sync::atomic::Ordering::SeqCst);
 
     let mut cr4: u64;
     core::arch::asm!("mov {}, cr4", out(reg) cr4, options(nostack, nomem));
     cr4 |= (1 << 9) | (1 << 10); // OSFXSR + OSXMMEXCPT
     core::arch::asm!("mov cr4, {}", in(reg) cr4, options(nostack, nomem));
     // XSAVE + AVX (CR4.OSXSAVE, XCR0): sin esto un binario x86-64-v3 muere por SIGILL.
-    arch::fpu::iniciar_cpu();
+    arch::fpu::init_cpu();
 
     // [2.2.0] ERMS (CPUID 7.0:EBX[9]): `rep movsb` rápido para `memcpy` grande.
     let ebx7: u32;
     core::arch::asm!("push rbx; cpuid; mov {b:e}, ebx; pop rbx",
         inout("eax") 7u32 => _, b = out(reg) ebx7, inout("ecx") 0u32 => _, out("edx") _,
         options(nostack));
-    arch::isr_handlers::fijar_erms(ebx7 & (1 << 9) != 0);
+    arch::isr_handlers::set_erms(ebx7 & (1 << 9) != 0);
 
     // [CICLO 50 / T1b.2] NX por página: EFER.NXE sólo si CPUID 0x80000001.EDX[20]
     // lo anuncia. Sin NXE el bit 63 de una PTE es reservado y provocaría #PF.
@@ -210,7 +210,7 @@ unsafe fn init_cpu_features() {
         core::arch::asm!("rdmsr", in("ecx") 0xC000_0080u32, out("eax") lo, out("edx") hi, options(nostack, nomem));
         let lo = lo | (1 << 11);
         core::arch::asm!("wrmsr", in("ecx") 0xC000_0080u32, in("eax") lo, in("edx") hi, options(nostack, nomem));
-        mem::paging::activar_nx();
+        mem::paging::enable_nx();
     }
 }
 
@@ -264,7 +264,7 @@ extern "C" fn rust_main(boot_info: *const bootinfo::PortixBootInfo) -> ! {
     unsafe { bootinfo::init(boot_info); }
     unsafe { init_cpu_features(); }
     // [Fase B.4] marcos de usuario desde la RAM del firmware, fuera del montículo
-    let _ = mem::marcos::init();
+    let _ = mem::frame_alloc::init();
     verificar_mitad_superior();
 
     // Verificar que SSE está habilitado correctamente
@@ -283,7 +283,7 @@ unsafe {
     // IDT primero — sin esto cualquier excepción = triple fault opaco
     unsafe { arch::idt::init_idt(); }  // instala GDT+TSS+IDT y hace STI
     // [T-025 E3a] GS por CPU del BSP: lo necesitan syscall_entry y las ISR.
-    arch::percpu::instalar(0, (core::arch::x86_64::__cpuid(1).ebx >> 24) & 0xFF);
+    arch::percpu::install(0, (core::arch::x86_64::__cpuid(1).ebx >> 24) & 0xFF);
 
     unsafe { ALLOCATOR.init(); }
     mem::paging::init();
@@ -698,7 +698,7 @@ unsafe {
         // [2.2.0] Volcado diferido de ext2: con la consola ociosa, lo pendiente
         // de un proceso que sigue en un AP (o en segundo plano) vence aquí.
         if crate::drivers::storage::vfs::volcado_pendiente() {
-            let _cgn = crate::arch::bkl::Guard::tomar();
+            let _cgn = crate::arch::bkl::Guard::acquire();
             crate::drivers::storage::vfs::volcar_si_vencido();
         }
 
@@ -715,7 +715,7 @@ unsafe {
         // Un programa en primer plano terminó desde la vuelta anterior: su vaciado ya se hizo y
         // aquí solo se reinicia el estado (antes se miraba al llegar la siguiente tecla y se
         // perdía la tanda entera: Ctrl+Alt+F1 después de cualquier `run` no hacía nada).
-        if crate::arch::isr_handlers::tomar_vaciado() {
+        if crate::arch::isr_handlers::claim_drain() {
             kbd = drivers::input::keyboard::KeyboardState::new();
         }
         let mut kbd_buf = [0u8; 32];
@@ -779,7 +779,7 @@ unsafe {
             // Un programa en primer plano terminó (lo lanzó una tecla de esta tanda o la serie):
             // lo que queda en la tanda se tecleó para él, y Mayúsculas/Ctrl pueden haber quedado
             // a medias.
-            if crate::arch::isr_handlers::tomar_vaciado() {
+            if crate::arch::isr_handlers::claim_drain() {
                 kbd = drivers::input::keyboard::KeyboardState::new();
                 break;
             }

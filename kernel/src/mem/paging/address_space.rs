@@ -16,18 +16,18 @@ static EXPECT_USER_FAULT: AtomicBool = AtomicBool::new(false);
 /// clonan "la tabla heredada del maestro" al escribir y, si el CR3 activo ES
 /// el maestro, lo mutan a sí mismo (el framebuffer dejó de estar mapeado →
 /// #PF en `Framebuffer::present` tras `run java`).
-pub static CR3_CONSOLA: AtomicU64 = AtomicU64::new(0);
+pub static CONSOLE_CR3: AtomicU64 = AtomicU64::new(0);
 
-pub fn cr3_consola() -> u64 {
-    let v = CR3_CONSOLA.load(Ordering::SeqCst);
+pub fn console_cr3() -> u64 {
+    let v = CONSOLE_CR3.load(Ordering::SeqCst);
     if v != 0 { return v; }
     match new_address_space() {
-        Some(nuevo) => {
+        Some(new_cr3) => {
             // Si otra CPU lo creó antes, se queda con el suyo (el nuestro se pierde:
             // una página, una sola vez; no merece un cerrojo).
-            match CR3_CONSOLA.compare_exchange(0, nuevo, Ordering::SeqCst, Ordering::SeqCst) {
-                Ok(_) => nuevo,
-                Err(existente) => existente,
+            match CONSOLE_CR3.compare_exchange(0, new_cr3, Ordering::SeqCst, Ordering::SeqCst) {
+                Ok(_) => new_cr3,
+                Err(existing) => existing,
             }
         }
         None => KERNEL_CR3.load(Ordering::SeqCst),
@@ -77,15 +77,15 @@ pub(crate) fn is_dynamic_addr(paddr: usize) -> bool {
     // [Fase B.2] Acepta física o alias alto; compara siempre en física.
     let p = virt_to_phys(paddr);
     (p >= crate::mem::HEAP_PHYS_START && p < crate::mem::HEAP_PHYS_START + crate::mem::HEAP_SIZE)
-        || crate::mem::marcos::es_marco(p) // [Fase B.4] marcos de usuario fuera del montículo
+        || crate::mem::frame_alloc::is_frame(p) // [Fase B.4] marcos de usuario fuera del montículo
 }
 
 /// [FRENTE C] Devuelve un marco de usuario al asignador respetando el conteo
 /// de referencias: si está rastreado (imagen ELF compartible por COW) sólo se
 /// libera cuando era la última referencia; si no, se libera directamente.
-pub fn liberar_marco_usuario(paddr: usize) {
-    if let Some(decision) = crate::mem::shared_pages::liberar_mapping(paddr) {
-        if let crate::mem::shared_pages::DecisionLiberacion::Liberar = decision {
+pub fn free_user_frame(paddr: usize) {
+    if let Some(decision) = crate::mem::shared_pages::release_mapping(paddr) {
+        if let crate::mem::shared_pages::ReleaseDecision::Free = decision {
             free_page(paddr);
         }
         return;
@@ -101,7 +101,7 @@ pub fn liberar_marco_usuario(paddr: usize) {
 /// un proceso puede pedir `MAP_FIXED` (antiguo montículo incluido) y donde
 /// cargan los binarios no-PIE de distro. `fork`/`exit`/`execve` la recorren de
 /// forma DISPERSA (por tablas, no página a página) con `for_each_user_page`.
-pub const VENTANA_BAJA_FIN: usize = 0x2000_0000;
+pub const LOW_WINDOW_END: usize = 0x2000_0000;
 
 /// Recorre las páginas de USUARIO presentes en `[lo, hi)` saltando tablas
 /// enteras no presentes o del núcleo (identidad plana: PDE gigante sin USER).
@@ -134,7 +134,7 @@ pub fn for_each_user_page(cr3: u64, lo: usize, hi: usize, f: &mut dyn FnMut(usiz
         // [T-035] Una página protegida con marco no está presente pero SÍ es del
         // proceso: si este recorrido la ignorara, su marco no se liberaría
         // (fuga) y `fork` no la heredaría.
-        if (pte & PRESENT != 0 && pte & USER != 0) || es_protegida(pte) {
+        if (pte & PRESENT != 0 && pte & USER != 0) || is_protected(pte) {
             f(v, entry_paddr(pte), pte & PTE_FLAGS_MASK);
         }
         v += PAGE_SIZE;
@@ -144,7 +144,7 @@ pub fn for_each_user_page(cr3: u64, lo: usize, hi: usize, f: &mut dyn FnMut(usiz
 /// [2.2.0] Primera dirección `>= v` (y `< hi`) cuya tabla de último nivel
 /// existe en `cr3`; `hi` si no hay ninguna. Para recorridos página a página
 /// que deben saltar los huecos (fork sobre la zona de mmap).
-pub fn siguiente_con_tabla(cr3: u64, mut v: usize, hi: usize) -> usize {
+pub fn next_with_table(cr3: u64, mut v: usize, hi: usize) -> usize {
     let cr3_p = cr3 as usize;
     while v < hi {
         // SAFETY: `cr3` es la raíz de un espacio vivo (invariante del módulo, ver `read_entry`) y `pml4_index` da un índice < 512.
@@ -166,7 +166,7 @@ pub fn siguiente_con_tabla(cr3: u64, mut v: usize, hi: usize) -> usize {
 /// criterio que `for_each_user_page` sobre todo el espacio + `PRESENT`, pero
 /// con un bucle por tabla en vez de una llamada por página: lo usan munmap
 /// (antes de bajar el RSS), execve, getrusage y la salida.
-pub fn contar_paginas_usuario_presentes(cr3: u64) -> u64 {
+pub fn count_present_user_pages(cr3: u64) -> u64 {
     if cr3 == 0 { return 0; }
     let mut n = 0u64;
     let cr3_p = cr3 as usize;
@@ -208,32 +208,32 @@ pub fn contar_paginas_usuario_presentes(cr3: u64) -> u64 {
 /// invalida la TLB (local y, si el espacio está cargado en otra CPU, con
 /// shootdown) y después se libera; si el shootdown no tiene acuse, la tabla no
 /// se reutiliza (se pierde una página antes que arriesgar una traducción vieja).
-pub fn liberar_tablas_vacias(cr3: u64, lo: usize, hi: usize) -> usize {
-    let mut vacias: [usize; 64] = [0; 64];
-    let n = quitar_tablas_vacias(cr3, lo, hi, &mut vacias);
+pub fn free_empty_tables(cr3: u64, lo: usize, hi: usize) -> usize {
+    let mut empty: [usize; 64] = [0; 64];
+    let n = remove_empty_tables(cr3, lo, hi, &mut empty);
     if n == 0 { return 0; }
     if cr3 == read_cr3() { flush_tlb(); }
-    if crate::arch::smp::planificacion_smp_activa() && crate::arch::percpu::cr3_en_otra_cpu(cr3)
+    if crate::arch::smp::smp_scheduling_active() && crate::arch::percpu::cr3_on_other_cpu(cr3)
         && !crate::arch::smp::tlb_shootdown()
     {
-        TABLAS_VACIAS_RETENIDAS.fetch_add(n as u64, Ordering::Relaxed);
+        EMPTY_TABLES_KEPT.fetch_add(n as u64, Ordering::Relaxed);
         return 0;
     }
-    for &t in &vacias[..n] { free_page(t); }
-    TABLAS_VACIAS_LIBERADAS.fetch_add(n as u64, Ordering::Relaxed);
+    for &t in &empty[..n] { free_page(t); }
+    EMPTY_TABLES_FREED.fetch_add(n as u64, Ordering::Relaxed);
     n
 }
 
 /// [2.2.0] Quita del directorio las tablas de último nivel vacías de `[lo, hi)`
-/// (con el cerrojo de PTE) y las deja en `vacias`, SIN invalidar ni liberar:
+/// (con el cerrojo de PTE) y las deja en `empty`, SIN invalidar ni liberar:
 /// quien llama invalida la TLB (local y shootdown) y después las libera.
-fn quitar_tablas_vacias(cr3: u64, lo: usize, hi: usize, vacias: &mut [usize; 64]) -> usize {
+fn remove_empty_tables(cr3: u64, lo: usize, hi: usize, empty: &mut [usize; 64]) -> usize {
     if cr3 == 0 || hi <= lo { return 0; }
     let cr3_p = cr3 as usize;
     let master_root = master_pml4();
     let mut n = 0usize;
     let mut v = lo & !(0x20_0000 - 1);
-    while v < hi && n < vacias.len() {
+    while v < hi && n < empty.len() {
         // SAFETY: `cr3` es la raíz de un espacio vivo (invariante del módulo, ver `read_entry`) y `pml4_index` da un índice < 512.
         let pml4e = unsafe { read_entry(cr3_p, pml4_index(v)) };
         let pdpt_p = entry_paddr(pml4e);
@@ -259,13 +259,13 @@ fn quitar_tablas_vacias(cr3: u64, lo: usize, hi: usize, vacias: &mut [usize; 64]
             // él tomado; así no escribe en una tabla que ya se está soltando
             // (o ve la entrada del directorio borrada y va por el camino lento).
             // [T-224] La tabla se lee DESPUÉS de tomarlo y entrada a entrada.
-            let _g = cerrojo_pte(cr3);
+            let _g = pte_lock(cr3);
             // SAFETY: `pt_p` es la tabla hoja presente, no grande y privada de `v`; `e` < PAGE_ENTRIES.
             if (0..PAGE_ENTRIES).all(|e| unsafe { read_entry(pt_p, e) } == 0) {
                 // SAFETY: directorio de la ruta de `v`, índice < 512, con el cerrojo de PTE; quien llama
-                // invalida la TLB antes de liberar la tabla (`liberar_tablas_vacias`).
+                // invalida la TLB antes de liberar la tabla (`free_empty_tables`).
                 unsafe { write_entry(pd_p, pd_index(v), 0); }
-                vacias[n] = pt_p;
+                empty[n] = pt_p;
                 n += 1;
             }
         }
@@ -275,18 +275,18 @@ fn quitar_tablas_vacias(cr3: u64, lo: usize, hi: usize, vacias: &mut [usize; 64]
 }
 
 /// [2.2.0] Para munmap: quita las tablas vacías de `[lo, hi)` dentro del lote
-/// de TLB en curso (el shootdown de `fin_lote_tlb` cubre también estas
+/// de TLB en curso (el shootdown de `end_tlb_batch` cubre también estas
 /// entradas de directorio: la IPI recarga CR3, lo que vacía también la caché
 /// de estructuras de paginación). Hay que liberarlas con
-/// `liberar_tablas_retiradas` DESPUÉS de `fin_lote_tlb`.
-pub fn retirar_tablas_vacias_en_lote(cr3: u64, lo: usize, hi: usize, vacias: &mut [usize; 64]) -> usize {
-    let n = quitar_tablas_vacias(cr3, lo, hi, vacias);
+/// `free_retired_tables` DESPUÉS de `end_tlb_batch`.
+pub fn retire_empty_tables_batched(cr3: u64, lo: usize, hi: usize, empty: &mut [usize; 64]) -> usize {
+    let n = remove_empty_tables(cr3, lo, hi, empty);
     if n == 0 { return 0; }
     if cr3 == read_cr3() { flush_tlb_local(); }
-    if crate::arch::smp::planificacion_smp_activa() && crate::arch::percpu::cr3_en_otra_cpu(cr3) {
-        let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
-        if LOTE_TLB[i].load(Ordering::SeqCst) != 0 {
-            LOTE_TLB_PENDIENTE[i].store(1, Ordering::SeqCst);
+    if crate::arch::smp::smp_scheduling_active() && crate::arch::percpu::cr3_on_other_cpu(cr3) {
+        let i = crate::arch::percpu::current_index().min(crate::arch::percpu::MAX_CPUS - 1);
+        if TLB_BATCH[i].load(Ordering::SeqCst) != 0 {
+            TLB_BATCH_PENDING[i].store(1, Ordering::SeqCst);
         } else if !crate::arch::smp::tlb_shootdown() {
             panic!("TLB shootdown de tablas vacias sin acuse; tablas retenidas");
         }
@@ -294,32 +294,32 @@ pub fn retirar_tablas_vacias_en_lote(cr3: u64, lo: usize, hi: usize, vacias: &mu
     n
 }
 
-/// [2.2.0] Libera las tablas que dejó `retirar_tablas_vacias_en_lote`.
-pub fn liberar_tablas_retiradas(tablas: &[usize]) {
-    for &t in tablas { free_page(t); }
-    TABLAS_VACIAS_LIBERADAS.fetch_add(tablas.len() as u64, Ordering::Relaxed);
+/// [2.2.0] Libera las tablas que dejó `retire_empty_tables_batched`.
+pub fn free_retired_tables(tables: &[usize]) {
+    for &t in tables { free_page(t); }
+    EMPTY_TABLES_FREED.fetch_add(tables.len() as u64, Ordering::Relaxed);
 }
 
 /// [2.2.0] Tablas de último nivel liberadas por munmap al quedar vacías, y
 /// las que se quedaron sin liberar por un shootdown sin acuse (/proc/smp).
-pub static TABLAS_VACIAS_LIBERADAS: AtomicU64 = AtomicU64::new(0);
-pub static TABLAS_VACIAS_RETENIDAS: AtomicU64 = AtomicU64::new(0);
+pub static EMPTY_TABLES_FREED: AtomicU64 = AtomicU64::new(0);
+pub static EMPTY_TABLES_KEPT: AtomicU64 = AtomicU64::new(0);
 
 /// [Fase B.4] Libera los marcos de usuario de `[lo, hi)` por recorrido disperso
 /// (mapeos `MAP_FIXED` fuera de brk/mmap). Mismo criterio que
 /// `free_user_heap_pages`: sólo marcos dinámicos, respetando el conteo COW.
-pub fn free_user_pages_dispersos(cr3: u64, lo: usize, hi: usize) {
-    let cpu = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
-    assert!(LOTE_TLB[cpu].load(Ordering::SeqCst) == 0,
+pub fn free_user_pages_scattered(cr3: u64, lo: usize, hi: usize) {
+    let cpu = crate::arch::percpu::current_index().min(crate::arch::percpu::MAX_CPUS - 1);
+    assert!(TLB_BATCH[cpu].load(Ordering::SeqCst) == 0,
         "limpieza de rangos dentro de lote TLB; reclamacion detenida");
-    let mut lista: alloc::vec::Vec<(usize, usize)> = alloc::vec::Vec::new();
+    let mut list: alloc::vec::Vec<(usize, usize)> = alloc::vec::Vec::new();
     for_each_user_page(cr3, lo, hi, &mut |v, p, _| {
-        if is_dynamic_addr(p) { lista.push((v, p)); }
+        if is_dynamic_addr(p) { list.push((v, p)); }
     });
-    for (i, (v, p)) in lista.into_iter().enumerate() {
+    for (i, (v, p)) in list.into_iter().enumerate() {
         // No devolver el marco hasta quitar la traducción y recibir el acuse.
-        if unmap_page(cr3, v).is_ok() { liberar_marco_usuario(p); }
-        if i % 256 == 255 { respirar(); }
+        if unmap_page(cr3, v).is_ok() { free_user_frame(p); }
+        if i % 256 == 255 { breathe(); }
     }
 }
 
@@ -331,13 +331,13 @@ pub fn free_user_pages_dispersos(cr3: u64, lo: usize, hi: usize) {
 /// [T-026] Diagnóstico (/proc/smp): respiros que abrieron IF, los saltados por
 /// una sección irqsave, y el peor tramo con IF=0 que ALCANZÓ un respiro
 /// (microsegundos desde el último tick del PIT) con el fichero:línea del sitio.
-pub static RESPIROS_ABIERTOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static BREATHERS_OPENED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 pub static RESPIROS_SALTADOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-pub static RESPIRO_ULTIMO_TSC: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-pub static RESPIRO_PEOR_INTERVALO_US: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-pub static RESPIRO_PEOR_US: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-pub static RESPIRO_PEOR_LINEA: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-/// [T-224] Sitio (`Location` de `respirar`) del peor tramo. Un solo atómico: antes eran
+pub static BREATHER_LAST_TSC: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static BREATHER_WORST_INTERVAL_US: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static BREATHER_WORST_US: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static BREATHER_WORST_LINE: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// [T-224] Sitio (`Location` de `breathe`) del peor tramo. Un solo atómico: antes eran
 /// el puntero y la longitud del nombre del fichero en dos, y quien leía a la vez que
 /// otro escribía podía juntar el puntero de un sitio con la longitud de otro.
 static WORST_BREATH_LOCATION: core::sync::atomic::AtomicPtr<core::panic::Location<'static>> =
@@ -345,54 +345,54 @@ static WORST_BREATH_LOCATION: core::sync::atomic::AtomicPtr<core::panic::Locatio
 
 #[inline]
 #[track_caller]
-pub fn respirar() {
+pub fn breathe() {
     use core::sync::atomic::Ordering as O;
     let rf: u64;
     // SAFETY: lee RFLAGS por la pila (push y pop equilibrados); no toca memoria del programa.
     unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
     if rf & (1 << 9) != 0 { return; }
-    if crate::arch::spinlock::en_seccion_irqsave() { RESPIROS_SALTADOS.fetch_add(1, O::Relaxed); return; }
+    if crate::arch::spinlock::in_irqsave_section() { RESPIROS_SALTADOS.fetch_add(1, O::Relaxed); return; }
     // Sólo el BSP recibe el PIT: el tramo se mide frente a su último tick.
-    if crate::arch::percpu::indice_actual() == 0 {
+    if crate::arch::percpu::current_index() == 0 {
         let hz = crate::time::pit::TSC_HZ.load(O::Relaxed);
-        let antes = crate::time::pit::TSC_ULTIMO_TICK.load(O::Relaxed);
-        let ahora = crate::time::pit::read_tsc_now();
+        let before = crate::time::pit::TSC_ULTIMO_TICK.load(O::Relaxed);
+        let now = crate::time::pit::read_tsc_now();
         // Intervalo entre dos respiros consecutivos del BSP (¿es lento el trabajo
         // entre respiros, o el respiro no deja entrar la IRQ?).
-        let previo = RESPIRO_ULTIMO_TSC.swap(ahora, O::Relaxed);
-        if hz > 0 && antes != 0 {
-            let us = ahora.wrapping_sub(antes) / (hz / 1_000_000).max(1);
-            if us > RESPIRO_PEOR_US.load(O::Relaxed) {
-                RESPIRO_PEOR_US.store(us, O::Relaxed);
+        let previous = BREATHER_LAST_TSC.swap(now, O::Relaxed);
+        if hz > 0 && before != 0 {
+            let us = now.wrapping_sub(before) / (hz / 1_000_000).max(1);
+            if us > BREATHER_WORST_US.load(O::Relaxed) {
+                BREATHER_WORST_US.store(us, O::Relaxed);
                 // Intervalo desde el respiro anterior EN ese peor tramo.
-                let iu = if previo != 0 { ahora.wrapping_sub(previo) / (hz / 1_000_000).max(1) } else { 0 };
-                RESPIRO_PEOR_INTERVALO_US.store(iu, O::Relaxed);
+                let iu = if previous != 0 { now.wrapping_sub(previous) / (hz / 1_000_000).max(1) } else { 0 };
+                BREATHER_WORST_INTERVAL_US.store(iu, O::Relaxed);
                 let l = core::panic::Location::caller();
-                RESPIRO_PEOR_LINEA.store(l.line() as u64, O::Relaxed);
+                BREATHER_WORST_LINE.store(l.line() as u64, O::Relaxed);
                 WORST_BREATH_LOCATION.store(l as *const _ as *mut _, O::Relaxed);
             }
         }
     }
-    RESPIROS_ABIERTOS.fetch_add(1, O::Relaxed);
+    BREATHERS_OPENED.fetch_add(1, O::Relaxed);
     // SAFETY: se llega con IF=0 y fuera de toda sección irqsave (comprobado arriba): abrir
     // las interrupciones un instante y cerrarlas de nuevo deja el mismo estado.
     unsafe { core::arch::asm!("sti; nop; nop; nop; cli", options(nomem, nostack)); }
 }
 
 /// Nombre corto (sin ruta) del fichero del peor respiro, para /proc/smp.
-pub fn respiro_peor_fichero() -> &'static str {
+pub fn breather_worst_file() -> &'static str {
     use core::sync::atomic::Ordering as O;
     let p = WORST_BREATH_LOCATION.load(O::Relaxed);
     if p.is_null() { return "-"; }
     // SAFETY: `WORST_BREATH_LOCATION` solo guarda punteros sacados de un
-    // `&'static Location<'static>` (`Location::caller()` en `respirar`).
+    // `&'static Location<'static>` (`Location::caller()` en `breathe`).
     let s = unsafe { &*p }.file();
     s.rsplit('/').next().unwrap_or(s)
 }
 
 pub fn free_user_heap_pages(cr3: u64, start: usize, end: usize) {
-    let cpu = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
-    assert!(LOTE_TLB[cpu].load(Ordering::SeqCst) == 0,
+    let cpu = crate::arch::percpu::current_index().min(crate::arch::percpu::MAX_CPUS - 1);
+    assert!(TLB_BATCH[cpu].load(Ordering::SeqCst) == 0,
         "limpieza de rangos dentro de lote TLB; reclamacion detenida");
     if cr3 == 0 || start >= end { return; }
     let v0 = start & !(PAGE_SIZE - 1);
@@ -405,14 +405,14 @@ pub fn free_user_heap_pages(cr3: u64, start: usize, end: usize) {
     // su mayoría huecos) costaba 884 ms con IF=0. `unmap_page` sólo toca la PTE
     // ya visitada, así que es seguro hacerlo dentro del recorrido. Cada 256
     // páginas liberadas se deja respirar a las interrupciones.
-    let mut liberadas: usize = 0;
+    let mut freed: usize = 0;
     for_each_user_page(cr3, v0, end_aligned, &mut |v, paddr, _flags| {
         if is_dynamic_addr(paddr) && unmap_page(cr3, v).is_ok() {
             // `unmap_page` completa el shootdown (o se detiene si falta acuse)
             // antes de que el marco vuelva al asignador.
-            liberar_marco_usuario(paddr);
-            liberadas += 1;
-            if liberadas % 256 == 0 { respirar(); }
+            free_user_frame(paddr);
+            freed += 1;
+            if freed % 256 == 0 { breathe(); }
         }
     });
 }
@@ -422,9 +422,9 @@ pub fn free_address_space(cr3: u64) {
     if !is_dynamic_addr(cr3_p) { return; }
     // Contrato: espacio retirado del scheduler por el caller. No liberar una
     // raíz activa; el flush final del CR3 local no protege este espacio.
-    assert!(cr3 != read_cr3() && !crate::arch::percpu::cr3_en_otra_cpu(cr3),
+    assert!(cr3 != read_cr3() && !crate::arch::percpu::cr3_on_other_cpu(cr3),
         "free_address_space: CR3 activo; reclamacion detenida");
-    crate::mem::vmas::olvidar(cr3); // [T-014b]
+    crate::mem::vmas::forget(cr3); // [T-014b]
     // [FIX-ALIAS] Las tablas heredadas del maestro NO se liberan: siguen siendo
     // las del núcleo (y las comparten todos los procesos). Sólo se devuelven al
     // asignador las tablas privadas de este espacio de direcciones.
@@ -463,7 +463,7 @@ pub fn free_address_space(cr3: u64) {
                         let pte = unsafe { read_entry(pt_p, e) };
                         // [T-035] También las protegidas con marco devuelven su
                         // referencia al morir el espacio de direcciones.
-                        if (pte & PRESENT == 0 || pte & USER == 0) && !es_protegida(pte) { continue; }
+                        if (pte & PRESENT == 0 || pte & USER == 0) && !is_protected(pte) { continue; }
                         let frame = entry_paddr(pte);
                         if let Some(0) = crate::mem::frames::release(frame) {
                             free_page(frame);

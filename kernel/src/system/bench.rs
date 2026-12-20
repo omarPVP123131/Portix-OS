@@ -6,7 +6,7 @@
 //     escritorio (`present done`), convertido con la frecuencia calibrada
 //     contra el PIT; incluye firmware y cargador porque el TSC cuenta desde
 //     el reset.
-//   - memoria física en uso: del asignador de marcos (`mem::marcos`).
+//   - memoria física en uso: del asignador de marcos (`mem::frame_alloc`).
 //   - lectura ext2: MB/s leyendo entero un fichero grande de la raíz por el
 //     contrato `SistemaDeFicheros` (VFS -> ext2 -> ATA), medido con el TSC.
 // La latencia de syscall se mide desde Ring 3 por `/bin/portix-bench`
@@ -73,8 +73,8 @@ pub fn medir() -> Medidas {
     // de 64 MiB, back buffer) = todo lo que hay por debajo de MARCOS_BASE;
     // (b) del monticulo, lo realmente ocupado (contando los bloques libres por
     // orden del buddy, sin tocar allocator.rs); (c) marcos de usuario.
-    let (total, libres, pico, _) = crate::mem::marcos::estadisticas();
-    m.ram_fija_kib = (crate::mem::marcos::MARCOS_BASE as u64) / 1024;
+    let (total, libres, pico, _) = crate::mem::frame_alloc::stats();
+    m.ram_fija_kib = (crate::mem::frame_alloc::FRAMES_BASE as u64) / 1024;
     // Monticulo: bytes entregados (contador exacto) y, como comprobacion
     // cruzada, HEAP_SIZE - suma de bloques libres por orden; si no coinciden
     // los contadores del buddy estan rotos y la prueba de la suite lo detecta.
@@ -82,7 +82,7 @@ pub fn medir() -> Medidas {
     let a = st.total_allocs.load(Ordering::Relaxed) as u64;
     let f = st.total_frees.load(Ordering::Relaxed) as u64;
     m.heap_vivas = a.saturating_sub(f);
-    m.heap_usado_kib = (st.bytes_en_uso.load(Ordering::Relaxed) as u64) / 1024;
+    m.heap_usado_kib = (st.bytes_in_use.load(Ordering::Relaxed) as u64) / 1024;
     let mut libre: u64 = 0;
     for (i, fb) in st.free_blocks.iter().enumerate() {
         libre = libre.saturating_add((fb.load(Ordering::Relaxed) as u64) << (crate::mem::MIN_ORDER + i));

@@ -9,7 +9,7 @@
 //!    MADT, **no se inventa nada**: se sigue con un núcleo y se declara el
 //!    motivo por serie (`[SMP] 1 nucleo: <motivo>`).
 //! 2. Programa la LAPIC del BSP (base leída de la MADT), copia el trampolín
-//!    de `smp_trampolin.asm` a 0x8000 y arranca cada AP con INIT-SIPI-SIPI
+//!    de `smp_trampoline.asm` a 0x8000 y arranca cada AP con INIT-SIPI-SIPI
 //!    escribiendo el ICR real. El AP recorre modo real → protegido → largo,
 //!    carga la GDT/IDT del núcleo, habilita su LAPIC y queda en `hlt` con
 //!    interrupciones activas.
@@ -19,7 +19,7 @@
 //!
 //! Lo que todavía NO hace (entregas 2 y 3 de T-025): los AP no ejecutan
 //! procesos; `cpu_count()` sigue devolviendo los núcleos *planificables* (1)
-//! para no mentir a `nproc`/`sysconf`. `nucleos_en_linea()` da los núcleos
+//! para no mentir a `nproc`/`sysconf`. `cores_online()` da los núcleos
 //! realmente arrancados.
 
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
@@ -69,112 +69,112 @@ pub const ICR_DELIVERY_PENDING: u32 = 0x0000_1000;
 pub const ICR_DEST_ALL_EXCLUDING_SELF: u32 = 0x000C_0000;
 
 /// Vectores de IPI (definidos junto a la IDT; aquí sólo alias).
-pub const IPI_VECTOR_PRUEBA: u8 = crate::arch::idt::VECTOR_IPI_PRUEBA;
+pub const IPI_TEST_VECTOR: u8 = crate::arch::idt::VECTOR_IPI_TEST;
 pub const IPI_VECTOR_TLB_FLUSH: u8 = crate::arch::idt::VECTOR_IPI_TLB;
 pub const IPI_VECTOR_RESCHEDULE: u8 = crate::arch::idt::VECTOR_IPI_REPLANIFICAR;
 
 /// Dirección física del trampolín (página libre < 1 MiB una vez arrancado el
-/// núcleo: stage2 vivía ahí y ya terminó; reservada en `ZONAS_IDENTIDAD_RESERVADAS`).
-pub const TRAMPOLIN_BASE: usize = 0x8000;
-const TRAMPOLIN_BIN: &[u8] = include_bytes!("../../../build/smp_trampolin.bin");
+/// núcleo: stage2 vivía ahí y ya terminó; reservada en `RESERVED_IDENTITY_ZONES`).
+pub const TRAMPOLINE_BASE: usize = 0x8000;
+const TRAMPOLINE_BIN: &[u8] = include_bytes!("../../../build/smp_trampoline.bin");
 const D_CR3: usize = 0xF00;
-const D_PILA: usize = 0xF08;
-const D_ENTRADA: usize = 0xF10;
-const D_INDICE: usize = 0xF18;
+const D_STACK: usize = 0xF08;
+const D_ENTRY: usize = 0xF10;
+const D_INDEX: usize = 0xF18;
 const D_CR4: usize = 0xF20;
 const D_EFER: usize = 0xF28;
-const D_SELLO: usize = 0xF30;
-const PILA_AP_BYTES: usize = 64 * 1024;
+const D_STAMP: usize = 0xF30;
+const AP_STACK_BYTES: usize = 64 * 1024;
 
 pub const MAX_CORES: usize = 16;
 pub const MAX_CPUS: usize = MAX_CORES;
 
 // ── Estado por núcleo (todo atómico: lo escriben BSP y AP a la vez) ─────────
-pub struct NucleoEstado {
+pub struct CoreState {
     /// APIC ID leído de la MADT (y confirmado por el propio AP al arrancar).
     pub apic_id: AtomicU32,
     /// APIC ID que el AP leyó de SU LAPIC al entrar en Rust (prueba de que es él).
-    pub apic_id_visto: AtomicU32,
-    pub presente_madt: AtomicBool,
-    pub en_linea: AtomicBool,
+    pub apic_id_seen: AtomicU32,
+    pub present_in_madt: AtomicBool,
+    pub online: AtomicBool,
     pub es_bsp: AtomicBool,
     /// IPI atendidas por este núcleo (incrementa el manejador que corre en él).
-    pub ipi_recibidas: AtomicU64,
-    pub ipi_prueba: AtomicU64,
+    pub ipi_received: AtomicU64,
+    pub ipi_test: AtomicU64,
     pub ipi_tlb: AtomicU64,
     pub ipi_replanificar: AtomicU64,
     /// [E3b] cuenta inicial del temporizador LAPIC (divisor 16) para 10 ms; 0 = no calibrado.
-    pub lapic_periodo: AtomicU64,
+    pub lapic_period: AtomicU64,
     /// [E3b] ticks del PIT (BSP) cuando arrancó el temporizador LAPIC de este AP.
-    pub pit_al_arrancar: AtomicU64,
+    pub pit_at_boot: AtomicU64,
     /// [85ª] TSC al arrancar el temporizador: tercera referencia para saber si
     /// el que se desvía es el LAPIC del AP o el PIT del BSP (ticks perdidos con IF=0).
-    pub tsc_al_arrancar: AtomicU64,
+    pub tsc_at_boot: AtomicU64,
     /// [E3c] cima de la pila propia del AP (para volver al bucle ocioso).
-    pub pila_top: AtomicU64,
+    pub stack_top: AtomicU64,
     /// [E3c] procesos arrancados en este núcleo desde su bucle ocioso.
-    pub procesos_arrancados: AtomicU64,
+    pub processes_started: AtomicU64,
     /// [E3c] veces que un proceso salió/bloqueó aquí y el núcleo volvió a ocioso.
-    pub vueltas_ocioso: AtomicU64,
+    pub idle_iterations: AtomicU64,
     /// Contador de tareas asignadas (compatibilidad con la telemetría de la UI).
-    pub tareas: AtomicUsize,
+    pub tasks: AtomicUsize,
     /// [E2] Tarea de núcleo encargada por el BSP: fn(arg) -> u64. Estado:
     /// 0 libre, 1 pendiente, 2 ejecutando, 3 terminada (resultado válido).
-    pub tarea_fn: AtomicUsize,
-    pub tarea_arg: AtomicUsize,
-    pub tarea_estado: AtomicU32,
-    pub tarea_resultado: AtomicU64,
-    pub tareas_ejecutadas: AtomicU64,
+    pub task_fn: AtomicUsize,
+    pub task_arg: AtomicUsize,
+    pub task_state: AtomicU32,
+    pub task_result: AtomicU64,
+    pub tasks_executed: AtomicU64,
 }
 
-impl NucleoEstado {
-    const fn nuevo() -> Self {
+impl CoreState {
+    const fn new() -> Self {
         Self {
             apic_id: AtomicU32::new(u32::MAX),
-            apic_id_visto: AtomicU32::new(u32::MAX),
-            presente_madt: AtomicBool::new(false),
-            en_linea: AtomicBool::new(false),
+            apic_id_seen: AtomicU32::new(u32::MAX),
+            present_in_madt: AtomicBool::new(false),
+            online: AtomicBool::new(false),
             es_bsp: AtomicBool::new(false),
-            ipi_recibidas: AtomicU64::new(0),
-            ipi_prueba: AtomicU64::new(0),
+            ipi_received: AtomicU64::new(0),
+            ipi_test: AtomicU64::new(0),
             ipi_tlb: AtomicU64::new(0),
             ipi_replanificar: AtomicU64::new(0),
-            lapic_periodo: AtomicU64::new(0),
-            pit_al_arrancar: AtomicU64::new(0),
-            tsc_al_arrancar: AtomicU64::new(0),
-            pila_top: AtomicU64::new(0),
-            procesos_arrancados: AtomicU64::new(0),
-            vueltas_ocioso: AtomicU64::new(0),
-            tareas: AtomicUsize::new(0),
-            tarea_fn: AtomicUsize::new(0),
-            tarea_arg: AtomicUsize::new(0),
-            tarea_estado: AtomicU32::new(0),
-            tarea_resultado: AtomicU64::new(0),
-            tareas_ejecutadas: AtomicU64::new(0),
+            lapic_period: AtomicU64::new(0),
+            pit_at_boot: AtomicU64::new(0),
+            tsc_at_boot: AtomicU64::new(0),
+            stack_top: AtomicU64::new(0),
+            processes_started: AtomicU64::new(0),
+            idle_iterations: AtomicU64::new(0),
+            tasks: AtomicUsize::new(0),
+            task_fn: AtomicUsize::new(0),
+            task_arg: AtomicUsize::new(0),
+            task_state: AtomicU32::new(0),
+            task_result: AtomicU64::new(0),
+            tasks_executed: AtomicU64::new(0),
         }
     }
 }
 
-macro_rules! nucleos_vacios {
+macro_rules! empty_cores {
     () => { [
-        NucleoEstado::nuevo(), NucleoEstado::nuevo(), NucleoEstado::nuevo(), NucleoEstado::nuevo(),
-        NucleoEstado::nuevo(), NucleoEstado::nuevo(), NucleoEstado::nuevo(), NucleoEstado::nuevo(),
-        NucleoEstado::nuevo(), NucleoEstado::nuevo(), NucleoEstado::nuevo(), NucleoEstado::nuevo(),
-        NucleoEstado::nuevo(), NucleoEstado::nuevo(), NucleoEstado::nuevo(), NucleoEstado::nuevo(),
+        CoreState::new(), CoreState::new(), CoreState::new(), CoreState::new(),
+        CoreState::new(), CoreState::new(), CoreState::new(), CoreState::new(),
+        CoreState::new(), CoreState::new(), CoreState::new(), CoreState::new(),
+        CoreState::new(), CoreState::new(), CoreState::new(), CoreState::new(),
     ] };
 }
 
-pub static NUCLEOS: [NucleoEstado; MAX_CORES] = nucleos_vacios!();
+pub static CORES: [CoreState; MAX_CORES] = empty_cores!();
 /// Núcleos listados en la MADT (habilitados u online-capable). 0 = sin MADT.
 static N_MADT: AtomicUsize = AtomicUsize::new(0);
 /// Núcleos realmente en línea (BSP incluido).
-static N_EN_LINEA: AtomicUsize = AtomicUsize::new(1);
+static N_ONLINE: AtomicUsize = AtomicUsize::new(1);
 static LAPIC_BASE: AtomicU64 = AtomicU64::new(0);
 static MADT_PHYS: AtomicUsize = AtomicUsize::new(0);
 static APIC_ID_BSP: AtomicU32 = AtomicU32::new(0);
 static INICIALIZADO: AtomicBool = AtomicBool::new(false);
 /// Motivo (texto fijo) por el que se sigue con un solo núcleo; vacío si hay AP.
-static MOTIVO_UN_NUCLEO: Spinlock<&'static str> = Spinlock::new("");
+static SINGLE_CORE_REASON: Spinlock<&'static str> = Spinlock::new("");
 /// Serializa el uso del ICR (y del bloque de datos del trampolín).
 static ICR_LOCK: Spinlock<()> = Spinlock::new(());
 
@@ -186,24 +186,24 @@ fn lapic_base() -> usize {
 }
 
 #[inline]
-pub fn lapic_leer(reg: u32) -> u32 {
+pub fn lapic_read(reg: u32) -> u32 {
     unsafe { core::ptr::read_volatile((lapic_base() + reg as usize) as *const u32) }
 }
 
 #[inline]
-pub fn lapic_escribir(reg: u32, val: u32) {
+pub fn lapic_write(reg: u32, val: u32) {
     unsafe { core::ptr::write_volatile((lapic_base() + reg as usize) as *mut u32, val) }
 }
 
 /// APIC ID del núcleo que ejecuta esta función (registro de SU LAPIC).
 #[inline]
 pub fn apic_id_actual() -> u32 {
-    lapic_leer(LAPIC_ID) >> 24
+    lapic_read(LAPIC_ID) >> 24
 }
 
 /// Asegura que la página MMIO de la LAPIC esté mapeada (identidad, sin caché)
 /// en el PML4 maestro. Devuelve `false` si no se pudo.
-fn asegurar_mapeo_lapic(base: u64) -> bool {
+fn ensure_lapic_mapping(base: u64) -> bool {
     let cr3 = paging::KERNEL_CR3.load(Ordering::SeqCst);
     if cr3 == 0 { return false; }
     if paging::translate(cr3, base as usize).is_some() { return true; }
@@ -230,11 +230,11 @@ fn tsc_hz() -> u64 {
     if hz == 0 { 2_000_000_000 } else { hz }
 }
 
-fn esperar_us(us: u64) {
+fn wait_us(us: u64) {
     let hz = tsc_hz();
-    let ciclos = hz / 1_000_000 * us;
+    let cycles = hz / 1_000_000 * us;
     let t0 = unsafe { core::arch::x86_64::_rdtsc() };
-    while unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0) < ciclos {
+    while unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0) < cycles {
         core::hint::spin_loop();
     }
 }
@@ -244,18 +244,18 @@ fn esperar_us(us: u64) {
 /// `nproc`/`sysconf` prometieran un paralelismo que no existe: T-011), y los
 /// núcleos en línea cuando está encendida (E3c).
 pub fn cpu_count() -> usize {
-    if SMP_PLANIFICAR.load(Ordering::SeqCst) { nucleos_en_linea().max(1) } else { 1 }
+    if SMP_SCHEDULE.load(Ordering::SeqCst) { cores_online().max(1) } else { 1 }
 }
 
 /// Núcleos realmente arrancados (BSP + AP que llegaron a Rust).
-pub fn nucleos_en_linea() -> usize { N_EN_LINEA.load(Ordering::SeqCst) }
+pub fn cores_online() -> usize { N_ONLINE.load(Ordering::SeqCst) }
 /// [E3d] APIC ID del núcleo `idx` (u32::MAX si no existe).
-pub fn apic_id_de(idx: usize) -> u32 { NUCLEOS[idx.min(MAX_CORES - 1)].apic_id.load(Ordering::SeqCst) }
+pub fn apic_id_of(idx: usize) -> u32 { CORES[idx.min(MAX_CORES - 1)].apic_id.load(Ordering::SeqCst) }
 /// Procesadores que lista la MADT (0 si no hay MADT).
-pub fn nucleos_madt() -> usize { N_MADT.load(Ordering::SeqCst) }
+pub fn madt_cores() -> usize { N_MADT.load(Ordering::SeqCst) }
 pub fn madt_phys() -> usize { MADT_PHYS.load(Ordering::SeqCst) }
-pub fn lapic_base_fisica() -> u64 { LAPIC_BASE.load(Ordering::SeqCst) }
-pub fn motivo_un_nucleo() -> &'static str { *MOTIVO_UN_NUCLEO.lock() }
+pub fn lapic_phys_base() -> u64 { LAPIC_BASE.load(Ordering::SeqCst) }
+pub fn single_core_reason() -> &'static str { *SINGLE_CORE_REASON.lock() }
 pub fn apic_id_bsp() -> u32 { APIC_ID_BSP.load(Ordering::SeqCst) }
 
 /// Consulta si el núcleo actual es el procesador de arranque (BSP).
@@ -283,13 +283,13 @@ pub struct CpuCoreInfo {
 }
 
 pub fn get_core(idx: usize) -> Option<CpuCoreInfo> {
-    if idx >= MAX_CORES || !NUCLEOS[idx].presente_madt.load(Ordering::SeqCst)
-        && !NUCLEOS[idx].es_bsp.load(Ordering::SeqCst) { return None; }
+    if idx >= MAX_CORES || !CORES[idx].present_in_madt.load(Ordering::SeqCst)
+        && !CORES[idx].es_bsp.load(Ordering::SeqCst) { return None; }
     Some(CpuCoreInfo {
         processor_id: idx as u8,
-        apic_id: NUCLEOS[idx].apic_id.load(Ordering::SeqCst) as u8,
-        is_bsp: NUCLEOS[idx].es_bsp.load(Ordering::SeqCst),
-        is_enabled: NUCLEOS[idx].en_linea.load(Ordering::SeqCst),
+        apic_id: CORES[idx].apic_id.load(Ordering::SeqCst) as u8,
+        is_bsp: CORES[idx].es_bsp.load(Ordering::SeqCst),
+        is_enabled: CORES[idx].online.load(Ordering::SeqCst),
     })
 }
 
@@ -311,11 +311,11 @@ impl CpuAffinityMask {
 /// TLB shootdown real: IPI 0xF1 a todos los AP en línea (cada uno recarga CR3).
 pub fn trigger_tlb_shootdown() -> usize { broadcast_ipi(IPI_VECTOR_TLB_FLUSH) }
 
-/// Pide replanificar al núcleo lógico `cpu_id` (índice en `NUCLEOS`).
+/// Pide replanificar al núcleo lógico `cpu_id` (índice en `CORES`).
 pub fn notify_reschedule(cpu_id: u8) -> bool {
     let idx = cpu_id as usize;
-    if idx >= MAX_CORES || !NUCLEOS[idx].en_linea.load(Ordering::SeqCst) { return false; }
-    send_ipi(NUCLEOS[idx].apic_id.load(Ordering::SeqCst) as u8, IPI_VECTOR_RESCHEDULE)
+    if idx >= MAX_CORES || !CORES[idx].online.load(Ordering::SeqCst) { return false; }
+    send_ipi(CORES[idx].apic_id.load(Ordering::SeqCst) as u8, IPI_VECTOR_RESCHEDULE)
 }
 
 // ── Telemetría por núcleo (datos reales; compatibilidad con la UI) ──────────
@@ -332,32 +332,32 @@ pub struct PerCpuData {
     pub load_percent: u8,
 }
 
-pub fn smp_online_count() -> usize { nucleos_en_linea() }
+pub fn smp_online_count() -> usize { cores_online() }
 
 /// Núcleo en línea con menos tareas asignadas (BSP si sólo hay uno).
 pub fn smp_least_loaded_core() -> u8 {
-    let mut mejor = 0u8;
+    let mut best = 0u8;
     let mut min = usize::MAX;
-    for (i, n) in NUCLEOS.iter().enumerate() {
-        if n.en_linea.load(Ordering::SeqCst) {
-            let t = n.tareas.load(Ordering::SeqCst);
-            if t < min { min = t; mejor = i as u8; }
+    for (i, n) in CORES.iter().enumerate() {
+        if n.online.load(Ordering::SeqCst) {
+            let t = n.tasks.load(Ordering::SeqCst);
+            if t < min { min = t; best = i as u8; }
         }
     }
-    mejor
+    best
 }
 
 pub fn smp_assign_task(cpu_id: u8, _pid: u32) {
     let idx = cpu_id as usize;
-    if idx < MAX_CORES && NUCLEOS[idx].en_linea.load(Ordering::SeqCst) {
-        NUCLEOS[idx].tareas.fetch_add(1, Ordering::SeqCst);
+    if idx < MAX_CORES && CORES[idx].online.load(Ordering::SeqCst) {
+        CORES[idx].tasks.fetch_add(1, Ordering::SeqCst);
     }
 }
 
 pub fn smp_get_core_telemetry(cpu_id: u8) -> Option<PerCpuData> {
     let idx = cpu_id as usize;
-    if idx >= MAX_CORES || !NUCLEOS[idx].en_linea.load(Ordering::SeqCst) { return None; }
-    let n = &NUCLEOS[idx];
+    if idx >= MAX_CORES || !CORES[idx].online.load(Ordering::SeqCst) { return None; }
+    let n = &CORES[idx];
     let es_bsp = n.es_bsp.load(Ordering::SeqCst);
     Some(PerCpuData {
         core_id: cpu_id,
@@ -365,9 +365,9 @@ pub fn smp_get_core_telemetry(cpu_id: u8) -> Option<PerCpuData> {
         is_online: true,
         is_bsp: es_bsp,
         current_pid: if es_bsp { crate::process::current_pid() as u32 } else { 0 },
-        task_count: n.tareas.load(Ordering::SeqCst),
+        task_count: n.tasks.load(Ordering::SeqCst),
         ticks: if es_bsp { crate::time::pit::ticks() } else { 0 },
-        ipi_count: n.ipi_recibidas.load(Ordering::SeqCst),
+        ipi_count: n.ipi_received.load(Ordering::SeqCst),
         load_percent: 0,
     })
 }

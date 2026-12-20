@@ -38,7 +38,7 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
         let strict = unsafe { super::super::scheduler::current_strict() };
         let requested = !cur.is_null() && !strict.is_null() && unsafe { (*strict).exec_retiring };
         if requested {
-            let _retire = crate::arch::bkl::Guard::tomar();
+            let _retire = crate::arch::bkl::Guard::acquire();
             if unsafe { (*cur).exec_retiring } && super::super::exec_retire_allowed() {
                 super::super::scheduler::process_exit_trampoline();
             }

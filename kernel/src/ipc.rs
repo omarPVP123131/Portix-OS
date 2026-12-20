@@ -378,7 +378,7 @@ pub fn register_irq(irq: usize, pid: u64) -> i64 {
 /// siempre con IF=0. Tampoco despertaba a un receptor bloqueado en SYS_RECV.
 pub fn notify_irq(irq: usize) {
     if irq >= MAX_IRQ { return; }
-    let _marca = crate::arch::spinlock::entrar_aviso_irq();
+    let _marca = crate::arch::spinlock::enter_irq_notification();
     if RUTAS_IRQ[irq].load(Ordering::Acquire) == 0 { return; }
     AVISOS_IRQ.fetch_add(1, Ordering::Relaxed);
     AVISOS_PENDIENTES[irq].fetch_add(1, Ordering::AcqRel);
@@ -387,7 +387,7 @@ pub fn notify_irq(irq: usize) {
 
 /// ¿Tiene ruta la IRQ? Lectura atómica, sin el cerrojo de la IPC (T-186).
 pub fn irq_routed(irq: u64) -> u8 {
-    let _marca = crate::arch::spinlock::entrar_aviso_irq();
+    let _marca = crate::arch::spinlock::enter_irq_notification();
     if (irq as usize) < MAX_IRQ && RUTAS_IRQ[irq as usize].load(Ordering::Acquire) != 0 { 1 } else { 0 }
 }
 
@@ -407,7 +407,7 @@ static AVISOS_REINTENTOS: AtomicU64 = AtomicU64::new(0);
 /// IF=0, así que ninguna IRQ entra en esta CPU mientras tanto. Devuelve 0 si la
 /// IRQ llegó con el cerrojo ocupado y -ETIME (-62) si no llegó.
 pub fn prueba_irq1_con_cerrojo() -> i64 {
-    if crate::arch::percpu::indice_actual() == 0 || crate::arch::smp::smp_online_count() < 2 {
+    if crate::arch::percpu::current_index() == 0 || crate::arch::smp::smp_online_count() < 2 {
         return -11; // -EAGAIN
     }
     let _g = IPC.lock();
@@ -443,16 +443,16 @@ pub fn prueba_irq1_con_cerrojo() -> i64 {
 /// TEST 4986): como `prueba_irq1_con_cerrojo`, pero con la TABLA DE PROCESOS
 /// tomada en esta CPU y una tecla Intro (0x1C) en el i8042, sin ruta: no la
 /// suelta hasta que el manejador de la IRQ 1 de la otra CPU ha TERMINADO
-/// (`IRQ1_TERMINADAS` sube) o pasan ~200 ms de TSC (si la CPU 0 gira dentro
+/// (`IRQ1_COMPLETED` sube) o pasan ~200 ms de TSC (si la CPU 0 gira dentro
 /// de la IRQ, el tick no avanza). Fuera de la CPU 0 (si no, -EAGAIN). 0 si la
 /// IRQ terminó con la tabla ocupada; -ETIME (-62) si no.
 pub fn prueba_irq1_con_tabla() -> i64 {
-    use crate::arch::isr_handlers::IRQ1_TERMINADAS;
-    if crate::arch::percpu::indice_actual() == 0 || crate::arch::smp::smp_online_count() < 2 {
+    use crate::arch::isr_handlers::IRQ1_COMPLETED;
+    if crate::arch::percpu::current_index() == 0 || crate::arch::smp::smp_online_count() < 2 {
         return -11; // -EAGAIN
     }
     let _tabla = process::PROCESS_TABLE.lock();
-    let antes = IRQ1_TERMINADAS.load(Ordering::Acquire);
+    let antes = IRQ1_COMPLETED.load(Ordering::Acquire);
     unsafe {
         for _ in 0..100_000 {
             let st: u8;
@@ -472,7 +472,7 @@ pub fn prueba_irq1_con_tabla() -> i64 {
     let t0 = unsafe { core::arch::x86_64::_rdtsc() };
     let k0 = crate::time::pit::ticks();
     let mut vueltas = 0u64;
-    while IRQ1_TERMINADAS.load(Ordering::Acquire) == antes {
+    while IRQ1_COMPLETED.load(Ordering::Acquire) == antes {
         core::hint::spin_loop();
         vueltas += 1;
         let dt = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0);
@@ -503,9 +503,9 @@ pub fn informe() -> alloc::string::String {
     let _ = writeln!(out, "avisos_pendientes {}", pendientes);
     let _ = writeln!(out, "avisos_reintentos_del_tick {}", AVISOS_REINTENTOS.load(Ordering::Relaxed));
     let _ = writeln!(out, "cerrojos_con_espera_en_aviso_irq {}",
-        crate::arch::spinlock::TOMAS_CON_ESPERA_EN_AVISO_IRQ.load(Ordering::Relaxed));
+        crate::arch::spinlock::ACQUIRES_WAITING_IN_IRQ_NOTIFICATION.load(Ordering::Relaxed));
     let _ = writeln!(out, "despertares_teclado_aplazados {}",
-        crate::arch::isr_handlers::DESPERTARES_STDIN_APLAZADOS.load(Ordering::Relaxed));
+        crate::arch::isr_handlers::DEFERRED_STDIN_WAKEUPS.load(Ordering::Relaxed));
     out
 }
 

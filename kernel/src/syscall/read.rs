@@ -102,7 +102,7 @@ fn wait_for_pipe_data(pipe: u32, current_rsp: u64, reiniciable: bool) -> PipeWai
             polled = true;
             if process::pipe_poll_before_sleep(&idle) { continue; }
         }
-        let cpu = crate::arch::percpu::indice_actual();
+        let cpu = crate::arch::percpu::current_index();
         if !process::pipe_register_reader(pipe, yo, Some(cpu)) { continue; }
         crate::process::scheduler::wait_hlt_preemptible();
         process::pipe_remove_reader(pipe, yo, Some(cpu));
@@ -130,8 +130,8 @@ pub(super) fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64,
         None => return (-9, 0),
     };
     // [2.2.0] Sin el cerrojo grande sólo ficheros del VFS (`es_intento`).
-    if crate::arch::bkl::intento_activo() && !matches!(entry.fd_type, FdType::FsFile(_)) {
-        crate::arch::bkl::abortar_intento();
+    if crate::arch::bkl::attempt_active() && !matches!(entry.fd_type, FdType::FsFile(_)) {
+        crate::arch::bkl::abort_attempt();
         return (-11, 0);
     }
     // read de 0 bytes sobre un fd válido: 0 sin tocar nada (semántica Linux).

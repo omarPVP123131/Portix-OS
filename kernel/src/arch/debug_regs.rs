@@ -81,7 +81,7 @@ const DR7_DISABLED: u64 = 1u64 << 10;
 pub static DR7_WRITES_SKIPPED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 #[inline]
-fn cpu() -> usize { crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1) }
+fn cpu() -> usize { crate::arch::percpu::current_index().min(crate::arch::percpu::MAX_CPUS - 1) }
 
 #[inline]
 fn write_dr7(val: u64) {
@@ -119,7 +119,7 @@ pub fn disable_all() {
 /// `slots[i] == None` desactiva esa ranura.
 pub fn apply(slots: &[Option<WatchPoint>; MAX_WATCH]) -> usize {
     let mut dr7 = DR7_DISABLED; // reserved (must be 1), LE/GE a 0: exactitud local
-    let mut activos = 0usize;
+    let mut active_count = 0usize;
     for i in 0..MAX_WATCH {
         match slots[i] {
             Some(w) => {
@@ -127,14 +127,14 @@ pub fn apply(slots: &[Option<WatchPoint>; MAX_WATCH]) -> usize {
                 dr7 |= 1u64 << (i * 2);                        // Ln: habilitar localmente
                 dr7 |= ((w.rw & 3) as u64) << (16 + i * 4);    // R/Wn
                 dr7 |= ((w.len_code & 3) as u64) << (18 + i * 4); // LENn
-                activos += 1;
+                active_count += 1;
             }
             None => write_dr(i, 0),
         }
     }
     write_dr7(dr7);
     clear_dr6();
-    activos
+    active_count
 }
 
 /// Carga el estado de vigilancia del proceso que va a ejecutarse.

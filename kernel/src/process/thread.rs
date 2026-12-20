@@ -64,8 +64,8 @@ pub fn has_live_threads(tgid: u64) -> bool {
 /// el recorrido podría leer una tabla ya devuelta. Sin BKL devuelve 0 (no se
 /// inventa un valor). Se llama sin la tabla de procesos tomada.
 pub fn resident_pages(cr3: u64) -> u64 {
-    if cr3 == 0 || !crate::arch::bkl::soy_dueno() { return 0; }
-    paging::contar_paginas_usuario_presentes(cr3)
+    if cr3 == 0 || !crate::arch::bkl::is_owner() { return 0; }
+    paging::count_present_user_pages(cr3)
 }
 
 /// [2.2.0] Contabilidad de un grupo de hilos (ticks de 10 ms y páginas).
@@ -181,7 +181,7 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
                             set_child_tid: usize, clear_child_tid: usize) -> Option<u64> {
     // BKL spans this check through publication: an exec claim cannot enter
     // between checking the group token and making the new thread Ready.
-    assert!(crate::arch::bkl::soy_dueno(), "clone thread requires BKL");
+    assert!(crate::arch::bkl::is_owner(), "clone thread requires BKL");
     let parent_ptr = unsafe { current_raw() };
     if parent_ptr.is_null() || child_stack == 0 { return None; }
     let parent = unsafe { &*parent_ptr };
@@ -231,7 +231,7 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     let child = unsafe { &mut *guard.processes[slot].as_mut_ptr() };
 
     child.pid = tid;
-    unsafe { crate::arch::fpu::heredar(child); }
+    unsafe { crate::arch::fpu::inherit(child); }
     child.ppid = 0;                 // no es hijo de nadie: no se espera con waitpid ni manda SIGCHLD
     child.tgid = leader.pid;
     child.is_thread = true;
@@ -370,7 +370,7 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
 /// Request leader closure by identity. Never publish a remote Zombie: only
 /// the leader's own trampoline may hand off its stack/CR3 and notify parent.
 pub fn request_leader_close(pid: u64, code: i32, term_signal: u8) {
-    assert!(crate::arch::bkl::soy_dueno(), "leader closure requires BKL");
+    assert!(crate::arch::bkl::is_owner(), "leader closure requires BKL");
     let cpu = {
         let guard = PROCESS_TABLE.lock();
         let mut owner = None;
@@ -404,7 +404,7 @@ pub fn request_leader_close(pid: u64, code: i32, term_signal: u8) {
         #[cfg(portix_tlb_fault_test)]
         if DISPATCH_TEST_LEADER.load(core::sync::atomic::Ordering::SeqCst)
             && DISPATCH_TEST_HELD.load(core::sync::atomic::Ordering::SeqCst) == pid {
-            assert_ne!(crate::arch::percpu::por_indice(cpu).pid_actual.load(core::sync::atomic::Ordering::SeqCst), pid);
+            assert_ne!(crate::arch::percpu::by_index(cpu).pid_actual.load(core::sync::atomic::Ordering::SeqCst), pid);
             {
                 let guard = PROCESS_TABLE.lock();
                 let p = guard.processes.iter().find_map(|slot| {
@@ -420,7 +420,7 @@ pub fn request_leader_close(pid: u64, code: i32, term_signal: u8) {
             serial::write_str("[T033-LEADER-DISPATCH] reserved=1 pid_unpublished=1 zombie=0 stack_owned=1 signal=1\n");
             DISPATCH_TEST_RELEASE.store(true, core::sync::atomic::Ordering::SeqCst);
         }
-        let apic = crate::arch::smp::apic_id_de(cpu);
+        let apic = crate::arch::smp::apic_id_of(cpu);
         if apic != u32::MAX { let _ = crate::arch::smp::send_ipi(apic as u8, crate::arch::smp::IPI_VECTOR_RESCHEDULE); }
     }
     // Unowned leaders remain schedulable. Console eligibility already confines
@@ -431,7 +431,7 @@ pub fn request_leader_close(pid: u64, code: i32, term_signal: u8) {
 /// cierta o pasen `max_ticks` del PIT. Devuelve `true` si se cumplió.
 pub(super) fn wait_without_bkl(max_ticks: u64, mut cond: impl FnMut() -> bool) -> bool {
     if cond() { return true; }
-    let d_cgn = crate::arch::bkl::soltar_todo();
+    let d_cgn = crate::arch::bkl::release_all();
     let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
     let t0 = crate::time::pit::ticks();
     unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
@@ -441,7 +441,7 @@ pub(super) fn wait_without_bkl(max_ticks: u64, mut cond: impl FnMut() -> bool) -
         core::hint::spin_loop();
     }
     if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
-    crate::arch::bkl::retomar(d_cgn);
+    crate::arch::bkl::reacquire(d_cgn);
     ok || cond()
 }
 

@@ -38,11 +38,11 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
         free_pool_gop(buf as *mut c_void);
     }
     if n_candidates == 0 {
-        let con_out_handle: EfiHandle = unsafe {
+        let console_out_handle: EfiHandle = unsafe {
             core::ptr::read_unaligned((st as *const u8).add(56) as *const EfiHandle)
         };
-        if !con_out_handle.is_null() {
-            candidates[0] = con_out_handle;
+        if !console_out_handle.is_null() {
+            candidates[0] = console_out_handle;
             n_candidates = 1;
         }
     }
@@ -340,16 +340,16 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                                 // y las tablas de páginas: si no, el firmware los podía
                                 // dar dentro del .bss y el núcleo los borraba al arrancar.
                                 if kernel_size >= 16 {
-                                    let cola = unsafe { core::slice::from_raw_parts(kernel_data.add(kernel_size - 16), 16) };
-                                    if &cola[..8] == b"PXBSSEND" {
-                                        let mut fin = [0u8; 8];
-                                        fin.copy_from_slice(&cola[8..]);
-                                        let bss_fin = (u64::from_le_bytes(fin) + 4095) & !4095;
-                                        let mut desde = KERNEL_PHYS + (kpages as u64) * 4096;
-                                        if bss_fin > desde && bss_fin <= BOOTINFO_BASE {
-                                            let bss_pages = ((bss_fin - desde) / 4096) as usize;
-                                            let mut st = allocate_pages(ALLOCATE_ADDRESS, EFI_LOADER_DATA, bss_pages, &mut desde);
-                                            let mut ocupadas = 0u64;
+                                    let tail = unsafe { core::slice::from_raw_parts(kernel_data.add(kernel_size - 16), 16) };
+                                    if &tail[..8] == b"PXBSSEND" {
+                                        let mut end = [0u8; 8];
+                                        end.copy_from_slice(&tail[8..]);
+                                        let bss_end = (u64::from_le_bytes(end) + 4095) & !4095;
+                                        let mut from = KERNEL_PHYS + (kpages as u64) * 4096;
+                                        if bss_end > from && bss_end <= BOOTINFO_BASE {
+                                            let bss_pages = ((bss_end - from) / 4096) as usize;
+                                            let mut st = allocate_pages(ALLOCATE_ADDRESS, EFI_LOADER_DATA, bss_pages, &mut from);
+                                            let mut used_pages = 0u64;
                                             if st != EFI_SUCCESS {
                                                 // Parte del rango ya es del firmware o de este
                                                 // cargador (imagen, búferes): se reserva cada página
@@ -357,19 +357,19 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                                                 // Las ocupadas son de los servicios de arranque y
                                                 // no se usan tras ExitBootServices.
                                                 let mut p = KERNEL_PHYS + (kpages as u64) * 4096;
-                                                while p < bss_fin {
-                                                    let mut una = p;
-                                                    if allocate_pages(ALLOCATE_ADDRESS, EFI_LOADER_DATA, 1, &mut una) != EFI_SUCCESS {
-                                                        ocupadas += 1;
+                                                while p < bss_end {
+                                                    let mut page_addr = p;
+                                                    if allocate_pages(ALLOCATE_ADDRESS, EFI_LOADER_DATA, 1, &mut page_addr) != EFI_SUCCESS {
+                                                        used_pages += 1;
                                                     }
                                                     p += 4096;
                                                 }
                                                 st = EFI_SUCCESS;
                                             }
                                             unsafe {
-                                                serial_puts(b"EFI:bss_fin="); hex64(bss_fin);
+                                                serial_puts(b"EFI:bss_fin="); hex64(bss_end);
                                                 serial_puts(b"EFI:bss_st="); hex64(st as u64);
-                                                serial_puts(b"EFI:bss_ocupadas="); hex64(ocupadas);
+                                                serial_puts(b"EFI:bss_ocupadas="); hex64(used_pages);
                                             }
                                         }
                                     }
@@ -393,17 +393,17 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                         }
                         unsafe { serial_puts(b"EFI:rootfs_ap="); hex64(ap_r as u64); serial_puts(b"EFI:rootfs_phys="); hex64(rphys); }
                         // Nunca encima del núcleo, su bootinfo, su montículo ni el back buffer.
-                        let solapa = rphys < 0x0530_0000;
-                        if ap_r == EFI_SUCCESS && !solapa && rphys + rlen as u64 <= 0x4000_0000 {
+                        let overlaps = rphys < 0x0530_0000;
+                        if ap_r == EFI_SUCCESS && !overlaps && rphys + rlen as u64 <= 0x4000_0000 {
                             let base = (data_lba + (rcl as u64 - 2) * spc as u64) * fat_sector_size as u64;
-                            let mut hecho = 0usize;
+                            let mut done = 0usize;
                             let mut ok = true;
-                            while hecho < rlen {
-                                let n = (rlen - hecho).min(TRAMO_LECTURA);
+                            while done < rlen {
+                                let n = (rlen - done).min(READ_SPAN);
                                 let st = unsafe {
                                     read_block_io_bytes(
-                                        bio, mid, bsiz, base + hecho as u64, n,
-                                        (rphys as *mut u8).add(hecho), allocate_pool, free_pool,
+                                        bio, mid, bsiz, base + done as u64, n,
+                                        (rphys as *mut u8).add(done), allocate_pool, free_pool,
                                     )
                                 };
                                 if st != EFI_SUCCESS {
@@ -411,14 +411,14 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                                     ok = false;
                                     break;
                                 }
-                                hecho += n;
+                                done += n;
                             }
-                            let firma_ok = ok && unsafe { core::slice::from_raw_parts(rphys as *const u8, 8) } == b"PXRDISK1";
-                            if firma_ok {
+                            let signature_ok = ok && unsafe { core::slice::from_raw_parts(rphys as *const u8, 8) } == b"PXRDISK1";
+                            if signature_ok {
                                 rootfs_phys = rphys;
                                 rootfs_len = rlen as u64;
                             }
-                            unsafe { serial_puts(b"EFI:rootfs "); serial_putc(if firma_ok { b'1' } else { b'0' }); serial_putc(b'\n'); }
+                            unsafe { serial_puts(b"EFI:rootfs "); serial_putc(if signature_ok { b'1' } else { b'0' }); serial_putc(b'\n'); }
                         }
                     }
                     if !fat_buf.is_null() {

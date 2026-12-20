@@ -13,12 +13,12 @@ use super::*;
 #[no_mangle]
 pub extern "C" fn ipi_reschedule_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
     ipi_handler_rust(IPI_VECTOR_RESCHEDULE as u32);
-    if !is_bsp() && !SMP_PLANIFICAR.load(Ordering::SeqCst) { return 0; }
+    if !is_bsp() && !SMP_SCHEDULE.load(Ordering::SeqCst) { return 0; }
     if crate::arch::percpu::pid_actual() == 0 { return 0; }
     if !crate::arch::percpu::actual().preempt_ok.load(Ordering::SeqCst) {
         // El proceso de esta CPU no está en el `hlt`: entre dos `hlt` de su espera (mirando sus
         // descriptores) o corriendo. Queda apuntado y la espera lo atiende antes de su `hlt`.
-        let idx = crate::arch::percpu::indice_actual();
+        let idx = crate::arch::percpu::current_index();
         if idx < MAX_CORES { RESCHEDULE_PENDING[idx].store(true, Ordering::SeqCst); }
         return 0;
     }
@@ -32,7 +32,7 @@ static RESCHEDULE_PENDING: [AtomicBool; MAX_CORES] = [const { AtomicBool::new(fa
 /// si una IPI de replanificar llegó a destiempo, esta CPU se la reenvía a sí misma y la atiende en
 /// cuanto se abren las interrupciones, ya con `preempt_ok`.
 pub fn resend_pending_reschedule() {
-    let idx = crate::arch::percpu::indice_actual();
+    let idx = crate::arch::percpu::current_index();
     if idx >= MAX_CORES || !RESCHEDULE_PENDING[idx].swap(false, Ordering::SeqCst) { return; }
     let _ = send_ipi(current_cpu_id() as u8, IPI_VECTOR_RESCHEDULE);
 }
@@ -44,30 +44,30 @@ pub extern "C" fn ipi_handler_rust(vector: u32) {
     crate::process::cpu_stats::local_interrupt();
     // [2.2.0] Del bloque por CPU, no de la LAPIC (una salida de la VM menos por IPI).
     let yo = current_cpu_id() as u32;
-    for (idx, n) in NUCLEOS.iter().enumerate() {
+    for (idx, n) in CORES.iter().enumerate() {
         if n.apic_id.load(Ordering::Relaxed) == yo {
-            n.ipi_recibidas.fetch_add(1, Ordering::SeqCst);
+            n.ipi_received.fetch_add(1, Ordering::SeqCst);
             match vector as u8 {
-                IPI_VECTOR_PRUEBA => {
-                    n.ipi_prueba.fetch_add(1, Ordering::SeqCst);
+                IPI_TEST_VECTOR => {
+                    n.ipi_test.fetch_add(1, Ordering::SeqCst);
                     // [FIX EXIT-DEADLOCK-3] Patada del watchdog del BSP: este
                     // IPI ya despertó al AP del `hlt`; aquí se rearma además su
                     // temporizador LAPIC por si quedó parado (INIT=0) o en un
                     // estado que ya no dispara.
-                    let p = n.lapic_periodo.load(Ordering::SeqCst);
+                    let p = n.lapic_period.load(Ordering::SeqCst);
                     if p > 0 {
-                        lapic_escribir(
+                        lapic_write(
                             LAPIC_LVT_TIMER,
-                            (1 << 17) | crate::arch::idt::VECTOR_TEMPORIZADOR_LAPIC as u32,
+                            (1 << 17) | crate::arch::idt::VECTOR_LAPIC_TIMER as u32,
                         );
-                        lapic_escribir(LAPIC_TIMER_INIT, p as u32);
+                        lapic_write(LAPIC_TIMER_INIT, p as u32);
                     }
                 }
                 IPI_VECTOR_TLB_FLUSH => {
                     n.ipi_tlb.fetch_add(1, Ordering::SeqCst);
                     unsafe { core::arch::asm!("mov {0}, cr3; mov cr3, {0}", out(reg) _, options(nostack)); }
-                    TLB_ACUSES.fetch_add(1, Ordering::SeqCst);
-                    TLB_ACUSES_CPU[idx].fetch_add(1, Ordering::SeqCst); // [FIX DEFECTO-24]
+                    TLB_ACKS.fetch_add(1, Ordering::SeqCst);
+                    TLB_ACKS_CPU[idx].fetch_add(1, Ordering::SeqCst); // [FIX DEFECTO-24]
                 }
                 IPI_VECTOR_RESCHEDULE => {
                     n.ipi_replanificar.fetch_add(1, Ordering::SeqCst);
@@ -77,30 +77,30 @@ pub extern "C" fn ipi_handler_rust(vector: u32) {
                     // tareas son cortas y seguras en IRQ: leen registros/contadores
                     // o toman cerrojos irqsave).
                     if crate::arch::percpu::pid_actual() != 0
-                        && n.tarea_estado.compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-                        let f = n.tarea_fn.load(Ordering::SeqCst);
-                        let arg = n.tarea_arg.load(Ordering::SeqCst);
+                        && n.task_state.compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                        let f = n.task_fn.load(Ordering::SeqCst);
+                        let arg = n.task_arg.load(Ordering::SeqCst);
                         let r = if f != 0 {
                             let f: fn(usize) -> u64 = unsafe { core::mem::transmute(f) };
                             f(arg)
                         } else { 0 };
-                        n.tarea_resultado.store(r, Ordering::SeqCst);
-                        n.tareas_ejecutadas.fetch_add(1, Ordering::SeqCst);
-                        n.tarea_estado.store(3, Ordering::SeqCst);
+                        n.task_result.store(r, Ordering::SeqCst);
+                        n.tasks_executed.fetch_add(1, Ordering::SeqCst);
+                        n.task_state.store(3, Ordering::SeqCst);
                     }
                 }
-                crate::arch::idt::VECTOR_TEMPORIZADOR_LAPIC => {
+                crate::arch::idt::VECTOR_LAPIC_TIMER => {
                     // [E3b] Tick del temporizador LAPIC de este AP (no cuenta como IPI).
-                    // [T-027] El temporal ya había incrementado `ipi_recibidas` al
+                    // [T-027] El temporal ya había incrementado `ipi_received` al
                     // entrar por el manejador común; aquí se deshace. `fetch_sub`
                     // DESBORDA a u64::MAX si el contador está a 0 (el AP lleva
                     // ticks de sobra sin IPIs), y entonces `/proc/smp` publica un
                     // `FALLO` que no es del temporizador ni de la IPI: la prueba
                     // `T-025: ninguna IPI sin respuesta` fallaba por esto. Se
                     // satura en 0, que es lo que el contador significa.
-                    let mut v = n.ipi_recibidas.load(Ordering::SeqCst);
+                    let mut v = n.ipi_received.load(Ordering::SeqCst);
                     while v != 0 {
-                        match n.ipi_recibidas.compare_exchange_weak(v, v - 1, Ordering::SeqCst, Ordering::SeqCst) {
+                        match n.ipi_received.compare_exchange_weak(v, v - 1, Ordering::SeqCst, Ordering::SeqCst) {
                             Ok(_) => break,
                             Err(actual) => v = actual,
                         }
@@ -112,23 +112,23 @@ pub extern "C" fn ipi_handler_rust(vector: u32) {
             break;
         }
     }
-    lapic_escribir(LAPIC_EOI, 0);
+    lapic_write(LAPIC_EOI, 0);
 }
 
 // ── Envío de IPI por el ICR ─────────────────────────────────────────────────
-fn icr_esperar_libre() -> bool {
+fn icr_wait_idle() -> bool {
     for _ in 0..200_000 {
-        if lapic_leer(LAPIC_ICR_LOW) & ICR_DELIVERY_PENDING == 0 { return true; }
+        if lapic_read(LAPIC_ICR_LOW) & ICR_DELIVERY_PENDING == 0 { return true; }
         core::hint::spin_loop();
     }
     false
 }
 
-pub(super) fn icr_enviar(apic_dest: u32, low: u32) -> bool {
-    if !icr_esperar_libre() { return false; }
-    lapic_escribir(LAPIC_ICR_HIGH, apic_dest << 24);
-    lapic_escribir(LAPIC_ICR_LOW, low);
-    icr_esperar_libre()
+pub(super) fn icr_send(apic_dest: u32, low: u32) -> bool {
+    if !icr_wait_idle() { return false; }
+    lapic_write(LAPIC_ICR_HIGH, apic_dest << 24);
+    lapic_write(LAPIC_ICR_LOW, low);
+    icr_wait_idle()
 }
 
 /// Envía una IPI de vector fijo al APIC ID destino. Devuelve `false` si la
@@ -139,40 +139,40 @@ pub fn send_ipi(dest_apic_id: u8, vector: u8) -> bool {
     // [2.2.0] Sin esperar DESPUÉS a que se entregue (como el xAPIC de Linux:
     // sólo antes de escribir): con KVM cada lectura del ICR es una salida de
     // la VM, y la siguiente IPI ya espera a que esté libre. INIT/SIPI, al
-    // arrancar los AP, siguen esperando en `icr_enviar`.
-    if !icr_esperar_libre() { return false; }
-    lapic_escribir(LAPIC_ICR_HIGH, (dest_apic_id as u32) << 24);
-    lapic_escribir(LAPIC_ICR_LOW, ICR_FIXED | vector as u32);
+    // arrancar los AP, siguen esperando en `icr_send`.
+    if !icr_wait_idle() { return false; }
+    lapic_write(LAPIC_ICR_HIGH, (dest_apic_id as u32) << 24);
+    lapic_write(LAPIC_ICR_LOW, ICR_FIXED | vector as u32);
     true
 }
 
 /// Envía una IPI a todos los núcleos salvo el actual. Devuelve cuántos AP en
 /// línea había como destinatarios (0 si sólo hay un núcleo).
 pub fn broadcast_ipi(vector: u8) -> usize {
-    let aps = nucleos_en_linea().saturating_sub(1);
+    let aps = cores_online().saturating_sub(1);
     if aps == 0 || !INICIALIZADO.load(Ordering::SeqCst) { return 0; }
     let _g = ICR_LOCK.lock();
-    if !icr_esperar_libre() { return 0; }
-    lapic_escribir(LAPIC_ICR_HIGH, 0);
-    lapic_escribir(LAPIC_ICR_LOW, ICR_DEST_ALL_EXCLUDING_SELF | ICR_FIXED | vector as u32);
+    if !icr_wait_idle() { return 0; }
+    lapic_write(LAPIC_ICR_HIGH, 0);
+    lapic_write(LAPIC_ICR_LOW, ICR_DEST_ALL_EXCLUDING_SELF | ICR_FIXED | vector as u32);
     aps
 }
 
 /// Prueba de ida y vuelta: envía 0xF0 al AP `idx`, espera a que SU contador
 /// avance. Devuelve `(contador_antes, contador_despues, ok)`.
-pub fn probar_ipi(idx: usize) -> (u64, u64, bool) {
-    if idx >= MAX_CORES || !NUCLEOS[idx].en_linea.load(Ordering::SeqCst)
-        || NUCLEOS[idx].es_bsp.load(Ordering::SeqCst) {
+pub fn test_ipi(idx: usize) -> (u64, u64, bool) {
+    if idx >= MAX_CORES || !CORES[idx].online.load(Ordering::SeqCst)
+        || CORES[idx].es_bsp.load(Ordering::SeqCst) {
         return (0, 0, false);
     }
-    let apic = NUCLEOS[idx].apic_id.load(Ordering::SeqCst);
-    let antes = NUCLEOS[idx].ipi_prueba.load(Ordering::SeqCst);
-    if !send_ipi(apic as u8, IPI_VECTOR_PRUEBA) { return (antes, antes, false); }
+    let apic = CORES[idx].apic_id.load(Ordering::SeqCst);
+    let before = CORES[idx].ipi_test.load(Ordering::SeqCst);
+    if !send_ipi(apic as u8, IPI_TEST_VECTOR) { return (before, before, false); }
     for _ in 0..1000 {               // hasta 10 ms
-        if NUCLEOS[idx].ipi_prueba.load(Ordering::SeqCst) > antes {
-            return (antes, NUCLEOS[idx].ipi_prueba.load(Ordering::SeqCst), true);
+        if CORES[idx].ipi_test.load(Ordering::SeqCst) > before {
+            return (before, CORES[idx].ipi_test.load(Ordering::SeqCst), true);
         }
-        esperar_us(10);
+        wait_us(10);
     }
-    (antes, NUCLEOS[idx].ipi_prueba.load(Ordering::SeqCst), false)
+    (before, CORES[idx].ipi_test.load(Ordering::SeqCst), false)
 }

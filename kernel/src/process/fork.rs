@@ -42,7 +42,7 @@ fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
     let ks_top = kernel_stack.top;
 
     // [Fase B.4] pila de usuario: marcos físicos contiguos del asignador de marcos
-    let us_base = paging::asignar_marcos_usuario_contiguos(USER_STACK_SIZE / PAGE_SIZE)?;
+    let us_base = paging::allocate_user_frames_contiguous(USER_STACK_SIZE / PAGE_SIZE)?;
 
     unsafe {
         core::ptr::copy_nonoverlapping(
@@ -77,8 +77,8 @@ fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
                     let _ = paging::map_page(child_cr3, v, paddr, cow_flags);
                 } else {
                     // [T-165] El código (sólo lectura) también va con marca COW,
-                    // de sólo lectura, en los dos: ver `marcar_cow_solo_lectura`.
-                    let e = paging::marcar_cow_solo_lectura(parent.cr3, v).unwrap_or(
+                    // de sólo lectura, en los dos: ver `mark_cow_read_only`.
+                    let e = paging::mark_cow_read_only(parent.cr3, v).unwrap_or(
                         if flags & paging::COW_FLAG != 0 { flags } else { flags | paging::COW_FLAG | paging::COW_READ_ONLY });
                     let _ = paging::map_page(child_cr3, v, paddr, e & paging::PTE_FLAGS_MASK);
                 }
@@ -90,7 +90,7 @@ fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
             }
         }
         v += PAGE_SIZE;
-        if (v >> 12) & 0xFF == 0 { paging::respirar(); } // [T-026] cada 256 páginas
+        if (v >> 12) & 0xFF == 0 { paging::breathe(); } // [T-026] cada 256 páginas
     }
 
     // [CICLO 50 / T1b] Intérprete dinámico (ld-musl / ld-linux) mapeado en
@@ -109,7 +109,7 @@ fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
                         let _ = paging::map_page(child_cr3, v, paddr, cow_flags);
                     } else {
                         // [T-165] Como en la imagen.
-                        let e = paging::marcar_cow_solo_lectura(parent.cr3, v).unwrap_or(
+                        let e = paging::mark_cow_read_only(parent.cr3, v).unwrap_or(
                             if flags & paging::COW_FLAG != 0 { flags } else { flags | paging::COW_FLAG | paging::COW_READ_ONLY });
                         let _ = paging::map_page(child_cr3, v, paddr, e & paging::PTE_FLAGS_MASK);
                     }
@@ -128,8 +128,8 @@ fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
         let mut pending: alloc::vec::Vec<(usize, usize, u64)> = alloc::vec::Vec::new();
         paging::for_each_user_page(parent.cr3, lo, hi, &mut |v, p, f| pending.push((v, p, f)));
         for (k, (v, paddr, flags)) in pending.into_iter().enumerate() {
-            if k & 63 == 63 { paging::respirar(); } // [T-026]
-            if let Some(child_p) = paging::asignar_marco_usuario() {
+            if k & 63 == 63 { paging::breathe(); } // [T-026]
+            if let Some(child_p) = paging::allocate_user_frame() {
                 unsafe {
                     core::ptr::copy_nonoverlapping(paging::phys_to_virt(paddr) as *const u8, child_p as *mut u8, PAGE_SIZE);
                 }
@@ -144,8 +144,8 @@ fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
         let mut pending: alloc::vec::Vec<(usize, usize, u64)> = alloc::vec::Vec::new();
         paging::for_each_user_page(parent.cr3, lo, hi, &mut |v, p, f| pending.push((v, p, f)));
         for (k, (v, paddr, flags)) in pending.into_iter().enumerate() {
-            if k & 63 == 63 { paging::respirar(); } // [T-026]
-            if let Some(child_p) = paging::asignar_marco_usuario() {
+            if k & 63 == 63 { paging::breathe(); } // [T-026]
+            if let Some(child_p) = paging::allocate_user_frame() {
                 unsafe { core::ptr::copy_nonoverlapping(paging::phys_to_virt(paddr) as *const u8, child_p as *mut u8, PAGE_SIZE); }
                 let _ = paging::map_page(child_cr3, v, child_p, flags & paging::PTE_FLAGS_MASK & !paging::COW_FLAG);
             }
@@ -165,8 +165,8 @@ fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
     }
     if mem.mmap_base > MMAP_BASE {
         // [b191 / T-014] Las reservas perezosas (sin marco) se heredan como reservas.
-        paging::copiar_perezosas(parent.cr3, child_cr3, MMAP_BASE, mem.mmap_base);
-        crate::mem::vmas::duplicar(parent.cr3, child_cr3); // [T-014b] tramos de fichero perezosos
+        paging::copy_lazy(parent.cr3, child_cr3, MMAP_BASE, mem.mmap_base);
+        crate::mem::vmas::duplicate(parent.cr3, child_cr3); // [T-014b] tramos de fichero perezosos
         let (c, k) = paging::fork_share_range(parent.cr3, child_cr3, MMAP_BASE, mem.mmap_base);
         COW_PAGES_SAVED.fetch_add(c as u64, core::sync::atomic::Ordering::Relaxed);
         FORK_PAGES_COPIED.fetch_add(k as u64, core::sync::atomic::Ordering::Relaxed);
@@ -177,16 +177,16 @@ fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
     // protección. Sin este recorrido el hijo vería un hueco (perdería datos y
     // permisos) y al liberar el padre se devolvería el marco.
     {
-        let mut copied = paging::copiar_protegidas(parent.cr3, child_cr3, img_ini, img_end);
+        let mut copied = paging::copy_protected(parent.cr3, child_cr3, img_ini, img_end);
         let ini = crate::elf::INTERP_LOAD_BASE as usize;
-        copied += paging::copiar_protegidas(parent.cr3, child_cr3, ini, ini + crate::elf::INTERP_WINDOW);
+        copied += paging::copy_protected(parent.cr3, child_cr3, ini, ini + crate::elf::INTERP_WINDOW);
         let (lo, hi) = low_window_free(mem.image_end);
-        copied += paging::copiar_protegidas(parent.cr3, child_cr3, lo, hi);
+        copied += paging::copy_protected(parent.cr3, child_cr3, lo, hi);
         let (plo, phi) = extended_stack();
-        copied += paging::copiar_protegidas(parent.cr3, child_cr3, plo, phi);
-        copied += paging::copiar_protegidas(parent.cr3, child_cr3, PROGRAM_BREAK_BASE, mem.program_break_end.max(mem.program_break));
-        copied += paging::copiar_protegidas(parent.cr3, child_cr3, MMAP_BASE, mem.mmap_base);
-        if copied > 0 { paging::respirar(); }
+        copied += paging::copy_protected(parent.cr3, child_cr3, plo, phi);
+        copied += paging::copy_protected(parent.cr3, child_cr3, PROGRAM_BREAK_BASE, mem.program_break_end.max(mem.program_break));
+        copied += paging::copy_protected(parent.cr3, child_cr3, MMAP_BASE, mem.mmap_base);
+        if copied > 0 { paging::breathe(); }
     }
 
     // CLONE_CHILD_SETTID actúa en el hijo, no en la TCB del padre. No se
@@ -222,7 +222,7 @@ fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
     let child = unsafe { &mut *guard.processes[slot].as_mut_ptr() };
 
     child.pid = child_pid;
-    unsafe { crate::arch::fpu::heredar(child); }
+    unsafe { crate::arch::fpu::inherit(child); }
     crate::syscall::duplicate_shared_mmaps(parent.pid, child_pid);
     child.ppid = parent.pid;
     child.state = ProcessState::Ready;

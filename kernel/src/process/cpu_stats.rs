@@ -38,7 +38,7 @@ static IRQ: [AtomicU64; 16] = [ZERO; 16];
 static LOCALES: AtomicU64 = AtomicU64::new(0);
 
 #[inline]
-fn cpu() -> usize { crate::arch::percpu::indice_actual().min(MAX_CPUS - 1) }
+fn cpu() -> usize { crate::arch::percpu::current_index().min(MAX_CPUS - 1) }
 
 /// Un tick de CPU en modo usuario a cuenta del proceso actual.
 #[inline] pub fn tick_user() { USER[cpu()].fetch_add(1, Ordering::Relaxed); }

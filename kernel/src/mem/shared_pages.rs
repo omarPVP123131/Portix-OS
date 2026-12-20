@@ -12,29 +12,29 @@
 use alloc::vec::Vec;
 use crate::arch::spinlock::Spinlock;
 
-const RUTA_MAX: usize = 64; // "/tmp/.memfd_" + contador decimal
+const MEMFD_PATH_MAX: usize = 64; // "/tmp/.memfd_" + contador decimal
 
 #[derive(Clone)]
-struct Entrada {
-    ruta: [u8; RUTA_MAX],
-    ruta_len: u8,
-    pagina: u64,
+struct Entry {
+    path: [u8; MEMFD_PATH_MAX],
+    path_len: u8,
+    page: u64,
     paddr: usize,
 }
 
-static TABLA: Spinlock<Vec<Entrada>> = Spinlock::new(Vec::new());
+static TABLE: Spinlock<Vec<Entry>> = Spinlock::new(Vec::new());
 
-pub fn es_memfd(ruta: &[u8]) -> bool {
-    ruta.starts_with(b"/tmp/.memfd_") && ruta.len() <= RUTA_MAX
+pub fn es_memfd(path: &[u8]) -> bool {
+    path.starts_with(b"/tmp/.memfd_") && path.len() <= MEMFD_PATH_MAX
 }
 
 /// Busca una página ya publicada y toma la referencia del nuevo mapping.
-pub fn buscar(ruta: &[u8], pagina: u64) -> Option<usize> {
-    if !es_memfd(ruta) { return None; }
-    let t = TABLA.lock();
+pub fn find(path: &[u8], page: u64) -> Option<usize> {
+    if !es_memfd(path) { return None; }
+    let t = TABLE.lock();
     let paddr = t.iter().find(|e| {
-        e.pagina == pagina && e.ruta_len as usize == ruta.len()
-            && &e.ruta[..ruta.len()] == ruta
+        e.page == page && e.path_len as usize == path.len()
+            && &e.path[..path.len()] == path
     })?.paddr;
     // La referencia de caché mantiene vivo el marco mientras TABLA está
     // cerrada; retain_if_tracked no sería suficiente para adoptar un marco
@@ -46,19 +46,19 @@ pub fn buscar(ruta: &[u8], pagina: u64) -> Option<usize> {
 /// Publica una página nueva ya inicializada. Devuelve Ok si se insertó; si
 /// otro CPU ganó la carrera, devuelve el marco existente con una referencia de
 /// mapping tomada y el llamador debe liberar el candidato no publicado.
-pub fn insertar(ruta: &[u8], pagina: u64, paddr: usize) -> Result<usize, usize> {
-    let mut t = TABLA.lock();
+pub fn insert(path: &[u8], page: u64, paddr: usize) -> Result<usize, usize> {
+    let mut t = TABLE.lock();
     if let Some(e) = t.iter().find(|e| {
-        e.pagina == pagina && e.ruta_len as usize == ruta.len()
-            && &e.ruta[..ruta.len()] == ruta
+        e.page == page && e.path_len as usize == path.len()
+            && &e.path[..path.len()] == path
     }) {
-        let existente = e.paddr;
-        let _ = crate::mem::frames::retain(existente);
-        return Err(existente);
+        let existing = e.paddr;
+        let _ = crate::mem::frames::retain(existing);
+        return Err(existing);
     }
 
-    let mut e = Entrada { ruta: [0; RUTA_MAX], ruta_len: ruta.len() as u8, pagina, paddr };
-    e.ruta[..ruta.len()].copy_from_slice(ruta);
+    let mut e = Entry { path: [0; MEMFD_PATH_MAX], path_len: path.len() as u8, page, paddr };
+    e.path[..path.len()].copy_from_slice(path);
     // Una referencia para el mapping que va a instalarse y otra para la caché.
     let _ = crate::mem::frames::retain(paddr);
     let _ = crate::mem::frames::retain(paddr);
@@ -66,37 +66,37 @@ pub fn insertar(ruta: &[u8], pagina: u64, paddr: usize) -> Result<usize, usize> 
     Ok(paddr)
 }
 
-pub enum DecisionLiberacion { Liberar, Conservar }
+pub enum ReleaseDecision { Free, Keep }
 
 /// Suelta la referencia de un mapping compartido bajo el mismo cerrojo usado
 /// por buscar/insertar. Así ningún mapping nuevo puede colarse entre comprobar
 /// la cuenta y retirar la entrada de caché. None = no pertenece a esta caché.
-pub fn liberar_mapping(paddr: usize) -> Option<DecisionLiberacion> {
-    let fisica = crate::mem::paging::virt_to_phys(paddr);
-    let mut t = TABLA.lock();
-    let i = t.iter().position(|e| crate::mem::paging::virt_to_phys(e.paddr) == fisica)?;
+pub fn release_mapping(paddr: usize) -> Option<ReleaseDecision> {
+    let physical = crate::mem::paging::virt_to_phys(paddr);
+    let mut t = TABLE.lock();
+    let i = t.iter().position(|e| crate::mem::paging::virt_to_phys(e.paddr) == physical)?;
     match crate::mem::frames::release(paddr) {
         Some(1) => {
             // Sólo queda la referencia de la propia entrada.
             t.remove(i);
             match crate::mem::frames::release(paddr) {
-                Some(0) => Some(DecisionLiberacion::Liberar),
-                _ => Some(DecisionLiberacion::Conservar),
+                Some(0) => Some(ReleaseDecision::Free),
+                _ => Some(ReleaseDecision::Keep),
             }
         }
-        Some(_) => Some(DecisionLiberacion::Conservar),
-        None => Some(DecisionLiberacion::Conservar),
+        Some(_) => Some(ReleaseDecision::Keep),
+        None => Some(ReleaseDecision::Keep),
     }
 }
 
-pub fn contiene(paddr: usize) -> bool {
-    let fisica = crate::mem::paging::virt_to_phys(paddr);
-    TABLA.lock().iter().any(|e| crate::mem::paging::virt_to_phys(e.paddr) == fisica)
+pub fn contains(paddr: usize) -> bool {
+    let physical = crate::mem::paging::virt_to_phys(paddr);
+    TABLE.lock().iter().any(|e| crate::mem::paging::virt_to_phys(e.paddr) == physical)
 }
 
 /// (entradas, referencias de mappings estimadas). Sólo diagnóstico.
 pub fn snapshot() -> (usize, u64) {
-    let t = TABLA.lock();
+    let t = TABLE.lock();
     let n = t.len();
     let refs = t.iter().map(|e| crate::mem::frames::count(e.paddr) as u64).sum();
     (n, refs)

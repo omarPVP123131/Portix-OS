@@ -75,7 +75,7 @@ static V_ENTRADA: [VentanaCpu; MAX_CPU_VENTANA] = [const { VentanaCpu {
     a1: AtomicU64::new(0), a2: AtomicU64::new(0), a3: AtomicU64::new(0),
 } }; MAX_CPU_VENTANA];
 
-pub static VENTANAS_TOTAL: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
+pub static VENTANAS_TOTAL: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
 pub static VENTANA_PEOR_US: AtomicU64 = AtomicU64::new(0);
 pub static VENTANA_PEOR_PID: AtomicU64 = AtomicU64::new(0);
 pub static VENTANA_PEOR_NR: AtomicU64 = AtomicU64::new(0);
@@ -98,7 +98,7 @@ pub static IRQ0_HUECO_TICK: AtomicU64 = AtomicU64::new(0);
 
 #[inline(always)]
 fn cpu_ventana() -> usize {
-    crate::arch::percpu::indice_actual().min(MAX_CPU_VENTANA - 1)
+    crate::arch::percpu::current_index().min(MAX_CPU_VENTANA - 1)
 }
 
 /// Dirección de la instrucción siguiente (para saber DÓNDE se abrió/cerró).
@@ -153,7 +153,7 @@ impl VentanaIf0 {
         // El TSC se escribe AL FINAL: mientras valga 0 la ventana no cuenta, así
         // un tick que llegue a mitad de los `store` no lee un registro a medias.
         V_ENTRADA[cpu].tsc.store(unsafe { core::arch::x86_64::_rdtsc() }, Ordering::Relaxed);
-        VENTANAS_TOTAL.sumar();
+        VENTANAS_TOTAL.increment();
         VentanaIf0 { cpu, activa: true }
     }
 }
@@ -271,7 +271,7 @@ pub extern "C" fn pit_tick() -> u64 {
                         // El sitio ES la ventana: mismo pid y misma syscall.
                         IRQ0_SITIO.store((pid_ventana << 32) | (nr_abi & 0xFFFF_FFFF), Ordering::Relaxed);
                     } else {
-                        let (nr, _) = crate::syscall::last_syscall(crate::arch::percpu::indice_actual());
+                        let (nr, _) = crate::syscall::last_syscall(crate::arch::percpu::current_index());
                         IRQ0_SITIO.store((crate::arch::percpu::pid_actual() << 32) | nr as u64, Ordering::Relaxed);
                     }
                     IRQ0_HUECO_NUEVO.store(1, Ordering::Relaxed);
@@ -304,8 +304,8 @@ pub extern "C" fn pit_tick() -> u64 {
     crate::process::cpu_stats::irq(0);
     crate::process::cpu_stats::tick_bsp(ahora_ticks);
     // [FIX EXIT-DEADLOCK-3] El BSP vigila el latido de los AP y los reanima
-    // con un IPI si su temporizador dejó de entregar (ver `vigilar_ap_inactivos`).
-    crate::arch::smp::vigilar_ap_inactivos();
+    // con un IPI si su temporizador dejó de entregar (ver `watch_idle_aps`).
+    crate::arch::smp::watch_idle_aps();
     // [2.2.0] Una línea a medias en la consola virtio (un prompt) sale en el
     // siguiente tick como mucho.
     crate::drivers::virtio_console::flush_pending();
@@ -458,7 +458,7 @@ pub fn tsc_hz_estimate() -> u64 {
     if v != 0 { return v; }
     // [85ª, defecto 20] Empezar a contar en un FLANCO del PIT: antes `t0` caía en
     // un punto cualquiera del periodo y los "10 ticks" duraban entre 90 y 100 ms
-    // (hasta un 10 % de error sistemático que heredaban `esperar_us`, el
+    // (hasta un 10 % de error sistemático que heredaban `wait_us`, el
     // temporizador LAPIC de los AP y la medida `reloj` de /proc/smp). Ahora se
     // espera al primer flanco y se miden 20 ticks (200 ms) desde él.
     let mut guard = 0u64;

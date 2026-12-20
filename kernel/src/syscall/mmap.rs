@@ -164,17 +164,17 @@ fn shared_memfd_page(entry: &process::FdEntry, page: u64) -> Result<usize, i64> 
         _ => return Err(-19),
     };
     let path = &info.path[..info.path_len];
-    if let Some(p) = crate::mem::shared_pages::buscar(path, page) { return Ok(p); }
+    if let Some(p) = crate::mem::shared_pages::find(path, page) { return Ok(p); }
 
     let new_value = alloc_page().ok_or(-12i64)?;
-    // [T-224] Sin borrarlo aquí: `alloc_page` (`asignar_marco_usuario`) ya lo da a cero.
+    // [T-224] Sin borrarlo aquí: `alloc_page` (`allocate_user_frame`) ya lo da a cero.
     let dst = paging::phys_to_virt(new_value) as *mut u8;
     let mut temp = [0u8; 256];
     let mut done = 0usize;
     while done < PAGE_SIZE {
         let n = match read_fd_at(entry, page as usize * PAGE_SIZE + done, &mut temp) {
             Ok(n) => n,
-            Err(e) => { paging::liberar_marco_usuario(new_value); return Err(e); }
+            Err(e) => { paging::free_user_frame(new_value); return Err(e); }
         };
         if n == 0 { break; }
         // SAFETY: `dst` es el alias de núcleo de una página de 4 KiB recién asignada que nadie
@@ -185,11 +185,11 @@ fn shared_memfd_page(entry: &process::FdEntry, page: u64) -> Result<usize, i64> 
         if n < temp.len() { break; }
     }
 
-    match crate::mem::shared_pages::insertar(path, page, new_value) {
+    match crate::mem::shared_pages::insert(path, page, new_value) {
         Ok(p) => Ok(p),
         Err(existing) => {
             // Otro CPU publicó primero; el candidato no tiene referencias.
-            paging::liberar_marco_usuario(new_value);
+            paging::free_user_frame(new_value);
             Ok(existing)
         }
     }
@@ -209,7 +209,7 @@ impl Drop for DrmMmapGuard {
         for i in 0..self.installed {
             let _ = paging::unmap_page(self.cr3, self.base + i * PAGE_SIZE);
         }
-        for &page in &self.pages { paging::liberar_marco_usuario(page); }
+        for &page in &self.pages { paging::free_user_frame(page); }
     }
 }
 
@@ -314,15 +314,15 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
         if fixed && a != addr { return -22; } // MAP_FIXED exige alineación exacta
         // [Fase B.4] El umbral bajo ya no es 0x20000000 (origen histórico del
         // userland Rust): el único límite inferior es la zona de arranque
-        // 0–0x200000 (`ZONAS_IDENTIDAD_RESERVADAS`), como `mmap_min_addr`.
+        // 0–0x200000 (`RESERVED_IDENTITY_ZONES`), como `mmap_min_addr`.
         if a < 0x20_0000 || a.checked_add(pages * PAGE_SIZE).map_or(true, |end| end >= 0x0000_8000_0000_0000) {
             if fixed { return -22; }
             from_base = true; // pista inválida: se ignora (semántica Linux)
-        } else if !paging::rango_usuario_permitido(a, a + pages * PAGE_SIZE) {
+        } else if !paging::user_range_allowed(a, a + pages * PAGE_SIZE) {
             // [CICLO 49 / Fase A] ni sobre la ventana MMIO/LFB ni sobre el back buffer
             if fixed { return -22; }
             from_base = true;
-        } else if !fixed && (0..pages).any(|i| paging::pagina_del_proceso(cr3, a + i * PAGE_SIZE)) {
+        } else if !fixed && (0..pages).any(|i| paging::is_process_page(cr3, a + i * PAGE_SIZE)) {
             // Pista sobre un rango ya ocupado: sin MAP_FIXED, Linux elige otra
             // dirección en vez de pisar el mapeo existente.
             from_base = true;
@@ -360,30 +360,30 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
     let shared_ro = (flags & MAP_SHARED) != 0 && with_file && (prot & 2) == 0;
     let lazy = ((flags & MAP_SHARED) == 0 || shared_ro) && (flags & MAP_POPULATE) == 0;
     if lazy {
-        crate::mem::vmas::recortar(cr3, aligned_addr, aligned_addr + pages * PAGE_SIZE);
+        crate::mem::vmas::trim(cr3, aligned_addr, aligned_addr + pages * PAGE_SIZE);
         if let Some(e) = &fd_entry {
             if let process::FdType::FsFile(info) = &e.fd_type {
                 crate::mem::vmas::registrar(cr3, aligned_addr, aligned_addr + pages * PAGE_SIZE, &info.path[..info.path_len], offset as u64, shared_ro);
             }
         }
         // [T-026 / T-043] Este bucle costaba 213 ms seguidos con IF=0 (medido en
-        // `respirar()` con símbolos: `peor_tramo_us 212912 en mod.rs`). La causa
+        // `breathe()` con símbolos: `peor_tramo_us 212912 en mod.rs`). La causa
         // no era el recorrido de tablas, eran los **shootdowns de TLB por
         // página**: cada `unmap_page` invalidaba en el otro núcleo y esperaba
-        // acuse (~830 µs bajo TCG), y el `mapear_perezosa` siguiente volvía a
+        // acuse (~830 µs bajo TCG), y el `map_lazy` siguiente volvía a
         // invalidar. Ahora se invalida UNA vez por tanda de 128 páginas y los
         // marcos se liberan DESPUÉS del shootdown, así que ningún otro núcleo
         // puede reutilizar un marco cuya traducción vieja siga en su TLB.
         let mut lib: [usize; 128] = [0; 128];
         let mut n_lib = 0usize;
-        paging::inicio_lote_tlb();
+        paging::start_tlb_batch();
         for i in 0..pages {
             if i != 0 && i & 0x7F == 0 {
-                paging::fin_lote_tlb();
-                for k in 0..n_lib { paging::liberar_marco_usuario(lib[k]); }
+                paging::end_tlb_batch();
+                for k in 0..n_lib { paging::free_user_frame(lib[k]); }
                 n_lib = 0;
-                paging::respirar();
-                paging::inicio_lote_tlb();
+                paging::breathe();
+                paging::start_tlb_batch();
             }
             let vaddr = aligned_addr + i * PAGE_SIZE;
             if let Some((paddr, f)) = paging::translate(cr3, vaddr) {
@@ -391,23 +391,23 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
                     let _ = paging::unmap_page(cr3, vaddr); // sólo la PTE; el shootdown va en lote
                     if paging::is_dynamic_addr(paddr) && n_lib < lib.len() { lib[n_lib] = paddr; n_lib += 1; }
                 }
-            } else if let Some(pte) = paging::pte_cruda(cr3, vaddr) {
+            } else if let Some(pte) = paging::raw_pte(cr3, vaddr) {
                 // [T-035] MAP_FIXED sobre una página protegida con marco: se
                 // devuelve el marco antes de dejar la nueva reserva.
-                if paging::es_protegida(pte) {
+                if paging::is_protected(pte) {
                     let p = (pte & paging::PTE_ADDR_MASK) as usize;
                     let _ = paging::unmap_page(cr3, vaddr);
                     if paging::is_dynamic_addr(p) && n_lib < lib.len() { lib[n_lib] = p; n_lib += 1; }
                 }
             }
-            if paging::mapear_perezosa(cr3, vaddr, prot & 7).is_err() {
-                paging::fin_lote_tlb();
-                for k in 0..n_lib { paging::liberar_marco_usuario(lib[k]); }
+            if paging::map_lazy(cr3, vaddr, prot & 7).is_err() {
+                paging::end_tlb_batch();
+                for k in 0..n_lib { paging::free_user_frame(lib[k]); }
                 return -12;
             }
         }
-        paging::fin_lote_tlb();
-        for k in 0..n_lib { paging::liberar_marco_usuario(lib[k]); }
+        paging::end_tlb_batch();
+        for k in 0..n_lib { paging::free_user_frame(lib[k]); }
         if serial::trace_enabled() {
             // Una sola escritura: T1b busca esta línea literalmente (ver serial::linea).
             if with_file {
@@ -423,36 +423,36 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
 
     let zero = [0u8; PAGE_SIZE];
     // [T-026] Cambios por lotes. Los marcos retirados se retienen hasta que
-    // `fin_lote_tlb` confirma el acuse remoto; un acuse ausente detiene el
+    // `end_tlb_batch` confirma el acuse remoto; un acuse ausente detiene el
     // núcleo en fail-closed antes de que el asignador pueda reutilizarlos.
     let mut retired_frames = [0usize; 128];
     let mut n_retired = 0usize;
-    paging::inicio_lote_tlb();
+    paging::start_tlb_batch();
     for i in 0..pages {
         if i != 0 && i & 0x7F == 0 {
-            paging::fin_lote_tlb();
-            for k in 0..n_retired { paging::liberar_marco_usuario(retired_frames[k]); }
+            paging::end_tlb_batch();
+            for k in 0..n_retired { paging::free_user_frame(retired_frames[k]); }
             n_retired = 0;
-            paging::inicio_lote_tlb();
+            paging::start_tlb_batch();
         }
         let vaddr = aligned_addr + i * PAGE_SIZE;
         // [T-026] Al PRINCIPIO del cuerpo, para que cubra también la rama
         // MAP_FIXED sobre páginas ya mapeadas (`continue` más abajo): la JVM
         // mapea `modules` (34 000 páginas) sobre su reserva previa y cada
         // página costaba un shootdown con acuse (1,4 s seguidos con IF=0).
-        if i & 0xFF == 0xFF { paging::respirar(); }
+        if i & 0xFF == 0xFF { paging::breathe(); }
         // [Fase B.4] Sólo cuenta como "ya mapeado" un marco de USUARIO: la
         // identidad plana del núcleo (huge pages sin bit USER) que cubre
         // 0x200000–0x5300000 no es un mapeo del proceso; `map_page` la divide
         // en la copia privada de la tabla y superpone la página del usuario.
         let t0 = crate::time::pit::read_tsc_now();
-        if paging::pte_cruda(cr3, vaddr).map_or(false, paging::es_perezosa) {
+        if paging::raw_pte(cr3, vaddr).map_or(false, paging::is_lazy) {
             // [b191] Reserva perezosa previa bajo un mapeo de fichero: se sustituye por marco.
             let _ = paging::unmap_page(cr3, vaddr);
-        } else if let Some(pte) = paging::pte_cruda(cr3, vaddr) {
+        } else if let Some(pte) = paging::raw_pte(cr3, vaddr) {
             // [T-035/T-033] PROTEGIDA con marco bajo MAP_FIXED: quitar la PTE,
             // guardar el marco y liberarlo sólo tras el acuse al cerrar el lote.
-            if paging::es_protegida(pte) {
+            if paging::is_protected(pte) {
                 let p = (pte & paging::PTE_ADDR_MASK) as usize;
                 if paging::unmap_page(cr3, vaddr).is_ok() && paging::is_dynamic_addr(p) {
                     retired_frames[n_retired] = p;
@@ -467,10 +467,10 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
             // el marco existente (sustitución del contenido anterior).
             // [T1b.2] El marco puede venir de una reserva PROT_NONE/RO: se abre a
             // RW para volcar el contenido; el `prot` definitivo se aplica al final.
-            if paging::mprotect_page(cr3, vaddr, 3).is_err() { paging::fin_lote_tlb(); for k in 0..n_retired { paging::liberar_marco_usuario(retired_frames[k]); } return -12; }
+            if paging::mprotect_page(cr3, vaddr, 3).is_err() { paging::end_tlb_batch(); for k in 0..n_retired { paging::free_user_frame(retired_frames[k]); } return -12; }
             let t2 = crate::time::pit::read_tsc_now();
             MMAP_PROFILE[1].fetch_add(t2 - t1, core::sync::atomic::Ordering::Relaxed);
-            if paging::copy_to_user(vaddr, &zero).is_err() { paging::fin_lote_tlb(); for k in 0..n_retired { paging::liberar_marco_usuario(retired_frames[k]); } return -14; }
+            if paging::copy_to_user(vaddr, &zero).is_err() { paging::end_tlb_batch(); for k in 0..n_retired { paging::free_user_frame(retired_frames[k]); } return -14; }
             let t3 = crate::time::pit::read_tsc_now();
             MMAP_PROFILE[2].fetch_add(t3 - t2, core::sync::atomic::Ordering::Relaxed);
             MMAP_PROFILE[5].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -482,23 +482,23 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
             match shared_memfd_page(fd_entry.as_ref().unwrap(), (offset as usize / PAGE_SIZE + i) as u64) {
                 Ok(p) => p,
                 Err(e) => {
-                    paging::fin_lote_tlb();
-                    for k in 0..n_retired { paging::liberar_marco_usuario(retired_frames[k]); }
+                    paging::end_tlb_batch();
+                    for k in 0..n_retired { paging::free_user_frame(retired_frames[k]); }
                     return e;
                 }
             }
         } else {
             match alloc_page() {
                 Some(p) => p,
-                None    => { paging::fin_lote_tlb(); for k in 0..n_retired { paging::liberar_marco_usuario(retired_frames[k]); } return -12; }
+                None    => { paging::end_tlb_batch(); for k in 0..n_retired { paging::free_user_frame(retired_frames[k]); } return -12; }
             }
         };
         let t2 = crate::time::pit::read_tsc_now();
         MMAP_PROFILE[3].fetch_add(t2 - t1, core::sync::atomic::Ordering::Relaxed);
         if paging::map_page_user(cr3, vaddr, paddr).is_err() {
-            if shared_memfd { paging::liberar_marco_usuario(paddr); }
-            paging::fin_lote_tlb();
-            for k in 0..n_retired { paging::liberar_marco_usuario(retired_frames[k]); }
+            if shared_memfd { paging::free_user_frame(paddr); }
+            paging::end_tlb_batch();
+            for k in 0..n_retired { paging::free_user_frame(retired_frames[k]); }
             return -12;
         }
         if let Some(guard) = &mut drm_guard { guard.installed = i + 1; }
@@ -506,8 +506,8 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
         MMAP_PROFILE[4].fetch_add(t3 - t2, core::sync::atomic::Ordering::Relaxed);
         MMAP_PROFILE[6].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     }
-    paging::fin_lote_tlb();
-    for k in 0..n_retired { paging::liberar_marco_usuario(retired_frames[k]); }
+    paging::end_tlb_batch();
+    for k in 0..n_retired { paging::free_user_frame(retired_frames[k]); }
 
     // Mapeo respaldado por fichero: se copia fichero[offset .. offset+len].
     if let Some(entry) = &fd_entry {
@@ -525,7 +525,7 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
                     Ok(n) => {
                         if paging::copy_to_user(aligned_addr + done, &temp[..n]).is_err() { return -14; }
                         done += n;
-                        paging::respirar(); // [T-026] 256 KiB copiados: pasan las IRQ pendientes
+                        paging::breathe(); // [T-026] 256 KiB copiados: pasan las IRQ pendientes
                         if n < n_request { break; }
                     }
                     Err(e) => return e,
@@ -540,7 +540,7 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
                 // lo hacía por `shared_pages`).
                 if !shared_memfd {
                     for i in 0..pages {
-                        let _ = paging::marcar_compartida(cr3, aligned_addr + i * PAGE_SIZE);
+                        let _ = paging::mark_shared(cr3, aligned_addr + i * PAGE_SIZE);
                     }
                 }
                 let sm = SharedMmapEntry {
@@ -563,7 +563,7 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
         // MISMO marco (antes el hijo recibía una copia: lo que escribía uno no
         // lo veía el otro, al contrario que en Linux).
         for i in 0..pages {
-            let _ = paging::marcar_compartida(cr3, aligned_addr + i * PAGE_SIZE);
+            let _ = paging::mark_shared(cr3, aligned_addr + i * PAGE_SIZE);
         }
         let sm = SharedMmapEntry {
             pid: proc.pid,
@@ -587,7 +587,7 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
     }
 
     if serial::trace_enabled() {
-        let (_, free_count, _, _) = crate::mem::marcos::estadisticas(); // fuera del turno de la serie
+        let (_, free_count, _, _) = crate::mem::frame_alloc::stats(); // fuera del turno de la serie
         let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
         serial::write_str("[SYS] MMAP addr=");
         serial::write_hex(aligned_addr);
@@ -684,7 +684,7 @@ pub(super) fn sys_munmap(addr: usize, len: usize) -> i32 {
     if len >= 1024 * 1024 { process::muestrear_rss_actual(proc.cr3); }
     let pages = (len + PAGE_SIZE - 1) / PAGE_SIZE;
     let cr3 = proc.cr3;
-    crate::mem::vmas::recortar(cr3, addr, addr + pages * PAGE_SIZE); // [T-014b]
+    crate::mem::vmas::trim(cr3, addr, addr + pages * PAGE_SIZE); // [T-014b]
     // [T-043 / T-026] Igual que en `sys_mmap`: una invalidación de TLB por tanda
     // de 128 páginas y marcos liberados DESPUÉS del shootdown de su tanda. Aquí
     // el orden anterior era además el peligroso —se liberaba el marco ANTES de
@@ -700,9 +700,9 @@ pub(super) fn sys_munmap(addr: usize, len: usize) -> i32 {
     let mut lib: alloc::vec::Vec<usize> = alloc::vec::Vec::new();
     // Sin memoria para la lista: cada marco se libera tras su propio shootdown.
     let cap = if lib.try_reserve_exact(pages.min(MUNMAP_BATCH)).is_ok() { pages.min(MUNMAP_BATCH) } else { 0 };
-    paging::inicio_lote_tlb();
+    paging::start_tlb_batch();
     for i in 0..pages {
-        if i != 0 && i & 0x7F == 0 { paging::respirar(); }
+        if i != 0 && i & 0x7F == 0 { paging::breathe(); }
         let vaddr = addr + i * PAGE_SIZE;
         let mut frame: Option<usize> = None;
         if let Some((paddr, flags)) = paging::translate(cr3, vaddr) {
@@ -710,10 +710,10 @@ pub(super) fn sys_munmap(addr: usize, len: usize) -> i32 {
                 frame = Some(paddr);
                 let _ = paging::unmap_page(cr3, vaddr);
             }
-        } else if let Some(pte) = paging::pte_cruda(cr3, vaddr) {
-            if paging::es_perezosa(pte) {
+        } else if let Some(pte) = paging::raw_pte(cr3, vaddr) {
+            if paging::is_lazy(pte) {
                 let _ = paging::unmap_page(cr3, vaddr); // [b191] reserva perezosa: sólo la PTE
-            } else if paging::es_protegida(pte) {
+            } else if paging::is_protected(pte) {
                 // [T-035] Página protegida con marco: el marco es del proceso y
                 // se devuelve; después se quita la entrada.
                 let p = (pte & paging::PTE_ADDR_MASK) as usize;
@@ -724,11 +724,11 @@ pub(super) fn sys_munmap(addr: usize, len: usize) -> i32 {
         if let Some(m) = frame {
             if lib.len() >= cap {
                 // Lista llena: shootdown de lo retirado hasta aquí y a liberar.
-                paging::fin_lote_tlb();
-                for &k in &lib { paging::liberar_marco_usuario(k); }
+                paging::end_tlb_batch();
+                for &k in &lib { paging::free_user_frame(k); }
                 lib.clear();
-                if cap == 0 { paging::liberar_marco_usuario(m); paging::inicio_lote_tlb(); continue; }
-                paging::inicio_lote_tlb();
+                if cap == 0 { paging::free_user_frame(m); paging::start_tlb_batch(); continue; }
+                paging::start_tlb_batch();
             }
             lib.push(m);
         }
@@ -738,10 +738,10 @@ pub(super) fn sys_munmap(addr: usize, len: usize) -> i32 {
     let lo = addr.max(process::MMAP_BASE);
     let hi = addr + pages * PAGE_SIZE;
     let mut tables: [usize; 64] = [0; 64];
-    let n_tables = if hi > lo { paging::retirar_tablas_vacias_en_lote(cr3, lo, hi, &mut tables) } else { 0 };
-    paging::fin_lote_tlb();
-    for &k in &lib { paging::liberar_marco_usuario(k); }
-    paging::liberar_tablas_retiradas(&tables[..n_tables]);
+    let n_tables = if hi > lo { paging::retire_empty_tables_batched(cr3, lo, hi, &mut tables) } else { 0 };
+    paging::end_tlb_batch();
+    for &k in &lib { paging::free_user_frame(k); }
+    paging::free_retired_tables(&tables[..n_tables]);
     // Sólo esta CPU: las demás ya recibieron el shootdown del lote (antes
     // `flush_tlb` mandaba OTRO, con acuse, si un hilo tenía el espacio cargado).
     if cr3 == paging::read_cr3() {

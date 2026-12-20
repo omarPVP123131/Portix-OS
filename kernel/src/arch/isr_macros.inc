@@ -133,38 +133,38 @@
 ; hace swapgs y toda salida HACIA Ring 3 lo deshace; las entradas desde Ring 0
 ; (IRQ en el nucleo, frames expropiados) no tocan GS.
 ; =============================================================================
-%macro SWAPGS_ENTRADA 1             ; %1 = desplazamiento del CS del frame
+%macro SWAPGS_ENTRY 1             ; %1 = desplazamiento del CS del frame
     test    qword [rsp + %1], 3
-    jz      %%nucleo
+    jz      %%from_kernel
     swapgs
-%%nucleo:
+%%from_kernel:
 %endmacro
 
 ; [T-025 E3d] Tras `mov rsp, <pila del entrante>`: liberar el contexto saliente
 ; (ver percpu.saliente). rbx se repone con POP_REGS; la pila se alinea a 16.
-%macro LIBERAR_SALIENTE 0
-%%entrante:
+%macro RELEASE_OUTGOING 0
+%%incoming:
     mov     rbx, rsp
     and     rsp, -16
     call    release_outgoing_context
     mov     rdi, rbx                ; [2.2.0] frame del entrante: sueño cortado
     call    resume_in_user          ; por señal (-EINTR/rem) o reinicio (sleep.rs)
     test    rax, rax                ; [T-211] != 0: una señal detuvo al entrante;
-    jz      %%sigue                 ; rax = kernel_rsp del proceso al que cede
+    jz      %%proceed                 ; rax = kernel_rsp del proceso al que cede
     mov     rsp, rax                ; la CPU, que pasa a ser el entrante
-    jmp     %%entrante
-%%sigue:
+    jmp     %%incoming
+%%proceed:
     mov     rsp, rbx
 %endmacro
 
-%macro SWAPGS_SALIDA 0              ; antes de POP_REGS: CS en [rsp+384]
+%macro SWAPGS_EXIT 0              ; antes de POP_REGS: CS en [rsp+384]
     cli                             ; ventana swapgs..iretq sin IRQ: una IRQ
                                     ; aqui veria CS=0x08 y no repondria el GS
                                     ; del nucleo (iretq restaura el IF del frame)
     test    qword [rsp + 384], 3
-    jz      %%nucleo
+    jz      %%from_kernel
     swapgs
-%%nucleo:
+%%from_kernel:
 %endmacro
 
 ; =============================================================================
@@ -172,7 +172,7 @@
 ; =============================================================================
 %macro ISR_NOERR 2
 isr_%1:
-    SWAPGS_ENTRADA 8
+    SWAPGS_ENTRY 8
     CAPTURE_FRAME 0
     PUSH_REGS
     mov     rax, [rsp + 384]
@@ -181,12 +181,12 @@ isr_%1:
     call    %2
     test    rax, rax
     jnz     .ctx_%1
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 .ctx_%1:
     mov     rsp, rax
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 %endmacro
@@ -203,7 +203,7 @@ isr_%1:
 ; =============================================================================
 %macro ISR_NOERR_FATAL 2
 isr_%1:
-    SWAPGS_ENTRADA 8
+    SWAPGS_ENTRY 8
     CAPTURE_FRAME 0
     PUSH_REGS
     mov     rax, [rsp + 384]
@@ -218,7 +218,7 @@ isr_%1:
     ; CPU1 en .hlt_6 con IF=0 y 106 FAIL detras). Solo ring 0 se detiene.
     test    qword [rsp + 384], 3
     jz      .fatal_%1
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 .fatal_%1:
@@ -228,7 +228,7 @@ isr_%1:
     jmp     .hlt_%1
 .ctx_%1:
     mov     rsp, rax
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 %endmacro
@@ -238,8 +238,8 @@ isr_%1:
 ; =============================================================================
 %macro ISR_ERR 2
 isr_%1:
-    SWAPGS_ENTRADA 16
-    mov     [gs:72], rdi            ; [E3c] RDI original -> PerCpu.rdi_excepcion (por CPU, sin carrera)
+    SWAPGS_ENTRY 16
+    mov     [gs:72], rdi            ; [E3c] RDI original -> PerCpu.exception_rdi (por CPU, sin carrera)
     CAPTURE_FRAME 8
     pop     rdi
     PUSH_REGS
@@ -257,12 +257,12 @@ isr_%1:
     call    %2
     test    rax, rax
     jnz     .ctx_%1
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 .ctx_%1:
     mov     rsp, rax
-    SWAPGS_SALIDA
+    SWAPGS_EXIT
     POP_REGS
     iretq
 %endmacro

@@ -25,7 +25,7 @@ pub struct AllocStats {
     pub total_frees:   AtomicUsize,
     pub failed_allocs: AtomicUsize,
     /// [T-011] bytes realmente ocupados (suma de 1<<orden de los bloques entregados).
-    pub bytes_en_uso:  AtomicUsize,
+    pub bytes_in_use:  AtomicUsize,
     pub free_blocks:   [AtomicUsize; ORDER_COUNT],
 }
 
@@ -52,7 +52,7 @@ impl AllocStats {
             total_allocs:  AtomicUsize::new(0),
             total_frees:   AtomicUsize::new(0),
             failed_allocs: AtomicUsize::new(0),
-            bytes_en_uso:  AtomicUsize::new(0),
+            bytes_in_use:  AtomicUsize::new(0),
             free_blocks:   atomic_array!(ORDER_COUNT),
         }
     }
@@ -248,10 +248,10 @@ fn order_offset_rt(order: usize) -> usize { ORDER_OFFSETS[order - MIN_ORDER] }
 
 /// Sólo con el cerrojo del asignador tomado.
 #[inline(always)]
-unsafe fn mark_free(order: usize, addr: usize, libre: bool) {
+unsafe fn mark_free(order: usize, addr: usize, is_free: bool) {
     let (w, m) = map_position(order, addr);
     let p = core::ptr::addr_of_mut!(FREE_MAP) as *mut u64;
-    if libre { *p.add(w) |= m; } else { *p.add(w) &= !m; }
+    if is_free { *p.add(w) |= m; } else { *p.add(w) &= !m; }
 }
 
 #[inline(always)]
@@ -363,7 +363,7 @@ impl BuddyAllocator {
             // así que `buddy_free` la deja tal cual en el orden `ord`.
             buddy_free(inner, (base + (1usize << ord)) as *mut u8, ord);
         }
-        sub_locked(&ALLOC_STATS.bytes_en_uso, (1usize << old_order) - (1usize << new_order));
+        sub_locked(&ALLOC_STATS.bytes_in_use, (1usize << old_order) - (1usize << new_order));
         self.unlock_irqrestore(flags);
     }
 }
@@ -396,7 +396,7 @@ unsafe impl GlobalAlloc for BuddyAllocator {
             add_locked(&ALLOC_STATS.total_allocs, 1);
             // [T-011] free_blocks se ajusta dentro de buddy_alloc (pop en found_ord,
             // push de cada mitad al partir); aqui solo los bytes entregados.
-            add_locked(&ALLOC_STATS.bytes_en_uso, 1usize << order);
+            add_locked(&ALLOC_STATS.bytes_in_use, 1usize << order);
         }
         self.unlock_irqrestore(flags);
 
@@ -429,7 +429,7 @@ unsafe impl GlobalAlloc for BuddyAllocator {
         if buddy_free(&mut *self.inner.get(), ptr, order) {
             add_locked(&ALLOC_STATS.total_frees, 1);
             // [T-011] free_blocks se ajusta dentro de buddy_free (orden final tras fusion).
-            sub_locked(&ALLOC_STATS.bytes_en_uso, 1usize << order);
+            sub_locked(&ALLOC_STATS.bytes_in_use, 1usize << order);
         }
         self.unlock_irqrestore(flags);
 
@@ -488,9 +488,9 @@ unsafe impl GlobalAlloc for BuddyAllocator {
         // [T-242] Crecer en el sitio absorbiendo a los compañeros libres. Antes se
         // sacaban de su lista según se encontraban y, si uno de más arriba no estaba
         // libre, los ya sacados se perdían para siempre; y al crecer no se tocaban
-        // los contadores: `bytes_en_uso` se quedaba en el orden viejo (el `dealloc`
+        // los contadores: `bytes_in_use` se quedaba en el orden viejo (el `dealloc`
         // del nuevo lo hacía dar la vuelta por debajo de cero, y con él
-        // `monticulo_con_margen`) y `free_blocks` seguía contando a los absorbidos.
+        // `heap_has_margin`) y `free_blocks` seguía contando a los absorbidos.
         // Ahora primero se comprueba que estén libres todos y después se absorben.
         if all_buddies_free(old_ptr as usize, old_order, new_order) {
             let mut addr = old_ptr as usize;
@@ -500,7 +500,7 @@ unsafe impl GlobalAlloc for BuddyAllocator {
                 sub_locked(&ALLOC_STATS.free_blocks[ord_idx(ord)], 1);
                 addr = addr.min(buddy_addr);
             }
-            add_locked(&ALLOC_STATS.bytes_en_uso, (1usize << new_order) - (1usize << old_order));
+            add_locked(&ALLOC_STATS.bytes_in_use, (1usize << new_order) - (1usize << old_order));
             self.unlock_irqrestore(flags);
             if addr != old_ptr as usize {
                 ptr::copy(old_ptr, addr as *mut u8, old_layout.size());

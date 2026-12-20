@@ -162,15 +162,15 @@ pub fn sigreturn_restore(user_rsp: u64) -> Result<(), i32> {
         let fp = r((UC_FPSTATE_PTR - UC_GREGS) / 8);
         if fp != 0 && crate::mem::paging::is_user_range_safe(fp as usize, 512) {
             // [2.1.1] x87/MXCSR/YMM saneados con XRSTOR; los XMM bajos, al marco.
-            let mut n = crate::arch::fpu::tam_senal();
+            let mut n = crate::arch::fpu::signal_size();
             if !crate::mem::paging::is_user_range_safe(fp as usize, n) { n = 512; }
             // [2.2.0] En el montículo: con AVX-512 el área ocupa 3 KiB y
-            // `restaurar_de_senal` usa otro tanto de la pila del núcleo.
+            // `restore_from_signal` usa otro tanto de la pila del núcleo.
             let mut buf = alloc::vec![0u8; crate::arch::fpu::TAM_AREA + 4];
             let n = n.min(buf.len());
             unsafe {
                 core::ptr::copy_nonoverlapping(fp as *const u8, buf.as_mut_ptr(), n);
-                crate::arch::fpu::restaurar_de_senal(&buf[..n]);
+                crate::arch::fpu::restore_from_signal(&buf[..n]);
                 core::ptr::copy_nonoverlapping((fp as usize + FX_XMM) as *const u8, frame_rsp as *mut u8, 256);
             }
         }

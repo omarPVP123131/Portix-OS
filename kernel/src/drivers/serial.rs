@@ -345,7 +345,7 @@ pub fn uart_wait_stats() -> (u64, u64) {
 pub fn write_byte(b: u8) {
     kmsg_guardar(b);
     let kmsg_only_mask = KMSG_ONLY_CPUS.load(Ordering::Relaxed);
-    if kmsg_only_mask != 0 && kmsg_only_mask & (1u64 << (crate::arch::percpu::indice_actual() & 63)) != 0 {
+    if kmsg_only_mask != 0 && kmsg_only_mask & (1u64 << (crate::arch::percpu::current_index() & 63)) != 0 {
         KMSG_ONLY_BYTES.fetch_add(1, Ordering::Relaxed);
         return;
     }
@@ -386,7 +386,7 @@ struct GuardSerie(bool);
 /// por el núcleo. Es preferible perder una línea entera (se cuenta y se anuncia)
 /// que corromper las de todo el mundo.
 fn tomar() -> Option<GuardSerie> {
-    let yo = crate::arch::percpu::indice_actual() as u32;
+    let yo = crate::arch::percpu::current_index() as u32;
     if DUENO.load(Ordering::Acquire) == yo {
         ANIDAMIENTO.fetch_add(1, Ordering::Relaxed);
         return Some(GuardSerie(false));
@@ -455,7 +455,7 @@ pub fn bloque() -> Bloque {
 pub fn process_line_block() -> Bloque {
     let mut b = bloque();
     if !process_traces_enabled() {
-        KMSG_ONLY_CPUS.fetch_or(1u64 << (crate::arch::percpu::indice_actual() & 63), Ordering::Relaxed);
+        KMSG_ONLY_CPUS.fetch_or(1u64 << (crate::arch::percpu::current_index() & 63), Ordering::Relaxed);
         b.kmsg_only = true;
     }
     b
@@ -463,7 +463,7 @@ pub fn process_line_block() -> Bloque {
 impl Drop for Bloque {
     fn drop(&mut self) {
         if self.kmsg_only {
-            KMSG_ONLY_CPUS.fetch_and(!(1u64 << (crate::arch::percpu::indice_actual() & 63)), Ordering::Relaxed);
+            KMSG_ONLY_CPUS.fetch_and(!(1u64 << (crate::arch::percpu::current_index() & 63)), Ordering::Relaxed);
         }
         drop(self.turno.take());
         if self.if_previo { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }

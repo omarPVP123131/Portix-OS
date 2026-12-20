@@ -40,9 +40,9 @@ LAYOUT_PROC = {                          # por slot (stride en nm: PROCESS_TABLE
     "kbase": (96, "<Q"),
 }
 SIMBOLOS_U64 = [
-    "NUCLEOS", "TICKS",
-    "TLB_AP_PATADAS", "TLB_ACUSES", "TLB_PEOR_US", "TLB_TARDIOS",
-    "TLB_ENVIADOS", "TLB_SIN_ACUSE",
+    "CORES", "TICKS",
+    "TLB_AP_KICKS", "TLB_ACKS", "TLB_WORST_US", "TLB_LATE",
+    "TLB_SENT", "TLB_NO_ACK",
 ]
 ESTADOS_PROC = {0: "LIBRE", 1: "LISTO", 2: "EXEC", 3: "BLOQ", 4: "ZOMBIE",
                 5: "DETENIDO", 6: "INIT"}
@@ -103,7 +103,7 @@ def simbolos(ruta_elf):
 
 def buscar_sim(syms, nombre):
     """Los simbolos del nucleo vienen enmanglados (Rust v0): busca el segmento
-    con longitud de nombre exacta («10TLB_ACUSES») y sufijo .llvm opcional."""
+    con longitud de nombre exacta («8TLB_ACKS») y sufijo .llvm opcional."""
     if nombre in syms:
         return nombre
     patron = re.compile(r"\d{1,2}" + re.escape(nombre) + r"(\.llvm\.\d+)?$")
@@ -167,7 +167,7 @@ def main():
     if syms:
         log()
         log("--- nucleo ---")
-        for n in ("NUCLEOS", "TICKS"):
+        for n in ("CORES", "TICKS"):
             v = leer_u64(n)
             log(f"{n} = {v}")
         log()
@@ -175,11 +175,11 @@ def main():
         for n in SIMBOLOS_U64[2:]:
             v = leer_u64(n)
             log(f"{n} = {v}")
-        clave_cpu = buscar_sim(syms, "TLB_ACUSES_CPU") or buscar_sim(syms, "ACUSES_CPU")
+        clave_cpu = buscar_sim(syms, "TLB_ACKS_CPU") or buscar_sim(syms, "ACKS_CPU")
         if clave_cpu:
             datos = q.pmemsave(syms[clave_cpu] - BASE_VIRT, 8 * 16)
             acuses = struct.unpack("<16Q", datos[:8 * 16])
-            log("TLB_ACUSES_CPU = " +
+            log("TLB_ACKS_CPU = " +
                 " ".join(f"[{i}]{v}" for i, v in enumerate(acuses) if v))
 
         base = buscar_sim(syms, "PROCESS_TABLE")

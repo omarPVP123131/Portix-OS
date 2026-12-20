@@ -24,7 +24,7 @@
 // Sólo se guardan los bloques que no son todo ceros (la raíz de 2 GiB ocupa
 // unos 40 MiB), así que el disco lógico es grande y el blob pequeño. Los
 // bloques ausentes se leen como ceros; la primera escritura en uno de ellos le
-// asigna un marco físico propio (`mem::marcos`). La raíz es escribible durante
+// asigna un marco físico propio (`mem::frame_alloc`). La raíz es escribible durante
 // la sesión y se pierde al apagar, como en cualquier sistema «live», salvo que
 // haya un disco de persistencia (`persistencia.rs`): entonces cada bloque
 // escrito se guarda también allí y se recupera en el siguiente arranque.
@@ -167,7 +167,7 @@ pub fn validar(fisica: usize, longitud: usize) -> Result<Cabecera, &'static str>
     }
     // Todo el blob debe quedar dentro del mapa físico directo del núcleo.
     match fisica.checked_add(longitud) {
-        Some(fin) if fin <= paging::MAPA_FISICO_DIRECTO_LEN => {}
+        Some(fin) if fin <= paging::DIRECT_PHYS_MAP_LEN => {}
         _ => return Err("fuera del mapa fisico directo (1 GiB)"),
     }
     let firma = unsafe { core::slice::from_raw_parts(paging::phys_to_virt(fisica) as *const u8, 8) };
@@ -268,7 +268,7 @@ fn decompress_chunk(header: &Cabecera, cache: &mut ChunkCache, chunk: usize) -> 
     for (at, block) in raw.chunks_exact(TAM_BLOQUE).enumerate() {
         let slot = &mut cache.frames[first + at];
         if *slot != 0 { continue; }
-        let frame = crate::mem::marcos::asignar_sin_limpiar().ok_or("sin memoria para descomprimir la raiz")?;
+        let frame = crate::mem::frame_alloc::allocate_uncleared().ok_or("sin memoria para descomprimir la raiz")?;
         // SAFETY: `frame` es un marco de 4 KiB recién asignado, sólo nuestro, y `block` mide TAM_BLOQUE.
         unsafe { core::ptr::copy_nonoverlapping(block.as_ptr(), paging::phys_to_virt(frame) as *mut u8, TAM_BLOQUE); }
         *slot = frame;
@@ -358,7 +358,7 @@ impl RamDisk {
     /// Como `block_address`, pero crea el bloque (a cero) si no existía.
     fn bloque_virt_escritura(&mut self, bloque: u32) -> Result<usize, AtaError> {
         if let Some(v) = self.block_address(bloque)? { return Ok(v); }
-        let fis = crate::mem::marcos::asignar().ok_or(AtaError::DriveFault)?;
+        let fis = crate::mem::frame_alloc::allocate().ok_or(AtaError::DriveFault)?;
         self.nuevos.insert(bloque, fis);
         Ok(paging::phys_to_virt(fis))
     }

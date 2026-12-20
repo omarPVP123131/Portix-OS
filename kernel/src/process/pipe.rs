@@ -206,7 +206,7 @@ pub fn pipe_poll_before_sleep(still_idle: &dyn Fn() -> bool) -> bool {
     let end = crate::time::pit::read_tsc_now().saturating_add(hz / 1_000_000 * window_us);
     let mut changed = false;
     unsafe {
-        let held = crate::arch::bkl::soltar_todo();
+        let held = crate::arch::bkl::release_all();
         crate::arch::percpu::actual().preempt_ok.store(true, Ordering::SeqCst);
         core::arch::asm!("sti", options(nomem, nostack));
         loop {
@@ -216,7 +216,7 @@ pub fn pipe_poll_before_sleep(still_idle: &dyn Fn() -> bool) -> bool {
         }
         core::arch::asm!("cli", options(nomem, nostack));
         crate::arch::percpu::actual().preempt_ok.store(false, Ordering::SeqCst);
-        crate::arch::bkl::retomar(held);
+        crate::arch::bkl::reacquire(held);
     }
     if changed { PIPE_POLL_HITS.fetch_add(1, Ordering::Relaxed); } else { PIPE_POLL_MISSES.fetch_add(1, Ordering::Relaxed); }
     changed
@@ -280,7 +280,7 @@ pub fn pipe_wake_readers(pipe_id: u32) {
     for &pid in pids.iter() {
         if pid != 0 { crate::syscall::futex::set_ready(pid, false); }
     }
-    let yo = crate::arch::percpu::indice_actual();
+    let yo = crate::arch::percpu::current_index();
     let mut m = cpus;
     while m != 0 {
         let c = m.trailing_zeros() as usize;

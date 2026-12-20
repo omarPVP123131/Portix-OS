@@ -5,14 +5,14 @@
 use super::*;
 
 #[no_mangle]
-extern "C" fn isr_gp_handler(ec: u64, marco: u64) -> u64 {
+extern "C" fn isr_gp_handler(ec: u64, hw_frame: u64) -> u64 {
     crate::drivers::serial::write_str("[EXCEPTION] #GP EC=");
     crate::drivers::serial::write_hex(ec as usize);
     let f = frame();
     // [2.1.1] Sin GS por CPU (arranque temprano) `frame()` no es válido: el
     // marco hardware que deja el stub dice igualmente dónde saltó.
-    if f.valid == 0 && marco >= 0x1000 {
-        let l = |o: u64| unsafe { core::ptr::read_volatile((marco + o) as *const u64) };
+    if f.valid == 0 && hw_frame >= 0x1000 {
+        let l = |o: u64| unsafe { core::ptr::read_volatile((hw_frame + o) as *const u64) };
         crate::drivers::serial::write_str(" hw_rip=");
         crate::drivers::serial::write_hex(l(376) as usize);
         crate::drivers::serial::write_str(" hw_cs=");
@@ -26,7 +26,7 @@ extern "C" fn isr_gp_handler(ec: u64, marco: u64) -> u64 {
     crate::drivers::serial::write_str(" RSP=");
     crate::drivers::serial::write_hex(f.rsp as usize);
     crate::drivers::serial::write_str(" cpu=");
-    crate::drivers::serial::write_usize(crate::arch::percpu::indice_actual());
+    crate::drivers::serial::write_usize(crate::arch::percpu::current_index());
     crate::drivers::serial::write_str(" pid=");
     crate::drivers::serial::write_usize(crate::arch::percpu::pid_actual() as usize);
     crate::drivers::serial::write_str(" valid=");
@@ -117,7 +117,7 @@ extern "C" fn isr_double_fault(_ec: u64) {
     crate::drivers::serial::write_str(" RSP=");
     crate::drivers::serial::write_hex(f.rsp as usize);
     crate::drivers::serial::write_str(" cpu=");
-    crate::drivers::serial::write_usize(crate::arch::percpu::indice_actual());
+    crate::drivers::serial::write_usize(crate::arch::percpu::current_index());
     crate::drivers::serial::write_str(" pid=");
     crate::drivers::serial::write_usize(crate::arch::percpu::pid_actual() as usize);
     crate::drivers::serial::write_str(" valid=");
@@ -199,10 +199,10 @@ extern "C" fn isr_double_fault(_ec: u64) {
 #[no_mangle]
 extern "C" fn isr_divide_by_zero() -> u64 {
     // [Señales] SIGFPE: el proceso puede capturar la división por cero
-    let fallo = crate::process::signals::FaultInfo {
+    let fault = crate::process::signals::FaultInfo {
         code: crate::process::signals::FPE_INTDIV, addr: frame().rip, err: 0, trapno: 0,
     };
-    if deliver_signal_from_exception(crate::process::signals::SIGFPE, "divide_by_zero", fallo) {
+    if deliver_signal_from_exception(crate::process::signals::SIGFPE, "divide_by_zero", fault) {
         return 0;
     }
     let recovered = try_recover_ring3("divide_by_zero", 0, crate::process::signals::SIGFPE);
@@ -319,7 +319,7 @@ extern "C" fn isr_ud_handler() -> u64 {
         // era. Se decodifican fuera (objdump) con esta línea.
         {
             let mut cod = [0u8; 16];
-            let n = crate::mem::paging::leer_codigo(crate::mem::paging::read_cr3(), rip, &mut cod);
+            let n = crate::mem::paging::read_code(crate::mem::paging::read_cr3(), rip, &mut cod);
             crate::drivers::serial::write_str("[UD-BYTES] pid=");
             crate::drivers::serial::write_usize(pid as usize);
             crate::drivers::serial::write_str(" rip=");
@@ -327,8 +327,8 @@ extern "C" fn isr_ud_handler() -> u64 {
             crate::drivers::serial::write_str(" bytes=");
             for b in &cod[..n] {
                 const H: &[u8; 16] = b"0123456789abcdef";
-                let par = [H[(b >> 4) as usize], H[(b & 15) as usize], b' '];
-                crate::drivers::serial::write_str(core::str::from_utf8(&par).unwrap_or("?? "));
+                let pair = [H[(b >> 4) as usize], H[(b & 15) as usize], b' '];
+                crate::drivers::serial::write_str(core::str::from_utf8(&pair).unwrap_or("?? "));
             }
             crate::drivers::serial::write_str("cr4=");
             let cr4: usize;
@@ -338,12 +338,12 @@ extern "C" fn isr_ud_handler() -> u64 {
         }
         // (pid, rip) empaquetados en u64: pid en los bits altos no cabe con RIP de
         // 64 bits, así que se usa un hash simple y estable del par.
-        let clave = (pid.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (rip as u64)).wrapping_add(0x1234_5678);
+        let key = (pid.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (rip as u64)).wrapping_add(0x1234_5678);
         let ya = UD_REINTENTOS.load(Ordering::Relaxed);
-        if ya != clave {
+        if ya != key {
             let cr3 = crate::mem::paging::read_cr3();
-            if crate::mem::paging::fallo_ud_espurio(cr3, rip) {
-                UD_REINTENTOS.store(clave, Ordering::Relaxed);
+            if crate::mem::paging::spurious_ud_fault(cr3, rip) {
+                UD_REINTENTOS.store(key, Ordering::Relaxed);
                 crate::drivers::serial::write_str("[UD-ESPURIO] RIP=");
                 crate::drivers::serial::write_hex(rip);
                 crate::drivers::serial::write_str(" purgada la TLB y reintentado\n");

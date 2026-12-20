@@ -29,48 +29,48 @@ const LOCKED: u8 = 1;
 /// A mutual exclusion lock based on spinning
 /// [T-026] Secciones `lock_irqsave` abiertas en TODO el sistema (contador
 /// global y no por CPU: con IF=0 una CPU no cambia de contexto, así que el
-/// desequilibrio de otra CPU sólo hace a `respirar()` más conservador, nunca
+/// desequilibrio de otra CPU sólo hace a `breathe()` más conservador, nunca
 /// menos seguro).
 pub static IRQSAVE_PROF: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-pub fn en_seccion_irqsave() -> bool { IRQSAVE_PROF.load(Ordering::SeqCst) != 0 }
+pub fn in_irqsave_section() -> bool { IRQSAVE_PROF.load(Ordering::SeqCst) != 0 }
 
 /// [T-186, RFC-0025] Avisos de IRQ de dispositivo en curso en todo el sistema
 /// y, por CPU, en ésta. Mientras una CPU entrega el aviso de una IRQ con ruta
 /// (`ipc::irq_routed`/`ipc::notify_irq`), toda toma con espera (`lock()`) que
-/// haga se cuenta en `TOMAS_CON_ESPERA_EN_AVISO_IRQ`: esa toma podría ser de un
+/// haga se cuenta en `ACQUIRES_WAITING_IN_IRQ_NOTIFICATION`: esa toma podría ser de un
 /// cerrojo que el código interrumpido en esta misma CPU ya tiene, y entonces
 /// giraría para siempre con IF=0. `try_lock` no cuenta (nunca espera). El
 /// coste fuera de una IRQ es una carga atómica por `lock()`. [T-191] También
 /// marcan así todo su recorrido los manejadores de las IRQ 1 (teclado) y 12
 /// (ratón) del núcleo, con ruta o sin ella.
-pub static AVISOS_IRQ_EN_CURSO: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-static AVISO_IRQ_EN_CPU: [AtomicU8; crate::arch::smp::MAX_CPUS] =
+pub static IRQ_NOTIFICATIONS_IN_PROGRESS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static IRQ_NOTIFICATION_ON_CPU: [AtomicU8; crate::arch::smp::MAX_CPUS] =
     [const { AtomicU8::new(0) }; crate::arch::smp::MAX_CPUS];
-pub static TOMAS_CON_ESPERA_EN_AVISO_IRQ: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static ACQUIRES_WAITING_IN_IRQ_NOTIFICATION: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// Marca de aviso de IRQ en esta CPU: se quita al caer.
-pub struct MarcaAvisoIrq(usize);
+pub struct IrqNotificationMark(usize);
 
-pub fn entrar_aviso_irq() -> MarcaAvisoIrq {
-    let cpu = crate::arch::percpu::indice_actual().min(crate::arch::smp::MAX_CPUS - 1);
-    AVISO_IRQ_EN_CPU[cpu].fetch_add(1, Ordering::SeqCst);
-    AVISOS_IRQ_EN_CURSO.fetch_add(1, Ordering::SeqCst);
-    MarcaAvisoIrq(cpu)
+pub fn enter_irq_notification() -> IrqNotificationMark {
+    let cpu = crate::arch::percpu::current_index().min(crate::arch::smp::MAX_CPUS - 1);
+    IRQ_NOTIFICATION_ON_CPU[cpu].fetch_add(1, Ordering::SeqCst);
+    IRQ_NOTIFICATIONS_IN_PROGRESS.fetch_add(1, Ordering::SeqCst);
+    IrqNotificationMark(cpu)
 }
 
-impl Drop for MarcaAvisoIrq {
+impl Drop for IrqNotificationMark {
     fn drop(&mut self) {
-        AVISOS_IRQ_EN_CURSO.fetch_sub(1, Ordering::SeqCst);
-        AVISO_IRQ_EN_CPU[self.0].fetch_sub(1, Ordering::SeqCst);
+        IRQ_NOTIFICATIONS_IN_PROGRESS.fetch_sub(1, Ordering::SeqCst);
+        IRQ_NOTIFICATION_ON_CPU[self.0].fetch_sub(1, Ordering::SeqCst);
     }
 }
 
 #[cold]
 #[inline(never)]
-fn anotar_toma_en_aviso_irq() {
-    let cpu = crate::arch::percpu::indice_actual().min(crate::arch::smp::MAX_CPUS - 1);
-    if AVISO_IRQ_EN_CPU[cpu].load(Ordering::Relaxed) != 0 {
-        TOMAS_CON_ESPERA_EN_AVISO_IRQ.fetch_add(1, Ordering::Relaxed);
+fn record_acquire_in_irq_notification() {
+    let cpu = crate::arch::percpu::current_index().min(crate::arch::smp::MAX_CPUS - 1);
+    if IRQ_NOTIFICATION_ON_CPU[cpu].load(Ordering::Relaxed) != 0 {
+        ACQUIRES_WAITING_IN_IRQ_NOTIFICATION.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -117,7 +117,7 @@ impl<T> Spinlock<T> {
     /// Use `lock_irqsave()` pattern from BuddyAllocator for IRQ contexts.
     pub fn lock(&self) -> SpinlockGuard<'_, T> {
         // [T-186] ¿Una toma con espera dentro del aviso de una IRQ?
-        if AVISOS_IRQ_EN_CURSO.load(Ordering::Relaxed) != 0 { anotar_toma_en_aviso_irq(); }
+        if IRQ_NOTIFICATIONS_IN_PROGRESS.load(Ordering::Relaxed) != 0 { record_acquire_in_irq_notification(); }
         // Spin until lock is acquired
         loop {
             // Try to acquire with weak compare-exchange for performance
@@ -150,7 +150,7 @@ impl<T> Spinlock<T> {
     pub fn lock_irqsave(&self) -> SpinlockGuardIrq<'_, T> {
         let rflags: u64;
         unsafe { core::arch::asm!("pushfq; pop {}; cli", out(reg) rflags, options(nomem)); }
-        // [T-026] Profundidad de secciones irqsave de esta CPU: `paging::respirar()`
+        // [T-026] Profundidad de secciones irqsave de esta CPU: `paging::breathe()`
         // no abre interrupciones mientras sea > 0 (el IF=0 es de un cerrojo, no de FMASK).
         IRQSAVE_PROF.fetch_add(1, Ordering::SeqCst);
         let guard = core::mem::ManuallyDrop::new(self.lock());
@@ -277,12 +277,12 @@ mod tests {
 // (`try_read`, los intentos sin el cerrojo grande) ya no entran y se repiten
 // por el camino con el cerrojo grande; los que sí esperan (`read`) sólo miran
 // si hay escritor dentro.
-const RW_ESCRITOR: u32 = 1 << 31;
-const RW_PENDIENTE: u32 = 1 << 30;
-const RW_LECTORES: u32 = RW_PENDIENTE - 1;
+const RW_WRITER: u32 = 1 << 31;
+const RW_PENDING: u32 = 1 << 30;
+const RW_READERS: u32 = RW_PENDING - 1;
 
 pub struct RwSpin<T> {
-    estado: core::sync::atomic::AtomicU32,
+    state: core::sync::atomic::AtomicU32,
     data: UnsafeCell<T>,
 }
 
@@ -293,52 +293,52 @@ unsafe impl<T: Send> Send for RwSpin<T> {}
 unsafe impl<T: Send> Sync for RwSpin<T> {}
 
 pub struct RwSpinGuard<'a, T> { rw: &'a RwSpin<T> }
-pub struct RwSpinLectura<'a, T> { rw: &'a RwSpin<T> }
+pub struct RwSpinRead<'a, T> { rw: &'a RwSpin<T> }
 
 impl<T> RwSpin<T> {
     pub const fn new(data: T) -> Self {
-        RwSpin { estado: core::sync::atomic::AtomicU32::new(0), data: UnsafeCell::new(data) }
+        RwSpin { state: core::sync::atomic::AtomicU32::new(0), data: UnsafeCell::new(data) }
     }
 
     /// Exclusivo, sin esperar.
     pub fn try_lock(&self) -> Option<RwSpinGuard<'_, T>> {
-        let s = self.estado.load(Ordering::Relaxed);
-        if s & !RW_PENDIENTE != 0 { return None; }
-        self.estado.compare_exchange(s, RW_ESCRITOR, Ordering::Acquire, Ordering::Relaxed).ok()?;
+        let s = self.state.load(Ordering::Relaxed);
+        if s & !RW_PENDING != 0 { return None; }
+        self.state.compare_exchange(s, RW_WRITER, Ordering::Acquire, Ordering::Relaxed).ok()?;
         Some(RwSpinGuard { rw: self })
     }
 
     /// Exclusivo (gira; no toca IF, como `Spinlock::lock`).
     pub fn lock(&self) -> RwSpinGuard<'_, T> {
         loop {
-            let s = self.estado.load(Ordering::Relaxed);
-            if s & !RW_PENDIENTE == 0 {
-                if self.estado.compare_exchange_weak(s, RW_ESCRITOR, Ordering::Acquire, Ordering::Relaxed).is_ok() {
+            let s = self.state.load(Ordering::Relaxed);
+            if s & !RW_PENDING == 0 {
+                if self.state.compare_exchange_weak(s, RW_WRITER, Ordering::Acquire, Ordering::Relaxed).is_ok() {
                     return RwSpinGuard { rw: self };
                 }
-            } else if s & RW_PENDIENTE == 0 {
-                self.estado.fetch_or(RW_PENDIENTE, Ordering::Relaxed);
+            } else if s & RW_PENDING == 0 {
+                self.state.fetch_or(RW_PENDING, Ordering::Relaxed);
             }
             core::hint::spin_loop();
         }
     }
 
     /// Compartido, sin esperar: falla con un escritor dentro o esperando.
-    pub fn try_read(&self) -> Option<RwSpinLectura<'_, T>> {
-        let s = self.estado.load(Ordering::Relaxed);
-        if s & (RW_ESCRITOR | RW_PENDIENTE) != 0 || s & RW_LECTORES == RW_LECTORES { return None; }
-        self.estado.compare_exchange(s, s + 1, Ordering::Acquire, Ordering::Relaxed).ok()?;
-        Some(RwSpinLectura { rw: self })
+    pub fn try_read(&self) -> Option<RwSpinRead<'_, T>> {
+        let s = self.state.load(Ordering::Relaxed);
+        if s & (RW_WRITER | RW_PENDING) != 0 || s & RW_READERS == RW_READERS { return None; }
+        self.state.compare_exchange(s, s + 1, Ordering::Acquire, Ordering::Relaxed).ok()?;
+        Some(RwSpinRead { rw: self })
     }
 
     /// Compartido: espera sólo a que salga un escritor.
-    pub fn read(&self) -> RwSpinLectura<'_, T> {
+    pub fn read(&self) -> RwSpinRead<'_, T> {
         loop {
-            let s = self.estado.load(Ordering::Relaxed);
-            if s & RW_ESCRITOR == 0 && s & RW_LECTORES != RW_LECTORES
-                && self.estado.compare_exchange_weak(s, s + 1, Ordering::Acquire, Ordering::Relaxed).is_ok()
+            let s = self.state.load(Ordering::Relaxed);
+            if s & RW_WRITER == 0 && s & RW_READERS != RW_READERS
+                && self.state.compare_exchange_weak(s, s + 1, Ordering::Acquire, Ordering::Relaxed).is_ok()
             {
-                return RwSpinLectura { rw: self };
+                return RwSpinRead { rw: self };
             }
             core::hint::spin_loop();
         }
@@ -354,12 +354,12 @@ impl<'a, T> DerefMut for RwSpinGuard<'a, T> {
 }
 impl<'a, T> Drop for RwSpinGuard<'a, T> {
     // Conserva `PENDIENTE`: lo pudo poner otro escritor que espera.
-    fn drop(&mut self) { self.rw.estado.fetch_and(!RW_ESCRITOR, Ordering::Release); }
+    fn drop(&mut self) { self.rw.state.fetch_and(!RW_WRITER, Ordering::Release); }
 }
-impl<'a, T> Deref for RwSpinLectura<'a, T> {
+impl<'a, T> Deref for RwSpinRead<'a, T> {
     type Target = T;
     fn deref(&self) -> &T { unsafe { &*self.rw.data.get() } }
 }
-impl<'a, T> Drop for RwSpinLectura<'a, T> {
-    fn drop(&mut self) { self.rw.estado.fetch_sub(1, Ordering::Release); }
+impl<'a, T> Drop for RwSpinRead<'a, T> {
+    fn drop(&mut self) { self.rw.state.fetch_sub(1, Ordering::Release); }
 }

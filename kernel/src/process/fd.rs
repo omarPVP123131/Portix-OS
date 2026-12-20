@@ -67,9 +67,9 @@ pub fn fd_clone_entry(entry: &FdEntry) -> FdEntry {
 
 pub fn fd_alloc(proc: &mut Process, entry: FdEntry) -> Option<usize> {
     let limit = (proc.rlimit_nofile as usize).min(MAX_FDS);
-    // [2.2.0] En un intento sin el cerrojo grande (ver `bkl::marcar_fds`).
-    let attempt = crate::arch::bkl::intento_activo();
-    if attempt && !crate::arch::bkl::marcar_fds(proc.pid) { return None; }
+    // [2.2.0] En un intento sin el cerrojo grande (ver `bkl::mark_fds`).
+    let attempt = crate::arch::bkl::attempt_active();
+    if attempt && !crate::arch::bkl::mark_fds(proc.pid) { return None; }
     let fds = fd_table(proc);
     let mut r = None;
     for i in 0..limit {
@@ -107,7 +107,7 @@ pub fn fd_get(proc: &Process, fd: usize) -> Option<&FdEntry> {
 pub fn clone_fd_from_pid(target_pid: u64, target_fd: usize) -> Option<FdEntry> {
     if target_fd >= MAX_FDS { return None; }
     // Un hilo usa la tabla de su líder: se espera a cualquier intento.
-    crate::arch::bkl::leer_fds_ajenas(u64::MAX, || clone_fd_from_pid_inner(target_pid, target_fd))
+    crate::arch::bkl::read_foreign_fds(u64::MAX, || clone_fd_from_pid_inner(target_pid, target_fd))
 }
 
 fn clone_fd_from_pid_inner(target_pid: u64, target_fd: usize) -> Option<FdEntry> {
@@ -134,7 +134,7 @@ pub fn who_uses_path(point: &str) -> Option<(u64, alloc::string::String)> {
         if p == b"/" { return r.first() == Some(&b'/'); }
         r.len() >= p.len() && &r[..p.len()] == p && (r.len() == p.len() || r[p.len()] == b'/')
     };
-    crate::arch::bkl::leer_fds_ajenas(u64::MAX, || {
+    crate::arch::bkl::read_foreign_fds(u64::MAX, || {
         let ptab = PROCESS_TABLE.lock();
         for p in &ptab.processes {
             let proc = unsafe { &*p.as_ptr() };
@@ -221,8 +221,8 @@ pub fn fd_set_nonblocking(entry: &mut FdEntry, enable: bool) {
 
 pub fn fd_close(proc: &mut Process, fd: usize) {
     if fd < MAX_FDS {
-        let attempt = crate::arch::bkl::intento_activo();
-        if attempt && !crate::arch::bkl::marcar_fds(proc.pid) { return; }
+        let attempt = crate::arch::bkl::attempt_active();
+        if attempt && !crate::arch::bkl::mark_fds(proc.pid) { return; }
         let removed = fd_table(proc)[fd].take();
         if attempt { crate::arch::bkl::desmarcar_fds(); }
         if let Some(entry) = removed {
@@ -282,7 +282,7 @@ pub fn fd_entry_release(entry: FdEntry) {
 /// abierta `ofd`: referencias iniciales de un `flock`. Los hilos usan la tabla
 /// del líder, así que sólo se recorren líderes.
 pub fn count_ofd(ofd: u32) -> u32 {
-    crate::arch::bkl::leer_fds_ajenas(u64::MAX, || count_ofd_inner(ofd))
+    crate::arch::bkl::read_foreign_fds(u64::MAX, || count_ofd_inner(ofd))
 }
 
 fn count_ofd_inner(ofd: u32) -> u32 {

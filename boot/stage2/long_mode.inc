@@ -38,7 +38,7 @@ align 4
 rd_size         dd 0
 rd_total        dd 0
 rd_remain       dd 0
-rd_lecturas     dw 0
+rd_reads     dw 0
 ; [T-236] La marca la busca scripts/iso_rootfs.py en la imagen de arranque de
 ; la ISO y escribe detrás el dword: sectores de CD hasta ROOTFS.PXR de efi.img.
 align 4
@@ -250,14 +250,14 @@ build_bootinfo:
     ; [ISO-RAIZ] Módulo MODULE_ROOTFS si se cargó la raíz desde el CD.
     mov  eax, [rd_size]
     test eax, eax
-    jz   .sin_modulo
+    jz   .no_module
     or   qword [BOOTINFO_BASE + 0x20], BI_FLAG_MODULES
     mov  dword [BOOTINFO_BASE + 0xCC], BOOTINFO_MOD_OFFSET
     mov  dword [BOOTINFO_BASE + 0xD0], 1
     mov  qword [BOOTINFO_BASE + BOOTINFO_MOD_OFFSET + 0], RAMDISK_PHYS
     mov  [BOOTINFO_BASE + BOOTINFO_MOD_OFFSET + 8], rax
     mov  dword [BOOTINFO_BASE + BOOTINFO_MOD_OFFSET + 16], MODULE_ROOTFS
-.sin_modulo:
+.no_module:
 
     call build_memory_map
     call build_reserved_ranges

@@ -41,6 +41,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 
 | Español | Inglés | Notas |
 |---|---|---|
+| abortar | abort | |
 | abrir | open | |
 | activo, activa | active | |
 | acuse | ack | acuse de recibo |
@@ -69,6 +70,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | captura | capture | |
 | carga | load | |
 | cargar | load | |
+| carrera | race | carrera entre CPU |
 | celda | cell | |
 | cerrar | close | |
 | cerrojo | lock | |
@@ -86,9 +88,11 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | contenido | content | |
 | copia, copiar | copy | |
 | crear | create | |
+| crecer | grow | |
 | cuenta | count | cuenta de usuario es `account` |
 | cuerpo | body | |
 | datos, dato | data | |
+| descarte, descartar | discard | |
 | desplazamiento | offset | |
 | despertar | wake | |
 | destino | destination | |
@@ -99,6 +103,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | disco | disk | |
 | dispositivo | device | |
 | dueño | owner | |
+| duplicar | duplicate | |
 | ejecutar | execute | `run` para un programa o una prueba |
 | emisor | sender | |
 | enlace | link | |
@@ -108,8 +113,10 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | escritorio | desktop | |
 | espera, esperar | wait | |
 | esperado | expected | |
+| espurio | spurious | |
 | estacionar, estacionado | park, parked | |
 | estado | state | estado de salida de un proceso es `status` |
+| estrés | stress | prueba de estrés |
 | etiqueta | label | |
 | evento | event | |
 | fallo | failure | fallo de página es `fault` |
@@ -126,6 +133,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | grupo | group | |
 | guardar | save | |
 | guion | script | |
+| heredar | inherit | |
 | hijo | child | |
 | hilo | thread | |
 | huella | fingerprint | |
@@ -137,6 +145,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | instalar | install | |
 | intento | attempt | |
 | interno | inner | como sufijo, la variante sin cerrojo o sin comprobaciones: `count_ofd_inner` |
+| latido | heartbeat | |
 | leer, lectura | read | |
 | liberar | release | memoria o un marco: `free` |
 | libre | free | |
@@ -149,9 +158,11 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | lote | batch | |
 | marca | mark | |
 | marco | frame | marco de página o de pila |
+| materializar | materialize | dar marco a una página perezosa |
 | memoria | memory | |
 | modo | mode | |
 | montaje, montar | mount | |
+| montículo | heap | |
 | motivo | reason | |
 | nivel | level | |
 | nodo | node | |
@@ -160,6 +171,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | nuevo | new | |
 | objetivo | target | |
 | ocioso | idle | |
+| olvidar | forget | |
 | orden | order | orden de clasificación; la orden del usuario es `command` |
 | origen | source | |
 | padre | parent | |
@@ -167,6 +179,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | pantalla | screen | |
 | paquete | package | paquete de red es `packet` |
 | parte | part | |
+| patada | kick | IPI que despierta a una CPU ociosa |
 | pendiente | pending | |
 | perezoso | lazy | |
 | perfil | profile | |
@@ -175,24 +188,38 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | prefijo | prefix | |
 | preparar | prepare | |
 | proceso | process | |
+| profundidad | depth | |
 | prueba | test | |
 | puerto | port | |
 | punto | point | |
+| racha | run | `run_len` |
+| rama | branch | |
 | rango | range | |
 | raíz | root | |
+| rápido, rápida | fast | |
+| recortar | trim | |
 | recuperación | recovery | |
 | registro | log | registro de la CPU es `register` |
+| relleno, rellenar | fill | |
+| reproteger | reprotect | |
 | resolver | resolve | |
+| respaldo | fallback | |
+| respirar, respiro | breathe, breather | abrir las interrupciones a mitad de un trabajo largo |
 | resultado | result | |
+| retención | retain | |
 | retiro, retirar | retire | retirar un hilo o un líder; quitar de una lista es `remove` |
 | rodaja | slice | la rodaja de tiempo del planificador |
+| romper | break | romper un COW |
 | ruta | path | |
 | salida | output | salida de un proceso es `exit` |
 | sección | section | |
+| sello | stamp | |
 | señal | signal | |
 | serie | serial | el puerto serie |
 | sesión | session | |
 | siguiente | next | |
+| silencio | silence | |
+| soltar | release | soltar un cerrojo |
 | sonda | probe | |
 | sueño | sleep | |
 | suma, sumar | sum | |
@@ -205,9 +232,12 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | tiempo | time | |
 | tipo | kind | `type` es palabra clave de Rust |
 | título | title | |
+| toma, tomar | acquire | tomar un cerrojo |
 | tope | cap | |
+| trabajador | worker | |
 | trabajo | job | |
 | tramo | span | |
+| trampolín | trampoline | |
 | traza | trace | |
 | trozo | chunk | los trozos de la suite |
 | tubería | pipe | |

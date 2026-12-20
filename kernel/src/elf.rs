@@ -277,7 +277,7 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
         }
         // [CICLO 49 / Fase A] Nada de usuario sobre las zonas que el núcleo
         // todavía toca por identidad (tablas de arranque, bootinfo, montículo, MMIO).
-        if !paging::rango_usuario_permitido(vaddr, seg_end.max(vaddr + 1)) {
+        if !paging::user_range_allowed(vaddr, seg_end.max(vaddr + 1)) {
             return Err("segmento solapa memoria de identidad reservada del nucleo (Fase A)");
         }
 
@@ -297,7 +297,7 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
             let page_va = vaddr_page + i * PAGE_SIZE;
             // [T-026] Cada 64 páginas (256 KiB) del segmento pasan las IRQ
             // pendientes: la carga de un ELF grande llegaba a 900 ms con IF=0.
-            if i & 63 == 63 { paging::respirar(); }
+            if i & 63 == 63 { paging::breathe(); }
             // [CICLO 49 / T1] Un binario estático de distribución (musl, gcc -static)
             // se enlaza en 0x400000, dentro de la identidad física que el núcleo
             // hereda en PML4[0]. `translate` devolvía ese marco *físico del núcleo*
@@ -341,10 +341,10 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
             } else {
                 // [2.2.0] Página que el fichero cubre de punta a punta: la copia
                 // la sobrescribe entera, así que el marco no se pone a cero antes
-                // (era la mitad de `asignar`). Un fallo de copia aborta la carga
+                // (era la mitad de `allocate`). Un fallo de copia aborta la carga
                 // y el espacio nuevo se libera sin llegar a ejecutarse.
                 let entera = page_va >= vaddr && page_va + PAGE_SIZE <= vaddr + filesz;
-                let hva = if entera { paging::asignar_marco_usuario_sin_limpiar() } else { alloc_kernel_page() }.ok_or("OOM")?;
+                let hva = if entera { paging::allocate_user_frame_uncleared() } else { alloc_kernel_page() }.ok_or("OOM")?;
                 let t_c = pe::tsc();
                 if let Err(e) = paging::map_page(cr3, page_va, hva, flags) {
                     paging::free_page(hva); // allocation not yet owned by the mm
@@ -389,18 +389,18 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
     }
 
     if por_trozos {
-        let (tot, libres, pico, respaldo) = crate::mem::marcos::estadisticas();
+        let (tot, libres, pico, respaldo) = crate::mem::frame_alloc::stats();
         serial::linea(format_args!("[ELF] imagen cargada por trozos desde disco: {} bytes marcos={}/{} pico={} respaldo_heap={} refs_pico={} tabla_llena={}\n",
             fuente.len(), libres, tot, pico, respaldo as usize,
-            crate::mem::frames::PICO_RASTREADOS.load(core::sync::atomic::Ordering::Relaxed) as usize,
-            crate::mem::frames::TABLA_LLENA.load(core::sync::atomic::Ordering::Relaxed) as usize));
+            crate::mem::frames::PEAK_TRACKED.load(core::sync::atomic::Ordering::Relaxed) as usize,
+            crate::mem::frames::TABLE_FULL.load(core::sync::atomic::Ordering::Relaxed) as usize));
     }
     Ok(())
 }
 
 pub(crate) fn alloc_kernel_page() -> Option<usize> {
     // [Fase B.4] Marco de imagen de usuario: asignador de marcos, no montículo.
-    paging::asignar_marco_usuario()
+    paging::allocate_user_frame()
 }
 
 fn parse_elf(data: &[u8]) -> Result<ElfLoader, &'static str> {

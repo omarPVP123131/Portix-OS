@@ -41,7 +41,7 @@ pub static DEFERRED_MMS: core::sync::atomic::AtomicU64 = core::sync::atomic::Ato
 /// líder estacionado por exec).
 fn mm_in_use(cr3: u64, except: u64) -> bool {
     if cr3 == 0 { return false; }
-    if crate::arch::percpu::cr3_en_otra_cpu(cr3) || paging::read_cr3() == cr3 { return true; }
+    if crate::arch::percpu::cr3_on_other_cpu(cr3) || paging::read_cr3() == cr3 { return true; }
     let guard = PROCESS_TABLE.lock();
     guard.processes.iter().any(|p| unsafe {
         let q = p.as_ptr() as *const Process;
@@ -56,14 +56,14 @@ fn queue_gap() -> bool {
 /// Libera de verdad. BKL y nadie sobre `m.cr3`. Devuelve los marcos que volvieron
 /// a la lista libre (los compartidos por COW que aún tienen otro dueño no).
 fn release_mm(m: &DetachedMm) -> u64 {
-    assert!(crate::arch::bkl::soy_dueno(), "liberar_mm requires BKL");
+    assert!(crate::arch::bkl::is_owner(), "liberar_mm requires BKL");
     assert!(paging::read_cr3() != m.cr3, "liberar_mm: espacio cargado en esta CPU");
     // Marcos devueltos por ESTA CPU (con el BKL y sin ceder la CPU): la
     // diferencia del contador global mezclaba lo que asignaban las demás.
-    let before = crate::mem::marcos::LIBERADOS_TOTAL.de_esta_cpu();
+    let before = crate::mem::frame_alloc::FREED_TOTAL.of_this_cpu();
     let t_lib = crate::syscall::exec_profile::tsc(); // [2.2.0] /proc/perfil_exec
     if m.us_phys != 0 {
-        paging::liberar_marcos_usuario_contiguos(m.us_phys, USER_STACK_SIZE / PAGE_SIZE);
+        paging::free_user_frames_contiguous(m.us_phys, USER_STACK_SIZE / PAGE_SIZE);
     }
     if m.end_break > PROGRAM_BREAK_BASE {
         paging::free_user_heap_pages(m.cr3, PROGRAM_BREAK_BASE, m.end_break);
@@ -71,15 +71,15 @@ fn release_mm(m: &DetachedMm) -> u64 {
     if m.mmap_end > MMAP_BASE {
         paging::free_user_heap_pages(m.cr3, MMAP_BASE, m.mmap_end);
     }
-    { let (lo, hi) = low_window_free(m.image_end); paging::free_user_pages_dispersos(m.cr3, lo, hi); } // [Fase B.4]
-    { let (lo, hi) = extended_stack(); paging::free_user_pages_dispersos(m.cr3, lo, hi); } // [T-004]
+    { let (lo, hi) = low_window_free(m.image_end); paging::free_user_pages_scattered(m.cr3, lo, hi); } // [Fase B.4]
+    { let (lo, hi) = extended_stack(); paging::free_user_pages_scattered(m.cr3, lo, hi); } // [T-004]
     paging::free_address_space(m.cr3);
     crate::syscall::exec_profile::add(&crate::syscall::exec_profile::EXITS, 1);
     crate::syscall::exec_profile::add(&crate::syscall::exec_profile::EXIT_RELEASE_CYCLES, crate::syscall::exec_profile::tsc().wrapping_sub(t_lib));
-    let n = crate::mem::marcos::LIBERADOS_TOTAL.de_esta_cpu().wrapping_sub(before);
+    let n = crate::mem::frame_alloc::FREED_TOTAL.of_this_cpu().wrapping_sub(before);
     if m.pid != 0 {
         record_freed(m.pid, n);
-        let (tot, free, _, _) = crate::mem::marcos::estadisticas();
+        let (tot, free, _, _) = crate::mem::frame_alloc::stats();
         let _line = serial::process_line_block(); // [2.2.0] una sola linea; process_traces
         serial::write_str("PROC: zombie PID=");
         serial::write_usize(m.pid as usize);
@@ -135,7 +135,7 @@ pub fn hand_over_mm(m: DetachedMm, except: u64) -> Result<(), DetachedMm> {
 /// Reintenta la cola: libera los espacios que ya nadie usa. Con BKL (todos
 /// los que tocan la cola lo tienen); barato si está vacía.
 pub fn retry_pending_mms() {
-    if !crate::arch::bkl::soy_dueno() { return; }
+    if !crate::arch::bkl::is_owner() { return; }
     let all = {
         let mut queue = PENDING_MMS.lock();
         if queue.iter().all(|e| e.is_none()) { return; }
@@ -158,7 +158,7 @@ pub fn retry_pending_mms() {
 /// final), `rss_at_death` y `freed_on_exit`. Con la cola llena y el
 /// espacio en uso no se toca nada: lo libera `process_exit` al recogerlo.
 pub fn release_mm_on_exit(pid: u64) {
-    assert!(crate::arch::bkl::soy_dueno(), "liberar_mm_al_salir requires BKL");
+    assert!(crate::arch::bkl::is_owner(), "liberar_mm_al_salir requires BKL");
     retry_pending_mms();
     let data = with_process(pid, |p| {
         if p.is_thread || p.exec_retiring || p.exec_parked || p.cr3 == 0 { None }
@@ -203,7 +203,7 @@ pub fn release_mm_on_exit(pid: u64) {
 }
 
 pub fn process_exit(pid: u64, code: i32) {
-    assert!(crate::arch::bkl::soy_dueno(), "process_exit requires BKL");
+    assert!(crate::arch::bkl::is_owner(), "process_exit requires BKL");
     // [2.2.0] Último muestreo del RSS antes de liberar la memoria (fuera de la
     // tabla: recorrer las tablas de páginas no debe retener su spinlock).
     let rss_final = with_process(pid, |p| if p.is_thread { 0 } else { p.cr3 })
@@ -250,7 +250,7 @@ pub fn process_exit(pid: u64, code: i32) {
         unsafe {
             // [T-003] balance de marcos físicos al salir (detecta fugas); antes de
             // tomar la línea, que corta las interrupciones.
-            let (tot, free, peak, fallback) = crate::mem::marcos::estadisticas();
+            let (tot, free, peak, fallback) = crate::mem::frame_alloc::stats();
             { // la línea se suelta al acabar: lo que sigue puede esperar a otras CPU
             let _line = serial::process_line_block(); // [2.2.0] una sola linea; process_traces
             serial::write_str("PROC: exit PID=");
@@ -266,7 +266,7 @@ pub fn process_exit(pid: u64, code: i32) {
                 serial::write_str(" respaldo_heap="); serial::write_usize(fallback as usize);
                 // [T-041] Liberaciones rechazadas por no ser RAM del firmware.
                 serial::write_str(" liberados_ignorados=");
-                serial::write_usize(crate::mem::marcos::LIBERADOS_IGNORADOS.load(core::sync::atomic::Ordering::Relaxed) as usize);
+                serial::write_usize(crate::mem::frame_alloc::FREES_IGNORED.load(core::sync::atomic::Ordering::Relaxed) as usize);
             }
             if (*ptr).exception_signals > 0 { // [T-020]
                 serial::write_str(" senales_por_excepcion="); serial::write_usize((*ptr).exception_signals as usize);
@@ -426,15 +426,15 @@ pub fn process_exit(pid: u64, code: i32) {
     if cr3_liberable {
         let m = DetachedMm { pid: 0, cr3, us_phys, end_break, mmap_end, image_end: image_end_limit };
         if let Err(m) = hand_over_mm(m, 0) {
-            let d_cgn = crate::arch::bkl::soltar_todo();
+            let d_cgn = crate::arch::bkl::release_all();
             let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
             let t0 = crate::time::pit::ticks();
             unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
-            while crate::arch::percpu::cr3_en_otra_cpu(cr3) && crate::time::pit::ticks().wrapping_sub(t0) < 200 {
+            while crate::arch::percpu::cr3_on_other_cpu(cr3) && crate::time::pit::ticks().wrapping_sub(t0) < 200 {
                 core::hint::spin_loop();
             }
             if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
-            crate::arch::bkl::retomar(d_cgn);
+            crate::arch::bkl::reacquire(d_cgn);
             if mm_in_use(cr3, 0) {
                 serial::write_str("[E3d] exit PID=");
                 serial::write_usize(pid as usize);

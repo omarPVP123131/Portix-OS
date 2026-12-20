@@ -18,7 +18,7 @@
 // Tabla hash de direccionamiento abierto, estática (sin asignaciones dinámicas
 // dentro del propio gestor de memoria) y protegida por un cerrojo de giro.
 //
-// [2.2.0] Los marcos del asignador de marcos (`mem::marcos`, casi toda la RAM
+// [2.2.0] Los marcos del asignador de marcos (`mem::frame_alloc`, casi toda la RAM
 // de usuario) llevan la cuenta en un contador atómico POR MARCO (`COUNTS`,
 // 2 bytes cada uno, índice = número de marco): sin cerrojo y sin límite. La
 // tabla hash queda para lo que viene del montículo (el respaldo cuando no hay
@@ -31,20 +31,20 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 use core::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 use crate::arch::spinlock::Spinlock;
-use crate::mem::marcos::{MARCOS_BASE, MARCOS_LIMITE};
+use crate::mem::frame_alloc::{FRAMES_BASE, FRAMES_LIMIT};
 
 /// [2.2.0] Cuenta por marco del asignador de marcos (0 = no rastreado).
-const FRAME_COUNT: usize = (MARCOS_LIMITE - MARCOS_BASE) / 4096;
+const FRAME_COUNT: usize = (FRAMES_LIMIT - FRAMES_BASE) / 4096;
 #[allow(clippy::declare_interior_mutable_const)]
 const ZERO_COUNT: AtomicU16 = AtomicU16::new(0);
 static COUNTS: [AtomicU16; FRAME_COUNT] = [ZERO_COUNT; FRAME_COUNT];
 /// Marcos con cuenta > 0 en `COUNTS` (por CPU: sube al pasar de 0 a 1 y baja
 /// al volver a 0; la suma de las celdas da la cifra).
-static TRACKED_FRAMES: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
+static TRACKED_FRAMES: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
 
 #[inline]
 fn frame_slot(paddr: usize) -> Option<&'static AtomicU16> {
-    if paddr >= MARCOS_BASE && paddr < MARCOS_LIMITE { Some(&COUNTS[(paddr - MARCOS_BASE) >> 12]) } else { None }
+    if paddr >= FRAMES_BASE && paddr < FRAMES_LIMIT { Some(&COUNTS[(paddr - FRAMES_BASE) >> 12]) } else { None }
 }
 
 /// Suma 1 a la cuenta del marco. `only_tracked`: sólo si ya era > 0.
@@ -66,33 +66,33 @@ fn slot_add(c: &AtomicU16, only_tracked: bool) -> Option<u32> {
 }
 
 const SLOTS: usize = 16384; // 16384 marcos = 64 MiB de imágenes rastreables
-const VACIO: u64 = 0;
+const EMPTY: u64 = 0;
 // [2.2.0] Sin lápidas: borrar desplaza hacia atrás el resto del racimo
-// (`Tabla::quitar`). Antes un marco liberado dejaba una lápida que nadie
+// (`Table::remove`). Antes un marco liberado dejaba una lápida que nadie
 // limpiaba; cada fork + exit sumaba más, y buscar un marco NO rastreado (cada
 // página anónima que libera munmap o exit) recorría las lápidas hasta un hueco
 // vacío: el munmap de una página pasaba de ~5 200 a ~18 000 ciclos (TCG) sólo
 // por haber hecho antes unos fork, y crecía con el tiempo encendido, hasta
 // 16 384 sondeos por página con el cerrojo de la tabla tomado.
 
-struct Tabla {
-    clave: [u64; SLOTS],
-    cuenta: [u32; SLOTS],
-    rastreados: usize,
+struct Table {
+    key: [u64; SLOTS],
+    count: [u32; SLOTS],
+    tracked: usize,
 }
 
-static TABLA: Spinlock<Tabla> = Spinlock::new(Tabla {
-    clave: [VACIO; SLOTS],
-    cuenta: [0; SLOTS],
-    rastreados: 0,
+static TABLE: Spinlock<Table> = Spinlock::new(Table {
+    key: [EMPTY; SLOTS],
+    count: [0; SLOTS],
+    tracked: 0,
 });
 
-pub static COPIAS_EVITADAS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
-pub static COPIAS_REALIZADAS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
-pub static LIBERADOS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
-pub static RETENCIONES_FORK: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
-pub static PICO_RASTREADOS: AtomicU64 = AtomicU64::new(0);
-pub static TABLA_LLENA: AtomicU64 = AtomicU64::new(0);
+pub static COPIES_AVOIDED: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
+pub static COPIES_DONE: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
+pub static FREED: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
+pub static FORK_RETAINS: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
+pub static PEAK_TRACKED: AtomicU64 = AtomicU64::new(0);
+pub static TABLE_FULL: AtomicU64 = AtomicU64::new(0);
 
 #[inline]
 fn hash(paddr: u64) -> usize {
@@ -101,26 +101,26 @@ fn hash(paddr: u64) -> usize {
     ((x >> 20) as usize) & (SLOTS - 1)
 }
 
-impl Tabla {
-    fn buscar(&self, paddr: u64) -> Option<usize> {
+impl Table {
+    fn find(&self, paddr: u64) -> Option<usize> {
         let mut i = hash(paddr);
         for _ in 0..SLOTS {
-            let k = self.clave[i];
-            if k == VACIO { return None; }
+            let k = self.key[i];
+            if k == EMPTY { return None; }
             if k == paddr { return Some(i); }
             i = (i + 1) & (SLOTS - 1);
         }
         None
     }
 
-    fn insertar(&mut self, paddr: u64) -> Option<usize> {
+    fn insert(&mut self, paddr: u64) -> Option<usize> {
         let mut i = hash(paddr);
         for _ in 0..SLOTS {
-            let k = self.clave[i];
+            let k = self.key[i];
             if k == paddr { return Some(i); }
-            if k == VACIO {
-                self.clave[i] = paddr;
-                self.cuenta[i] = 0;
+            if k == EMPTY {
+                self.key[i] = paddr;
+                self.count[i] = 0;
                 return Some(i);
             }
             i = (i + 1) & (SLOTS - 1);
@@ -131,47 +131,47 @@ impl Tabla {
     /// cada clave siguiente del racimo cuyo hueco de origen no cae en (i, j]
     /// se adelanta a `i`, que pasa a ser su ranura antigua; al llegar a un
     /// hueco vacío, la última ranura liberada queda vacía.
-    fn quitar(&mut self, mut i: usize) {
+    fn remove(&mut self, mut i: usize) {
         let mut j = i;
         loop {
             j = (j + 1) & (SLOTS - 1);
-            let k = self.clave[j];
-            if k == VACIO { break; }
+            let k = self.key[j];
+            if k == EMPTY { break; }
             let h = hash(k);
-            let en_rango = if i <= j { i < h && h <= j } else { i < h || h <= j };
-            if !en_rango {
-                self.clave[i] = k;
-                self.cuenta[i] = self.cuenta[j];
+            let in_range = if i <= j { i < h && h <= j } else { i < h || h <= j };
+            if !in_range {
+                self.key[i] = k;
+                self.count[i] = self.count[j];
                 i = j;
             }
         }
-        self.clave[i] = VACIO;
-        self.cuenta[i] = 0;
+        self.key[i] = EMPTY;
+        self.count[i] = 0;
     }
 }
 
 #[inline]
-fn valido(paddr: usize) -> bool {
+fn valid(paddr: usize) -> bool {
     paddr != 0 && (paddr & 0xFFF) == 0 && crate::mem::paging::is_dynamic_addr(paddr)
 }
 
 /// Registra el marco (o incrementa su cuenta). Devuelve la cuenta resultante.
 pub fn retain(paddr: usize) -> u32 {
     let paddr = crate::mem::paging::virt_to_phys(paddr); // [Fase B.2] clave siempre física
-    if !valido(paddr) { return 0; }
+    if !valid(paddr) { return 0; }
     if let Some(c) = frame_slot(paddr) { return slot_add(c, false).unwrap_or(0); }
-    let mut t = TABLA.lock();
-    let Some(i) = t.insertar(paddr as u64) else {
-        TABLA_LLENA.fetch_add(1, Ordering::Relaxed);
+    let mut t = TABLE.lock();
+    let Some(i) = t.insert(paddr as u64) else {
+        TABLE_FULL.fetch_add(1, Ordering::Relaxed);
         return 0;
     };
-    if t.cuenta[i] == 0 {
-        t.rastreados += 1;
-        let r = t.rastreados as u64 + TRACKED_FRAMES.load(Ordering::Relaxed);
-        if r > PICO_RASTREADOS.load(Ordering::Relaxed) { PICO_RASTREADOS.store(r, Ordering::Relaxed); }
+    if t.count[i] == 0 {
+        t.tracked += 1;
+        let r = t.tracked as u64 + TRACKED_FRAMES.load(Ordering::Relaxed);
+        if r > PEAK_TRACKED.load(Ordering::Relaxed) { PEAK_TRACKED.store(r, Ordering::Relaxed); }
     }
-    t.cuenta[i] = t.cuenta[i].saturating_add(1);
-    t.cuenta[i]
+    t.count[i] = t.count[i].saturating_add(1);
+    t.count[i]
 }
 
 /// Incrementa la cuenta SÓLO si el marco ya está rastreado (compartición en
@@ -179,25 +179,25 @@ pub fn retain(paddr: usize) -> u32 {
 /// desde un único dueño dejaría colgado al otro.
 pub fn retain_if_tracked(paddr: usize) -> Option<u32> {
     let paddr = crate::mem::paging::virt_to_phys(paddr); // [Fase B.2] clave siempre física
-    if !valido(paddr) { return None; }
+    if !valid(paddr) { return None; }
     if let Some(c) = frame_slot(paddr) {
         let r = slot_add(c, true)?;
-        RETENCIONES_FORK.fetch_add(1, Ordering::Relaxed);
+        FORK_RETAINS.fetch_add(1, Ordering::Relaxed);
         return Some(r);
     }
-    let mut t = TABLA.lock();
-    let i = t.buscar(paddr as u64)?;
-    if t.cuenta[i] == 0 { return None; }
-    t.cuenta[i] = t.cuenta[i].saturating_add(1);
-    RETENCIONES_FORK.fetch_add(1, Ordering::Relaxed);
-    Some(t.cuenta[i])
+    let mut t = TABLE.lock();
+    let i = t.find(paddr as u64)?;
+    if t.count[i] == 0 { return None; }
+    t.count[i] = t.count[i].saturating_add(1);
+    FORK_RETAINS.fetch_add(1, Ordering::Relaxed);
+    Some(t.count[i])
 }
 
 /// Decrementa la cuenta. `Some(0)` = el llamador era el último dueño y DEBE
 /// liberar el marco; `None` = marco no rastreado (no tocar).
 pub fn release(paddr: usize) -> Option<u32> {
     let paddr = crate::mem::paging::virt_to_phys(paddr); // [Fase B.2] clave siempre física
-    if !valido(paddr) { return None; }
+    if !valid(paddr) { return None; }
     if let Some(c) = frame_slot(paddr) {
         let mut v = c.load(Ordering::Relaxed);
         loop {
@@ -210,19 +210,19 @@ pub fn release(paddr: usize) -> Option<u32> {
         }
         if v == 1 {
             TRACKED_FRAMES.add_n(u64::MAX); // -1
-            LIBERADOS.fetch_add(1, Ordering::Relaxed);
+            FREED.fetch_add(1, Ordering::Relaxed);
         }
         return Some(v as u32 - 1);
     }
-    let mut t = TABLA.lock();
-    let i = t.buscar(paddr as u64)?;
-    if t.cuenta[i] == 0 { return None; }
-    t.cuenta[i] -= 1;
-    let c = t.cuenta[i];
+    let mut t = TABLE.lock();
+    let i = t.find(paddr as u64)?;
+    if t.count[i] == 0 { return None; }
+    t.count[i] -= 1;
+    let c = t.count[i];
     if c == 0 {
-        t.quitar(i);
-        t.rastreados = t.rastreados.saturating_sub(1);
-        LIBERADOS.fetch_add(1, Ordering::Relaxed);
+        t.remove(i);
+        t.tracked = t.tracked.saturating_sub(1);
+        FREED.fetch_add(1, Ordering::Relaxed);
     }
     Some(c)
 }
@@ -231,61 +231,61 @@ pub fn release(paddr: usize) -> Option<u32> {
 /// COW sin el cerrojo grande corre con IF=0 y no debe esperar el de `TABLA`.
 pub fn lockfree(paddr: usize) -> bool {
     let paddr = crate::mem::paging::virt_to_phys(paddr);
-    valido(paddr) && frame_slot(paddr).is_some()
+    valid(paddr) && frame_slot(paddr).is_some()
 }
 
 /// Cuenta actual del marco (0 = no rastreado).
 pub fn count(paddr: usize) -> u32 {
     let paddr = crate::mem::paging::virt_to_phys(paddr); // [Fase B.2] clave siempre física
-    if !valido(paddr) { return 0; }
+    if !valid(paddr) { return 0; }
     if let Some(c) = frame_slot(paddr) { return c.load(Ordering::Acquire) as u32; }
-    let t = TABLA.lock();
-    match t.buscar(paddr as u64) { Some(i) => t.cuenta[i], None => 0 }
+    let t = TABLE.lock();
+    match t.find(paddr as u64) { Some(i) => t.count[i], None => 0 }
 }
 
 /// Instantánea: (rastreados, compartidos ≥2, suma de referencias).
 /// [2.2.0] Suma también los marcos de `COUNTS` (recorrido entero: sólo para
 /// procfs y diagnóstico) y actualiza el pico con esa cifra.
 pub fn snapshot() -> (usize, usize, u64) {
-    let (mut rastreados, mut compartidos, mut refs) = {
-        let t = TABLA.lock();
-        let mut compartidos = 0usize;
+    let (mut tracked, mut shared_frames, mut refs) = {
+        let t = TABLE.lock();
+        let mut shared_frames = 0usize;
         let mut refs = 0u64;
         for i in 0..SLOTS {
-            let k = t.clave[i];
-            if k == VACIO { continue; }
-            let c = t.cuenta[i];
-            if c >= 2 { compartidos += 1; }
+            let k = t.key[i];
+            if k == EMPTY { continue; }
+            let c = t.count[i];
+            if c >= 2 { shared_frames += 1; }
             refs += c as u64;
         }
-        (t.rastreados, compartidos, refs)
+        (t.tracked, shared_frames, refs)
     };
     for c in COUNTS.iter() {
         let v = c.load(Ordering::Relaxed);
         if v == 0 { continue; }
-        rastreados += 1;
-        if v >= 2 { compartidos += 1; }
+        tracked += 1;
+        if v >= 2 { shared_frames += 1; }
         refs += v as u64;
     }
-    let r = rastreados as u64;
-    if r > PICO_RASTREADOS.load(Ordering::Relaxed) { PICO_RASTREADOS.store(r, Ordering::Relaxed); }
-    (rastreados, compartidos, refs)
+    let r = tracked as u64;
+    if r > PEAK_TRACKED.load(Ordering::Relaxed) { PEAK_TRACKED.store(r, Ordering::Relaxed); }
+    (tracked, shared_frames, refs)
 }
 
 
 /// Informe textual para `/proc/frames` y el comando `cow`.
-pub fn informe() -> alloc::string::String {
+pub fn report() -> alloc::string::String {
     use core::fmt::Write;
-    let (rastreados, compartidos, refs) = snapshot();
+    let (tracked, shared_frames, refs) = snapshot();
     let mut s = alloc::string::String::new();
     let _ = writeln!(s, "[COW-REFCOUNT] marcos rastreados={} compartidos={} referencias={} pico={}",
-                     rastreados, compartidos, refs, PICO_RASTREADOS.load(Ordering::Relaxed));
+                     tracked, shared_frames, refs, PEAK_TRACKED.load(Ordering::Relaxed));
     let _ = writeln!(s, "[COW-REFCOUNT] copias evitadas (ultimo dueno)={} copias realizadas={} liberados al llegar a 0={} retenciones en fork={} tabla llena={}",
-                     COPIAS_EVITADAS.load(Ordering::Relaxed), COPIAS_REALIZADAS.load(Ordering::Relaxed),
-                     LIBERADOS.load(Ordering::Relaxed), RETENCIONES_FORK.load(Ordering::Relaxed),
-                     TABLA_LLENA.load(Ordering::Relaxed));
+                     COPIES_AVOIDED.load(Ordering::Relaxed), COPIES_DONE.load(Ordering::Relaxed),
+                     FREED.load(Ordering::Relaxed), FORK_RETAINS.load(Ordering::Relaxed),
+                     TABLE_FULL.load(Ordering::Relaxed));
     // [T-160] Copias privadas de ptrace(POKE) sobre paginas de solo lectura compartidas.
     let _ = writeln!(s, "[COW-REFCOUNT] copias privadas de ptrace POKE={}",
-                     crate::mem::paging::POKE_COPIAS.load(Ordering::Relaxed));
+                     crate::mem::paging::POKE_COPIES.load(Ordering::Relaxed));
     s
 }

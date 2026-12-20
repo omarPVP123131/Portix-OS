@@ -1,5 +1,9 @@
 """Regresión estructural: los marcos no vuelven al asignador antes del TLB shootdown."""
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rust_source  # noqa: E402
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -82,7 +86,7 @@ class TlbReclamation(unittest.TestCase):
 
 
 class TlbLifecycle(unittest.TestCase):
-    process = (ROOT / "kernel/src/process/mod.rs").read_text()
+    process = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
 
     def test_exec_lider_retira_hermanos_y_espera_cr3(self):
         body = function_body(self.process, "pub fn execve_desde_hilo(")
@@ -132,8 +136,8 @@ class TlbLifecycle(unittest.TestCase):
 
 class SecondaryExecRetirement(unittest.TestCase):
     def test_active_leader_parks_without_reaping_mm(self):
-        proc = (ROOT / "kernel/src/process/mod.rs").read_text()
-        sched = (ROOT / "kernel/src/process/scheduler.rs").read_text()
+        proc = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
+        sched = rust_source.read_module(ROOT / "kernel/src/process/scheduler.rs")
         body = function_body(proc, "pub fn execve_desde_hilo(")
         self.assertNotIn("terminar_hilo_del_grupo(tgid, 0)", body)
         self.assertLess(body.index("let solos = esperar_sin_cgn"), body.index("exec_solicitar_retiro_lider(tgid, token)?"))
@@ -202,7 +206,7 @@ class ExecCandidateRollback(unittest.TestCase):
 
 class ExecCancellation(unittest.TestCase):
     def test_cancel_rechecked_under_bkl_before_park(self):
-        signals = (ROOT / "kernel/src/process/signals.rs").read_text()
+        signals = rust_source.read_module(ROOT / "kernel/src/process/signals.rs")
         body = function_body(signals, "pub fn deliver_pending(")
         guard = body.index("let _retire = crate::arch::bkl::Guard::tomar()")
         check = body.index("if unsafe { (*cur).exec_retirando } &&", guard)
@@ -210,7 +214,7 @@ class ExecCancellation(unittest.TestCase):
         self.assertLess(check, body.index("super::scheduler::process_exit_trampoline()", check))
 
     def test_request_does_not_inject_user_signal_and_clears_on_timeout(self):
-        proc = (ROOT / "kernel/src/process/mod.rs").read_text()
+        proc = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
         body = function_body(proc, "fn exec_solicitar_retiro_lider(")
         self.assertNotIn("sig_pending", body)
         self.assertNotIn("terminar_hilo_del_grupo", body)
@@ -228,7 +232,7 @@ class ExecTransactionOwnership(unittest.TestCase):
         self.assertLess(body.index("drop(exec_transaccion)"), body.index("crate::arch::smp::ap_ir_a_ocioso()"))
 
     def test_token_guard_has_no_process_pointer_and_moves_with_identity(self):
-        proc = (ROOT / "kernel/src/process/mod.rs").read_text()
+        proc = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
         self.assertIn("pub struct ExecTransaccion { token: u64 }", proc)
         drop = function_body(proc, "impl Drop for ExecTransaccion")
         self.assertIn("(*p).exec_transaccion == self.token", drop)
@@ -238,7 +242,7 @@ class ExecTransactionOwnership(unittest.TestCase):
         self.assertIn("drop(tabla_identidad)", body)
 
     def test_ack_revalidated_with_owner_after_wait(self):
-        proc = (ROOT / "kernel/src/process/mod.rs").read_text()
+        proc = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
         body = function_body(proc, "fn exec_solicitar_retiro_lider(")
         self.assertIn("let ok = observado && exec_lider_acusado(tgid, token)", body)
         ack = function_body(proc, "fn exec_lider_acusado(")
@@ -248,7 +252,7 @@ class ExecTransactionOwnership(unittest.TestCase):
 
 class CloneDuringExec(unittest.TestCase):
     def test_thread_rejected_before_any_candidate_allocation(self):
-        proc = (ROOT / "kernel/src/process/mod.rs").read_text()
+        proc = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
         body = function_body(proc, "pub fn process_clone_thread(")
         check = body.index("if lider.exec_transaccion != 0")
         self.assertLess(body.index("assert!(crate::arch::bkl::soy_dueno()"), check)
@@ -311,7 +315,7 @@ class ExecRetirementInterruptState(unittest.TestCase):
 
 class DispatchRetirement(unittest.TestCase):
     def test_claim_and_owner_decision_share_table_lock(self):
-        proc = (ROOT / 'kernel/src/process/mod.rs').read_text()
+        proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
         body = function_body(proc, 'pub fn terminar_hilo_del_grupo(')
         self.assertIn('assert!(crate::arch::bkl::soy_dueno()', body)
         decision = function_body(body, 'let cpu =')
@@ -323,20 +327,20 @@ class DispatchRetirement(unittest.TestCase):
         self.assertLess(body.index('let cpu ='), body.index('process_exit(t, code)'))
 
     def test_scheduler_and_manual_entry_exclude_retirement_claim(self):
-        scheduler = (ROOT / 'kernel/src/process/scheduler.rs').read_text()
+        scheduler = rust_source.read_module(ROOT / 'kernel/src/process/scheduler.rs')
         body = function_body(scheduler, 'pub unsafe fn pick_next_ready(')
         self.assertEqual(body.count('!(*ptr).retiro_reclamando'), 2)
-        proc = (ROOT / 'kernel/src/process/mod.rs').read_text()
+        proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
         enter = function_body(proc, 'pub fn set_current(')
         self.assertLess(enter.index('(*target).retiro_reclamando'), enter.index('(*target).state = ProcessState::Running'))
         alloc = function_body(proc, 'fn alloc_slot_and_pid(')
         self.assertIn('(*pp).retiro_reclamando = false', alloc)
 
     def test_zombie_requires_stack_handoff_not_state_alone(self):
-        proc = (ROOT / 'kernel/src/process/mod.rs').read_text()
+        proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
         body = function_body(proc, 'pub fn terminar_hilo_del_grupo(')
         self.assertIn('p.en_cpu == types::SIN_CPU && p.kernel_stack_base == 0', body)
-        scheduler = (ROOT / 'kernel/src/process/scheduler.rs').read_text()
+        scheduler = rust_source.read_module(ROOT / 'kernel/src/process/scheduler.rs')
         exit = function_body(scheduler, 'pub extern "C" fn process_exit_trampoline(')
         self.assertLess(exit.index('crate::process::diferir_pila_propia(pid)'), exit.index('(*cur).state = ProcessState::Zombie'))
         self.assertLess(exit.index('paging::write_cr3(kcr3)'), exit.index('(*cur).state = ProcessState::Zombie'))
@@ -349,7 +353,7 @@ class DispatchWindowProbe(unittest.TestCase):
         self.assertLess(tick.index('pick_next_ready()'), tick.index('exec_test_dispatch_pause(next)'))
         self.assertLess(tick.index('exec_test_dispatch_pause(next)'), tick.index('preparar_cpu_para(next)'))
         self.assertIn('#[cfg(portix_tlb_fault_test)]\n        crate::process::exec_test_dispatch_pause(next)', tick)
-        proc = (ROOT / 'kernel/src/process/mod.rs').read_text()
+        proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
         hook = function_body(proc, 'pub unsafe fn exec_test_dispatch_pause(')
         self.assertIn('assert_eq!(crate::arch::percpu::pid_actual(), 0)', hook)
         self.assertNotIn('PROCESS_TABLE.lock()', hook)
@@ -361,7 +365,7 @@ class DispatchWindowProbe(unittest.TestCase):
 
 class LeaderClosure(unittest.TestCase):
     def test_request_by_identity_never_reaps_or_publishes_zombie(self):
-        proc = (ROOT / 'kernel/src/process/mod.rs').read_text()
+        proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
         body = function_body(proc, 'pub fn solicitar_cierre_lider(')
         self.assertIn('assert!(crate::arch::bkl::soy_dueno()', body)
         decision = function_body(body, 'let cpu =')
@@ -376,8 +380,10 @@ class LeaderClosure(unittest.TestCase):
         self.assertNotIn('write_cr3(', body)
 
     def test_all_three_callers_use_request_not_snapshot_close(self):
-        proc = (ROOT / 'kernel/src/process/mod.rs').read_text()
-        self.assertNotIn('cerrar_lider_dormido', proc)
+        proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
+        # T-261: el módulo entero incluye un comentario del planificador que la nombra; lo que
+        # no puede volver es la función ni una llamada.
+        self.assertNotIn('cerrar_lider_dormido(', proc)
         self.assertNotIn('cerrar_lider_dormido', SYSCALL)
         for signature in ['fn sys_exit_hilo(', 'fn sys_exit_group(']:
             body = function_body(SYSCALL, signature)
@@ -387,7 +393,7 @@ class LeaderClosure(unittest.TestCase):
         self.assertIn('solicitar_cierre_lider(tgid, code, term_signal)', fatal)
 
     def test_fd_cleanup_is_local_and_preserves_exec_candidate_handoff(self):
-        scheduler = (ROOT / 'kernel/src/process/scheduler.rs').read_text()
+        scheduler = rust_source.read_module(ROOT / 'kernel/src/process/scheduler.rs')
         body = function_body(scheduler, 'pub extern "C" fn process_exit_trampoline(')
         self.assertIn('if !(*cur).exec_retirando && !(*cur).es_hilo', body)
         self.assertLess(body.index('diferir_pila_propia(pid)'), body.index('super::fd_close('))
@@ -396,7 +402,7 @@ class LeaderClosure(unittest.TestCase):
 
 class LeaderDispatchProbe(unittest.TestCase):
     def test_pause_selects_leader_and_release_requires_owned_non_zombie(self):
-        proc = (ROOT / 'kernel/src/process/mod.rs').read_text()
+        proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
         pause = function_body(proc, 'pub unsafe fn exec_test_dispatch_pause(')
         self.assertIn('!(*next).es_hilo && (*next).pid == group', pause)
         request = function_body(proc, 'pub fn solicitar_cierre_lider(')
@@ -443,7 +449,7 @@ class FatalExceptionExit(unittest.TestCase):
 
 class ExitHandoffContract(unittest.TestCase):
     def test_fail_closed_checks_precede_identity_and_resource_changes(self):
-        proc = (ROOT / 'kernel/src/process/mod.rs').read_text()
+        proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
         body = function_body(proc, 'pub fn process_exit(')
         self.assertLess(body.index('assert!(crate::arch::bkl::soy_dueno()'), body.index('PROCESS_TABLE.lock()'))
         check = body.index('assert!(salida_tiene_handoff(')
@@ -455,7 +461,7 @@ class ExitHandoffContract(unittest.TestCase):
         self.assertIn('.map_or(true, |end| rsp >= base && rsp < end)', body)
 
     def test_predicate_never_allows_a_claim_to_override_cpu_ownership(self):
-        proc = (ROOT / 'kernel/src/process/mod.rs').read_text()
+        proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
         body = function_body(proc, 'fn salida_tiene_handoff(')
         self.assertIn('en_cpu == types::SIN_CPU && (retiro || pila == 0)', body)
 

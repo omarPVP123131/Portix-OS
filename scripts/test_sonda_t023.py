@@ -4,8 +4,10 @@ import unittest
 from pathlib import Path
 
 if __package__:
+    from . import rust_source
     from .sonda_t023_trazas import conteos, valor_nodo
 else:
+    import rust_source
     from sonda_t023_trazas import conteos, valor_nodo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,8 +32,11 @@ class SondaT023(unittest.TestCase):
             "kernel/src/process/scheduler.rs",
         )
         hallados = 0
-        for rel in archivos:
-            lineas = (ROOT / rel).read_text(encoding="utf-8").splitlines()
+        # T-261: el planificador está partido en `scheduler/`; se recorren también sus submódulos.
+        rutas = [f for rel in archivos for f in rust_source.module_files(ROOT / rel)]
+        for ruta in rutas:
+            rel = ruta.relative_to(ROOT).as_posix()
+            lineas = ruta.read_text(encoding="utf-8").splitlines()
             for i, linea in enumerate(lineas):
                 # serial::linea: trazas de una sola escritura (2.2.0-alpha.17).
                 if "serial::write_str" not in linea and "serial::linea" not in linea:

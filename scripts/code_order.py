@@ -442,8 +442,19 @@ def stale_debt(result: Scan, names_debt: dict[str, set[str]], size_debt: dict[st
 
 
 def reduced_debt(result: Scan, names_debt: dict[str, set[str]], size_debt: dict[str, int]):
-    """Las deudas sin lo que ya se arregló. Nunca añade: lo nuevo sigue fallando."""
+    """Las deudas sin lo que ya se arregló. Nunca añade: lo nuevo sigue fallando.
+
+    Un nombre congelado que se fue de su fichero a otro (código partido o movido, T-261) sigue al
+    código: pasa a los ficheros donde está ahora. El conjunto de nombres congelados solo baja cuando
+    un nombre desaparece del árbol.
+    """
     names = {rel: names & set(result.names.get(rel, {})) for rel, names in names_debt.items()}
+    frozen = set().union(*names_debt.values()) if names_debt else set()
+    kept = set().union(*names.values()) if names else set()
+    for rel, found in result.names.items():
+        moved = (set(found) & frozen) - kept
+        if moved:
+            names.setdefault(rel, set()).update(moved)
     sizes = {}
     for rel, limit in size_debt.items():
         count = result.sizes.get(rel)

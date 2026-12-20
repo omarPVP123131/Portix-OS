@@ -5,10 +5,11 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rust_source  # noqa: E402
 import rust_anfitrion  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-source = (ROOT / "kernel/src/process/mod.rs").read_text()
+source = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
 match = re.search(r"fn salida_tiene_handoff\(.*?\n\}", source, re.S)
 assert match
 constant = re.search(r"pub const SIN_CPU: u8 = ([^;]+);", (ROOT / "kernel/src/process/types.rs").read_text())

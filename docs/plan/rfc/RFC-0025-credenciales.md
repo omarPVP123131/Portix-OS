@@ -26,7 +26,7 @@ aparecen estas llamadas sin ninguna comprobación de credenciales:
 | `ptrace` `POKE` | `kernel/src/mem/paging.rs:2532` (`write_remote`) | escribe en el marco físico sin romper el COW. Una página compartida tras `fork` se cambia también en el otro proceso. Está deducido del código; todavía no hay prueba |
 | `mount` | `kernel/src/syscall/mod.rs:16406` | montar un ramfs vacío encima de `/etc` o `/bin` (por ejemplo para suplantar `/bin/sh`). Un tipo desconocido se convierte en ramfs sin avisar |
 | `umount2` | `kernel/src/syscall/mod.rs:16444` | desmontar cualquier cosa salvo `/` (por ejemplo `/tmp` o `/dev/shm`) |
-| `kill` | `kernel/src/syscall/mod.rs:6519` → `kernel/src/process/signals.rs:1325` | enviar cualquier señal a cualquier proceso; `kill(-1, 9)` mata a todos salvo al pid 1. Falta comprobar si el pid 1 está protegido y qué pasa si muere |
+| `kill` | `kernel/src/syscall/mod.rs:6519` → `kernel/src/process/signals/posix_api.rs:233` | enviar cualquier señal a cualquier proceso; `kill(-1, 9)` mata a todos salvo al pid 1. Falta comprobar si el pid 1 está protegido y qué pasa si muere |
 | `sethostname` | `kernel/src/syscall/mod.rs:10690` | cambiar el nombre de la máquina |
 | `pidfd_getfd` | `kernel/src/syscall/mod.rs:13260` | copiar cualquier descriptor abierto de otro proceso, por ejemplo un fichero que root tenga abierto |
 | `kcmp` | `kernel/src/syscall/mod.rs:13050` | comparar objetos del núcleo de otros procesos (fuga de información menor) |

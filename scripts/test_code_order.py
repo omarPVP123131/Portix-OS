@@ -169,6 +169,19 @@ class Check(unittest.TestCase):
         self.assertNotIn("kernel/big.rs", {rel for rel, found in names.items() if found})
         self.assertEqual(names["kernel/a.rs"], {"hijo"}, "--actualizar-deuda no añade lo nuevo (`tabla`)")
 
+    def test_update_moves_a_frozen_name_with_its_code(self):
+        root = self.frozen_tree({"kernel/big.rs": "fn leer_tabla() {}\nfn hijo() {}\n", "kernel/c.rs": "fn run() {}\n"})
+        (root / "kernel/big.rs").write_text("fn hijo() {}\n", encoding="utf-8")
+        (root / "kernel/big").mkdir()
+        (root / "kernel/big/table.rs").write_text("fn leer_tabla() {}\nfn tabla() {}\n", encoding="utf-8")
+        result = co.scan(root)
+        names, _ = co.reduced_debt(result, co.read_names_debt(root), co.read_size_debt(root))
+        self.assertEqual(names["kernel/big.rs"], {"hijo"})
+        self.assertEqual(names["kernel/big/table.rs"], {"leer_tabla"}, "el nombre movido sigue congelado; `tabla` no")
+        co.write_names_debt(names, root)
+        self.assertEqual([f for f in self.run_check(root) if "leer_tabla" in f], [])
+        self.assertIn("`tabla`", " ".join(self.run_check(root)))
+
     def test_legacy_and_skipped_dirs_do_not_count(self):
         root = self.frozen_tree({})
         for rel in ("legacy/x.c", "kernel/target/y.rs", "docs/z.py"):

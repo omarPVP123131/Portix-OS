@@ -5,13 +5,14 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rust_source  # noqa: E402
 import rust_anfitrion  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
 def arnes() -> str:
     """El arnés de Rust: el código real del núcleo con sus dobles y las pruebas."""
-    source = (ROOT / 'kernel/src/process/mod.rs').read_text()
+    source = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
     start = source.index('static EXEC_TOKEN:')
     end = source.index('#[cfg(portix_tlb_fault_test)]\nstatic EXEC_TEST_RECHAZADO', start)
     actual = source[start:end]

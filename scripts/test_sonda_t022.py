@@ -2,13 +2,17 @@
 """Regresiones estáticas del transporte serie ejercitado por T-022."""
 import unittest
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rust_source  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class TransporteSerieT022(unittest.TestCase):
     def test_anillo_lleno_no_extrae_ni_pierde_el_byte(self):
-        fuente = (ROOT / "kernel/src/process/mod.rs").read_text(encoding="utf-8")
+        fuente = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
         # [2.2.0] El drenado de la UART vive en una sola función, bajo el
         # cerrojo del anillo; las dos entradas (temporizador y lector) la usan.
         inicio = fuente.index("fn tty_drenar_uart()")
@@ -20,7 +24,8 @@ class TransporteSerieT022(unittest.TestCase):
         for nombre in ("tty_pump_from_irq", "tty_read_byte"):
             with self.subTest(funcion=nombre):
                 inicio = fuente.index(f"pub fn {nombre}()")
-                fin = fuente.index("\npub fn ", inicio + 1)
+                # Hasta la llave que cierra la función (T-261: el módulo ya no es un solo fichero).
+                fin = fuente.index("\n}", inicio + 1)
                 bloque = fuente[inicio:fin]
                 self.assertNotIn("serial::read_byte()", bloque,
                                  f"{nombre} vuelve a leer la UART por su cuenta, fuera del cerrojo")

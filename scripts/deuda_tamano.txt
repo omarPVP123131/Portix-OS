@@ -4,7 +4,6 @@
 50823 userland/bin/test_posix/src/main.rs
 17476 kernel/src/syscall/mod.rs
 8311 scripts/headless_runner.py
-6553 kernel/src/process/mod.rs
 3143 scripts/build.py
 3031 kernel/src/mem/paging.rs
 2867 userland/crates/portix-rt/src/syscall.rs
@@ -15,13 +14,11 @@
 2136 userland/bin/portix-wm/src/main.rs
 2069 boot/stage2.asm
 2049 kernel/src/console/terminal/commands/disk.rs
-1800 kernel/src/process/signals.rs
 1611 userland/bin/portix-bench/src/main.rs
 1516 kernel/src/arch/smp.rs
 1432 kernel/src/drivers/bus/xhci.rs
 1416 kernel/src/drivers/storage/ata.rs
 1248 boot/efi/src/main.rs
-1231 kernel/src/process/scheduler.rs
 1211 userland/bin/python/src/main.rs
 1200 kernel/src/drivers/storage/vfs.rs
 1186 kernel/src/net/tcp.rs
@@ -41,4 +38,3 @@
 825 kernel/src/drivers/storage/ahci.rs
 824 kernel/src/drivers/virtio_console.rs
 816 kernel/src/drivers/storage/fat32.rs
-805 kernel/src/process/types.rs

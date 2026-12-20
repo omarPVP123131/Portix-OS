@@ -116,4 +116,5 @@ se añade «menú de inicio»: el léxico tomaría `menu`, que también es ingl�
 
 - La parte 1 quedó certificada con la suite completa en la CI: **3293/3293/0**, run 50664213553, `7acfd79`.
 - La deuda de nombres baja de 7 722 a 7 303 entradas; en la zona solo quedan los 3 nombres del Vt, que son
-  de T-266. T-268 queda hecho cuando la CI lo certifique.
+  de T-266. T-268 queda hecho.
+- Suite completa en la CI: **3293/3293/0**, run 50666522781, `ebf18af`, con todos los jobs en verde, también la suite rápida de la ISO.

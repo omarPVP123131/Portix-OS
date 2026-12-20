@@ -50,3 +50,7 @@ Fallan solo las 3 de cierre que siempre fallan en una suite parcial (debugfs de 
 [WM-TECLADO] distribucion=latam aplicada=si guardada=si
 T-229: init --teclado (lo que init hace al arrancar) aplica la distribucion guardada (latam tras poner us) [PASS] (cat dio latam)
 ```
+
+## Certificación
+
+Suite completa en la CI: **3297/3297/0**, run 50676431812, `19a2b89`, con todos los jobs en verde, también la imagen sin base. T-229 queda hecho.

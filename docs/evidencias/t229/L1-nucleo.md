@@ -103,3 +103,7 @@ siempre en una suite parcial.
 - No se pudo reproducir, así que esta parte no se certifica con ese run. La certifica el run de la
   parte 2, que vuelve a pasar la suite y la imagen sin base. Si la imagen sin base vuelve a fallar,
   es un error de verdad y se investiga antes de cerrar T-229.
+
+## Certificación
+
+Suite completa en la CI: **3297/3297/0 (con la parte 2)**, run 50676431812, `19a2b89`, con todos los jobs en verde, también la imagen sin base. T-229 queda hecho.

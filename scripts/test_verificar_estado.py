@@ -77,6 +77,16 @@ class VerificarEstado(unittest.TestCase):
         self.assertEqual(len(errores), 1)
         self.assertIn("RFC-9999-prueba.md:5", errores[0])
 
+    def test_total_with_its_run_does_not_age(self):
+        p = self.tmp / "docs/BUILD.md"
+        p.write_text(p.read_text(encoding="utf-8") + "\nParte 1 certificada con 1234/1234/0 en la run 99.\n",
+                     encoding="utf-8")
+        self.assertEqual(v.comprobar(self.tmp), [])
+        p.write_text(p.read_text(encoding="utf-8") + "\nHoy pasan 1234/1234/0.\n", encoding="utf-8")
+        errores = v.comprobar(self.tmp)
+        self.assertEqual(len(errores), 1)
+        self.assertIn("1234/1234", errores[0])
+
     def poner_version(self, version):
         import re
         p = self.tmp / "kernel/src/version.rs"

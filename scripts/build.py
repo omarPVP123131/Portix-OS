@@ -1266,8 +1266,8 @@ def assemble_boot():
     sz = BOOTBIN.stat().st_size
     if sz != 512: log(f"[ERROR] boot.bin={sz}B (esperado 512)"); sys.exit(1)
     log("[OK]    boot.bin — 512 bytes")
-    run(["nasm","-f","elf64", KERNEL_DIR/"src"/"arch"/"isr.asm","-o",ISROBJ])
-    fecha_de_la_fuente(ISROBJ, KERNEL_DIR/"src"/"arch"/"isr.asm")
+    run(["nasm","-f","elf64", f"-i{KERNEL_DIR}/src/arch/", KERNEL_DIR/"src"/"arch"/"isr.asm","-o",ISROBJ])
+    fecha_de_la_fuente(ISROBJ, *(KERNEL_DIR/"src"/"arch"/f for f in ("isr.asm", "isr_macros.inc")))  # T-262
     log(f"[OK]    isr.o — {ISROBJ.stat().st_size} bytes")
     # T-025: trampolín de arranque de los AP (binario plano, lo embebe smp.rs)
     run(["nasm","-f","bin", KERNEL_DIR/"src"/"arch"/"smp_trampolin.asm","-o",TRAMPOLINBIN])
@@ -1276,7 +1276,7 @@ def assemble_boot():
     if tsz != 4096: log(f"[ERROR] smp_trampolin.bin={tsz}B (esperado 4096)"); sys.exit(1)
     log(f"[OK]    smp_trampolin.bin — {tsz} bytes")
     if not STAGE2BIN.exists():
-        run(["nasm","-f","bin","-w-implicit-abs-deprecated",
+        run(["nasm","-f","bin","-w-implicit-abs-deprecated", f"-i{BOOT_DIR}/",
              "-DKERNEL_SECTORS=2400",
              "-DKERNEL_LBA=68",
              BOOT_DIR/"stage2.asm","-o",STAGE2BIN])
@@ -1400,7 +1400,7 @@ def assemble_stage2(ks):
                                      dir=BUILD, delete=False) as archivo:
         temporal = Path(archivo.name)
     try:
-        run(["nasm","-f","bin","-w-implicit-abs-deprecated",
+        run(["nasm","-f","bin","-w-implicit-abs-deprecated", f"-i{BOOT_DIR}/",  # T-262: boot/stage2/*.inc
              f"-DKERNEL_SECTORS={ks}", f"-DKERNEL_LBA={KERNEL_LBA_START}",
              BOOT_DIR/"stage2.asm","-o",temporal])
         contenido = temporal.read_bytes()

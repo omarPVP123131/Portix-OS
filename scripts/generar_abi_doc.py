@@ -105,8 +105,8 @@ es lo que el núcleo despacha hoy.
 | **Nativa** | `int 0x80` | `syscall_dispatch()` → `syscall_dispatch_core()` | `numbers.rs` | userland propio de Portix |
 | **Linux x86-64** | `syscall` | `linux_syscall_dispatch()` → `linux_syscall_match()` | literales de Linux | ELF de distro sin modificar |
 
-`kernel/src/arch/isr.asm`: `int80_handler` llama a `syscall_dispatch` (línea 577);
-`syscall_entry` llama a `linux_syscall_dispatch` (línea 623).
+`kernel/src/arch/isr.asm`: `int80_handler` llama a `syscall_dispatch` (línea 343);
+`syscall_entry` llama a `linux_syscall_dispatch` (línea 397).
 
 **Las dos tablas se pisan.** De los números nativos que también existen en Linux, @@CHOQUES@@ significan
 otra cosa distinta:

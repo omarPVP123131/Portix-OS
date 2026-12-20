@@ -7,7 +7,8 @@ import rust_source  # noqa: E402
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGING = (ROOT / "kernel/src/mem/paging.rs").read_text()
+# T-262: `mem/paging.rs`, `arch/smp.rs` y `arch/isr_handlers.rs` también están partidos.
+PAGING = rust_source.read_module(ROOT / "kernel/src/mem/paging.rs")
 # T-076: `syscall/mod.rs` está partido en submódulos; se lee el módulo entero.
 SYSCALL = rust_source.read_module(ROOT / "kernel/src/syscall/mod.rs")
 
@@ -349,7 +350,7 @@ class DispatchRetirement(unittest.TestCase):
 
 class DispatchWindowProbe(unittest.TestCase):
     def test_pause_is_test_only_between_real_selection_and_publication(self):
-        smp = (ROOT / 'kernel/src/arch/smp.rs').read_text()
+        smp = rust_source.read_module(ROOT / 'kernel/src/arch/smp.rs')
         tick = function_body(smp, 'pub extern "C" fn ap_tick_rust(')
         self.assertLess(tick.index('pick_next_ready()'), tick.index('exec_test_dispatch_pause(next)'))
         self.assertLess(tick.index('exec_test_dispatch_pause(next)'), tick.index('prepare_cpu_for(next)'))
@@ -420,7 +421,7 @@ class LeaderDispatchProbe(unittest.TestCase):
 
 class FatalExceptionExit(unittest.TestCase):
     def test_user_fatal_uses_bkl_signal_and_common_trampoline(self):
-        isr = (ROOT / 'kernel/src/arch/isr_handlers.rs').read_text()
+        isr = rust_source.read_module(ROOT / 'kernel/src/arch/isr_handlers.rs')
         body = function_body(isr, 'fn try_recover_ring3(')
         kernel = function_body(body, 'if !is_from_ring3()')
         self.assertIn('return 0;', kernel)
@@ -433,7 +434,7 @@ class FatalExceptionExit(unittest.TestCase):
         self.assertNotIn('kill_current_process', isr)
 
     def test_exception_signals_are_explicit_at_call_sites(self):
-        isr = (ROOT / 'kernel/src/arch/isr_handlers.rs').read_text()
+        isr = rust_source.read_module(ROOT / 'kernel/src/arch/isr_handlers.rs')
         for reason, sig in [('invalid_opcode', 'SIGILL'), ('divide_by_zero', 'SIGFPE'),
                             ('page_fault', 'SIGSEGV'), ('general_protection', 'SIGSEGV')]:
             import re

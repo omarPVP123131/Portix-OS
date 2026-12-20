@@ -20,6 +20,8 @@ SIN_REFERENCIA_PERMITIDOS = {
     "fs/ramfs_adaptador.rs",          # impl SistemaDeFicheros (vfs lo usa por el rasgo)
     "graphics/driver/mod.rs",         # vacío; el módulo vive en sus hijos
     "graphics/render/mod.rs",
+    "arch/isr_handlers/faults.rs",    # T-262: manejadores #[no_mangle] que llama arch/isr.asm
+    "arch/isr_handlers/page_fault.rs",
 }
 
 

@@ -15,7 +15,7 @@ El cargador (BIOS o UEFI) entrega el mapa de memoria en `PortixBootInfo.memory_m
 entrega: reservada, ACPI, MMIO, framebuffer, imagen y pila del núcleo, tablas de páginas, código,
 datos, pila y montículo del cargador, servicios del firmware y memoria defectuosa.
 
-El cargador UEFI traduce los tipos de UEFI así (`boot/efi/src/main.rs:1026`):
+El cargador UEFI traduce los tipos de UEFI así (`boot/efi/src/loader.rs:578`):
 
 | Tipo UEFI | Tipo Portix |
 |---|---|
@@ -47,7 +47,7 @@ El `stage2` de BIOS escribe las entradas E820 directamente en este formato.
   del núcleo es de la mitad superior; quien necesita la dirección física usa
   `paging::virt_to_phys`, y para leer un marco, `phys_to_virt`.
 - Cada proceso tiene su espacio de direcciones (su CR3); los hilos lo comparten.
-  `rango_usuario_permitido()` (`mem/paging.rs:140`) impide conceder a un proceso las zonas de la
+  `rango_usuario_permitido()` (`mem/paging.rs:165`) impide conceder a un proceso las zonas de la
   tabla de arriba o la mitad del núcleo.
 - Bits de las entradas: los de x86 (`PRESENT`, `WRITABLE`, `USER`, `NX`…) y los de software
   `COW_FLAG` (9), `DEMAND_PAGING_FLAG` (10), `SWAP_FLAG` (11), `COMPARTIDA_FLAG` (56) y
@@ -55,7 +55,7 @@ El `stage2` de BIOS escribe las entradas E820 directamente en este formato.
   una pila de núcleo (§3). `NX` solo se escribe si `EFER.NXE` está activo. Hoy no hay SMEP, SMAP ni
   ASLR: los añade la etapa C (RFC-0007).
 - **Copia al escribir:** tras `fork`, las páginas se comparten de solo lectura con `COW_FLAG`.
-  `handle_cow_fault` (`mem/paging.rs:972`) copia la página, o la hace escribible sin copiar si el
+  `handle_cow_fault` (`mem/paging/cow.rs:302`) copia la página, o la hace escribible sin copiar si el
   proceso es el único dueño.
 - **Páginas perezosas:** `mmap` reserva sin asignar y el primer acceso materializa la página. Los
   `mmap` privados de un fichero se rellenan en ese momento con su trozo del fichero
@@ -63,7 +63,7 @@ El `stage2` de BIOS escribe las entradas E820 directamente en este formato.
 - **Intercambio:** existe el camino de vuelta (`swap_page_in`, llamado desde el fallo de página),
   pero nada desaloja páginas: `swap_page_out` no tiene llamadas.
 - **TLB:** los cambios de entradas se agrupan en un lote que termina en `fin_lote_tlb`
-  (`mem/paging.rs:225`), que invalida en las demás CPU por IPI. Los marcos se liberan después de
+  (`mem/paging/tlb.rs:72`), que invalida en las demás CPU por IPI. Los marcos se liberan después de
   `fin_lote_tlb`, nunca antes.
 
 ## 3. Montículo del núcleo (`mem/allocator.rs`)

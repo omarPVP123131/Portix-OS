@@ -52,7 +52,7 @@ Cada syscall que lo deja la abre.
 
 ## Shootdown sin acuse: investigación y propuesta (pregunta 1)
 
-**Hoy** (`arch/smp.rs:589`, `mem/paging.rs:174/233/262/296/2067`): `tlb_shootdown()` difunde la
+**Hoy** (`arch/smp/tlb.rs:44`, `mem/paging/tlb.rs`): `tlb_shootdown()` difunde la
 IPI y reenvía hasta 16 rondas; si una CPU no acusa, quien llama hace `panic!` para no reutilizar
 un marco que esa CPU aún podría traducir.
 

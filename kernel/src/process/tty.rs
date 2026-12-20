@@ -152,7 +152,7 @@ pub fn tty_pump_from_irq() {
     let pend = TTY_SIG_PENDING.swap(0, Ordering::Relaxed);
     if pend != 0 && !tty_try_signal(pend) { TTY_SIG_PENDING.store(pend, Ordering::Relaxed); }
     // [TERM-R3] Teclado PS/2 del terminal del escritorio (^C sin lector de stdin).
-    crate::syscall::bombear_teclado_desde_irq();
+    crate::syscall::pump_keyboard_from_irq();
     let mut has_new = false;
     if tty_take(false) {
         has_new = tty_drain_uart();
@@ -194,7 +194,7 @@ pub fn smp_dump() {
         let b = crate::arch::percpu::por_indice(i);
         uart::write_str("  cpu "); uart::write_usize(i);
         uart::write_str(" pid="); uart::write_usize(b.pid_actual.load(core::sync::atomic::Ordering::Relaxed) as usize);
-        let (nr, phase) = crate::syscall::ultima_syscall(i);
+        let (nr, phase) = crate::syscall::last_syscall(i);
         uart::write_str(" ultima_syscall="); uart::write_usize(nr as usize);
         uart::write_str(if phase == 1 { " (dentro)" } else { " (salio)" });
         uart::write_str("\n");

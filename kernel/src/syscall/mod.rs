@@ -46,16 +46,16 @@ fn verify_user_string(ptr: usize, max_len: usize) -> bool {
 pub mod numbers;
 pub mod types;
 pub mod futex;
-pub mod cerrojos;
-pub mod sueno;
+pub mod file_locks;
+pub mod sleep;
 pub mod numa;
-pub mod robusta;
+pub mod robust_list;
 pub mod syslog;
 pub mod pkeys;
-pub mod raiz;
-pub mod vm_remoto;
-pub mod acceso_proceso;
-pub mod montaje;
+pub mod root;
+pub mod remote_vm;
+pub mod process_access;
+pub mod mount;
 pub mod xattr;
 use xattr::{
     sys_fgetxattr, sys_flistxattr, sys_fremovexattr, sys_fsetxattr, sys_getxattr, sys_lgetxattr,
@@ -104,7 +104,7 @@ mod statfs;
 mod task;
 mod time;
 mod write;
-pub mod perfil_exec;
+pub mod exec_profile;
 
 pub use linux::*;
 pub use portix::*;
@@ -158,16 +158,16 @@ fn syscall_has_no_user_return(num: u64) -> bool {
 /// [2.2.0] Una línea de caché por CPU: se escribe dos veces por syscall y,
 /// en un array plano, la de la CPU 0 y la de la 1 compartían línea.
 #[repr(align(64))]
-struct UltimaSyscall(core::sync::atomic::AtomicU64);
-static ULTIMA_SYSCALL: [UltimaSyscall; crate::arch::percpu::MAX_CPUS] =
-    [const { UltimaSyscall(core::sync::atomic::AtomicU64::new(0)) }; crate::arch::percpu::MAX_CPUS];
+struct LastSyscall(core::sync::atomic::AtomicU64);
+static LAST_SYSCALL: [LastSyscall; crate::arch::percpu::MAX_CPUS] =
+    [const { LastSyscall(core::sync::atomic::AtomicU64::new(0)) }; crate::arch::percpu::MAX_CPUS];
 #[inline]
-fn anotar_syscall(num: u64, fase: u64) {
+fn record_syscall(num: u64, phase: u64) {
     let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
-    ULTIMA_SYSCALL[i].0.store((num & 0xFFFF_FFFF) | (fase << 32), core::sync::atomic::Ordering::Relaxed);
+    LAST_SYSCALL[i].0.store((num & 0xFFFF_FFFF) | (phase << 32), core::sync::atomic::Ordering::Relaxed);
 }
-pub fn ultima_syscall(cpu: usize) -> (u32, u32) {
-    let v = ULTIMA_SYSCALL[cpu.min(crate::arch::percpu::MAX_CPUS - 1)].0.load(core::sync::atomic::Ordering::Relaxed);
+pub fn last_syscall(cpu: usize) -> (u32, u32) {
+    let v = LAST_SYSCALL[cpu.min(crate::arch::percpu::MAX_CPUS - 1)].0.load(core::sync::atomic::Ordering::Relaxed);
     (v as u32, (v >> 32) as u32)
 }
 
@@ -247,7 +247,7 @@ fn wake_sleepers() {
 
 /// [T-211] Proceso y RIP del marco al entrar en la syscall.
 #[inline(always)]
-fn marca_rebobinado_entrada(current_rsp: u64) -> (*mut crate::process::Process, u64) {
+fn mark_rewind_entry(current_rsp: u64) -> (*mut crate::process::Process, u64) {
     if current_rsp < 0x1000 { return (core::ptr::null_mut(), 0); }
     // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa el
     // despachador de syscalls): KERNEL_FRAME_SIZE bytes vivos mientras dura la llamada, y
@@ -256,14 +256,14 @@ fn marca_rebobinado_entrada(current_rsp: u64) -> (*mut crate::process::Process, 
     let rip = unsafe { core::ptr::read_unaligned((current_rsp as usize + crate::process::signals::FRAME_RIP) as *const u64) };
     // SAFETY: `current_raw` solo busca, sin cerrojo, la ranura del pid de esta CPU (ver su
     // comentario); el puntero se devuelve tal cual y
-    // `marca_rebobinado_salida` lo comprueba.
+    // `mark_rewind_exit` lo comprueba.
     let cur = unsafe { crate::process::current_raw() };
     clear_eintr_restart(cur);
     (cur, rip)
 }
 
 /// [T-254] La syscall rebobinada se está repitiendo (o el proceso hace otra):
-/// la marca de `esperar_senal` ya no describe su marco.
+/// la marca de `wait_for_signal` ya no describe su marco.
 #[inline(always)]
 fn clear_eintr_restart(cur: *mut crate::process::Process) {
     if cur.is_null() { return; }
@@ -275,18 +275,18 @@ fn clear_eintr_restart(cur: *mut crate::process::Process) {
 /// [T-211] Si la syscall cede la CPU (`new_rsp != 0`), anota en el proceso que
 /// la llamó si dejó el RIP rebobinado a la instrucción de syscall: al volver se
 /// repetirá y será ella la que vea la señal y decida `EINTR` o reinicio, así
-/// que `reanudar_en_usuario` no debe entregar nada en ese marco (salvo
+/// que `resume_in_user` no debe entregar nada en ese marco (salvo
 /// SIGKILL). Se escribe antes de que el stub cambie de pila: el proceso aún no
 /// puede correr en otra CPU (`defer_release`).
 #[inline(always)]
-fn marca_rebobinado_salida((cur, rip0): (*mut crate::process::Process, u64), current_rsp: u64, new_rsp: u64) {
+fn mark_rewind_exit((cur, rip0): (*mut crate::process::Process, u64), current_rsp: u64, new_rsp: u64) {
     if new_rsp == 0 || cur.is_null() || current_rsp < 0x1000 { return; }
     // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa el
     // despachador de syscalls): KERNEL_FRAME_SIZE bytes vivos mientras dura la llamada, y
     // `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
     // `current_rsp >= 0x1000` se comprueba arriba.
     let rip = unsafe { core::ptr::read_unaligned((current_rsp as usize + crate::process::signals::FRAME_RIP) as *const u64) };
-    // SAFETY: `cur` viene de `marca_rebobinado_entrada` de esta misma syscall, no es null
+    // SAFETY: `cur` viene de `mark_rewind_entry` de esta misma syscall, no es null
     // (comprobado arriba) y es la ranura del proceso en curso de esta CPU (ver `current_raw`).
     unsafe { (*cur).sys_rebobinada = rip == rip0.wrapping_sub(2); }
 }

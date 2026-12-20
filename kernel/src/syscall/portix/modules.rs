@@ -19,7 +19,7 @@ use super::*;
 /// Tope de imagen (Linux no tiene; aquí es memoria del núcleo sin paginar).
 const LKM_TAM_MAX: usize = 16 * 1024 * 1024;
 
-fn puede_cargar_modulos() -> bool { process::current_euid() == 0 }
+fn can_load_modules() -> bool { process::current_euid() == 0 }
 
 fn errno_lkm(e: &str) -> i64 {
     match e {
@@ -34,8 +34,8 @@ fn errno_lkm(e: &str) -> i64 {
     }
 }
 
-fn cargar_modulo(img: &[u8], nombre: Option<&str>) -> i64 {
-    match crate::lkm::load_module(img, nombre) {
+fn load_module(img: &[u8], name: Option<&str>) -> i64 {
+    match crate::lkm::load_module(img, name) {
         Ok(_) => 0,
         Err(e) => {
             serial::write_str("[SYSCALL] carga de modulo fallida: ");
@@ -47,7 +47,7 @@ fn cargar_modulo(img: &[u8], nombre: Option<&str>) -> i64 {
 }
 
 pub(in crate::syscall) fn sys_init_module(img_ptr: usize, len: usize, param_ptr: usize) -> i64 {
-    if !puede_cargar_modulos() { return -1; }                      // EPERM
+    if !can_load_modules() { return -1; }                      // EPERM
     if len < core::mem::size_of::<crate::lkm::Elf64Ehdr>() { return -8; } // ENOEXEC
     if !verify_user_buffer(img_ptr, len) { return -14; }
     if len > LKM_TAM_MAX { return -12; }
@@ -69,14 +69,14 @@ pub(in crate::syscall) fn sys_init_module(img_ptr: usize, len: usize, param_ptr:
         }
     }
 
-    cargar_modulo(&kbuf, mod_name_opt)
+    load_module(&kbuf, mod_name_opt)
 }
 
 // ── SYS_DELETE_MODULE ────────────────────────────────────────────────────
 
 pub(in crate::syscall) fn sys_delete_module(name_ptr: usize, _flags: u32) -> i64 {
     // [2.2.0] Linux: sin CAP_SYS_MODULE -> -EPERM antes de leer el nombre.
-    if !puede_cargar_modulos() { return -1; }
+    if !can_load_modules() { return -1; }
     if !verify_user_string(name_ptr, 64) {
         return -14;
     }
@@ -126,11 +126,11 @@ pub(in crate::syscall) fn sys_query_module(buf_ptr: usize, buf_len: usize) -> i6
 /// `uargs` es, como en `init_module` de Portix, el nombre; vacío = el nombre del
 /// fichero sin `.ko`.
 pub(in crate::syscall) fn sys_finit_module(fd: i32, uargs_ptr: usize, flags: i32) -> i32 {
-    if !puede_cargar_modulos() { return -1; }                      // EPERM
+    if !can_load_modules() { return -1; }                      // EPERM
     if (flags & !0x07) != 0 { return -22; }
     if fd < 0 || fd as usize >= process::MAX_FDS { return -9; }
     let proc = match process::current_process() { Some(p) => p, None => return -9 };
-    let (ruta, ruta_len) = match process::fd_get(proc, fd as usize) {
+    let (path, path_len) = match process::fd_get(proc, fd as usize) {
         None => return -9,
         Some(e) => match &e.fd_type {
             process::FdType::FsFile(info) => {
@@ -140,16 +140,16 @@ pub(in crate::syscall) fn sys_finit_module(fd: i32, uargs_ptr: usize, flags: i32
             _ => return -22,                                       // tubería, socket, dispositivo...
         },
     };
-    let ruta = match core::str::from_utf8(&ruta[..ruta_len]) { Ok(r) => r, Err(_) => return -22 };
-    if crate::drivers::storage::vfs::es_dir_fs(ruta) { return -22; }
+    let path = match core::str::from_utf8(&path[..path_len]) { Ok(r) => r, Err(_) => return -22 };
+    if crate::drivers::storage::vfs::es_dir_fs(path) { return -22; }
     if flags & 0x04 != 0 { return -95; }                           // EOPNOTSUPP
-    let tam = match crate::drivers::storage::vfs::tam_fs(ruta) { Some(t) => t as usize, None => return -9 };
+    let tam = match crate::drivers::storage::vfs::tam_fs(path) { Some(t) => t as usize, None => return -9 };
     if tam > LKM_TAM_MAX { return -27; }                           // EFBIG
     let mut img = alloc::vec![0u8; tam];
-    let mut hecho = 0usize;
-    while hecho < tam {
-        match crate::drivers::storage::vfs::leer_fs(ruta, hecho as u64, &mut img[hecho..]) {
-            Ok(n) if n > 0 => hecho += n,
+    let mut done = 0usize;
+    while done < tam {
+        match crate::drivers::storage::vfs::leer_fs(path, done as u64, &mut img[done..]) {
+            Ok(n) if n > 0 => done += n,
             _ => return -5,                                        // EIO
         }
     }
@@ -158,9 +158,9 @@ pub(in crate::syscall) fn sys_finit_module(fd: i32, uargs_ptr: usize, flags: i32
     let mut nb = [0u8; 64];
     let n = match paging::copy_cstr_from_user(&mut nb, uargs_ptr) { Ok(n) => n, Err(_) => return -14 };
     let n = nb.iter().position(|&b| b == 0).unwrap_or(n).min(63);
-    let nombre_arg = core::str::from_utf8(&nb[..n]).unwrap_or("");
-    let base = ruta.rsplit('/').next().unwrap_or(ruta);
-    let nombre = if nombre_arg.is_empty() { base.strip_suffix(".ko").unwrap_or(base) } else { nombre_arg };
-    if nombre.is_empty() { return -8; }
-    cargar_modulo(&img, Some(nombre)) as i32
+    let arg_name = core::str::from_utf8(&nb[..n]).unwrap_or("");
+    let base = path.rsplit('/').next().unwrap_or(path);
+    let name = if arg_name.is_empty() { base.strip_suffix(".ko").unwrap_or(base) } else { arg_name };
+    if name.is_empty() { return -8; }
+    load_module(&img, Some(name)) as i32
 }

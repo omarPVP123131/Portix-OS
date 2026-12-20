@@ -25,17 +25,17 @@ fn copy_user_str_array(arr_ptr: usize) -> alloc::vec::Vec<alloc::vec::Vec<u8>> {
         let mut buf: alloc::vec::Vec<u8> = alloc::vec::Vec::new();
         let mut copied = 0usize;
         let mut done = false;
-        let mut trozo = [0u8; 4096];
+        let mut chunk = [0u8; 4096];
         while copied < MAX_ARG_STRLEN && !done {
             let src = s_ptr + copied;
-            let hasta_pagina = 0x1000 - (src & 0xFFF);
-            let n = hasta_pagina.min(MAX_ARG_STRLEN - copied);
-            match paging::copy_from_user(&mut trozo[..n], src, n) {
+            let up_to_page = 0x1000 - (src & 0xFFF);
+            let n = up_to_page.min(MAX_ARG_STRLEN - copied);
+            match paging::copy_from_user(&mut chunk[..n], src, n) {
                 Ok(_) => {
-                    let fin = trozo[..n].iter().position(|&b| b == 0);
-                    let util = fin.unwrap_or(n);
-                    buf.extend_from_slice(&trozo[..util]);
-                    if fin.is_some() { done = true; }
+                    let end = chunk[..n].iter().position(|&b| b == 0);
+                    let useful = end.unwrap_or(n);
+                    buf.extend_from_slice(&chunk[..useful]);
+                    if end.is_some() { done = true; }
                     copied += n;
                 }
                 Err(_) => break,
@@ -49,12 +49,12 @@ fn copy_user_str_array(arr_ptr: usize) -> alloc::vec::Vec<alloc::vec::Vec<u8>> {
 
 // Owns only a never-published exec candidate. Publication transfers ownership
 // to Process; every earlier Result/errno return runs this rollback.
-struct ExecCandidato {
+struct ExecCandidate {
     cr3: u64,
-    pila: usize,
+    stack: usize,
 }
 
-impl Drop for ExecCandidato {
+impl Drop for ExecCandidate {
     fn drop(&mut self) {
         if self.cr3 == 0 { return; }
         assert!(self.cr3 != paging::read_cr3()
@@ -62,7 +62,7 @@ impl Drop for ExecCandidato {
             "exec rollback: candidate is active");
         // The contiguous stack is one allocation, not sixteen independent
         // frames. Remove its mapped prefix before releasing it exactly once.
-        if self.pila != 0 {
+        if self.stack != 0 {
             let base = process::USER_STACK_TOP - process::USER_STACK_SIZE;
             for i in 0..process::USER_STACK_SIZE / PAGE_SIZE {
                 let va = base + i * PAGE_SIZE;
@@ -71,7 +71,7 @@ impl Drop for ExecCandidato {
                     paging::unmap_page(self.cr3, va).expect("exec rollback: stack unmap");
                 }
             }
-            paging::liberar_marcos_usuario_contiguos(self.pila, process::USER_STACK_SIZE / PAGE_SIZE);
+            paging::liberar_marcos_usuario_contiguos(self.stack, process::USER_STACK_SIZE / PAGE_SIZE);
         }
         // Sparse walk of the lower canonical half: includes ELF/interpreter
         // and extended arguments. PTE removal prevents duplicate ref releases
@@ -83,10 +83,10 @@ impl Drop for ExecCandidato {
 
 // Validate the whole saved frame, retaining 256 bytes of lower-stack margin.
 // Pure helper so boundary/overflow cases can be tested without a live kernel.
-fn exec_frame_valido(bottom: usize, top: usize, rsp: usize) -> bool {
+fn is_exec_frame_valid(bottom: usize, top: usize, rsp: usize) -> bool {
     if bottom >= top { return false; }
-    let Some(margen) = rsp.checked_sub(bottom) else { return false; };
-    if margen < 256 { return false; }
+    let Some(margin) = rsp.checked_sub(bottom) else { return false; };
+    if margin < 256 { return false; }
     match rsp.checked_add(process::signals::KERNEL_FRAME_SIZE) {
         Some(end) => end <= top,
         None => false,
@@ -94,20 +94,20 @@ fn exec_frame_valido(bottom: usize, top: usize, rsp: usize) -> bool {
 }
 
 pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> SyscallResult {
-    let mut marcas = perfil_exec::Marcas::nueva();
+    let mut marks = exec_profile::Marks::new();
     // Reject an invalid frame before acquiring candidate resources or changing
     // group identity, CLOEXEC descriptors or the published address space.
     {
         let Some(proc) = process::current_process() else {
             return SyscallResult(-3i64 as u64, 0);
         };
-        if !exec_frame_valido(proc.kernel_stack_base, proc.kernel_stack_top, current_rsp as usize) {
+        if !is_exec_frame_valid(proc.kernel_stack_base, proc.kernel_stack_top, current_rsp as usize) {
             serial::write_str("[EXEC] CRITICAL: invalid current_rsp in IRET frame\n");
             return SyscallResult(-14i64 as u64, 0);
         }
     }
 
-    let exec_transaccion = match process::start_exec() {
+    let exec_transaction = match process::start_exec() {
         Ok(owner) => owner,
         Err(e) => return SyscallResult(e as u64, 0),
     };
@@ -120,12 +120,12 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     };
     let actual_len = path_buf.iter().position(|&b| b == 0).unwrap_or(path_len);
     let raw_rel = alloc::string::String::from(core::str::from_utf8(&path_buf[..actual_len]).unwrap_or(""));
-    let actual_len = if raw_rel.is_empty() { 0 } else { resolver_con_cwd(&raw_rel, &mut path_buf) };
+    let actual_len = if raw_rel.is_empty() { 0 } else { resolve_with_cwd(&raw_rel, &mut path_buf) };
     let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
-    marcas.marcar(0);
+    marks.mark(0);
 
     if serial::trace_enabled() {
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
             serial::write_str("[SYS] EXECVE path='");
             serial::write_str(path);
             serial::write_str("'\n");
@@ -137,9 +137,9 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // (la consola del nucleo si, via `elf::read_binary_file`).
     // [T-003] Por trozos si es grande (cc1 de gcc: 37 MiB), nunca entero al montículo.
     // [T-189] x en un fichero regular, también para root (algún bit x).
-    let r = permiso_ejecutar(path);
+    let r = may_execute(path);
     if r != 0 { return SyscallResult(r as i64 as u64, 0); }
-    let Some(mut fuente) = crate::elf::FuenteElf::abrir(path) else {
+    let Some(mut source) = crate::elf::FuenteElf::abrir(path) else {
         serial::write_str("[EXEC] file not found\n");
         return SyscallResult(-2i64 as u64, 0);
     };
@@ -148,60 +148,60 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // y recordar (interprete, arg-opcional) para reescribir argv mas abajo,
     // como hace Linux: [interp_final, optN, ..., interp1, opt1, script, args...]
     // [2.2.0] El guion va en argv tal como lo ve el proceso (sin su raíz).
-    let ruta_script: alloc::vec::Vec<u8> = alloc::vec::Vec::from(raiz::vista_usuario(path).as_bytes());
-    let mut cadena_interp: alloc::vec::Vec<(alloc::vec::Vec<u8>, Option<alloc::vec::Vec<u8>>)> = alloc::vec::Vec::new();
+    let script_path: alloc::vec::Vec<u8> = alloc::vec::Vec::from(root::user_view(path).as_bytes());
+    let mut interp_string: alloc::vec::Vec<(alloc::vec::Vec<u8>, Option<alloc::vec::Vec<u8>>)> = alloc::vec::Vec::new();
     loop {
-        if !fuente.cabecera().starts_with(b"#!") { break; }
-        if cadena_interp.len() >= 4 {
+        if !source.cabecera().starts_with(b"#!") { break; }
+        if interp_string.len() >= 4 {
             serial::write_str("[EXEC] shebang: cadena demasiado profunda\n");
             return SyscallResult(-8i64 as u64, 0);
         }
-        let cab = fuente.cabecera();
-        let fin = cab.iter().position(|&b| b == b'\n').unwrap_or(cab.len());
-        let linea = core::str::from_utf8(&cab[2..fin]).unwrap_or("").trim();
-        let mut partes = linea.splitn(2, |c: char| c.is_whitespace());
-        let interp = partes.next().unwrap_or("").trim();
+        let cab = source.cabecera();
+        let end = cab.iter().position(|&b| b == b'\n').unwrap_or(cab.len());
+        let line = core::str::from_utf8(&cab[2..end]).unwrap_or("").trim();
+        let mut parts = line.splitn(2, |c: char| c.is_whitespace());
+        let interp = parts.next().unwrap_or("").trim();
         if interp.is_empty() {
             return SyscallResult(-8i64 as u64, 0); // -ENOEXEC
         }
-        let optarg = partes.next().map(|t| t.trim())
+        let optarg = parts.next().map(|t| t.trim())
             .filter(|t| !t.is_empty())
             .map(|t| alloc::vec::Vec::from(t.as_bytes()));
-        cadena_interp.push((alloc::vec::Vec::from(interp.as_bytes()), optarg));
+        interp_string.push((alloc::vec::Vec::from(interp.as_bytes()), optarg));
         // [2.2.0] El intérprete se busca como cualquier ruta del proceso:
         // relativa al cwd y dentro de su raíz (chroot), como open_exec de Linux.
         let mut ib = [0u8; 256];
-        let il = resolver_con_cwd(interp, &mut ib);
+        let il = resolve_with_cwd(interp, &mut ib);
         let interp_global = alloc::string::String::from(core::str::from_utf8(&ib[..il]).unwrap_or(""));
-        let r = permiso_ejecutar(&interp_global); // [T-189] el intérprete también
+        let r = may_execute(&interp_global); // [T-189] el intérprete también
         if r != 0 { return SyscallResult(r as i64 as u64, 0); }
         let Some(f) = crate::elf::FuenteElf::abrir(&interp_global) else {
             serial::write_str("[EXEC] shebang: interprete no encontrado\n");
             return SyscallResult(-2i64 as u64, 0);
         };
-        fuente = f;
+        source = f;
     }
-    perfil_exec::sumar(&perfil_exec::BYTES_LEIDOS, fuente.len() as u64);
-    marcas.marcar(1);
+    exec_profile::add(&exec_profile::BYTES_READ, source.len() as u64);
+    marks.mark(1);
 
     // 3. Validate and parse ELF
-    let mut info = match crate::elf::elf_load_raw(fuente.cabecera()) {
+    let mut info = match crate::elf::elf_load_raw(source.cabecera()) {
         Ok(i) => i,
         Err(e) => { serial::write_str("[EXEC] "); serial::write_str(e); serial::write_str("\n"); return SyscallResult(-8i64 as u64, 0); }
     };
 
     // 4. Create new address space
-    marcas.marcar(2);
+    marks.mark(2);
     let new_cr3 = match paging::new_address_space() {
         Some(c) => c,
         None => { serial::write_str("[EXEC] OOM: new_address_space\n"); return SyscallResult(-12i64 as u64, 0); }
     };
-    marcas.marcar(3);
+    marks.mark(3);
 
-    let mut candidato = ExecCandidato { cr3: new_cr3, pila: 0 };
+    let mut candidate = ExecCandidate { cr3: new_cr3, stack: 0 };
 
     // 5. Load ELF segments into new CR3
-    if let Err(e) = crate::elf::load_segments_fuente(new_cr3, &mut fuente, info.load_bias) {
+    if let Err(e) = crate::elf::load_segments_fuente(new_cr3, &mut source, info.load_bias) {
         serial::write_str("[EXEC] segment load failed: ");
         serial::write_str(e);
         serial::write_str("\n");
@@ -209,8 +209,8 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     }
     // [CICLO 50 / T1b] PT_INTERP: el RIP inicial es la entrada del cargador
     // dinámico; AT_ENTRY sigue siendo la entrada del programa.
-    marcas.marcar(4);
-    let rip_inicial = match crate::elf::cargar_interprete(new_cr3, &mut info) {
+    marks.mark(4);
+    let initial_rip = match crate::elf::cargar_interprete(new_cr3, &mut info) {
         Some(r) => r,
         None => { // ENOENT: liberar la imagen ya cargada en new_cr3 (ventana baja + tablas)
             return SyscallResult(-2i64 as u64, 0);
@@ -221,31 +221,31 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // [T-004] 1024 argumentos y 1024 variables (collect2/ld reciben cientos);
     // sus punteros (≤16 KiB) siempre caben en la pila inicial porque las
     // cadenas largas se desvían a la pila extendida (ver Phase 1).
-    marcas.marcar(5);
+    marks.mark(5);
     const MAX_ARGV: usize = 1024;
     const MAX_ENVP: usize = 1024;
     let mut argv_strs = copy_user_str_array(argv);
     let mut envp_strs = copy_user_str_array(envp);
     // [HITO2] Reescritura de argv para shebang (ver cadena_interp arriba).
-    if !cadena_interp.is_empty() {
-        let mut nuevo: alloc::vec::Vec<alloc::vec::Vec<u8>> = alloc::vec::Vec::new();
-        nuevo.push(cadena_interp[cadena_interp.len() - 1].0.clone());
-        for i in (0..cadena_interp.len()).rev() {
-            if let Some(opt) = &cadena_interp[i].1 { nuevo.push(opt.clone()); }
-            if i > 0 { nuevo.push(cadena_interp[i - 1].0.clone()); }
-            else { nuevo.push(ruta_script.clone()); }
+    if !interp_string.is_empty() {
+        let mut new_value: alloc::vec::Vec<alloc::vec::Vec<u8>> = alloc::vec::Vec::new();
+        new_value.push(interp_string[interp_string.len() - 1].0.clone());
+        for i in (0..interp_string.len()).rev() {
+            if let Some(opt) = &interp_string[i].1 { new_value.push(opt.clone()); }
+            if i > 0 { new_value.push(interp_string[i - 1].0.clone()); }
+            else { new_value.push(script_path.clone()); }
         }
-        for a in argv_strs.iter().skip(1) { nuevo.push(a.clone()); }
-        argv_strs = nuevo;
+        for a in argv_strs.iter().skip(1) { new_value.push(a.clone()); }
+        argv_strs = new_value;
     }
     argv_strs.truncate(MAX_ARGV);
     envp_strs.truncate(MAX_ENVP);
 
-    let mut pila_ocupada = false;
+    let mut busy_stack = false;
     paging::for_each_user_page(new_cr3, process::USER_STACK_TOP - process::USER_STACK_SIZE,
-        process::USER_STACK_TOP, &mut |_, _, _| { pila_ocupada = true; });
-    if pila_ocupada { return SyscallResult(-8i64 as u64, 0); }
-    marcas.marcar(6);
+        process::USER_STACK_TOP, &mut |_, _, _| { busy_stack = true; });
+    if busy_stack { return SyscallResult(-8i64 as u64, 0); }
+    marks.mark(6);
 
     // 7. Allocate and set up new user stack
     let us_size = crate::process::USER_STACK_SIZE;
@@ -264,7 +264,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
             return SyscallResult(-12i64 as u64, 0);
         }
     };
-    candidato.pila = us_base;
+    candidate.stack = us_base;
     let us_vaddr = crate::process::USER_STACK_TOP - us_size;
 
     // Map user stack in new CR3
@@ -295,16 +295,16 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // justo debajo, mapeadas una a una (las libera `free_user_pages_dispersos`
     // en exit/execve y las copia `fork` como el resto de la pila extendida).
     const ARG_MAX_TOTAL: usize = 512 * 1024;
-    let mut total_cadenas: usize = 0;
-    for s in envp_strs.iter().chain(argv_strs.iter()) { total_cadenas += s.len() + 1; }
-    if total_cadenas > ARG_MAX_TOTAL {
+    let mut total_strings: usize = 0;
+    for s in envp_strs.iter().chain(argv_strs.iter()) { total_strings += s.len() + 1; }
+    if total_strings > ARG_MAX_TOTAL {
         return SyscallResult(-7i64 as u64, 0); // E2BIG
     }
-    let mut ext_paginas: alloc::vec::Vec<usize> = alloc::vec::Vec::new(); // marcos, de arriba abajo
+    let mut ext_pages: alloc::vec::Vec<usize> = alloc::vec::Vec::new(); // marcos, de arriba abajo
     let mut ext_sp: usize = 0; // bytes ocupados bajo us_vaddr
-    let usar_ext = total_cadenas + 24 * 1024 > us_size;
-    if usar_ext {
-        let np = (total_cadenas + paging::PAGE_SIZE - 1) / paging::PAGE_SIZE;
+    let use_ext = total_strings + 24 * 1024 > us_size;
+    if use_ext {
+        let np = (total_strings + paging::PAGE_SIZE - 1) / paging::PAGE_SIZE;
         for i in 0..np {
             let v = us_vaddr - (i + 1) * paging::PAGE_SIZE;
             let Some(m) = paging::asignar_marco_usuario() else {
@@ -317,22 +317,22 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
                 paging::liberar_marco_usuario(m); // not installed: guard cannot see it
                 return SyscallResult(-12i64 as u64, 0);
             }
-            ext_paginas.push(m);
+            ext_pages.push(m);
         }
     }
     // Escribe `s` + NUL y devuelve su dirección virtual (en la pila inicial o en la extendida).
-    let mut colocar = |s: &[u8], sp: &mut usize| -> Option<u64> {
+    let mut place = |s: &[u8], sp: &mut usize| -> Option<u64> {
         let total_len = s.len() + 1;
-        if usar_ext {
+        if use_ext {
             ext_sp += total_len;
             let va = us_vaddr - ext_sp;
             for (i, &b) in s.iter().enumerate() {
                 let off = ext_sp - i; // distancia desde us_vaddr del byte i
                 let pag = (off - 1) / paging::PAGE_SIZE;
-                let dentro = paging::PAGE_SIZE - 1 - ((off - 1) % paging::PAGE_SIZE);
-                // SAFETY: `ext_paginas[pag]` es el alias de núcleo de una página recién asignada que solo
+                let inside = paging::PAGE_SIZE - 1 - ((off - 1) % paging::PAGE_SIZE);
+                // SAFETY: `ext_pages[pag]` es el alias de núcleo de una página recién asignada que solo
                 // mapea `new_cr3` (aún sin cargar); el índice está acotado por el `Vec` y `dentro` < PAGE_SIZE.
-                unsafe { *((ext_paginas[pag] + dentro) as *mut u8) = b; }
+                unsafe { *((ext_pages[pag] + inside) as *mut u8) = b; }
             }
             Some(va as u64)
         } else {
@@ -346,13 +346,13 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // Envp strings (preserve order)
     let mut envp_str_addrs: alloc::vec::Vec<u64> = alloc::vec::Vec::new();
     for s in &envp_strs {
-        match colocar(s, &mut sp) { Some(va) => envp_str_addrs.push(va), None => break }
+        match place(s, &mut sp) { Some(va) => envp_str_addrs.push(va), None => break }
     }
     
     // Argv strings (preserve order)
     let mut argv_str_addrs: alloc::vec::Vec<u64> = alloc::vec::Vec::new();
     for s in &argv_strs {
-        match colocar(s, &mut sp) { Some(va) => argv_str_addrs.push(va), None => break }
+        match place(s, &mut sp) { Some(va) => argv_str_addrs.push(va), None => break }
     }
     
     // [CICLO 49 / T1] 16 bytes para AT_RANDOM (musl/glibc los leen en el arranque)
@@ -393,8 +393,8 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
         (AT_NULL, 0),
     ];
     // Alineación a 16 bytes del RSP final: argc + argv + NULL + envp + NULL + auxv*2
-    let palabras = 1 + argv_str_addrs.len() + 1 + envp_str_addrs.len() + 1 + auxv_pairs.len() * 2;
-    if palabras % 2 != 0 { push_u64!(0u64); }
+    let words = 1 + argv_str_addrs.len() + 1 + envp_str_addrs.len() + 1 + auxv_pairs.len() * 2;
+    if words % 2 != 0 { push_u64!(0u64); }
     for &(tag, val) in auxv_pairs.iter().rev() {
         push_u64!(val);
         push_u64!(tag);
@@ -419,11 +419,11 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     push_u64!(argc);
     
     let user_rsp = (us_vaddr + sp) as u64;
-    marcas.marcar(7);
+    marks.mark(7);
 
     // [T-017] `execve` desde un hilo secundario: el llamador se convierte en
     // el líder (PID del proceso) y los demás hilos mueren antes de tocar nada.
-    let era_hilo = match process::execve_from_thread(exec_transaccion.token()) {
+    let was_thread = match process::execve_from_thread(exec_transaction.token()) {
         Ok(h) => h,
         Err(e) => {
             return SyscallResult(e as u64, 0);
@@ -437,10 +437,10 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     };
     // [2.2.0] Como `futex_exec_release` de Linux: la lista robusta se recorre con
     // la imagen vieja aún cargada y se olvida.
-    robusta::al_morir(proc);
+    robust_list::on_death(proc);
     // [2.2.0] La imagen vieja se va: sus `MAP_SHARED` de fichero se escriben de
     // vuelta y se olvidan (como en `exit`).
-    cerrar_shared_mmaps(process::process_memory().map_or(proc.pid, |l| l.pid), proc.cr3);
+    close_shared_mmaps(process::process_memory().map_or(proc.pid, |l| l.pid), proc.cr3);
 
     let old_cr3 = proc.cr3;
     let old_us_phys = proc.user_stack_phys;
@@ -457,8 +457,8 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // restaba nunca su escritor, y el `poll` del padre esperando EOF de gcc no
     // veía POLLHUP: rustc se quedaba dormido en `poll` para siempre tras enlazar.
     for i in 0..process::MAX_FDS {
-        let cerrar = match process::fd_table(proc)[i] { Some(ref e) => (e.flags & 1) != 0, None => false };
-        if cerrar { process::fd_close(proc, i); }
+        let close = match process::fd_table(proc)[i] { Some(ref e) => (e.flags & 1) != 0, None => false };
+        if close { process::fd_close(proc, i); }
     }
 
     // [HITO2] POSIX: execve restablece a SIG_DFL los manejadores CAPTURADOS
@@ -480,9 +480,9 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     proc.eintr_restart_rip = 0;
 
     // Update process struct
-    candidato.cr3 = 0; // transfer ownership immediately before publication
+    candidate.cr3 = 0; // transfer ownership immediately before publication
     proc.cr3 = new_cr3;
-    proc.user_rip = rip_inicial;
+    proc.user_rip = initial_rip;
     proc.user_rsp = user_rsp;
     proc.user_stack_phys = us_base;
     proc.program_break = process::PROGRAM_BREAK_BASE;
@@ -495,8 +495,8 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     proc.name_len = actual_len.min(31);
     proc.name[..proc.name_len].copy_from_slice(&name_bytes);
     {
-        let ruta = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
-        proc.set_exe_path(ruta);
+        let resolved_path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
+        proc.set_exe_path(resolved_path);
     }
 
     // [CICLO v6.x] La imagen cambió: se publica la tabla de símbolos del NUEVO
@@ -504,13 +504,13 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // parada de execve con los símbolos ya disponibles (y el profiler deje de
     // atribuir muestras a la imagen anterior).
     let pid_actual = proc.pid;
-    marcas.marcar(8);
-    if let Some(d) = fuente.imagen() { crate::system::symbols::register_for_pid_con_huella(pid_actual, d, info.load_bias, fuente.huella()); }
-    marcas.marcar(9);
+    marks.mark(8);
+    if let Some(d) = source.imagen() { crate::system::symbols::register_for_pid_con_huella(pid_actual, d, info.load_bias, source.huella()); }
+    marks.mark(9);
 
     // Conservar todos los recursos antiguos hasta conmutar y confirmar
     // quiescencia remota. La desigualdad con CR3 local no basta.
-    let mut old_cr3_pendiente = old_cr3;
+    let mut old_cr3_pending = old_cr3;
 
     // The caller's kernel stack survives identity transfer; its entire frame
     // was validated before preparation/retirement. No fallible frame check
@@ -532,7 +532,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     unsafe {
         use crate::process::signals::{FRAME_RIP, FRAME_RSP, FRAME_CS, FRAME_SS, FRAME_RFLAGS};
         let base = current_rsp as *mut u64;
-        core::ptr::write_unaligned(base.add(FRAME_RIP / 8), rip_inicial);
+        core::ptr::write_unaligned(base.add(FRAME_RIP / 8), initial_rip);
         core::ptr::write_unaligned(base.add(FRAME_RSP / 8), user_rsp);
         core::ptr::write_unaligned(base.add(FRAME_CS / 8), 0x23u64);    // USER_CS | 3
         core::ptr::write_unaligned(base.add(FRAME_SS / 8), 0x1Bu64);    // USER_DS | 3
@@ -555,10 +555,10 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // [T-017] Los hilos terminados en otras CPUs pueden estar aún saliendo
     // sobre el CR3 antiguo: no se libera mientras alguna lo tenga cargado.
     #[cfg(portix_tlb_fault_test)]
-    let retiro_forzado = T033_RETIRE_TIMEOUT.swap(false, core::sync::atomic::Ordering::SeqCst);
+    let forced_retire = T033_RETIRE_TIMEOUT.swap(false, core::sync::atomic::Ordering::SeqCst);
     #[cfg(not(portix_tlb_fault_test))]
-    let retiro_forzado = false;
-    if old_cr3_pendiente != 0 && (retiro_forzado || crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pendiente)) {
+    let forced_retire = false;
+    if old_cr3_pending != 0 && (forced_retire || crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pending)) {
         // Preserve the caller's IF, as in exit and esperar_sin_cgn. The
         // temporary IRQ window must not leak into old-mm reclamation.
         let rf: u64;
@@ -569,18 +569,18 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
         // SAFETY: ring 0 sin cerrojos (`soltar_todo` arriba): abrir IF solo deja entrar
         // interrupciones; abajo se restaura el IF de `rf`.
         unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
-        while (retiro_forzado || crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pendiente)) && crate::time::pit::ticks().wrapping_sub(t0) < 200 {
+        while (forced_retire || crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pending)) && crate::time::pit::ticks().wrapping_sub(t0) < 200 {
             core::hint::spin_loop();
         }
         // SAFETY: restaura IF=0, como estaba en `rf`.
         if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
         crate::arch::bkl::retomar(d_cgn);
         #[cfg(portix_tlb_fault_test)]
-        if retiro_forzado {
-            let despues: u64;
+        if forced_retire {
+            let after: u64;
             // SAFETY: `pushfq; pop` lee RFLAGS por la pila (equilibrada); no cambia nada.
-            unsafe { core::arch::asm!("pushfq; pop {}", out(reg) despues, options(nomem, preserves_flags)); }
-            assert_eq!(rf & 0x200, despues & 0x200, "exec retirement leaked IF");
+            unsafe { core::arch::asm!("pushfq; pop {}", out(reg) after, options(nomem, preserves_flags)); }
+            assert_eq!(rf & 0x200, after & 0x200, "exec retirement leaked IF");
             assert!(crate::arch::bkl::soy_dueno(), "exec retirement lost BKL");
             serial::write_str(if rf & 0x200 == 0 {
                 "[T033-RETIRE-IF] before=0 after=0 bkl=1\n"
@@ -588,37 +588,37 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
                 "[T033-RETIRE-IF] before=1 after=1 bkl=1\n"
             });
         }
-        if retiro_forzado || crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pendiente) {
+        if forced_retire || crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pending) {
             #[cfg(portix_tlb_fault_test)]
-            if retiro_forzado { serial::write_str("[T033-RETIRE-TIMEOUT] old_mm_and_stack_retained\n"); }
+            if forced_retire { serial::write_str("[T033-RETIRE-TIMEOUT] old_mm_and_stack_retained\n"); }
             serial::write_str("[T-017] execve: otra CPU sigue sobre el CR3 antiguo tras 2 s; tablas huerfanas\n");
-            old_cr3_pendiente = 0;
+            old_cr3_pending = 0;
         }
     }
     // [FRENTE C-4] Ya sobre el espacio nuevo (la pila de kernel y el ELF en
     // memoria viven en el monticulo del nucleo, mapeado en todos los espacios),
     // se devuelve el espacio de direcciones anterior: marcos del monticulo,
     // de mmap, referencias COW de la imagen y tablas privadas.
-    marcas.marcar(10);
-    if old_cr3_pendiente != 0 && old_cr3_pendiente != new_cr3 {
+    marks.mark(10);
+    if old_cr3_pending != 0 && old_cr3_pending != new_cr3 {
         // [2.2.0] `ru_maxrss` sobrevive a execve (Linux lo guarda en el grupo):
         // último muestreo de la imagen vieja antes de devolverla.
-        process::muestrear_rss_actual(old_cr3_pendiente);
+        process::muestrear_rss_actual(old_cr3_pending);
         if old_us_phys != 0 {
             paging::liberar_marcos_usuario_contiguos(old_us_phys, us_size / crate::mem::paging::PAGE_SIZE);
         }
         if old_end_break > process::PROGRAM_BREAK_BASE {
-            paging::free_user_heap_pages(old_cr3_pendiente, process::PROGRAM_BREAK_BASE, old_end_break);
+            paging::free_user_heap_pages(old_cr3_pending, process::PROGRAM_BREAK_BASE, old_end_break);
         }
         if old_mmap_end > process::MMAP_BASE {
-            paging::free_user_heap_pages(old_cr3_pendiente, process::MMAP_BASE, old_mmap_end);
+            paging::free_user_heap_pages(old_cr3_pending, process::MMAP_BASE, old_mmap_end);
         }
-        { let (lo, hi) = process::low_window_free(old_image_end); paging::free_user_pages_dispersos(old_cr3_pendiente, lo, hi); } // [Fase B.4]
-        { let (lo, hi) = process::extended_stack(); paging::free_user_pages_dispersos(old_cr3_pendiente, lo, hi); } // [T-004]
-        paging::free_address_space(old_cr3_pendiente);
+        { let (lo, hi) = process::low_window_free(old_image_end); paging::free_user_pages_dispersos(old_cr3_pending, lo, hi); } // [Fase B.4]
+        { let (lo, hi) = process::extended_stack(); paging::free_user_pages_dispersos(old_cr3_pending, lo, hi); } // [T-004]
+        paging::free_address_space(old_cr3_pending);
     }
-    marcas.marcar(11);
-    marcas.publicar(pid_actual);
+    marks.mark(11);
+    marks.publish(pid_actual);
 
     // [CICLO v6.x] Parada de `execve`: un proceso trazado se detiene justo
     // después de cargar la imagen nueva y antes de ejecutar su primera
@@ -626,13 +626,13 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // e instalar puntos de parada simbólicos (misma semántica que Linux).
     // Publication and old-mm retirement are complete. Release explicitly before
     // ptrace waits or the AP's noreturn idle handoff (which do not unwind Rust).
-    drop(exec_transaccion);
+    drop(exec_transaction);
     // Imagen nueva: estado x87/SSE/AVX inicial (FCW 0x037F, MXCSR 0x1F80), como Linux.
     // SAFETY: `proc` es el proceso en curso de esta CPU (`current_process`), que es lo que
     // pide `fpu::reiniciar_actual`: restaura el estado FPU inicial en los registros de esta CPU.
     unsafe { crate::arch::fpu::reiniciar_actual(proc as *mut _); }
     if proc.ptrace_traced {
-        crate::process::stop_for_tracer(proc.pid, crate::process::signals::SIGTRAP as u8, rip_inicial);
+        crate::process::stop_for_tracer(proc.pid, crate::process::signals::SIGTRAP as u8, initial_rip);
         crate::drivers::serial::write_str("[EXEC-STOP] PID=");
         crate::drivers::serial::write_usize(proc.pid as usize);
         crate::drivers::serial::write_str(" detenido en el punto de entrada tras execve\n");
@@ -643,9 +643,9 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     }
 
     if serial::trace_enabled() {
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
             serial::write_str("[SYS] EXECVE done: entry=");
-            serial::write_hex(rip_inicial as usize);
+            serial::write_hex(initial_rip as usize);
             serial::write_str(" rsp=");
             serial::write_hex(user_rsp as usize);
             serial::write_str(" argc=");
@@ -658,7 +658,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // vive en un AP. Si el hilo que hizo `execve` corría en un AP y heredó la
     // del líder, este AP abandona el contexto (frame ya preparado, `Ready`,
     // afinidad al BSP) y es el BSP quien lo reanuda con `iretq` al programa nuevo.
-    if era_hilo && proc.ring3_ret_addr != 0 && !crate::arch::smp::is_bsp() {
+    if was_thread && proc.ring3_ret_addr != 0 && !crate::arch::smp::is_bsp() {
         serial::write_str("[T-017] lider nuevo con continuacion de consola en un AP: lo reanuda el BSP\n");
         proc.affinity_mask = 1;
         proc.kernel_rsp = current_rsp;

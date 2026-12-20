@@ -196,7 +196,7 @@ pub fn terminate_group_thread(t: u64, code: i32) -> bool {
     // BKL pins identity until process_exit consumes the retirement claim.
     // PROCESS_TABLE makes the claim atomic against pick_next_ready.
     assert!(crate::arch::bkl::soy_dueno(), "thread retirement requires BKL");
-    crate::syscall::futex::retirar(t);
+    crate::syscall::futex::withdraw(t);
     let cpu = {
         let guard = PROCESS_TABLE.lock();
         let mut target: *mut Process = core::ptr::null_mut();

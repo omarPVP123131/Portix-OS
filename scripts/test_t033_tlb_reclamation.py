@@ -65,11 +65,11 @@ class TlbReclamation(unittest.TestCase):
 
     def test_mmap_fixed_retiene_marcos_hasta_cerrar_lote(self):
         body = function_body(SYSCALL, "fn sys_mmap(")
-        self.assertIn("let mut marcos_retirados = [0usize; 128]", body)
+        self.assertIn("let mut retired_frames = [0usize; 128]", body)
         self.assertIn("paging::unmap_page(cr3, vaddr).is_ok() && paging::is_dynamic_addr(p)", body)
         # En la rama principal del lote, el cierre con acuse precede a la liberación.
-        cierre = body.index("paging::fin_lote_tlb();\n    for k in 0..n_retirados")
-        liberar = body.index("paging::liberar_marco_usuario(marcos_retirados[k]);", cierre)
+        cierre = body.index("paging::fin_lote_tlb();\n    for k in 0..n_retired")
+        liberar = body.index("paging::liberar_marco_usuario(retired_frames[k]);", cierre)
         self.assertLess(cierre, liberar)
 
     def test_mremap_no_libera_antes_de_desmapear(self):
@@ -101,11 +101,11 @@ class TlbLifecycle(unittest.TestCase):
         body = function_body(SYSCALL, "fn sys_execve(")
         self.assertNotIn("if era_hilo && old_cr3_pendiente", body)
         self.assertNotIn("old_cr3 != paging::read_cr3()", body)
-        guard = body.index("if old_cr3_pendiente != 0 && old_cr3_pendiente != new_cr3")
+        guard = body.index("if old_cr3_pending != 0 && old_cr3_pending != new_cr3")
         free = body.index("paging::liberar_marcos_usuario_contiguos(old_us_phys")
         self.assertGreater(free, guard)
         self.assertLess(body.index("paging::write_cr3(new_cr3)"), free)
-        self.assertLess(body.index("old_cr3_pendiente = 0"), guard)
+        self.assertLess(body.index("old_cr3_pending = 0"), guard)
 
     def test_exit_timeout_conserva_pila(self):
         # [T-207] La pila de usuario se libera con el resto del espacio, sólo en
@@ -160,23 +160,23 @@ class SecondaryExecRetirement(unittest.TestCase):
 
     def test_timeout_hook_only_in_test_cfg(self):
         self.assertIn("#[cfg(portix_tlb_fault_test)]\n        498 =>", SYSCALL)
-        self.assertIn("#[cfg(not(portix_tlb_fault_test))]\n    let retiro_forzado = false", SYSCALL)
+        self.assertIn("#[cfg(not(portix_tlb_fault_test))]\n    let forced_retire = false", SYSCALL)
         body = function_body(SYSCALL, "fn sys_execve(")
-        self.assertIn("if retiro_forzado || crate::arch::percpu::cr3_en_otra_cpu", body)
-        self.assertLess(body.index("old_cr3_pendiente = 0"), body.index("paging::liberar_marcos_usuario_contiguos(old_us_phys"))
+        self.assertIn("if forced_retire || crate::arch::percpu::cr3_en_otra_cpu", body)
+        self.assertLess(body.index("old_cr3_pending = 0"), body.index("paging::liberar_marcos_usuario_contiguos(old_us_phys"))
 
 
 class ExecFrameValidation(unittest.TestCase):
     def test_frame_rejected_before_preparation_and_commit(self):
         body = function_body(SYSCALL, "fn sys_execve(")
-        check = body.index("if !exec_frame_valido(")
+        check = body.index("if !is_exec_frame_valid(")
         for marker in ["paging::new_address_space()", "process::execve_from_thread(",
                        "process::fd_close(proc, i)", "proc.cr3 = new_cr3;"]:
             self.assertLess(check, body.index(marker))
         self.assertNotIn("return SyscallResult(-14i64 as u64, 0)", body[body.index("proc.cr3 = new_cr3;"):])
 
     def test_frame_bounds_use_checked_full_extent(self):
-        body = function_body(SYSCALL, "fn exec_frame_valido(")
+        body = function_body(SYSCALL, "fn is_exec_frame_valid(")
         self.assertIn("rsp.checked_sub(bottom)", body)
         self.assertIn("rsp.checked_add(process::signals::KERNEL_FRAME_SIZE)", body)
         self.assertIn("end <= top", body)
@@ -185,16 +185,16 @@ class ExecFrameValidation(unittest.TestCase):
 class ExecCandidateRollback(unittest.TestCase):
     def test_guard_created_before_loading_and_committed_at_publication(self):
         body = function_body(SYSCALL, "fn sys_execve(")
-        self.assertLess(body.index("let mut candidato = ExecCandidato"), body.index("crate::elf::load_segments_fuente"))
-        self.assertIn("candidato.cr3 = 0; // transfer ownership immediately before publication\n    proc.cr3 = new_cr3;", body)
+        self.assertLess(body.index("let mut candidate = ExecCandidate"), body.index("crate::elf::load_segments_fuente"))
+        self.assertIn("candidate.cr3 = 0; // transfer ownership immediately before publication\n    proc.cr3 = new_cr3;", body)
         self.assertNotIn("paging::free_address_space(new_cr3)", body)
         self.assertNotIn("paging::liberar_marcos_usuario_contiguos(us_base", body)
-        self.assertLess(body.index("candidato.pila = us_base"), body.index("// Map user stack"))
+        self.assertLess(body.index("candidate.stack = us_base"), body.index("// Map user stack"))
 
     def test_stack_removed_then_released_once_before_sparse_walk_and_tables(self):
-        body = function_body(SYSCALL, "impl Drop for ExecCandidato")
-        self.assertLess(body.index("paging::unmap_page(self.cr3"), body.index("paging::liberar_marcos_usuario_contiguos(self.pila"))
-        self.assertEqual(body.count("paging::liberar_marcos_usuario_contiguos(self.pila"), 1)
+        body = function_body(SYSCALL, "impl Drop for ExecCandidate")
+        self.assertLess(body.index("paging::unmap_page(self.cr3"), body.index("paging::liberar_marcos_usuario_contiguos(self.stack"))
+        self.assertEqual(body.count("paging::liberar_marcos_usuario_contiguos(self.stack"), 1)
         self.assertLess(body.index("paging::free_user_pages_dispersos"), body.index("paging::free_address_space(self.cr3)"))
         self.assertIn("if self.cr3 == 0 { return; }", body)
 
@@ -229,8 +229,8 @@ class ExecTransactionOwnership(unittest.TestCase):
     def test_claim_precedes_candidate_and_release_precedes_noreturn(self):
         body = function_body(SYSCALL, "fn sys_execve(")
         self.assertLess(body.index("process::start_exec()"), body.index("paging::new_address_space()"))
-        self.assertLess(body.index("drop(exec_transaccion)"), body.index("if proc.ptrace_traced"))
-        self.assertLess(body.index("drop(exec_transaccion)"), body.index("crate::arch::smp::ap_ir_a_ocioso()"))
+        self.assertLess(body.index("drop(exec_transaction)"), body.index("if proc.ptrace_traced"))
+        self.assertLess(body.index("drop(exec_transaction)"), body.index("crate::arch::smp::ap_ir_a_ocioso()"))
 
     def test_token_guard_has_no_process_pointer_and_moves_with_identity(self):
         proc = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
@@ -273,28 +273,28 @@ class CloneDuringExec(unittest.TestCase):
 class ExecRetirementInterruptState(unittest.TestCase):
     def test_timeout_if_measurement_is_test_only_and_runner_requires_it(self):
         body = function_body(SYSCALL, "fn sys_execve(")
-        wait = function_body(body, "if old_cr3_pendiente != 0 && (retiro_forzado")
-        self.assertIn('#[cfg(portix_tlb_fault_test)]\n        if retiro_forzado {\n            let despues: u64;', wait)
-        self.assertIn('assert_eq!(rf & 0x200, despues & 0x200', wait)
+        wait = function_body(body, "if old_cr3_pending != 0 && (forced_retire")
+        self.assertIn('#[cfg(portix_tlb_fault_test)]\n        if forced_retire {\n            let after: u64;', wait)
+        self.assertIn('assert_eq!(rf & 0x200, after & 0x200', wait)
         self.assertIn('assert!(crate::arch::bkl::soy_dueno()', wait)
-        self.assertLess(wait.index('retomar(d_cgn)'), wait.index('let despues: u64'))
+        self.assertLess(wait.index('retomar(d_cgn)'), wait.index('let after: u64'))
         runner = (ROOT / 'scripts/sonda_t033_exec_lifecycle.py').read_text()
         self.assertIn('T033-RETIRE-IF', runner)
         self.assertIn('after=\\1 bkl=1', runner)
 
     def test_postcommit_wait_preserves_if_before_bkl_reacquire(self):
         body = function_body(SYSCALL, "fn sys_execve(")
-        wait = function_body(body, "if old_cr3_pendiente != 0 && (retiro_forzado")
+        wait = function_body(body, "if old_cr3_pending != 0 && (forced_retire")
         save = wait.index('out(reg) rf')
         release = wait.index('crate::arch::bkl::soltar_todo()')
         enable = wait.index('asm!("sti"')
         restore = wait.index('if rf & (1 << 9) == 0')
         disable = wait.index('asm!("cli"', restore)
         reacquire = wait.index('crate::arch::bkl::retomar(d_cgn)')
-        recheck = wait.index('if retiro_forzado || crate::arch::percpu::cr3_en_otra_cpu')
+        recheck = wait.index('if forced_retire || crate::arch::percpu::cr3_en_otra_cpu')
         self.assertTrue(save < release < enable < restore < disable < reacquire < recheck)
         # Both normal completion and timeout must cross the restoration.
-        loop = function_body(wait, 'while (retiro_forzado')
+        loop = function_body(wait, 'while (forced_retire')
         self.assertNotIn('return', loop)
         self.assertNotIn('break', loop)
         self.assertNotIn('continue', loop)
@@ -386,7 +386,7 @@ class LeaderClosure(unittest.TestCase):
         # no puede volver es la función ni una llamada.
         self.assertNotIn('cerrar_lider_dormido(', proc)
         self.assertNotIn('cerrar_lider_dormido', SYSCALL)
-        for signature in ['fn sys_exit_hilo(', 'fn sys_exit_group(']:
+        for signature in ['fn sys_exit_thread(', 'fn sys_exit_group(']:
             body = function_body(SYSCALL, signature)
             self.assertIn('request_leader_close(', body)
             self.assertNotIn('pid_en_otra_cpu(tgid)', body)

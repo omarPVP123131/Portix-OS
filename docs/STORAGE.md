@@ -154,7 +154,7 @@ En orden, en `kmain`:
   - `sys/vm/dirty_expire_centisecs` y `sys/vm/drop_caches`. Este último descarta las cachés limpias
     (T-179, `drivers/storage/vfs.rs:1011-1017`).
   - `self/motivo_montaje`: el motivo del último `mount` o `umount2` del proceso
-    (`drivers/storage/procfs.rs:163`, `syscall/montaje.rs:74`);
+    (`drivers/storage/procfs.rs:163`, `syscall/mount.rs:74`);
   - `nvme`: la telemetría del controlador NVMe, con sus namespaces y la traducción a 512 B
     (`drivers/storage/procfs.rs:589-590`).
 
@@ -221,13 +221,13 @@ En orden, en `kmain`:
 
 ## Llamadas
 
-- `mount(2)` (`syscall/montaje.rs:142`) exige root (T-161) y un tipo conocido; si no, da `ENODEV`
-  (`syscall/montaje.rs:172-187`). ramfs y tmpfs ignoran el origen; vfat sobre un dispositivo da
+- `mount(2)` (`syscall/mount.rs:142`) exige root (T-161) y un tipo conocido; si no, da `ENODEV`
+  (`syscall/mount.rs:172-187`). ramfs y tmpfs ignoran el origen; vfat sobre un dispositivo da
   `EINVAL` (T-212). Con `ext2` (o `ext4`) resuelve el origen, que puede ser una ruta, `UUID=…` o
-  `LABEL=…` (`syscall/montaje.rs:97`), y monta una ext2 sobre esa partición con `MS_RDONLY` o la
-  solo lectura automática (`syscall/montaje.rs:191`). Cada resultado deja su motivo para
-  `/proc/self/motivo_montaje` y la serie (`syscall/montaje.rs:57`). Si falla, no queda entrada.
-- `umount2` (`syscall/montaje.rs:234`) exige root, no desmonta `/` y, si un proceso tiene un fichero
+  `LABEL=…` (`syscall/mount.rs:97`), y monta una ext2 sobre esa partición con `MS_RDONLY` o la
+  solo lectura automática (`syscall/mount.rs:191`). Cada resultado deja su motivo para
+  `/proc/self/motivo_montaje` y la serie (`syscall/mount.rs:57`). Si falla, no queda entrada.
+- `umount2` (`syscall/mount.rs:234`) exige root, no desmonta `/` y, si un proceso tiene un fichero
   abierto o el directorio de trabajo dentro, da `EBUSY` con su PID (`process/fd.rs:131`).
 - `sync`, `fsync` y `syncfs` están en `syscall/file_io.rs:214`, `syscall/file_io.rs:7` y
   `syscall/file_io.rs:338`; `statfs`, en `syscall/statfs.rs:124`.

@@ -23,7 +23,7 @@ pub(super) fn sys_getdents(path_ptr: usize, buf: usize, count: usize) -> i64 {
     };
     let actual_len = path_buf.iter().position(|&b| b == 0).unwrap_or(path_len);
     let raw_rel = alloc::string::String::from(core::str::from_utf8(&path_buf[..actual_len]).unwrap_or(""));
-    let actual_len = if raw_rel.is_empty() { 0 } else { resolver_con_cwd(&raw_rel, &mut path_buf) };
+    let actual_len = if raw_rel.is_empty() { 0 } else { resolve_with_cwd(&raw_rel, &mut path_buf) };
     let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
 
     if crate::drivers::storage::procfs::is_procfs_path(path) {
@@ -42,7 +42,7 @@ pub(super) fn sys_getdents(path_ptr: usize, buf: usize, count: usize) -> i64 {
 
     // [T-001] Sin raiz montada bajo el contrato no hay sistema de ficheros
     // que sirva esta ruta: ENODEV explicito (la FAT de rescate fue podada).
-    sin_raiz(path);
+    without_root(path);
     -19
 }
 
@@ -57,8 +57,8 @@ pub(super) fn sys_getcwd(buf_ptr: usize, size: usize) -> i64 {
     // [2.2.0] Con chroot, el cwd sin el prefijo de la raíz (o «(unreachable)»
     // delante si quedó fuera), como `d_path` de Linux.
     let global = alloc::string::String::from(core::str::from_utf8(&proc.cwd[..proc.cwd_len]).unwrap_or("/"));
-    let vista = raiz::vista_usuario(&global);
-    let vb = vista.as_bytes();
+    let view = root::user_view(&global);
+    let vb = view.as_bytes();
     if size < vb.len() + 1 {
         return -34;
     }
@@ -88,8 +88,8 @@ pub(super) fn sys_chdir(path_ptr: usize) -> i32 {
     // si la ruta no existe, -ENOENT (antes -ENOTDIR siempre); si existe y no
     // es un directorio, -ENOTDIR; un fichero en medio del camino, lo que diga
     // el sistema de ficheros (-ENOTDIR en ext2).
-    let c = Credencial::ficheros();
-    let r = permiso_camino(&c, path);
+    let c = Credential::for_files();
+    let r = may_walk_path(&c, path);
     if r != 0 { return r; }
     match stat_path_internal(path) {
         Ok(st) if !es_dir_st(&st) => return -20, // -ENOTDIR
@@ -97,7 +97,7 @@ pub(super) fn sys_chdir(path_ptr: usize) -> i32 {
         Err(e) if es_reintento(e) => return -11,
         Err(e) => return e,
     }
-    let r = permiso_fichero(&c, path, 1); // [T-189] x en el directorio
+    let r = may_access_file(&c, path, 1); // [T-189] x en el directorio
     if r != 0 { return r; }
 
     let proc = match process::current_process() {
@@ -123,7 +123,7 @@ pub(super) fn sys_mkdir(path_ptr: usize, mode: u32) -> i64 {
     };
     let actual_len = path_buf.iter().position(|&b| b == 0).unwrap_or(path_len);
     let raw_rel = alloc::string::String::from(core::str::from_utf8(&path_buf[..actual_len]).unwrap_or(""));
-    let actual_len = if raw_rel.is_empty() { 0 } else { resolver_con_cwd(&raw_rel, &mut path_buf) };
+    let actual_len = if raw_rel.is_empty() { 0 } else { resolve_with_cwd(&raw_rel, &mut path_buf) };
     let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
     if path.is_empty() { return -2; } // [T-180] -ENOENT con la ruta vacía, como Linux
 
@@ -132,7 +132,7 @@ pub(super) fn sys_mkdir(path_ptr: usize, mode: u32) -> i64 {
     if path == "/" || stat_path_internal(path).is_ok() {
         return -17;
     }
-    let r = permiso_padre(&Credencial::ficheros(), path); // [T-189]
+    let r = may_write_parent(&Credential::for_files(), path); // [T-189]
     if r != 0 { return r as i64; }
     if vfs::es_ruta_fs(path) {
         // [CICLO 51] contrato `SistemaDeFicheros`: EEXIST / ENOENT / ENOTDIR / ENOSPC exactos
@@ -144,7 +144,7 @@ pub(super) fn sys_mkdir(path_ptr: usize, mode: u32) -> i64 {
 
     // [T-001] Sin raiz montada bajo el contrato no hay sistema de ficheros
     // que sirva esta ruta: ENODEV explicito (la FAT de rescate fue podada).
-    sin_raiz(path);
+    without_root(path);
     -19i64
 }
 
@@ -161,7 +161,7 @@ pub(super) fn sys_rmdir(path_ptr: usize) -> i32 {
     if path == "/" || path == "/tmp" {
         return -22;
     }
-    let r = permiso_borrar(&Credencial::ficheros(), path); // [T-189]
+    let r = may_delete(&Credential::for_files(), path); // [T-189]
     if r != 0 { return r; }
 
     if vfs::es_ruta_fs(path) {
@@ -176,7 +176,7 @@ pub(super) fn sys_rmdir(path_ptr: usize) -> i32 {
 
     // [T-001] Sin raiz montada bajo el contrato no hay sistema de ficheros
     // que sirva esta ruta: ENODEV explicito (la FAT de rescate fue podada).
-    sin_raiz(path);
+    without_root(path);
     -19
 }
 
@@ -184,7 +184,7 @@ pub(super) fn sys_mkdirat(dirfd: i32, path_ptr: usize, mode: u32) -> i32 {
     if dirfd != AT_FDCWD && (dirfd < 0 || dirfd as usize >= process::MAX_FDS) {
         return -9; // -EBADF
     }
-    match con_dirfd(dirfd, || sys_mkdir(path_ptr, mode) as i32) { Ok(r) => r, Err(e) => e }
+    match with_dirfd(dirfd, || sys_mkdir(path_ptr, mode) as i32) { Ok(r) => r, Err(e) => e }
 }
 
 pub(super) fn sys_mknod(path_ptr: usize, mode: u32, _dev: u64) -> i64 {
@@ -203,8 +203,8 @@ pub(super) fn sys_mknod(path_ptr: usize, mode: u32, _dev: u64) -> i64 {
     if (file_type == 0o020000 || file_type == 0o060000) && process::current_euid() != 0 {
         return -1; // -EPERM
     }
-    if file_type == 0o060000 { return MKNOD_BLOQUES; }
-    crear_nodo_especial(path, mode) as i64
+    if file_type == 0o060000 { return MKNOD_BLOCKS; }
+    create_special_node(path, mode) as i64
 }
 
 /// [T-172] mknod/mknodat de un dispositivo de bloques (S_IFBLK): EPERM
@@ -215,15 +215,15 @@ pub(super) fn sys_mknod(path_ptr: usize, mode: u32, _dev: u64) -> i64 {
 /// root también es EPERM, como Linux sin CAP_MKNOD. Antes mknod daba EINVAL
 /// (tipo desconocido) y mknodat, con root, creaba en /tmp un nodo que no
 /// llevaba a ningún disco.
-const MKNOD_BLOQUES: i64 = -1;
+const MKNOD_BLOCKS: i64 = -1;
 
 /// [CICLO 48] Crea un nodo en ramfs con el tipo pedido (S_IFIFO real: `open`
 /// lo tratara como tuberia con nombre). Devuelve 0, -EEXIST o -ENOENT.
-fn crear_nodo_especial(raw: &str, mode: u32) -> i32 {
+fn create_special_node(raw: &str, mode: u32) -> i32 {
     let mut buf = [0u8; 256];
-    let n = resolver_con_cwd(raw, &mut buf);
+    let n = resolve_with_cwd(raw, &mut buf);
     let path = core::str::from_utf8(&buf[..n]).unwrap_or("");
-    let r = permiso_padre(&Credencial::ficheros(), path); // [T-189]
+    let r = may_write_parent(&Credential::for_files(), path); // [T-189]
     if r != 0 { return r; }
     let umask = process::current_umask();
     if !vfs::is_ramfs_path(path) {
@@ -329,22 +329,22 @@ pub(super) fn sys_getdents64(fd: i32, buf_ptr: usize, count: usize) -> i64 {
     // de musl/glibc (busybox `ls`) giraba para siempre reservando memoria.
     // El cursor es `pos` del descriptor (índice de la siguiente entrada);
     // `lseek(fd, 0, SEEK_SET)` lo devuelve a 0 (rewinddir). Al agotarse: 0.
-    let inicio = match &entry.fd_type {
+    let start = match &entry.fd_type {
         process::FdType::FsFile(i) => i.pos as usize,
         process::FdType::ProcFile(i) => i.pos as usize,
         _ => 0,
     };
-    if inicio >= entries.len() { return 0; }
+    if start >= entries.len() { return 0; }
     let mut total = 0usize;
-    let mut emitidas = 0usize;
-    for (idx, (name, is_dir)) in entries.iter().enumerate().skip(inicio) {
+    let mut emitted = 0usize;
+    for (idx, (name, is_dir)) in entries.iter().enumerate().skip(start) {
         let name_bytes = name.as_bytes();
         let name_len = name_bytes.len();
         // d_reclen alineado a 8 como en Linux (cabecera 19 B + nombre + NUL)
         let d_reclen = (19 + name_len + 1 + 7) & !7;
         if total + d_reclen > count {
             // Si ni la primera entrada cabe: EINVAL (como Linux), no un bucle sin fin
-            if emitidas == 0 { return -22; }
+            if emitted == 0 { return -22; }
             break;
         }
         let mut hdr = [0u8; 512];
@@ -359,13 +359,13 @@ pub(super) fn sys_getdents64(fd: i32, buf_ptr: usize, count: usize) -> i64 {
         hdr[19..19 + name_len].copy_from_slice(name_bytes);
         if paging::copy_to_user(buf_ptr + total, &hdr[..d_reclen.min(512)]).is_err() { break; }
         total += d_reclen;
-        emitidas += 1;
+        emitted += 1;
     }
     if let Some(e) = process::fd_get_mut(proc, fd as usize) {
-        let nuevo = (inicio + emitidas) as u32;
+        let new_value = (start + emitted) as u32;
         match &mut e.fd_type {
-            process::FdType::FsFile(i) => { i.pos = nuevo as u64; crate::syscall::cerrojos::guardar_posicion(i.ofd, i.pos); }
-            process::FdType::ProcFile(i) => i.pos = nuevo,
+            process::FdType::FsFile(i) => { i.pos = new_value as u64; crate::syscall::file_locks::save_position(i.ofd, i.pos); }
+            process::FdType::ProcFile(i) => i.pos = new_value,
             _ => {}
         }
     }
@@ -394,6 +394,6 @@ pub(super) fn sys_mknodat(dfd: i32, path_ptr: usize, mode: u32, _dev: u64) -> i3
     if (ftype == 0o020000 || ftype == 0o060000) && process::current_euid() != 0 {
         return -1; // -EPERM
     }
-    if ftype == 0o060000 { return MKNOD_BLOQUES as i32; } // [T-172]
-    crear_nodo_especial(path, mode)
+    if ftype == 0o060000 { return MKNOD_BLOCKS as i32; } // [T-172]
+    create_special_node(path, mode)
 }

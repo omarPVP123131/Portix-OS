@@ -21,7 +21,7 @@ pub(super) fn check_fd_poll(proc: &process::Process, fd: i32, events: i16) -> i1
 
     match entry.fd_type {
         process::FdType::Stdin => {
-            if events & POLLIN != 0 && stdin_tiene_datos() { revents |= POLLIN; }
+            if events & POLLIN != 0 && stdin_has_data() { revents |= POLLIN; }
         }
         process::FdType::Stdout | process::FdType::Stderr => {
             revents |= POLLOUT;
@@ -178,11 +178,11 @@ pub(super) fn check_fd_poll(proc: &process::Process, fd: i32, events: i16) -> i1
 // Retirar TODAS las instancias RT ignoradas desbloqueadas antes de dormir.
 // Las bloqueadas se preservan para sigtimedwait; las llegadas posteriores se
 // descartan en signals.rs mientras sig_suspend_activo permanece marcado.
-fn poll_descartar_ignoradas() {
+fn poll_discard_ignored() {
     loop {
-        let (pendientes, bloqueadas) = process::signals::pending_and_blocked();
-        let mut entregables = pendientes & !bloqueadas & !1u64;
-        let mut retirada = false;
+        let (pending_ones, blocked) = process::signals::pending_and_blocked();
+        let mut entregables = pending_ones & !blocked & !1u64;
+        let mut retired = false;
         while entregables != 0 {
             let sig = entregables.trailing_zeros();
             entregables &= !(1u64 << sig);
@@ -190,15 +190,15 @@ fn poll_descartar_ignoradas() {
             if disp == process::signals::SIG_IGN || (disp == process::signals::SIG_DFL &&
                 matches!(process::signals::default_action(sig), process::signals::DefaultAction::Ignore | process::signals::DefaultAction::Continue)) {
                 let _ = process::signals::take_pending(1u64 << sig);
-                retirada = true;
+                retired = true;
                 break;
             }
         }
-        if !retirada { break; }
+        if !retired { break; }
     }
 }
 
-fn poll_restaurar_temporal() {
+fn poll_restore_temporary() {
     if let Some(p) = process::current_process() {
         if p.sig_suspend_active {
             p.sig_blocked = p.sig_suspend_prev;
@@ -212,7 +212,7 @@ fn poll_restaurar_temporal() {
 // resolución de 10 ms y los plazos positivos se redondean hacia arriba.
 // mascara_previa conserva la máscara anterior a ppoll; None indica que no hubo
 // reemplazo y se debe mantener la actual.
-fn poll_comun(fds_ptr: usize, nfds: usize, wait_ticks: Option<u64>, mascara_previa: Option<u64>) -> i32 {
+fn poll_common(fds_ptr: usize, nfds: usize, wait_ticks: Option<u64>, previous_mask: Option<u64>) -> i32 {
     if nfds > 256 { return -22; } // límite actual de Portix
     let bytes_len = nfds * core::mem::size_of::<PollFd>();
     let mut kfds = alloc::vec![PollFd::default(); nfds];
@@ -223,7 +223,7 @@ fn poll_comun(fds_ptr: usize, nfds: usize, wait_ticks: Option<u64>, mascara_prev
     }
     {
         let proc = match process::current_process() { Some(p) => p, None => return -3 };
-        proc.sig_suspend_prev = mascara_previa.unwrap_or(proc.sig_blocked);
+        proc.sig_suspend_prev = previous_mask.unwrap_or(proc.sig_blocked);
         proc.sig_suspend_active = true;
     }
     let start = crate::time::pit::ticks();
@@ -247,30 +247,30 @@ fn poll_comun(fds_ptr: usize, nfds: usize, wait_ticks: Option<u64>, mascara_prev
             break ready;
         }
         if process::signals::signal_interrupts() { break -4; }
-        poll_descartar_ignoradas();
+        poll_discard_ignored();
         crate::process::scheduler::wait_hlt_preemptible();
     };
     // En EINTR la máscara anterior se restaura al despachar la señal, no aquí.
-    if rc != -4 { poll_restaurar_temporal(); }
+    if rc != -4 { poll_restore_temporary(); }
     rc
 }
 
 pub(super) fn sys_poll(fds_ptr: usize, nfds: usize, timeout_ms: i32) -> i32 {
     let ticks = if timeout_ms < 0 { None } else { Some(crate::time::pit::ticks_relativos((timeout_ms as u64) * 1_000_000)) };
-    poll_comun(fds_ptr, nfds, ticks, None)
+    poll_common(fds_ptr, nfds, ticks, None)
 }
 
 // ── Syscalls 170-176: Advanced High-Performance Multiplexing & Vectored I/O ─
 
 pub(super) fn sys_linux_ppoll(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
                    sigmask_ptr: usize, sigsetsize: usize) -> i64 {
-    sys_ppoll_con_mascara(fds_ptr, nfds, tmo_ptr, sigmask_ptr, true, sigsetsize)
+    sys_ppoll_with_mask(fds_ptr, nfds, tmo_ptr, sigmask_ptr, true, sigsetsize)
 }
 
 // La ABI Linux usa señal N en bit N-1 y exige sigsetsize=8 si hay máscara;
 // la nativa recibe directamente la representación interna (señal N en bit N)
 // y no tiene argumento de tamaño. Ambas comparten instalación y restitución.
-pub(super) fn sys_ppoll_con_mascara(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
+pub(super) fn sys_ppoll_with_mask(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
                          sigmask_ptr: usize, linux: bool, sigsetsize: usize) -> i64 {
     if sigmask_ptr == 0 {
         return sys_ppoll(fds_ptr, nfds, tmo_ptr, linux, None);
@@ -282,7 +282,7 @@ pub(super) fn sys_ppoll_con_mascara(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
     let mut mask = 0u64;
     let bytes = crate::mem::plain::as_bytes_mut(&mut mask);
     if paging::copy_from_user(bytes, sigmask_ptr, 8).is_err() { return -14; }
-    let mask = if linux { linux_sigset_interna(mask) } else { mask };
+    let mask = if linux { linux_sigset_to_inner(mask) } else { mask };
     let old = match process::sigprocmask(2, Some(mask)) {
         Ok((old, _)) => old,
         Err(e) => return e as i64,
@@ -302,7 +302,7 @@ pub(super) fn sys_ppoll_con_mascara(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
 }
 
 fn sys_ppoll(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
-             actualizar_linux: bool, mascara_previa: Option<u64>) -> i64 {
+             update_linux: bool, previous_mask: Option<u64>) -> i64 {
     let duration_ns = if tmo_ptr != 0 {
         if !verify_user_buffer(tmo_ptr, core::mem::size_of::<Timespec>()) { return -14; }
         let mut ts = Timespec { tv_sec: 0, tv_nsec: 0 };
@@ -315,8 +315,8 @@ fn sys_ppoll(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
     } else { None };
     let ticks = duration_ns.map(|ns| crate::time::pit::ticks_relativos(ns.min(u64::MAX as u128) as u64));
     let start = crate::time::pit::ticks();
-    let rc = poll_comun(fds_ptr, nfds, ticks, mascara_previa);
-    if actualizar_linux {
+    let rc = poll_common(fds_ptr, nfds, ticks, previous_mask);
+    if update_linux {
         if let Some(ns) = duration_ns {
             // La syscall raw Linux actualiza el tiempo restante; glibc usa
             // una copia local y no modifica el timespec de su llamador.
@@ -340,7 +340,7 @@ const SELECT_MAX: usize = 1024;
 const SELECT_WORDS: usize = SELECT_MAX / 64;
 const SELECT_TICK_NS: u64 = 10_000_000; // PIT a 100 Hz
 
-fn select_leer_set(ptr: usize, nbytes: usize) -> Result<[u64; SELECT_WORDS], i32> {
+fn select_read_set(ptr: usize, nbytes: usize) -> Result<[u64; SELECT_WORDS], i32> {
     let mut set = [0u64; SELECT_WORDS];
     if ptr != 0 && nbytes != 0 {
         if !verify_user_buffer(ptr, nbytes) { return Err(-14); }
@@ -350,7 +350,7 @@ fn select_leer_set(ptr: usize, nbytes: usize) -> Result<[u64; SELECT_WORDS], i32
     Ok(set)
 }
 
-fn select_escribir_set(ptr: usize, nbytes: usize, set: &[u64; SELECT_WORDS]) -> Result<(), i32> {
+fn select_write_set(ptr: usize, nbytes: usize, set: &[u64; SELECT_WORDS]) -> Result<(), i32> {
     if ptr != 0 && nbytes != 0 {
         let bytes = &crate::mem::plain::slice_as_bytes(set)[..nbytes];
         if paging::copy_to_user(ptr, bytes).is_err() { return Err(-14); }
@@ -373,7 +373,7 @@ fn select_timeout(ptr: usize, nanosegundos: bool) -> Result<Option<u64>, i32> {
     Ok(Some(ns))
 }
 
-fn select_actualizar_timeout(ptr: usize, ns: u64, nanosegundos: bool) -> Result<(), i32> {
+fn select_update_timeout(ptr: usize, ns: u64, nanosegundos: bool) -> Result<(), i32> {
     if ptr == 0 { return Ok(()); }
     let secs = (ns / 1_000_000_000) as i64;
     let frac = if nanosegundos { ns % 1_000_000_000 } else { (ns % 1_000_000_000) / 1000 } as i64;
@@ -383,13 +383,13 @@ fn select_actualizar_timeout(ptr: usize, ns: u64, nanosegundos: bool) -> Result<
     if paging::copy_to_user(ptr, &b).is_err() { Err(-14) } else { Ok(()) }
 }
 
-fn select_comun(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: usize, nano: bool) -> i32 {
+fn select_common(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: usize, nano: bool) -> i32 {
     if nfds < 0 || nfds as usize > SELECT_MAX { return -22; }
     let n = nfds as usize;
     let nbytes = ((n + 63) / 64) * 8;
-    let r = match select_leer_set(rd, nbytes) { Ok(v) => v, Err(e) => return e };
-    let w = match select_leer_set(wr, nbytes) { Ok(v) => v, Err(e) => return e };
-    let x = match select_leer_set(ex, nbytes) { Ok(v) => v, Err(e) => return e };
+    let r = match select_read_set(rd, nbytes) { Ok(v) => v, Err(e) => return e };
+    let w = match select_read_set(wr, nbytes) { Ok(v) => v, Err(e) => return e };
+    let x = match select_read_set(ex, nbytes) { Ok(v) => v, Err(e) => return e };
     let duration = match select_timeout(timeout, nano) { Ok(v) => v, Err(e) => return e };
     let wait = duration.map(crate::time::pit::ticks_relativos);
     let start = crate::time::pit::ticks();
@@ -417,19 +417,19 @@ fn select_comun(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: usize, nano
         }
         let elapsed = crate::time::pit::ticks().wrapping_sub(start);
         if ready != 0 || wait.map(|t| elapsed >= t).unwrap_or(false) {
-            if let Err(e) = select_escribir_set(rd, nbytes, &rr) { return e; }
-            if let Err(e) = select_escribir_set(wr, nbytes, &ww) { return e; }
-            if let Err(e) = select_escribir_set(ex, nbytes, &xx) { return e; }
+            if let Err(e) = select_write_set(rd, nbytes, &rr) { return e; }
+            if let Err(e) = select_write_set(wr, nbytes, &ww) { return e; }
+            if let Err(e) = select_write_set(ex, nbytes, &xx) { return e; }
             if let Some(ns) = duration {
                 let remain = ns.saturating_sub(elapsed.saturating_mul(SELECT_TICK_NS));
-                if let Err(e) = select_actualizar_timeout(timeout, remain, nano) { return e; }
+                if let Err(e) = select_update_timeout(timeout, remain, nano) { return e; }
             }
             return ready;
         }
         if process::signals::signal_interrupts() {
             if let Some(ns) = duration {
                 let remain = ns.saturating_sub(elapsed.saturating_mul(SELECT_TICK_NS));
-                if let Err(e) = select_actualizar_timeout(timeout, remain, nano) { return e; }
+                if let Err(e) = select_update_timeout(timeout, remain, nano) { return e; }
             }
             return -4; // EINTR; no destruir los conjuntos de entrada
         }
@@ -438,7 +438,7 @@ fn select_comun(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: usize, nano
 }
 
 pub(super) fn sys_select(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: usize) -> i32 {
-    select_comun(nfds, rd, wr, ex, timeout, false)
+    select_common(nfds, rd, wr, ex, timeout, false)
 }
 
 // Linux pselect6 pasa {puntero a sigset, tamaño} como sexto argumento, no el
@@ -457,13 +457,13 @@ pub(super) fn sys_pselect6(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: 
             let mut m = [0u8; 8];
             if !verify_user_buffer(ptr, 8) || paging::copy_from_user(&mut m, ptr, 8).is_err() { return -14; }
             let mut mask = u64::from_ne_bytes(m);
-            if linux { mask = linux_sigset_interna(mask); }
+            if linux { mask = linux_sigset_to_inner(mask); }
             oldmask = match process::sigprocmask(2, Some(mask)) {
                 Ok((old, _)) => Some(old), Err(e) => return e,
             };
         }
     }
-    let result = select_comun(nfds, rd, wr, ex, timeout, true);
+    let result = select_common(nfds, rd, wr, ex, timeout, true);
     if let Some(old) = oldmask {
         if result == -4 {
             // Igual que sigsuspend: entregar bajo la máscara temporal, restaurar

@@ -61,7 +61,7 @@ fn release_mm(m: &DetachedMm) -> u64 {
     // Marcos devueltos por ESTA CPU (con el BKL y sin ceder la CPU): la
     // diferencia del contador global mezclaba lo que asignaban las demás.
     let before = crate::mem::marcos::LIBERADOS_TOTAL.de_esta_cpu();
-    let t_lib = crate::syscall::perfil_exec::tsc(); // [2.2.0] /proc/perfil_exec
+    let t_lib = crate::syscall::exec_profile::tsc(); // [2.2.0] /proc/perfil_exec
     if m.us_phys != 0 {
         paging::liberar_marcos_usuario_contiguos(m.us_phys, USER_STACK_SIZE / PAGE_SIZE);
     }
@@ -74,8 +74,8 @@ fn release_mm(m: &DetachedMm) -> u64 {
     { let (lo, hi) = low_window_free(m.image_end); paging::free_user_pages_dispersos(m.cr3, lo, hi); } // [Fase B.4]
     { let (lo, hi) = extended_stack(); paging::free_user_pages_dispersos(m.cr3, lo, hi); } // [T-004]
     paging::free_address_space(m.cr3);
-    crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::SALIDAS, 1);
-    crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::CICLOS_SALIDA_LIBERAR, crate::syscall::perfil_exec::tsc().wrapping_sub(t_lib));
+    crate::syscall::exec_profile::add(&crate::syscall::exec_profile::EXITS, 1);
+    crate::syscall::exec_profile::add(&crate::syscall::exec_profile::EXIT_RELEASE_CYCLES, crate::syscall::exec_profile::tsc().wrapping_sub(t_lib));
     let n = crate::mem::marcos::LIBERADOS_TOTAL.de_esta_cpu().wrapping_sub(before);
     if m.pid != 0 {
         record_freed(m.pid, n);
@@ -175,7 +175,7 @@ pub fn release_mm_on_exit(pid: u64) {
     if mm_in_use(m.cr3, pid) && !queue_gap() { return; }
     // Último muestreo del RSS y los MAP_SHARED de fichero, con el espacio vivo.
     let rss = resident_pages(m.cr3);
-    crate::syscall::cerrar_shared_mmaps(pid, m.cr3);
+    crate::syscall::close_shared_mmaps(pid, m.cr3);
     {
         let guard = PROCESS_TABLE.lock();
         for p in &guard.processes {
@@ -397,7 +397,7 @@ pub fn process_exit(pid: u64, code: i32) {
     // de vuelta (en Linux ya estarían en la caché de páginas) y sus registros se
     // olvidan: antes se perdían esas escrituras y el registro quedaba vivo con
     // un pid que otro proceso podía heredar.
-    if cr3 != 0 { crate::syscall::cerrar_shared_mmaps(pid, cr3); }
+    if cr3 != 0 { crate::syscall::close_shared_mmaps(pid, cr3); }
 
     // [FRENTE C] Si el espacio de direcciones que muere es el que está cargado
     // en CR3 (proceso sin padre que reaprovechar, p. ej. lanzado con `run`),

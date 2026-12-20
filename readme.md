@@ -84,7 +84,7 @@ si no hay disco de persistencia.
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3293/3293/0** en la run
-  [50566416813](https://github.com/omarPVP123131/Portix-OS/actions/runs/50566416813) (`6a4b6f3`).
+  [50570553129](https://github.com/omarPVP123131/Portix-OS/actions/runs/50570553129) (`01e509c`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
 - **Lo último:** el escritorio se abre al arrancar y Ctrl+Alt+F1/F2 cambian entre el escritorio y

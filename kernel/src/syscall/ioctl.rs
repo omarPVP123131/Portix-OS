@@ -8,7 +8,7 @@ use super::*;
 /// Valores iniciales = los que TCGETS ha reportado siempre (TEST 315/2862
 /// dependen de B38400, VMIN=1 y VEOF=4). TCSETS lo actualiza y TCGETS lo
 /// devuelve: `stty` puede leer y fijar banderas con persistencia real.
-pub(super) static TERMIOS_CONSOLA: Spinlock<[u8; 36]> = Spinlock::new([
+pub(super) static CONSOLE_TERMIOS: Spinlock<[u8; 36]> = Spinlock::new([
     0x00, 0x45, 0x00, 0x00, // c_iflag  = ICRNL|IXON|IUTF8 (0x4500)
     0x05, 0x00, 0x00, 0x00, // c_oflag  = OPOST|ONLCR (0x5)
     0xbf, 0x04, 0x00, 0x00, // c_cflag  = B38400|CS8|CREAD|HUPCL (0x4bf)
@@ -81,9 +81,9 @@ pub(super) fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
             _ => return -22,
         };
         if offset > tam || size > tam - offset { return -22; }
-        let clon = process::fd_clone_entry(&e);
+        let clone_copy = process::fd_clone_entry(&e);
         let p2 = match process::current_process() { Some(p) => p, None => return -9 };
-        return match process::fd_alloc(p2, clon) {
+        return match process::fd_alloc(p2, clone_copy) {
             Some(n) => n as i64,
             None => -24, // -EMFILE
         };
@@ -153,8 +153,8 @@ pub(super) fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
                             WinSize { ws_row, ws_col, ws_xpixel, ws_ypixel }
                         }
                         _ => {
-                            let (filas, cols) = crate::ui::terminal_r3::tamano().unwrap_or((25, 80));
-                            WinSize { ws_row: filas, ws_col: cols, ws_xpixel: cols.saturating_mul(8), ws_ypixel: filas.saturating_mul(16) }
+                            let (rows, cols) = crate::ui::terminal_r3::tamano().unwrap_or((25, 80));
+                            WinSize { ws_row: rows, ws_col: cols, ws_xpixel: cols.saturating_mul(8), ws_ypixel: rows.saturating_mul(16) }
                         }
                     };
                     let ws_bytes = crate::mem::plain::as_bytes(&ws);
@@ -186,10 +186,10 @@ pub(super) fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
             }
         }
         TCGETS => {
-            const TERMIOS_NUCLEO: usize = 36;
+            const KERNEL_TERMIOS: usize = 36;
             match &entry.fd_type {
                 process::FdType::Stdin | process::FdType::Stdout | process::FdType::Stderr | process::FdType::Device(_) | process::FdType::PtyMaster(_) | process::FdType::PtySlave(_) => {
-                    if !verify_user_buffer(arg, TERMIOS_NUCLEO) {
+                    if !verify_user_buffer(arg, KERNEL_TERMIOS) {
                         return -14; // -EFAULT
                     }
                     // [T-004] struct termios del NUCLEO Linux: 4 banderas de 32 bits
@@ -198,7 +198,7 @@ pub(super) fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
                     // actualiza TCSETS y lo respeta la disciplina del PTY.
                     let raw = match &entry.fd_type {
                         process::FdType::PtyMaster(id) | process::FdType::PtySlave(id) => process::pty_termios(*id),
-                        _ => *TERMIOS_CONSOLA.lock(),
+                        _ => *CONSOLE_TERMIOS.lock(),
                     };
                     if paging::copy_to_user(arg, &raw).is_err() {
                         return -14;
@@ -220,7 +220,7 @@ pub(super) fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
                     }
                     match &entry.fd_type {
                         process::FdType::PtyMaster(id) | process::FdType::PtySlave(id) => process::pty_set_termios(*id, &raw),
-                        _ => { *TERMIOS_CONSOLA.lock() = raw; }
+                        _ => { *CONSOLE_TERMIOS.lock() = raw; }
                     }
                     0
                 }
@@ -310,10 +310,10 @@ pub(super) fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
             if !verify_user_buffer(arg, 4) { return -14; }
             let mut raw = [0u8; 4];
             if paging::copy_from_user(&mut raw, arg, 4).is_err() { return -14; }
-            let activo = i32::from_ne_bytes(raw) != 0;
+            let active = i32::from_ne_bytes(raw) != 0;
             let proc = match process::current_process() { Some(p) => p, None => return -9 };
             match process::fd_get_mut(proc, fd as usize) {
-                Some(e) => { process::fd_set_nonblocking(e, activo); 0 }
+                Some(e) => { process::fd_set_nonblocking(e, active); 0 }
                 None => -9,
             }
         }

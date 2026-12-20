@@ -418,7 +418,7 @@ pub fn raise_for_pid_res(pid: u64, sig: u32, code: i32, value: u64) -> i32 {
                 };
                 if awake && (*proc).state == ProcessState::Blocked
                     && (*proc).pid != crate::arch::percpu::pid_actual() {
-                    crate::syscall::futex::vaciar_si_libre(pid);
+                    crate::syscall::futex::clear_if_free(pid);
                     (*proc).interruptible_wait = crate::process::WAIT_NONE;
                     (*proc).sleep_until = 0;
                     (*proc).state = ProcessState::Ready;

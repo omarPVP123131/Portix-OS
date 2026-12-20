@@ -1,4 +1,4 @@
-// kernel/src/syscall/sueno.rs
+// kernel/src/syscall/sleep.rs
 //
 // [2.2.0] `nanosleep` / `clock_nanosleep` con la semántica de Linux ante señales.
 //
@@ -16,7 +16,7 @@
 //
 // El sueño puede ceder la CPU: entonces el proceso vuelve a Ring 3 directamente
 // desde su frame guardado, sin pasar por la syscall. Por eso hay un gancho en
-// la vuelta a usuario (`reanudar_en_usuario`, llamado desde LIBERAR_SALIENTE en
+// la vuelta a usuario (`resume_in_user`, llamado desde LIBERAR_SALIENTE en
 // `isr.asm`, ya sobre la pila y el CR3 del proceso entrante) que resuelve el
 // sueño y entrega la señal igual que la salida normal de una syscall.
 // [T-210] El mismo gancho entrega un SIGKILL pendiente a cualquier proceso que
@@ -36,35 +36,35 @@ use crate::process::{self, signals};
 use crate::process::signals::{FRAME_CS, FRAME_RAX, FRAME_RIP};
 
 const EINTR: i64 = -4;
-const TICKS_POR_SEG: u64 = 100;
-const NS_POR_TICK: u64 = 10_000_000;
+const TICKS_PER_SEC: u64 = 100;
+const NS_PER_TICK: u64 = 10_000_000;
 
 /// Qué haría la primera señal pendiente que actúe (mismo orden que
 /// `deliver_pending`: de menor a mayor, saltando las ignoradas).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Corte { Nada, Manejador, Terminar, Parar }
+enum Cut { Nothing, Handler, Terminate, Stop }
 
-fn corte_de(p: &process::Process) -> Corte {
+fn cut_of(p: &process::Process) -> Cut {
     let kill_stop = (1u64 << signals::SIGKILL) | (1u64 << signals::SIGSTOP);
     let mut set = (p.sig_pending & !p.sig_blocked) | (p.sig_pending & kill_stop);
     while set != 0 {
         let sig = set.trailing_zeros();
         set &= !(1u64 << sig);
         if sig == 0 || sig as usize >= signals::NSIG { continue; }
-        if sig == signals::SIGKILL { return Corte::Terminar; }
-        if sig == signals::SIGSTOP { return Corte::Parar; }
+        if sig == signals::SIGKILL { return Cut::Terminate; }
+        if sig == signals::SIGSTOP { return Cut::Stop; }
         let disp = p.sig_actions[sig as usize];
         if disp == signals::SIG_IGN { continue; }
         if disp == signals::SIG_DFL {
             match signals::default_action(sig) {
                 signals::DefaultAction::Ignore | signals::DefaultAction::Continue => continue,
-                signals::DefaultAction::Stop => return Corte::Parar,
-                signals::DefaultAction::Terminate | signals::DefaultAction::CoreDump => return Corte::Terminar,
+                signals::DefaultAction::Stop => return Cut::Stop,
+                signals::DefaultAction::Terminate | signals::DefaultAction::CoreDump => return Cut::Terminate,
             }
         }
-        return Corte::Manejador;
+        return Cut::Handler;
     }
-    Corte::Nada
+    Cut::Nothing
 }
 
 /// Proceso en curso sin tomar la tabla: el gancho corre en cada cambio de
@@ -76,7 +76,7 @@ fn actual() -> Option<&'static mut process::Process> {
     unsafe { let c = process::current_raw(); if c.is_null() { None } else { Some(&mut *c) } }
 }
 
-fn limpiar(p: &mut process::Process) {
+fn clear(p: &mut process::Process) {
     p.sleep_end = 0;
     p.sleep_rem = 0;
     p.sleep_req = 0;
@@ -84,10 +84,10 @@ fn limpiar(p: &mut process::Process) {
     p.sleep_restart = false;
 }
 
-fn escribir_rem(rem: usize, faltan_ticks: u64) {
+fn write_remaining(rem: usize, ticks_left: u64) {
     if rem == 0 { return; }
-    let sec = (faltan_ticks / TICKS_POR_SEG) as i64;
-    let nsec = ((faltan_ticks % TICKS_POR_SEG) * NS_POR_TICK) as i64;
+    let sec = (ticks_left / TICKS_PER_SEC) as i64;
+    let nsec = ((ticks_left % TICKS_PER_SEC) * NS_PER_TICK) as i64;
     let mut b = [0u8; 16];
     b[..8].copy_from_slice(&sec.to_ne_bytes());
     b[8..].copy_from_slice(&nsec.to_ne_bytes());
@@ -96,7 +96,7 @@ fn escribir_rem(rem: usize, faltan_ticks: u64) {
 
 /// ¿La instrucción anterior al RIP del frame es una syscall de 2 bytes
 /// (`syscall` 0F 05 o `int 0x80` CD 80)? Sólo entonces se puede reiniciar.
-fn se_puede_reiniciar(frame: u64) -> bool {
+fn can_restart(frame: u64) -> bool {
     // SAFETY: `frame` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa
     // el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura la
     // llamada, y `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
@@ -110,56 +110,56 @@ fn se_puede_reiniciar(frame: u64) -> bool {
 /// Duerme hasta el tick absoluto `fin`. `req` identifica la llamada para el
 /// bloque de reinicio; `rem` (0 = no escribir) recibe lo que falte si una
 /// señal la interrumpe. Devuelve lo mismo que una syscall que puede ceder la CPU.
-pub(super) fn dormir_hasta(fin_pedido: u64, req: usize, rem: usize, current_rsp: u64) -> (i64, u64) {
+pub(super) fn sleep_until(requested_end: u64, req: usize, rem: usize, current_rsp: u64) -> (i64, u64) {
     let p = match actual() { Some(p) => p, None => return (0, 0) };
     // Una llamada reiniciada (misma `req`) conserva su plazo original.
-    let fin = if p.sleep_restart && p.sleep_req == req && p.sleep_end != 0 { p.sleep_end } else { fin_pedido };
-    limpiar(p);
-    let ahora = crate::time::pit::ticks();
-    if ahora >= fin { return (0, 0); }
+    let end = if p.sleep_restart && p.sleep_req == req && p.sleep_end != 0 { p.sleep_end } else { requested_end };
+    clear(p);
+    let now = crate::time::pit::ticks();
+    if now >= end { return (0, 0); }
     // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa
     // el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura la
     // llamada, y `FRAME_RAX` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
     let nr = unsafe { core::ptr::read_unaligned((current_rsp as usize + FRAME_RAX) as *const u64) };
-    p.sleep_end = fin;
+    p.sleep_end = end;
     p.sleep_rem = rem;
     p.sleep_req = req;
-    p.sleep_nr = if se_puede_reiniciar(current_rsp) { nr } else { u64::MAX };
+    p.sleep_nr = if can_restart(current_rsp) { nr } else { u64::MAX };
     // Señal que ya estaba pendiente: no se llega a dormir.
-    if corte_de(p) != Corte::Nada {
-        return (resolver(current_rsp), 0);
+    if cut_of(p) != Cut::Nothing {
+        return (resolve(current_rsp), 0);
     }
-    let nuevo = super::sys_sleep_switch(fin - ahora, current_rsp);
-    if nuevo != 0 {
-        // Cedió la CPU: lo resuelve `reanudar_en_usuario` al volver.
-        return (0, nuevo);
+    let new_value = super::sys_sleep_switch(end - now, current_rsp);
+    if new_value != 0 {
+        // Cedió la CPU: lo resuelve `resume_in_user` al volver.
+        return (0, new_value);
     }
-    (resolver(current_rsp), 0)
+    (resolve(current_rsp), 0)
 }
 
 /// Resuelve un sueño que acaba de terminar (o de cortarse) para el proceso en
 /// curso. Devuelve el valor de RAX con que debe volver a usuario; si reinicia,
 /// ya ha retrocedido el RIP del frame.
-fn resolver(frame: u64) -> i64 {
+fn resolve(frame: u64) -> i64 {
     let p = match actual() { Some(p) => p, None => return 0 };
-    let fin = p.sleep_end;
-    if fin == 0 { return 0; }
-    let ahora = crate::time::pit::ticks();
-    if ahora >= fin {
-        limpiar(p);
+    let end = p.sleep_end;
+    if end == 0 { return 0; }
+    let now = crate::time::pit::ticks();
+    if now >= end {
+        clear(p);
         return 0;
     }
-    match corte_de(p) {
-        Corte::Manejador | Corte::Terminar => {
-            escribir_rem(p.sleep_rem, fin - ahora);
-            limpiar(p);
+    match cut_of(p) {
+        Cut::Handler | Cut::Terminate => {
+            write_remaining(p.sleep_rem, end - now);
+            clear(p);
             EINTR
         }
-        Corte::Parar | Corte::Nada => {
+        Cut::Stop | Cut::Nothing => {
             if p.sleep_nr == u64::MAX {
                 // No se puede repetir la instrucción: -EINTR con lo que falta.
-                escribir_rem(p.sleep_rem, fin - ahora);
-                limpiar(p);
+                write_remaining(p.sleep_rem, end - now);
+                clear(p);
                 return EINTR;
             }
             let nr = p.sleep_nr;
@@ -167,7 +167,7 @@ fn resolver(frame: u64) -> i64 {
             // SAFETY: `frame` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa
             // el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura la
             // llamada, y `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
-            // El RIP apunta detrás de una syscall de 2 bytes (`se_puede_reiniciar`), así que `- 2` no
+            // El RIP apunta detrás de una syscall de 2 bytes (`can_restart`), así que `- 2` no
             // desborda.
             unsafe {
                 let rip = (frame as usize + FRAME_RIP) as *mut u64;
@@ -187,8 +187,8 @@ pub static REINICIOS: core::sync::atomic::AtomicU64 = core::sync::atomic::Atomic
 /// Devuelve 0 para seguir con `frame`, o el `kernel_rsp` de otro proceso si la
 /// señal entregada detuvo al entrante (el stub cambia a él y vuelve a llamar).
 #[no_mangle]
-pub extern "C" fn reanudar_en_usuario(frame: u64) -> u64 {
-    let (rebobinada, pendiente, senales) = match actual() {
+pub extern "C" fn resume_in_user(frame: u64) -> u64 {
+    let (rebobinada, pending, pending_signals) = match actual() {
         Some(p) => {
             // [T-211] Marca del despachador: se lee y se borra en cada vuelta.
             let r = core::mem::replace(&mut p.sys_rebobinada, false);
@@ -203,17 +203,17 @@ pub extern "C" fn reanudar_en_usuario(frame: u64) -> u64 {
         }
         None => return 0,
     };
-    if (!pendiente && senales == 0) || frame < 0x1000 { return 0; }
+    if (!pending && pending_signals == 0) || frame < 0x1000 { return 0; }
     // SAFETY: `frame` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa
     // el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura la
     // llamada, y `FRAME_CS` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
     // `frame >= 0x1000` se comprueba arriba.
     let cs = unsafe { core::ptr::read_unaligned((frame as usize + FRAME_CS) as *const u64) };
     if cs & 3 != 3 { return 0; }
-    let mut repetir = rebobinada;
-    let mut entregada = false;
-    if pendiente {
-        let v = resolver(frame);
+    let mut repeat = rebobinada;
+    let mut delivered = false;
+    if pending {
+        let v = resolve(frame);
         // SAFETY: `frame` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa
         // el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura la
         // llamada, y `FRAME_RAX` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
@@ -223,22 +223,22 @@ pub extern "C" fn reanudar_en_usuario(frame: u64) -> u64 {
         // parada (reinicio) se dejan al propio reintento, que sí puede ceder la CPU.
         if v == EINTR {
             let _ = signals::deliver_pending(frame, Some(v as u64));
-            entregada = true;
+            delivered = true;
         } else if actual().map_or(false, |p| p.sleep_restart) {
-            repetir = true;
+            repeat = true;
         }
     }
-    if repetir {
+    if repeat {
         // [T-210] SIGKILL sí: no tiene manejador ni marco de usuario que respetar.
         let _ = signals::deliver_sigkill(frame);
-    } else if !entregada {
+    } else if !delivered {
         // [T-211] El despachador sólo entrega señales si la syscall vuelve por
         // el mismo marco (`new_rsp == 0`); un proceso que sale de CADA syscall
         // cediendo la CPU no pasaba nunca por ahí. Aquí RAX ya tiene el valor
         // de la syscall que terminó (o el del usuario si lo expropió un tick).
         let _ = signals::deliver_pending(frame, None);
     }
-    if process::current_is_stopped() { return ceder_detenido(frame); }
+    if process::current_is_stopped() { return yield_stopped(frame); }
     0
 }
 
@@ -246,11 +246,11 @@ pub extern "C" fn reanudar_en_usuario(frame: u64) -> u64 {
 /// Igual que el despachador: se cede la CPU (`switch_away` lo aparca en su
 /// marco de entrada) o, si no hay nadie listo, se espera en `hlt` hasta que
 /// SIGCONT o SIGKILL lo saquen de `Stopped`.
-fn ceder_detenido(frame: u64) -> u64 {
+fn yield_stopped(frame: u64) -> u64 {
     let top = match actual() { Some(p) => p.kernel_stack_top as u64, None => return 0 };
-    let marco_entrada = top.wrapping_sub(signals::KERNEL_FRAME_SIZE as u64);
+    let entry_frame = top.wrapping_sub(signals::KERNEL_FRAME_SIZE as u64);
     // `switch_away` aparca en el marco de entrada; un marco de Ring 3 lo es siempre.
-    if top < signals::KERNEL_FRAME_SIZE as u64 || frame != marco_entrada { return 0; }
+    if top < signals::KERNEL_FRAME_SIZE as u64 || frame != entry_frame { return 0; }
     let d_cgn = crate::arch::bkl::soltar_todo(); // [E3d] no retener el cerrojo detenido
     loop {
         let next = process::switch_away();

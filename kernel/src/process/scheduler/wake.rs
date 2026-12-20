@@ -130,7 +130,7 @@ pub unsafe fn wake_blocked() {
         }
     }
     core::mem::drop(guard);
-    crate::syscall::futex::destrabar_sin_plazo(now);
+    crate::syscall::futex::unstick_without_deadline(now);
     let previous = WAKE_LAST_OK.load(O::Relaxed);
     if previous != 0 {
         // No convertir una anomalía de orden en un hueco gigante: las

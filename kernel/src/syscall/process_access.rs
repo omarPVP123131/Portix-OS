@@ -14,7 +14,7 @@
 //!   Root no necesita nada más.
 //!
 //! Errores: pid que no existe o ya muerto, `ESRCH`; sin permiso, `EPERM`.
-//! Corre con el cerrojo grande, como `vm_remoto`: el objetivo no desaparece
+//! Corre con el cerrojo grande, como `remote_vm`: el objetivo no desaparece
 //! entre la comprobación y el uso.
 
 // Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
@@ -25,17 +25,17 @@ const ESRCH: i64 = -3;
 const EPERM: i64 = -1;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Modo {
-    Leer,
-    Trazar,
+pub enum Mode {
+    Read,
+    Trace,
 }
 
-pub fn comprobar(pid: u64, modo: Modo) -> Result<(), i64> {
+pub fn check(pid: u64, mode: Mode) -> Result<(), i64> {
     let (yo, tgid, uid, gid, euid) = match process::current_process() {
         Some(p) => (p.pid, p.tgid, p.uid, p.gid, p.euid),
         None => return Err(ESRCH),
     };
-    let (t_tgid, mismas) = match process::process_by_pid(pid) {
+    let (t_tgid, same) = match process::process_by_pid(pid) {
         Some(t) if t.state != process::ProcessState::Dead => (
             t.tgid,
             uid == t.uid && uid == t.euid && uid == t.suid
@@ -44,14 +44,14 @@ pub fn comprobar(pid: u64, modo: Modo) -> Result<(), i64> {
         _ => return Err(ESRCH),
     };
     if t_tgid == tgid || euid == 0 { return Ok(()); }
-    if !mismas { return Err(EPERM); }
-    if modo == Modo::Leer { return Ok(()); }
+    if !same { return Err(EPERM); }
+    if mode == Mode::Read { return Ok(()); }
     if process::descends_from(pid, tgid) { return Ok(()); }
-    let autorizado = process::process_by_pid(t_tgid)
+    let authorized = process::process_by_pid(t_tgid)
         .filter(|l| l.state != process::ProcessState::Dead)
         .map(|l| l.ptracer_authorized)
         .unwrap_or(0);
-    if autorizado == u64::MAX || (autorizado != 0 && process::descends_from(yo, autorizado)) {
+    if authorized == u64::MAX || (authorized != 0 && process::descends_from(yo, authorized)) {
         return Ok(());
     }
     Err(EPERM)

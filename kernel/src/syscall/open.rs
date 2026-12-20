@@ -10,16 +10,16 @@ use super::*;
 /// [T-001] Registro único por arranque de que una ruta llegó a una syscall de
 /// ficheros sin ningún sistema montado que la sirva (raíz ext2 ausente). La
 /// FAT de arranque ya no actúa de rescate: el fallo es explícito (ENODEV).
-static SIN_RAIZ_AVISADO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-pub(crate) fn sin_raiz(path: &str) {
-    if !SIN_RAIZ_AVISADO.swap(true, core::sync::atomic::Ordering::Relaxed) {
+static NO_ROOT_WARNED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+pub(crate) fn without_root(path: &str) {
+    if !NO_ROOT_WARNED.swap(true, core::sync::atomic::Ordering::Relaxed) {
         serial::write_str("[VFS] MODO DEGRADADO: ninguna raiz montada sirve '");
         serial::write_str(path);
         serial::write_str("' -> ENODEV (sin rescate FAT)\n");
     }
 }
 
-pub(crate) fn do_open_path(path: &str, flags: u32, modo: u32) -> i64 {
+pub(crate) fn do_open_path(path: &str, flags: u32, mode: u32) -> i64 {
     // [2.2.0] Sin copia si ya viene normalizada (lo normal desde sys_open).
     let norm_path_str;
     let path = if crate::drivers::storage::vfs::is_normalized(path) { path } else {
@@ -32,7 +32,7 @@ pub(crate) fn do_open_path(path: &str, flags: u32, modo: u32) -> i64 {
 
     // [T-189] Permisos del inodo (y del padre si se crea), salvo en /proc.
     if !crate::drivers::storage::procfs::is_procfs_path(path) {
-        let r = permiso_abrir(path, flags);
+        let r = may_open(path, flags);
         if r != 0 { return r as i64; }
     }
 
@@ -56,18 +56,18 @@ pub(crate) fn do_open_path(path: &str, flags: u32, modo: u32) -> i64 {
     // [CICLO 51] VFS: toda ruta servida por un sistema bajo el contrato
     // `SistemaDeFicheros` (ramfs, ext2...) pasa por la apertura genérica.
     if crate::drivers::storage::vfs::es_ruta_fs(path) {
-        return sys_open_ramfs(path, &path_buf, actual_len, flags, modo);
+        return sys_open_ramfs(path, &path_buf, actual_len, flags, mode);
     }
     if crate::arch::bkl::intento_activo() { crate::arch::bkl::abortar_intento(); return -11; }
 
     // [T-001] Sin raiz montada bajo el contrato no hay sistema de ficheros
     // que sirva esta ruta: ENODEV explicito (la FAT de rescate fue podada).
-    sin_raiz(path);
+    without_root(path);
     return -19;
 }
 
 /// [T-189] `modo`: el tercer argumento de open (y el segundo de creat).
-pub(super) fn sys_open(path_ptr: usize, flags: u32, modo: u32) -> i64 {
+pub(super) fn sys_open(path_ptr: usize, flags: u32, mode: u32) -> i64 {
     if !verify_user_string(path_ptr, 256) {
         serial::write_str("[SYSCALL] sys_open: invalid user string\n");
         return -14;
@@ -81,19 +81,19 @@ pub(super) fn sys_open(path_ptr: usize, flags: u32, modo: u32) -> i64 {
     // [2.2.0] Ruta ya resuelta: sin las reservas de componerla con el cwd.
     if path_is_final(&path_buf, actual_len) {
         let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
-        return do_open_path(path, flags, modo);
+        return do_open_path(path, flags, mode);
     }
     let raw = alloc::string::String::from(core::str::from_utf8(&path_buf[..actual_len]).unwrap_or(""));
     if raw.is_empty() { return -2; }
-    let n = resolver_con_cwd(&raw, &mut path_buf);
+    let n = resolve_with_cwd(&raw, &mut path_buf);
     let path = core::str::from_utf8(&path_buf[..n]).unwrap_or("");
-    do_open_path(path, flags, modo)
+    do_open_path(path, flags, mode)
 }
 
 // ── RamFS helpers (Phase 10) ──────────────────────────────────────────
 
 /// [CICLO 51] Apertura sobre cualquier `SistemaDeFicheros` (nombre histórico).
-fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u32, modo: u32) -> i64 {
+fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u32, mode: u32) -> i64 {
     use crate::drivers::storage::vfs;
     // [2.2.0] Con el VFS compartido si el sistema lo admite.
     let meta = vfs::metadatos_de(path, true).flatten().unwrap_or(Err(crate::fs::errno::ENOENT));
@@ -120,7 +120,7 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
         };
         let mut rpath = [0u8; 256];
         rpath[..actual_len].copy_from_slice(&path_buf[..actual_len]);
-        let ofd = cerrojos::nueva_ofd();
+        let ofd = file_locks::new_ofd();
         let info = process::FsFileInfo {
             ofd,
             path: rpath,
@@ -134,7 +134,7 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
             Some(fd) => fd as i64,
             // [2.2.0] Sin fd (o intento abortado, que se repetirá entero): la
             // descripción nueva no la usa nadie.
-            None => { cerrojos::soltar_ofd(ofd); -24i64 }
+            None => { file_locks::release_ofd(ofd); -24i64 }
         };
     }
     // [CICLO 48] FIFO con nombre: se abre como tuberia compartida, no como fichero.
@@ -142,8 +142,8 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
     if es_fifo {
         if (flags & 0x0040) != 0 && (flags & 0x0080) != 0 { return -17; } // O_CREAT|O_EXCL sobre FIFO existente
         let proc = match process::current_process() { Some(p) => p, None => return -9 };
-        let tipo = match process::fifo_open(path, flags & 3, (flags & 0x800) != 0) { Ok(t) => t, Err(e) => return e as i64 };
-        let mut entry = process::FdEntry::new(tipo);
+        let kind = match process::fifo_open(path, flags & 3, (flags & 0x800) != 0) { Ok(t) => t, Err(e) => return e as i64 };
+        let mut entry = process::FdEntry::new(kind);
         if (flags & 0x800) != 0 { entry.flags |= 0x800; }
         if (flags & 0x80000) != 0 { entry.flags |= 1; }
         return match process::fd_alloc(proc, entry) { Some(fd) => fd as i64, None => -24 };
@@ -163,7 +163,7 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
             // ignoraba y todo fichero nuevo salía 0666 & !umask: creat(f, 0600)
             // lo dejaba legible por todos y un binario recién escrito no tenía x.
             // Los sistemas toman 0 por «el de siempre»: un 0 pedido se fija aparte.
-            let m = modo & 0o7777 & !process::current_umask();
+            let m = mode & 0o7777 & !process::current_umask();
             match vfs::con_fs(path, |fs| fs.crear(path, m).and_then(|()| if m == 0 { fs.cambiar_modo(path, 0) } else { Ok(()) })) {
                 Some(Ok(())) => {}
                 Some(Err(e)) => return -(e as i64),
@@ -188,7 +188,7 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
     let pos = if (flags & 0x0400) != 0 { size } else { 0 };
     let mut rpath = [0u8; 256];
     rpath[..actual_len].copy_from_slice(&path_buf[..actual_len]);
-    let ofd = cerrojos::nueva_ofd();
+    let ofd = file_locks::new_ofd();
     let info = process::FsFileInfo {
         ofd,
         path: rpath,
@@ -202,7 +202,7 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
         match process::fd_alloc(proc, fd_entry) {
             Some(fd) => {
                 if serial::trace_enabled() {
-                    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                         serial::write_str("[RAMFS] OPEN -> fd=");
                         serial::write_usize(fd);
                         serial::write_str(" path='");
@@ -216,7 +216,7 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
                 if serial::trace_enabled() {
                     serial::write_str("[RAMFS] OPEN: no free fd\n");
                 }
-                cerrojos::soltar_ofd(ofd); // [2.2.0] (o intento abortado)
+                file_locks::release_ofd(ofd); // [2.2.0] (o intento abortado)
                 return -24;
             }
         }
@@ -227,7 +227,7 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
 pub(super) fn sys_read_ramfile(fd: i32, buf: usize, count: usize, info: &process::FsFileInfo) -> (i64, u64) {
     if fd < 0 || fd as usize >= process::MAX_FDS { return (-9, 0); }
     let t0 = crate::drivers::storage::ata::perfil::tsc();
-    let r = sys_read_ramfile_medido(fd, buf, count, info, t0);
+    let r = sys_read_ramfile_timed(fd, buf, count, info, t0);
     use crate::fs::ext2::perfil as pf;
     crate::drivers::storage::ata::perfil::sumar(&pf::LECT_LLAMADAS, 1);
     crate::drivers::storage::ata::perfil::sumar(&pf::LECT_CICLOS, crate::drivers::storage::ata::perfil::tsc().wrapping_sub(t0));
@@ -235,18 +235,18 @@ pub(super) fn sys_read_ramfile(fd: i32, buf: usize, count: usize, info: &process
 }
 
 /// [2.2.0] Cuerpo de `sys_read_ramfile`, con el reparto de /proc/perfil_disco.
-fn sys_read_ramfile_medido(fd: i32, buf: usize, count: usize, info: &process::FsFileInfo, t0: u64) -> (i64, u64) {
+fn sys_read_ramfile_timed(fd: i32, buf: usize, count: usize, info: &process::FsFileInfo, t0: u64) -> (i64, u64) {
     use crate::drivers::storage::ata::perfil::{tsc, sumar};
     use crate::fs::ext2::perfil as pf;
     let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("/tmp/f");
     // [CICLO 51] lectura por el contrato `SistemaDeFicheros`
-    let intento = crate::arch::bkl::intento_activo();
+    let attempt = crate::arch::bkl::intento_activo();
     let actual_size = match crate::drivers::storage::vfs::metadatos_de(path_str, true) {
         Some(Some(Ok(m))) => m.tam,
         _ => info.size,
     };
     // [2.2.0] Un intento abortado no sigue: la posición no debe avanzar dos veces.
-    if intento && crate::arch::bkl::intento_abortado() { return (-11, 0); }
+    if attempt && crate::arch::bkl::intento_abortado() { return (-11, 0); }
     let t1 = tsc();
     sumar(&pf::LECT_CICLOS_METADATOS, t1.wrapping_sub(t0));
     if info.pos >= actual_size { return (0, 0); }
@@ -267,19 +267,19 @@ fn sys_read_ramfile_medido(fd: i32, buf: usize, count: usize, info: &process::Fs
     // el cerrojo del VFS tomado.
     // [2.2.0] Sin el cerrojo grande no se materializa nada: si falta alguna
     // página, el intento se repite con él.
-    if intento {
+    if attempt {
         if !paging::rango_usuario_escribible_ya(buf, to_read) { crate::arch::bkl::abortar_intento(); return (-11, 0); }
     } else if !paging::is_user_range_writable(buf, to_read) { return (-14, 0); }
     // SAFETY: `[buf, buf + to_read)` está presente, es de usuario y escribible en el CR3
     // cargado (`is_user_range_writable`, o `rango_usuario_escribible_ya` en un intento), y
     // sigue así hasta el final por lo que explica el comentario de arriba (cerrojo grande o
     // proceso sin hilos con IF=0). Nadie más tiene una referencia de Rust a esa memoria.
-    let destino = unsafe { core::slice::from_raw_parts_mut(buf as *mut u8, to_read) };
+    let target = unsafe { core::slice::from_raw_parts_mut(buf as *mut u8, to_read) };
     sumar(&pf::LECT_CICLOS_VALIDAR, tsc().wrapping_sub(t1));
 
-    let leido = crate::drivers::storage::vfs::leer_de(path_str, info.pos as u64, destino);
-    if intento && crate::arch::bkl::intento_abortado() { return (-11, 0); }
-    let n = match leido {
+    let read_count = crate::drivers::storage::vfs::leer_de(path_str, info.pos as u64, target);
+    if attempt && crate::arch::bkl::intento_abortado() { return (-11, 0); }
+    let n = match read_count {
         Some(Ok(n)) => n.min(to_read),
         Some(Err(e)) => return (-(e as i64), 0),
         None => return (-9, 0),
@@ -292,13 +292,13 @@ fn sys_read_ramfile_medido(fd: i32, buf: usize, count: usize, info: &process::Fs
             if let process::FdType::FsFile(ref mut fi) = fd_entry.fd_type {
                 fi.pos += n as u64;
                 fi.size = actual_size;
-                crate::syscall::cerrojos::guardar_posicion(fi.ofd, fi.pos);
+                crate::syscall::file_locks::save_position(fi.ofd, fi.pos);
             }
         }
     }
 
     if serial::trace_enabled() {
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
             serial::write_str("[RAMFS] READ fd=");
             serial::write_usize(fd as usize);
             serial::write_str(" bytes=");
@@ -314,7 +314,7 @@ pub(super) fn sys_getdents_ramfs(path: &str, buf: usize, count: usize) -> i64 {
     let mut entries: alloc::vec::Vec<([u8; 64], usize, bool)> = alloc::vec::Vec::new();
     // [CICLO 51] listado por el contrato `SistemaDeFicheros`
     match crate::drivers::storage::vfs::con_fs(path, |fs| fs.listar(path)) {
-        Some(Ok(lista)) => for e in lista {
+        Some(Ok(list)) => for e in list {
             let mut nb = [0u8; 64];
             let nl = e.nombre.len().min(63);
             nb[..nl].copy_from_slice(&e.nombre.as_bytes()[..nl]);
@@ -340,7 +340,7 @@ pub(super) fn sys_getdents_ramfs(path: &str, buf: usize, count: usize) -> i64 {
     }
 
     if serial::trace_enabled() {
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
             serial::write_str("[RAMFS] GETDIRENTS path='");
             serial::write_str(path);
             serial::write_str("' entries=");
@@ -355,10 +355,10 @@ pub(super) fn sys_getdents_ramfs(path: &str, buf: usize, count: usize) -> i64 {
 }
 
 pub(super) fn sys_getdents_devfs(path: &str, buf: usize, count: usize) -> i64 {
-    let es_raiz = path == "/dev" || path == "/dev/";
+    let is_root = path == "/dev" || path == "/dev/";
     let es_dri = path == "/dev/dri" || path == "/dev/dri/";
-    if !es_raiz && !es_dri { return -2; }
-    let mut nodos_bloque: alloc::vec::Vec<crate::drivers::storage::bloques::Nodo> = alloc::vec::Vec::new();
+    if !is_root && !es_dri { return -2; }
+    let mut block_nodes: alloc::vec::Vec<crate::drivers::storage::bloques::Nodo> = alloc::vec::Vec::new();
     let mut entries: alloc::vec::Vec<(&str, u8)> = alloc::vec::Vec::new();
     if es_dri {
         entries.push(("card0", 1));
@@ -366,9 +366,9 @@ pub(super) fn sys_getdents_devfs(path: &str, buf: usize, count: usize) -> i64 {
         for &name in crate::drivers::storage::vfs::DEVFS_ENTRIES { entries.push((name, 1)); }
         entries.push(("dri", 2));
         // [T-090] Nodos de bloque del registro de discos (d_type DT_BLK).
-        nodos_bloque = crate::drivers::storage::bloques::nodos();
+        block_nodes = crate::drivers::storage::bloques::nodos();
     }
-    for n in &nodos_bloque { entries.push((n.nombre.as_str(), 6)); }
+    for n in &block_nodes { entries.push((n.nombre.as_str(), 6)); }
     let mut total = 0usize;
     for &(name, d_type) in &entries {
         let name_bytes = name.as_bytes();
@@ -459,8 +459,8 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
     // [2.2.0] process_traces es 0644 como un sysctl de Linux: sólo root lo escribe.
     // [T-163, RFC-0025] Igual el resto de nodos de control (trazador, traza de la
     // serie, profiler y dbg), como tracefs en Linux: antes cualquiera los encendía.
-    let escritura = writable_node && (flags & (0x0001 | 0x0002)) != 0;
-    if escritura && process::current_euid() != 0 {
+    let write_side = writable_node && (flags & (0x0001 | 0x0002)) != 0;
+    if write_side && process::current_euid() != 0 {
         return -13; // -EACCES
     }
     let proc = match process::current_process() {
@@ -470,7 +470,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
     let info = process::ProcFileInfo {
         file_type: ft,
         pos: 0,
-        write: escritura,
+        write: write_side,
     };
     let fd_entry = process::FdEntry::new(process::FdType::ProcFile(info));
     match process::fd_alloc(proc, fd_entry) {
@@ -558,7 +558,7 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
         "dri/card0" => {
             if !crate::drivers::gpu::drm_device::disponible() {
                 let mode = *crate::graphics::driver::framebuffer::FB_MODE.lock();
-                let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[DRM] card0 sin LFB24/32: phys=");
                 serial::write_hex(mode.phys as usize);
                 serial::write_str(" mode=");
@@ -615,11 +615,11 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
     -1
 }
 
-pub(super) fn sys_openat(dirfd: i32, path_ptr: usize, flags: u32, modo: u32) -> i64 {
+pub(super) fn sys_openat(dirfd: i32, path_ptr: usize, flags: u32, mode: u32) -> i64 {
     if dirfd != AT_FDCWD && (dirfd < 0 || dirfd as usize >= process::MAX_FDS) {
         return -9; // -EBADF
     }
-    match con_dirfd(dirfd, || sys_open(path_ptr, flags, modo)) { Ok(r) => r, Err(e) => e as i64 }
+    match with_dirfd(dirfd, || sys_open(path_ptr, flags, mode)) { Ok(r) => r, Err(e) => e as i64 }
 }
 
 pub(super) fn sys_openat2(dirfd: i32, path_ptr: usize, how_ptr: usize, size: usize) -> i64 {

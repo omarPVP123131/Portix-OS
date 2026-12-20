@@ -28,7 +28,7 @@ pub struct FsFileInfo {
     pub pos: u64,
     pub flags: u32,
     /// [2.2.0] Descripción de fichero abierto (cada `open` una nueva; `dup` y
-    /// `fork` la comparten): dueño de los `flock` (`syscall::cerrojos`).
+    /// `fork` la comparten): dueño de los `flock` (`syscall::file_locks`).
     pub ofd: u32,
 }
 
@@ -302,7 +302,7 @@ pub struct Process {
     /// `chdir` cortaba en silencio a 63 y el proceso quedaba en otro directorio).
     pub cwd: [u8; 256],
     pub cwd_len: usize,
-    /// [2.2.0] Raíz del proceso (`chroot`, `syscall/raiz.rs`) como ruta global;
+    /// [2.2.0] Raíz del proceso (`chroot`, `syscall/root.rs`) como ruta global;
     /// `root_len == 0` es «/». Se hereda en fork/clone y se conserva en execve.
     pub root: [u8; 64],
     pub root_len: usize,
@@ -410,7 +410,7 @@ pub struct Process {
     /// banderas MPOL_F_* (0 = MPOL_DEFAULT) y nodos 0-63 de la mascara guardada.
     pub mempol_mode: i32,
     pub mempol_nodes: u64,
-    /// [2.2.0] Sueño en curso de `nanosleep`/`clock_nanosleep` (`syscall/sueno.rs`):
+    /// [2.2.0] Sueño en curso de `nanosleep`/`clock_nanosleep` (`syscall/sleep.rs`):
     /// plazo absoluto en ticks (0 = ninguno), `rem` y `req` del usuario, número
     /// de syscall para reiniciarla (u64::MAX = no reiniciable) y si ya se
     /// retrocedió el RIP para repetirla.
@@ -420,12 +420,12 @@ pub struct Process {
     pub sleep_nr: u64,
     pub sleep_restart: bool,
     /// [T-211] La última syscall cedió la CPU con el RIP rebobinado (se repetirá al
-    /// volver). La pone el despachador; `reanudar_en_usuario` la lee y la borra.
+    /// volver). La pone el despachador; `resume_in_user` la lee y la borra.
     pub sys_rebobinada: bool,
     /// [T-254] RIP rebobinado de un `rt_sigsuspend`/`pause` que cedió la CPU
     /// (0 = ninguno). Si un manejador se entrega sobre ese mismo RIP antes de
     /// que la llamada se repita (un tick justo tras el `iretq`), la llamada NO
-    /// se repite: vuelve con -EINTR, como en Linux. Lo pone `esperar_senal`,
+    /// se repite: vuelve con -EINTR, como en Linux. Lo pone `wait_for_signal`,
     /// lo consume `deliver_pending` y lo borra la entrada de cada syscall.
     pub eintr_restart_rip: u64,
     /// [2.2.0] Temporizadores POSIX del proceso (memoria a cero = libres).

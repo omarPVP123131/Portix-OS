@@ -53,138 +53,138 @@ const LOGLEVEL_DEFAULT: i32 = -1;
 const CONSOLE_LOGLEVEL_DEFAULT: i32 = 7;
 const CONSOLE_LOGLEVEL_MIN: i32 = 1;
 
-struct Estado {
+struct State {
     /// Posición absoluta (en bytes escritos desde el arranque) del siguiente
     /// registro que entregará READ.
-    leido: usize,
+    read_count: usize,
     /// Bytes ya entregados del registro en `leido` (lectura a trozos).
-    parcial: usize,
+    partial: usize,
     /// Desde dónde ve READ_ALL (lo fija CLEAR / READ_CLEAR).
-    borrado: usize,
-    nivel: i32,
-    guardado: i32,
+    deleted: usize,
+    level: i32,
+    saved_value: i32,
 }
 
-static ESTADO: Spinlock<Estado> = Spinlock::new(Estado {
-    leido: 0,
-    parcial: 0,
-    borrado: 0,
-    nivel: CONSOLE_LOGLEVEL_DEFAULT,
-    guardado: LOGLEVEL_DEFAULT,
+static STATE: Spinlock<State> = Spinlock::new(State {
+    read_count: 0,
+    partial: 0,
+    deleted: 0,
+    level: CONSOLE_LOGLEVEL_DEFAULT,
+    saved_value: LOGLEVEL_DEFAULT,
 });
 
 /// Registros completos desde la posición absoluta `desde`.
 /// Devuelve (posición absoluta de `datos[0]`, datos, registros como rangos
 /// `ini..fin` dentro de `datos`, ¿se perdió `desde` por el tamaño del anillo?).
-fn registros(desde: usize) -> (usize, Vec<u8>, Vec<(usize, usize)>, bool) {
-    let fin = serial::kmsg_estado().0;
-    let (base, datos) = serial::kmsg_rango(desde, fin);
+fn records(since: usize) -> (usize, Vec<u8>, Vec<(usize, usize)>, bool) {
+    let end = serial::kmsg_estado().0;
+    let (base, data) = serial::kmsg_rango(since, end);
     let mut i = 0usize;
-    let perdido = base > desde;
-    if perdido {
+    let lost = base > since;
+    if lost {
         // El anillo dio la vuelta: el primer trozo es un registro cortado.
-        match datos.iter().position(|&b| b == b'\n') {
+        match data.iter().position(|&b| b == b'\n') {
             Some(k) => i = k + 1,
-            None => return (base, datos, Vec::new(), true),
+            None => return (base, data, Vec::new(), true),
         }
     }
     let mut recs = Vec::new();
     let mut ini = i;
-    for k in i..datos.len() {
-        if datos[k] == b'\n' {
+    for k in i..data.len() {
+        if data[k] == b'\n' {
             recs.push((ini, k + 1));
             ini = k + 1;
         }
     }
-    (base, datos, recs, perdido)
+    (base, data, recs, lost)
 }
 
-fn contiene(h: &[u8], aguja: &[u8]) -> bool {
-    h.windows(aguja.len()).any(|w| w == aguja)
+fn contains(h: &[u8], needle: &[u8]) -> bool {
+    h.windows(needle.len()).any(|w| w == needle)
 }
 
-fn prioridad(linea: &[u8]) -> u8 {
-    if contiene(linea, b"PANIC") || contiene(linea, b"panic") { b'2' }
-    else if contiene(linea, b"ERROR") { b'3' }
-    else if contiene(linea, b"WARN") || contiene(linea, b"AVISO") { b'4' }
+fn priority(line: &[u8]) -> u8 {
+    if contains(line, b"PANIC") || contains(line, b"panic") { b'2' }
+    else if contains(line, b"ERROR") { b'3' }
+    else if contains(line, b"WARN") || contains(line, b"AVISO") { b'4' }
     else { b'6' }
 }
 
 /// Texto del registro tal como lo da syslog(2): `<N>línea\n`.
-fn formatear(linea: &[u8], out: &mut Vec<u8>) {
+fn format_record(line: &[u8], out: &mut Vec<u8>) {
     out.push(b'<');
-    out.push(prioridad(linea));
+    out.push(priority(line));
     out.push(b'>');
-    out.extend_from_slice(linea);
+    out.extend_from_slice(line);
 }
 
 #[inline]
-fn tam_formateado(r: (usize, usize)) -> usize { r.1 - r.0 + 3 }
+fn formatted_size(r: (usize, usize)) -> usize { r.1 - r.0 + 3 }
 
-fn copiar(buf: usize, datos: &[u8]) -> i64 {
-    if datos.is_empty() { return 0; }
-    match crate::mem::paging::copy_to_user(buf, datos) {
+fn copy_out(buf: usize, data: &[u8]) -> i64 {
+    if data.is_empty() { return 0; }
+    match crate::mem::paging::copy_to_user(buf, data) {
         Ok(n) => n as i64,
         Err(()) => EFAULT,
     }
 }
 
 /// Validación común de READ / READ_ALL / READ_CLEAR. `Some(r)` = responder ya.
-fn validar_lectura(buf: usize, len: i32) -> Option<i64> {
+fn validate_read(buf: usize, len: i32) -> Option<i64> {
     if buf == 0 || len < 0 { return Some(EINVAL); }
     if len == 0 { return Some(0); }
     if !crate::mem::paging::is_user_range_writable(buf, len as usize) { return Some(EFAULT); }
     None
 }
 
-fn leer_todo(buf: usize, len: usize, borrar: bool) -> i64 {
-    let salida = {
-        let mut e = ESTADO.lock();
-        let (base, datos, recs, _) = registros(e.borrado);
+fn read_all(buf: usize, len: usize, delete: bool) -> i64 {
+    let output = {
+        let mut e = STATE.lock();
+        let (base, data, recs, _) = records(e.deleted);
         // Se descartan los más antiguos hasta que el resto quepa entero.
-        let mut total: usize = recs.iter().map(|&r| tam_formateado(r)).sum();
-        let mut primero = 0usize;
-        while total > len && primero < recs.len() {
-            total -= tam_formateado(recs[primero]);
-            primero += 1;
+        let mut total: usize = recs.iter().map(|&r| formatted_size(r)).sum();
+        let mut first = 0usize;
+        while total > len && first < recs.len() {
+            total -= formatted_size(recs[first]);
+            first += 1;
         }
         let mut out = Vec::with_capacity(total);
-        for &(i, f) in &recs[primero..] {
-            formatear(&datos[i..f], &mut out);
+        for &(i, f) in &recs[first..] {
+            format_record(&data[i..f], &mut out);
         }
-        if borrar {
-            if let Some(&(_, f)) = recs.last() { e.borrado = base + f; }
+        if delete {
+            if let Some(&(_, f)) = recs.last() { e.deleted = base + f; }
         }
         out
     };
-    copiar(buf, &salida)
+    copy_out(buf, &output)
 }
 
-fn leer_consumiendo(buf: usize, len: usize) -> i64 {
+fn read_consuming(buf: usize, len: usize) -> i64 {
     // Bloquea hasta que haya un registro completo sin leer (como Linux, sólo
     // una señal que actúe corta la espera).
     loop {
         {
-            let mut e = ESTADO.lock();
-            let (base, datos, recs, perdido) = registros(e.leido);
-            if perdido { e.parcial = 0; }
+            let mut e = STATE.lock();
+            let (base, data, recs, lost) = records(e.read_count);
+            if lost { e.partial = 0; }
             if let Some(&(i0, _)) = recs.first() {
-                if perdido { e.leido = base + i0; }
+                if lost { e.read_count = base + i0; }
                 let mut out: Vec<u8> = Vec::new();
-                let mut formato: Vec<u8> = Vec::new();
+                let mut format: Vec<u8> = Vec::new();
                 for &(i, f) in &recs {
-                    formato.clear();
-                    formatear(&datos[i..f], &mut formato);
-                    let salto = e.parcial.min(formato.len());
-                    let resto = formato.len() - salto;
-                    if resto <= len - out.len() {
-                        out.extend_from_slice(&formato[salto..]);
-                        e.leido = base + f;
-                        e.parcial = 0;
+                    format.clear();
+                    format_record(&data[i..f], &mut format);
+                    let skip = e.partial.min(format.len());
+                    let rest = format.len() - skip;
+                    if rest <= len - out.len() {
+                        out.extend_from_slice(&format[skip..]);
+                        e.read_count = base + f;
+                        e.partial = 0;
                     } else if out.is_empty() {
                         // El primer registro no cabe: se entrega a trozos.
-                        out.extend_from_slice(&formato[salto..salto + len]);
-                        e.parcial += len;
+                        out.extend_from_slice(&format[skip..skip + len]);
+                        e.partial += len;
                         break;
                     } else {
                         break;
@@ -192,7 +192,7 @@ fn leer_consumiendo(buf: usize, len: usize) -> i64 {
                     if out.len() == len { break; }
                 }
                 drop(e);
-                return copiar(buf, &out);
+                return copy_out(buf, &out);
             }
         }
         if crate::process::signals::signal_interrupts() { return EINTR; }
@@ -200,58 +200,58 @@ fn leer_consumiendo(buf: usize, len: usize) -> i64 {
     }
 }
 
-fn sin_leer() -> i64 {
-    let e = ESTADO.lock();
-    let (_, _, recs, perdido) = registros(e.leido);
-    let parcial = if perdido { 0 } else { e.parcial };
-    let total: usize = recs.iter().map(|&r| tam_formateado(r)).sum();
-    total.saturating_sub(parcial) as i64
+fn unread() -> i64 {
+    let e = STATE.lock();
+    let (_, _, recs, lost) = records(e.read_count);
+    let partial = if lost { 0 } else { e.partial };
+    let total: usize = recs.iter().map(|&r| formatted_size(r)).sum();
+    total.saturating_sub(partial) as i64
 }
 
-pub fn sys_syslog(tipo: i32, buf: usize, len: i32) -> i64 {
+pub fn sys_syslog(kind: i32, buf: usize, len: i32) -> i64 {
     // Permisos antes que la acción, como `check_syslog_permissions`.
-    let restringida = tipo != 3 && tipo != 10;
-    if restringida && crate::process::current_euid() != 0 {
+    let restricted = kind != 3 && kind != 10;
+    if restricted && crate::process::current_euid() != 0 {
         return EPERM;
     }
-    match tipo {
+    match kind {
         0 | 1 => 0,
         2 => {
-            if let Some(r) = validar_lectura(buf, len) { return r; }
-            leer_consumiendo(buf, len as usize)
+            if let Some(r) = validate_read(buf, len) { return r; }
+            read_consuming(buf, len as usize)
         }
         3 | 4 => {
-            if let Some(r) = validar_lectura(buf, len) { return r; }
-            leer_todo(buf, len as usize, tipo == 4)
+            if let Some(r) = validate_read(buf, len) { return r; }
+            read_all(buf, len as usize, kind == 4)
         }
         5 => {
-            let mut e = ESTADO.lock();
-            let (base, _, recs, _) = registros(e.borrado);
-            if let Some(&(_, f)) = recs.last() { e.borrado = base + f; }
+            let mut e = STATE.lock();
+            let (base, _, recs, _) = records(e.deleted);
+            if let Some(&(_, f)) = recs.last() { e.deleted = base + f; }
             0
         }
         6 => {
-            let mut e = ESTADO.lock();
-            if e.guardado == LOGLEVEL_DEFAULT { e.guardado = e.nivel; }
-            e.nivel = CONSOLE_LOGLEVEL_MIN;
+            let mut e = STATE.lock();
+            if e.saved_value == LOGLEVEL_DEFAULT { e.saved_value = e.level; }
+            e.level = CONSOLE_LOGLEVEL_MIN;
             0
         }
         7 => {
-            let mut e = ESTADO.lock();
-            if e.guardado != LOGLEVEL_DEFAULT {
-                e.nivel = e.guardado;
-                e.guardado = LOGLEVEL_DEFAULT;
+            let mut e = STATE.lock();
+            if e.saved_value != LOGLEVEL_DEFAULT {
+                e.level = e.saved_value;
+                e.saved_value = LOGLEVEL_DEFAULT;
             }
             0
         }
         8 => {
             if !(1..=8).contains(&len) { return EINVAL; }
-            let mut e = ESTADO.lock();
-            e.nivel = len.max(CONSOLE_LOGLEVEL_MIN);
-            e.guardado = LOGLEVEL_DEFAULT;
+            let mut e = STATE.lock();
+            e.level = len.max(CONSOLE_LOGLEVEL_MIN);
+            e.saved_value = LOGLEVEL_DEFAULT;
             0
         }
-        9 => sin_leer(),
+        9 => unread(),
         10 => serial::KMSG_CAPACIDAD as i64,
         _ => EINVAL,
     }

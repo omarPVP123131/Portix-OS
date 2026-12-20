@@ -358,8 +358,8 @@ pub extern "C" fn process_exit_trampoline() -> ! {
             let code = (*cur).exit_code;
             // [2.2.0] Lista robusta de futex (`exit_robust_list` de Linux) con el
             // espacio de direcciones del que muere todavía cargado. Ya vacía si
-            // pasó por `limpiar_tid_y_despertar` o `execve`.
-            crate::syscall::robusta::al_morir(&mut *cur);
+            // pasó por `clear_tid_and_wake` o `execve`.
+            crate::syscall::robust_list::on_death(&mut *cur);
             // [T-025 E3d] Antes de que nadie (el padre, desde otra CPU, en cuanto
             // vea Zombie) pueda desmontar este proceso: (1) esta CPU deja sus
             // tablas (el padre las libera al recoger) y (2) se queda con la
@@ -377,7 +377,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
             // Only the leader owns fds; cooperative exec must retain them.
             if !(*cur).exec_retiring && !(*cur).is_thread {
                 for fd in 0..MAX_FDS { super::fd_close(&mut *cur, fd); }
-                crate::syscall::cerrojos::soltar_dueno((*cur).pid);
+                crate::syscall::file_locks::release_owner((*cur).pid);
             }
             // [T-190, T-166] Sus hijos se quedan sin padre: pasan al pid 1, que los
             // recoge con `waitpid` (sin init, a ppid 0 y se recogen solos).
@@ -405,8 +405,8 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 (*cur).state = ProcessState::Zombie;
                 // [2.2.0] /proc/perfil_exec: fin del programa (tramo "vida") y
                 // marca para el tramo "recoger".
-                crate::syscall::perfil_exec::tramo(Some((&crate::syscall::perfil_exec::MARCA_EXEC, 1)), pid,
-                                                   Some(&crate::syscall::perfil_exec::MARCA_ZOMBI));
+                crate::syscall::exec_profile::bucket(Some((&crate::syscall::exec_profile::EXEC_MARK, 1)), pid,
+                                                   Some(&crate::syscall::exec_profile::ZOMBIE_MARK));
                 // Wake up parent if blocked
                 let _parent_guard = PROCESS_TABLE.try_lock();
                 if _parent_guard.is_none() {

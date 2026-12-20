@@ -155,6 +155,7 @@ las estáticas son `pub(super)`. La variante vuelve a compilar.
   - `check_repo.py` (886 pruebas de anfitrión; nombres: 10 820 entradas en 427 ficheros; tamaño: 36
     ficheros).
 - `--trozo base` da **187/187/0**.
-- La suite completa queda para la CI de este commit.
+- Suite completa en la CI: **3293/3293/0**, run 50570553129, `01e509c`, con todos los jobs en verde al
+  primer intento.
 - Los nombres en español de la zona pasan al inglés en la parte 2. Eso incluye los de los submódulos
   `cerrojos`, `sueno`, `robusta`, `raiz`, `acceso_proceso`, `montaje`, `vm_remoto` y `perfil_exec`.

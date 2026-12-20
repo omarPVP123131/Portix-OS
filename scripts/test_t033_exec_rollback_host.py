@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile actual ExecCandidato Drop with logging paging/allocator stubs, not a VM."""
+"""Compile actual ExecCandidate Drop with logging paging/allocator stubs, not a VM."""
 from pathlib import Path
 import sys
 import unittest
@@ -14,7 +14,7 @@ def arnes() -> str:
     """El arnés de Rust: el código real del núcleo con sus dobles y las pruebas."""
     # T-076: `syscall/mod.rs` está partido en submódulos; se lee el módulo entero.
     text = rust_source.read_module(ROOT / 'kernel/src/syscall/mod.rs')
-    start = text.index('struct ExecCandidato {')
+    start = text.index('struct ExecCandidate {')
     end = text.index('// Validate the whole saved frame', start)
     actual = text[start:end]
     stubs = '''
@@ -41,10 +41,10 @@ mod paging {
 '''
     tests = '''
 fn reset() { LOG.lock().unwrap().clear(); ACTIVE.store(0, Ordering::SeqCst); }
-#[test] fn committed_no_cleanup() { reset(); drop(ExecCandidato { cr3: 0, pila: 0x2000 }); assert!(LOG.lock().unwrap().is_empty()); }
-#[test] fn candidate_without_stack() { reset(); drop(ExecCandidato { cr3: 0x1000, pila: 0 }); assert_eq!(*LOG.lock().unwrap(), vec!["sparse_free", "root_free"]); }
-#[test] fn partial_stack_unmapped_before_single_free() { reset(); drop(ExecCandidato { cr3: 0x1000, pila: 0x2000 }); assert_eq!(*LOG.lock().unwrap(), vec!["unmap", "unmap", "stack_free", "sparse_free", "root_free"]); }
-#[test] fn active_candidate_fails_before_release() { reset(); ACTIVE.store(0x1000, Ordering::SeqCst); let result = std::panic::catch_unwind(|| drop(ExecCandidato { cr3: 0x1000, pila: 0x2000 })); assert!(result.is_err()); assert!(LOG.lock().unwrap().is_empty()); ACTIVE.store(0, Ordering::SeqCst); }
+#[test] fn committed_no_cleanup() { reset(); drop(ExecCandidate { cr3: 0, stack: 0x2000 }); assert!(LOG.lock().unwrap().is_empty()); }
+#[test] fn candidate_without_stack() { reset(); drop(ExecCandidate { cr3: 0x1000, stack: 0 }); assert_eq!(*LOG.lock().unwrap(), vec!["sparse_free", "root_free"]); }
+#[test] fn partial_stack_unmapped_before_single_free() { reset(); drop(ExecCandidate { cr3: 0x1000, stack: 0x2000 }); assert_eq!(*LOG.lock().unwrap(), vec!["unmap", "unmap", "stack_free", "sparse_free", "root_free"]); }
+#[test] fn active_candidate_fails_before_release() { reset(); ACTIVE.store(0x1000, Ordering::SeqCst); let result = std::panic::catch_unwind(|| drop(ExecCandidate { cr3: 0x1000, stack: 0x2000 })); assert!(result.is_err()); assert!(LOG.lock().unwrap().is_empty()); ACTIVE.store(0, Ordering::SeqCst); }
 '''
     return stubs + actual + tests
 

@@ -8,7 +8,7 @@ use super::*;
 
 pub fn fd_clone_entry(entry: &FdEntry) -> FdEntry {
     match entry.fd_type {
-        FdType::FsFile(info) => crate::syscall::cerrojos::retener_ofd(info.ofd),
+        FdType::FsFile(info) => crate::syscall::file_locks::retain_ofd(info.ofd),
         FdType::PipeRead(id) => {
             let mut ptab = PIPE_TABLE.lock();
             if let Some(p) = ptab.pipes.get_mut(id as usize) {
@@ -90,10 +90,10 @@ pub fn fd_alloc_at(proc: &mut Process, fd: usize, entry: FdEntry) -> Option<usiz
 }
 
 /// [2.2.0] Trae a la copia del fd la posición compartida de su descripción
-/// (`cerrojos::posicion`): así todo el que lee `info.pos` ve la de `dup`/`fork`.
+/// (`file_locks::position`): así todo el que lee `info.pos` ve la de `dup`/`fork`.
 fn refresh_position(e: &mut Option<FdEntry>) {
     if let Some(FdEntry { fd_type: FdType::FsFile(ref mut i), .. }) = e {
-        if let Some(p) = crate::syscall::cerrojos::posicion(i.ofd) { i.pos = p; }
+        if let Some(p) = crate::syscall::file_locks::position(i.ofd) { i.pos = p; }
     }
 }
 
@@ -228,7 +228,7 @@ pub fn fd_close(proc: &mut Process, fd: usize) {
         if let Some(entry) = removed {
             // [2.2.0] cerrar cualquier fd de un fichero suelta los cerrojos POSIX del proceso.
             let tgid = if proc.is_thread { proc.tgid } else { proc.pid };
-            crate::syscall::cerrojos::al_cerrar(tgid, fd, &entry);
+            crate::syscall::file_locks::on_close(tgid, fd, &entry);
             fd_entry_release(entry);
         }
     }
@@ -239,7 +239,7 @@ pub fn fd_close(proc: &mut Process, fd: usize) {
 /// receptor no recoge).
 pub fn fd_entry_release(entry: FdEntry) {
     match entry.fd_type {
-        FdType::FsFile(info) => crate::syscall::cerrojos::soltar_ofd(info.ofd),
+        FdType::FsFile(info) => crate::syscall::file_locks::release_ofd(info.ofd),
         FdType::PipeRead(id) => pipe_close_reader(id),
         FdType::PipeWrite(id) => pipe_close_writer(id),
         FdType::Socket(sock_id) => crate::net::socket::socket_close(sock_id),

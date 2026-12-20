@@ -35,8 +35,8 @@
 use alloc::vec::Vec;
 
 use super::{
-    fstat_interno, lstat_path_internal, read_user_path, stat_path_internal, verify_user_buffer, verify_user_string,
-    Credencial, Stat,
+    fstat_inner, lstat_path_internal, read_user_path, stat_path_internal, verify_user_buffer, verify_user_string,
+    Credential, Stat,
 };
 use crate::arch::Spinlock;
 use crate::drivers::storage::vfs;
@@ -159,7 +159,7 @@ impl Target {
         if path.is_empty() {
             return Err(ENOENT);
         }
-        let search = super::permiso_camino(&Credencial::ficheros(), path);
+        let search = super::may_walk_path(&Credential::for_files(), path);
         if search != 0 {
             return Err(search);
         }
@@ -169,7 +169,7 @@ impl Target {
     }
 
     fn by_fd(fd: i32) -> Result<Target, i32> {
-        let st = fstat_interno(fd)?;
+        let st = fstat_inner(fd)?;
         let proc = process::current_process().ok_or(EBADF)?;
         let entry = process::fd_get(proc, fd as usize).ok_or(EBADF)?;
         let mut buf = [0u8; 256];
@@ -205,12 +205,12 @@ impl Target {
                 if !self.is_regular_or_dir() {
                     return Err(if writing { EPERM } else { ENODATA });
                 }
-                let cred = Credencial::ficheros();
+                let cred = Credential::for_files();
                 let sticky_dir = self.mode & S_IFMT == S_IFDIR && self.mode & S_ISVTX != 0;
                 if writing && sticky_dir && cred.uid != 0 && cred.uid != self.uid {
                     return Err(EPERM);
                 }
-                if !cred.permite(self.mode, self.uid, self.gid, want) {
+                if !cred.allows(self.mode, self.uid, self.gid, want) {
                     return Err(EACCES);
                 }
             }

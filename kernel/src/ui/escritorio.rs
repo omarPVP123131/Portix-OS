@@ -125,7 +125,7 @@ pub fn al_escritorio() -> Result<(), NoHay> {
     let parando = PARANDO.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire).is_ok();
     if !parando && crate::ui::terminal_r3::en_modo_grafico() { return Err(NoHay::Pantalla); }
     // Lo tecleado en la consola no es para el escritorio.
-    crate::syscall::dar_teclado(pid);
+    crate::syscall::give_keyboard(pid);
     crate::ui::terminal_r3::ceder_pantalla(pid);
     AL_FRENTE.store(true, Ordering::Release);
     crate::process::signals::raise_for_pid(pid, SIGCONT);

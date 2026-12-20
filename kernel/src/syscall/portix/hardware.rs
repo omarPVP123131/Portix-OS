@@ -14,12 +14,12 @@ use super::*;
 // y dispositivo que ni root tiene sin ella. Falla cerrado: sin proceso actual, no.
 // Cada llamada lo comprueba (no solo IOPORT): un proceso que registró un puerto como root
 // y luego bajó con setuid no puede seguir usándolo.
-pub(in crate::syscall) fn puede_tocar_hardware() -> bool {
+pub(in crate::syscall) fn can_touch_hardware() -> bool {
     process::current_process().map(|p| p.euid == 0).unwrap_or(false)
 }
 
 pub(in crate::syscall) fn sys_reg_irq(irq: u64, pid: u64) -> i64 {
-    if !puede_tocar_hardware() { return -1; } // -EPERM
+    if !can_touch_hardware() { return -1; } // -EPERM
     crate::ipc::register_irq(irq as usize, pid)
 }
 
@@ -30,7 +30,7 @@ pub(in crate::syscall) fn sys_reg_irq(irq: u64, pid: u64) -> i64 {
 const DENY_PORTS: &[u16] = &[0x20, 0x21, 0xA0, 0xA1, 0x40, 0x43, 0x70, 0x71];
 
 pub(in crate::syscall) fn sys_ioport(port: u16, enable: u8) -> i64 {
-    if !puede_tocar_hardware() { return -1; } // -EPERM (T-057)
+    if !can_touch_hardware() { return -1; } // -EPERM (T-057)
     if DENY_PORTS.contains(&port) {
         serial::write_str("[IOPORT] DENIED port ");
         serial::write_hex(port as usize);
@@ -88,7 +88,7 @@ fn port_is_registered(port: u16) -> bool {
 // ── SYS_IOREAD ───────────────────────────────────────────────────────────
 
 pub(in crate::syscall) fn sys_ioread(port: u16) -> i64 {
-    if !puede_tocar_hardware() || !port_is_registered(port) {
+    if !can_touch_hardware() || !port_is_registered(port) {
         serial::write_str("[IOREAD] DENIED port ");
         serial::write_hex(port as usize);
         serial::write_str("\n");
@@ -111,7 +111,7 @@ pub(in crate::syscall) fn sys_ioread(port: u16) -> i64 {
 // ── SYS_IOWRITE ──────────────────────────────────────────────────────────
 
 pub(in crate::syscall) fn sys_iowrite(port: u16, value: u8) -> i64 {
-    if !puede_tocar_hardware() || !port_is_registered(port) {
+    if !can_touch_hardware() || !port_is_registered(port) {
         serial::write_str("[IOWRITE] DENIED port ");
         serial::write_hex(port as usize);
         serial::write_str("\n");
@@ -133,7 +133,7 @@ pub(in crate::syscall) fn sys_iowrite(port: u16, value: u8) -> i64 {
 // ── SYS_MMAP_DEVICE ─────────────────────────────────────────────────────
 
 pub(in crate::syscall) fn sys_mmap_device(phys: usize, size: usize) -> i64 {
-    if !puede_tocar_hardware() { return -1; } // -EPERM (T-057)
+    if !can_touch_hardware() { return -1; } // -EPERM (T-057)
     if phys == 0 || size == 0 || size > 0x100_0000 {
         serial::write_str("[MMAP_DEV] invalid params\n");
         return -22;
@@ -263,19 +263,19 @@ pub(in crate::syscall) fn sys_read_device(fd: i32, buf: usize, count: usize, inf
             serial::write_str(" scancodes\n");
             (copied as i64, 0)
         }
-        process::DeviceType::Block(codigo) => {
+        process::DeviceType::Block(code) => {
             // [T-090] Lectura del nodo: sus sectores, desde su LBA, sin pasar
             // del final (EOF). Antes siempre el disco 0 desde el sector 0.
-            let Some(nodo) = crate::drivers::storage::bloques::por_codigo(codigo) else { return (-6, 0) }; // -ENXIO
+            let Some(node) = crate::drivers::storage::bloques::por_codigo(code) else { return (-6, 0) }; // -ENXIO
             crate::drivers::storage::vfs::volcar_pendientes(); // [2.2.0] leer lo ya escrito por ext2
             let pos = info.pos as u64;
-            if pos >= nodo.bytes() || count == 0 { return (0, 0); }
-            let count = (count as u64).min(nodo.bytes() - pos).min(64 * 1024) as usize;
+            if pos >= node.bytes() || count == 0 { return (0, 0); }
+            let count = (count as u64).min(node.bytes() - pos).min(64 * 1024) as usize;
             let offset = (pos % 512) as usize;
             let count_sectors = (offset + count + 511) / 512;
             let mut kbuf = alloc::vec![0u8; count_sectors * 512];
-            let lba = nodo.lba + pos / 512;
-            let ok = crate::drivers::storage::registry::with_device(nodo.dispositivo, |d| {
+            let lba = node.lba + pos / 512;
+            let ok = crate::drivers::storage::registry::with_device(node.dispositivo, |d| {
                 d.map_or(false, |d| d.read_sectors(lba, count_sectors, &mut kbuf).is_ok())
             });
             if !ok { return (-5, 0); }
@@ -292,7 +292,7 @@ pub(in crate::syscall) fn sys_read_device(fd: i32, buf: usize, count: usize, inf
             }
             if serial::trace_enabled() {
                 serial::write_str("[DEV] /dev/");
-                serial::write_str(&nodo.nombre);
+                serial::write_str(&node.nombre);
                 serial::write_str(" read LBA=");
                 serial::write_usize(lba as usize);
                 serial::write_str(" bytes=");

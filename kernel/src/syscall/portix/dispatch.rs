@@ -13,7 +13,7 @@ use super::*;
 /// 10 s y el lector (`grep` de un `gcc -v … | grep | head`) devolvía un EOF
 /// falso → `head` salía → cc1 moría por SIGPIPE. POSIX no tiene tope: se deja
 /// uno de 10 min sólo como red contra un cuelgue total, no como semántica.
-pub(in crate::syscall) const TOPE_BLOQUEO_TICKS: u64 = 60_000;
+pub(in crate::syscall) const BLOCKING_CAP_TICKS: u64 = 60_000;
 
 fn syscall_dispatch_core(
     num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64,
@@ -225,7 +225,7 @@ fn syscall_dispatch_core(
         SYS_PIDFD_SEND_SIGNAL      => SyscallResult(sys_pidfd_send_signal(a1 as i32, a2 as i32, a3 as usize, a4 as u32) as u64, 0),
         SYS_GETCPU                 => SyscallResult(sys_getcpu(a1 as usize, a2 as usize, a3 as usize) as u64, 0),
         SYS_MREMAP                 => SyscallResult(sys_mremap(a1 as usize, a2 as usize, a3 as usize, a4 as i32, a5 as usize) as u64, 0),
-        SYS_PPOLL                  => SyscallResult(sys_ppoll_con_mascara(a1 as usize, a2 as usize, a3 as usize, a4 as usize, false, 0) as u64, 0),
+        SYS_PPOLL                  => SyscallResult(sys_ppoll_with_mask(a1 as usize, a2 as usize, a3 as usize, a4 as usize, false, 0) as u64, 0),
         SYS_FSTATFS                => SyscallResult(sys_fstatfs(a1 as i32, a2 as usize) as u64, 0),
         SYS_READAHEAD              => SyscallResult(sys_readahead(a1 as i32, a2 as i64, a3 as usize) as u64, 0),
         SYS_EPOLL_PWAIT            => SyscallResult(sys_epoll_pwait(a1 as i32, a2 as usize, a3 as i32, a4 as i32, a5 as usize) as u64, 0),
@@ -308,7 +308,7 @@ fn syscall_dispatch_core(
         SYS_PKEY_ALLOC             => SyscallResult(pkeys::sys_pkey_alloc(a1, a2) as u64, 0),
         SYS_PKEY_FREE              => SyscallResult(pkeys::sys_pkey_free(a1 as i32) as u64, 0),
         // [2.2.0] chroot real: raíz por proceso (antes -ENOSYS; ver raiz.rs).
-        SYS_CHROOT                 => SyscallResult(raiz::sys_chroot(a1 as usize) as u64, 0),
+        SYS_CHROOT                 => SyscallResult(root::sys_chroot(a1 as usize) as u64, 0),
         SYS_SENDFILE               => SyscallResult(sys_sendfile(a1 as i32, a2 as i32, a3 as usize, a4 as usize) as u64, 0),
         SYS_CONNECT                => SyscallResult(sys_connect(a1 as i32, a2 as usize, a3 as u32) as u64, 0),
         SYS_LISTEN                 => SyscallResult(sys_listen(a1 as i32, a2 as i32) as u64, 0),
@@ -392,17 +392,17 @@ pub extern "C" fn syscall_dispatch(
     num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64,
     current_rsp: u64,
 ) -> SyscallResult {
-    anotar_syscall(num | 0x8000_0000, 1); // bit 31: ABI nativa
+    record_syscall(num | 0x8000_0000, 1); // bit 31: ABI nativa
     // [T-026] Ventana con IF=0: al soltarse se cierra y se publica en /proc/smp.
-    let _ventana_if0 = crate::time::pit::VentanaIf0::abrir_si_if0(num, 0, a1, a2, a3);
+    let _if0_window = crate::time::pit::VentanaIf0::abrir_si_if0(num, 0, a1, a2, a3);
     // [T-025 E3d] Cerrojo grande del núcleo durante toda la syscall (se suelta
     // en los puntos de espera; ver `arch::bkl`).
     let _cgn = crate::arch::bkl::Guard::tomar();
     // [Trazador] Trazador de llamadas al sistema con marcas de tiempo TSC.
     let tsc_start = crate::system::devsuite::trace_enter();
-    let rebobinado = marca_rebobinado_entrada(current_rsp); // [T-211]
+    let rebobinado = mark_rewind_entry(current_rsp); // [T-211]
     let res = syscall_dispatch_core(num, a1, a2, a3, a4, a5, current_rsp);
-    marca_rebobinado_salida(rebobinado, current_rsp, res.1);
+    mark_rewind_exit(rebobinado, current_rsp, res.1);
     crate::system::devsuite::trace_exit(tsc_start, num, a1, res.0 as i64, true);
     // Sólo se despachan señales si el proceso continúa en el mismo frame
     // (new_rsp == 0) y el syscall no reemplaza el contexto de Ring 3.
@@ -421,10 +421,10 @@ pub extern "C" fn syscall_dispatch(
         crate::drivers::storage::vfs::volcar_si_vencido();
         // [2.2.0] Fuera de su máscara de afinidad: deja esta CPU ya.
         let sw = crate::process::scheduler::migrate_if_outside_mask(current_rsp, saved_cs_from_rsp(current_rsp), res.0 as u64);
-        if sw != 0 { anotar_syscall(num, 2); return SyscallResult(res.0, sw); }
+        if sw != 0 { record_syscall(num, 2); return SyscallResult(res.0, sw); }
         let sw = crate::process::yield_if_slice_spent(current_rsp, saved_cs_from_rsp(current_rsp));
-        if sw != 0 { anotar_syscall(num, 2); return SyscallResult(res.0, sw); }
+        if sw != 0 { record_syscall(num, 2); return SyscallResult(res.0, sw); }
     }
-    anotar_syscall(num, 2);
+    record_syscall(num, 2);
     res
 }

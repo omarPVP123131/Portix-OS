@@ -31,8 +31,8 @@ pub(super) fn sys_nanosleep(req_ptr: usize, rem_ptr: usize, current_rsp: u64) ->
     // [2.2.0] Como Linux: `rem` sólo se escribe si una señal interrumpe el
     // sueño (-EINTR); antes se ponía a cero siempre y el corte devolvía 0.
     let rem = if rem_ptr != 0 && verify_user_buffer(rem_ptr, core::mem::size_of::<Timespec>()) { rem_ptr } else { 0 };
-    let fin = crate::time::pit::ticks().wrapping_add(total_ticks);
-    sueno::dormir_hasta(fin, req_ptr, rem, current_rsp)
+    let end = crate::time::pit::ticks().wrapping_add(total_ticks);
+    sleep::sleep_until(end, req_ptr, rem, current_rsp)
 }
 
 pub(super) fn sys_time(tloc_ptr: usize) -> i64 {
@@ -98,7 +98,7 @@ pub(super) fn sys_clock_gettime(clk_id: i32, tp_ptr: usize) -> i32 {
 /// para cualquier id, también los que no existen). Los relojes interpolados con
 /// el TSC dan 1 ns como Linux con hrtimers; los gruesos y los de CPU (que se
 /// cuentan en ticks) dan 10 ms. Sin TSC calibrado, todo va a 10 ms.
-fn resolucion_reloj_ns(clk_id: i32) -> Option<i64> {
+fn clock_resolution_ns(clk_id: i32) -> Option<i64> {
     let interpolado = if crate::time::pit::tsc_hz_cacheado() != 0 { 1 } else { 10_000_000 };
     match clk_id {
         CLOCK_REALTIME | CLOCK_MONOTONIC | CLOCK_MONOTONIC_RAW | CLOCK_BOOTTIME => Some(interpolado),
@@ -109,7 +109,7 @@ fn resolucion_reloj_ns(clk_id: i32) -> Option<i64> {
 }
 
 pub(super) fn sys_clock_getres(clk_id: i32, res_ptr: usize) -> i32 {
-    let Some(res_ns) = resolucion_reloj_ns(clk_id) else {
+    let Some(res_ns) = clock_resolution_ns(clk_id) else {
         return -22; // -EINVAL
     };
     if res_ptr != 0 {
@@ -165,7 +165,7 @@ pub(super) fn ticks_a_timeval(t: u64) -> TimeVal {
 }
 
 /// Estado (restante, intervalo) en ticks de un temporizador de intervalo.
-fn itimer_estado(p: &process::Process, which: i32) -> (u64, u64) {
+fn itimer_state(p: &process::Process, which: i32) -> (u64, u64) {
     match which {
         ITIMER_REAL => {
             let cur = crate::time::pit::ticks();
@@ -187,13 +187,13 @@ pub(super) fn sys_getitimer(which: i32, curr_value_ptr: usize) -> i64 {
     }
     // [2.2.0] Devuelve también el intervalo y los temporizadores de CPU (antes,
     // intervalo siempre 0 y VIRTUAL/PROF leían la alarma real).
-    let (rest, iv) = process::current_process().map(|p| itimer_estado(p, which)).unwrap_or((0, 0));
+    let (rest, iv) = process::current_process().map(|p| itimer_state(p, which)).unwrap_or((0, 0));
     let mut it = ITimerVal { it_interval: ticks_a_timeval(iv), it_value: ticks_a_timeval(rest) };
     // [2.2.0] ITIMER_REAL va por el reloj de pared: lo que falta en microsegundos
     // (redondeado hacia arriba, como Linux) y nunca más de lo pedido.
     if which == ITIMER_REAL && rest > 0 {
-        let vence = process::current_process().map(|p| p.alarm_ticks).unwrap_or(0);
-        let us = ((crate::time::pit::ns_restantes(vence) + 999) / 1000).max(1);
+        let expires = process::current_process().map(|p| p.alarm_ticks).unwrap_or(0);
+        let us = ((crate::time::pit::ns_restantes(expires) + 999) / 1000).max(1);
         it.it_value = TimeVal { tv_sec: (us / 1_000_000) as i64, tv_usec: (us % 1_000_000) as i64 };
     }
     let it_bytes = crate::mem::plain::as_bytes(&it);
@@ -218,8 +218,8 @@ pub(super) fn sys_setitimer(which: i32, new_value_ptr: usize, old_value_ptr: usi
             return -14;
         }
     }
-    let valido = |t: &TimeVal| t.tv_sec >= 0 && t.tv_usec >= 0 && t.tv_usec < 1_000_000;
-    if !valido(&new_it.it_value) || !valido(&new_it.it_interval) {
+    let valid = |t: &TimeVal| t.tv_sec >= 0 && t.tv_usec >= 0 && t.tv_usec < 1_000_000;
+    if !valid(&new_it.it_value) || !valid(&new_it.it_interval) {
         return -22; // -EINVAL
     }
     if old_value_ptr != 0 {
@@ -297,8 +297,8 @@ pub(super) fn sys_clock_nanosleep(clock_id: i32, flags: i32, req_ptr: usize, rem
         } else { ticks };
         // Absoluto: `rem` no se usa (Linux), pero sí el -EINTR y el reinicio.
         let _ = rem_ptr;
-        let fin = crate::time::pit::ticks().wrapping_add(ticks);
-        sueno::dormir_hasta(fin, req_ptr, 0, current_rsp)
+        let end = crate::time::pit::ticks().wrapping_add(ticks);
+        sleep::sleep_until(end, req_ptr, 0, current_rsp)
     } else {
         sys_nanosleep(req_ptr, rem_ptr, current_rsp)
     }
@@ -466,7 +466,7 @@ pub(super) fn sys_timerfd_gettime(fd: i32, curr_value_ptr: usize) -> i64 {
 
 /// [T-103] Solo root cambia la hora (RFC-0004: «solo root» hasta las
 /// concesiones). Comprobación cerrada: sin proceso actual, no.
-fn puede_cambiar_hora() -> bool {
+fn can_set_time() -> bool {
     process::current_process().map(|p| p.euid == 0).unwrap_or(false)
 }
 
@@ -494,7 +494,7 @@ pub(super) fn sys_settimeofday(tv_ptr: usize, tz_ptr: usize) -> i32 {
     if tz_ptr != 0 && tz != [0u8; 8] {
         return -22; // -EINVAL: sin zona horaria del núcleo
     }
-    if !puede_cambiar_hora() {
+    if !can_set_time() {
         return -1; // -EPERM
     }
     if tv_ptr != 0 {
@@ -525,7 +525,7 @@ pub(super) fn sys_clock_settime(clock_id: i32, tp_ptr: usize) -> i32 {
     if seg < 0 || !(0..1_000_000_000).contains(&nseg) {
         return -22; // -EINVAL
     }
-    if !puede_cambiar_hora() {
+    if !can_set_time() {
         return -1; // -EPERM
     }
     match crate::time::rtc::ajustar(seg, nseg) {
@@ -539,7 +539,7 @@ pub(super) fn sys_clock_settime(clock_id: i32, tp_ptr: usize) -> i32 {
 // Antes una tabla global de 16 compartida por todos, sin disparar nunca.
 
 /// Temporizador `id` del proceso actual, si existe y está en uso.
-fn temporizador_actual(id: i32) -> Option<&'static mut process::types::PosixTimer> {
+fn current_timer(id: i32) -> Option<&'static mut process::types::PosixTimer> {
     if id < 0 || id as usize >= process::types::MAX_TIMERS { return None; }
     // Por proceso (POSIX): todos los hilos del grupo ven los del líder.
     let p = process::process_memory()?;
@@ -548,12 +548,12 @@ fn temporizador_actual(id: i32) -> Option<&'static mut process::types::PosixTime
 }
 
 /// Valor actual (lo que falta y el periodo) en formato `itimerspec`.
-fn itimerspec_de(t: &process::types::PosixTimer) -> ITimerSpec {
+fn itimerspec_of(t: &process::types::PosixTimer) -> ITimerSpec {
     // [2.2.0] Lo que falta, en nanosegundos y nunca más de lo pedido.
-    let falta = if t.expires == 0 { 0 } else { crate::time::pit::ns_restantes(t.expires).max(1) };
+    let missing = if t.expires == 0 { 0 } else { crate::time::pit::ns_restantes(t.expires).max(1) };
     let ts = |k: u64| Timespec { tv_sec: (k / 100) as i64, tv_nsec: ((k % 100) * 10_000_000) as i64 };
     let tsn = |n: u64| Timespec { tv_sec: (n / 1_000_000_000) as i64, tv_nsec: (n % 1_000_000_000) as i64 };
-    ITimerSpec { it_interval: ts(t.interval), it_value: tsn(falta) }
+    ITimerSpec { it_interval: ts(t.interval), it_value: tsn(missing) }
 }
 
 pub(super) fn sys_timer_create(clockid: i32, sevp_ptr: usize, timerid_ptr: usize) -> i32 {
@@ -570,30 +570,30 @@ pub(super) fn sys_timer_create(clockid: i32, sevp_ptr: usize, timerid_ptr: usize
     let p = match process::process_memory() { Some(p) => p, None => return -3 };
     let pid = p.pid;
     // struct sigevent: sigev_value (+0), sigev_signo (+8), sigev_notify (+12), _tid (+16).
-    let (mut senal, mut notify, mut valor, mut destino) = (14u8, SIGEV_SIGNAL, 0u64, pid);
-    let mut valor_es_id = true;
+    let (mut signal_number, mut notify, mut sigval, mut notify_target) = (14u8, SIGEV_SIGNAL, 0u64, pid);
+    let mut value_is_id = true;
     if sevp_ptr != 0 {
         if !verify_user_buffer(sevp_ptr, 20) { return -14; }
         let mut ev = [0u8; 20];
         if paging::copy_from_user(&mut ev, sevp_ptr, 20).is_err() { return -14; }
-        valor = u64::from_ne_bytes(ev[0..8].try_into().unwrap_or([0; 8]));
-        valor_es_id = false;
-        let signo = i32::from_ne_bytes(ev[8..12].try_into().unwrap_or([0; 4]));
-        let modo = i32::from_ne_bytes(ev[12..16].try_into().unwrap_or([0; 4]));
+        sigval = u64::from_ne_bytes(ev[0..8].try_into().unwrap_or([0; 8]));
+        value_is_id = false;
+        let signum = i32::from_ne_bytes(ev[8..12].try_into().unwrap_or([0; 4]));
+        let mode = i32::from_ne_bytes(ev[12..16].try_into().unwrap_or([0; 4]));
         let tid = i32::from_ne_bytes(ev[16..20].try_into().unwrap_or([0; 4]));
-        match modo {
+        match mode {
             0 => notify = SIGEV_SIGNAL,
             1 => notify = SIGEV_NONE,
             4 => {
                 notify = SIGEV_THREAD_ID;
                 if tid <= 0 || process::process_by_pid(tid as u64).is_none() { return -22; }
-                destino = tid as u64;
+                notify_target = tid as u64;
             }
             _ => return -22, // SIGEV_THREAD lo resuelve la libc con SIGEV_THREAD_ID
         }
         if notify != SIGEV_NONE {
-            if signo <= 0 || signo > 63 { return -22; }
-            senal = signo as u8;
+            if signum <= 0 || signum > 63 { return -22; }
+            signal_number = signum as u8;
         }
     }
     let idx = match p.timers.iter().position(|t| !t.in_use) {
@@ -601,8 +601,8 @@ pub(super) fn sys_timer_create(clockid: i32, sevp_ptr: usize, timerid_ptr: usize
         None => return -11, // -EAGAIN
     };
     p.timers[idx] = process::types::PosixTimer {
-        in_use: true, pending: false, signal: senal, notify, clock: clockid, target: destino,
-        value: if valor_es_id { idx as u64 } else { valor }, // sin sigevent: si_value = id
+        in_use: true, pending: false, signal: signal_number, notify, clock: clockid, target: notify_target,
+        value: if value_is_id { idx as u64 } else { sigval }, // sin sigevent: si_value = id
         expires: 0, interval: 0, overrun: 0, overrun_ult: 0,
     };
     let id = idx as i32;
@@ -624,41 +624,41 @@ pub(super) fn sys_timer_settime(timerid: i32, flags: i32, new_val_ptr: usize, ol
     if paging::copy_from_user(&mut spec_bytes, new_val_ptr, len).is_err() {
         return -14;
     }
-    let Some(nuevo) = crate::mem::plain::read_from::<ITimerSpec>(&spec_bytes) else { return -14 };
-    let t = match temporizador_actual(timerid) { Some(t) => t, None => return -22 };
-    for ts in [&nuevo.it_value, &nuevo.it_interval] {
+    let Some(new_value) = crate::mem::plain::read_from::<ITimerSpec>(&spec_bytes) else { return -14 };
+    let t = match current_timer(timerid) { Some(t) => t, None => return -22 };
+    for ts in [&new_value.it_value, &new_value.it_interval] {
         if ts.tv_sec < 0 || ts.tv_nsec < 0 || ts.tv_nsec >= 1_000_000_000 { return -22; }
     }
     if old_val_ptr != 0 {
         if !verify_user_buffer(old_val_ptr, spec_size) { return -14; }
-        let viejo = itimerspec_de(t);
-        let _ = paging::copy_to_user(old_val_ptr, crate::mem::plain::as_bytes(&viejo));
+        let old = itimerspec_of(t);
+        let _ = paging::copy_to_user(old_val_ptr, crate::mem::plain::as_bytes(&old));
     }
-    let ahora = crate::time::pit::ticks();
+    let now = crate::time::pit::ticks();
     t.overrun = 0;
     t.overrun_ult = 0;
     t.pending = false;
-    if nuevo.it_value.tv_sec == 0 && nuevo.it_value.tv_nsec == 0 {
+    if new_value.it_value.tv_sec == 0 && new_value.it_value.tv_nsec == 0 {
         t.expires = 0; // desarmar
         t.interval = 0;
         return 0;
     }
-    let pi = process::timers::a_ticks(nuevo.it_interval.tv_sec, nuevo.it_interval.tv_nsec);
-    t.interval = if nuevo.it_interval.tv_sec == 0 && nuevo.it_interval.tv_nsec == 0 { 0 } else { pi.max(1) };
+    let pi = process::timers::a_ticks(new_value.it_interval.tv_sec, new_value.it_interval.tv_nsec);
+    t.interval = if new_value.it_interval.tv_sec == 0 && new_value.it_interval.tv_nsec == 0 { 0 } else { pi.max(1) };
     t.expires = if flags & TIMER_ABSTIME != 0 {
         if t.clock == 0 {
             // CLOCK_REALTIME absoluto: segundos de la época (RTC).
-            let epoca = crate::time::rtc::now_epoch().max(0) as u64;
-            let s = nuevo.it_value.tv_sec as u64;
-            if s <= epoca { ahora + 1 } else { ahora + (s - epoca) * 100 }
+            let epoch = crate::time::rtc::now_epoch().max(0) as u64;
+            let s = new_value.it_value.tv_sec as u64;
+            if s <= epoch { now + 1 } else { now + (s - epoch) * 100 }
         } else {
             // CLOCK_MONOTONIC/BOOTTIME absoluto: misma base que clock_gettime (ticks).
-            process::timers::a_ticks(nuevo.it_value.tv_sec, nuevo.it_value.tv_nsec).max(ahora + 1)
+            process::timers::a_ticks(new_value.it_value.tv_sec, new_value.it_value.tv_nsec).max(now + 1)
         }
     } else {
         // [2.2.0] Relativo: desde ahora (ns), no desde el último tick.
-        crate::time::pit::tick_objetivo((nuevo.it_value.tv_sec.max(0) as u64).saturating_mul(1_000_000_000)
-            .saturating_add(nuevo.it_value.tv_nsec.max(0) as u64)).max(ahora + 1)
+        crate::time::pit::tick_objetivo((new_value.it_value.tv_sec.max(0) as u64).saturating_mul(1_000_000_000)
+            .saturating_add(new_value.it_value.tv_nsec.max(0) as u64)).max(now + 1)
     };
     0
 }
@@ -668,8 +668,8 @@ pub(super) fn sys_timer_gettime(timerid: i32, curr_val_ptr: usize) -> i32 {
     if curr_val_ptr == 0 || !verify_user_buffer(curr_val_ptr, spec_size) {
         return -14;
     }
-    let t = match temporizador_actual(timerid) { Some(t) => t, None => return -22 };
-    let v = itimerspec_de(t);
+    let t = match current_timer(timerid) { Some(t) => t, None => return -22 };
+    let v = itimerspec_of(t);
     if paging::copy_to_user(curr_val_ptr, crate::mem::plain::as_bytes(&v)).is_err() {
         return -14;
     }
@@ -678,14 +678,14 @@ pub(super) fn sys_timer_gettime(timerid: i32, curr_val_ptr: usize) -> i32 {
 
 /// Rebase (vencimientos perdidos) de la última señal entregada del temporizador.
 pub(super) fn sys_timer_getoverrun(timerid: i32) -> i32 {
-    match temporizador_actual(timerid) {
+    match current_timer(timerid) {
         Some(t) => t.overrun_ult as i32,
         None => -22,
     }
 }
 
 pub(super) fn sys_timer_delete(timerid: i32) -> i32 {
-    match temporizador_actual(timerid) {
+    match current_timer(timerid) {
         Some(t) => { *t = process::types::PosixTimer::default(); 0 }
         None => -22,
     }

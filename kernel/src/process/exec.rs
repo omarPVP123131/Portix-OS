@@ -186,7 +186,7 @@ pub fn execve_from_thread(token: u64) -> Result<bool, i64> {
     // exited siblings is handled by sys_execve's post-switch retention barrier.
     exec_request_leader_retire(tgid, token)?;
     // 2. Intercambio de identidad con el líder.
-    crate::syscall::futex::retirar(tgid); // el líder dormía en un futex bajo su pid
+    crate::syscall::futex::withdraw(tgid); // el líder dormía en un futex bajo su pid
     let l = leader_raw(cur);
     let identity_table = PROCESS_TABLE.lock();
     // SAFETY: `l` (el líder) y `cur` son ranuras estáticas de la tabla de
@@ -258,7 +258,7 @@ pub fn execve_from_thread(token: u64) -> Result<bool, i64> {
         crate::arch::percpu::renombrar_pid_actual(tgid);
     }
     drop(identity_table);
-    crate::syscall::futex::retirar(tid);
+    crate::syscall::futex::withdraw(tid);
     // 3. La ranura del líder antiguo (ahora hilo `tid`) se termina.
     if l != cur && !l.is_null() {
         terminate_group_thread(tid, 0);

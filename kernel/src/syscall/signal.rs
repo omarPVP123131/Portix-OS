@@ -83,7 +83,7 @@ pub(super) fn sys_linux_rt_sigaction(signum: i32, act_ptr: usize, oldact_ptr: us
         let mut bytes = [0u8; 32];
         if paging::copy_from_user(&mut bytes, act_ptr, 32).is_err() { return -14; }
         let read = |offset: usize| u64::from_ne_bytes(bytes[offset..offset + 8].try_into().unwrap_or_default());
-        Some((read(0) as usize, read(8) as u32, linux_sigset_interna(read(24)), read(16) as usize))
+        Some((read(0) as usize, read(8) as u32, linux_sigset_to_inner(read(24)), read(16) as usize))
     } else {
         None
     };
@@ -95,7 +95,7 @@ pub(super) fn sys_linux_rt_sigaction(signum: i32, act_ptr: usize, oldact_ptr: us
                 out[0..8].copy_from_slice(&(handler as u64).to_ne_bytes());
                 out[8..16].copy_from_slice(&(flags as u64).to_ne_bytes());
                 out[16..24].copy_from_slice(&(restorer as u64).to_ne_bytes());
-                out[24..32].copy_from_slice(&interna_sigset_linux(mask).to_ne_bytes());
+                out[24..32].copy_from_slice(&inner_sigset_to_linux(mask).to_ne_bytes());
                 if paging::copy_to_user(oldact_ptr, &out).is_err() { return -14; }
             }
             0
@@ -109,21 +109,21 @@ pub(super) fn sys_linux_rt_sigaction(signum: i32, act_ptr: usize, oldact_ptr: us
 // máscara Linux de la 64. Así una máscara completa de glibc se puede guardar,
 // heredar y restaurar sin perder bits; NO implementa la entrega de señal 64.
 #[inline]
-pub(super) fn linux_sigset_interna(mask: u64) -> u64 { mask.rotate_left(1) }
+pub(super) fn linux_sigset_to_inner(mask: u64) -> u64 { mask.rotate_left(1) }
 
 #[inline]
-fn interna_sigset_linux(mask: u64) -> u64 { mask.rotate_right(1) }
+fn inner_sigset_to_linux(mask: u64) -> u64 { mask.rotate_right(1) }
 
 pub(super) fn sys_linux_rt_sigprocmask(how: i32, set_ptr: usize, oldset_ptr: usize, size: usize) -> i32 {
     if size != 8 { return -22; }
-    sys_sigprocmask_comun(how, set_ptr, oldset_ptr, true)
+    sys_sigprocmask_common(how, set_ptr, oldset_ptr, true)
 }
 
 pub(super) fn sys_sigprocmask(how: i32, set_ptr: usize, oldset_ptr: usize) -> i32 {
-    sys_sigprocmask_comun(how, set_ptr, oldset_ptr, false)
+    sys_sigprocmask_common(how, set_ptr, oldset_ptr, false)
 }
 
-fn sys_sigprocmask_comun(how: i32, set_ptr: usize, oldset_ptr: usize, linux: bool) -> i32 {
+fn sys_sigprocmask_common(how: i32, set_ptr: usize, oldset_ptr: usize, linux: bool) -> i32 {
     let set = if set_ptr != 0 {
         if !verify_user_buffer(set_ptr, core::mem::size_of::<u64>()) {
             return -14;
@@ -133,7 +133,7 @@ fn sys_sigprocmask_comun(how: i32, set_ptr: usize, oldset_ptr: usize, linux: boo
         if paging::copy_from_user(kbytes, set_ptr, 8).is_err() {
             return -14;
         }
-        if linux { Some(linux_sigset_interna(kset)) } else { Some(kset) }
+        if linux { Some(linux_sigset_to_inner(kset)) } else { Some(kset) }
     } else {
         None
     };
@@ -144,7 +144,7 @@ fn sys_sigprocmask_comun(how: i32, set_ptr: usize, oldset_ptr: usize, linux: boo
                 if !verify_user_buffer(oldset_ptr, core::mem::size_of::<u64>()) {
                     return -14;
                 }
-                let old_bytes = (if linux { interna_sigset_linux(old) } else { old }).to_ne_bytes();
+                let old_bytes = (if linux { inner_sigset_to_linux(old) } else { old }).to_ne_bytes();
                 if paging::copy_to_user(oldset_ptr, &old_bytes).is_err() {
                     return -14;
                 }
@@ -179,7 +179,7 @@ pub(super) fn sys_linux_rt_sigpending(set_ptr: usize, size: usize) -> i32 {
     if !verify_user_buffer(set_ptr, size) { return -14; }
     match crate::process::sigpending() {
         Ok(pend) => {
-            let bytes = interna_sigset_linux(pend).to_ne_bytes();
+            let bytes = inner_sigset_to_linux(pend).to_ne_bytes();
             if paging::copy_to_user(set_ptr, &bytes[..size]).is_err() { return -14; }
             0
         }
@@ -193,19 +193,19 @@ pub(super) fn sys_linux_rt_sigpending(set_ptr: usize, size: usize) -> i32 {
 /// si no hay nadie más, se espera en el núcleo con `hlt` preemptible (idioma
 /// de `sleep`), porque un bucle de reinicio desde Ring 3 no deja correr al
 /// temporizador. Devuelve `(SYSCALL_RESTART|-EINTR, rsp_siguiente)`.
-fn esperar_senal(current_rsp: u64, filtrar_ignoradas: bool) -> (i64, u64) {
+fn wait_for_signal(current_rsp: u64, filter_ignored: bool) -> (i64, u64) {
     // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de esta CPU,
     // que nadie más mueve ni libera mientras corre (ver `current_raw`).
     // Otra CPU puede marcar `sig_pending` o despertarlo a la vez: el bucle relee los campos.
     unsafe {
         let cur = process::current_raw();
         if cur.is_null() { return (-3, 0); }
-        let interrumpe = |p: *const process::Process| if filtrar_ignoradas {
+        let interrupts = |p: *const process::Process| if filter_ignored {
             process::signals::signal_interrupts()
         } else {
             (*p).sig_pending & !(*p).sig_blocked != 0
         };
-        if interrumpe(cur) { return (-4, 0); }
+        if interrupts(cur) { return (-4, 0); }
         let cs = saved_cs_from_rsp(current_rsp);
         // Bloquea el proceso y cede la CPU si hay otro listo; si no hay nadie,
         // lo deja otra vez en Running y devuelve None.
@@ -223,14 +223,14 @@ fn esperar_senal(current_rsp: u64, filtrar_ignoradas: bool) -> (i64, u64) {
         };
         if let Some(result) = block_and_switch() { return result; }
         loop {
-            if interrumpe(cur) { break; }
+            if interrupts(cur) { break; }
             process::wait_hlt_preemptible();
             crate::net::poll();
             process::wake_blocked();
             // Si mientras dormíamos nos marcaron Ready/Blocked, volvemos a Running:
             // el proceso sigue en su propio contexto de núcleo.
             if (*cur).state != process::ProcessState::Running { (*cur).state = process::ProcessState::Running; }
-            if interrumpe(cur) { break; }
+            if interrupts(cur) { break; }
             // [T-255] Si ahora hay otro proceso listo, esta espera pasa a ser un
             // bloqueo de verdad. En el bucle de `hlt` el proceso sigue Running:
             // el temporizador lo expropia y vuelve a elegirlo, y cada sched_yield
@@ -249,7 +249,7 @@ fn esperar_senal(current_rsp: u64, filtrar_ignoradas: bool) -> (i64, u64) {
 /// Se anota el RIP rebobinado para que `deliver_pending`, si entrega un
 /// manejador sobre ese marco antes de que la llamada se repita, la dé por
 /// terminada con -EINTR. Se escribe antes de que el stub cambie de pila: el
-/// proceso aún no puede correr en otra CPU (ver `marca_rebobinado_salida`).
+/// proceso aún no puede correr en otra CPU (ver `mark_rewind_exit`).
 fn note_eintr_restart(cur: *mut process::Process, current_rsp: u64) {
     if cur.is_null() || current_rsp < 0x1000 { return; }
     // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa
@@ -266,7 +266,7 @@ fn note_eintr_restart(cur: *mut process::Process, current_rsp: u64) {
 /// [T-001/FIFO] `pause` real: bloquea hasta que haya una señal entregable
 /// (antes cedía el procesador una vez y devolvía -EINTR sin esperar).
 pub(super) fn sys_pause(current_rsp: u64) -> (i64, u64) {
-    esperar_senal(current_rsp, false)
+    wait_for_signal(current_rsp, false)
 }
 
 #[derive(Clone, Copy)]
@@ -280,25 +280,25 @@ struct KernelAltstack {
 /// Antes era un único global: `sort` de coreutils (c-stack) la fijaba y
 /// `test_posix` (otro proceso) leía esa pila en vez de SS_DISABLE (TEST 923).
 /// Las señales todavía no se ENTREGAN sobre esta pila (deuda anotada).
-const ALTSTACK_RANURAS: usize = 32;
-static CURRENT_ALTSTACK: crate::arch::Spinlock<[(u64, KernelAltstack); ALTSTACK_RANURAS]> =
-    crate::arch::Spinlock::new([(0, KernelAltstack { sp: 0, flags: 2, size: 0 }); ALTSTACK_RANURAS]);
+const ALTSTACK_SLOTS: usize = 32;
+static CURRENT_ALTSTACK: crate::arch::Spinlock<[(u64, KernelAltstack); ALTSTACK_SLOTS]> =
+    crate::arch::Spinlock::new([(0, KernelAltstack { sp: 0, flags: 2, size: 0 }); ALTSTACK_SLOTS]);
 
 pub(super) fn sys_sigaltstack(uss_ptr: usize, uoss_ptr: usize) -> i32 {
     let pid = process::current_pid();
-    let mut tabla = CURRENT_ALTSTACK.lock();
-    let idx = match tabla.iter().position(|(p, _)| *p == pid) {
+    let mut table = CURRENT_ALTSTACK.lock();
+    let idx = match table.iter().position(|(p, _)| *p == pid) {
         Some(i) => i,
         None => {
             // ranura libre o, si no hay, la de un pid ya muerto; si tampoco, la 0
-            let libre = tabla.iter().position(|(p, _)| *p == 0)
-                .or_else(|| tabla.iter().position(|(p, _)| process::with_process(*p, |_| ()).is_none()))
+            let free = table.iter().position(|(p, _)| *p == 0)
+                .or_else(|| table.iter().position(|(p, _)| process::with_process(*p, |_| ()).is_none()))
                 .unwrap_or(0);
-            tabla[libre] = (pid, KernelAltstack { sp: 0, flags: 2, size: 0 });
-            libre
+            table[free] = (pid, KernelAltstack { sp: 0, flags: 2, size: 0 });
+            free
         }
     };
-    let cur = &mut tabla[idx].1;
+    let cur = &mut table[idx].1;
     if uoss_ptr != 0 {
         if !verify_user_buffer(uoss_ptr, 24) {
             return -14; // -EFAULT
@@ -349,11 +349,11 @@ pub(super) fn sys_rt_sigsuspend(unewset: usize, sigsetsize: usize, current_rsp: 
     if unewset == 0 || !verify_user_buffer(unewset, 8) { return (-14, 0); }
     let mut b = [0u8; 8];
     if paging::copy_from_user(&mut b, unewset, 8).is_err() { return (-14, 0); }
-    let recibida = u64::from_ne_bytes(b);
+    let received = u64::from_ne_bytes(b);
     // Linux representa la señal N en el bit N-1; la ABI nativa usa N. El
     // bit interno 0 conserva exclusivamente la sombra de la máscara Linux 64.
-    let interna = if linux { linux_sigset_interna(recibida) } else { recibida };
-    let newset = interna & !((1u64 << 9) | (1u64 << 19)); // SIGKILL/SIGSTOP inmutables
+    let inner = if linux { linux_sigset_to_inner(received) } else { received };
+    let newset = inner & !((1u64 << 9) | (1u64 << 19)); // SIGKILL/SIGSTOP inmutables
     {
         let proc = match process::current_process() { Some(p) => p, None => return (-3, 0) };
         if !proc.sig_suspend_active {
@@ -365,8 +365,8 @@ pub(super) fn sys_rt_sigsuspend(unewset: usize, sigsetsize: usize, current_rsp: 
     loop {
         // Volver a consultar bajo el cerrojo tras cada descarte: no conservar
         // una referencia mutable al proceso a la vez que otra API lo modifica.
-        let (pendientes, bloqueadas) = process::signals::pending_and_blocked();
-        let entregable = pendientes & !bloqueadas;
+        let (pending_ones, blocked) = process::signals::pending_and_blocked();
+        let entregable = pending_ones & !blocked;
         if entregable == 0 { break; }
         let sig = entregable.trailing_zeros();
         let disp = process::signals::current_disposition(sig);
@@ -381,7 +381,7 @@ pub(super) fn sys_rt_sigsuspend(unewset: usize, sigsetsize: usize, current_rsp: 
         // volvería a bloquearse y la acción predeterminada nunca se entregaría.
         return (-4, 0);
     }
-    esperar_senal(current_rsp, true)
+    wait_for_signal(current_rsp, true)
 }
 
 pub(super) fn sys_rt_sigpending(uset_ptr: usize, sigsetsize: usize) -> i32 {
@@ -430,7 +430,7 @@ pub(super) fn sys_rt_sigtimedwait(uthese_ptr: usize, uinfo_ptr: usize, uts_ptr: 
     if uthese_ptr == 0 || !verify_user_buffer(uthese_ptr, 8) {
         return -14; // -EFAULT
     }
-    let mut espera_ticks: Option<u64> = None;
+    let mut wait_ticks: Option<u64> = None;
     if uts_ptr != 0 {
         if !verify_user_buffer(uts_ptr, 16) {
             return -14; // -EFAULT
@@ -444,7 +444,7 @@ pub(super) fn sys_rt_sigtimedwait(uthese_ptr: usize, uinfo_ptr: usize, uts_ptr: 
         if tv_nsec < 0 || tv_nsec >= 1_000_000_000 || tv_sec < 0 {
             return -22; // -EINVAL
         }
-        espera_ticks = Some(crate::time::pit::ticks_relativos((tv_sec as u64).saturating_mul(1_000_000_000).saturating_add(tv_nsec as u64)));
+        wait_ticks = Some(crate::time::pit::ticks_relativos((tv_sec as u64).saturating_mul(1_000_000_000).saturating_add(tv_nsec as u64)));
     }
     let mut set_b = [0u8; 8];
     if paging::copy_from_user(&mut set_b, uthese_ptr, 8).is_err() { return -14; }
@@ -453,28 +453,28 @@ pub(super) fn sys_rt_sigtimedwait(uthese_ptr: usize, uinfo_ptr: usize, uts_ptr: 
         // La 64 tiene almacenamiento de máscara, pero todavía no se puede
         // encolar/entregar. No simular que sigtimedwait sabe consumirla.
         if set & (1u64 << 63) != 0 { return -22; }
-        set = linux_sigset_interna(set);
+        set = linux_sigset_to_inner(set);
     }
     if uinfo_ptr != 0 && !verify_user_buffer(uinfo_ptr, 128) { return -14; }
     // [CICLO 48] Espera REAL sobre las senales pendientes (bitmap + cola RT):
     // consume la de menor numero del conjunto y entrega su siginfo (origen,
     // si_code, si_value). Sin plazo: tope de seguridad de 10 s (-EAGAIN).
-    let inicio = crate::time::pit::ticks();
-    let tope = inicio.wrapping_add(espera_ticks.unwrap_or(1000).min(1000));
+    let start = crate::time::pit::ticks();
+    let cap = start.wrapping_add(wait_ticks.unwrap_or(1000).min(1000));
     loop {
-        if let Some((sig, origen)) = crate::process::signals::take_pending(set) {
+        if let Some((sig, origin)) = crate::process::signals::take_pending(set) {
             if uinfo_ptr != 0 {
                 let mut info = [0u8; 128];
                 info[0..4].copy_from_slice(&(sig as i32).to_ne_bytes());
-                info[8..12].copy_from_slice(&origen.code.to_ne_bytes());
-                info[16..20].copy_from_slice(&origen.pid.to_ne_bytes());
-                info[20..24].copy_from_slice(&origen.uid.to_ne_bytes());
-                info[24..32].copy_from_slice(&origen.value.to_ne_bytes());
+                info[8..12].copy_from_slice(&origin.code.to_ne_bytes());
+                info[16..20].copy_from_slice(&origin.pid.to_ne_bytes());
+                info[20..24].copy_from_slice(&origin.uid.to_ne_bytes());
+                info[24..32].copy_from_slice(&origin.value.to_ne_bytes());
                 if paging::copy_to_user(uinfo_ptr, &info).is_err() { return -14; }
             }
             return sig as i32;
         }
-        if espera_ticks == Some(0) || crate::time::pit::ticks() >= tope { return -11; } // -EAGAIN
+        if wait_ticks == Some(0) || crate::time::pit::ticks() >= cap { return -11; } // -EAGAIN
         // Sólo una señal entregable, no ignorada y ajena al conjunto causa
         // EINTR. La del conjunto se consume en la próxima vuelta; excluirla
         // evita una carrera si llegó justo después de tomar_pendiente().

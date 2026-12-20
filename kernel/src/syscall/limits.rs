@@ -39,20 +39,20 @@ pub(super) fn sys_setrlimit(resource: i32, rlim_ptr: usize) -> i32 {
 /// [2.2.0] `struct rusage` del hijo `pid` que `wait4` recoge (RUSAGE_BOTH de
 /// Linux: su grupo entero más los hijos que él recogió). Se llama ANTES del
 /// reap, mientras su memoria y su contabilidad siguen ahí.
-pub(super) fn rusage_de_hijo(pid: u64) -> RUsage {
+pub(super) fn child_rusage(pid: u64) -> RUsage {
     let mut r = RUsage::default();
     if let Some(u) = process::group_usage(pid) {
         let rss = process::resident_pages(u.cr3).max(u.maxrss_pag).max(u.cmaxrss_pag);
         r.ru_utime = ticks_a_timeval(u.utime + u.cutime);
         r.ru_stime = ticks_a_timeval(u.stime + u.cstime);
         r.ru_maxrss = (rss * 4) as i64;
-        poner_eventos(&mut r, &u.ev.plus(&u.cev));
+        set_events(&mut r, &u.ev.plus(&u.cev));
     }
     r
 }
 
 /// [2.2.0] Cambios de contexto y fallos de página en la `struct rusage`.
-fn poner_eventos(r: &mut RUsage, e: &process::Events) {
+fn set_events(r: &mut RUsage, e: &process::Events) {
     r.ru_nvcsw = e.nvcsw as i64;
     r.ru_nivcsw = e.nivcsw as i64;
     r.ru_minflt = e.minflt as i64;
@@ -74,22 +74,22 @@ pub(super) fn sys_getrusage(who: i32, usage_ptr: usize) -> i64 {
         None => return -3,
     };
     let tg = process::tgid_actual();
-    let uso = match process::group_usage(tg) { Some(u) => u, None => return -3 };
+    let usage_now = match process::group_usage(tg) { Some(u) => u, None => return -3 };
     let mut usage = RUsage::default();
     let (ut, st, rss) = match who {
-        RUSAGE_CHILDREN => (uso.cutime, uso.cstime, uso.cmaxrss_pag),
+        RUSAGE_CHILDREN => (usage_now.cutime, usage_now.cstime, usage_now.cmaxrss_pag),
         _ => {
-            let pico = process::record_rss(tg, process::resident_pages(uso.cr3));
-            if who == RUSAGE_THREAD { (tid_utime, tid_stime, pico) } else { (uso.utime, uso.stime, pico) }
+            let peak = process::record_rss(tg, process::resident_pages(usage_now.cr3));
+            if who == RUSAGE_THREAD { (tid_utime, tid_stime, peak) } else { (usage_now.utime, usage_now.stime, peak) }
         }
     };
     usage.ru_utime = ticks_a_timeval(ut);
     usage.ru_stime = ticks_a_timeval(st);
     usage.ru_maxrss = (rss * 4) as i64;
-    poner_eventos(&mut usage, match who {
-        RUSAGE_CHILDREN => &uso.cev,
+    set_events(&mut usage, match who {
+        RUSAGE_CHILDREN => &usage_now.cev,
         RUSAGE_THREAD => &tid_ev,
-        _ => &uso.ev,
+        _ => &usage_now.ev,
     });
 
     let usage_bytes = crate::mem::plain::as_bytes(&usage);
@@ -100,7 +100,7 @@ pub(super) fn sys_getrusage(who: i32, usage_ptr: usize) -> i64 {
 }
 
 /// [T-172] prlimit64 con la regla de Linux. Otro proceso exige la de
-/// `check_prlimit_permission` (la de leer de `acceso_proceso`: el mismo
+/// `check_prlimit_permission` (la de leer de `process_access`: el mismo
 /// proceso, root, o el uid y el gid reales del llamador coinciden con el real,
 /// el efectivo y el guardado del objetivo), también para solo leer; si no,
 /// EPERM. El límite nuevo se aplica con `process::set_rlimit` (blando >
@@ -117,7 +117,7 @@ pub(super) fn sys_prlimit64(pid: i32, resource: i32, new_limit_ptr: usize, old_l
     if old_limit_ptr == 0 && new_limit_ptr == 0 {
         return -14; // -EFAULT
     }
-    let mut nuevo: Option<RLimit64> = None;
+    let mut new_value: Option<RLimit64> = None;
     if new_limit_ptr != 0 {
         if !verify_user_buffer(new_limit_ptr, core::mem::size_of::<RLimit64>()) {
             return -14; // -EFAULT
@@ -128,25 +128,25 @@ pub(super) fn sys_prlimit64(pid: i32, resource: i32, new_limit_ptr: usize, old_l
         }
         let cur = u64::from_ne_bytes(b[0..8].try_into().unwrap_or_default());
         let max = u64::from_ne_bytes(b[8..16].try_into().unwrap_or_default());
-        nuevo = Some(RLimit64 { rlim_cur: cur, rlim_max: max });
+        new_value = Some(RLimit64 { rlim_cur: cur, rlim_max: max });
     }
     if old_limit_ptr != 0 && !verify_user_buffer(old_limit_ptr, core::mem::size_of::<RLimit64>()) {
         return -14; // -EFAULT
     }
-    let propio = process::current_process().map(|p| p.pid).unwrap_or(0);
-    let objetivo = if pid == 0 || pid as u64 == propio { 0 } else { pid as u64 };
-    if objetivo != 0 {
-        if let Err(e) = acceso_proceso::comprobar(objetivo, acceso_proceso::Modo::Leer) {
+    let own_value = process::current_process().map(|p| p.pid).unwrap_or(0);
+    let target_value = if pid == 0 || pid as u64 == own_value { 0 } else { pid as u64 };
+    if target_value != 0 {
+        if let Err(e) = process_access::check(target_value, process_access::Mode::Read) {
             return e;
         }
     }
     // [b191] Misma tabla que getrlimit nativo (antes el 9 se trataba como NPROC=128 y era
     // RLIMIT_AS: el JVM leía "128 bytes de espacio de direcciones" → "Too small maximum heap").
-    let viejo = match nuevo {
-        Some(n) => process::set_rlimit(objetivo, resource, n.rlim_cur, n.rlim_max),
-        None => process::rlimit_of_pid(objetivo, resource),
+    let old = match new_value {
+        Some(n) => process::set_rlimit(target_value, resource, n.rlim_cur, n.rlim_max),
+        None => process::rlimit_of_pid(target_value, resource),
     };
-    let (cur_val, max_val) = match viejo {
+    let (cur_val, max_val) = match old {
         Ok(v) => v,
         Err(e) => return e as i64,
     };

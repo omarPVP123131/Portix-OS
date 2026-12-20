@@ -175,7 +175,7 @@ impl<'a> FuenteElf<'a> {
     }
 
     fn abrir_directo(path: &str) -> Option<FuenteElf<'static>> {
-        if !crate::drivers::storage::vfs::es_ruta_fs(path) { crate::syscall::sin_raiz(path); return None; }
+        if !crate::drivers::storage::vfs::es_ruta_fs(path) { crate::syscall::without_root(path); return None; }
         let tam = crate::drivers::storage::vfs::tam_fs(path).unwrap_or(0);
         if tam == 0 { return None; }
         if let Some(f) = imagenes::abrir(path, tam) { return Some(f); }
@@ -290,7 +290,7 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
         // [T1b.2] Sólo los segmentos PF_X son ejecutables; datos/bss/rodata llevan NX.
         if phdr.p_flags & PF_X == 0 { flags |= paging::nx_bit(); }
 
-        use crate::syscall::perfil_exec as pe;
+        use crate::syscall::exec_profile as pe;
         let mut sc = [0u64; 7];
         sc[0] = pages as u64;
         for i in 0..pages {
@@ -385,7 +385,7 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
                 sc[6] += pe::tsc().wrapping_sub(t_g);
             }
         }
-        for (c, v) in pe::SEG_CICLOS.iter().zip(sc.iter()) { pe::sumar(c, *v); }
+        for (c, v) in pe::SEG_CYCLES.iter().zip(sc.iter()) { pe::add(c, *v); }
     }
 
     if por_trozos {
@@ -567,8 +567,8 @@ pub fn cargar_interprete(cr3: u64, info: &mut ElfLoader) -> Option<u64> {
         // [T-004] Sólo la ruta pedida (más /usr para raíces merged-/usr sin el
         // enlace /lib64); antes se caía a /bin/ldd, un binario cualquiera.
         // [2.2.0] Dentro de la raíz del proceso (chroot), como Linux.
-        let interp_bytes = read_binary_file(&crate::syscall::raiz::en_raiz(interp))
-            .or_else(|| { let mut r = alloc::string::String::from("/usr"); r.push_str(interp); read_binary_file(&crate::syscall::raiz::en_raiz(&r)) });
+        let interp_bytes = read_binary_file(&crate::syscall::root::in_root(interp))
+            .or_else(|| { let mut r = alloc::string::String::from("/usr"); r.push_str(interp); read_binary_file(&crate::syscall::root::in_root(&r)) });
 
         if let Some(idata) = interp_bytes {
             if let Ok(interp_info) = elf_load_raw(&idata) {
@@ -609,7 +609,7 @@ pub fn read_binary_file(path: &str) -> Option<alloc::vec::Vec<u8>> {
 
     // [T-001] Sin raiz montada no hay de donde leer: la FAT de arranque ya no
     // actua de rescate. `None` explicito (quien llama decide el errno/mensaje).
-    crate::syscall::sin_raiz(path);
+    crate::syscall::without_root(path);
     None
 }
 

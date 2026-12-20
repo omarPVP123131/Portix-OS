@@ -444,7 +444,7 @@ fn panic(info: &PanicInfo) -> ! {
     // reserva imposible sale en alloc.rs y el fuzzer de syscalls no distingue
     // qué llamada lo provocó (bit 31 = ABI nativa; fase 1 = dentro).
     let cpu = crate::arch::percpu::indice_actual();
-    let (nr, fase) = crate::syscall::ultima_syscall(cpu);
+    let (nr, fase) = crate::syscall::last_syscall(cpu);
     let _ = write!(
         SerialWriter,
         "  syscall: {} {} pid={} cpu={} ({})\n",
@@ -1034,10 +1034,10 @@ fn contar_fallo_de_fichero() {
 extern "C" fn isr_page_fault(ec: u64) -> u64 {
     // [2.2.0] /proc/perfil_exec: fallos de página y ciclos en el manejador
     // (los que terminan matando al proceso no vuelven y no se cuentan).
-    let t0 = crate::syscall::perfil_exec::tsc();
+    let t0 = crate::syscall::exec_profile::tsc();
     let r = isr_page_fault_cuerpo(ec);
-    crate::syscall::perfil_exec::FALLOS_PAGINA.add_n(1);
-    crate::syscall::perfil_exec::CICLOS_FALLOS_PAGINA.add_n(crate::syscall::perfil_exec::tsc().wrapping_sub(t0));
+    crate::syscall::exec_profile::PAGE_FAULTS.add_n(1);
+    crate::syscall::exec_profile::PAGE_FAULT_CYCLES.add_n(crate::syscall::exec_profile::tsc().wrapping_sub(t0));
     r
 }
 

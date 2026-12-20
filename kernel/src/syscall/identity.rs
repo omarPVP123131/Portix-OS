@@ -19,7 +19,7 @@ pub(super) fn sys_getppid() -> u64 {
 
 /// [T-103] Nombre de dominio NIS: una sola fuente para `uname` y
 /// `getdomainname` (antes, «localdomain» en uno y «portix.local» en el otro).
-const NOMBRE_DOMINIO: &str = "portix.local";
+const DOMAIN_NAME: &str = "portix.local";
 
 // ── SYS_UNAME ────────────────────────────────────────────────────────────
 
@@ -68,7 +68,7 @@ pub(super) fn sys_uname(buf_ptr: usize) -> i64 {
     copy_str(&mut uts.release, crate::version::PORTIX_VERSION);
     copy_str(&mut uts.version, "Portix x86_64 SMP (100% Rust Bare-Metal)");
     copy_str(&mut uts.machine, "x86_64");
-    copy_str(&mut uts.domainname, NOMBRE_DOMINIO);
+    copy_str(&mut uts.domainname, DOMAIN_NAME);
 
     let bytes = crate::mem::plain::as_bytes(&uts);
 
@@ -84,7 +84,7 @@ pub(super) fn sys_uname(buf_ptr: usize) -> i64 {
 pub(super) fn sys_uptime() -> u64 {
     let ticks = crate::time::pit::ticks();
     if serial::trace_enabled() {
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
             serial::write_str("[SYS] UPTIME ticks=");
             serial::write_usize(ticks as usize);
             serial::write_str("\n");
@@ -274,7 +274,7 @@ pub(super) fn sys_getrandom(buf_ptr: usize, buflen: usize, flags: u32) -> i64 {
 pub(super) fn sys_sethostname(name_ptr: usize, len: usize) -> i64 {
     // [T-162, RFC-0025] Solo root (CAP_SYS_ADMIN en Linux), y antes que la
     // longitud, como Linux. Antes cualquier usuario cambiaba el nombre.
-    if !llamador_es_root() {
+    if !caller_is_root() {
         return -1; // -EPERM
     }
     if len == 0 || len > 64 {
@@ -349,20 +349,20 @@ pub(super) fn sys_capget(hdr_ptr: usize, data_ptr: usize) -> i32 {
     0
 }
 
-/// [T-103] Lee la misma fuente que `uname` (`NOMBRE_DOMINIO`). Semántica
+/// [T-103] Lee la misma fuente que `uname` (`DOMAIN_NAME`). Semántica
 /// nativa: si el nombre con su NUL no cabe en `len`, -EINVAL (no se recorta en
 /// silencio; antes el corte era un «menos de 8» arbitrario).
 pub(super) fn sys_getdomainname(name_ptr: usize, len: usize) -> i32 {
-    let nombre = NOMBRE_DOMINIO.as_bytes();
-    if len < nombre.len() + 1 {
+    let name = DOMAIN_NAME.as_bytes();
+    if len < name.len() + 1 {
         return -22; // -EINVAL
     }
-    if name_ptr == 0 || !verify_user_buffer(name_ptr, nombre.len() + 1) {
+    if name_ptr == 0 || !verify_user_buffer(name_ptr, name.len() + 1) {
         return -14; // -EFAULT
     }
     let mut buf = [0u8; 65];
-    buf[..nombre.len()].copy_from_slice(nombre);
-    if paging::copy_to_user(name_ptr, &buf[..nombre.len() + 1]).is_err() {
+    buf[..name.len()].copy_from_slice(name);
+    if paging::copy_to_user(name_ptr, &buf[..name.len() + 1]).is_err() {
         return -14;
     }
     0

@@ -399,7 +399,7 @@ pub fn request_leader_close(pid: u64, code: i32, term_signal: u8) {
         if !found { return; }
         owner
     };
-    crate::syscall::futex::retirar(pid);
+    crate::syscall::futex::withdraw(pid);
     if let Some(cpu) = cpu {
         #[cfg(portix_tlb_fault_test)]
         if DISPATCH_TEST_LEADER.load(core::sync::atomic::Ordering::SeqCst)

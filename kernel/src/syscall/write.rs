@@ -62,11 +62,11 @@ pub(super) fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                         if paging::copy_from_user(&mut kbuf[..to_read], buf + total, to_read).is_err() {
                             break;
                         }
-                        let mut hecho = 0usize;
-                        while hecho < to_read {
-                            let n = process::pipe_write_bytes(pipe_id, &kbuf[hecho..to_read]);
+                        let mut done = 0usize;
+                        while done < to_read {
+                            let n = process::pipe_write_bytes(pipe_id, &kbuf[done..to_read]);
                             if n > 0 {
-                                hecho += n;
+                                done += n;
                                 total += n;
                                 continue;
                             }
@@ -92,10 +92,10 @@ pub(super) fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                                 serial::write_str("\n");
                                 return if total == 0 { -11 } else { total as i64 };
                             }
-                            let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
+                            let cap = crate::time::pit::ticks().wrapping_add(BLOCKING_CAP_TICKS);
                             while !process::pipe_has_space(pipe_id)
                                 && process::pipe_has_readers(pipe_id)
-                                && crate::time::pit::ticks() < tope
+                                && crate::time::pit::ticks() < cap
                                 && !crate::process::signals::signal_interrupts()
                             {
                                 crate::process::scheduler::wait_hlt_preemptible();
@@ -176,10 +176,10 @@ pub(super) fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                                 if no_bloqueante {
                                     return if total == 0 { -11 } else { total as i64 };
                                 }
-                                let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
+                                let cap = crate::time::pit::ticks().wrapping_add(BLOCKING_CAP_TICKS);
                                 while !process::pipe_has_space(write_pipe)
                                     && process::pipe_has_readers(write_pipe)
-                                    && crate::time::pit::ticks() < tope
+                                    && crate::time::pit::ticks() < cap
                                     && !crate::process::signals::signal_interrupts()
                                 {
                                     crate::process::scheduler::wait_hlt_preemptible();
@@ -300,11 +300,11 @@ pub(super) fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
     }
     // [TERM-R3] Un duplicado de stdout/stderr (bash guarda los suyos con
     // F_DUPFD >= 10) escribe en el mismo terminal que el original.
-    let es_salida_consola = fd == 1 || fd == 2 || process::current_process()
+    let is_console_output = fd == 1 || fd == 2 || process::current_process()
         .and_then(|p| process::fd_get(p, fd as usize))
         .map(|e| matches!(e.fd_type, process::FdType::Stdout | process::FdType::Stderr))
         .unwrap_or(false);
-    if !es_salida_consola {
+    if !is_console_output {
         return -9;
     }
     let mut total_copied: usize = 0;

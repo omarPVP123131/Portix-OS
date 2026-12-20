@@ -16,7 +16,7 @@ pub(super) fn sys_read_reiniciable(fd: i32, buf: usize, count: usize, current_rs
     sys_read_impl(fd, buf, count, current_rsp, false, true)
 }
 
-enum EsperaTuberia { Seguir, Intr, Conmutar(u64) }
+enum PipeWait { Follow, Intr, Switch(u64) }
 
 /// ¿Puede rebobinarse el `syscall`/`int 0x80` de este marco? Sólo comprueba,
 /// no toca nada: hay que saberlo ANTES de ceder la CPU, porque después ya no
@@ -47,16 +47,16 @@ pub(super) fn syscall_rebobinable(current_rsp: u64) -> bool {
 /// `sleep_until` = siguiente tick es la red: un escritor que no despierte
 /// (splice, tee…) deja la misma espera de antes, nunca una más larga. Sólo
 /// interrumpe una señal entregable no ignorada (T-005b).
-fn esperar_datos_tuberia(tuberia: u32, current_rsp: u64, reiniciable: bool) -> EsperaTuberia {
-    let quieta = || !process::pipe_has_data(tuberia) && process::pipe_has_writers(tuberia);
-    if !quieta() { return EsperaTuberia::Seguir; }
-    if crate::process::signals::signal_interrupts() { return EsperaTuberia::Intr; }
+fn wait_for_pipe_data(pipe: u32, current_rsp: u64, reiniciable: bool) -> PipeWait {
+    let idle = || !process::pipe_has_data(pipe) && process::pipe_has_writers(pipe);
+    if !idle() { return PipeWait::Follow; }
+    if crate::process::signals::signal_interrupts() { return PipeWait::Intr; }
     // SAFETY: `current_raw` solo busca, sin cerrojo, la ranura del pid de esta CPU (ver su
     // comentario); el puntero se comprueba contra null antes de usarlo.
     let cur = unsafe { process::current_raw() };
     let yo = process::current_pid();
     if reiniciable && !cur.is_null() && syscall_rebobinable(current_rsp)
-        && process::pipe_register_reader(tuberia, yo, None)
+        && process::pipe_register_reader(pipe, yo, None)
     {
         // SAFETY: `cur` no es null (lo comprueba el `if`) y es la ranura del proceso en curso de esta
         // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
@@ -66,9 +66,9 @@ fn esperar_datos_tuberia(tuberia: u32, current_rsp: u64, reiniciable: bool) -> E
             (*cur).sleep_until = crate::time::pit::ticks() + 1;
         }
         // Despertar perdido: el `write` pudo llegar entre la inscripción y el
-        // `Blocked` (cuando `poner_listo` aún nos veía `Running`). Se mira de
+        // `Blocked` (cuando `set_ready` aún nos veía `Running`). Se mira de
         // nuevo ya bloqueados; los datos se escriben antes de despertar.
-        if quieta() && !crate::process::signals::signal_interrupts() {
+        if idle() && !crate::process::signals::signal_interrupts() {
             let cs = saved_cs_from_rsp(current_rsp);
             let new_rsp = process::schedule_from_syscall(current_rsp, cs);
             if new_rsp != 0 {
@@ -79,7 +79,7 @@ fn esperar_datos_tuberia(tuberia: u32, current_rsp: u64, reiniciable: bool) -> E
                 // `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
                 // `syscall_rebobinable` vio un RIP >= 2 detrás de una syscall, así que `- 2` no desborda.
                 unsafe { core::ptr::write_unaligned(rip_ptr, core::ptr::read_unaligned(rip_ptr) - 2); }
-                return EsperaTuberia::Conmutar(new_rsp);
+                return PipeWait::Switch(new_rsp);
             }
         }
         // SAFETY: `cur` no es null (lo comprueba el `if`) y es la ranura del proceso en curso de esta
@@ -89,23 +89,23 @@ fn esperar_datos_tuberia(tuberia: u32, current_rsp: u64, reiniciable: bool) -> E
             (*cur).state = process::ProcessState::Running;
             (*cur).sleep_until = 0;
         }
-        process::pipe_remove_reader(tuberia, yo, None);
+        process::pipe_remove_reader(pipe, yo, None);
     }
     // [2.2.0] Antes de dormir se sondea un rato (una vez por espera): con el
     // otro extremo en otra CPU, el dato suele llegar en unos µs y se ahorran
     // el `hlt` y la IPI (ver `pipe_poll_before_sleep`).
     let mut polled = false;
     loop {
-        if !quieta() { return EsperaTuberia::Seguir; }
-        if crate::process::signals::signal_interrupts() { return EsperaTuberia::Intr; }
+        if !idle() { return PipeWait::Follow; }
+        if crate::process::signals::signal_interrupts() { return PipeWait::Intr; }
         if !polled {
             polled = true;
-            if process::pipe_poll_before_sleep(&quieta) { continue; }
+            if process::pipe_poll_before_sleep(&idle) { continue; }
         }
         let cpu = crate::arch::percpu::indice_actual();
-        if !process::pipe_register_reader(tuberia, yo, Some(cpu)) { continue; }
+        if !process::pipe_register_reader(pipe, yo, Some(cpu)) { continue; }
         crate::process::scheduler::wait_hlt_preemptible();
-        process::pipe_remove_reader(tuberia, yo, Some(cpu));
+        process::pipe_remove_reader(pipe, yo, Some(cpu));
     }
 }
 
@@ -194,10 +194,10 @@ pub(super) fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64,
             // (EOF falso). [2.2.0] La espera la despierta el escritor.
             let no_bloqueante = process::fd_no_bloqueante(&entry);
             if !no_bloqueante {
-                match esperar_datos_tuberia(pid, current_rsp, reiniciable) {
-                    EsperaTuberia::Seguir => {}
-                    EsperaTuberia::Intr => return (-4, 0), // -EINTR
-                    EsperaTuberia::Conmutar(rsp) => return (SYSCALL_RESTART, rsp),
+                match wait_for_pipe_data(pid, current_rsp, reiniciable) {
+                    PipeWait::Follow => {}
+                    PipeWait::Intr => return (-4, 0), // -EINTR
+                    PipeWait::Switch(rsp) => return (SYSCALL_RESTART, rsp),
                 }
             }
             let mut total_read = 0usize;
@@ -303,17 +303,17 @@ pub(super) fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64,
             // [CICLO 48] Contador a cero: con EFD_NONBLOCK -EAGAIN; si no,
             // BLOQUEA cediendo la CPU hasta que alguien escriba (tope 10 s o
             // senal). Antes devolvia 0 bytes, imposible para un eventfd.
-            let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
+            let cap = crate::time::pit::ticks().wrapping_add(BLOCKING_CAP_TICKS);
             loop {
-                let (vacio, nonblock) = {
+                let (empty_value, nonblock) = {
                     let table = process::EVENTFD_TABLE.lock();
                     match table.fds.get(*id as usize) {
                         Some(e) if e.in_use => (e.val == 0, (e.flags & 0x0800) != 0),
                         _ => return (-9, 0),
                     }
                 };
-                if !vacio { break; }
-                if nonblock || crate::time::pit::ticks() >= tope { return (-11, 0); }
+                if !empty_value { break; }
+                if nonblock || crate::time::pit::ticks() >= cap { return (-11, 0); }
                 if crate::process::signals::signal_interrupts() { return (-4, 0); }
                 crate::process::scheduler::wait_hlt_preemptible();
             }
@@ -392,12 +392,12 @@ pub(super) fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64,
             };
             drop(table);
 
-            let pending_signo = process::current_sig_consume(mask);
+            let pending_signal = process::current_sig_consume(mask);
 
-            match pending_signo {
-                Some(signo) => {
+            match pending_signal {
+                Some(signum) => {
                     let mut info = SignalFdSigInfo::default();
-                    info.ssi_signo = signo;
+                    info.ssi_signo = signum;
                     let info_bytes = crate::mem::plain::as_bytes(&info);
                     if paging::copy_to_user(buf, info_bytes).is_ok() {
                         (core::mem::size_of::<SignalFdSigInfo>() as i64, 0)
@@ -505,9 +505,9 @@ pub(super) fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64,
             // salvo IN_NONBLOCK/O_NONBLOCK (-EAGAIN).
             let id = *id;
             let nonblock = (entry.flags & 0x800) != 0 || (process::inotify_flags(id) & 0x800) != 0;
-            let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
+            let cap = crate::time::pit::ticks().wrapping_add(BLOCKING_CAP_TICKS);
             while !process::inotify_has_events(id) {
-                if nonblock || crate::time::pit::ticks() >= tope { return (-11, 0); }
+                if nonblock || crate::time::pit::ticks() >= cap { return (-11, 0); }
                 if crate::process::signals::signal_interrupts() { return (-4, 0); }
                 crate::process::scheduler::wait_hlt_preemptible();
             }
@@ -551,7 +551,7 @@ pub(super) fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: proce
     // núcleo y lo tiraba con "memory allocation of 9095663 bytes failed".
     // Se copia y escribe por trozos acotados; si un trozo falla tras haber
     // escrito algo, se devuelve la escritura corta (POSIX).
-    const TROZO: usize = 256 * 1024;
+    const CHUNK: usize = 256 * 1024;
     let path = core::str::from_utf8(&info.path[..info.path_len]).map_err(|_| 0)?;
     // [CICLO 51] escritura por el contrato `SistemaDeFicheros`
     let tam = |p: &str| crate::drivers::storage::vfs::con_fs(p, |fs| fs.metadatos(p).map(|m| m.tam).unwrap_or(0)).unwrap_or(0);
@@ -566,7 +566,7 @@ pub(super) fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: proce
     // no suelta (el IDE va por sondeo): nadie puede desmapearlas entretanto.
     let mut n = 0usize;
     while n < count {
-        let k = (count - n).min(TROZO);
+        let k = (count - n).min(CHUNK);
         if !paging::is_user_range_safe(buf + n, k) {
             if n > 0 { break; }
             return Err(0);
@@ -575,9 +575,9 @@ pub(super) fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: proce
         // usuario en el CR3 cargado. Nadie la desmapea antes de que acabe `escribir`: se tiene el
         // cerrojo grande (`write` nunca va por los intentos sin él), que la escritura no suelta.
         // El VFS solo lee de `origen`.
-        let origen = unsafe { core::slice::from_raw_parts((buf + n) as *const u8, k) };
+        let origin = unsafe { core::slice::from_raw_parts((buf + n) as *const u8, k) };
         let pos = info.pos + n as u64;
-        match crate::drivers::storage::vfs::con_fs(path, |fs| fs.escribir(path, pos, origen)) {
+        match crate::drivers::storage::vfs::con_fs(path, |fs| fs.escribir(path, pos, origin)) {
             Some(Ok(w)) => { n += w; if w < k { break; } }
             Some(Err(e)) => { if n > 0 { break; } return Err(e); }
             None => { if n > 0 { break; } return Err(0); }
@@ -592,7 +592,7 @@ pub(super) fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: proce
             if let FdType::FsFile(ref mut fi) = fd_entry.fd_type {
                 fi.pos = info.pos;
                 fi.size = info.size;
-                crate::syscall::cerrojos::guardar_posicion(fi.ofd, fi.pos);
+                crate::syscall::file_locks::save_position(fi.ofd, fi.pos);
             }
         }
     }

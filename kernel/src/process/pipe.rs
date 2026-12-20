@@ -278,7 +278,7 @@ pub fn pipe_wake_readers(pipe_id: u32) {
     };
     PIPE_WAKEUPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     for &pid in pids.iter() {
-        if pid != 0 { crate::syscall::futex::poner_listo(pid, false); }
+        if pid != 0 { crate::syscall::futex::set_ready(pid, false); }
     }
     let yo = crate::arch::percpu::indice_actual();
     let mut m = cpus;

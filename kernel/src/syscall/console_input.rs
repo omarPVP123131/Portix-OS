@@ -31,8 +31,8 @@ struct StdinState {
     tail: usize,
     // [TERM-R3] Disciplina canónica para el teclado PS/2 cuando hay una sesión
     // del terminal del escritorio (ui::terminal_r3): línea en edición y EOF.
-    linea: [u8; 256],
-    linea_len: usize,
+    line: [u8; 256],
+    line_len: usize,
     eof: bool,
     // Eco producido desde la IRQ del temporizador: se pinta en la próxima lectura.
     eco_pend: [u8; 64],
@@ -40,7 +40,7 @@ struct StdinState {
 }
 static STDIN: Spinlock<StdinState> = Spinlock::new(StdinState {
     buf: [0; 256], head: 0, tail: 0,
-    linea: [0; 256], linea_len: 0, eof: false, eco_pend: [0; 64], eco_pend_n: 0,
+    line: [0; 256], line_len: 0, eof: false, eco_pend: [0; 64], eco_pend_n: 0,
 });
 
 impl StdinState {
@@ -110,7 +110,7 @@ pub fn release_keyboard(pid: u64) {
 }
 
 /// [T-112 L2] Ctrl+Alt+F1: el teclado pasa a la sesión de escritorio, sin lo tecleado antes.
-pub fn dar_teclado(pid: u64) {
+pub fn give_keyboard(pid: u64) {
     KEYBOARD_OWNER.store(pid, core::sync::atomic::Ordering::Release);
     discard_ring3_keys();
 }
@@ -126,10 +126,10 @@ pub fn keyboard_owner() -> u64 {
 /// xterm, ^C/^Z/^\ como señales (ISIG) y modo canónico con eco (ICANON/ECHO),
 /// según el termios real de la consola. El eco se devuelve al llamante para
 /// pintarlo FUERA del cerrojo de STDIN.
-fn bombear_teclado(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut usize) {
-    let sesion = crate::ui::terminal_r3::activa();
-    let (iflag, lflag, cc) = if sesion {
-        let t = *TERMIOS_CONSOLA.lock();
+fn pump_keyboard(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut usize) {
+    let session = crate::ui::terminal_r3::activa();
+    let (iflag, lflag, cc) = if session {
+        let t = *CONSOLE_TERMIOS.lock();
         (u32::from_le_bytes([t[0], t[1], t[2], t[3]]),
          u32::from_le_bytes([t[12], t[13], t[14], t[15]]), [t[17], t[18], t[19], t[20], t[21]])
     } else { (0, 0, [0; 5]) };
@@ -144,7 +144,7 @@ fn bombear_teclado(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut u
         let next = (guard.head + 1) % guard.buf.len();
         if next == guard.tail { break; }
         let key = match next_ring3_key() { Some(Some(key)) => key, Some(None) => continue, None => break };
-        if !sesion {
+        if !session {
             let ch = match key {
                 Key::Char(c) => c, Key::Enter => b'\n', Key::Backspace => 0x08,
                 Key::Tab => b'\t', _ => 0,
@@ -187,7 +187,7 @@ fn bombear_teclado(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut u
             if lflag & ECHO != 0 {
                 eco_byte(b'^', eco, neco); eco_byte(ch + 0x40, eco, neco); eco_byte(b'\n', eco, neco);
             }
-            guard.linea_len = 0;
+            guard.line_len = 0;
             continue;
         }
         if lflag & ICANON == 0 {
@@ -197,30 +197,30 @@ fn bombear_teclado(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut u
         }
         // Modo canónico: la línea se entrega entera al pulsar Enter.
         if ch == verase || ch == 0x08 {
-            if guard.linea_len > 0 {
-                guard.linea_len -= 1;
+            if guard.line_len > 0 {
+                guard.line_len -= 1;
                 if lflag & ECHO != 0 { eco_byte(8, eco, neco); eco_byte(b' ', eco, neco); eco_byte(8, eco, neco); }
             }
         } else if ch == vkill {
-            while guard.linea_len > 0 {
-                guard.linea_len -= 1;
+            while guard.line_len > 0 {
+                guard.line_len -= 1;
                 if lflag & ECHO != 0 { eco_byte(8, eco, neco); eco_byte(b' ', eco, neco); eco_byte(8, eco, neco); }
             }
         } else if ch == veof && veof != 0 {
-            if guard.linea_len == 0 { guard.eof = true; }
-            let n = guard.linea_len;
-            for i in 0..n { let b = guard.linea[i]; guard.meter(b); }
-            guard.linea_len = 0;
+            if guard.line_len == 0 { guard.eof = true; }
+            let n = guard.line_len;
+            for i in 0..n { let b = guard.line[i]; guard.meter(b); }
+            guard.line_len = 0;
         } else if ch == b'\n' {
-            let n = guard.linea_len;
-            for i in 0..n { let b = guard.linea[i]; guard.meter(b); }
+            let n = guard.line_len;
+            for i in 0..n { let b = guard.line[i]; guard.meter(b); }
             guard.meter(b'\n');
-            guard.linea_len = 0;
+            guard.line_len = 0;
             if lflag & ECHO != 0 { eco_byte(b'\n', eco, neco); }
-        } else if guard.linea_len < guard.linea.len() - 1 {
-            let n = guard.linea_len;
-            guard.linea[n] = ch;
-            guard.linea_len += 1;
+        } else if guard.line_len < guard.line.len() - 1 {
+            let n = guard.line_len;
+            guard.line[n] = ch;
+            guard.line_len += 1;
             if lflag & ECHO != 0 {
                 if ch < 0x20 && ch != b'\t' { eco_byte(b'^', eco, neco); eco_byte(ch + 0x40, eco, neco); }
                 else { eco_byte(ch, eco, neco); }
@@ -229,10 +229,10 @@ fn bombear_teclado(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut u
     }
 }
 
-pub(super) fn stdin_tiene_datos() -> bool {
+pub(super) fn stdin_has_data() -> bool {
     let mut eco = [0u8; ECO_MAX];
     let mut neco: usize;
-    let hay = {
+    let any = {
         let mut guard = STDIN.lock();
         loop {
             let h = guard.head;
@@ -246,28 +246,28 @@ pub(super) fn stdin_tiene_datos() -> bool {
         eco[..pend].copy_from_slice(&guard.eco_pend[..pend]);
         neco = pend;
         guard.eco_pend_n = 0;
-        bombear_teclado(&mut guard, &mut eco, &mut neco);
+        pump_keyboard(&mut guard, &mut eco, &mut neco);
         guard.head != guard.tail || guard.eof
     };
     if neco > 0 { crate::ui::terminal_r3::escribir(&eco[..neco]); }
-    hay
+    any
 }
 
 /// [TERM-R3] Descarta todo lo pendiente en stdin de consola (anillo Ring 3,
 /// búfer y línea canónica). Lo usa el terminal del escritorio al abrir y
 /// cerrar una sesión para que no se cuelen teclas pulsadas en el escritorio.
-pub fn vaciar_stdin() {
+pub fn flush_stdin() {
     let mut g = STDIN.lock();
     if keyboard_owner() == 0 { discard_ring3_keys(); }
     g.tail = g.head;
-    g.linea_len = 0;
+    g.line_len = 0;
     g.eof = false;
     g.eco_pend_n = 0;
 }
 
 /// [TERM-R3] Respuestas del terminal (p. ej. DSR «ESC[6n» -> posición del
 /// cursor) como si se hubieran tecleado.
-pub fn inyectar_stdin(bytes: &[u8]) {
+pub fn inject_stdin(bytes: &[u8]) {
     {
         let mut g = STDIN.lock();
         for &b in bytes { if !g.meter(b) { break; } }
@@ -277,8 +277,8 @@ pub fn inyectar_stdin(bytes: &[u8]) {
 
 /// [TERM-R3] Lo consulta el terminal del escritorio: con OPOST|ONLCR (estado por
 /// defecto) un LF de la salida también vuelve al margen izquierdo.
-pub fn consola_onlcr() -> bool {
-    let t = TERMIOS_CONSOLA.lock();
+pub fn console_onlcr() -> bool {
+    let t = CONSOLE_TERMIOS.lock();
     let oflag = u32::from_le_bytes([t[4], t[5], t[6], t[7]]);
     oflag & 0x1 != 0 && oflag & 0x4 != 0
 }
@@ -286,13 +286,13 @@ pub fn consola_onlcr() -> bool {
 /// [TERM-R3] Llamada desde el temporizador: con una sesión del terminal del
 /// escritorio, ^C/^Z deben llegar aunque ningún proceso esté leyendo stdin
 /// (p. ej. `sleep 100` lanzado desde bash). Nunca bloquea.
-pub fn bombear_teclado_desde_irq() {
+pub fn pump_keyboard_from_irq() {
     if !crate::ui::terminal_r3::activa() { return; }
     let mut eco = [0u8; ECO_MAX];
     let mut neco = 0usize;
-    let hay = match STDIN.try_lock() {
+    let any = match STDIN.try_lock() {
         Some(mut g) => {
-            bombear_teclado(&mut g, &mut eco, &mut neco);
+            pump_keyboard(&mut g, &mut eco, &mut neco);
             // Eco inmediato si el terminal está libre (como el «^C» de Linux
             // con `sleep` en primer plano); si no, se pinta en la próxima lectura.
             if neco > 0 && g.eco_pend_n == 0 && crate::ui::terminal_r3::escribir_si_libre(&eco[..neco]) {
@@ -308,8 +308,8 @@ pub fn bombear_teclado_desde_irq() {
     };
     // [T-191] Desde el tick: sin tomas con espera (las contaría el contador
     // `cerrojos_con_espera_en_aviso_irq` de /proc/ipc).
-    if hay {
-        let _marca = crate::arch::spinlock::entrar_aviso_irq();
+    if any {
+        let _mark = crate::arch::spinlock::entrar_aviso_irq();
         crate::arch::isr_handlers::wake_stdin_blocked();
     }
 }
@@ -326,7 +326,7 @@ pub(super) fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64, reinici
 
     // ── Fase 1: bombear scancodes → chars hasta tener al menos uno ──
     loop {
-        if stdin_tiene_datos() { break; }
+        if stdin_has_data() { break; }
         // [T-190, RFC-0025] Sin datos y con una señal entregable pendiente,
         // EINTR: la señal se entrega al salir (SIGKILL lo termina). Llega aquí
         // el lector al que una señal despertó (la llamada se repite) y el que
@@ -351,7 +351,7 @@ pub(super) fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64, reinici
         // registro (la IRQ vio el pid a 0 y no despertó a nadie) dejaría al
         // lector dormido hasta la tecla siguiente: se mira otra vez ya
         // registrado y Blocked.
-        if stdin_tiene_datos() {
+        if stdin_has_data() {
             clear_stdin_blocked();
             resume_current_running();
             break;
@@ -405,7 +405,7 @@ pub(super) fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64, reinici
     drop(guard);
 
     if serial::trace_enabled() {
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
             serial::write_str("[SYS] READ stdin chars=");
             serial::write_usize(copied);
             serial::write_str("\n");

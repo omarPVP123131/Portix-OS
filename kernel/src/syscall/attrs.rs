@@ -5,7 +5,7 @@
 use super::*;
 
 pub(super) fn sys_access(path_ptr: usize, mode: i32) -> i32 {
-    acceso_ruta(path_ptr, mode, false, false)
+    path_access(path_ptr, mode, false, false)
 }
 
 /// [T-187] access(2) y faccessat(2) con la regla de Linux (`do_faccessat` e
@@ -15,9 +15,9 @@ pub(super) fn sys_access(path_ptr: usize, mode: i32) -> i32 {
 ///   que vale para ramfs, ext2, la FAT de /boot, /dev y /proc.
 /// - W_OK en un sistema de solo lectura da EROFS antes que los permisos, para
 ///   ficheros, directorios y enlaces.
-/// - Con el uid real (o el de ficheros con AT_EACCESS), por `Credencial::permite`.
+/// - Con el uid real (o el de ficheros con AT_EACCESS), por `Credential::allows`.
 /// - [T-189] Y la búsqueda (x) en los directorios del camino.
-fn acceso_ruta(path_ptr: usize, mode: i32, efectivas: bool, sin_seguir: bool) -> i32 {
+fn path_access(path_ptr: usize, mode: i32, effective: bool, no_follow: bool) -> i32 {
     if (mode & !7) != 0 {
         return -22; // -EINVAL
     }
@@ -32,25 +32,25 @@ fn acceso_ruta(path_ptr: usize, mode: i32, efectivas: bool, sin_seguir: bool) ->
     if path.is_empty() {
         return -2; // -ENOENT
     }
-    let c = Credencial::de(efectivas);
-    let r = permiso_camino(&c, path);
+    let c = Credential::with_ids(effective);
+    let r = may_walk_path(&c, path);
     if r != 0 {
         return r;
     }
-    let st = match if sin_seguir { lstat_path_internal(path) } else { stat_path_internal(path) } {
+    let st = match if no_follow { lstat_path_internal(path) } else { stat_path_internal(path) } {
         Ok(st) => st,
         Err(e) => return if e < 0 { e } else { -2 },
     };
     if mode == 0 {
         return 0; // F_OK
     }
-    let tipo = st.st_mode & 0o170000;
-    if mode & 2 != 0 && matches!(tipo, 0o100000 | 0o040000 | 0o120000)
+    let kind = st.st_mode & 0o170000;
+    if mode & 2 != 0 && matches!(kind, 0o100000 | 0o040000 | 0o120000)
         && vfs::con_fs(path, |fs| fs.solo_lectura()) == Some(true)
     {
         return -30; // -EROFS
     }
-    if c.permite(st.st_mode, st.st_uid, st.st_gid, mode as u32) { 0 } else { -13 } // -EACCES
+    if c.allows(st.st_mode, st.st_uid, st.st_gid, mode as u32) { 0 } else { -13 } // -EACCES
 }
 
 pub(super) fn sys_ftruncate(fd: i32, length: i64) -> i64 {
@@ -95,7 +95,7 @@ pub(super) fn sys_truncate(path_ptr: usize, length: i64) -> i64 {
         None => return -14,
     };
     if path.is_empty() { return -2; } // [T-180] -ENOENT con la ruta vacía, como Linux
-    let r = permiso_fichero(&Credencial::ficheros(), path, 2); // [T-189] w en el fichero
+    let r = may_access_file(&Credential::for_files(), path, 2); // [T-189] w en el fichero
     if r != 0 { return r as i64; }
     if vfs::es_ruta_fs(path) {
         // [CICLO 51] contrato `SistemaDeFicheros`
@@ -104,7 +104,7 @@ pub(super) fn sys_truncate(path_ptr: usize, length: i64) -> i64 {
 
     // [T-001] Sin raiz montada bajo el contrato no hay sistema de ficheros
     // que sirva esta ruta: ENODEV explicito (la FAT de rescate fue podada).
-    sin_raiz(path);
+    without_root(path);
     -19
 }
 
@@ -185,14 +185,14 @@ pub(super) fn sys_chown(path_ptr: usize, owner: u32, group: u32) -> i64 {
         Some(s) => s,
         None => return -14,
     };
-    chown_en_ruta(path, owner, group)
+    chown_at_path(path, owner, group)
 }
 
 /// [T-001] Regla POSIX (como Linux sin CAP_CHOWN): root puede todo; el
 /// propietario solo puede "cambiar" el uid a si mismo y el gid a uno de sus
 /// grupos. [T-172] La comparten chown y fchown (antes fchown negaba al dueño
 /// y, con root, solo tocaba ramfs); el grupo vale también si es suplementario.
-fn chown_en_ruta(path: &str, owner: u32, group: u32) -> i64 {
+fn chown_at_path(path: &str, owner: u32, group: u32) -> i64 {
     let cur_euid = process::current_euid();
     let cur_fsuid = process::current_fsuid(); // [2.1.1] privilegio por euid; propiedad por fsuid, como Linux
     if cur_euid != 0 {
@@ -241,11 +241,11 @@ pub(super) fn sys_fchown(fd: i32, owner: u32, group: u32) -> i64 {
             // [T-172] La misma regla que chown sobre la ruta del fd, por el
             // contrato (ramfs y ext2). Antes: sin root, EPERM siempre (Linux
             // deja al dueño pasar el grupo a uno suyo) y, con root, solo ramfs.
-            let mut ruta = [0u8; 256];
+            let mut path = [0u8; 256];
             let n = info.path_len.min(255);
-            ruta[..n].copy_from_slice(&info.path[..n]);
-            match core::str::from_utf8(&ruta[..n]) {
-                Ok(p) => chown_en_ruta(p, owner, group),
+            path[..n].copy_from_slice(&info.path[..n]);
+            match core::str::from_utf8(&path[..n]) {
+                Ok(p) => chown_at_path(p, owner, group),
                 Err(_) => -22,
             }
         }
@@ -261,7 +261,7 @@ pub(super) fn sys_fchmodat(dirfd: i32, path_ptr: usize, mode: u32, flags: i32) -
     if (flags & !AT_SYMLINK_NOFOLLOW) != 0 {
         return -22;
     }
-    match con_dirfd(dirfd, || sys_chmod(path_ptr, mode) as i32) { Ok(r) => r, Err(e) => e }
+    match with_dirfd(dirfd, || sys_chmod(path_ptr, mode) as i32) { Ok(r) => r, Err(e) => e }
 }
 
 /// fchmodat2 (Linux 6.6): como fchmodat, más AT_EMPTY_PATH (= fchmod(dirfd)).
@@ -278,13 +278,13 @@ pub(super) fn sys_fchmodat2(dirfd: i32, path_ptr: usize, mode: u32, flags: i32) 
     }
     if (flags & AT_SYMLINK_NOFOLLOW) != 0 {
         let mut pb = [0u8; 256];
-        let es_enlace = match con_dirfd(dirfd, || {
+        let is_link = match with_dirfd(dirfd, || {
             match read_user_path(path_ptr, &mut pb) {
                 Some(p) => matches!(lstat_path_internal(p), Ok(st) if (st.st_mode & 0o170000) == 0o120000) as i32,
                 None => 0,
             }
         }) { Ok(r) => r == 1, Err(_) => false };
-        if es_enlace { return -95; } // -EOPNOTSUPP
+        if is_link { return -95; } // -EOPNOTSUPP
     }
     sys_fchmodat(dirfd, path_ptr, mode, 0)
 }
@@ -296,7 +296,7 @@ pub(super) fn sys_fchownat(dirfd: i32, path_ptr: usize, owner: u32, group: u32, 
     if (flags & !AT_SYMLINK_NOFOLLOW) != 0 {
         return -22;
     }
-    match con_dirfd(dirfd, || sys_chown(path_ptr, owner, group) as i32) { Ok(r) => r, Err(e) => e }
+    match with_dirfd(dirfd, || sys_chown(path_ptr, owner, group) as i32) { Ok(r) => r, Err(e) => e }
 }
 
 pub(super) fn sys_faccessat(dirfd: i32, path_ptr: usize, mode: i32, flags: i32) -> i32 {
@@ -307,9 +307,9 @@ pub(super) fn sys_faccessat(dirfd: i32, path_ptr: usize, mode: i32, flags: i32) 
         return -22;
     }
     // [T-187] AT_EACCESS: con el uid efectivo; AT_SYMLINK_NOFOLLOW: el propio enlace.
-    let efectivas = flags & AT_EACCESS != 0;
-    let sin_seguir = flags & AT_SYMLINK_NOFOLLOW != 0;
-    match con_dirfd(dirfd, || acceso_ruta(path_ptr, mode, efectivas, sin_seguir)) { Ok(r) => r, Err(e) => e }
+    let effective = flags & AT_EACCESS != 0;
+    let no_follow = flags & AT_SYMLINK_NOFOLLOW != 0;
+    match with_dirfd(dirfd, || path_access(path_ptr, mode, effective, no_follow)) { Ok(r) => r, Err(e) => e }
 }
 
 /// [T-172] Valores especiales de `tv_nsec` en utimensat (Linux).
@@ -319,24 +319,24 @@ const UTIME_OMIT: i64 = (1 << 30) - 2;
 /// [T-172] Lo que pide una llamada de fechas: `None` = las dos a la hora
 /// actual (tiempos NULL o los dos UTIME_NOW); si no, cada fecha es
 /// `Some(segundos)`, `Some(ahora)` con UTIME_NOW o `None` con UTIME_OMIT, y
-/// `explicitos` dice que es un cambio explícito (ATTR_TIMES_SET de Linux).
-struct PeticionTiempos {
+/// `explicit` dice que es un cambio explícito (ATTR_TIMES_SET de Linux).
+struct TimesRequest {
     atime: Option<u64>,
     mtime: Option<u64>,
-    explicitos: bool,
+    explicit: bool,
 }
 
-fn ahora_segundos() -> u64 {
+fn now_seconds() -> u64 {
     crate::time::rtc::now_epoch().max(0) as u64
 }
 
 /// [T-172] Traduce los dos `timespec` de utimensat. Err(-EINVAL) si un
 /// `tv_nsec` no es válido ni especial, o un segundo es negativo (los
 /// sistemas guardan segundos sin signo de 32 bits; el resto lo dice el FS).
-fn peticion_de_timespec(t: Option<[(i64, i64); 2]>) -> Result<PeticionTiempos, i32> {
-    let ahora = ahora_segundos();
+fn request_from_timespec(t: Option<[(i64, i64); 2]>) -> Result<TimesRequest, i32> {
+    let now = now_seconds();
     let v = match t {
-        None => return Ok(PeticionTiempos { atime: Some(ahora), mtime: Some(ahora), explicitos: false }),
+        None => return Ok(TimesRequest { atime: Some(now), mtime: Some(now), explicit: false }),
         Some(v) => v,
     };
     for &(sec, ns) in &v {
@@ -344,10 +344,10 @@ fn peticion_de_timespec(t: Option<[(i64, i64); 2]>) -> Result<PeticionTiempos, i
         if ns != UTIME_NOW && ns != UTIME_OMIT && sec < 0 { return Err(-22); }
     }
     if v[0].1 == UTIME_NOW && v[1].1 == UTIME_NOW {
-        return Ok(PeticionTiempos { atime: Some(ahora), mtime: Some(ahora), explicitos: false });
+        return Ok(TimesRequest { atime: Some(now), mtime: Some(now), explicit: false });
     }
-    let uno = |(sec, ns): (i64, i64)| match ns { UTIME_OMIT => None, UTIME_NOW => Some(ahora), _ => Some(sec as u64) };
-    Ok(PeticionTiempos { atime: uno(v[0]), mtime: uno(v[1]), explicitos: true })
+    let one = |(sec, ns): (i64, i64)| match ns { UTIME_OMIT => None, UTIME_NOW => Some(now), _ => Some(sec as u64) };
+    Ok(TimesRequest { atime: one(v[0]), mtime: one(v[1]), explicit: true })
 }
 
 /// [T-172] Fija las fechas de `path` con la regla de Linux (`vfs_utimes` y
@@ -355,9 +355,9 @@ fn peticion_de_timespec(t: Option<[(i64, i64); 2]>) -> Result<PeticionTiempos, i
 /// si no EPERM; poner las dos a la hora actual vale también con permiso de
 /// escritura, si no EACCES. ctime pasa a la hora actual. Antes utimensat y
 /// utimes solo validaban los argumentos y devolvían 0 sin cambiar nada.
-fn fijar_tiempos_ruta(path: &str, p: &PeticionTiempos, seguir: bool) -> i32 {
+fn set_path_times(path: &str, p: &TimesRequest, follow: bool) -> i32 {
     if path.is_empty() { return -2; } // -ENOENT
-    let m = match vfs::con_fs(path, |fs| if seguir { fs.metadatos(path) } else { fs.metadatos_sin_seguir(path) }) {
+    let m = match vfs::con_fs(path, |fs| if follow { fs.metadatos(path) } else { fs.metadatos_sin_seguir(path) }) {
         Some(Ok(m)) => m,
         Some(Err(e)) => return -e,
         // devfs y /proc no guardan fechas: EROFS (como un montaje de solo lectura).
@@ -366,12 +366,12 @@ fn fijar_tiempos_ruta(path: &str, p: &PeticionTiempos, seguir: bool) -> i32 {
     if process::current_euid() != 0 {
         let fsuid = process::current_fsuid();
         if m.uid != fsuid {
-            if p.explicitos { return -1; } // -EPERM
+            if p.explicit { return -1; } // -EPERM
             let w = if process::in_current_group(m.gid) { m.modo & 0o020 } else { m.modo & 0o002 };
             if w == 0 { return -13; } // -EACCES
         }
     }
-    match vfs::con_fs(path, |fs| fs.fijar_tiempos(path, p.atime, p.mtime, seguir)) {
+    match vfs::con_fs(path, |fs| fs.fijar_tiempos(path, p.atime, p.mtime, follow)) {
         Some(Ok(())) => 0,
         Some(Err(e)) => -e,
         None => -30,
@@ -406,16 +406,16 @@ pub(super) fn sys_utimensat(dirfd: i32, path_ptr: usize, times_ptr: usize, flags
         // Linux: «nada que hacer; ni siquiera se mira la ruta».
         if rd(8) == UTIME_OMIT && rd(24) == UTIME_OMIT { return 0; }
     }
-    let peticion = match peticion_de_timespec(t) {
+    let request = match request_from_timespec(t) {
         Ok(p) => p,
         Err(e) => return e,
     };
-    let seguir = flags & AT_SYMLINK_NOFOLLOW == 0;
+    let follow = flags & AT_SYMLINK_NOFOLLOW == 0;
     // utimensat(fd, NULL, ...) opera sobre el propio fd (futimens)
     if path_ptr == 0 {
         if dirfd < 0 { return -14; }
-        if !seguir { return -22; }
-        let (ruta, n) = match process::fd_get(proc, dirfd as usize).map(|e| match &e.fd_type {
+        if !follow { return -22; }
+        let (path, n) = match process::fd_get(proc, dirfd as usize).map(|e| match &e.fd_type {
             process::FdType::FsFile(info) => Some((info.path, info.path_len.min(255))),
             _ => None,
         }) {
@@ -423,15 +423,15 @@ pub(super) fn sys_utimensat(dirfd: i32, path_ptr: usize, times_ptr: usize, flags
             // Tuberías, sockets y demás no guardan fechas en Portix (fstat da 0).
             _ => return 0,
         };
-        return match core::str::from_utf8(&ruta[..n]) {
-            Ok(p) => fijar_tiempos_ruta(p, &peticion, true),
+        return match core::str::from_utf8(&path[..n]) {
+            Ok(p) => set_path_times(p, &request, true),
             Err(_) => -22,
         };
     }
-    let r = con_dirfd(dirfd, || {
+    let r = with_dirfd(dirfd, || {
         let mut buf = [0u8; 256];
         match read_user_path(path_ptr, &mut buf) {
-            Some(p) => fijar_tiempos_ruta(p, &peticion, seguir),
+            Some(p) => set_path_times(p, &request, follow),
             None => -14,
         }
     });
@@ -489,11 +489,11 @@ pub(super) fn sys_utimes(path_ptr: usize, times_ptr: usize) -> i32 {
         }
         t = Some([(sec1, usec1 * 1000), (sec2, usec2 * 1000)]);
     }
-    let peticion = match peticion_de_timespec(t) {
+    let request = match request_from_timespec(t) {
         Ok(p) => p,
         Err(e) => return e,
     };
-    fijar_tiempos_ruta(path_str, &peticion, true)
+    set_path_times(path_str, &request, true)
 }
 
 // ── Syscalls 331 - 345: Modern POSIX Primitives & Process Virtualization ─────

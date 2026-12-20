@@ -271,7 +271,7 @@ pub extern "C" fn pit_tick() -> u64 {
                         // El sitio ES la ventana: mismo pid y misma syscall.
                         IRQ0_SITIO.store((pid_ventana << 32) | (nr_abi & 0xFFFF_FFFF), Ordering::Relaxed);
                     } else {
-                        let (nr, _) = crate::syscall::ultima_syscall(crate::arch::percpu::indice_actual());
+                        let (nr, _) = crate::syscall::last_syscall(crate::arch::percpu::indice_actual());
                         IRQ0_SITIO.store((crate::arch::percpu::pid_actual() << 32) | nr as u64, Ordering::Relaxed);
                     }
                     IRQ0_HUECO_NUEVO.store(1, Ordering::Relaxed);

@@ -14,12 +14,12 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
                                set_child_tid: usize, clear_child_tid: usize,
                                tls: Option<u64>) -> Option<u64> {
     // [2.2.0] /proc/perfil_exec: ciclos de los forks completados.
-    let t0 = crate::syscall::perfil_exec::tsc();
+    let t0 = crate::syscall::exec_profile::tsc();
     let r = process_fork_with_stack_inner(parent_rsp, child_stack, set_child_tid, clear_child_tid, tls);
     if let Some(child) = r {
-        crate::syscall::perfil_exec::tramo(None, child, Some(&crate::syscall::perfil_exec::MARCA_FORK));
-        crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::FORKS, 1);
-        crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::CICLOS_FORK, crate::syscall::perfil_exec::tsc().wrapping_sub(t0));
+        crate::syscall::exec_profile::bucket(None, child, Some(&crate::syscall::exec_profile::FORK_MARK));
+        crate::syscall::exec_profile::add(&crate::syscall::exec_profile::FORKS, 1);
+        crate::syscall::exec_profile::add(&crate::syscall::exec_profile::FORK_CYCLES, crate::syscall::exec_profile::tsc().wrapping_sub(t0));
     }
     r
 }
@@ -223,7 +223,7 @@ fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
 
     child.pid = child_pid;
     unsafe { crate::arch::fpu::heredar(child); }
-    crate::syscall::duplicar_shared_mmaps(parent.pid, child_pid);
+    crate::syscall::duplicate_shared_mmaps(parent.pid, child_pid);
     child.ppid = parent.pid;
     child.state = ProcessState::Ready;
     child.name = parent.name;
@@ -347,7 +347,7 @@ fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
     for fd_opt in &child.fds {
         if let Some(fd) = fd_opt {
             match fd.fd_type {
-                FdType::FsFile(info) => crate::syscall::cerrojos::retener_ofd(info.ofd),
+                FdType::FsFile(info) => crate::syscall::file_locks::retain_ofd(info.ofd),
                 FdType::PipeRead(id) => {
                     let mut ptab = PIPE_TABLE.lock();
                     if let Some(p) = ptab.pipes.get_mut(id as usize) { p.readers += 1; }

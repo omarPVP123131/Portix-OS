@@ -42,13 +42,13 @@ pub(in crate::syscall) fn linux_syscall_match(
             SyscallResult(pkeys::sys_pkey_alloc(a1, a2) as u64, 0)
         }
         310 => { // [2.2.0] process_vm_readv(pid, lvec, liovcnt, rvec, riovcnt, flags): copia real (vm_remoto.rs)
-            SyscallResult(vm_remoto::process_vm_rw(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize, saved_r9_from_rsp(current_rsp), false) as u64, 0)
+            SyscallResult(remote_vm::process_vm_rw(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize, saved_r9_from_rsp(current_rsp), false) as u64, 0)
         }
         311 => { // [2.2.0] process_vm_writev
-            SyscallResult(vm_remoto::process_vm_rw(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize, saved_r9_from_rsp(current_rsp), true) as u64, 0)
+            SyscallResult(remote_vm::process_vm_rw(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize, saved_r9_from_rsp(current_rsp), true) as u64, 0)
         }
         161 => { // [2.2.0] chroot(path): raíz por proceso (raiz.rs)
-            SyscallResult(raiz::sys_chroot(a1 as usize) as u64, 0)
+            SyscallResult(root::sys_chroot(a1 as usize) as u64, 0)
         }
         331 => { // [2.2.0] pkey_free(pkey)
             SyscallResult(pkeys::sys_pkey_free(a1 as i32) as u64, 0)
@@ -190,7 +190,7 @@ pub(in crate::syscall) fn linux_syscall_match(
             sys_execve(a1 as usize, a2 as usize, a3 as usize, current_rsp)
         }
         60 => { // sys_exit: termina SOLO el hilo llamador (T-005)
-            sys_exit_hilo(a1 as usize, current_rsp)
+            sys_exit_thread(a1 as usize, current_rsp)
         }
         231 => { // sys_exit_group: termina todos los hilos del proceso
             sys_exit_group(a1 as usize)
@@ -616,7 +616,7 @@ pub(in crate::syscall) fn linux_syscall_match(
             // (contador + mapa de bits, visible en /proc/abi y `abicoverage`)
             // y se devuelve -ENOSYS (38), que es lo que glibc/musl esperan.
             crate::system::devsuite::note_linux_fallback(num);
-            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[ABI] syscall Linux sin traduccion nr=");
                 serial::write_usize(num as usize);
                 serial::write_str(" -> ENOSYS\n");

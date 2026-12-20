@@ -14,7 +14,7 @@ pub(super) fn sys_unlink(path_ptr: usize) -> i32 {
         None => return -14,
     };
     if path.is_empty() { return -2; } // [T-180] -ENOENT con la ruta vacía, como Linux
-    let r = permiso_borrar(&Credencial::ficheros(), path); // [T-189]
+    let r = may_delete(&Credential::for_files(), path); // [T-189]
     if r != 0 { return r; }
     if vfs::es_ruta_fs(path) {
         // [T-170] Con el último enlace se van los atributos extendidos del inodo.
@@ -29,7 +29,7 @@ pub(super) fn sys_unlink(path_ptr: usize) -> i32 {
 
     // [T-001] Sin raiz montada bajo el contrato no hay sistema de ficheros
     // que sirva esta ruta: ENODEV explicito (la FAT de rescate fue podada).
-    sin_raiz(path);
+    without_root(path);
     -19
 }
 
@@ -59,14 +59,14 @@ pub(super) fn sys_rename(old_ptr: usize, new_ptr: usize) -> i32 {
     }
     if vfs::es_ruta_fs(old_path) && vfs::es_ruta_fs(new_path) {
         // [CICLO 51] contrato `SistemaDeFicheros`; entre montajes distintos, EXDEV
-        let (tipo_old, idx_old) = vfs::resolve_fs(old_path);
-        let (tipo_new, idx_new) = vfs::resolve_fs(new_path);
-        if idx_old != idx_new && (tipo_old != vfs::FsType::RamFs || tipo_new != vfs::FsType::RamFs) {
+        let (old_type, idx_old) = vfs::resolve_fs(old_path);
+        let (new_type, idx_new) = vfs::resolve_fs(new_path);
+        if idx_old != idx_new && (old_type != vfs::FsType::RamFs || new_type != vfs::FsType::RamFs) {
             return -18; // -EXDEV: montajes distintos (ramfs comparte una sola instancia)
         }
         // [T-189] Después de EXDEV, como Linux (`do_renameat2` mira el montaje
         // antes que `may_delete`/`may_create`).
-        let r = permiso_renombrar(old_path, new_path);
+        let r = may_rename(old_path, new_path);
         if r != 0 { return r; }
         // [T-170] El origen conserva su inodo (y sus atributos extendidos); un
         // destino que existía y pierde su último enlace se lleva los suyos.
@@ -79,7 +79,7 @@ pub(super) fn sys_rename(old_ptr: usize, new_ptr: usize) -> i32 {
         };
     }
 
-    sin_raiz(old_path);
+    without_root(old_path);
     -19
 }
 
@@ -98,15 +98,15 @@ pub(super) fn sys_readlink(path_ptr: usize, buf_ptr: usize, bufsiz: usize) -> i6
     };
     let actual_len = path_buf.iter().position(|&b| b == 0).unwrap_or(path_len);
     let raw_rel = alloc::string::String::from(core::str::from_utf8(&path_buf[..actual_len]).unwrap_or(""));
-    let actual_len = if raw_rel.is_empty() { 0 } else { resolver_con_cwd(&raw_rel, &mut path_buf) };
+    let actual_len = if raw_rel.is_empty() { 0 } else { resolve_with_cwd(&raw_rel, &mut path_buf) };
     let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
     if path.is_empty() { return -2; } // [T-180] -ENOENT con la ruta vacía, como Linux
 
     if path == "/proc/self/exe" {
         if let Some(proc) = process::current_process() {
             // [b191] Ruta real registrada en exec; si falta (procesos integrados), `/bin/<nombre>`.
-            let registrada = proc.exe_path_str();
-            let exe_path = if registrada.starts_with('/') { raiz::vista_usuario(registrada) } else { alloc::format!("/bin/{}", proc.name_str()) };
+            let registered = proc.exe_path_str();
+            let exe_path = if registered.starts_with('/') { root::user_view(registered) } else { alloc::format!("/bin/{}", proc.name_str()) };
             let to_copy = exe_path.len().min(bufsiz);
             if paging::copy_to_user(buf_ptr, &exe_path.as_bytes()[..to_copy]).is_ok() {
                 return to_copy as i64;
@@ -128,9 +128,9 @@ pub(super) fn sys_readlink(path_ptr: usize, buf_ptr: usize, bufsiz: usize) -> i6
     if vfs::es_ruta_fs(path) {
         // [CICLO 51] contrato `SistemaDeFicheros`: EINVAL si no es enlace, ENOENT si no existe
         match vfs::con_fs(path, |fs| fs.leer_enlace(path)) {
-            Some(Ok(destino)) => {
-                let to_copy = destino.len().min(bufsiz);
-                if paging::copy_to_user(buf_ptr, &destino.as_bytes()[..to_copy]).is_ok() { to_copy as i64 } else { -14 }
+            Some(Ok(resolved_target)) => {
+                let to_copy = resolved_target.len().min(bufsiz);
+                if paging::copy_to_user(buf_ptr, &resolved_target.as_bytes()[..to_copy]).is_ok() { to_copy as i64 } else { -14 }
             }
             Some(Err(e)) => -(e as i64),
             None => -2,
@@ -162,7 +162,7 @@ pub(super) fn sys_symlink(target_ptr: usize, linkpath_ptr: usize) -> i32 {
         return -2; // -ENOENT
     }
     let mut abuf = [0u8; 256];
-    let r = permiso_padre(&Credencial::ficheros(), ruta_absoluta(linkpath, &mut abuf)); // [T-189]
+    let r = may_write_parent(&Credential::for_files(), absolute_path(linkpath, &mut abuf)); // [T-189]
     if r != 0 { return r; }
 
     if vfs::es_ruta_fs(linkpath) {
@@ -196,14 +196,14 @@ pub(super) fn sys_link(oldpath_ptr: usize, newpath_ptr: usize) -> i64 {
     }
     // [T-001] Enlaces duros por el contrato (ramfs y ext2). Ambas rutas deben
     // caer en el MISMO sistema montado: si no, EXDEV como en Linux.
-    let mismo = vfs::mismo_sistema(old_path, new_path);
-    if mismo == Some(false) { return -18; } // EXDEV
+    let same_one = vfs::mismo_sistema(old_path, new_path);
+    if same_one == Some(false) { return -18; } // EXDEV
     // [T-189] Búsqueda hasta el origen y w y x en el padre del nuevo (después
     // de EXDEV, como Linux).
-    let c = Credencial::ficheros();
-    let r = permiso_camino(&c, old_path);
+    let c = Credential::for_files();
+    let r = may_walk_path(&c, old_path);
     if r != 0 { return r as i64; }
-    let r = permiso_padre(&c, new_path);
+    let r = may_write_parent(&c, new_path);
     if r != 0 { return r as i64; }
     match vfs::con_fs(old_path, |fs| fs.enlazar(old_path, new_path)) {
         Some(Ok(())) => 0,
@@ -221,21 +221,21 @@ pub(super) fn sys_unlinkat(dirfd: i32, path_ptr: usize, flags: i32) -> i32 {
     if (flags & !AT_REMOVEDIR) != 0 {
         return -22; // -EINVAL
     }
-    match con_dirfd(dirfd, || if (flags & AT_REMOVEDIR) != 0 { sys_rmdir(path_ptr) } else { sys_unlink(path_ptr) }) { Ok(r) => r, Err(e) => e }
+    match with_dirfd(dirfd, || if (flags & AT_REMOVEDIR) != 0 { sys_rmdir(path_ptr) } else { sys_unlink(path_ptr) }) { Ok(r) => r, Err(e) => e }
 }
 
 pub(super) fn sys_readlinkat(dirfd: i32, path_ptr: usize, buf_ptr: usize, bufsiz: usize) -> i64 {
     if dirfd != AT_FDCWD && (dirfd < 0 || dirfd as usize >= process::MAX_FDS) {
         return -9; // -EBADF
     }
-    match con_dirfd(dirfd, || sys_readlink(path_ptr, buf_ptr, bufsiz)) { Ok(r) => r, Err(e) => e as i64 }
+    match with_dirfd(dirfd, || sys_readlink(path_ptr, buf_ptr, bufsiz)) { Ok(r) => r, Err(e) => e as i64 }
 }
 
 pub(super) fn sys_symlinkat(target_ptr: usize, newdirfd: i32, linkpath_ptr: usize) -> i32 {
     if newdirfd != AT_FDCWD && (newdirfd < 0 || newdirfd as usize >= process::MAX_FDS) {
         return -9; // -EBADF
     }
-    match con_dirfd(newdirfd, || sys_symlink(target_ptr, linkpath_ptr)) { Ok(r) => r, Err(e) => e }
+    match with_dirfd(newdirfd, || sys_symlink(target_ptr, linkpath_ptr)) { Ok(r) => r, Err(e) => e }
 }
 
 pub(super) fn sys_linkat(olddirfd: i32, oldpath_ptr: usize, newdirfd: i32, newpath_ptr: usize, flags: i32) -> i32 {

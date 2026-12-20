@@ -109,55 +109,55 @@ pub(super) fn sys_sendto(
                 // espera de espacio interrumpible por señales. Antes: flags
                 // ignorados, cuenta por trozo de 128 (parciales perdidos) y
                 // espera muda de hasta 10 minutos.
-                let sin_sigpipe = (flags & 0x4000) != 0; // MSG_NOSIGNAL
+                let no_sigpipe = (flags & 0x4000) != 0; // MSG_NOSIGNAL
                 if !process::pipe_has_readers(write_pipe) {
-                    if !sin_sigpipe {
+                    if !no_sigpipe {
                         crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
                         crate::process::signals::note_sigpipe();
                     }
                     return -32; // -EPIPE
                 }
                 let no_bloqueante = (flags & 0x40) != 0 || process::fd_no_bloqueante(&entry);
-                let mut escrito = 0usize;
+                let mut written = 0usize;
                 let mut kbuf = [0u8; 128];
-                while escrito < payload.len() {
-                    let trozo = (payload.len() - escrito).min(128);
-                    kbuf[..trozo].copy_from_slice(&payload[escrito..escrito + trozo]);
-                    for i in 0..trozo {
+                while written < payload.len() {
+                    let chunk = (payload.len() - written).min(128);
+                    kbuf[..chunk].copy_from_slice(&payload[written..written + chunk]);
+                    for i in 0..chunk {
                         if !process::pipe_write_byte(write_pipe, kbuf[i]) {
                             if !process::pipe_has_readers(write_pipe) {
-                                if !sin_sigpipe {
+                                if !no_sigpipe {
                                     crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
                                     crate::process::signals::note_sigpipe();
                                 }
-                                return if escrito > 0 { escrito as i64 } else { -32 };
+                                return if written > 0 { written as i64 } else { -32 };
                             }
                             if no_bloqueante {
-                                return if escrito == 0 { -11 } else { escrito as i64 };
+                                return if written == 0 { -11 } else { written as i64 };
                             }
-                            let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
+                            let cap = crate::time::pit::ticks().wrapping_add(BLOCKING_CAP_TICKS);
                             while !process::pipe_has_space(write_pipe)
                                 && process::pipe_has_readers(write_pipe)
-                                && crate::time::pit::ticks() < tope
+                                && crate::time::pit::ticks() < cap
                                 && !crate::process::signals::signal_interrupts() {
                                 crate::process::scheduler::wait_hlt_preemptible();
                             }
                             if !process::pipe_has_readers(write_pipe) {
-                                if !sin_sigpipe {
+                                if !no_sigpipe {
                                     crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
                                     crate::process::signals::note_sigpipe();
                                 }
-                                return if escrito > 0 { escrito as i64 } else { -32 };
+                                return if written > 0 { written as i64 } else { -32 };
                             }
                             if !process::pipe_write_byte(write_pipe, kbuf[i]) {
                                 // Sin espacio: cuenta corta si ya hubo escritura.
-                                return if escrito == 0 { -4 } else { escrito as i64 };
+                                return if written == 0 { -4 } else { written as i64 };
                             }
                         }
-                        escrito += 1;
+                        written += 1;
                     }
                 }
-                return escrito as i64;
+                return written as i64;
             }
             if let FdType::Socket(sock_id) = entry.fd_type {
                 if dest_addr_ptr == 0 {
@@ -218,19 +218,19 @@ pub(super) fn sys_recvfrom(
                 // [IPv6] Para UDP se espera aquí (hasta 5 s) con `socket_recvfrom`, que
                 // conserva la dirección de origen (IPv4 o IPv6) del datagrama; antes la
                 // espera caía en `socket_read` y el origen se perdía (sockaddr a ceros).
-                let mut primero = crate::net::socket::socket_recvfrom(sock_id, &mut kbuf);
-                if primero.is_none() && (flags & 0x40) == 0 && crate::net::socket::socket_is_dgram(sock_id) {
-                    let inicio = crate::time::pit::ticks();
-                    while primero.is_none() {
+                let mut first = crate::net::socket::socket_recvfrom(sock_id, &mut kbuf);
+                if first.is_none() && (flags & 0x40) == 0 && crate::net::socket::socket_is_dgram(sock_id) {
+                    let start = crate::time::pit::ticks();
+                    while first.is_none() {
                         let e = crate::net::socket::socket_take_error(sock_id);
                         if e != 0 { return e as i64; }
-                        if crate::time::pit::ticks().wrapping_sub(inicio) > 500 { return -11; }
+                        if crate::time::pit::ticks().wrapping_sub(start) > 500 { return -11; }
                         crate::process::scheduler::wait_hlt_preemptible();
                         crate::net::poll();
-                        primero = crate::net::socket::socket_recvfrom(sock_id, &mut kbuf);
+                        first = crate::net::socket::socket_recvfrom(sock_id, &mut kbuf);
                     }
                 }
-                if let Some((n, src_ip, src_port)) = primero {
+                if let Some((n, src_ip, src_port)) = first {
                     if paging::copy_to_user(buf_ptr, &kbuf[..n]).is_err() {
                         return -14;
                     }
@@ -271,18 +271,18 @@ pub(super) fn sys_recvfrom(
                 // [FRENTE B] Lectura TCP bloqueante real: se procesa la red
                 // hasta que haya datos, llegue el FIN (EOF = 0) o venza el
                 // plazo de 5 s (-EAGAIN). Con MSG_DONTWAIT se devuelve al instante.
-                let inicio = crate::time::pit::ticks();
-                let mut resultado = crate::net::socket::socket_read(sock_id, &mut kbuf);
-                while let Err(-11) = resultado {
+                let start = crate::time::pit::ticks();
+                let mut result = crate::net::socket::socket_read(sock_id, &mut kbuf);
+                while let Err(-11) = result {
                     // [IPv6] ICMPv6 destino inalcanzable → error inmediato (no 5 s de espera)
                     let e = crate::net::socket::socket_take_error(sock_id);
                     if e != 0 { return e as i64; }
-                    if crate::time::pit::ticks().wrapping_sub(inicio) > 500 { break; }
+                    if crate::time::pit::ticks().wrapping_sub(start) > 500 { break; }
                     crate::process::scheduler::wait_hlt_preemptible();
                     crate::net::poll();
-                    resultado = crate::net::socket::socket_read(sock_id, &mut kbuf);
+                    result = crate::net::socket::socket_read(sock_id, &mut kbuf);
                 }
-                match resultado {
+                match result {
                     Ok(n) => {
                         if paging::copy_to_user(buf_ptr, &kbuf[..n]).is_err() {
                             return -14;
@@ -317,10 +317,10 @@ pub(super) fn sys_recvfrom(
 // [CICLO 48] Descriptores en transito por SCM_RIGHTS: cola FIFO por tuberia
 // de destino (la de lectura del receptor). Cada entrada ya lleva su
 // referencia tomada (fd_clone_entry); si nadie la recoge se libera.
-static SCM_COLA: Spinlock<alloc::vec::Vec<(u32, u64, process::FdEntry)>> = Spinlock::new(alloc::vec::Vec::new());
+static SCM_QUEUE: Spinlock<alloc::vec::Vec<(u32, u64, process::FdEntry)>> = Spinlock::new(alloc::vec::Vec::new());
 const SCM_MAX_FDS: usize = 16;
 
-fn leer_msghdr(msg_ptr: usize) -> Result<MsgHdr, i64> {
+fn read_msghdr(msg_ptr: usize) -> Result<MsgHdr, i64> {
     let hdr_size = core::mem::size_of::<MsgHdr>();
     if msg_ptr == 0 || !verify_user_buffer(msg_ptr, hdr_size) { return Err(-14); }
     let mut hdr_bytes = [0u8; core::mem::size_of::<MsgHdr>()];
@@ -334,17 +334,17 @@ fn leer_msghdr(msg_ptr: usize) -> Result<MsgHdr, i64> {
 
 pub(super) fn sys_sendmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
     if sockfd < 0 || sockfd as usize >= process::MAX_FDS { return -9; }
-    let hdr = match leer_msghdr(msg_ptr) { Ok(h) => h, Err(e) => return e };
+    let hdr = match read_msghdr(msg_ptr) { Ok(h) => h, Err(e) => return e };
     let cur_proc = match process::current_process() { Some(p) => p, None => return -9 };
     let entry = match process::fd_get(cur_proc, sockfd as usize) { Some(e) => *e, None => return -9 };
-    let destino = match entry.fd_type {
+    let target = match entry.fd_type {
         FdType::SocketPairEnd { write_pipe, .. } => Some(write_pipe),
         FdType::Socket(_) => None,
         _ => return -88, // -ENOTSOCK
     };
     // 1) Datos auxiliares: SCM_RIGHTS duplica los descriptores AHORA (el
     //    emisor puede cerrarlos despues sin que el receptor los pierda).
-    let mut clonados: alloc::vec::Vec<process::FdEntry> = alloc::vec::Vec::new();
+    let mut cloned: alloc::vec::Vec<process::FdEntry> = alloc::vec::Vec::new();
     if hdr.msg_control != 0 && hdr.msg_controllen >= 16 {
         if !verify_user_buffer(hdr.msg_control, hdr.msg_controllen) { return -14; }
         let mut off = 0usize;
@@ -353,32 +353,32 @@ pub(super) fn sys_sendmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
             if paging::copy_from_user(&mut ch, hdr.msg_control + off, 16).is_err() { return -14; }
             let cmsg_len = u64::from_ne_bytes([ch[0],ch[1],ch[2],ch[3],ch[4],ch[5],ch[6],ch[7]]) as usize;
             let level = i32::from_ne_bytes([ch[8],ch[9],ch[10],ch[11]]);
-            let tipo = i32::from_ne_bytes([ch[12],ch[13],ch[14],ch[15]]);
+            let kind = i32::from_ne_bytes([ch[12],ch[13],ch[14],ch[15]]);
             if cmsg_len < 16 || off + cmsg_len > hdr.msg_controllen { return -22; }
             // [D-BUS] SCM_CREDENTIALS en el envio: libdbus manda sus
             // credenciales en el primer mensaje de la autenticacion EXTERNAL y
             // da por fallido el handshake si el kernel responde EPERM. El
             // emisor no elige identidad: se ignora el contenido y vale la del
             // proceso que escribe (igual que Linux).
-            if level == 1 && tipo == 2 {
+            if level == 1 && kind == 2 {
                 // [D-BUS] Avanzar al siguiente cmsg: sin `off +=` un cmsg de
                 // credenciales (como envia GIO/GDBus en GTK4) dejaba a sendmsg
                 // en bucle infinito reteniendo el cerrojo del nucleo.
                 off += (cmsg_len + 7) & !7;
                 continue;
             }
-            if level == 1 && tipo == 1 { // SOL_SOCKET / SCM_RIGHTS
-                if destino.is_none() { return -22; }
+            if level == 1 && kind == 1 { // SOL_SOCKET / SCM_RIGHTS
+                if target.is_none() { return -22; }
                 let n = (cmsg_len - 16) / 4;
-                if n + clonados.len() > SCM_MAX_FDS { return -90; } // -EMSGSIZE
+                if n + cloned.len() > SCM_MAX_FDS { return -90; } // -EMSGSIZE
                 for i in 0..n {
                     let mut fb = [0u8; 4];
                     if paging::copy_from_user(&mut fb, hdr.msg_control + off + 16 + i * 4, 4).is_err() { return -14; }
                     let fd = i32::from_ne_bytes(fb);
-                    if fd < 0 || fd as usize >= process::MAX_FDS { for c in clonados { process::fd_entry_release(c); } return -9; }
+                    if fd < 0 || fd as usize >= process::MAX_FDS { for c in cloned { process::fd_entry_release(c); } return -9; }
                     match process::fd_get(cur_proc, fd as usize) {
-                        Some(e) => { let mut c = process::fd_clone_entry(e); c.flags &= !1; clonados.push(c); }
-                        None => { for c in clonados { process::fd_entry_release(c); } return -9; }
+                        Some(e) => { let mut c = process::fd_clone_entry(e); c.flags &= !1; cloned.push(c); }
+                        None => { for c in cloned { process::fd_entry_release(c); } return -9; }
                     }
                 }
             }
@@ -393,31 +393,31 @@ pub(super) fn sys_sendmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
         let Some(iov) = crate::mem::plain::read_from::<IoVec>(&iov_bytes) else { break };
         if iov.iov_len == 0 { continue; }
         let r = sys_write(sockfd, iov.iov_base, iov.iov_len);
-        if r < 0 { if total == 0 { for c in clonados { process::fd_entry_release(c); } return r; } break; }
+        if r < 0 { if total == 0 { for c in cloned { process::fd_entry_release(c); } return r; } break; }
         total += r;
         if (r as usize) < iov.iov_len { break; }
     }
-    if let Some(p) = destino {
+    if let Some(p) = target {
         // Anclados al desplazamiento del primer byte de ESTE mensaje.
-        let ancla = process::pipe_totals(p).0 - total as u64;
-        let mut cola = SCM_COLA.lock();
-        for c in clonados { cola.push((p, ancla, c)); }
+        let anchor = process::pipe_totals(p).0 - total as u64;
+        let mut queue = SCM_QUEUE.lock();
+        for c in cloned { queue.push((p, anchor, c)); }
     }
     total
 }
 
 pub(super) fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
     if sockfd < 0 || sockfd as usize >= process::MAX_FDS { return -9; }
-    let hdr = match leer_msghdr(msg_ptr) { Ok(h) => h, Err(e) => return e };
+    let hdr = match read_msghdr(msg_ptr) { Ok(h) => h, Err(e) => return e };
     let cur_proc = match process::current_process() { Some(p) => p, None => return -9 };
     let entry = match process::fd_get(cur_proc, sockfd as usize) { Some(e) => *e, None => return -9 };
-    let origen = match entry.fd_type {
+    let origin = match entry.fd_type {
         FdType::SocketPairEnd { read_pipe, .. } => Some(read_pipe),
         FdType::Socket(_) => None,
         _ => return -88,
     };
     // 1) Datos por la ruta normal de lectura (bloqueante segun el descriptor).
-    let desde = origen.map(|p| process::pipe_totals(p).1).unwrap_or(0);
+    let since = origin.map(|p| process::pipe_totals(p).1).unwrap_or(0);
     let mut total = 0i64;
     for i in 0..hdr.msg_iovlen {
         let mut iov_bytes = [0u8; 16];
@@ -433,17 +433,17 @@ pub(super) fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
     }
     // 2) Descriptores pendientes para esta tuberia -> nuevos fds del receptor.
     let mut msg_flags: i32 = 0;
-    let mut controllen_usado = 0usize;
-    if let Some(p) = origen {
-        let recibidos: alloc::vec::Vec<process::FdEntry> = {
-            let mut cola = SCM_COLA.lock();
+    let mut controllen_used = 0usize;
+    if let Some(p) = origin {
+        let received_count: alloc::vec::Vec<process::FdEntry> = {
+            let mut queue = SCM_QUEUE.lock();
             let mut v = alloc::vec::Vec::new();
             let mut i = 0;
             // Solo los fds anclados dentro del tramo [desde, hasta) leido ahora.
-            let hasta = desde + total as u64;
-            while i < cola.len() {
-                let (pp, ancla, _) = cola[i];
-                if pp == p && ancla >= desde && (ancla < hasta || hasta == desde) { v.push(cola.remove(i).2); } else { i += 1; }
+            let until = since + total as u64;
+            while i < queue.len() {
+                let (pp, anchor, _) = queue[i];
+                if pp == p && anchor >= since && (anchor < until || until == since) { v.push(queue.remove(i).2); } else { i += 1; }
             }
             v
         };
@@ -475,45 +475,45 @@ pub(super) fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
                 let cb = crate::mem::plain::as_bytes(&cred);
                 ch[16..28].copy_from_slice(cb);
                 if paging::copy_to_user(hdr.msg_control, &ch).is_err() { return -14; }
-                controllen_usado = 32usize.min(hdr.msg_controllen);
+                controllen_used = 32usize.min(hdr.msg_controllen);
             }
         }
-        if !recibidos.is_empty() {
-            let base_ctrl = hdr.msg_control + controllen_usado;
-            let disp_ctrl = hdr.msg_controllen.saturating_sub(controllen_usado);
-            let cabe = hdr.msg_control != 0 && disp_ctrl >= 20 && verify_user_buffer(base_ctrl, disp_ctrl);
-            let max_fds = if cabe { ((disp_ctrl - 16) / 4).min(recibidos.len()) } else { 0 };
-            if max_fds < recibidos.len() { msg_flags |= 0x8; } // MSG_CTRUNC
+        if !received_count.is_empty() {
+            let base_ctrl = hdr.msg_control + controllen_used;
+            let disp_ctrl = hdr.msg_controllen.saturating_sub(controllen_used);
+            let fits = hdr.msg_control != 0 && disp_ctrl >= 20 && verify_user_buffer(base_ctrl, disp_ctrl);
+            let max_fds = if fits { ((disp_ctrl - 16) / 4).min(received_count.len()) } else { 0 };
+            if max_fds < received_count.len() { msg_flags |= 0x8; } // MSG_CTRUNC
             let cloexec = (_flags & 0x4000_0000) != 0; // MSG_CMSG_CLOEXEC
-            let mut nuevos: alloc::vec::Vec<i32> = alloc::vec::Vec::new();
-            for (idx, e) in recibidos.into_iter().enumerate() {
+            let mut new_ones: alloc::vec::Vec<i32> = alloc::vec::Vec::new();
+            for (idx, e) in received_count.into_iter().enumerate() {
                 if idx < max_fds {
                     let mut e2 = e; if cloexec { e2.flags |= 1; }
                     match process::fd_alloc(cur_proc, e2) {
-                        Some(fd) => nuevos.push(fd as i32),
+                        Some(fd) => new_ones.push(fd as i32),
                         None => { process::fd_entry_release(e2); msg_flags |= 0x8; }
                     }
                 } else {
                     process::fd_entry_release(e);
                 }
             }
-            if cabe && !nuevos.is_empty() {
-                let cmsg_len = (16 + nuevos.len() * 4) as u64;
+            if fits && !new_ones.is_empty() {
+                let cmsg_len = (16 + new_ones.len() * 4) as u64;
                 let mut ch = [0u8; 16];
                 ch[0..8].copy_from_slice(&cmsg_len.to_ne_bytes());
                 ch[8..12].copy_from_slice(&1i32.to_ne_bytes());
                 ch[12..16].copy_from_slice(&1i32.to_ne_bytes());
                 if paging::copy_to_user(base_ctrl, &ch).is_err() { return -14; }
-                for (i, fd) in nuevos.iter().enumerate() {
+                for (i, fd) in new_ones.iter().enumerate() {
                     if paging::copy_to_user(base_ctrl + 16 + i * 4, &fd.to_ne_bytes()).is_err() { return -14; }
                 }
-                controllen_usado += (((cmsg_len as usize) + 7) & !7).min(disp_ctrl);
+                controllen_used += (((cmsg_len as usize) + 7) & !7).min(disp_ctrl);
             }
         }
     }
     // 3) Actualizar msg_controllen y msg_flags en el msghdr del usuario.
     let off_controllen = 40; let off_flags = 48;
-    let _ = paging::copy_to_user(msg_ptr + off_controllen, &(controllen_usado as u64).to_ne_bytes());
+    let _ = paging::copy_to_user(msg_ptr + off_controllen, &(controllen_used as u64).to_ne_bytes());
     let _ = paging::copy_to_user(msg_ptr + off_flags, &msg_flags.to_ne_bytes());
     total
 }

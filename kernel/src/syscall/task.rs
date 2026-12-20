@@ -46,11 +46,11 @@ pub(super) fn sys_clone(flags: u64, child_stack: usize, ptid_ptr: usize, ctid_pt
     // CLONE_SIGHAND exige CLONE_VM (EINVAL en Linux).
     if flags & CLONE_THREAD != 0 && flags & CLONE_SIGHAND == 0 { return -22; }
     if flags & CLONE_SIGHAND != 0 && flags & CLONE_VM == 0 { return -22; }
-    let es_hilo = flags & CLONE_VM != 0 && flags & CLONE_THREAD != 0;
-    if es_hilo && child_stack == 0 { return -22; }
+    let is_thread = flags & CLONE_VM != 0 && flags & CLONE_THREAD != 0;
+    if is_thread && child_stack == 0 { return -22; }
     let set_child_tid = if flags & CLONE_CHILD_SETTID != 0 { ctid_ptr } else { 0 };
     let clear_child_tid = if flags & CLONE_CHILD_CLEARTID != 0 { ctid_ptr } else { 0 };
-    let child_pid = if es_hilo {
+    let child_pid = if is_thread {
         let tls = if flags & CLONE_SETTLS != 0 { new_tls as u64 } else {
             process::current_process().map(|p| p.fs_base).unwrap_or(0)
         };
@@ -91,10 +91,10 @@ pub(super) fn sys_clone3(uargs: usize, size: usize, current_rsp: u64) -> i64 {
     // tamaño; el RSP inicial del hijo es la suma (en clone(2) clásico el
     // argumento ya es el tope). Sin esto, el primer `push` del hilo caía
     // justo debajo de la región (#PF en CR2 = stack - 8).
-    let tope = if args.stack != 0 && args.stack_size != 0 { args.stack + args.stack_size } else { args.stack };
+    let cap = if args.stack != 0 && args.stack_size != 0 { args.stack + args.stack_size } else { args.stack };
     sys_clone(
         args.flags,
-        tope as usize,
+        cap as usize,
         args.parent_tid as usize,
         args.child_tid as usize,
         args.tls as usize,
@@ -163,9 +163,9 @@ pub(super) fn sys_waitpid(target_pid: i64, status_ptr: usize, options: u32, curr
 /// cuarto argumento y el buffer del llamador quedaba sin escribir).
 pub(super) fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize, current_rsp: u64) -> (i64, u64) {
     process::retry_pending_mms(); // [T-207] espacios de Zombie pendientes
-    let escribir_rusage = |wpid: u64| {
+    let write_rusage = |wpid: u64| {
         if rusage_ptr != 0 && verify_user_buffer(rusage_ptr, core::mem::size_of::<RUsage>()) {
-            let ru = rusage_de_hijo(wpid);
+            let ru = child_rusage(wpid);
             let b = crate::mem::plain::as_bytes(&ru);
             let _ = paging::copy_to_user(rusage_ptr, b);
         }
@@ -182,14 +182,14 @@ pub(super) fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage
     let want_stops = (options & 2) != 0 || (options & 4) != 0;
     let (found_child, waitable) = process::find_waitable(cur_pid, target_pid, cur_pgid, want_stops);
 
-    if let Some((wpid, status, es_parada)) = waitable {
+    if let Some((wpid, status, is_stop)) = waitable {
         if status_ptr != 0 && verify_user_buffer(status_ptr, core::mem::size_of::<i32>()) {
             let code_bytes = status.to_le_bytes();
             let _ = paging::copy_to_user(status_ptr, &code_bytes);
         }
-        escribir_rusage(wpid);
-        if !es_parada {
-            perfil_exec::tramo(Some((&perfil_exec::MARCA_ZOMBI, 2)), wpid, None);
+        write_rusage(wpid);
+        if !is_stop {
+            exec_profile::bucket(Some((&exec_profile::ZOMBIE_MARK, 2)), wpid, None);
             process::process_exit(wpid, status);
         }
         return (wpid as i64, 0);
@@ -221,18 +221,18 @@ pub(super) fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage
     // tomar la tabla (`consume_pending_wake`).
     {
         let guard = process::PROCESS_TABLE.lock_irqsave();
-        let (_hallado, waitable) = process::find_waitable_saved(
+        let (_found, waitable) = process::find_waitable_saved(
             &guard, cur_pid, target_pid, cur_pgid, want_stops,
         );
-        if let Some((wpid, status, es_parada)) = waitable {
+        if let Some((wpid, status, is_stop)) = waitable {
             drop(guard);
             if status_ptr != 0 && verify_user_buffer(status_ptr, core::mem::size_of::<i32>()) {
                 let code_bytes = status.to_le_bytes();
                 let _ = paging::copy_to_user(status_ptr, &code_bytes);
             }
-            escribir_rusage(wpid);
-            if !es_parada {
-                perfil_exec::tramo(Some((&perfil_exec::MARCA_ZOMBI, 2)), wpid, None);
+            write_rusage(wpid);
+            if !is_stop {
+                exec_profile::bucket(Some((&exec_profile::ZOMBIE_MARK, 2)), wpid, None);
                 process::process_exit(wpid, status);
             }
             return (wpid as i64, 0);
@@ -323,7 +323,7 @@ pub(super) fn sys_prctl(option: i32, arg2: u64, _arg3: u64, _arg4: u64, _arg5: u
         // credenciales y un pid, a ese proceso y a sus descendientes. Un pid que
         // no existe da EINVAL. Se guarda en el líder del grupo.
         0x5961_6d61 => {
-            let valor = if arg2 == 0 || arg2 == u64::MAX {
+            let arg_value = if arg2 == 0 || arg2 == u64::MAX {
                 arg2
             } else {
                 match process::process_by_pid(arg2) {
@@ -334,8 +334,8 @@ pub(super) fn sys_prctl(option: i32, arg2: u64, _arg3: u64, _arg4: u64, _arg5: u
             let Some(p) = process::current_process() else { return -1 };
             let tgid = p.tgid;
             match process::process_by_pid(tgid) {
-                Some(l) if l.state != process::ProcessState::Dead => l.ptracer_authorized = valor,
-                _ => p.ptracer_authorized = valor,
+                Some(l) if l.state != process::ProcessState::Dead => l.ptracer_authorized = arg_value,
+                _ => p.ptracer_authorized = arg_value,
             }
             0
         }
@@ -450,7 +450,7 @@ pub(super) fn sys_kcmp(pid1: i64, pid2: i64, ktype: i32, idx1: u64, idx2: u64) -
     // [T-159, RFC-0025] La regla de lectura sobre los dos (Linux exige
     // PTRACE_MODE_READ_REALCREDS): antes se comparaban procesos de cualquiera.
     for p in [pid1, pid2] {
-        if let Err(e) = acceso_proceso::comprobar(p as u64, acceso_proceso::Modo::Leer) {
+        if let Err(e) = process_access::check(p as u64, process_access::Mode::Read) {
             return e as i32;
         }
     }
@@ -465,15 +465,15 @@ pub(super) fn sys_kcmp(pid1: i64, pid2: i64, ktype: i32, idx1: u64, idx2: u64) -
     }
 }
 
-pub(super) fn sys_personality(persona: u64) -> i32 {
+pub(super) fn sys_personality(new_personality: u64) -> i32 {
     // [2.2.0] Guardada por proceso: 0xffffffff consulta, cualquier otro valor la
     // fija; siempre devuelve la anterior (antes, 0 sin guardar nada).
     let p = match process::current_process() { Some(p) => p, None => return -3 };
-    let anterior = p.personality;
-    if persona as u32 != 0xFFFF_FFFF {
-        p.personality = persona as u32;
+    let previous = p.personality;
+    if new_personality as u32 != 0xFFFF_FFFF {
+        p.personality = new_personality as u32;
     }
-    anterior as i32
+    previous as i32
 }
 
 pub(super) fn sys_pidfd_getfd(pidfd: i32, target_fd: i32, flags: u32) -> i32 {
@@ -494,7 +494,7 @@ pub(super) fn sys_pidfd_getfd(pidfd: i32, target_fd: i32, flags: u32) -> i32 {
     };
     // [T-159, RFC-0025] La regla de ptrace (PTRACE_MODE_ATTACH_REALCREDS), antes
     // de mirar el descriptor: antes se copiaba cualquier fd de cualquier proceso.
-    if let Err(e) = acceso_proceso::comprobar(target_pid, acceso_proceso::Modo::Trazar) {
+    if let Err(e) = process_access::check(target_pid, process_access::Mode::Trace) {
         return e as i32;
     }
     let mut cloned_entry = match process::clone_fd_from_pid(target_pid, target_fd as usize) {
@@ -511,13 +511,13 @@ pub(super) fn sys_pidfd_getfd(pidfd: i32, target_fd: i32, flags: u32) -> i32 {
 }
 
 /// [2.2.0] `restart_syscall`: reanuda la espera que dejó un bloque de reinicio
-/// (`syscall/sueno.rs`: un sueño parado por SIGSTOP o despertado en falso) hasta
+/// (`syscall/sleep.rs`: un sueño parado por SIGSTOP o despertado en falso) hasta
 /// su plazo original. Sin bloque, -EINTR como Linux (antes devolvía 0 siempre).
 pub(super) fn sys_restart_syscall(current_rsp: u64) -> (i64, u64) {
-    let bloque = process::current_process()
+    let block = process::current_process()
         .and_then(|p| if p.sleep_restart && p.sleep_end != 0 { Some((p.sleep_end, p.sleep_req, p.sleep_rem)) } else { None });
-    match bloque {
-        Some((fin, req, rem)) => sueno::dormir_hasta(fin, req, rem, current_rsp),
+    match block {
+        Some((end, req, rem)) => sleep::sleep_until(end, req, rem, current_rsp),
         None => (-4, 0), // -EINTR
     }
 }

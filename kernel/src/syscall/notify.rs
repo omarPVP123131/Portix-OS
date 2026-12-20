@@ -24,7 +24,7 @@ pub(super) fn sys_eventfd2(initval: u32, flags: i32) -> i32 {
     match process::fd_alloc(proc, entry) {
         Some(fd) => {
             if serial::trace_enabled() {
-                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                     serial::write_str("[SYS] EVENTFD created fd=");
                     serial::write_usize(fd);
                     serial::write_str("\n");
@@ -131,7 +131,7 @@ pub(super) fn sys_inotify_init1(flags: i32) -> i32 {
 }
 
 /// Identificador de instancia inotify de un fd, o -EINVAL si no lo es.
-fn inotify_id_de(proc: &mut process::Process, fd: i32) -> Result<u32, i32> {
+fn inotify_id_of(proc: &mut process::Process, fd: i32) -> Result<u32, i32> {
     if fd < 0 || fd as usize >= process::MAX_FDS { return Err(-9); }
     match process::fd_get(proc, fd as usize) {
         Some(e) => match e.fd_type { process::FdType::Inotify(id) => Ok(id), _ => Err(-22) },
@@ -147,7 +147,7 @@ pub(super) fn sys_inotify_add_watch(fd: i32, path_ptr: usize, mask: u32) -> i32 
         Some(p) => p,
         None => return -9,
     };
-    let id = match inotify_id_de(proc, fd) { Ok(i) => i, Err(e) => return e };
+    let id = match inotify_id_of(proc, fd) { Ok(i) => i, Err(e) => return e };
     if mask == 0 {
         return -22; // -EINVAL
     }
@@ -160,7 +160,7 @@ pub(super) fn sys_inotify_add_watch(fd: i32, path_ptr: usize, mask: u32) -> i32 
         None => return -14,
     };
     let mut abs = [0u8; 256];
-    let n = resolver_con_cwd(raw, &mut abs);
+    let n = resolve_with_cwd(raw, &mut abs);
     let path = core::str::from_utf8(&abs[..n]).unwrap_or("");
     if !path_exists_check(path) {
         return -2; // -ENOENT
@@ -176,7 +176,7 @@ pub(super) fn sys_inotify_rm_watch(fd: i32, wd: i32) -> i32 {
         Some(p) => p,
         None => return -9,
     };
-    let id = match inotify_id_de(proc, fd) { Ok(i) => i, Err(e) => return e };
+    let id = match inotify_id_of(proc, fd) { Ok(i) => i, Err(e) => return e };
     process::inotify_rm_watch(id, wd)
 }
 

@@ -99,7 +99,7 @@ pub(super) fn sys_copy_file_range(fd_in: i32, off_in_ptr: usize, fd_out: i32, of
         let _ = paging::copy_to_user(off_in_ptr, &cur_in_off.to_ne_bytes());
     } else if let Some(fde) = process::fd_get_mut(proc, fd_in as usize) {
         match &mut fde.fd_type {
-            process::FdType::FsFile(ref mut info) => { info.pos = cur_in_off as u64; crate::syscall::cerrojos::guardar_posicion(info.ofd, info.pos); }
+            process::FdType::FsFile(ref mut info) => { info.pos = cur_in_off as u64; crate::syscall::file_locks::save_position(info.ofd, info.pos); }
             _ => {}
         }
     }
@@ -112,7 +112,7 @@ pub(super) fn sys_copy_file_range(fd_in: i32, off_in_ptr: usize, fd_out: i32, of
             process::FdType::FsFile(ref mut info) => {
                 if off_out_ptr == 0 {
                     info.pos = cur_out_off as u64;
-                    crate::syscall::cerrojos::guardar_posicion(info.ofd, info.pos);
+                    crate::syscall::file_locks::save_position(info.ofd, info.pos);
                 }
                 let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("");
                 let new_sz = vfs::tam_fs(path_str).unwrap_or(0) as u64;
@@ -215,7 +215,7 @@ pub(super) fn sys_splice(fd_in: i32, off_in_ptr: usize, fd_out: i32, off_out_ptr
                         if let Some(fde) = process::fd_get_mut(proc, fd_in as usize) {
                             if let process::FdType::FsFile(ref mut i) = fde.fd_type {
                                 i.pos += n as u64;
-                                crate::syscall::cerrojos::guardar_posicion(i.ofd, i.pos);
+                                crate::syscall::file_locks::save_position(i.ofd, i.pos);
                             }
                         }
                         n
@@ -280,7 +280,7 @@ pub(super) fn sys_splice(fd_in: i32, off_in_ptr: usize, fd_out: i32, off_out_ptr
                         if let Some(fde) = process::fd_get_mut(proc, fd_out as usize) {
                             if let process::FdType::FsFile(ref mut i) = fde.fd_type {
                                 i.pos += w as u64;
-                                crate::syscall::cerrojos::guardar_posicion(i.ofd, i.pos);
+                                crate::syscall::file_locks::save_position(i.ofd, i.pos);
                             }
                         }
                         w
@@ -518,9 +518,9 @@ pub(super) fn sys_sendfile(out_fd: i32, in_fd: i32, offset_ptr: usize, count: us
                     } else {
                         // [T-004] tubería llena: bloquear como write(2) (tope 10 s)
                         if no_bloqueante { break; }
-                        let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
+                        let cap = crate::time::pit::ticks().wrapping_add(BLOCKING_CAP_TICKS);
                         while !process::pipe_has_space(pipe_id) && process::pipe_has_readers(pipe_id)
-                            && crate::time::pit::ticks() < tope && !crate::process::signals::signal_interrupts()
+                            && crate::time::pit::ticks() < cap && !crate::process::signals::signal_interrupts()
                         {
                             crate::process::scheduler::wait_hlt_preemptible();
                         }
@@ -539,7 +539,7 @@ pub(super) fn sys_sendfile(out_fd: i32, in_fd: i32, offset_ptr: usize, count: us
                         if let Some(fde) = process::fd_get_mut(proc, out_fd as usize) {
                             if let process::FdType::FsFile(ref mut i) = fde.fd_type {
                                 i.pos += n as u64;
-                                crate::syscall::cerrojos::guardar_posicion(i.ofd, i.pos);
+                                crate::syscall::file_locks::save_position(i.ofd, i.pos);
                             }
                         }
                         n
@@ -573,7 +573,7 @@ pub(super) fn sys_sendfile(out_fd: i32, in_fd: i32, offset_ptr: usize, count: us
             match fde.fd_type {
                 process::FdType::FsFile(ref mut info) => {
                     info.pos = (cur_in_off + (total_transferred as i64)) as u64;
-                    crate::syscall::cerrojos::guardar_posicion(info.ofd, info.pos);
+                    crate::syscall::file_locks::save_position(info.ofd, info.pos);
                 }
                 _ => {}
             }

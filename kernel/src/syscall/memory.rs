@@ -92,7 +92,7 @@ pub(super) fn sys_memfd_create(name_ptr: usize, flags: u32) -> i64 {
     }
 
     let mut info = process::FsFileInfo {
-        ofd: cerrojos::nueva_ofd(),
+        ofd: file_locks::new_ofd(),
         path: [0; 256],
         path_len: p_idx,
         size: 0,
@@ -172,9 +172,9 @@ pub(super) fn sys_mremap(old_address: usize, old_size: usize, new_size: usize, f
     let mut contiguous = true;
     for idx in old_pages..new_pages {
         let vaddr = old_address + idx * PAGE_SIZE;
-        let ocupada = paging::translate(cr3, vaddr).is_some()
+        let busy = paging::translate(cr3, vaddr).is_some()
             || paging::pte_cruda(cr3, vaddr).map_or(false, |pte| pte != 0);
-        if ocupada {
+        if busy {
             contiguous = false;
             break;
         }
@@ -288,7 +288,7 @@ pub(super) fn sys_msync(addr: usize, len: usize, flags: i32) -> i64 {
 
     for target in targets {
         // [2.2.0] Con el offset del mapeo y sin alargar el fichero.
-        volcar_shared(&target, proc.cr3, addr.max(target.vaddr), (addr + len).min(target.vaddr + target.len));
+        flush_shared(&target, proc.cr3, addr.max(target.vaddr), (addr + len).min(target.vaddr + target.len));
     }
 
     sys_sync();
@@ -448,29 +448,29 @@ pub(super) fn sys_madvise(addr: usize, len: usize, advice: i32) -> i64 {
 
 /// [2.2.0] Rango de páginas de `mlock`/`munlock`/`mlock2`: `addr` se redondea
 /// hacia abajo y el final hacia arriba (Linux); desbordar es -EINVAL.
-fn rango_mlock(addr: usize, len: usize) -> Result<(usize, usize), i64> {
+fn mlock_bounds(addr: usize, len: usize) -> Result<(usize, usize), i64> {
     let ini = addr & !0xfff;
-    let fin = addr.checked_add(len).and_then(|f| f.checked_add(0xfff)).ok_or(-22i64)? & !0xfff;
-    Ok((ini, fin))
+    let end = addr.checked_add(len).and_then(|f| f.checked_add(0xfff)).ok_or(-22i64)? & !0xfff;
+    Ok((ini, end))
 }
 
 /// [2.2.0] Comprueba que todo el rango pertenece al proceso (-ENOMEM si no,
-/// como Linux) y, si `poblar`, materializa las reservas perezosas. Portix no
+/// como Linux) y, si `populate`, materializa las reservas perezosas. Portix no
 /// tiene swap: una página presente ya no puede salir de la memoria, así que
 /// fijarla es traerla (antes devolvía 0 sin mirar si había algo mapeado).
-fn mlock_rango(addr: usize, len: usize, poblar: bool) -> i64 {
+fn mlock_range(addr: usize, len: usize, populate: bool) -> i64 {
     if len == 0 { return 0; }
-    let (ini, fin) = match rango_mlock(addr, len) { Ok(r) => r, Err(e) => return e };
-    if fin > 0x0000_8000_0000_0000 { return -12; }
+    let (ini, end) = match mlock_bounds(addr, len) { Ok(r) => r, Err(e) => return e };
+    if end > 0x0000_8000_0000_0000 { return -12; }
     let cr3 = match process::process_memory() { Some(p) => p.cr3, None => return -12 };
     let mut va = ini;
-    while va < fin {
+    while va < end {
         if !paging::pagina_del_proceso(cr3, va) { return -12; } // -ENOMEM
         va += PAGE_SIZE;
     }
-    if poblar {
+    if populate {
         let mut va = ini;
-        while va < fin {
+        while va < end {
             if paging::pte_cruda(cr3, va).map_or(false, paging::es_perezosa) {
                 let _ = paging::materializar_perezosa(cr3, va, false); // PROT_NONE: se queda reservada
             }
@@ -481,11 +481,11 @@ fn mlock_rango(addr: usize, len: usize, poblar: bool) -> i64 {
 }
 
 pub(super) fn sys_mlock(addr: usize, len: usize) -> i64 {
-    mlock_rango(addr, len, true)
+    mlock_range(addr, len, true)
 }
 
 pub(super) fn sys_munlock(addr: usize, len: usize) -> i64 {
-    mlock_rango(addr, len, false)
+    mlock_range(addr, len, false)
 }
 
 pub(super) fn sys_mlockall(flags: i32) -> i64 {
@@ -528,7 +528,7 @@ pub(super) fn sys_memfd_secret(flags: u32) -> i64 {
     });
 
     let info = process::FsFileInfo {
-        ofd: cerrojos::nueva_ofd(),
+        ofd: file_locks::new_ofd(),
         path: name,
         path_len: actual_len,
         size: 0,
@@ -546,7 +546,7 @@ pub(super) fn sys_memfd_secret(flags: u32) -> i64 {
 }
 
 /// [T-172] process_madvise: primero el acceso al objetivo, como Linux
-/// (`mm_access` con PTRACE_MODE_READ, la regla de leer de `acceso_proceso`, y
+/// (`mm_access` con PTRACE_MODE_READ, la regla de leer de `process_access`, y
 /// CAP_SYS_NICE, es decir root, si no es el propio proceso): pid muerto,
 /// ESRCH; sin permiso, EPERM. Después, EINVAL con cualquier consejo: Linux
 /// acepta MADV_WILLNEED, MADV_COLD, MADV_PAGEOUT y MADV_COLLAPSE, y Portix no
@@ -572,11 +572,11 @@ pub(super) fn sys_process_madvise(pidfd: i32, _iov_ptr: usize, _vlen: usize, _ad
         process::FdType::PidFd(p) => p as u64,
         _ => return -9, // -EBADF
     };
-    if let Err(e) = acceso_proceso::comprobar(target_pid, acceso_proceso::Modo::Leer) {
+    if let Err(e) = process_access::check(target_pid, process_access::Mode::Read) {
         return e;
     }
-    let mismo = process::process_by_pid(target_pid).map(|t| t.tgid) == Some(process::tgid_actual());
-    if !mismo && process::current_euid() != 0 {
+    let same_one = process::process_by_pid(target_pid).map(|t| t.tgid) == Some(process::tgid_actual());
+    if !same_one && process::current_euid() != 0 {
         return -1; // -EPERM: CAP_SYS_NICE
     }
     -22 // -EINVAL: ningún consejo se aplica (ver arriba)
@@ -621,7 +621,7 @@ pub(super) fn sys_mlock2(start: usize, len: usize, flags: i32) -> i32 {
     if (flags & !MLOCK_ONFAULT) != 0 {
         return -22; // -EINVAL
     }
-    mlock_rango(start, len, flags & MLOCK_ONFAULT == 0) as i32
+    mlock_range(start, len, flags & MLOCK_ONFAULT == 0) as i32
 }
 
 pub(super) fn sys_migrate_pages(pid: i32, maxnode: usize, old_nodes_ptr: usize, new_nodes_ptr: usize) -> i64 {
@@ -663,9 +663,9 @@ pub(super) fn sys_cachestat(fd: i32, cstat_range_ptr: usize, cstat_ptr: usize, f
 }
 
 pub(super) fn sys_process_vm_readv(pid: i32, lvec_ptr: usize, liovcnt: usize, rvec_ptr: usize, riovcnt: usize, flags: u64) -> i64 {
-    vm_remoto::process_vm_rw(pid, lvec_ptr, liovcnt, rvec_ptr, riovcnt, flags, false)
+    remote_vm::process_vm_rw(pid, lvec_ptr, liovcnt, rvec_ptr, riovcnt, flags, false)
 }
 
 pub(super) fn sys_process_vm_writev(pid: i32, lvec_ptr: usize, liovcnt: usize, rvec_ptr: usize, riovcnt: usize, flags: u64) -> i64 {
-    vm_remoto::process_vm_rw(pid, lvec_ptr, liovcnt, rvec_ptr, riovcnt, flags, true)
+    remote_vm::process_vm_rw(pid, lvec_ptr, liovcnt, rvec_ptr, riovcnt, flags, true)
 }

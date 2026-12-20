@@ -58,7 +58,7 @@ BITS 64
 extern pit_tick
 extern schedule_tick
 extern release_outgoing_context
-extern reanudar_en_usuario
+extern resume_in_user
 extern irq1_handler_rust
 extern irq12_handler_rust
 extern isr_divide_by_zero
@@ -269,7 +269,7 @@ section .text
     and     rsp, -16
     call    release_outgoing_context
     mov     rdi, rbx                ; [2.2.0] frame del entrante: sueño cortado
-    call    reanudar_en_usuario     ; por señal (-EINTR/rem) o reinicio (sueno.rs)
+    call    resume_in_user          ; por señal (-EINTR/rem) o reinicio (sleep.rs)
     test    rax, rax                ; [T-211] != 0: una señal detuvo al entrante;
     jz      %%sigue                 ; rax = kernel_rsp del proceso al que cede
     mov     rsp, rax                ; la CPU, que pasa a ser el entrante

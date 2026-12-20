@@ -1767,7 +1767,7 @@ impl Ext2 {
 
     fn resolver_con(&self, ruta: &str, seguir_ultimo: bool) -> Resultado<(u32, Inodo)> {
         let rel0 = self.relativa(ruta)?;
-        let jaula: Option<String> = crate::syscall::raiz::raiz_relativa_a(self.prefijo.as_str());
+        let jaula: Option<String> = crate::syscall::root::root_relative_to(self.prefijo.as_str());
         if jaula.is_none() {
             if let Some(r) = self.resolve_no_links(rel0, seguir_ultimo)? { return Ok(r); }
         }
@@ -1826,7 +1826,7 @@ impl Ext2 {
     /// enlaces absolutos se resuelven distinto según la raíz del proceso: la
     /// caché (compartida) ni se usa ni se llena.
     fn resolver(&self, ruta: &str) -> Resultado<(u32, Inodo)> {
-        if crate::syscall::raiz::raiz_relativa_a(self.prefijo.as_str()).is_some() {
+        if crate::syscall::root::root_relative_to(self.prefijo.as_str()).is_some() {
             return self.resolver_con(ruta, true);
         }
         let cached = self.rutas.lock().get(ruta);

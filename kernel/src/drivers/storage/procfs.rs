@@ -357,11 +357,11 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 // cuánto. Un retorno corto sin señal no tiene excusa POSIX.
                 use core::sync::atomic::Ordering as O;
                 let _ = write!(s, "suenos: totales {} cortos {} con_senal {} con_switch {} peor_deficit_ticks {}\n",
-                    crate::syscall::SUENOS.load(O::Relaxed),
-                    crate::syscall::SUENOS_CORTOS.load(O::Relaxed),
-                    crate::syscall::SUENOS_CON_SENAL.load(O::Relaxed),
-                    crate::syscall::SUENOS_CON_CAMBIO.load(O::Relaxed),
-                    crate::syscall::SUENO_PEOR_DEFICIT.load(O::Relaxed));
+                    crate::syscall::SLEEPS.load(O::Relaxed),
+                    crate::syscall::SHORT_SLEEPS.load(O::Relaxed),
+                    crate::syscall::SLEEPS_WITH_SIGNAL.load(O::Relaxed),
+                    crate::syscall::SLEEPS_WITH_SWITCH.load(O::Relaxed),
+                    crate::syscall::SLEEP_WORST_DEFICIT.load(O::Relaxed));
             }
             {
                 // [T-028] Reloj y despertador por tiempo, visibles desde fuera:
@@ -392,7 +392,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             }
             {
                 use core::sync::atomic::Ordering as O;
-                let p = &crate::syscall::MMAP_PERFIL;
+                let p = &crate::syscall::MMAP_PROFILE;
                 let _ = write!(s, "mmap_perfil_mciclos: pte_cruda {} mprotect {} cero {} alloc {} map {} sustituidas {} nuevas {}\n",
                     p[0].load(O::Relaxed) / 1_000_000, p[1].load(O::Relaxed) / 1_000_000, p[2].load(O::Relaxed) / 1_000_000,
                     p[3].load(O::Relaxed) / 1_000_000, p[4].load(O::Relaxed) / 1_000_000, p[5].load(O::Relaxed), p[6].load(O::Relaxed));
@@ -431,7 +431,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 // Tamaño de las tablas que recorren munmap y exit (diagnóstico).
                 let _ = write!(s, "tablas: marcos_rastreados {} paginas_memfd {} shared_mmaps {} vmas {} pt_vacias_liberadas {} pt_vacias_retenidas {} pt_nuevas_sin_invalidar {}\n",
                     crate::mem::frames::snapshot().0, crate::mem::shared_pages::snapshot().0,
-                    crate::syscall::shared_mmaps_vivas(), crate::mem::vmas::vivas(),
+                    crate::syscall::live_shared_mmaps(), crate::mem::vmas::vivas(),
                     crate::mem::paging::TABLAS_VACIAS_LIBERADAS.load(core::sync::atomic::Ordering::Relaxed),
                     crate::mem::paging::TABLAS_VACIAS_RETENIDAS.load(core::sync::atomic::Ordering::Relaxed),
                     crate::mem::paging::TABLAS_NUEVAS_SIN_INVALIDAR.load(core::sync::atomic::Ordering::Relaxed));
@@ -555,7 +555,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::MountInfo => {
             crate::drivers::storage::vfs::proc_mountinfo().into_bytes()
         }
-        ProcFileType::MountReason(pid) => crate::syscall::montaje::motivo_de(pid).into_bytes(),
+        ProcFileType::MountReason(pid) => crate::syscall::mount::reason_of(pid).into_bytes(),
         ProcFileType::Modules => {
             // [2.2.0] Antes escribía siempre «demo_mod 2888 1 - Live 0x0» si
             // había algún módulo cargado, fuera cual fuera.
@@ -624,7 +624,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::ConsoleBatchUs => format!("{}\n",
             crate::drivers::virtio_console::BATCH_US.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
         ProcFileType::LifeProfile => format!("{}\n",
-            crate::syscall::perfil_exec::VIDA_ACTIVA.load(core::sync::atomic::Ordering::Relaxed) as u8).into_bytes(),
+            crate::syscall::exec_profile::LIFE_ACTIVE.load(core::sync::atomic::Ordering::Relaxed) as u8).into_bytes(),
         ProcFileType::ProcessTraces => {
             if crate::drivers::serial::process_traces_enabled() { Vec::from(&b"1\n"[..]) } else { Vec::from(&b"0\n"[..]) }
         }
@@ -956,36 +956,36 @@ fn proc_net_dev() -> String {
 /// (`exec_ciclos_<fase>`), más fork y la liberación del espacio al salir.
 fn perfil_exec() -> String {
     use core::sync::atomic::Ordering::Relaxed;
-    use crate::syscall::perfil_exec as p;
+    use crate::syscall::exec_profile as p;
     let mut s = String::new();
     s.push_str(&format!("tsc_hz {}\n", crate::time::pit::tsc_hz_cacheado()));
     s.push_str(&format!("exec_llamadas {}\n", p::EXECS.load(Relaxed)));
-    s.push_str(&format!("exec_ciclos {}\n", p::CICLOS_TOTAL.load(Relaxed)));
-    s.push_str(&format!("exec_bytes_abiertos {}\n", p::BYTES_LEIDOS.load(Relaxed)));
-    for (i, f) in p::FASES.iter().enumerate() {
-        s.push_str(&format!("exec_ciclos_{} {}\n", f, p::CICLOS[i].load(Relaxed)));
+    s.push_str(&format!("exec_ciclos {}\n", p::TOTAL_CYCLES.load(Relaxed)));
+    s.push_str(&format!("exec_bytes_abiertos {}\n", p::BYTES_READ.load(Relaxed)));
+    for (i, f) in p::PHASES.iter().enumerate() {
+        s.push_str(&format!("exec_ciclos_{} {}\n", f, p::CYCLES[i].load(Relaxed)));
     }
     for (i, f) in p::SEG.iter().enumerate() {
-        s.push_str(&format!("seg_{} {}\n", f, p::SEG_CICLOS[i].load(Relaxed)));
+        s.push_str(&format!("seg_{} {}\n", f, p::SEG_CYCLES[i].load(Relaxed)));
     }
-    for (i, f) in p::TRAMOS.iter().enumerate() {
-        s.push_str(&format!("tramo_{}_n {}\ntramo_{}_ciclos {}\n", f, p::TRAMO_N[i].load(Relaxed), f, p::TRAMO_CICLOS[i].load(Relaxed)));
+    for (i, f) in p::BUCKETS.iter().enumerate() {
+        s.push_str(&format!("tramo_{}_n {}\ntramo_{}_ciclos {}\n", f, p::BUCKET_N[i].load(Relaxed), f, p::BUCKET_CYCLES[i].load(Relaxed)));
     }
-    s.push_str(&format!("fallos_pagina {}\nfallos_pagina_ciclos {}\n", p::FALLOS_PAGINA.load(Relaxed), p::CICLOS_FALLOS_PAGINA.load(Relaxed)));
+    s.push_str(&format!("fallos_pagina {}\nfallos_pagina_ciclos {}\n", p::PAGE_FAULTS.load(Relaxed), p::PAGE_FAULT_CYCLES.load(Relaxed)));
     s.push_str(&format!("simbolos_reutilizados {}\n", crate::system::symbols::REUTILIZADOS_TOTAL.load(Relaxed)));
     s.push_str(&format!("imagenes_aciertos {}\nimagenes_fallos {}\n",
         crate::elf::imagenes::ACIERTOS.load(Relaxed), crate::elf::imagenes::FALLOS.load(Relaxed)));
     s.push_str(&format!("fork_llamadas {}\n", p::FORKS.load(Relaxed)));
-    s.push_str(&format!("fork_ciclos {}\n", p::CICLOS_FORK.load(Relaxed)));
-    s.push_str(&format!("salida_liberaciones {}\n", p::SALIDAS.load(Relaxed)));
-    s.push_str(&format!("salida_ciclos_liberar {}\n", p::CICLOS_SALIDA_LIBERAR.load(Relaxed)));
+    s.push_str(&format!("fork_ciclos {}\n", p::FORK_CYCLES.load(Relaxed)));
+    s.push_str(&format!("salida_liberaciones {}\n", p::EXITS.load(Relaxed)));
+    s.push_str(&format!("salida_ciclos_liberar {}\n", p::EXIT_RELEASE_CYCLES.load(Relaxed)));
     s.push_str(&format!("vida_sys_n {}\nvida_sys_ciclos {}\nvida_bkl_ciclos {}\nvida_salida_n {}\nvida_salida_ciclos {}\n",
-        p::VIDA_SYS_N.load(Relaxed), p::VIDA_SYS_CICLOS.load(Relaxed), p::VIDA_BKL_CICLOS.load(Relaxed),
-        p::VIDA_SALIDA_N.load(Relaxed), p::VIDA_SALIDA_CICLOS.load(Relaxed)));
+        p::LIFE_SYS_N.load(Relaxed), p::LIFE_SYS_CYCLES.load(Relaxed), p::LIFE_BKL_CYCLES.load(Relaxed),
+        p::LIFE_EXIT_N.load(Relaxed), p::LIFE_EXIT_CYCLES.load(Relaxed)));
     // Syscalls hechas dentro de la "vida" de un programa: `vida_sc <num> <n> <ciclos>`.
     for i in 0..p::SC_MAX {
         let n = p::SC_N[i].load(Relaxed);
-        if n != 0 { s.push_str(&format!("vida_sc {} {} {}\n", i, n, p::SC_CICLOS[i].load(Relaxed))); }
+        if n != 0 { s.push_str(&format!("vida_sc {} {} {}\n", i, n, p::SC_CYCLES[i].load(Relaxed))); }
     }
     s
 }
@@ -1038,7 +1038,7 @@ fn perfil_disco() -> String {
     // debe avanzar lo mismo que el TSC (la línea base lo compara alrededor de
     // px-banco), y los ticks compensados y los reinyectados que se descontaron.
     let reloj = crate::time::pit::monotonic_ns();
-    s.push_str(&format!("reloj_ns {}\ntsc_ahora {}\n", reloj, crate::syscall::perfil_exec::tsc()));
+    s.push_str(&format!("reloj_ns {}\ntsc_ahora {}\n", reloj, crate::syscall::exec_profile::tsc()));
     s.push_str(&format!("irq0_perdidos {}\nirq0_reinyectados {}\n",
         crate::time::pit::IRQ0_PERDIDOS.load(Relaxed), crate::time::pit::IRQ0_REINYECTADOS.load(Relaxed)));
     {

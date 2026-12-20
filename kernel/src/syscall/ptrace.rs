@@ -50,11 +50,11 @@ pub(super) fn sys_ptrace(request: i64, pid: i64, addr: usize, data: usize) -> i6
     // declaraba trazable, disparaba un trap y nadie lo reanudaba).
     //
     // [T-159, RFC-0025] Antes de tocar a OTRO proceso se comprueba el permiso
-    // (`acceso_proceso`: root, un descendiente propio con las mismas
+    // (`process_access`: root, un descendiente propio con las mismas
     // credenciales o quien lo autorizó con PR_SET_PTRACER). Antes se marcaba
     // al trazador y se operaba sobre cualquier pid, también uno de root.
     if request != PTRACE_TRACEME && pid > 0 && pid as u64 != cur_pid {
-        if let Err(e) = acceso_proceso::comprobar(pid as u64, acceso_proceso::Modo::Trazar) {
+        if let Err(e) = process_access::check(pid as u64, process_access::Mode::Trace) {
             return e;
         }
         process::mark_tracer_engaged(pid as u64);
@@ -66,14 +66,14 @@ pub(super) fn sys_ptrace(request: i64, pid: i64, addr: usize, data: usize) -> i6
         // no hay a quién entregar las paradas: EPERM.
         PTRACE_TRACEME => {
             let Some(proc) = process::current_process() else { return -1 };
-            let vivo = |pid: u64| pid != 0 && matches!(process::process_by_pid(pid),
+            let alive_one = |pid: u64| pid != 0 && matches!(process::process_by_pid(pid),
                 Some(p) if p.state != process::ProcessState::Dead && p.state != process::ProcessState::Zombie);
-            if proc.ptrace_traced && vivo(proc.ptrace_tracer) { return -1; }
+            if proc.ptrace_traced && alive_one(proc.ptrace_tracer) { return -1; }
             let ppid = proc.ppid;
-            if !vivo(ppid) { return -1; }
-            let privilegiado = proc.uid == 0 || proc.euid == 0 || proc.suid == 0;
-            let padre_root = process::process_by_pid(ppid).map(|p| p.euid == 0).unwrap_or(false);
-            if privilegiado && !padre_root { return -1; }
+            if !alive_one(ppid) { return -1; }
+            let privileged = proc.uid == 0 || proc.euid == 0 || proc.suid == 0;
+            let root_parent = process::process_by_pid(ppid).map(|p| p.euid == 0).unwrap_or(false);
+            if privileged && !root_parent { return -1; }
             proc.ptrace_traced = true;
             proc.ptrace_tracer = ppid;
             0
@@ -149,8 +149,8 @@ pub(super) fn sys_ptrace(request: i64, pid: i64, addr: usize, data: usize) -> i6
             }
             let reg = u32::from_le_bytes([spec[0], spec[1], spec[2], spec[3]]) as u8;
             let op = u32::from_le_bytes([spec[4], spec[5], spec[6], spec[7]]) as u8;
-            let valor = u64::from_le_bytes([spec[8], spec[9], spec[10], spec[11], spec[12], spec[13], spec[14], spec[15]]);
-            process::set_bp_cond(pid as u64, addr as u64, reg, op, valor)
+            let value = u64::from_le_bytes([spec[8], spec[9], spec[10], spec[11], spec[12], spec[13], spec[14], spec[15]]);
+            process::set_bp_cond(pid as u64, addr as u64, reg, op, value)
         }
         PTRACE_SETBPCOND2 => {
             let mut spec = [0u8; 40];

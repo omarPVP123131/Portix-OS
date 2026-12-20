@@ -15,7 +15,7 @@ pub(super) fn sys_socket(domain: i32, sock_type: i32, protocol: i32) -> i64 {
             if let Some(proc) = process::current_process() {
                 if let Some(fd) = process::fd_alloc(proc, fd_entry) {
                     if serial::trace_enabled() {
-                        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                             serial::write_str("[SYS] SOCKET created fd=");
                             serial::write_usize(fd);
                             serial::write_str("\n");
@@ -33,24 +33,24 @@ pub(super) fn sys_socket(domain: i32, sock_type: i32, protocol: i32) -> i64 {
 
 
 // [CICLO 47-c] Lee `sun_path` de un sockaddr_un de usuario (family AF_UNIX=1).
-fn leer_sockaddr_un(addr_ptr: usize, addrlen: u32) -> Option<alloc::vec::Vec<u8>> {
+fn read_sockaddr_un(addr_ptr: usize, addrlen: u32) -> Option<alloc::vec::Vec<u8>> {
     if addrlen < 3 || addrlen as usize > 110 { return None; }
     let mut raw = [0u8; 110];
     let n = addrlen as usize;
     if paging::copy_from_user(&mut raw[..n], addr_ptr, n).is_err() { return None; }
     if u16::from_ne_bytes([raw[0], raw[1]]) != 1 { return None; }
-    let mut fin = 2;
-    while fin < n && raw[fin] != 0 { fin += 1; }
-    if fin == 2 { return None; }
-    Some(raw[2..fin].to_vec())
+    let mut end = 2;
+    while end < n && raw[end] != 0 { end += 1; }
+    if end == 2 { return None; }
+    Some(raw[2..end].to_vec())
 }
 
 /// [T-223] `sun_path` de usuario resuelta contra el cwd (y la raíz propia),
 /// como la busca Linux: bind y connect con la misma ruta, relativa o absoluta,
 /// dan con el mismo socket. Antes se usaba la ruta tal cual.
-fn ruta_unix(raw: &[u8], buf: &mut [u8; 256]) -> Option<usize> {
+fn unix_path(raw: &[u8], buf: &mut [u8; 256]) -> Option<usize> {
     let raw = core::str::from_utf8(raw).ok()?;
-    Some(resolver_con_cwd(raw, buf))
+    Some(resolve_with_cwd(raw, buf))
 }
 
 /// [T-223] Lo que Linux mira antes de crear el nodo de un bind AF_UNIX y en su
@@ -59,11 +59,11 @@ fn ruta_unix(raw: &[u8], buf: &mut [u8; 256]) -> Option<usize> {
 /// (ENOTDIR), la ruta libre (EADDRINUSE con cualquier fichero, también un
 /// enlace roto, antes que los permisos), sistema de solo lectura (EROFS) y
 /// escritura y búsqueda en el padre (EACCES).
-fn permiso_bind_unix(path: &str) -> i32 {
-    let c = Credencial::ficheros();
-    let r = permiso_camino(&c, path);
+fn may_bind_unix(path: &str) -> i32 {
+    let c = Credential::for_files();
+    let r = may_walk_path(&c, path);
     if r != 0 { return r; }
-    match stat_path_internal(padre_de(path)) {
+    match stat_path_internal(parent_of(path)) {
         Ok(st) if !es_dir_st(&st) => return -20, // -ENOTDIR
         Ok(_) => {}
         Err(e) if es_reintento(e) => return -11,
@@ -74,8 +74,8 @@ fn permiso_bind_unix(path: &str) -> i32 {
         Err(e) if es_reintento(e) => return -11,
         Err(_) => {}
     }
-    if solo_lectura(path) || vfs::con_fs(path, |_| ()).is_none() { return -30; } // -EROFS
-    permiso_padre(&c, path)
+    if is_read_only(path) || vfs::con_fs(path, |_| ()).is_none() { return -30; } // -EROFS
+    may_write_parent(&c, path)
 }
 
 pub(super) fn sys_bind(fd: i32, addr_ptr: usize, addrlen: u32) -> i64 {
@@ -93,14 +93,14 @@ pub(super) fn sys_bind(fd: i32, addr_ptr: usize, addrlen: u32) -> i64 {
             if let FdType::Socket(sock_id) = entry.fd_type {
                 if crate::net::socket::socket_domain(sock_id) == 1 {
                     if !verify_user_buffer(addr_ptr, addrlen as usize) { return -14; }
-                    let Some(cruda) = leer_sockaddr_un(addr_ptr, addrlen) else { return -22; };
+                    let Some(raw) = read_sockaddr_un(addr_ptr, addrlen) else { return -22; };
                     let mut buf = [0u8; 256];
-                    let Some(n) = ruta_unix(&cruda, &mut buf) else { return -22; };
+                    let Some(n) = unix_path(&raw, &mut buf) else { return -22; };
                     let path = core::str::from_utf8(&buf[..n]).unwrap_or("");
-                    let r = permiso_bind_unix(path);
+                    let r = may_bind_unix(path);
                     if r != 0 { return r as i64; }
-                    let modo = 0o777 & !process::current_umask();
-                    return match crate::net::socket::unix_bind(sock_id, path.as_bytes(), modo) { Ok(()) => 0, Err(e) => e as i64 };
+                    let mode = 0o777 & !process::current_umask();
+                    return match crate::net::socket::unix_bind(sock_id, path.as_bytes(), mode) { Ok(()) => 0, Err(e) => e as i64 };
                 }
             }
         }
@@ -128,7 +128,7 @@ pub(super) fn sys_bind(fd: i32, addr_ptr: usize, addrlen: u32) -> i64 {
                 if let Err(e) = crate::net::socket::socket_bind(sock_id, port) { return e as i64; }
                 {
                     if serial::trace_enabled() {
-                        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                             serial::write_str("[SYS] SOCKET fd=");
                             serial::write_usize(fd as usize);
                             serial::write_str(" bound to port ");
@@ -258,9 +258,9 @@ pub(super) fn sys_setsockopt(fd: i32, level: i32, optname: i32, optval: usize, o
         if paging::copy_from_user(&mut v, optval, 4).is_err() {
             return -14;
         }
-        let activo = i32::from_ne_bytes(v) != 0;
+        let active = i32::from_ne_bytes(v) != 0;
         if let process::FdType::Socket(id) = entry.fd_type {
-            crate::net::socket::set_passcred(id, activo);
+            crate::net::socket::set_passcred(id, active);
             return 0;
         }
         // [D-BUS] El extremo ACEPTADO tambien puede recibir SO_PASSCRED (libdbus
@@ -269,7 +269,7 @@ pub(super) fn sys_setsockopt(fd: i32, level: i32, optname: i32, optval: usize, o
         // EXTERNAL del daemon se quedaba esperando: medido como "conecta y no
         // recibe respuesta" y, en GTK, como cliente que arranca y no conecta.
         if let process::FdType::SocketPairEnd { read_pipe, write_pipe } = entry.fd_type {
-            if activo { crate::net::socket::marcar_passcred(read_pipe, write_pipe); }
+            if active { crate::net::socket::marcar_passcred(read_pipe, write_pipe); }
             return 0;
         }
         return 0;
@@ -522,10 +522,10 @@ pub(super) fn sys_connect(sockfd: i32, addr_ptr: usize, addrlen: u32) -> i32 {
     // de tuberias y el descriptor pasa a ser un extremo `SocketPairEnd`.
     if let process::FdType::Socket(id) = entry.fd_type {
         if crate::net::socket::socket_domain(id) == 1 {
-            let cruda = match leer_sockaddr_un(addr_ptr, addrlen) { Some(r) => r, None => return -22 };
+            let raw = match read_sockaddr_un(addr_ptr, addrlen) { Some(r) => r, None => return -22 };
             // [T-223] La misma ruta resuelta que guardó bind.
             let mut buf = [0u8; 256];
-            let Some(n) = ruta_unix(&cruda, &mut buf) else { return -22 };
+            let Some(n) = unix_path(&raw, &mut buf) else { return -22 };
             // [T-112] Como Linux, connect va al nodo de la ruta: sin nodo (borrado) no hay a quién
             // conectar, aunque el socket viejo siga escuchando. Antes la tabla mandaba por nombre y
             // un cliente que conectaba tras borrar la ruta caía en el escritorio parado.
@@ -537,10 +537,10 @@ pub(super) fn sys_connect(sockfd: i32, addr_ptr: usize, addrlen: u32) -> i32 {
             let (rd, wr) = match crate::net::socket::unix_connect(&buf[..n]) { Ok(x) => x, Err(e) => return e };
             let flags = entry.flags;
             process::fd_close(proc, sockfd as usize);
-            let mut nuevo = process::FdEntry::new(process::FdType::SocketPairEnd { read_pipe: rd, write_pipe: wr });
-            nuevo.flags = flags;
-            process::fd_set_nonblocking(&mut nuevo, (flags & 0x800) != 0);
-            let _ = process::fd_alloc_at(proc, sockfd as usize, nuevo);
+            let mut new_value = process::FdEntry::new(process::FdType::SocketPairEnd { read_pipe: rd, write_pipe: wr });
+            new_value.flags = flags;
+            process::fd_set_nonblocking(&mut new_value, (flags & 0x800) != 0);
+            let _ = process::fd_alloc_at(proc, sockfd as usize, new_value);
             return 0;
         }
     }
@@ -653,15 +653,15 @@ pub(super) fn sys_accept4(sockfd: i32, addr_ptr: usize, addrlen_ptr: usize, flag
             if crate::net::socket::passcred_de_listener(id) {
                 crate::net::socket::marcar_passcred(rd, wr);
             }
-            let mut nuevo = process::FdEntry::new(process::FdType::SocketPairEnd { read_pipe: rd, write_pipe: wr });
-            if (flags & 0x80000) != 0 { nuevo.flags |= 1; }
-            process::fd_set_nonblocking(&mut nuevo, (flags & 0x800) != 0);
+            let mut new_value = process::FdEntry::new(process::FdType::SocketPairEnd { read_pipe: rd, write_pipe: wr });
+            if (flags & 0x80000) != 0 { new_value.flags |= 1; }
+            process::fd_set_nonblocking(&mut new_value, (flags & 0x800) != 0);
             if addr_ptr != 0 && addrlen_ptr != 0 {
                 let fam: [u8; 2] = 1u16.to_ne_bytes();
                 let _ = paging::copy_to_user(addr_ptr, &fam);
                 let _ = paging::copy_to_user(addrlen_ptr, &2u32.to_ne_bytes());
             }
-            return match process::fd_alloc(proc, nuevo) { Some(fd) => fd as i32, None => -24 };
+            return match process::fd_alloc(proc, new_value) { Some(fd) => fd as i32, None => -24 };
         }
     }
     let new_sock_id = match entry.fd_type {

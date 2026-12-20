@@ -12,8 +12,8 @@ pub(super) fn sys_close(fd: i32) -> i64 {
         // [2.2.0] Sin el cerrojo grande sólo un fichero del VFS sin cerrojos
         // POSIX/flock vivos (soltarlos puede despertar a otros procesos).
         if crate::arch::bkl::intento_activo() {
-            let fichero = matches!(process::fd_table(proc)[fd as usize], Some(process::FdEntry { fd_type: process::FdType::FsFile(_), .. }));
-            if !fichero || cerrojos::hay_cerrojos() { crate::arch::bkl::abortar_intento(); return -11; }
+            let file = matches!(process::fd_table(proc)[fd as usize], Some(process::FdEntry { fd_type: process::FdType::FsFile(_), .. }));
+            if !file || file_locks::has_locks() { crate::arch::bkl::abortar_intento(); return -11; }
         }
         if process::fd_table(proc)[fd as usize].is_none() {
             if serial::trace_enabled() {
@@ -23,7 +23,7 @@ pub(super) fn sys_close(fd: i32) -> i64 {
         }
         process::fd_close(&mut proc, fd as usize);
         if serial::trace_enabled() {
-            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[SYS] CLOSE fd=");
                 serial::write_usize(fd as usize);
                 serial::write_str("\n");
@@ -62,7 +62,7 @@ pub(super) fn sys_dup2(oldfd: i32, newfd: i32) -> i64 {
     let _ = process::fd_alloc_at(proc, newfd as usize, src);
 
     if serial::trace_enabled() {
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
             serial::write_str("[SYS] DUP2 oldfd=");
             serial::write_usize(oldfd as usize);
             serial::write_str(" newfd=");
@@ -90,7 +90,7 @@ pub(super) fn sys_dup(oldfd: i32) -> i64 {
     match process::fd_alloc(proc, src) {
         Some(newfd) => {
             if serial::trace_enabled() {
-                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                     serial::write_str("[SYS] DUP oldfd=");
                     serial::write_usize(oldfd as usize);
                     serial::write_str(" newfd=");
@@ -150,7 +150,7 @@ pub(super) fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
                 if process::fd_table(proc)[i].is_none() {
                     process::fd_table(proc)[i] = Some(entry);
                     if serial::trace_enabled() {
-                        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                             serial::write_str("[SYS] FCNTL F_DUPFD fd=");
                             serial::write_usize(fd as usize);
                             serial::write_str(" -> newfd=");
@@ -226,8 +226,8 @@ pub(super) fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
                 None => -9,
             }
         }
-        // [2.2.0] Cerrojos reales por fichero y rango (syscall::cerrojos).
-        5 | 6 | 7 => cerrojos::fcntl_cerrojo(fd, cmd, arg),
+        // [2.2.0] Cerrojos reales por fichero y rango (syscall::file_locks).
+        5 | 6 | 7 => file_locks::fcntl_lock(fd, cmd, arg),
         _ => -22, // EINVAL
     }
 }
@@ -262,7 +262,7 @@ pub(super) fn sys_lseek(fd: i32, offset: i64, whence: i32) -> i64 {
             };
             if new_pos < 0 { return -22; } // [T-001] 64 bits: sin tope de 4 GiB
             info.pos = new_pos as u64;
-            crate::syscall::cerrojos::guardar_posicion(info.ofd, info.pos);
+            crate::syscall::file_locks::save_position(info.ofd, info.pos);
             new_pos
         }
         process::FdType::ProcFile(ref mut info) => {
@@ -349,7 +349,7 @@ pub(super) fn sys_pipe2(pipefd_ptr: usize, flags: i32) -> i32 {
     }
 
     if serial::trace_enabled() {
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
             serial::write_str("[SYS] PIPE2 created fd0=");
             serial::write_usize(fd0);
             serial::write_str(" fd1=");
@@ -419,7 +419,7 @@ pub(super) fn sys_close_range(first: u32, last: u32, flags: u32) -> i64 {
 }
 
 pub(super) fn sys_flock(fd: i32, operation: i32) -> i32 {
-    // [2.2.0] Real: por descripción abierta, LOCK_NB -> -EWOULDBLOCK (syscall::cerrojos).
+    // [2.2.0] Real: por descripción abierta, LOCK_NB -> -EWOULDBLOCK (syscall::file_locks).
     if fd < 0 || fd as usize >= process::MAX_FDS { return -9; }
-    cerrojos::flock(fd, operation)
+    file_locks::flock(fd, operation)
 }

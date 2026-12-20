@@ -133,7 +133,7 @@ pub fn escribir(bytes: &[u8]) {
         con.vt.tomar_respuesta()
     };
     // Fuera del cerrojo: inyectar toma el de stdin, que el eco del teclado tiene antes que éste.
-    if !respuesta.is_empty() && activa() { crate::syscall::inyectar_stdin(&respuesta); }
+    if !respuesta.is_empty() && activa() { crate::syscall::inject_stdin(&respuesta); }
 }
 
 /// Igual que `escribir`, pero sin esperar: desde la IRQ del temporizador (eco de ^C mientras
@@ -278,7 +278,7 @@ fn iniciar_sesion(comando: &str) {
         if let Some(con) = g.as_mut() {
             con.titulo = alloc::format!("Portix OS - {} - escribe 'exit' para volver a la consola", comando);
             con.barra_sucia = true;
-            con.onlcr = crate::syscall::consola_onlcr();
+            con.onlcr = crate::syscall::console_onlcr();
             // La línea del prompt del núcleo se borra: el programa escribe el suyo.
             con.alimentar(b"\r\x1b[K");
             con.pintar();
@@ -287,7 +287,7 @@ fn iniciar_sesion(comando: &str) {
     CURSOR_APLICACION.store(false, Ordering::Relaxed);
     // El anillo Ring 3 acumula lo tecleado en la consola: se descarta para que bash no reciba
     // como orden lo que se escribió antes.
-    crate::syscall::vaciar_stdin();
+    crate::syscall::flush_stdin();
     ACTIVA.store(true, Ordering::Release);
 }
 
@@ -311,7 +311,7 @@ fn terminar_sesion() {
     }
     // Lo tecleado durante la sesión también quedó en el anillo de la consola.
     while crate::arch::isr_handlers::pop_scancode().is_some() {}
-    crate::syscall::vaciar_stdin();
+    crate::syscall::flush_stdin();
 }
 
 // ── Pintado ─────────────────────────────────────────────────────────────────

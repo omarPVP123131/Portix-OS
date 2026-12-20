@@ -24,7 +24,7 @@ crate::mem::plain::plain_struct! {
 /// de T-139 lo afinará). Antes cualquier proceso leía lo que tecleaba otro
 /// usuario. Se comprueba antes de tocar el búfer.
 pub(in crate::syscall) fn sys_get_mouse(ptr: usize) -> i64 {
-    if !puede_tocar_hardware() { return -1; } // -EPERM
+    if !can_touch_hardware() { return -1; } // -EPERM
     if !verify_user_buffer(ptr, core::mem::size_of::<UserMouseEvent>()) {
         return -14;
     }
@@ -68,7 +68,7 @@ pub(in crate::syscall) fn sys_poll_key() -> i64 {
     // [T-171, RFC-0004] Solo root, como GET_MOUSE. Sin euid 0, EACCES y no
     // EPERM: EPERM es -1, el centinela de «sin tecla» (decisión del 2026-12-08).
     // Se comprueba antes de leer: un proceso sin root no consume la tecla.
-    if !puede_tocar_hardware() { return -13; } // -EACCES
+    if !can_touch_hardware() { return -13; } // -EACCES
     // 1. Check serial COM1. [T-112 L2] Salvo la sesión de escritorio que lanza init: corre en
     // segundo plano y se quedaría con las órdenes que llegan por la serie para la consola.
     if process::current_pid() != crate::ui::escritorio::sesion() {
@@ -81,7 +81,7 @@ pub(in crate::syscall) fn sys_poll_key() -> i64 {
     // sale, y con otro dueño vivo no hay tecla para este proceso.
     if !claim_keyboard(process::current_pid()) { return -1; }
     while let Some(translated) = next_ring3_key() {
-        let codigo: i64 = match translated {
+        let code: i64 = match translated {
             Some(Key::Char(c)) => c as i64,
             Some(Key::Enter) => b'\n' as i64,
             Some(Key::Backspace) => 0x08,
@@ -90,17 +90,17 @@ pub(in crate::syscall) fn sys_poll_key() -> i64 {
             // [T-111] Las teclas que no son un byte se entregan con códigos ≥ 0x100 (antes se
             // perdían): la Terminal de portix-wm las traduce a secuencias xterm para bash y nano.
             // `portix_rt::gfx::poll_key` las salta; `poll_tecla` las da.
-            Some(k) => tecla_especial(k),
+            Some(k) => special_key(k),
             None => 0,
         };
-        if codigo != 0 { return codigo; }
+        if code != 0 { return code; }
     }
     -1
 }
 
 /// [T-111] Código ≥ 0x100 de una tecla especial para `sys_poll_key` (la tabla está en
 /// `portix_rt::gfx::teclas`, y la usa `kernel/src/ui/vt.rs` en la Terminal de portix-wm).
-fn tecla_especial(k: Key) -> i64 {
+fn special_key(k: Key) -> i64 {
     match k {
         Key::Up => 0x101, Key::Down => 0x102, Key::Left => 0x103, Key::Right => 0x104,
         Key::Home => 0x105, Key::End => 0x106, Key::PageUp => 0x107, Key::PageDown => 0x108,

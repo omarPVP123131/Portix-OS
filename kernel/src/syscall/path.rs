@@ -36,7 +36,7 @@ fn dirfd_base() -> Option<alloc::string::String> {
 
 /// Ejecuta `f` resolviendo las rutas relativas contra el directorio de `dirfd`.
 /// Devuelve `Err(errno)` si `dirfd` no es válido o no es un fichero de FS.
-pub(super) fn con_dirfd<R>(dirfd: i32, f: impl FnOnce() -> R) -> Result<R, i32> {
+pub(super) fn with_dirfd<R>(dirfd: i32, f: impl FnOnce() -> R) -> Result<R, i32> {
     if dirfd == AT_FDCWD { return Ok(f()); }
     if dirfd < 0 || dirfd as usize >= process::MAX_FDS { return Err(-9); }
     let Some(proc) = process::current_process() else { return Err(-9) };
@@ -59,19 +59,19 @@ pub(super) fn con_dirfd<R>(dirfd: i32, f: impl FnOnce() -> R) -> Result<R, i32> 
 }
 
 /// [2.2.0] ¿Es `buf[..len]` ya la ruta resuelta? Absoluta, normalizada y sin
-/// chroot: `resolver_con_cwd` devolvería lo mismo (un dirfd o el cwd no
+/// chroot: `resolve_with_cwd` devolvería lo mismo (un dirfd o el cwd no
 /// cuentan con una ruta absoluta), así que se usa tal cual, sin reservar.
 pub(super) fn path_is_final(buf: &[u8; 256], len: usize) -> bool {
     len > 0 && len < buf.len() && buf[0] == b'/'
         && core::str::from_utf8(&buf[..len]).map(crate::drivers::storage::vfs::is_normalized).unwrap_or(false)
-        && !raiz::has_own_root()
+        && !root::has_own_root()
 }
 
-pub(super) fn resolver_con_cwd(raw: &str, buf: &mut [u8; 256]) -> usize {
+pub(super) fn resolve_with_cwd(raw: &str, buf: &mut [u8; 256]) -> usize {
     // [2.2.0] Con raíz propia (chroot) la ruta se compone en la vista del
     // proceso y se cuelga de su raíz; ver `raiz.rs`.
-    if let Some(r) = raiz::raiz_actual() {
-        let global = resolver_en_jaula(&r, raw);
+    if let Some(r) = root::current_root() {
+        let global = resolve_in_jail(&r, raw);
         let nb = global.as_bytes();
         let n = nb.len().min(255);
         buf[..n].copy_from_slice(&nb[..n]);
@@ -106,12 +106,12 @@ pub(super) fn resolver_con_cwd(raw: &str, buf: &mut [u8; 256]) -> usize {
 
 /// Ruta de usuario SIN resolver contra `cwd` (nombres que no son rutas del
 /// sistema de ficheros: colas POSIX `mq_*`, comprobaciones de forma).
-/// [2.2.0] `resolver_con_cwd` para un proceso con raíz `r` (ruta global).
-fn resolver_en_jaula(r: &str, raw: &str) -> alloc::string::String {
+/// [2.2.0] `resolve_with_cwd` para un proceso con raíz `r` (ruta global).
+fn resolve_in_jail(r: &str, raw: &str) -> alloc::string::String {
     use alloc::string::String;
     use crate::drivers::storage::vfs::normalize_path;
     if raw.starts_with('/') {
-        return raiz::colgar(r, &normalize_path(raw));
+        return root::attach(r, &normalize_path(raw));
     }
     // Base global: el dirfd de un `*at` o el cwd del hilo.
     let base: String = if let Some(base) = dirfd_base() {
@@ -123,13 +123,13 @@ fn resolver_en_jaula(r: &str, raw: &str) -> alloc::string::String {
         }
     };
     let mut t = String::new();
-    match raiz::vista_de(r, &normalize_path(&base)) {
+    match root::view_of(r, &normalize_path(&base)) {
         Some(v) => {
             // Dentro de la raíz: «..» se para en ella.
             t.push_str(&v);
             if !t.ends_with('/') { t.push('/'); }
             t.push_str(raw);
-            raiz::colgar(r, &normalize_path(&t))
+            root::attach(r, &normalize_path(&t))
         }
         None => {
             // Base fuera de la raíz (chroot sin chdir): como Linux, sin tope.
@@ -175,7 +175,7 @@ pub(super) fn read_user_path<'a>(path_ptr: usize, buf: &'a mut [u8; 256]) -> Opt
         return core::str::from_utf8(&buf[..actual_len]).ok();
     }
     let raw = alloc::string::String::from(core::str::from_utf8(&buf[..actual_len]).ok()?);
-    let nlen = resolver_con_cwd(&raw, buf);
+    let nlen = resolve_with_cwd(&raw, buf);
     core::str::from_utf8(&buf[..nlen]).ok()
 }
 

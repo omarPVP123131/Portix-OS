@@ -8,23 +8,23 @@ use super::*;
 /// Las cifras anteriores (16384 bloques, 12288 libres) eran constantes y podían
 /// autorizar una instalación sobre un ext2 ya lleno. procfs no almacena paquetes:
 /// conserva su tamaño de bloque y declara capacidad desconocida con ceros.
-fn statvfs_desde_fs(ruta: &str, buf_ptr: usize) -> i32 {
+fn statvfs_from_fs(path: &str, buf_ptr: usize) -> i32 {
     if buf_ptr == 0 || !verify_user_buffer(buf_ptr, core::mem::size_of::<Statvfs>()) {
         return -14; // -EFAULT
     }
-    let (libres, totales, bloque) = if crate::drivers::storage::procfs::is_procfs_path(ruta) {
+    let (free_count, totals, block) = if crate::drivers::storage::procfs::is_procfs_path(path) {
         (0, 0, 4096)
     } else {
-        let Some(valores) = vfs::con_fs(ruta, |fs| fs.espacio()) else { return -2; };
-        valores
+        let Some(values) = vfs::con_fs(path, |fs| fs.espacio()) else { return -2; };
+        values
     };
-    let bloque = bloque as u64;
+    let block = block as u64;
     let st = Statvfs {
-        f_bsize: bloque,
-        f_frsize: bloque,
-        f_blocks: totales,
-        f_bfree: libres,
-        f_bavail: libres,
+        f_bsize: block,
+        f_frsize: block,
+        f_blocks: totals,
+        f_bfree: free_count,
+        f_bavail: free_count,
         // El contrato actual no expone inodos; cero significa desconocido, no
         // una cantidad inventada como los antiguos 1024/1000.
         f_files: 0,
@@ -53,7 +53,7 @@ pub(super) fn sys_statvfs(path_ptr: usize, buf_ptr: usize) -> i32 {
     };
     let actual_len = path_buf.iter().position(|&b| b == 0).unwrap_or(path_len);
     let raw_rel = alloc::string::String::from(core::str::from_utf8(&path_buf[..actual_len]).unwrap_or(""));
-    let actual_len = if raw_rel.is_empty() { 0 } else { resolver_con_cwd(&raw_rel, &mut path_buf) };
+    let actual_len = if raw_rel.is_empty() { 0 } else { resolve_with_cwd(&raw_rel, &mut path_buf) };
     let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
 
     let exists = if path == "/" || path == "." {
@@ -66,7 +66,7 @@ pub(super) fn sys_statvfs(path_ptr: usize, buf_ptr: usize) -> i32 {
         false
     };
     if !exists { return -2; } // -ENOENT
-    statvfs_desde_fs(path, buf_ptr)
+    statvfs_from_fs(path, buf_ptr)
 }
 
 pub(super) fn sys_fstatvfs(fd: i32, buf: usize) -> i64 {
@@ -85,18 +85,18 @@ pub(super) fn sys_fstatvfs(fd: i32, buf: usize) -> i64 {
     // descriptores sin ruta de fichero conservan la raíz como referencia.
     match process::fd_get(proc, fd as usize).map(|e| e.fd_type) {
         Some(process::FdType::FsFile(info)) => {
-            let Ok(ruta) = core::str::from_utf8(&info.path[..info.path_len]) else { return -22; };
-            statvfs_desde_fs(ruta, buf) as i64
+            let Ok(path) = core::str::from_utf8(&info.path[..info.path_len]) else { return -22; };
+            statvfs_from_fs(path, buf) as i64
         }
-        Some(_) => statvfs_desde_fs("/", buf) as i64,
+        Some(_) => statvfs_from_fs("/", buf) as i64,
         None => -9,
     }
 }
 
 /// Número mágico de `f_type` (statfs) y `fs_type` (statmount) para un tipo de
 /// sistema de ficheros: una sola tabla para que los dos digan lo mismo.
-fn magia_fs(tipo: &str) -> i64 {
-    match tipo {
+fn fs_magic(kind: &str) -> i64 {
+    match kind {
         t if t.starts_with("ext2") || t.starts_with("ext") => 0xEF53,
         t if t.starts_with("fat") || t.starts_with("vfat") => 0x4d44,
         t if t.starts_with("ramfs") || t.starts_with("tmpfs") || t == "devtmpfs" => 0x01021994,
@@ -107,25 +107,25 @@ fn magia_fs(tipo: &str) -> i64 {
 
 /// [T-004] `struct statfs` de Linux x86-64 (120 bytes) rellenada con los datos
 /// reales del sistema de ficheros que sirve `ruta` (`espacio()` y `tipo()`).
-fn statfs_linux(ruta: &str, buf_ptr: usize) -> i64 {
+fn statfs_linux(path: &str, buf_ptr: usize) -> i64 {
     if !verify_user_buffer(buf_ptr, 120) { return -14; }
-    let Some((libres, totales, bloque, tipo)) = crate::drivers::storage::vfs::con_fs(ruta, |fs| { let (l, t, b) = fs.espacio(); (l, t, b, fs.tipo()) }) else { return -2; };
-    let f_type = magia_fs(tipo);
+    let Some((free_count, totals, block, kind)) = crate::drivers::storage::vfs::con_fs(path, |fs| { let (l, t, b) = fs.espacio(); (l, t, b, fs.tipo()) }) else { return -2; };
+    let f_type = fs_magic(kind);
     let mut b = [0u8; 120];
     let mut w = |o: usize, v: u64| b[o..o + 8].copy_from_slice(&v.to_le_bytes());
-    w(0, f_type as u64); w(8, bloque as u64); w(16, totales); w(24, libres); w(32, libres);
+    w(0, f_type as u64); w(8, block as u64); w(16, totals); w(24, free_count); w(32, free_count);
     w(40, 0); w(48, 0); // f_files/f_ffree: el contrato no los expone (0 = desconocido)
     w(56, 42); // f_fsid
-    w(64, 255); w(72, bloque as u64); w(80, 0);
+    w(64, 255); w(72, block as u64); w(80, 0);
     if paging::copy_to_user(buf_ptr, &b).is_err() { return -14; }
     0
 }
 
 pub(super) fn sys_statfs_linux(path_ptr: usize, buf_ptr: usize) -> i64 {
     let mut pb = [0u8; 256];
-    let Some(ruta) = read_user_path(path_ptr, &mut pb) else { return -14 };
-    if ruta != "/" && crate::drivers::storage::vfs::meta_fs(ruta).is_none() && !crate::drivers::storage::vfs::es_dir_fs(ruta) { return -2; }
-    statfs_linux(ruta, buf_ptr)
+    let Some(path) = read_user_path(path_ptr, &mut pb) else { return -14 };
+    if path != "/" && crate::drivers::storage::vfs::meta_fs(path).is_none() && !crate::drivers::storage::vfs::es_dir_fs(path) { return -2; }
+    statfs_linux(path, buf_ptr)
 }
 
 pub(super) fn sys_fstatfs_linux(fd: i32, buf_ptr: usize) -> i64 {
@@ -133,8 +133,8 @@ pub(super) fn sys_fstatfs_linux(fd: i32, buf_ptr: usize) -> i64 {
     let Some(proc) = process::current_process() else { return -9 };
     match process::fd_get(proc, fd as usize).map(|e| e.fd_type) {
         Some(process::FdType::FsFile(info)) => {
-            let Ok(ruta) = core::str::from_utf8(&info.path[..info.path_len]) else { return -22 };
-            statfs_linux(ruta, buf_ptr)
+            let Ok(path) = core::str::from_utf8(&info.path[..info.path_len]) else { return -22 };
+            statfs_linux(path, buf_ptr)
         }
         Some(_) => statfs_linux("/", buf_ptr),
         None => -9,
@@ -161,8 +161,8 @@ pub(super) fn sys_fstatfs(fd: i32, buf_ptr: usize) -> i64 {
 /// `statfs` sobre su punto); `mnt_root`/`mnt_point` quedan a 0 y fuera de
 /// `mask`, que dice qué campos son válidos.
 const STATMOUNT_ID: u64 = 0x1;
-const STATMOUNT_PADRE: u64 = 0x2;
-const STATMOUNT_TIPO: u64 = 0x4;
+const STATMOUNT_PARENT: u64 = 0x2;
+const STATMOUNT_TYPE: u64 = 0x4;
 pub(super) fn sys_statmount(req_ptr: usize, buf_ptr: usize, bufsize: usize, flags: u64) -> i64 {
     let req_len = core::mem::size_of::<MntIdReq>();
     if req_ptr == 0 || !verify_user_buffer(req_ptr, req_len) {
@@ -183,21 +183,21 @@ pub(super) fn sys_statmount(req_ptr: usize, buf_ptr: usize, bufsize: usize, flag
         return -14;
     }
     let mnt_id = u64::from_ne_bytes(rb[8..16].try_into().unwrap_or_default());
-    let Some((id, padre, _punto, nombre)) = crate::drivers::storage::vfs::montajes_con_id()
+    let Some((id, parent, _point, name)) = crate::drivers::storage::vfs::montajes_con_id()
         .into_iter().find(|(i, _, _, _)| *i == mnt_id) else {
         return -2; // -ENOENT
     };
     // [T-158] El tipo sale de la tabla de montajes (la misma que `mountinfo`):
     // `/proc` y `/dev` no tienen un `SistemaDeFicheros` detrás.
-    let tipo = magia_fs(nombre);
+    let kind = fs_magic(name);
     let sm = Statmount {
         size: sm_size as u32,
         mnt_id: id,
-        mnt_parent_id: padre,
-        fs_type: tipo as u64,
+        mnt_parent_id: parent,
+        fs_type: kind as u64,
         mnt_root: 0,
         mnt_point: 0,
-        mask: STATMOUNT_ID | STATMOUNT_PADRE | STATMOUNT_TIPO,
+        mask: STATMOUNT_ID | STATMOUNT_PARENT | STATMOUNT_TYPE,
         _pad0: 0,
     };
     if paging::copy_to_user(buf_ptr, crate::mem::plain::as_bytes(&sm)).is_err() {
@@ -229,14 +229,14 @@ pub(super) fn sys_listmount(req_ptr: usize, mnt_ids_ptr: usize, nr_mnt_ids: usiz
     if paging::copy_from_user(&mut rb, req_ptr, req_len).is_err() {
         return -14;
     }
-    let padre = u64::from_ne_bytes(rb[8..16].try_into().unwrap_or_default());
-    let desde = u64::from_ne_bytes(rb[16..24].try_into().unwrap_or_default());
-    let montajes = crate::drivers::storage::vfs::montajes_con_id();
-    if padre != 0 && !montajes.iter().any(|(i, _, _, _)| *i == padre) {
+    let parent = u64::from_ne_bytes(rb[8..16].try_into().unwrap_or_default());
+    let since = u64::from_ne_bytes(rb[16..24].try_into().unwrap_or_default());
+    let mounts = crate::drivers::storage::vfs::montajes_con_id();
+    if parent != 0 && !mounts.iter().any(|(i, _, _, _)| *i == parent) {
         return -2; // -ENOENT
     }
-    let ids: alloc::vec::Vec<u64> = montajes.iter()
-        .filter(|(i, p, _, _)| *i > desde && (padre == 0 || (*p == padre && *i != padre)))
+    let ids: alloc::vec::Vec<u64> = mounts.iter()
+        .filter(|(i, p, _, _)| *i > since && (parent == 0 || (*p == parent && *i != parent)))
         .map(|(i, _, _, _)| *i)
         .take(nr_mnt_ids)
         .collect();
@@ -254,9 +254,9 @@ pub(super) fn sys_listmount(req_ptr: usize, mnt_ids_ptr: usize, nr_mnt_ids: usiz
 /// existe ENODEV (`get_fs_type`). [T-090] Monta de verdad el dispositivo
 /// pedido: `montaje.rs`.
 pub(super) fn sys_mount(dev_name_ptr: usize, dir_name_ptr: usize, type_ptr: usize, flags: u64, data_ptr: usize) -> i32 {
-    montaje::sys_mount(dev_name_ptr, dir_name_ptr, type_ptr, flags, data_ptr)
+    mount::sys_mount(dev_name_ptr, dir_name_ptr, type_ptr, flags, data_ptr)
 }
 
 pub(super) fn sys_umount2(target_ptr: usize, flags: i32) -> i32 {
-    montaje::sys_umount2(target_ptr, flags)
+    mount::sys_umount2(target_ptr, flags)
 }

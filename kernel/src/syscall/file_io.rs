@@ -24,12 +24,12 @@ pub(super) fn sys_fsync(fd: i32) -> i64 {
         // ordena al disco vaciar su caché de escritura (ATA FLUSH CACHE).
         process::FdType::FsFile(info) => {
             let path = match core::str::from_utf8(&info.path[..info.path_len]) { Ok(p) => p, Err(_) => return -5 };
-            let t0 = perfil_exec::tsc();
+            let t0 = exec_profile::tsc();
             let v0 = crate::drivers::storage::ata::perfil::CICLOS_VACIADO_CACHE.load(core::sync::atomic::Ordering::Relaxed);
             let r = vfs::con_fs(path, |fs| fs.sincronizar_fichero());
             if r.is_some() {
                 let v1 = crate::drivers::storage::ata::perfil::CICLOS_VACIADO_CACHE.load(core::sync::atomic::Ordering::Relaxed);
-                crate::fs::ext2::anotar_fsync(t0, perfil_exec::tsc().wrapping_sub(t0), v1.wrapping_sub(v0));
+                crate::fs::ext2::anotar_fsync(t0, exec_profile::tsc().wrapping_sub(t0), v1.wrapping_sub(v0));
             }
             match r {
                 Some(Ok(())) => 0,
@@ -222,38 +222,38 @@ pub(super) fn sys_sync() -> i64 {
 }
 
 /// [2.2.0] Lo que `fadvise64`/`readahead` ven de un descriptor (como Linux).
-enum ClaseConsejo {
+enum AdviceClass {
     /// Tubería o FIFO: `fadvise` → -ESPIPE.
     Fifo { legible: bool },
     /// Fichero regular: `WILLNEED` precarga de verdad la caché de bloques.
-    Regular { ruta: [u8; 256], lon: usize, tam: u64, legible: bool },
+    Regular { path: [u8; 256], lon: usize, tam: u64, legible: bool },
     /// Dispositivo de bloques (`/dev/sda`): `readahead` vale (no hace nada).
-    Bloques,
+    Blocks,
     /// Directorio, terminal, socket, eventfd...: consejo aceptado e ignorado
     /// (`noop_backing_dev_info`); `readahead` → -EINVAL.
-    SinCache { legible: bool },
+    NoCache { legible: bool },
 }
 
-fn clase_consejo(fd: i32) -> Result<ClaseConsejo, i64> {
+fn advice_class(fd: i32) -> Result<AdviceClass, i64> {
     if fd < 0 || fd as usize >= process::MAX_FDS { return Err(-9); }
     let proc = process::current_process().ok_or(-9i64)?;
     let e = process::fd_get(&proc, fd as usize).ok_or(-9i64)?.clone();
     Ok(match &e.fd_type {
-        process::FdType::PipeRead(_) => ClaseConsejo::Fifo { legible: true },
-        process::FdType::PipeWrite(_) => ClaseConsejo::Fifo { legible: false },
+        process::FdType::PipeRead(_) => AdviceClass::Fifo { legible: true },
+        process::FdType::PipeWrite(_) => AdviceClass::Fifo { legible: false },
         process::FdType::FsFile(info) => {
             let legible = info.flags & 3 != 1; // O_WRONLY
-            let ruta = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("");
-            if crate::drivers::storage::vfs::es_dir_fs(ruta) {
-                ClaseConsejo::SinCache { legible }
+            let path = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("");
+            if crate::drivers::storage::vfs::es_dir_fs(path) {
+                AdviceClass::NoCache { legible }
             } else {
-                ClaseConsejo::Regular { ruta: info.path, lon: info.path_len, tam: info.size, legible }
+                AdviceClass::Regular { path: info.path, lon: info.path_len, tam: info.size, legible }
             }
         }
-        process::FdType::Device(d) if matches!(d.dev_type, process::DeviceType::Block(_)) => ClaseConsejo::Bloques,
+        process::FdType::Device(d) if matches!(d.dev_type, process::DeviceType::Block(_)) => AdviceClass::Blocks,
         // Mismo modo de acceso que publica F_GETFL.
-        process::FdType::Stdout | process::FdType::Stderr => ClaseConsejo::SinCache { legible: false },
-        _ => ClaseConsejo::SinCache { legible: true },
+        process::FdType::Stdout | process::FdType::Stderr => AdviceClass::NoCache { legible: false },
+        _ => AdviceClass::NoCache { legible: true },
     })
 }
 
@@ -261,20 +261,20 @@ fn clase_consejo(fd: i32) -> Result<ClaseConsejo, i64> {
 /// caché de bloques del sistema de ficheros (ext2: 2 MiB). `len == 0` es
 /// «todo lo posible», como en Linux; se acota a 1 MiB y al final del fichero
 /// para no expulsar la caché entera ni tardar más que una lectura normal.
-fn precargar(ruta: &[u8], tam: u64, offset: i64, len: i64) {
-    const TOPE: u64 = 1 << 20;
-    const TROZO: usize = 64 * 1024;
-    let ruta = match core::str::from_utf8(ruta) { Ok(s) => s, Err(_) => return };
+fn precargar(path: &[u8], tam: u64, offset: i64, len: i64) {
+    const CAP: u64 = 1 << 20;
+    const CHUNK: usize = 64 * 1024;
+    let path = match core::str::from_utf8(path) { Ok(s) => s, Err(_) => return };
     let ini = offset as u64;
     if ini >= tam { return; }
-    let pedido = if len == 0 { u64::MAX } else { len as u64 };
-    let fin = ini.saturating_add(pedido.min(TOPE)).min(tam);
-    let mut buf = alloc::vec![0u8; TROZO];
+    let requested = if len == 0 { u64::MAX } else { len as u64 };
+    let end = ini.saturating_add(requested.min(CAP)).min(tam);
+    let mut buf = alloc::vec![0u8; CHUNK];
     let mut pos = ini;
-    while pos < fin {
-        let n = ((fin - pos) as usize).min(TROZO);
-        match crate::drivers::storage::vfs::leer_fs(ruta, pos, &mut buf[..n]) {
-            Ok(leidos) if leidos > 0 => pos += leidos as u64,
+    while pos < end {
+        let n = ((end - pos) as usize).min(CHUNK);
+        match crate::drivers::storage::vfs::leer_fs(path, pos, &mut buf[..n]) {
+            Ok(read_bytes) if read_bytes > 0 => pos += read_bytes as u64,
             _ => break,
         }
     }
@@ -285,12 +285,12 @@ fn precargar(ruta: &[u8], tam: u64, offset: i64, len: i64) {
 /// `WILLNEED` precarga de verdad; el resto de consejos no tiene efecto que
 /// observar en Portix (sin ventana de lectura anticipada ni páginas que soltar).
 pub(super) fn sys_fadvise64(fd: i32, offset: i64, len: i64, advice: i32) -> i64 {
-    let clase = match clase_consejo(fd) { Ok(c) => c, Err(e) => return e };
-    if let ClaseConsejo::Fifo { .. } = clase { return -29; } // -ESPIPE
+    let class = match advice_class(fd) { Ok(c) => c, Err(e) => return e };
+    if let AdviceClass::Fifo { .. } = class { return -29; } // -ESPIPE
     if offset < 0 || len < 0 { return -22; }
     if !(0..=5).contains(&advice) { return -22; }
-    if let ClaseConsejo::Regular { ruta, lon, tam, .. } = clase {
-        if advice == 3 { precargar(&ruta[..lon], tam, offset, len); } // POSIX_FADV_WILLNEED
+    if let AdviceClass::Regular { path, lon, tam, .. } = class {
+        if advice == 3 { precargar(&path[..lon], tam, offset, len); } // POSIX_FADV_WILLNEED
     }
     0
 }
@@ -353,15 +353,15 @@ pub(super) fn sys_syncfs(fd: i32) -> i64 {
 /// descriptor no es un fichero regular ni un dispositivo de bloques; si lo es,
 /// equivale a `fadvise(WILLNEED)` (precarga real del tramo).
 pub(super) fn sys_readahead(fd: i32, offset: i64, count: usize) -> i64 {
-    let clase = match clase_consejo(fd) { Ok(c) => c, Err(e) => return e };
-    match clase {
-        ClaseConsejo::Fifo { legible } | ClaseConsejo::SinCache { legible } => if legible { -22 } else { -9 },
-        ClaseConsejo::Bloques => if offset < 0 || (count as i64) < 0 { -22 } else { 0 },
-        ClaseConsejo::Regular { legible: false, .. } => -9,
-        ClaseConsejo::Regular { ruta, lon, tam, .. } => {
+    let class = match advice_class(fd) { Ok(c) => c, Err(e) => return e };
+    match class {
+        AdviceClass::Fifo { legible } | AdviceClass::NoCache { legible } => if legible { -22 } else { -9 },
+        AdviceClass::Blocks => if offset < 0 || (count as i64) < 0 { -22 } else { 0 },
+        AdviceClass::Regular { legible: false, .. } => -9,
+        AdviceClass::Regular { path, lon, tam, .. } => {
             let len = count as i64;
             if offset < 0 || len < 0 { return -22; }
-            precargar(&ruta[..lon], tam, offset, len);
+            precargar(&path[..lon], tam, offset, len);
             0
         }
     }
@@ -464,14 +464,14 @@ pub(super) fn sys_sync_file_range(fd: i32, offset: i64, nbytes: i64, flags: u32)
     if fd < 0 || fd as usize >= process::MAX_FDS {
         return -9; // -EBADF
     }
-    let tipo = {
+    let kind = {
         let proc = match process::current_process() { Some(p) => p, None => return -9 };
         match process::fd_get(proc, fd as usize) { Some(e) => e.fd_type, None => return -9 }
     };
     // [2.2.0] Sólo ficheros y discos (Linux: S_ISREG/S_ISBLK/S_ISDIR); el resto
     // es -ESPIPE. Con SYNC_FILE_RANGE_WRITE se escribe de verdad por la ruta de
     // fsync (antes devolvía 0 sin escribir nada); sin ella no hay nada que hacer.
-    match tipo {
+    match kind {
         process::FdType::FsFile(_) => {}
         process::FdType::Device(d) if matches!(d.dev_type, process::DeviceType::Block(_)) => {}
         _ => return -29, // -ESPIPE

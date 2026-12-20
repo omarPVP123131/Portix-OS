@@ -37,10 +37,10 @@ const EFAULT: i64 = -14;
 const ESRCH: i64 = -3;
 const EPERM: i64 = -1;
 const UIO_MAXIOV: usize = 1024;
-const PAGINA: usize = 4096;
-const TROZO: usize = 512;
+const PAGE: usize = 4096;
+const CHUNK: usize = 512;
 
-fn leer_iovec(vec: usize, i: usize) -> Result<(usize, usize), i64> {
+fn read_iovec(vec: usize, i: usize) -> Result<(usize, usize), i64> {
     let mut b = [0u8; 16];
     if paging::copy_from_user(&mut b, vec.wrapping_add(i * 16), 16).is_err() { return Err(EFAULT); }
     let base = u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]) as usize;
@@ -50,19 +50,19 @@ fn leer_iovec(vec: usize, i: usize) -> Result<(usize, usize), i64> {
 }
 
 /// `import_iovec`/`iovec_from_user`: valida el vector entero y devuelve la suma.
-fn validar(vec: usize, n: usize) -> Result<usize, i64> {
+fn validate(vec: usize, n: usize) -> Result<usize, i64> {
     if n == 0 { return Ok(0); }
     if n > UIO_MAXIOV { return Err(EINVAL); }
     if vec == 0 { return Err(EFAULT); }
     let mut total = 0usize;
     for i in 0..n {
-        let (_, len) = leer_iovec(vec, i)?;
+        let (_, len) = read_iovec(vec, i)?;
         total = total.saturating_add(len);
     }
     Ok(total)
 }
 
-fn espacio_objetivo(pid: i32) -> Result<u64, i64> {
+fn target_space(pid: i32) -> Result<u64, i64> {
     if pid <= 0 { return Err(ESRCH); }
     let (yo, uid, gid, euid, mi_cr3) = match process::current_process() {
         Some(p) => (p.tgid, p.uid, p.gid, p.euid, p.cr3),
@@ -73,8 +73,8 @@ fn espacio_objetivo(pid: i32) -> Result<u64, i64> {
         _ => return Err(ESRCH),
     };
     if t.cr3 == 0 { return Err(ESRCH); } // hilo del núcleo: sin mm
-    let mismo = t.tgid == yo || t.cr3 == mi_cr3;
-    if !mismo && euid != 0 {
+    let same_one = t.tgid == yo || t.cr3 == mi_cr3;
+    if !same_one && euid != 0 {
         let ok = uid == t.uid && uid == t.euid && uid == t.suid
             && gid == t.gid && gid == t.egid && gid == t.sgid;
         if !ok { return Err(EPERM); }
@@ -82,49 +82,49 @@ fn espacio_objetivo(pid: i32) -> Result<u64, i64> {
     Ok(t.cr3)
 }
 
-fn leer_remoto(cr3: u64, va: usize, out: &mut [u8]) -> bool {
+fn read_remote(cr3: u64, va: usize, out: &mut [u8]) -> bool {
     // Una sola página por llamada (el llamador no cruza páginas).
-    let presente = matches!(paging::translate(cr3, va), Some((_, f)) if f & paging::PRESENT != 0);
-    if !presente && !paging::materializar_perezosa(cr3, va, false) { return false; }
+    let present = matches!(paging::translate(cr3, va), Some((_, f)) if f & paging::PRESENT != 0);
+    if !present && !paging::materializar_perezosa(cr3, va, false) { return false; }
     paging::read_remote(cr3, va, out)
 }
 
-pub fn process_vm_rw(pid: i32, lvec: usize, liovcnt: usize, rvec: usize, riovcnt: usize, flags: u64, escribir: bool) -> i64 {
+pub fn process_vm_rw(pid: i32, lvec: usize, liovcnt: usize, rvec: usize, riovcnt: usize, flags: u64, write: bool) -> i64 {
     if flags != 0 { return EINVAL; }
-    let total_l = match validar(lvec, liovcnt) { Ok(t) => t, Err(e) => return e };
+    let total_l = match validate(lvec, liovcnt) { Ok(t) => t, Err(e) => return e };
     if total_l == 0 { return 0; }
-    let total_r = match validar(rvec, riovcnt) { Ok(t) => t, Err(e) => return e };
+    let total_r = match validate(rvec, riovcnt) { Ok(t) => t, Err(e) => return e };
     if total_r == 0 { return 0; }
-    let cr3 = match espacio_objetivo(pid) { Ok(c) => c, Err(e) => return e };
+    let cr3 = match target_space(pid) { Ok(c) => c, Err(e) => return e };
 
     let (mut il, mut ir) = (0usize, 0usize);
     let (mut lb, mut ll) = (0usize, 0usize); // segmento local en curso
     let (mut rb, mut rl) = (0usize, 0usize); // segmento remoto en curso
-    let mut copiado: usize = 0;
-    let mut buf = [0u8; TROZO];
+    let mut copied: usize = 0;
+    let mut buf = [0u8; CHUNK];
     loop {
         while ll == 0 && il < liovcnt {
-            match leer_iovec(lvec, il) { Ok((b, l)) => { lb = b; ll = l; } Err(_) => return if copiado > 0 { copiado as i64 } else { EFAULT } }
+            match read_iovec(lvec, il) { Ok((b, l)) => { lb = b; ll = l; } Err(_) => return if copied > 0 { copied as i64 } else { EFAULT } }
             il += 1;
         }
         while rl == 0 && ir < riovcnt {
-            match leer_iovec(rvec, ir) { Ok((b, l)) => { rb = b; rl = l; } Err(_) => return if copiado > 0 { copiado as i64 } else { EFAULT } }
+            match read_iovec(rvec, ir) { Ok((b, l)) => { rb = b; rl = l; } Err(_) => return if copied > 0 { copied as i64 } else { EFAULT } }
             ir += 1;
         }
         if ll == 0 || rl == 0 { break; }
-        let n = ll.min(rl).min(TROZO)
-            .min(PAGINA - (lb & (PAGINA - 1)))
-            .min(PAGINA - (rb & (PAGINA - 1)));
-        let ok = if escribir {
+        let n = ll.min(rl).min(CHUNK)
+            .min(PAGE - (lb & (PAGE - 1)))
+            .min(PAGE - (rb & (PAGE - 1)));
+        let ok = if write {
             paging::copy_from_user(&mut buf[..n], lb, n).is_ok()
                 && paging::write_remote_user(cr3, rb, &buf[..n])
         } else {
-            leer_remoto(cr3, rb, &mut buf[..n]) && paging::copy_to_user(lb, &buf[..n]).is_ok()
+            read_remote(cr3, rb, &mut buf[..n]) && paging::copy_to_user(lb, &buf[..n]).is_ok()
         };
         if !ok { break; }
-        copiado += n;
+        copied += n;
         lb += n; ll -= n; rb += n; rl -= n;
-        if copiado as u64 >= i64::MAX as u64 { break; }
+        if copied as u64 >= i64::MAX as u64 { break; }
     }
-    if copiado > 0 { copiado as i64 } else { EFAULT }
+    if copied > 0 { copied as i64 } else { EFAULT }
 }

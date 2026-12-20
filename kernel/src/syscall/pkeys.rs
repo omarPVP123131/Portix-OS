@@ -35,9 +35,9 @@ const PROT_SEM: i32 = 0x8;
 const PROT_GROWSDOWN: i32 = 0x0100_0000;
 const PROT_GROWSUP: i32 = 0x0200_0000;
 
-pub fn sys_pkey_alloc(flags: u64, derechos: u64) -> i64 {
+pub fn sys_pkey_alloc(flags: u64, rights: u64) -> i64 {
     if flags != 0 { return EINVAL; }
-    if derechos & !PKEY_ACCESS_MASK != 0 { return EINVAL; }
+    if rights & !PKEY_ACCESS_MASK != 0 { return EINVAL; }
     ENOSPC
 }
 
@@ -46,13 +46,13 @@ pub fn sys_pkey_free(_k: i32) -> i64 {
 }
 
 pub fn sys_pkey_mprotect(dir: usize, len: usize, prot: i32, k: i32) -> i64 {
-    let crece = prot & (PROT_GROWSDOWN | PROT_GROWSUP);
+    let grows = prot & (PROT_GROWSDOWN | PROT_GROWSUP);
     let prot = prot & !(PROT_GROWSDOWN | PROT_GROWSUP);
-    if crece == (PROT_GROWSDOWN | PROT_GROWSUP) { return EINVAL; }
+    if grows == (PROT_GROWSDOWN | PROT_GROWSUP) { return EINVAL; }
     if dir & 0xFFF != 0 { return EINVAL; }
     if len == 0 { return 0; }
-    let alineada = match len.checked_add(0xFFF) { Some(v) => v & !0xFFF, None => return ENOMEM };
-    match dir.checked_add(alineada) { Some(fin) if fin > dir => {}, _ => return ENOMEM }
+    let aligned = match len.checked_add(0xFFF) { Some(v) => v & !0xFFF, None => return ENOMEM };
+    match dir.checked_add(aligned) { Some(end) if end > dir => {}, _ => return ENOMEM }
     if prot & !(0x7 | PROT_SEM) != 0 { return EINVAL; }
     if k != -1 { return EINVAL; }
     super::sys_mprotect(dir, len, prot & 0x7)

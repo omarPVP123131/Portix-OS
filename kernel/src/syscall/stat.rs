@@ -9,7 +9,7 @@ use super::*;
 /// mtime, así que `ls -l`, `find -newer` o `tar` (lstat/statx NOFOLLOW) veían
 /// todas las fechas en 1970. [T-172] atime y ctime son los del inodo (antes
 /// `Metadatos` sólo guardaba mtime y los tres campos lo repetían).
-fn stat_de_metadatos(st: &mut Stat, path: &str, m: &crate::fs::Metadatos) {
+fn stat_from_metadata(st: &mut Stat, path: &str, m: &crate::fs::Metadatos) {
     st.st_mode = m.modo;
     st.st_uid = m.uid;
     st.st_gid = m.gid;
@@ -31,39 +31,39 @@ pub(super) fn lstat_path_internal(path: &str) -> Result<Stat, i32> {
     if !path.is_empty() {
         if let Some(Some(Ok(m))) = vfs::metadatos_de(path, false) {
             let mut st = Stat::default();
-            stat_de_metadatos(&mut st, path, &m);
+            stat_from_metadata(&mut st, path, &m);
             return Ok(st);
         }
     }
     stat_path_internal(path)
 }
 
-/// [T-257] Lo que encuentra `stat_un_nodo`: los metadatos del nodo, o la
+/// [T-257] Lo que encuentra `stat_one_node`: los metadatos del nodo, o la
 /// ruta global a la que apunta el enlace simbólico que el sistema de ficheros
 /// no siguió (ramfs guarda nodos por ruta y no puede seguir un enlace que
 /// salga de su montaje).
-enum NodoStat {
-    Hecho(Stat),
-    Enlace(alloc::string::String),
+enum StatNode {
+    Done(Stat),
+    Link(alloc::string::String),
 }
 
-/// [T-257] Ruta global del destino `destino` del enlace `enlace` (ruta global
+/// [T-257] Ruta global del destino `destino` del enlace `link` (ruta global
 /// normalizada): los relativos desde el directorio del enlace, los absolutos
 /// desde la raíz del proceso, y «..» no sube por encima de ella.
-fn destino_de_enlace(enlace: &str, destino: &str) -> alloc::string::String {
-    let raiz = raiz::raiz_actual();
-    let vista = match &raiz {
-        Some(r) => raiz::vista_de(r, enlace).unwrap_or_else(|| alloc::string::String::from(enlace)),
-        None => alloc::string::String::from(enlace),
+fn link_target(link: &str, target: &str) -> alloc::string::String {
+    let root = root::current_root();
+    let view = match &root {
+        Some(r) => root::view_of(r, link).unwrap_or_else(|| alloc::string::String::from(link)),
+        None => alloc::string::String::from(link),
     };
-    let unida = if destino.starts_with('/') {
-        alloc::string::String::from(destino)
+    let joined = if target.starts_with('/') {
+        alloc::string::String::from(target)
     } else {
-        let dir = match vista.rfind('/') { Some(0) | None => "/", Some(i) => &vista[..i] };
-        alloc::format!("{}/{}", dir, destino)
+        let dir = match view.rfind('/') { Some(0) | None => "/", Some(i) => &view[..i] };
+        alloc::format!("{}/{}", dir, target)
     };
-    let n = vfs::normalize_path(&unida);
-    match &raiz { Some(r) => raiz::colgar(r, &n), None => n }
+    let n = vfs::normalize_path(&joined);
+    match &root { Some(r) => root::attach(r, &n), None => n }
 }
 
 /// stat(2) de una ruta: sigue los enlaces simbólicos, también el último.
@@ -73,18 +73,18 @@ fn destino_de_enlace(enlace: &str, destino: &str) -> alloc::string::String {
 /// `MAXSYMLINKS` de Linux. Antes `stat` de un enlace de `/tmp` daba los
 /// metadatos del propio enlace, como `lstat`.
 pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
-    let mut siguiente: Option<alloc::string::String> = None;
-    for _salto in 0..=40 {
-        let ruta = siguiente.as_deref().unwrap_or(path);
-        match stat_un_nodo(ruta)? {
-            NodoStat::Hecho(st) => return Ok(st),
-            NodoStat::Enlace(destino) => siguiente = Some(destino),
+    let mut next_one: Option<alloc::string::String> = None;
+    for _skip in 0..=40 {
+        let current_path = next_one.as_deref().unwrap_or(path);
+        match stat_one_node(current_path)? {
+            StatNode::Done(st) => return Ok(st),
+            StatNode::Link(target) => next_one = Some(target),
         }
     }
     Err(-40) // -ELOOP
 }
 
-fn stat_un_nodo(path: &str) -> Result<NodoStat, i32> {
+fn stat_one_node(path: &str) -> Result<StatNode, i32> {
     if path.is_empty() {
         return Err(-2); // -ENOENT: empty path
     }
@@ -112,10 +112,10 @@ fn stat_un_nodo(path: &str) -> Result<NodoStat, i32> {
         st.st_blksize = 512;
         st.st_blocks = 8;
         st.st_nlink = 2;
-        return Ok(NodoStat::Hecho(st));
+        return Ok(StatNode::Done(st));
     }
     if crate::drivers::storage::procfs::is_procfs_path(path) {
-        return crate::drivers::storage::procfs::stat_proc(path).map(NodoStat::Hecho);
+        return crate::drivers::storage::procfs::stat_proc(path).map(StatNode::Done);
     }
     // [CICLO 47] devfs: /dev es un directorio y sus nodos informan S_IFCHR o
     // S_IFBLK reales (antes stat("/dev/null") devolvia ENOENT y st_mode=0).
@@ -127,17 +127,17 @@ fn stat_un_nodo(path: &str) -> Result<NodoStat, i32> {
             st.st_mode = 0o040755;
             st.st_size = 4096;
             st.st_nlink = 2;
-            return Ok(NodoStat::Hecho(st));
+            return Ok(StatNode::Done(st));
         }
         if let Some(n) = path.strip_prefix("/dev/").and_then(crate::drivers::storage::bloques::buscar) {
-            identidad_bloque(&mut st, &n);
-            return Ok(NodoStat::Hecho(st));
+            block_identity(&mut st, &n);
+            return Ok(StatNode::Done(st));
         }
         return match vfs::resolve_devfs(path) {
-            Some(nombre) => {
-                st.st_mode = modo_devfs(nombre);
-                identidad_devfs(&mut st, nombre);
-                Ok(NodoStat::Hecho(st))
+            Some(name) => {
+                st.st_mode = devfs_mode(name);
+                devfs_identity(&mut st, name);
+                Ok(StatNode::Done(st))
             }
             None => Err(-2),
         };
@@ -151,7 +151,7 @@ fn stat_un_nodo(path: &str) -> Result<NodoStat, i32> {
                 // [T-257] El sistema no lo siguió: se lee el destino y se
                 // vuelve a resolver desde el VFS.
                 match vfs::con_fs(path, |fs| fs.leer_enlace(path)) {
-                    Some(Ok(d)) if !d.is_empty() => Ok(NodoStat::Enlace(destino_de_enlace(path, &d))),
+                    Some(Ok(d)) if !d.is_empty() => Ok(StatNode::Link(link_target(path, &d))),
                     Some(Ok(_)) => Err(-2), // destino vacío: ENOENT, como Linux
                     Some(Err(e)) => Err(-e),
                     None if crate::arch::bkl::intento_abortado() => Err(-11),
@@ -159,8 +159,8 @@ fn stat_un_nodo(path: &str) -> Result<NodoStat, i32> {
                 }
             }
             Some(Ok(m)) => {
-                stat_de_metadatos(&mut st, path, &m);
-                Ok(NodoStat::Hecho(st))
+                stat_from_metadata(&mut st, path, &m);
+                Ok(StatNode::Done(st))
             }
             Some(Err(e)) => Err(-e),
             None => Err(-2),
@@ -168,7 +168,7 @@ fn stat_un_nodo(path: &str) -> Result<NodoStat, i32> {
     }
 
     if crate::arch::bkl::intento_activo() { crate::arch::bkl::abortar_intento(); return Err(-11); }
-    sin_raiz(path);
+    without_root(path);
     Err(-19)
 }
 
@@ -199,11 +199,11 @@ pub(super) fn sys_stat(path_ptr: usize, statbuf_ptr: usize) -> i32 {
 /// comparando dev+ino, no imprimía nada en la terminal (`grep x f` salía mudo).
 const DEVFS_ST_DEV: u64 = 5;
 /// Modo de un nodo de /dev: crw-rw-rw- salvo /dev/recuperacion, crw------- de root (T-111 L3).
-fn modo_devfs(nombre: &str) -> u32 {
-    if nombre == "recuperacion" { 0o020600 } else { 0o020666 }
+fn devfs_mode(name: &str) -> u32 {
+    if name == "recuperacion" { 0o020600 } else { 0o020666 }
 }
-fn identidad_devfs(st: &mut Stat, nombre: &str) {
-    let (mayor, menor): (u64, u64) = match nombre {
+fn devfs_identity(st: &mut Stat, name: &str) {
+    let (larger, smaller): (u64, u64) = match name {
         "null" | "udmabuf" => (1, 3),
         "zero" => (1, 5),
         "urandom" => (1, 9),
@@ -217,26 +217,26 @@ fn identidad_devfs(st: &mut Stat, nombre: &str) {
         _ => (1, 0),
     };
     st.st_dev = DEVFS_ST_DEV;
-    st.st_rdev = ((mayor & 0xfff) << 8) | (menor & 0xff) | ((menor & !0xff) << 12);
-    st.st_ino = match nombre {
+    st.st_rdev = ((larger & 0xfff) << 8) | (smaller & 0xff) | ((smaller & !0xff) << 12);
+    st.st_ino = match name {
         "pts" => 100,
         "dri/card0" => 101,
         _ => crate::drivers::storage::vfs::DEVFS_ENTRIES
-            .iter().position(|e| *e == nombre).map(|i| i as u64 + 1).unwrap_or(99),
+            .iter().position(|e| *e == name).map(|i| i as u64 + 1).unwrap_or(99),
     };
 }
 
 /// [T-090] Identidad de un nodo de bloque: S_IFBLK 0660 root:disk, su
 /// mayor/menor de Linux e inodo propio (0x10000 + código, fuera de los de
 /// `DEVFS_ENTRIES`). `st_size` 0, como Linux (el tamaño es `BLKGETSIZE64`).
-fn identidad_bloque(st: &mut Stat, n: &crate::drivers::storage::bloques::Nodo) {
+fn block_identity(st: &mut Stat, n: &crate::drivers::storage::bloques::Nodo) {
     st.st_mode = 0o060660;
     st.st_gid = 6;
     st.st_blksize = 512;
     st.st_nlink = 1;
     st.st_dev = DEVFS_ST_DEV;
-    let (mayor, menor) = (n.mayor as u64, n.menor as u64);
-    st.st_rdev = ((mayor & 0xfff) << 8) | (menor & 0xff) | ((menor & !0xff) << 12);
+    let (larger, smaller) = (n.mayor as u64, n.menor as u64);
+    st.st_rdev = ((larger & 0xfff) << 8) | (smaller & 0xff) | ((smaller & !0xff) << 12);
     st.st_ino = 0x10000 + n.codigo() as u64;
 }
 
@@ -244,7 +244,7 @@ pub(super) fn sys_fstat(fd: i32, statbuf_ptr: usize) -> i32 {
     if !verify_user_buffer(statbuf_ptr, core::mem::size_of::<Stat>()) {
         return -14;
     }
-    let st = match fstat_interno(fd) { Ok(s) => s, Err(e) => return e };
+    let st = match fstat_inner(fd) { Ok(s) => s, Err(e) => return e };
     let st_bytes = crate::mem::plain::as_bytes(&st);
     if paging::copy_to_user(statbuf_ptr, st_bytes).is_err() {
         return -14;
@@ -254,7 +254,7 @@ pub(super) fn sys_fstat(fd: i32, statbuf_ptr: usize) -> i32 {
 
 /// [T-005b] `fstat` sin copia al usuario: lo comparten `fstat` y `statx(fd, "", AT_EMPTY_PATH)`
 /// (así consulta `File::metadata()` de la std de Rust: rustc lo hace antes de mapear cada .rlib).
-pub(super) fn fstat_interno(fd: i32) -> Result<Stat, i32> {
+pub(super) fn fstat_inner(fd: i32) -> Result<Stat, i32> {
     if fd < 0 || fd as usize >= process::MAX_FDS { return Err(-9); }
     let proc = match process::current_process() {
         Some(p) => p,
@@ -269,13 +269,13 @@ pub(super) fn fstat_interno(fd: i32) -> Result<Stat, i32> {
     match &entry.fd_type {
         process::FdType::Stdin | process::FdType::Stdout | process::FdType::Stderr => {
             st.st_mode = 0o020620;
-            identidad_devfs(&mut st, "pts");
+            devfs_identity(&mut st, "pts");
         }
         process::FdType::FsFile(info) => {
             let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("");
             // [T-001] fstat por el contrato: inodo, nlink y bloques reales (no inventados).
             if let Some(Ok(m)) = crate::drivers::storage::vfs::con_fs(path_str, |fs| fs.metadatos(path_str)) {
-                stat_de_metadatos(&mut st, path_str, &m);
+                stat_from_metadata(&mut st, path_str, &m);
             } else if let Some((mode, uid, gid, sz, is_dir, _is_symlink)) = crate::drivers::storage::vfs::meta_fs(path_str) {
                 st.st_mode = mode;
                 st.st_uid = uid;
@@ -295,22 +295,22 @@ pub(super) fn fstat_interno(fd: i32) -> Result<Stat, i32> {
         }
         process::FdType::Device(info) => {
             use process::DeviceType as D;
-            let nombre = match info.dev_type {
+            let name = match info.dev_type {
                 D::Kbd => "kbd", D::Null => "null",
                 D::Zero => "zero", D::Urandom => "urandom", D::Dsp => "dsp",
                 D::Drm => "dri/card0", D::Tty => "tty",
                 D::Recovery => "recuperacion",
                 D::Block(c) => {
                     match crate::drivers::storage::bloques::por_codigo(c) {
-                        Some(n) => identidad_bloque(&mut st, &n),
+                        Some(n) => block_identity(&mut st, &n),
                         None => { st.st_mode = 0o060660; st.st_rdev = c as u64; }
                     }
                     ""
                 }
             };
-            if !nombre.is_empty() {
-                st.st_mode = modo_devfs(nombre);
-                identidad_devfs(&mut st, nombre);
+            if !name.is_empty() {
+                st.st_mode = devfs_mode(name);
+                devfs_identity(&mut st, name);
             }
         }
         process::FdType::PipeRead(_) | process::FdType::PipeWrite(_) => {
@@ -361,7 +361,7 @@ pub(super) fn sys_lstat(path_ptr: usize, statbuf_ptr: usize) -> i64 {
     };
     let actual_len = path_buf.iter().position(|&b| b == 0).unwrap_or(path_len);
     let raw_rel = alloc::string::String::from(core::str::from_utf8(&path_buf[..actual_len]).unwrap_or(""));
-    let actual_len = if raw_rel.is_empty() { 0 } else { resolver_con_cwd(&raw_rel, &mut path_buf) };
+    let actual_len = if raw_rel.is_empty() { 0 } else { resolve_with_cwd(&raw_rel, &mut path_buf) };
     let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
 
     {
@@ -369,7 +369,7 @@ pub(super) fn sys_lstat(path_ptr: usize, statbuf_ptr: usize) -> i64 {
         let stat_res = match vfs::metadatos_de(path, false).flatten() {
             Some(Ok(m)) => {
                 let mut st = Stat::default();
-                stat_de_metadatos(&mut st, path, &m);
+                stat_from_metadata(&mut st, path, &m);
                 Some(st)
             }
             _ => None,
@@ -411,7 +411,7 @@ pub(super) fn sys_fstatat(dirfd: i32, path_ptr: usize, stat_ptr: usize, flags: i
                     None => Err(-3),
                 }
             } else {
-                fstat_interno(dirfd)
+                fstat_inner(dirfd)
             };
             return match st {
                 Ok(st) => {
@@ -423,7 +423,7 @@ pub(super) fn sys_fstatat(dirfd: i32, path_ptr: usize, stat_ptr: usize, flags: i
         }
     }
     let flags = flags & AT_SYMLINK_NOFOLLOW;
-    match con_dirfd(dirfd, || if (flags & AT_SYMLINK_NOFOLLOW) != 0 { sys_lstat(path_ptr, stat_ptr) as i32 } else { sys_stat(path_ptr, stat_ptr) as i32 }) { Ok(r) => r, Err(e) => e }
+    match with_dirfd(dirfd, || if (flags & AT_SYMLINK_NOFOLLOW) != 0 { sys_lstat(path_ptr, stat_ptr) as i32 } else { sys_stat(path_ptr, stat_ptr) as i32 }) { Ok(r) => r, Err(e) => e }
 }
 
 pub(super) fn sys_statx(dirfd: i32, path_ptr: usize, flags: i32, mask: u32, statxbuf_ptr: usize) -> i64 {
@@ -443,13 +443,13 @@ pub(super) fn sys_statx(dirfd: i32, path_ptr: usize, flags: i32, mask: u32, stat
     // "failed to mmap file ... No such file or directory" sobre cada .rlib.
     let st = if path.is_empty() {
         if (flags & AT_EMPTY_PATH) == 0 || dirfd == AT_FDCWD { return -2; } // -ENOENT (como Linux)
-        match fstat_interno(dirfd) { Ok(s) => s, Err(e) => return e as i64 }
+        match fstat_inner(dirfd) { Ok(s) => s, Err(e) => return e as i64 }
     } else {
-        let r = con_dirfd(dirfd, || {
+        let r = with_dirfd(dirfd, || {
             let mut abs = [0u8; 256];
-            let n = resolver_con_cwd(path, &mut abs);
-            let ruta = core::str::from_utf8(&abs[..n]).unwrap_or("");
-            if (flags & AT_SYMLINK_NOFOLLOW) != 0 { lstat_path_internal(ruta) } else { stat_path_internal(ruta) }
+            let n = resolve_with_cwd(path, &mut abs);
+            let abs_path = core::str::from_utf8(&abs[..n]).unwrap_or("");
+            if (flags & AT_SYMLINK_NOFOLLOW) != 0 { lstat_path_internal(abs_path) } else { stat_path_internal(abs_path) }
         });
         match r { Ok(Ok(s)) => s, Ok(Err(e)) => return e as i64, Err(e) => return e as i64 }
     };

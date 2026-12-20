@@ -13,13 +13,13 @@ const DOOM_WADS: [&[u8]; 2] = [
     b"/usr/share/games/doom/freedoom1.wad",
     b"/usr/share/games/doom/freedoom2.wad",
 ];
-pub(super) const DOOM_INSTALAR: &str = "pkg deb-add chocolate-doom freedoom";
+pub(super) const DOOM_INSTALL: &str = "pkg deb-add chocolate-doom freedoom";
 /// SDL2 por Wayland no tiene framebuffer por software: incluso su renderer «software» sube la
 /// imagen con una textura de GL (EGL de Mesa, llvmpipe, como el EGL/GLES2 que mide T-109).
 /// chocolate-doom no depende de esas bibliotecas; sin ellas, `SDL_RecreateWindow` destruye la
 /// ventana, no carga GL y la vuelve a destruir: #PF en `Wayland_DestroyWindow` (CR2=0x80,
 /// run 49623144315). Se exigen antes de lanzar y se instalan con la segunda orden.
-pub(super) const DOOM_INSTALAR_GL: &str = "pkg deb-add libegl1 libgles2 libopengl0";
+pub(super) const DOOM_INSTALL_GL: &str = "pkg deb-add libegl1 libgles2 libopengl0";
 const DOOM_LIBS_GL: [&[u8]; 3] = [
     b"/usr/lib/x86_64-linux-gnu/libEGL.so.1",
     b"/usr/lib/x86_64-linux-gnu/libGLESv2.so.2",
@@ -27,31 +27,31 @@ const DOOM_LIBS_GL: [&[u8]; 3] = [
 ];
 /// Entorno extra de DOOM: el renderer GLES2 de SDL primero (el camino EGL probado); si fallara,
 /// SDL sigue con los demás, y `libopengl0` evita que el de GL de escritorio tropiece al cargar.
-const DOOM_ENTORNO: [&[u8]; 1] = [b"SDL_RENDER_DRIVER=opengles2\0"];
+const DOOM_ENV: [&[u8]; 1] = [b"SDL_RENDER_DRIVER=opengles2\0"];
 
 /// Entorno extra para un cliente Wayland: el de DOOM si es DOOM (icono y `--wayland-exec`
 /// lanzan lo mismo), ninguno para los demás.
-pub(super) fn entorno_de(ruta: &[u8]) -> &'static [&'static [u8]] {
-    if ruta == DOOM_BIN { &DOOM_ENTORNO } else { &[] }
+pub(super) fn env_for(path: &[u8]) -> &'static [&'static [u8]] {
+    if path == DOOM_BIN { &DOOM_ENV } else { &[] }
 }
 
-/// `true` si `ruta` existe con permiso `modo` (`access(2)`: 0 = existe, 1 = ejecutable).
-pub(super) fn existe(ruta: &[u8], modo: i32) -> bool {
+/// `true` si `path` existe con permiso `mode` (`access(2)`: 0 = existe, 1 = ejecutable).
+pub(super) fn exists(path: &[u8], mode: i32) -> bool {
     let mut c = [0u8; 96];
-    if ruta.len() >= c.len() { return false; }
-    c[..ruta.len()].copy_from_slice(ruta);
-    portix_rt::syscall::sys_access(c.as_ptr(), modo) == 0
+    if path.len() >= c.len() { return false; }
+    c[..path.len()].copy_from_slice(path);
+    portix_rt::syscall::sys_access(c.as_ptr(), mode) == 0
 }
 
 /// IWAD de Freedoom instalado, o `None` si falta el motor o los datos.
 pub(super) fn doom_iwad() -> Option<&'static [u8]> {
-    if !existe(DOOM_BIN, 1) { return None; }
-    DOOM_WADS.iter().copied().find(|w| existe(w, 0))
+    if !exists(DOOM_BIN, 1) { return None; }
+    DOOM_WADS.iter().copied().find(|w| exists(w, 0))
 }
 
 /// Primera biblioteca de GL que falta para DOOM, o `None` si están todas.
-pub(super) fn doom_falta_gl() -> Option<&'static [u8]> {
-    DOOM_LIBS_GL.iter().copied().find(|l| !existe(l, 0))
+pub(super) fn doom_missing_gl() -> Option<&'static [u8]> {
+    DOOM_LIBS_GL.iter().copied().find(|l| !exists(l, 0))
 }
 
 /// Configuración inicial de chocolate-doom en `$HOME` (`HOME=/root`, lo pone `launch_exec`):
@@ -61,8 +61,8 @@ pub(super) fn doom_falta_gl() -> Option<&'static [u8]> {
 const DOOM_CFG_DIRS: [&str; 3] = ["/root/.local", "/root/.local/share", "/root/.local/share/chocolate-doom"];
 const DOOM_CFG: &str = "/root/.local/share/chocolate-doom/chocolate-doom.cfg";
 
-pub(super) fn doom_preparar_config() {
-    if existe(DOOM_CFG.as_bytes(), 0) { return; }
+pub(super) fn doom_prepare_config() {
+    if exists(DOOM_CFG.as_bytes(), 0) { return; }
     for d in DOOM_CFG_DIRS { let _ = portix_rt::fs::mkdir(d, 0o755); }
     use portix_rt::fs::{File, O_WRONLY, O_CREAT};
     match File::open(DOOM_CFG, O_WRONLY | O_CREAT) {
@@ -77,6 +77,6 @@ pub(super) fn doom_preparar_config() {
 /// Argumentos de chocolate-doom: ventana de 640x480 (escala 2x de 320x200 con la corrección de
 /// aspecto), sin sonido porque `/dev/dsp` todavía descarta las muestras (T-184, T-231) y sin el
 /// cuadro de diálogo de SDL al salir con error (`-nogui`; el mensaje va igualmente a la salida).
-pub(super) fn doom_argumentos(iwad: &'static [u8]) -> [&'static [u8]; 9] {
+pub(super) fn doom_args(iwad: &'static [u8]) -> [&'static [u8]; 9] {
     [DOOM_BIN, b"-iwad", iwad, b"-window", b"-geometry", b"640x480", b"-nosound", b"-nogui", b"-nograbmouse"]
 }

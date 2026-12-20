@@ -5,7 +5,7 @@
 use super::*;
 
 /// Texto de la Ayuda (una pantalla). Solo ASCII: la fuente no tiene acentos.
-pub(super) const AYUDA: &[&str] = &[
+pub(super) const HELP_TEXT: &[&str] = &[
     "BIENVENIDO A PORTIX",
     "",
     "La terminal",
@@ -34,28 +34,28 @@ pub(super) const AYUDA: &[&str] = &[
 ];
 
 /// [T-112 L2] La sesión volvió de la consola (SIGCONT): la pantalla la pintó la consola.
-pub(super) static REANUDADO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+pub(super) static RESUMED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
-pub(super) extern "C" fn al_reanudar(_senal: u64) {
-    REANUDADO.store(true, core::sync::atomic::Ordering::Release);
+pub(super) extern "C" fn on_resume(_signal: u64) {
+    RESUMED.store(true, core::sync::atomic::Ordering::Release);
 }
 
 /// ¿Se abre sola la Ayuda? Sólo en la sesión que lanza `init` (`--sesion`), si nunca se cerró
 /// (la marca no existe) y hay un /var donde dejarla. Un `run portix-wm` de la suite o con
 /// clientes Wayland no la abre: taparía la Terminal a la que se teclea.
-pub(super) fn ayuda_primer_arranque(sesion: bool) -> bool {
-    sesion && !existe(MARCA_AYUDA.as_bytes(), 0) && existe(b"/var", 0)
+pub(super) fn first_boot_help(session: bool) -> bool {
+    session && !exists(HELP_SEEN_MARK.as_bytes(), 0) && exists(b"/var", 0)
 }
 
 /// Cerrar la Ayuda la da por vista (como hacía el escritorio del núcleo).
-pub(super) fn marcar_ayuda_vista() {
+pub(super) fn mark_help_seen() {
     for d in ["/var/lib", "/var/lib/portix"] { let _ = portix_rt::fs::mkdir(d, 0o755); }
     use portix_rt::fs::{File, O_WRONLY, O_CREAT};
-    match File::open(MARCA_AYUDA, O_WRONLY | O_CREAT) {
+    match File::open(HELP_SEEN_MARK, O_WRONLY | O_CREAT) {
         Ok(f) => {
             let _ = f.write(b"1\n");
-            println!("[PORTIX-WM] Ayuda vista: {} (no vuelve a abrirse sola)", MARCA_AYUDA);
+            println!("[PORTIX-WM] Ayuda vista: {} (no vuelve a abrirse sola)", HELP_SEEN_MARK);
         }
-        Err(e) => println!("[PORTIX-WM] no se pudo crear {} rc={}", MARCA_AYUDA, e),
+        Err(e) => println!("[PORTIX-WM] no se pudo crear {} rc={}", HELP_SEEN_MARK, e),
     }
 }

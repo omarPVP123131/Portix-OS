@@ -32,7 +32,7 @@ from sonda_compilar_gui_linux import capturar_png, click_wm, limpiar_ruido  # no
 from sonda_ecosistema_gui_linux import sha256_de  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-INSTALL_BASE = "pkg deb-add bash nano"      # sesion::INSTALL_BASE de portix-wm
+INSTALL_BASE = "pkg deb-add bash nano"      # pty_session::INSTALL_BASE de portix-wm
 NOTICE_WITHOUT_BASH = "Esta imagen no trae bash"
 # Centro del área de la Terminal (ventana 2 de portix-wm) y la x de la Ayuda de primer arranque.
 TERMINAL = (680, 250)

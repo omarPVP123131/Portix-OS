@@ -61,13 +61,18 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | archivo | archive | un .tar o .apk; un fichero suelto es `file` |
 | arnés | harness | |
 | arrancar, arranque | boot | arrancar un programa es `start` |
+| arrastrar, arrastre | drag | arrastrar una ventana con el ratón |
 | asignar | allocate | asignar memoria o un marco; asignar un valor es `assign` |
+| asistente | wizard | asistente de instalación |
 | aviso | notice | aviso al usuario; aviso de un dispositivo o de una IRQ a un proceso (IPC) es `notification` |
 | bandera | flag | |
+| barra de tareas | taskbar | |
+| barra de título | title bar | en constantes, `TITLE_BAR` |
 | binario | binary | |
 | bloque | block | |
 | bloqueo | blocking | estar bloqueado; un cerrojo es `lock` |
 | borrar | delete | borrar un fichero; borrar la pantalla es `clear` |
+| botón | button | |
 | bucle | loop | |
 | buscar | find | `search` cuando recorre un índice |
 | cabecera | header | |
@@ -104,7 +109,9 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | cuenta | count | cuenta de usuario es `account` |
 | cuerpo | body | |
 | datos, dato | data | |
+| decoración | decoration | marco de ventana dibujado por el servidor o el cliente (xdg-decoration) |
 | degradado | degraded | |
+| desbordado | overflowed | |
 | descarte, descartar | discard | |
 | desconocido | unknown | |
 | desplazamiento | offset | |
@@ -126,9 +133,11 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | eliminar | unlink, remove | en el rasgo `FileSystem`, `unlink` (POSIX) |
 | emisor | sender | |
 | encontrar, encontrado | find, found | |
+| enfocar, foco | focus | la ventana enfocada es `focused` |
 | enlace | link | |
 | enlazar | link | enlace duro |
 | entrada | entry | entrada de una tabla; entrada de datos es `input` |
+| entregar | deliver | |
 | enviar | send | |
 | escribir, escritura | write | |
 | escritorio | desktop | |
@@ -176,6 +185,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | intento | attempt | |
 | interno | inner | como sufijo, la variante sin cerrojo o sin comprobaciones: `count_ofd_inner` |
 | intérprete | interpreter | el `PT_INTERP` de un ELF |
+| lanzar | spawn | lanzar un proceso hijo; lanzar el escritorio es `launch` |
 | latido | heartbeat | |
 | leer, lectura | read | |
 | liberar | release | memoria o un marco: `free` |
@@ -190,13 +200,16 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | magia | magic | número mágico de un formato |
 | marca, marcar | mark | |
 | marco | frame | marco de página o de pila |
+| margen | margin | |
 | materializar | materialize | dar marco a una página perezosa |
+| maximizar, minimizar | maximize, minimize | |
 | mayor, menor | major, minor | números de dispositivo |
 | memoria | memory | |
 | metadatos | metadata | |
 | modo | mode | |
 | montaje, montar | mount | |
 | montículo | heap | |
+| mosaico | tiling | ventanas en mosaico |
 | motivo | reason | |
 | nivel | level | |
 | nodo | node | |
@@ -211,6 +224,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | padre | parent | |
 | página | page | |
 | pantalla | screen | |
+| pantalla alterna | alternate screen | la del modo de pantalla completa de un terminal |
 | paquete | package | paquete de red es `packet` |
 | parte | part | |
 | partición | partition | |
@@ -219,6 +233,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | perezoso | lazy | |
 | perfil | profile | |
 | persistencia | persistence | |
+| pestaña | tab | pestaña de la barra de tareas |
 | pila | stack | |
 | plazo | deadline | |
 | prefijo | prefix | |
@@ -229,6 +244,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | propietario | owner | `cambiar_propietario` → `chown` |
 | prueba | test | |
 | puerto | port | |
+| puntero | pointer | |
 | punto | point | |
 | racha | run | `run_len` |
 | rama | branch | |
@@ -237,11 +253,13 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | ranura | slot | |
 | rápido, rápida | fast | |
 | reabrir | reopen | |
+| reanudar | resume | |
 | rechazo | rejection | |
 | recortar | trim | |
 | recuperación | recovery | |
 | reenviar, reenviado | resend | |
 | registro | log | registro de la CPU es `register` |
+| rejilla | grid | |
 | relleno, rellenar | fill | |
 | renombrar | rename | |
 | reproteger | reprotect | |
@@ -298,6 +316,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | truncar | truncate | |
 | tubería | pipe | |
 | último | last | |
+| umbral | threshold | |
 | uso | usage | |
 | usuario | user | |
 | vaciar | drain | vaciar una cola; vaciar un búfer es `flush` |
@@ -310,6 +329,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | verificar | verify | |
 | viejo | old | |
 | vigilar, vigilancia | watch | puntos de vigilancia del depurador: *watchpoints* |
+| vivo, viva | alive | un proceso que no ha terminado |
 | volcar, volcado | flush | escribir a disco lo pendiente |
 | vuelta | round | vuelta de un bucle es `iteration` |
 
@@ -328,6 +348,7 @@ Están en el léxico porque también son palabras del español, pero en el códi
 
 Nombres enteros que tienen una palabra del léxico pero no están en español:
 
+- `Compositor`: la interfaz `wl_compositor` de Wayland.
 - `DosDateTime`: la fecha de MS-DOS en las entradas de FAT.
 - `EPOLL_CTL_DEL`: la operación de quitar un descriptor de `epoll_ctl` de Linux.
 - `FinWait1`, `FinWait2` y `TCP_FLAG_FIN`: los estados FIN-WAIT-1 y FIN-WAIT-2 y la bandera FIN de TCP (RFC 793).

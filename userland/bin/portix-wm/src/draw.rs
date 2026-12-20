@@ -166,7 +166,7 @@ pub(super) fn draw_desktop_icons(fb: &Framebuffer) {
 
 pub(super) fn draw_start_menu(fb: &Framebuffer, is_open: bool) {
     if !is_open { return; }
-    let m = ventanas::menu_inicio(fb.height);
+    let m = window_logic::start_menu_rect(fb.height);
     let (sm_x, sm_y, sm_w, sm_h) = (m.x, m.y, m.w, m.h);
 
     draw_soft_shadow(fb, sm_x, sm_y, sm_w, sm_h);
@@ -197,7 +197,7 @@ pub(super) fn draw_start_menu(fb: &Framebuffer, is_open: bool) {
 }
 
 pub(super) fn apply_tiling_layout(wins: &mut [Window], current_ws: usize, screen_w: usize, screen_h: usize) {
-    ventanas::aplicar_mosaico(wins, current_ws, screen_w, screen_h);
+    window_logic::apply_tiling(wins, current_ws, screen_w, screen_h);
 }
 
 pub(super) fn draw_taskbar(fb: &Framebuffer, wins: &[Window], start_open: bool, current_ws: usize, tiling: bool) {
@@ -244,22 +244,22 @@ pub(super) fn draw_taskbar(fb: &Framebuffer, wins: &[Window], start_open: bool, 
     fb.draw_rect(tile_btn_x, bar_y + 6, 48, 30, t_border);
     font::draw_str(fb, tile_btn_x + 6, bar_y + 16, t_text, 0xffffff);
 
-    // Pestañas del escritorio: visibles y minimizadas (ventanas::pestanas, lo mismo que el clic).
-    for (i, tab_x) in ventanas::pestanas(wins, current_ws, bar_x, bar_w) {
+    // Pestañas del escritorio: visibles y minimizadas (window_logic::tabs, lo mismo que el clic).
+    for (i, tab_x) in window_logic::tabs(wins, current_ws, bar_x, bar_w) {
         let win = &wins[i];
         let bg = if win.active { 0x334155 } else { 0x1e293b };
-        let fg = if win.active { 0xffffff } else if win.minimizada { 0x64748b } else { 0x94a3b8 };
+        let fg = if win.active { 0xffffff } else if win.minimized { 0x64748b } else { 0x94a3b8 };
         let border = if win.active { 0x38bdf8 } else { 0x475569 };
 
-        fb.fill_rect(tab_x, bar_y + 5, ventanas::PESTANA_ANCHO, 32, bg);
-        fb.draw_rect(tab_x, bar_y + 5, ventanas::PESTANA_ANCHO, 32, border);
+        fb.fill_rect(tab_x, bar_y + 5, window_logic::TAB_WIDTH, 32, bg);
+        fb.draw_rect(tab_x, bar_y + 5, window_logic::TAB_WIDTH, 32, border);
         let full_title = win.dynamic_title.as_deref().unwrap_or(win.title);
         let cut_end = full_title.char_indices().nth(11).map(|(i, _)| i).unwrap_or(full_title.len());
         let title_cut = &full_title[..cut_end];
         font::draw_str(fb, tab_x + 10, bar_y + 14, title_cut, fg);
 
         // Raya bajo el título: activa en azul, abierta en gris; minimizada, sin raya.
-        if !win.minimizada {
+        if !win.minimized {
             let dot_col = if win.active { 0x38bdf8 } else { 0x64748b };
             fb.fill_rect(tab_x + 52, bar_y + 32, 10, 2, dot_col);
         }
@@ -271,8 +271,8 @@ pub(super) fn draw_taskbar(fb: &Framebuffer, wins: &[Window], start_open: bool, 
     let mut ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
     if portix_rt::clock_gettime(0, &mut ts).is_ok() && ts.tv_sec > 0 {
         let d = ts.tv_sec as u64 % 86400;
-        let hora = alloc::format!("{:02}:{:02} UTC", d / 3600, (d / 60) % 60);
-        font::draw_str(fb, tray_x + 304, bar_y + 16, &hora, 0xf8fafc);
+        let clock = alloc::format!("{:02}:{:02} UTC", d / 3600, (d / 60) % 60);
+        font::draw_str(fb, tray_x + 304, bar_y + 16, &clock, 0xf8fafc);
     }
     fb.fill_rect(bar_x + bar_w - 48, bar_y + 6, 40, 30, 0xef4444);
     font::draw_str(fb, bar_x + bar_w - 38, bar_y + 16, "OFF", 0xffffff);

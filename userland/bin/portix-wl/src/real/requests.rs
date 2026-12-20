@@ -146,10 +146,10 @@ impl Client {
                 let mime = a.string()?;
                 if self.fds.is_empty() { self.failed = true; return None; }
                 let fd = self.fds.remove(0);
-                let dueno = clip().offers.iter()
+                let offer_owner = clip().offers.iter()
                     .find(|(oid, dfd, _)| *oid == id && *dfd == self.fd)
                     .map(|(_, _, src)| *src);
-                match dueno {
+                match offer_owner {
                     Some(_src) => {
                         let owner = clip().owner_fd;
                         let srcid = clip().source;
@@ -364,7 +364,7 @@ impl Client {
                 }
                 self.add(deco, Kind::ToplevelDecoration);
                 self.surfaces[i].decoration = deco;
-                self.configurar_decoracion(deco, 0)
+                self.configure_decoration(deco, 0)
             }
             (Kind::ToplevelDecoration, 0) => { // destroy
                 self.remove(id);
@@ -374,11 +374,11 @@ impl Client {
                 Some(Vec::new())
             }
             (Kind::ToplevelDecoration, 1) => { // set_mode(mode): 1 client_side, 2 server_side
-                let modo = a.u32()?;
-                if modo != 1 && modo != 2 { self.failed = true; return None; }
-                self.configurar_decoracion(id, modo)
+                let mode = a.u32()?;
+                if mode != 1 && mode != 2 { self.failed = true; return None; }
+                self.configure_decoration(id, mode)
             }
-            (Kind::ToplevelDecoration, 2) => self.configurar_decoracion(id, 0), // unset_mode
+            (Kind::ToplevelDecoration, 2) => self.configure_decoration(id, 0), // unset_mode
             (Kind::XdgToplevel, 0) => {
                 self.remove(id);
                 if let Some(s) = self.surfaces.iter_mut().find(|s| s.toplevel == id) {
@@ -523,11 +523,11 @@ impl Client {
                 let keyboard = a.u32()?;
                 self.add(keyboard, Kind::Keyboard);
                 self.keyboard = keyboard;
-                let enviado = match keymap_memfd(keyboard) {
+                let sent = match keymap_memfd(keyboard) {
                     Ok((fd, event)) => self.encolar_fd(&event, fd),
                     Err(e) => Err(e),
                 };
-                if let Err(e) = enviado {
+                if let Err(e) = sent {
                     println!("[T006-FAIL] keymap rc={}", e);
                     self.failed = true;
                     return None;
@@ -622,7 +622,7 @@ impl Client {
         // quedaba fuera, de modo que se perdia el descriptor del wl_shm.
         let mut off = 0usize;
         let total = msg.msg_controllen.min(control.0.len());
-        let fds_antes = self.fds.len();
+        let fds_before = self.fds.len();
         while off + 16 <= total {
             let len = usize::from_ne_bytes(control.0[off..off + 8].try_into().unwrap());
             let level = i32::from_ne_bytes(control.0[off + 8..off + 12].try_into().unwrap());
@@ -637,9 +637,9 @@ impl Client {
             }
             off += (len + 7) & !7;
         }
-        if self.fds.len() != fds_antes {
+        if self.fds.len() != fds_before {
             println!("[CLIP-FDS] fd={} recvmsg n={} control={} fds={} ({} nuevos)",
-                     self.fd, n, total, self.fds.len(), self.fds.len() - fds_antes);
+                     self.fd, n, total, self.fds.len(), self.fds.len() - fds_before);
         }
         Ok(true)
     }

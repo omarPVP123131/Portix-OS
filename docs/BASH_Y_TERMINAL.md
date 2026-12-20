@@ -132,7 +132,7 @@ La CI (`.github/workflows/build.yml`) activa `PORTIX_EXIGIR_BASE=1` y
   llama a `ui::terminal_r3::sesion`, que busca el programa en `/bin`,
   `/usr/bin` y `/usr/local/bin`, crea el proceso Ring 3 y bloquea la consola
   hasta que termina. La Terminal de `portix-wm` lanza bash en un pty
-  (`userland/bin/portix-wm/src/sesion.rs`).
+  (`userland/bin/portix-wm/src/pty_session.rs`).
 - **Emulador** — `kernel/src/ui/vt.rs` interpreta la salida de fd 1/2 como
   xterm: CSI de cursor y borrado, regiones de desplazamiento, SGR de
   16/256/24 bits, pantalla alternativa `?1049`, modos `?1`, `?7`, `?25`, y

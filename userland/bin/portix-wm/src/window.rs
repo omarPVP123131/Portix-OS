@@ -7,44 +7,44 @@ use super::*;
 #[derive(Clone)]
 pub(super) struct Window {
     pub(super) id: usize,
-    /// Posición, tamaño, foco, apilamiento y estado (ventanas.rs, probado en el anfitrión).
-    e: ventanas::Estado,
+    /// Posición, tamaño, foco, apilamiento y estado (window_logic.rs, probado en el anfitrión).
+    e: window_logic::WindowState,
     pub(super) title: &'static str,
     pub(super) dynamic_title: Option<alloc::string::String>,
     // Interactive tabs / mode
     pub(super) tab_idx: usize,
     pub(super) metric_refresh_cnt: usize,
     /// Directorio que muestra Archivos (ventana 5).
-    pub(super) ruta: alloc::string::String,
+    pub(super) path: alloc::string::String,
     /// Contenido leído del sistema (monitor, archivos, visor): texto y color.
-    lineas: alloc::vec::Vec<(alloc::string::String, u32)>,
+    lines: alloc::vec::Vec<(alloc::string::String, u32)>,
     /// Entradas de Archivos: nombre y si es directorio.
-    pub(super) entradas: alloc::vec::Vec<(alloc::string::String, bool)>,
+    pub(super) entries: alloc::vec::Vec<(alloc::string::String, bool)>,
     /// Memoria usada en % (pestaña Memoria del monitor).
     pct_mem: usize,
 }
 
 impl core::ops::Deref for Window {
-    type Target = ventanas::Estado;
-    fn deref(&self) -> &ventanas::Estado {
+    type Target = window_logic::WindowState;
+    fn deref(&self) -> &window_logic::WindowState {
         &self.e
     }
 }
 
 impl core::ops::DerefMut for Window {
-    fn deref_mut(&mut self) -> &mut ventanas::Estado {
+    fn deref_mut(&mut self) -> &mut window_logic::WindowState {
         &mut self.e
     }
 }
 
-impl AsRef<ventanas::Estado> for Window {
-    fn as_ref(&self) -> &ventanas::Estado {
+impl AsRef<window_logic::WindowState> for Window {
+    fn as_ref(&self) -> &window_logic::WindowState {
         &self.e
     }
 }
 
-impl AsMut<ventanas::Estado> for Window {
-    fn as_mut(&mut self) -> &mut ventanas::Estado {
+impl AsMut<window_logic::WindowState> for Window {
+    fn as_mut(&mut self) -> &mut window_logic::WindowState {
         &mut self.e
     }
 }
@@ -53,19 +53,19 @@ impl Window {
     pub(super) fn new(id: usize, x: usize, y: usize, width: usize, height: usize, title: &'static str, active: bool, workspace: usize) -> Self {
         Self {
             id,
-            e: ventanas::Estado::nuevo(x, y, width, height, workspace, id, active),
+            e: window_logic::WindowState::new(x, y, width, height, workspace, id, active),
             title,
             dynamic_title: None,
             tab_idx: 0,
             metric_refresh_cnt: 1,
-            ruta: alloc::string::String::from("/"),
-            lineas: alloc::vec::Vec::new(),
-            entradas: alloc::vec::Vec::new(),
+            path: alloc::string::String::from("/"),
+            lines: alloc::vec::Vec::new(),
+            entries: alloc::vec::Vec::new(),
             pct_mem: 0,
         }
     }
 
-    pub(super) fn draw(&self, fb: &Framebuffer, calc: &Calculator, sesiones: &Sesiones, store: &Store) {
+    pub(super) fn draw(&self, fb: &Framebuffer, calc: &Calculator, sessions: &Sessions, store: &Store) {
         if !self.visible { return; }
 
         // Sombra volumétrica difusa (3D Ambient Occlusion Elevation)
@@ -108,65 +108,65 @@ impl Window {
         // Window Body Content based on window id
         match self.id {
             1 => self.draw_system_monitor(fb),
-            2 | 7 | 8 => self.draw_vt(fb, sesiones.de_ventana(self.id)),
+            2 | 7 | 8 => self.draw_vt(fb, sessions.for_window(self.id)),
             3 => self.draw_calculator(fb, calc),
             5 => self.draw_files_explorer(fb),
             6 => self.draw_text_editor(fb),
             9 => store.draw(fb, self.x, self.y, self.width, self.height),
-            15 => self.draw_ayuda(fb),
+            15 => self.draw_help(fb),
             _ => {}
         }
     }
 
     fn draw_files_explorer(&self, fb: &Framebuffer) {
         fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, self.height - 46, 0x1a1b26);
-        font::draw_str(fb, self.x + 18, self.y + 42, &self.ruta, 0x7aa2f7);
+        font::draw_str(fb, self.x + 18, self.y + 42, &self.path, 0x7aa2f7);
         // Boton Subir (al directorio padre)
         let btn_x = self.x + self.width - 90;
         fb.fill_rect(btn_x, self.y + 38, 76, 20, 0x3b82f6);
         font::draw_str(fb, btn_x + 14, self.y + 42, "Subir", 0xffffff);
         fb.fill_rect(self.x + 18, self.y + 60, self.width - 36, 1, 0x3b4261);
-        if self.entradas.is_empty() {
+        if self.entries.is_empty() {
             font::draw_str(fb, self.x + 24, self.y + 70, "(directorio vacio o ilegible)", 0x565f89);
         }
-        let filas = (self.height.saturating_sub(80)) / 18;
-        for (i, (nombre, es_dir)) in self.entradas.iter().take(filas).enumerate() {
+        let rows = (self.height.saturating_sub(80)) / 18;
+        for (i, (name, es_dir)) in self.entries.iter().take(rows).enumerate() {
             let row_y = self.y + 66 + i * 18;
             if i % 2 == 0 {
                 fb.fill_rect(self.x + 18, row_y - 2, self.width - 36, 18, 0x1f2335);
             }
             let (pre, col) = if *es_dir { ("[DIR]  ", 0x7dcfff) } else { ("       ", 0xc0caf5) };
             font::draw_str(fb, self.x + 24, row_y + 1, pre, col);
-            font::draw_str(fb, self.x + 24 + 7 * 8, row_y + 1, nombre, col);
+            font::draw_str(fb, self.x + 24 + 7 * 8, row_y + 1, name, col);
         }
-        if self.entradas.len() > filas {
-            let mas = alloc::format!("... y {} mas", self.entradas.len() - filas);
-            font::draw_str(fb, self.x + 24, self.y + self.height - 18, &mas, 0x565f89);
+        if self.entries.len() > rows {
+            let more = alloc::format!("... y {} mas", self.entries.len() - rows);
+            font::draw_str(fb, self.x + 24, self.y + self.height - 18, &more, 0x565f89);
         }
     }
 
-    fn draw_ayuda(&self, fb: &Framebuffer) {
+    fn draw_help(&self, fb: &Framebuffer) {
         fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, self.height - 46, 0x1a1b26);
         let max_c = (self.width.saturating_sub(40)) / 8;
-        let filas = (self.height.saturating_sub(56)) / 16;
-        let without_bash = sesion::terminal_program().3;  // [T-248]
-        for (i, l) in AYUDA.iter().map(|l| sesion::help_line(l, without_bash)).take(filas).enumerate() {
+        let rows = (self.height.saturating_sub(56)) / 16;
+        let without_bash = pty_session::terminal_program().3;  // [T-248]
+        for (i, l) in HELP_TEXT.iter().map(|l| pty_session::help_line(l, without_bash)).take(rows).enumerate() {
             let col = if i == 0 { 0x22d3ee } else if !l.starts_with(' ') { 0xfbbf24 } else { 0xc0caf5 };
-            let fin = l.char_indices().nth(max_c).map(|(k, _)| k).unwrap_or(l.len());
-            font::draw_str(fb, self.x + 20, self.y + 44 + i * 16, &l[..fin], col);
+            let end = l.char_indices().nth(max_c).map(|(k, _)| k).unwrap_or(l.len());
+            font::draw_str(fb, self.x + 20, self.y + 44 + i * 16, &l[..end], col);
         }
     }
 
     fn draw_text_editor(&self, fb: &Framebuffer) {
         fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, self.height - 46, 0x1a1b26);
         fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, 24, 0x24283b);
-        let cab = alloc::format!("{} (solo lectura)", self.ruta);
+        let cab = alloc::format!("{} (solo lectura)", self.path);
         font::draw_str(fb, self.x + 20, self.y + 42, &cab, 0x7aa2f7);
         let max_c = (self.width.saturating_sub(40)) / 8;
-        let filas = (self.height.saturating_sub(80)) / 18;
-        for (i, (linea, col)) in self.lineas.iter().take(filas).enumerate() {
-            let fin = linea.char_indices().nth(max_c).map(|(k, _)| k).unwrap_or(linea.len());
-            font::draw_str(fb, self.x + 20, self.y + 68 + i * 18, &linea[..fin], *col);
+        let rows = (self.height.saturating_sub(80)) / 18;
+        for (i, (line, col)) in self.lines.iter().take(rows).enumerate() {
+            let end = line.char_indices().nth(max_c).map(|(k, _)| k).unwrap_or(line.len());
+            font::draw_str(fb, self.x + 20, self.y + 68 + i * 18, &line[..end], *col);
         }
     }
 
@@ -197,10 +197,10 @@ impl Window {
 
         let max_c = (self.width.saturating_sub(48)) / 8;
         let mut y = panel_y + 14;
-        for (linea, col) in self.lineas.iter() {
+        for (line, col) in self.lines.iter() {
             if y + 16 > panel_y + self.height - 72 { break; }
-            let fin = linea.char_indices().nth(max_c).map(|(k, _)| k).unwrap_or(linea.len());
-            font::draw_str(fb, self.x + 24, y, &linea[..fin], *col);
+            let end = line.char_indices().nth(max_c).map(|(k, _)| k).unwrap_or(line.len());
+            font::draw_str(fb, self.x + 24, y, &line[..end], *col);
             y += 20;
         }
         if self.tab_idx == 0 {
@@ -217,13 +217,13 @@ impl Window {
     }
 
     /// La rejilla del emulador de una sesión (Terminal o Editor), celda a celda.
-    fn draw_vt(&self, fb: &Framebuffer, sesion: Option<&sesion::Sesion>) {
+    fn draw_vt(&self, fb: &Framebuffer, session: Option<&pty_session::PtySession>) {
         let (x0, y0, w, h) = area_vt(self);
         fb.fill_rect(x0, y0, w, h, vt::BG_DEF);
-        let Some(s) = sesion else {
-            let texto = if self.id == 2 { "La terminal no esta abierta: pulsa Intro" } else if sesion::nano_path().is_none() {
+        let Some(s) = session else {
+            let text = if self.id == 2 { "La terminal no esta abierta: pulsa Intro" } else if pty_session::nano_path().is_none() {
                 "nano no esta instalado. En la Terminal, con red: pkg deb-add bash nano" } else { "nano no esta abierto" };
-            font::draw_str(fb, x0 + 8, y0 + 8, texto, 0xe0af68);
+            font::draw_str(fb, x0 + 8, y0 + 8, text, 0xe0af68);
             return;
         };
         let v = &s.vt;
@@ -235,7 +235,7 @@ impl Window {
                 if c.ch > b' ' && c.ch < 0x7F { font::draw_char(fb, px, py + 2, c.ch as char, c.fg); }
             }
         }
-        if s.viva && v.cursor_visible && self.active && v.x < v.cols && v.y < v.filas {
+        if s.alive && v.cursor_visible && self.active && v.x < v.cols && v.y < v.filas {
             let c = v.celda(v.x, v.y);
             let (px, py) = (x0 + v.x * 8, y0 + v.y * CEL_H);
             fb.fill_rect(px, py, 8, CEL_H, vt::FG_DEF);
@@ -289,14 +289,14 @@ impl Window {
 // («64 MB», «14 Transmitidos / 18 Recibidos», «/bin/pbox 68 KB»...). Ahora todo
 // sale de /proc y del VFS en el momento de abrir, cambiar de pestaña o refrescar.
 
-fn leer_texto(ruta: &str) -> String {
-    portix_rt::fs::read_to_string(ruta).unwrap_or_default()
+fn read_text_file(path: &str) -> String {
+    portix_rt::fs::read_to_string(path).unwrap_or_default()
 }
 
 /// Entradas de un directorio (nombre, es_directorio), directorios primero.
-fn listar(ruta: &str) -> Vec<(String, bool)> {
-    let mut c = Vec::with_capacity(ruta.len() + 1);
-    c.extend_from_slice(ruta.as_bytes());
+fn list_dir(path: &str) -> Vec<(String, bool)> {
+    let mut c = Vec::with_capacity(path.len() + 1);
+    c.extend_from_slice(path.as_bytes());
     c.push(0);
     let mut buf = alloc::vec![0u8; 32 * 1024];
     let n = portix_rt::syscall::sys_getdents(c.as_ptr(), buf.as_mut_ptr(), buf.len());
@@ -309,9 +309,9 @@ fn listar(ruta: &str) -> Vec<(String, bool)> {
         if rl == 0 || pos + rl > n { break; }
         let nb = &buf[pos + 19..pos + rl];
         let l = nb.iter().position(|&b| b == 0).unwrap_or(nb.len());
-        if let Ok(nombre) = core::str::from_utf8(&nb[..l]) {
-            if !nombre.is_empty() && nombre != "." && nombre != ".." {
-                v.push((String::from(nombre), buf[pos + 18] == 2));
+        if let Ok(name) = core::str::from_utf8(&nb[..l]) {
+            if !name.is_empty() && name != "." && name != ".." {
+                v.push((String::from(name), buf[pos + 18] == 2));
             }
         }
         pos += rl;
@@ -320,9 +320,9 @@ fn listar(ruta: &str) -> Vec<(String, bool)> {
     v
 }
 
-fn campo_kb(texto: &str, clave: &str) -> u64 {
-    texto.lines().find(|l| l.starts_with(clave))
-        .and_then(|l| l[clave.len()..].split_whitespace().next())
+fn field_kb(text: &str, key: &str) -> u64 {
+    text.lines().find(|l| l.starts_with(key))
+        .and_then(|l| l[key.len()..].split_whitespace().next())
         .and_then(|x| x.parse().ok()).unwrap_or(0)
 }
 
@@ -333,14 +333,14 @@ fn cstr(b: &[u8]) -> &str {
 
 impl Window {
     /// Vuelve a leer del sistema lo que muestra la ventana.
-    pub(super) fn refrescar(&mut self) {
+    pub(super) fn refresh(&mut self) {
         match self.id {
-            1 => self.refrescar_monitor(),
-            5 => self.entradas = listar(&self.ruta),
+            1 => self.refresh_monitor(),
+            5 => self.entries = list_dir(&self.path),
             6 => {
-                let t = leer_texto(&self.ruta);
-                self.lineas = if t.is_empty() {
-                    alloc::vec![(alloc::format!("No se pudo leer {}", self.ruta), 0xf7768e)]
+                let t = read_text_file(&self.path);
+                self.lines = if t.is_empty() {
+                    alloc::vec![(alloc::format!("No se pudo leer {}", self.path), 0xf7768e)]
                 } else {
                     t.lines().map(|l| (String::from(l), 0xc0caf5)).collect()
                 };
@@ -349,7 +349,7 @@ impl Window {
         }
     }
 
-    fn refrescar_monitor(&mut self) {
+    fn refresh_monitor(&mut self) {
         let mut v: Vec<(String, u32)> = Vec::new();
         match self.tab_idx {
             0 => {
@@ -358,57 +358,57 @@ impl Window {
                     v.push((alloc::format!("{} {} ({})", cstr(&u.sysname), cstr(&u.release), cstr(&u.machine)), 0x7aa2f7));
                     v.push((alloc::format!("Equipo: {}", cstr(&u.nodename)), 0xc0caf5));
                 }
-                let cpu = leer_texto("/proc/cpuinfo");
+                let cpu = read_text_file("/proc/cpuinfo");
                 let n = cpu.lines().filter(|l| l.starts_with("processor")).count();
-                let modelo = cpu.lines().find(|l| l.starts_with("model name"))
+                let model = cpu.lines().find(|l| l.starts_with("model name"))
                     .and_then(|l| l.split(':').nth(1)).map(|x| x.trim()).unwrap_or("?");
-                v.push((alloc::format!("CPU: {} x {}", n, modelo), 0x9ece6a));
-                let up: f64 = leer_texto("/proc/uptime").split_whitespace().next()
+                v.push((alloc::format!("CPU: {} x {}", n, model), 0x9ece6a));
+                let up: f64 = read_text_file("/proc/uptime").split_whitespace().next()
                     .and_then(|x| x.parse().ok()).unwrap_or(0.0);
                 let s = up as u64;
                 v.push((alloc::format!("Encendido: {} h {} min {} s", s / 3600, (s / 60) % 60, s % 60), 0xbb9af7));
             }
             1 => {
-                let m = leer_texto("/proc/meminfo");
-                let total = campo_kb(&m, "MemTotal:");
-                let libre = campo_kb(&m, "MemAvailable:").max(campo_kb(&m, "MemFree:"));
-                let usada = total.saturating_sub(libre);
-                self.pct_mem = if total > 0 { (usada * 100 / total) as usize } else { 0 };
+                let m = read_text_file("/proc/meminfo");
+                let total = field_kb(&m, "MemTotal:");
+                let available = field_kb(&m, "MemAvailable:").max(field_kb(&m, "MemFree:"));
+                let used = total.saturating_sub(available);
+                self.pct_mem = if total > 0 { (used * 100 / total) as usize } else { 0 };
                 v.push((String::from("Leido de /proc/meminfo:"), 0x7aa2f7));
                 v.push((alloc::format!("Total:  {} KiB ({} MiB)", total, total / 1024), 0xc0caf5));
-                v.push((alloc::format!("Usada:  {} KiB ({} %)", usada, self.pct_mem), 0xe0af68));
-                v.push((alloc::format!("Libre:  {} KiB", libre), 0x9ece6a));
+                v.push((alloc::format!("Usada:  {} KiB ({} %)", used, self.pct_mem), 0xe0af68));
+                v.push((alloc::format!("Libre:  {} KiB", available), 0x9ece6a));
             }
             2 => {
                 v.push((String::from("  PID  EST  RSS(KiB)  NOMBRE"), 0x7aa2f7));
-                let mut pids: Vec<u64> = listar("/proc").into_iter()
+                let mut pids: Vec<u64> = list_dir("/proc").into_iter()
                     .filter(|(n, d)| *d && n.bytes().all(|b| b.is_ascii_digit()))
                     .filter_map(|(n, _)| n.parse().ok()).collect();
                 pids.sort();
                 for pid in pids {
-                    let st = leer_texto(&alloc::format!("/proc/{}/status", pid));
+                    let st = read_text_file(&alloc::format!("/proc/{}/status", pid));
                     if st.is_empty() { continue; }
-                    let campo = |k: &str| st.lines().find(|l| l.starts_with(k)).map(|l| l[k.len()..].trim()).unwrap_or("");
-                    let est = campo("State:").chars().next().unwrap_or('?');
-                    v.push((alloc::format!("{:5}   {}   {:8}  {}", pid, est, campo_kb(&st, "VmRSS:"), campo("Name:")), 0xc0caf5));
+                    let field = |k: &str| st.lines().find(|l| l.starts_with(k)).map(|l| l[k.len()..].trim()).unwrap_or("");
+                    let est = field("State:").chars().next().unwrap_or('?');
+                    v.push((alloc::format!("{:5}   {}   {:8}  {}", pid, est, field_kb(&st, "VmRSS:"), field("Name:")), 0xc0caf5));
                 }
             }
             _ => {
-                let d = leer_texto("/proc/net/dev");
+                let d = read_text_file("/proc/net/dev");
                 v.push((String::from("Leido de /proc/net/dev:"), 0x7aa2f7));
                 for l in d.lines().skip(2) {
                     let mut it = l.split(':');
-                    let (Some(nom), Some(resto)) = (it.next(), it.next()) else { continue };
-                    let c: Vec<u64> = resto.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+                    let (Some(nom), Some(rest)) = (it.next(), it.next()) else { continue };
+                    let c: Vec<u64> = rest.split_whitespace().filter_map(|x| x.parse().ok()).collect();
                     if c.len() >= 10 {
                         v.push((alloc::format!("{}: RX {} paquetes ({} B)", nom.trim(), c[1], c[0]), 0x9ece6a));
                         v.push((alloc::format!("{}  TX {} paquetes ({} B)", " ".repeat(nom.trim().len()), c[9], c[8]), 0xe0af68));
                     }
                 }
-                let tcp = leer_texto("/proc/net/tcp").lines().skip(1).filter(|l| !l.trim().is_empty()).count();
+                let tcp = read_text_file("/proc/net/tcp").lines().skip(1).filter(|l| !l.trim().is_empty()).count();
                 v.push((alloc::format!("Conexiones TCP (/proc/net/tcp): {}", tcp), 0xc0caf5));
             }
         }
-        self.lineas = v;
+        self.lines = v;
     }
 }

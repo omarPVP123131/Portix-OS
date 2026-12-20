@@ -75,7 +75,7 @@ class LanzadorDelEscritorio(unittest.TestCase):
 
     def test_el_timedemo_lanza_lo_mismo_que_el_icono(self):
         t = wm()
-        cuerpo = t.split("fn doom_argumentos", 1)[1].split("\n}", 1)[0]
+        cuerpo = t.split("fn doom_args", 1)[1].split("\n}", 1)[0]
         args = re.findall(r'b"([^"]+)"', cuerpo)
         self.assertEqual(args[0], "-iwad")
         s = sonda()
@@ -86,35 +86,35 @@ class LanzadorDelEscritorio(unittest.TestCase):
         self.assertIn(f'b"{s.IWAD}"', t)
 
     def test_la_orden_de_instalar_es_la_que_mide_la_sonda(self):
-        m = re.search(r'const DOOM_INSTALAR: &str = "([^"]+)";', wm())
+        m = re.search(r'const DOOM_INSTALL: &str = "([^"]+)";', wm())
         self.assertIsNotNone(m)
         self.assertEqual(m[1], f"pkg deb-add {sonda().PKGS_DOOM}")
         # Desde T-111 L2 el icono lo dice en la Terminal, que es bash: se teclea tal cual, sin `run`.
-        self.assertIn('s.aviso(&alloc::format!("DOOM no esta instalado. Con red: {} && {}", DOOM_INSTALAR, DOOM_INSTALAR_GL));',
+        self.assertIn('s.notice(&alloc::format!("DOOM no esta instalado. Con red: {} && {}", DOOM_INSTALL, DOOM_INSTALL_GL));',
                       wm(), "lo que el icono dice que se teclee")
 
     def test_gl_de_mesa_exigido_e_instalado_como_dice_el_icono(self):
         # Sin EGL/GLES2, SDL2 por Wayland se cae en Wayland_DestroyWindow (run 49623144315).
         t, s = wm(), sonda()
-        m = re.search(r'const DOOM_INSTALAR_GL: &str = "([^"]+)";', t)
+        m = re.search(r'const DOOM_INSTALL_GL: &str = "([^"]+)";', t)
         self.assertIsNotNone(m)
         self.assertEqual(m[1], f"pkg deb-add {s.PKGS_DOOM_GL}")
-        self.assertIn("DOOM_INSTALAR, DOOM_INSTALAR_GL", t, "segunda orden que da el icono")
+        self.assertIn("DOOM_INSTALL, DOOM_INSTALL_GL", t, "segunda orden que da el icono")
         self.assertNotIn("run pkg deb-add", t, "la Terminal es bash: `run` es de la consola del núcleo")
         libs = re.search(r"const DOOM_LIBS_GL: \[&\[u8\]; \d+\] = \[(.*?)\];", t, re.S)
         self.assertIsNotNone(libs)
         self.assertEqual(tuple(re.findall(r'b"([^"]+)"', libs[1])), s.LIBS_GL)
-        self.assertIn("match doom_iwad().filter(|_| doom_falta_gl().is_none())", t,
+        self.assertIn("match doom_iwad().filter(|_| doom_missing_gl().is_none())", t,
                       "sin GL el icono no lanza: dice cómo instalarlo")
 
     def test_doom_pide_el_renderer_gles2_en_el_icono_y_en_la_sonda(self):
         t = wm()
-        self.assertRegex(t, r'const DOOM_ENTORNO: \[&\[u8\]; 1\] = \[b"SDL_RENDER_DRIVER=opengles2\\0"\];')
-        self.assertIn("server.launch_exec_env(DOOM_BIN, &args, entorno_de(DOOM_BIN))", t)
-        # --wayland-exec (lo que usa el timedemo) pasa por entorno_de: mide lo mismo que el icono.
-        self.assertIn("server.launch_exec_env(exec_cmd[0], &exec_cmd[..], entorno_de(exec_cmd[0]))", t)
-        self.assertIn("server.launch_exec_env(grupo[0], &grupo[..], entorno_de(grupo[0]))", t)
-        self.assertNotRegex(t, r"server\.launch_exec\(", "ningún cliente se lanza sin pasar por entorno_de")
+        self.assertRegex(t, r'const DOOM_ENV: \[&\[u8\]; 1\] = \[b"SDL_RENDER_DRIVER=opengles2\\0"\];')
+        self.assertIn("server.launch_exec_env(DOOM_BIN, &args, env_for(DOOM_BIN))", t)
+        # --wayland-exec (lo que usa el timedemo) pasa por env_for: mide lo mismo que el icono.
+        self.assertIn("server.launch_exec_env(exec_cmd[0], &exec_cmd[..], env_for(exec_cmd[0]))", t)
+        self.assertIn("server.launch_exec_env(group[0], &group[..], env_for(group[0]))", t)
+        self.assertNotRegex(t, r"server\.launch_exec\(", "ningún cliente se lanza sin pasar por env_for")
 
     def test_el_entorno_extra_llega_al_execve(self):
         r = wl()
@@ -153,13 +153,13 @@ class Compositor(unittest.TestCase):
 class ConfiguracionInicial(unittest.TestCase):
     def test_sin_endoom_y_sin_pisar_la_del_usuario(self):
         t = wm()
-        cuerpo = t.split("fn doom_preparar_config", 1)[1].split("\n}", 1)[0]
-        self.assertIn("if existe(DOOM_CFG.as_bytes(), 0) { return; }", cuerpo,
+        cuerpo = t.split("fn doom_prepare_config", 1)[1].split("\n}", 1)[0]
+        self.assertIn("if exists(DOOM_CFG.as_bytes(), 0) { return; }", cuerpo,
                       "lo que el usuario cambie dentro del juego no se pisa")
         self.assertIn("show_endoom", cuerpo)
         self.assertRegex(t, r'const DOOM_CFG: &str = "/root/\.local/share/chocolate-doom/chocolate-doom\.cfg";')
-        lanzador = t.split("Some(iwad) => {", 1)[1].split("doom_argumentos(iwad)", 1)[0]
-        self.assertIn("doom_preparar_config();", lanzador, "la configuración va antes de lanzar")
+        lanzador = t.split("Some(iwad) => {", 1)[1].split("doom_args(iwad)", 1)[0]
+        self.assertIn("doom_prepare_config();", lanzador, "la configuración va antes de lanzar")
 
 
 class Capturas(unittest.TestCase):

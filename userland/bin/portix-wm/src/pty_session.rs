@@ -1,4 +1,4 @@
-// sesion.rs — Un programa (bash, nano) en un pty, con su emulador de terminal (T-111 L2).
+// pty_session.rs — Un programa (bash, nano) en un pty, con su emulador de terminal (T-111 L2).
 //
 // La Terminal y el Editor de texto de portix-wm son esto: el gestor abre un pty, lanza el
 // programa en un hijo que es líder de sesión con el esclavo como terminal de control (setsid +
@@ -33,11 +33,11 @@ const WNOHANG: i32 = 1;
 /// `uname` dejaría la línea siguiente en la columna donde acabó la anterior.
 fn termios_sane() -> [u8; 36] {
     let mut t = [0u8; 36];
-    let poner = |t: &mut [u8; 36], off: usize, v: u32| t[off..off + 4].copy_from_slice(&v.to_le_bytes());
-    poner(&mut t, 0, 0o400);                                      // iflag: ICRNL
-    poner(&mut t, 4, 0o1 | 0o4);                                  // oflag: OPOST|ONLCR
-    poner(&mut t, 8, 0o277 | 0o2000);                             // cflag: B38400|CS8|CREAD|HUPCL
-    poner(&mut t, 12, 0o1 | 0o2 | 0o10 | 0o20 | 0o40 | 0o100000); // lflag
+    let put = |t: &mut [u8; 36], off: usize, v: u32| t[off..off + 4].copy_from_slice(&v.to_le_bytes());
+    put(&mut t, 0, 0o400);                                      // iflag: ICRNL
+    put(&mut t, 4, 0o1 | 0o4);                                  // oflag: OPOST|ONLCR
+    put(&mut t, 8, 0o277 | 0o2000);                             // cflag: B38400|CS8|CREAD|HUPCL
+    put(&mut t, 12, 0o1 | 0o2 | 0o10 | 0o20 | 0o40 | 0o100000); // lflag
     let cc: [u8; 17] = [3, 0x1c, 0x7f, 0x15, 4, 0, 1, 0, 0x11, 0x13, 0x1a, 0, 0x12, 0x0f, 0x17, 0x16, 0];
     t[17..34].copy_from_slice(&cc);
     t
@@ -51,7 +51,7 @@ fn cstr(b: &[u8]) -> Vec<u8> {
 
 /// Entorno del programa: el del gestor, con TERM=xterm-256color (lo que entiende `vt.rs`) y
 /// HOME/PATH por defecto si faltan.
-fn entorno(envp: *const *const u8) -> Vec<Vec<u8>> {
+fn collect_env(envp: *const *const u8) -> Vec<Vec<u8>> {
     let mut v: Vec<Vec<u8>> = Vec::new();
     if !envp.is_null() {
         let mut i = 0;
@@ -77,42 +77,42 @@ fn mono_ms() -> u64 {
     (ts.tv_sec as u64) * 1000 + (ts.tv_nsec as u64) / 1_000_000
 }
 
-pub struct Sesion {
+pub struct PtySession {
     /// Prefijo de las líneas de la serie: «WM-PTY» (Terminal) o «WM-EDITOR».
-    pub etiqueta: &'static str,
+    pub label: &'static str,
     /// Nombre corto del programa para la serie («bash», «nano»).
-    pub nombre: &'static str,
+    pub name: &'static str,
     master: i32,
     pub pid: i32,
     pub vt: Vt,
-    pub viva: bool,
+    pub alive: bool,
     /// Ya pintó su primer prompt (o pasó un rato desde la primera salida).
-    pub listo: bool,
-    primera_salida_ms: u64,
-    alterna_antes: bool,
+    pub ready: bool,
+    first_output_ms: u64,
+    was_alternate: bool,
     /// Lo tecleado desde el último Intro (para la contabilidad «[WM-ENTRADA]» del gestor).
-    pub pendiente: String,
+    pub pending: String,
 }
 
-impl Sesion {
+impl PtySession {
     /// Abre un pty de `filas`x`cols` y lanza `argv` en él. `argv[0]` es la ruta del programa.
-    pub fn lanzar(etiqueta: &'static str, nombre: &'static str, argv: &[&[u8]], envp: *const *const u8,
-                  filas: usize, cols: usize) -> Result<Sesion, String> {
+    pub fn spawn(label: &'static str, name: &'static str, argv: &[&[u8]], envp: *const *const u8,
+                  rows: usize, cols: usize) -> Result<PtySession, String> {
         let m = sc::sys_posix_openpt(2) as i32;
         if m < 0 { return Err(alloc::format!("posix_openpt rc={}", m)); }
-        let mut cero: i32 = 0;
-        let _ = sc::sys_ioctl(m, TIOCSPTLCK, &mut cero as *mut i32 as usize);
-        let mut ruta = [0u8; 32];
-        let r = sc::sys_ptsname_r(m, ruta.as_mut_ptr(), ruta.len());
+        let mut zero: i32 = 0;
+        let _ = sc::sys_ioctl(m, TIOCSPTLCK, &mut zero as *mut i32 as usize);
+        let mut path = [0u8; 32];
+        let r = sc::sys_ptsname_r(m, path.as_mut_ptr(), path.len());
         if r != 0 { let _ = sc::sys_close(m); return Err(alloc::format!("ptsname_r rc={}", r)); }
-        let vt = Vt::nuevo(filas, cols);
+        let vt = Vt::nuevo(rows, cols);
         let ws = sc::WinSize { ws_row: vt.filas as u16, ws_col: vt.cols as u16, ws_xpixel: (vt.cols * 8) as u16, ws_ypixel: (vt.filas * crate::CEL_H) as u16 };
         let _ = sc::sys_ioctl(m, sc::TIOCSWINSZ, &ws as *const _ as usize);
         // Todo lo que el hijo necesita se prepara antes del fork.
         let args: Vec<Vec<u8>> = argv.iter().map(|a| cstr(a)).collect();
         let mut pargs: Vec<*const u8> = args.iter().map(|a| a.as_ptr()).collect();
         pargs.push(core::ptr::null());
-        let env = entorno(envp);
+        let env = collect_env(envp);
         let mut penv: Vec<*const u8> = env.iter().map(|e| e.as_ptr()).collect();
         penv.push(core::ptr::null());
         let sane = termios_sane();
@@ -120,137 +120,137 @@ impl Sesion {
         if pid == 0 {
             let _ = sc::sys_setsid();
             let _ = sc::sys_close(m);
-            let fd = sc::sys_open(ruta.as_ptr(), O_RDWR) as i32;
+            let fd = sc::sys_open(path.as_ptr(), O_RDWR) as i32;
             if fd < 0 { sc::sys_exit(126); }
             let _ = sc::sys_ioctl(fd, TIOCSCTTY, 0);
             let _ = sc::sys_ioctl(fd, sc::TCSETS, sane.as_ptr() as usize);
-            for destino in 0..3 { let _ = portix_rt::dup2(fd, destino); }
+            for target_fd in 0..3 { let _ = portix_rt::dup2(fd, target_fd); }
             if fd > 2 { let _ = sc::sys_close(fd); }
             sc::sys_execve(pargs[0], pargs.as_ptr() as *const u8, penv.as_ptr() as *const u8);
             sc::sys_exit(127);
         }
         if pid < 0 { let _ = sc::sys_close(m); return Err(alloc::format!("fork rc={}", pid)); }
-        let n = ruta.iter().position(|&b| b == 0).unwrap_or(0);
-        println!("[{}] {} en {} pid={}", etiqueta, nombre, core::str::from_utf8(&ruta[..n]).unwrap_or("?"), pid);
-        println!("[{}] rejilla {}x{}", etiqueta, vt.filas, vt.cols);
-        Ok(Sesion {
-            etiqueta, nombre, master: m, pid: pid as i32, vt, viva: true, listo: false,
-            primera_salida_ms: 0, alterna_antes: false, pendiente: String::new(),
+        let n = path.iter().position(|&b| b == 0).unwrap_or(0);
+        println!("[{}] {} en {} pid={}", label, name, core::str::from_utf8(&path[..n]).unwrap_or("?"), pid);
+        println!("[{}] rejilla {}x{}", label, vt.filas, vt.cols);
+        Ok(PtySession {
+            label, name, master: m, pid: pid as i32, vt, alive: true, ready: false,
+            first_output_ms: 0, was_alternate: false, pending: String::new(),
         })
     }
 
     /// Lee lo que haya en el maestro (sin bloquear) y lo pasa al emulador. `true` si cambió algo
     /// que haya que repintar.
-    pub fn leer(&mut self) -> bool {
-        let mut cambio = false;
+    pub fn read_output(&mut self) -> bool {
+        let mut changed = false;
         let mut buf = [0u8; 512];
         for _ in 0..64 {
             let n = sc::sys_read(self.master, buf.as_mut_ptr(), buf.len());
             if n <= 0 { break; }
             self.vt.alimentar(&buf[..n as usize]);
-            cambio = true;
+            changed = true;
         }
-        if cambio {
+        if changed {
             let resp = self.vt.tomar_respuesta();
-            if !resp.is_empty() { self.escribir(&resp); }
+            if !resp.is_empty() { self.write(&resp); }
             for l in self.vt.tomar_lineas() {
-                println!("[{}] > {}", self.etiqueta, String::from_utf8_lossy(&l));
+                println!("[{}] > {}", self.label, String::from_utf8_lossy(&l));
             }
             let alt = self.vt.en_alterna();
-            if alt != self.alterna_antes {
-                self.alterna_antes = alt;
-                println!("[{}] pantalla alterna {}", self.etiqueta, if alt { "activada" } else { "desactivada" });
+            if alt != self.was_alternate {
+                self.was_alternate = alt;
+                println!("[{}] pantalla alterna {}", self.label, if alt { "activada" } else { "desactivada" });
             }
-            if !self.listo {
-                let ahora = mono_ms();
-                if self.primera_salida_ms == 0 { self.primera_salida_ms = ahora; }
+            if !self.ready {
+                let now = mono_ms();
+                if self.first_output_ms == 0 { self.first_output_ms = now; }
                 // El prompt (readline ya preparó el terminal): la fila del cursor acaba en «# »/«$ ».
-                let fila = self.vt.texto_fila(self.vt.y);
-                let prompt = self.vt.x >= 2 && self.vt.x <= fila.len() + 1
-                    && matches!(fila.last(), Some(b'#') | Some(b'$') | Some(b'>'));
-                if prompt || ahora.saturating_sub(self.primera_salida_ms) > 5000 {
-                    self.listo = true;
-                    println!("[{}] {} listo", self.etiqueta, self.nombre);
+                let row = self.vt.texto_fila(self.vt.y);
+                let prompt = self.vt.x >= 2 && self.vt.x <= row.len() + 1
+                    && matches!(row.last(), Some(b'#') | Some(b'$') | Some(b'>'));
+                if prompt || now.saturating_sub(self.first_output_ms) > 5000 {
+                    self.ready = true;
+                    println!("[{}] {} listo", self.label, self.name);
                 }
             }
         }
-        if self.viva {
+        if self.alive {
             let mut st = 0i32;
             if sc::sys_waitpid(self.pid, &mut st as *mut i32, WNOHANG) == self.pid as i64 {
-                self.viva = false;
-                println!("[{}] {} termino por su cuenta (estado {:#x})", self.etiqueta, self.nombre, st);
-                cambio = true;
+                self.alive = false;
+                println!("[{}] {} termino por su cuenta (estado {:#x})", self.label, self.name, st);
+                changed = true;
             }
         }
-        cambio
+        changed
     }
 
     /// Escribe en el maestro (lo que se teclea, o las respuestas del emulador).
-    pub fn escribir(&mut self, datos: &[u8]) {
-        let mut hecho = 0;
-        let mut intentos = 0;
-        while hecho < datos.len() && intentos < 200 {
-            let n = sc::sys_write(self.master, datos[hecho..].as_ptr(), datos.len() - hecho);
-            if n > 0 { hecho += n as usize; continue; }
-            intentos += 1;
+    pub fn write(&mut self, data: &[u8]) {
+        let mut written = 0;
+        let mut attempts = 0;
+        while written < data.len() && attempts < 200 {
+            let n = sc::sys_write(self.master, data[written..].as_ptr(), data.len() - written);
+            if n > 0 { written += n as usize; continue; }
+            attempts += 1;
             portix_rt::yield_now();
         }
     }
 
     /// Una tecla (código de `poll_key_code`): bytes xterm al maestro y la cuenta de lo pendiente.
-    pub fn tecla(&mut self, codigo: u32) {
+    pub fn send_key(&mut self, code: u32) {
         let mut v = Vec::new();
-        crate::vt::tecla(codigo, self.vt.cursor_aplicacion, &mut v);
-        match codigo {
-            0x0A | 0x0D => self.pendiente.clear(),
-            0x08 | 0x7F => { self.pendiente.pop(); }
-            0x20..=0x7E => self.pendiente.push(codigo as u8 as char),
+        crate::vt::tecla(code, self.vt.cursor_aplicacion, &mut v);
+        match code {
+            0x0A | 0x0D => self.pending.clear(),
+            0x08 | 0x7F => { self.pending.pop(); }
+            0x20..=0x7E => self.pending.push(code as u8 as char),
             _ => {}
         }
-        if !v.is_empty() { self.escribir(&v); }
+        if !v.is_empty() { self.write(&v); }
     }
 
     /// Nuevo tamaño de la rejilla: emulador y pty (el núcleo avisa con SIGWINCH).
-    pub fn redimensionar(&mut self, filas: usize, cols: usize) {
-        self.vt.redimensionar(filas, cols);
+    pub fn redimensionar(&mut self, rows: usize, cols: usize) {
+        self.vt.redimensionar(rows, cols);
         let ws = sc::WinSize { ws_row: self.vt.filas as u16, ws_col: self.vt.cols as u16, ws_xpixel: (self.vt.cols * 8) as u16, ws_ypixel: (self.vt.filas * crate::CEL_H) as u16 };
         let _ = sc::sys_ioctl(self.master, sc::TIOCSWINSZ, &ws as *const _ as usize);
-        println!("[{}] rejilla {}x{}", self.etiqueta, self.vt.filas, self.vt.cols);
+        println!("[{}] rejilla {}x{}", self.label, self.vt.filas, self.vt.cols);
     }
 
     /// Texto escrito por el gestor en la rejilla (no por el programa), p. ej. un aviso.
-    pub fn aviso(&mut self, texto: &str) {
+    pub fn notice(&mut self, text: &str) {
         self.vt.alimentar(b"\r\n\x1b[33m");
-        self.vt.alimentar(texto.as_bytes());
+        self.vt.alimentar(text.as_bytes());
         self.vt.alimentar(b"\x1b[0m\r\n");
         self.vt.tomar_lineas();
     }
 
     /// Cierra la sesión como al cerrar la ventana de un terminal: SIGHUP al programa y a su grupo
     /// en primer plano, espera (1 s) y SIGKILL si sigue; se recoge y se cierra el maestro.
-    pub fn terminar(&mut self) {
-        if self.viva {
+    pub fn terminate(&mut self) {
+        if self.alive {
             let mut pg: i32 = 0;
             let _ = sc::sys_ioctl(self.master, TIOCGPGRP, &mut pg as *mut i32 as usize);
             let _ = sc::sys_kill(self.pid, SIGHUP);
             if pg > 0 && pg != self.pid { let _ = sc::sys_kill(-pg, SIGHUP); }
             let mut st = 0i32;
-            let limite = mono_ms() + 1000;
-            let mut recogido = false;
-            while mono_ms() < limite {
-                if sc::sys_waitpid(self.pid, &mut st as *mut i32, WNOHANG) == self.pid as i64 { recogido = true; break; }
+            let limit = mono_ms() + 1000;
+            let mut reaped = false;
+            while mono_ms() < limit {
+                if sc::sys_waitpid(self.pid, &mut st as *mut i32, WNOHANG) == self.pid as i64 { reaped = true; break; }
                 // Que el programa pueda escribir mientras se va (la tubería no se llena).
                 let mut buf = [0u8; 256];
                 let _ = sc::sys_read(self.master, buf.as_mut_ptr(), buf.len());
                 portix_rt::yield_now();
             }
-            let senal = if recogido { "SIGHUP" } else {
+            let signal_name = if reaped { "SIGHUP" } else {
                 let _ = sc::sys_kill(self.pid, SIGKILL);
                 let _ = sc::sys_waitpid(self.pid, &mut st as *mut i32, 0);
                 "SIGKILL tras SIGHUP"
             };
-            self.viva = false;
-            println!("[{}] {} terminado ({}, estado {:#x})", self.etiqueta, self.nombre, senal, st);
+            self.alive = false;
+            println!("[{}] {} terminado ({}, estado {:#x})", self.label, self.name, signal_name, st);
         }
         if self.master >= 0 {
             let _ = sc::sys_close(self.master);
@@ -295,8 +295,8 @@ pub fn help_line(l: &'static str, without_bash: bool) -> &'static str {
 }
 
 /// Aviso que se escribe en la Terminal (y en la serie) cuando abre /bin/sh en vez de bash.
-pub fn announce_without_bash(s: &mut Sesion) {
+pub fn announce_without_bash(s: &mut PtySession) {
     let notice = alloc::format!("Esta imagen no trae bash: esta es la /bin/sh de Portix. Para bash y nano (con red): {}", INSTALL_BASE);
-    println!("[{}] aviso: {}", s.etiqueta, notice);
-    s.aviso(&notice);
+    println!("[{}] aviso: {}", s.label, notice);
+    s.notice(&notice);
 }

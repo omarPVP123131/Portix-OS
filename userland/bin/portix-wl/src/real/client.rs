@@ -22,7 +22,7 @@ impl Client {
             // (índice 1 con count=0) hacía fallar wl_map_insert_at con EINVAL
             // silencioso → create_proxies → GDK "Error reading events".
             viewports: Vec::new(), data_device: 0, data_sources: Vec::new(), next_offer: 0xff000000,
-            tx: alloc::collections::VecDeque::new(), tx_bytes: 0, desbordado: false,
+            tx: alloc::collections::VecDeque::new(), tx_bytes: 0, overflowed: false,
         }
     }
 
@@ -54,8 +54,8 @@ impl Client {
     }
 
     /// [T-249] Encola `bytes` y escribe lo que quepa. Nunca espera: si la
-    /// cola pasaría de COLA_SALIDA_MAX, el cliente queda marcado como
-    /// desbordado, se devuelve COLA_LLENA y quien lo atiende lo desconecta.
+    /// cola pasaría de TX_QUEUE_MAX, el cliente queda marcado como
+    /// desbordado, se devuelve QUEUE_FULL y quien lo atiende lo desconecta.
     pub(super) fn encolar(&mut self, bytes: &[u8]) -> Result<(), i64> {
         self.encolar_fd(bytes, -1)
     }
@@ -64,31 +64,31 @@ impl Client {
     /// cola se queda con `fd` (lo cierra al enviarlo o al descartarlo).
     pub(super) fn encolar_fd(&mut self, bytes: &[u8], fd: i32) -> Result<(), i64> {
         log_txh(self.fd, bytes);
-        if self.desbordado || self.tx_bytes + bytes.len() > COLA_SALIDA_MAX {
-            if !self.desbordado {
+        if self.overflowed || self.tx_bytes + bytes.len() > TX_QUEUE_MAX {
+            if !self.overflowed {
                 println!("[T249-COLA-LLENA] fd={} pendientes={} nuevos={} limite={}",
-                         self.fd, self.tx_bytes, bytes.len(), COLA_SALIDA_MAX);
+                         self.fd, self.tx_bytes, bytes.len(), TX_QUEUE_MAX);
             }
-            self.desbordado = true;
+            self.overflowed = true;
             if fd >= 0 { let _ = syscall::sys_close(fd); }
-            return Err(COLA_LLENA);
+            return Err(QUEUE_FULL);
         }
         self.tx_bytes += bytes.len();
-        self.tx.push_back(Pendiente { datos: bytes.to_vec(), hecho: 0, fd });
-        self.vaciar()
+        self.tx.push_back(PendingWrite { data: bytes.to_vec(), written: 0, fd });
+        self.flush()
     }
 
     /// Escribe lo encolado hasta que el socket no admita más (EAGAIN). Un
     /// error del socket (el cliente cerró) se devuelve tal cual.
-    pub(super) fn vaciar(&mut self) -> Result<(), i64> {
+    pub(super) fn flush(&mut self) -> Result<(), i64> {
         while let Some(p) = self.tx.front_mut() {
-            let n = send_once(self.fd, &p.datos[p.hecho..], p.fd);
+            let n = send_once(self.fd, &p.data[p.written..], p.fd);
             if n > 0 {
                 let n = n as usize;
-                p.hecho += n;
+                p.written += n;
                 self.tx_bytes -= n;
                 if p.fd >= 0 { let _ = syscall::sys_close(p.fd); p.fd = -1; }
-                if p.hecho >= p.datos.len() { self.tx.pop_front(); }
+                if p.written >= p.data.len() { self.tx.pop_front(); }
                 continue;
             }
             if n == -4 { continue; }
@@ -98,7 +98,7 @@ impl Client {
         Ok(())
     }
 
-    pub(super) fn pendiente(&self) -> bool { !self.tx.is_empty() }
+    pub(super) fn pending(&self) -> bool { !self.tx.is_empty() }
 
     pub(super) fn kind(&self, id: u32) -> Option<Kind> {
         self.objects.iter().find(|o| o.id == id).map(|o| o.kind)
@@ -210,7 +210,7 @@ impl Client {
 
     /// Complete a skipped frame: release the replaced buffer if any, exactly
     /// like the tail of `render`, so buffer pools never stall.
-    fn solo_liberar(&self, previous: Option<u32>, buffer_id: u32) -> Option<Vec<u8>> {
+    fn release_only(&self, previous: Option<u32>, buffer_id: u32) -> Option<Vec<u8>> {
         let mut out = Vec::new();
         if let Some(prev) = previous {
             if prev != buffer_id && self.kind(prev).is_some() {
@@ -240,7 +240,7 @@ impl Client {
         // secuencia, antes del xdg_surface.configure que la confirma.
         if decoration != 0 {
             header(&mut out, decoration, 0, 12);
-            put32(&mut out, DECORACION_SERVIDOR);
+            put32(&mut out, DECORATION_SERVER_SIDE);
         }
         // xdg_surface.configure(serial)
         header(&mut out, xdg, 0, 12);
@@ -253,18 +253,18 @@ impl Client {
     /// Antes del primer configure no se manda nada: `configure` incluye el
     /// modo. Después, decoration.configure(server_side) y un xdg_surface.
     /// configure nuevo que el cliente confirma con ack_configure.
-    pub(super) fn configurar_decoracion(&mut self, decoration: u32, pedido: u32) -> Option<Vec<u8>> {
+    pub(super) fn configure_decoration(&mut self, decoration: u32, requested: u32) -> Option<Vec<u8>> {
         let i = self.surfaces.iter().position(|s| s.decoration == decoration)?;
         let (configured, xdg, toplevel) = {
             let s = &self.surfaces[i];
             (s.configured, s.xdg, s.toplevel)
         };
-        println!("[T181-DECO] toplevel={} pedido={} modo=server_side", toplevel, pedido);
+        println!("[T181-DECO] toplevel={} pedido={} modo=server_side", toplevel, requested);
         let mut out = Vec::new();
         if !configured || xdg == 0 { return Some(out); }
         self.serial = self.serial.wrapping_add(1);
         header(&mut out, decoration, 0, 12);
-        put32(&mut out, DECORACION_SERVIDOR);
+        put32(&mut out, DECORATION_SERVER_SIDE);
         header(&mut out, xdg, 0, 12);
         put32(&mut out, self.serial);
         Some(out)
@@ -296,11 +296,11 @@ impl Client {
             Some(b) => *b,
             // wl_buffer.destroy after attach is legal; skip the frame but keep
             // the client alive and release the previous buffer as usual.
-            None => return self.solo_liberar(previous_buffer, buffer_id),
+            None => return self.release_only(previous_buffer, buffer_id),
         };
         let pool = match self.pools.iter().find(|p| p.id == b.pool) {
             Some(p) => p,
-            None => return self.solo_liberar(previous_buffer, buffer_id),
+            None => return self.release_only(previous_buffer, buffer_id),
         };
         if b.width == 0 || b.height == 0 || b.stride < b.width * 4 || (b.format != 0 && b.format != 1) {
             self.failed = true;
@@ -419,7 +419,7 @@ impl Client {
 
     // [HITO2] Entrega la seleccion vigente a ESTE cliente si esta enfocado:
     // data_offer + offer(mime)* + selection en su wl_data_device.
-    fn entregar_seleccion(&mut self) -> Result<bool, i64> {
+    fn deliver_selection(&mut self) -> Result<bool, i64> {
         if self.data_device == 0 { return Ok(false); }
         let (owner, source, mimes) = {
             let c = clip();
@@ -459,7 +459,7 @@ impl Client {
             put32(&mut out, serial);
             put32(&mut out, self.focus_surface);
             self.focused = false;
-            clip().enfocados.retain(|f| *f != self.fd);
+            clip().focused.retain(|f| *f != self.fd);
             println!("[T006-FOCUS] enter=0 surface={}", self.focus_surface);
             self.encolar(&out)?;
             return Ok(true);
@@ -479,9 +479,9 @@ impl Client {
             self.focus_surface = surface;
             self.focused = true;
             println!("[T006-FOCUS] enter=1 fd={} surface={} keyboard={}", self.fd, surface, self.keyboard);
-        { let c = clip(); if !c.enfocados.contains(&self.fd) { c.enfocados.push(self.fd); } }
+        { let c = clip(); if !c.focused.contains(&self.fd) { c.focused.push(self.fd); } }
         self.encolar(&out)?;
-        let _ = self.entregar_seleccion()?;
+        let _ = self.deliver_selection()?;
         Ok(true)
     }
 

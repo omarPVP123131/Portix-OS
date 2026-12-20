@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """T-111 L1: pruebas en el anfitrión de la lógica de ventanas de portix-wm.
 
-Compila `userland/bin/portix-wm/src/ventanas.rs` (el mismo fichero que usa el gestor) con un
+Compila `userland/bin/portix-wm/src/window_logic.rs` (el mismo fichero que usa el gestor) con un
 arnés de `#[test]` y la mezcla alfa de portix-rt (`alpha_blend`, extraída de `gfx.rs`). Cubre lo
 que T-105 L6 borró sin probar: zonas de la barra de título, botones y área de cliente; apilamiento
 y foco con clic, Tab, menú y barra de tareas; maximizar y restaurar con `orig_*`; arrastre y
@@ -9,6 +9,8 @@ límites del puntero; mosaico sin solapes; mezcla alfa.
 
 Con `--antes [fichero]` compila otra versión con la misma API (por defecto la copia de
 `docs/evidencias/t111/ventanas_antes.rs`, la lógica de `ebb3427`) y enseña qué pruebas fallan.
+[T-268] La lógica vive ahora en `window_logic.rs`, con los nombres en inglés: la versión de
+`--antes` se compila tras cambiar sus nombres viejos por los de `OLD_NAMES`.
 """
 from __future__ import annotations
 
@@ -21,9 +23,39 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rust_anfitrion  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
-VENTANAS = RAIZ / "userland/bin/portix-wm/src/ventanas.rs"
+LOGIC = RAIZ / "userland/bin/portix-wm/src/window_logic.rs"
 ANTES = RAIZ / "docs/evidencias/t111/ventanas_antes.rs"
 GFX = RAIZ / "userland/crates/portix-rt/src/gfx.rs"
+
+# [T-268] Nombres de la API de ventanas.rs (y de ventanas_antes.rs) → los de window_logic.rs.
+OLD_NAMES = {
+    "Abrir": "Open", "BARRA_TITULO": "TITLE_BAR", "Cerrar": "Close", "ClicMenu": "MenuClick",
+    "Estado": "WindowState", "HUECO": "GAP", "MARGEN": "MARGIN", "MENU_ALTO": "MENU_HEIGHT",
+    "MENU_ANCHO": "MENU_WIDTH", "MENU_FILA": "MENU_ROW", "MENU_PRIMERA_FILA": "MENU_FIRST_ROW",
+    "MENU_SALIR": "MENU_EXIT", "Nada": "Nothing", "PESTANA_ANCHO": "TAB_WIDTH",
+    "PESTANA_INICIO": "TAB_START", "PESTANA_PASO": "TAB_STEP", "PESTANA_RESERVA": "TAB_RESERVED",
+    "RESERVA_TAREAS": "TASKBAR_RESERVED", "Salir": "Exit", "UMBRAL_ARRASTRE": "DRAG_THRESHOLD",
+    "abrir": "open", "alternar_maximizar": "toggle_maximize", "aplicar_mosaico": "apply_tiling",
+    "area_util": "usable_area", "arrastrar": "drag", "cambiar_escritorio": "switch_workspace",
+    "cerrar": "close", "cerrar_ventana": "close_window", "clic_barra_tareas": "click_taskbar",
+    "clic_menu": "click_menu", "clic_para_ventanas": "click_is_for_windows",
+    "clic_ventana": "click_window", "contiene": "contains", "dentro_de": "inside",
+    "empezar_arrastre": "start_drag", "en_barra": "on_title_bar",
+    "en_barra_de_tareas": "in_taskbar", "en_cerrar": "on_close", "en_cliente": "in_client",
+    "en_maximizar": "on_maximize", "en_minimizar": "on_minimize", "enfocar": "focus",
+    "entradas_barra_tareas": "taskbar_entries", "entrar_mosaico": "enter_tiling",
+    "fijar": "set_frame", "guardar_flotante": "save_floating", "limitar_puntero": "clamp_pointer",
+    "marco": "frame", "maximizada": "maximized", "menu_inicio": "start_menu_rect",
+    "minimizada": "minimized", "minimizar": "minimize", "minimizar_ventana": "minimize_window",
+    "mosaico": "tile_rects", "nuevo": "new", "orden_z": "z_order", "pestana_en": "tab_at",
+    "pestanas": "tabs", "salir_mosaico": "leave_tiling", "se_solapa": "overlaps",
+    "siguiente_tab": "next_tab", "soltar": "end_drag", "ventana_en": "window_at",
+}
+
+
+def translate_old_names(source: str) -> str:
+    """La fuente de una versión con los nombres viejos, con los de ahora."""
+    return re.sub(r"(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*", lambda m: OLD_NAMES.get(m.group(0), m.group(0)), source)
 
 
 def alpha_blend() -> str:
@@ -39,159 +71,159 @@ PRUEBAS = r'''
 const ANCHO: usize = 1024;
 const ALTO: usize = 768;
 
-fn tres() -> Vec<Estado> {
+fn tres() -> Vec<WindowState> {
     // Tres ventanas que se solapan en (300, 200), en el escritorio 1; z = 1, 2, 3.
     vec![
-        Estado::nuevo(100, 100, 400, 300, 1, 1, false),
-        Estado::nuevo(200, 150, 400, 300, 1, 2, false),
-        Estado::nuevo(250, 180, 400, 300, 1, 3, true),
+        WindowState::new(100, 100, 400, 300, 1, 1, false),
+        WindowState::new(200, 150, 400, 300, 1, 2, false),
+        WindowState::new(250, 180, 400, 300, 1, 3, true),
     ]
 }
 
-fn una_activa(ws: &[Estado]) -> Option<usize> {
+fn una_activa(ws: &[WindowState]) -> Option<usize> {
     let a: Vec<usize> = (0..ws.len()).filter(|&i| ws[i].active).collect();
     assert!(a.len() <= 1, "hay {} ventanas activas a la vez: {:?}", a.len(), a);
     a.first().copied()
 }
 
-fn la_de_arriba(ws: &[Estado], esc: usize) -> Option<usize> {
+fn la_de_arriba(ws: &[WindowState], esc: usize) -> Option<usize> {
     (0..ws.len()).filter(|&i| ws[i].visible && ws[i].workspace == esc).max_by_key(|&i| ws[i].z)
 }
 
 #[test]
 fn area_de_cliente() {
-    let w = Estado::nuevo(100, 50, 400, 300, 1, 1, true);
-    assert!(!w.en_cliente(300, 77) && w.en_cliente(300, 78), "el área de cliente empieza bajo la barra de 28 px");
-    assert!(w.en_cliente(100, 200) && !w.en_cliente(99, 200), "borde izquierdo");
-    assert!(w.en_cliente(499, 349) && !w.en_cliente(500, 349) && !w.en_cliente(499, 350), "borde derecho e inferior");
+    let w = WindowState::new(100, 50, 400, 300, 1, 1, true);
+    assert!(!w.in_client(300, 77) && w.in_client(300, 78), "el área de cliente empieza bajo la barra de 28 px");
+    assert!(w.in_client(100, 200) && !w.in_client(99, 200), "borde izquierdo");
+    assert!(w.in_client(499, 349) && !w.in_client(500, 349) && !w.in_client(499, 350), "borde derecho e inferior");
     // La superficie Wayland se compone en (x + 2, y + 30): su centro (donde pulsa la sonda) es cliente.
-    assert!(w.en_cliente(100 + 200, 50 + 30 + (300 - 30) / 2));
+    assert!(w.in_client(100 + 200, 50 + 30 + (300 - 30) / 2));
     let mut oculta = w.clone();
-    oculta.cerrar();
-    assert!(!oculta.en_cliente(300, 100), "una ventana cerrada no tiene área de cliente");
+    oculta.close();
+    assert!(!oculta.in_client(300, 100), "una ventana cerrada no tiene área de cliente");
 }
 
 #[test]
 fn barra_de_titulo() {
-    let w = Estado::nuevo(100, 50, 400, 300, 1, 1, true);
-    assert!(w.en_barra(300, 50) && w.en_barra(300, 77) && !w.en_barra(300, 78), "la barra mide 28 px");
-    assert!(w.en_barra(100, 60) && w.en_barra(499, 60) && !w.en_barra(99, 60) && !w.en_barra(500, 60), "todo el ancho");
+    let w = WindowState::new(100, 50, 400, 300, 1, 1, true);
+    assert!(w.on_title_bar(300, 50) && w.on_title_bar(300, 77) && !w.on_title_bar(300, 78), "la barra mide 28 px");
+    assert!(w.on_title_bar(100, 60) && w.on_title_bar(499, 60) && !w.on_title_bar(99, 60) && !w.on_title_bar(500, 60), "todo el ancho");
     // Donde pulsan las sondas para elevar y para el doble clic: barra, sin botón.
     for px in [100 + 80, 100 + 200] {
-        assert!(w.en_barra(px, 64) && !w.en_cerrar(px, 64) && !w.en_minimizar(px, 64) && !w.en_maximizar(px, 64));
+        assert!(w.on_title_bar(px, 64) && !w.on_close(px, 64) && !w.on_minimize(px, 64) && !w.on_maximize(px, 64));
     }
     let mut oculta = w.clone();
-    oculta.minimizar();
-    assert!(!oculta.en_barra(300, 60), "una ventana minimizada no recibe clics");
+    oculta.minimize();
+    assert!(!oculta.on_title_bar(300, 60), "una ventana minimizada no recibe clics");
 }
 
 #[test]
 fn botones_de_la_barra() {
-    let w = Estado::nuevo(100, 50, 400, 300, 1, 1, true);
-    assert!(w.en_cerrar(116, 64), "círculo rojo");
-    assert!(w.en_cerrar(100 + 400 - 15, 50 + 14), "[X] de la derecha (donde pulsan las sondas)");
-    assert!(!w.en_cerrar(100 + 400 - 27, 64) && !w.en_cerrar(100 + 400 - 4, 64), "bordes de la [X]");
-    assert!(w.en_minimizar(130, 64), "el círculo amarillo se dibuja en x + 30: tiene que minimizar");
-    assert!(w.en_maximizar(144, 64), "el círculo verde se dibuja en x + 44: tiene que maximizar");
-    assert!(!w.en_cerrar(130, 64) && !w.en_cerrar(144, 64) && !w.en_minimizar(144, 64));
+    let w = WindowState::new(100, 50, 400, 300, 1, 1, true);
+    assert!(w.on_close(116, 64), "círculo rojo");
+    assert!(w.on_close(100 + 400 - 15, 50 + 14), "[X] de la derecha (donde pulsan las sondas)");
+    assert!(!w.on_close(100 + 400 - 27, 64) && !w.on_close(100 + 400 - 4, 64), "bordes de la [X]");
+    assert!(w.on_minimize(130, 64), "el círculo amarillo se dibuja en x + 30: tiene que minimizar");
+    assert!(w.on_maximize(144, 64), "el círculo verde se dibuja en x + 44: tiene que maximizar");
+    assert!(!w.on_close(130, 64) && !w.on_close(144, 64) && !w.on_minimize(144, 64));
     for px in 100..500 {
         for py in 50..78 {
-            let n = w.en_cerrar(px, py) as u8 + w.en_minimizar(px, py) as u8 + w.en_maximizar(px, py) as u8;
+            let n = w.on_close(px, py) as u8 + w.on_minimize(px, py) as u8 + w.on_maximize(px, py) as u8;
             assert!(n <= 1, "zonas de botón solapadas en ({}, {})", px, py);
             if n == 1 {
-                assert!(w.en_barra(px, py), "botón fuera de la barra en ({}, {})", px, py);
+                assert!(w.on_title_bar(px, py), "botón fuera de la barra en ({}, {})", px, py);
             }
         }
     }
     let mut oculta = w.clone();
-    oculta.cerrar();
-    assert!(!oculta.en_cerrar(116, 64) && !oculta.en_minimizar(130, 64) && !oculta.en_maximizar(144, 64));
+    oculta.close();
+    assert!(!oculta.on_close(116, 64) && !oculta.on_minimize(130, 64) && !oculta.on_maximize(144, 64));
 }
 
 #[test]
 fn el_clic_va_a_la_de_arriba_y_la_sube() {
     let mut ws = tres();
     let mut z = 3;
-    assert_eq!(ventana_en(&ws, 1, 300, 200), Some(2), "el clic en la zona común va a la de z mayor");
-    assert_eq!(ventana_en(&ws, 1, 120, 120), Some(0), "donde solo está la de abajo, a ella");
-    assert_eq!(ventana_en(&ws, 2, 300, 200), None, "otro escritorio no recibe clics");
-    clic_ventana(&mut ws, 0, &mut z);
+    assert_eq!(window_at(&ws, 1, 300, 200), Some(2), "el clic en la zona común va a la de z mayor");
+    assert_eq!(window_at(&ws, 1, 120, 120), Some(0), "donde solo está la de abajo, a ella");
+    assert_eq!(window_at(&ws, 2, 300, 200), None, "otro escritorio no recibe clics");
+    click_window(&mut ws, 0, &mut z);
     assert_eq!(una_activa(&ws), Some(0));
-    assert_eq!(ventana_en(&ws, 1, 300, 200), Some(0), "tras el clic queda encima");
-    assert_eq!(orden_z(&ws).last(), Some(&0), "y se pinta la última");
+    assert_eq!(window_at(&ws, 1, 300, 200), Some(0), "tras el clic queda encima");
+    assert_eq!(z_order(&ws).last(), Some(&0), "y se pinta la última");
 }
 
 #[test]
 fn orden_de_pintado_y_de_clic() {
     // Seis ventanas apiladas en el mismo punto, con z desordenadas.
     let zs = [4usize, 9, 1, 7, 3, 8];
-    let mut ws: Vec<Estado> = zs.iter().map(|&z| Estado::nuevo(100, 100, 300, 200, 1, z, false)).collect();
-    assert_eq!(orden_z(&ws), vec![2, 4, 0, 3, 5, 1], "se pintan de z menor a mayor");
-    assert_eq!(ventana_en(&ws, 1, 200, 200), Some(1), "el clic va a la de z mayor");
-    ws[1].cerrar();
-    assert_eq!(ventana_en(&ws, 1, 200, 200), Some(5), "una cerrada no tapa a las de debajo");
+    let mut ws: Vec<WindowState> = zs.iter().map(|&z| WindowState::new(100, 100, 300, 200, 1, z, false)).collect();
+    assert_eq!(z_order(&ws), vec![2, 4, 0, 3, 5, 1], "se pintan de z menor a mayor");
+    assert_eq!(window_at(&ws, 1, 200, 200), Some(1), "el clic va a la de z mayor");
+    ws[1].close();
+    assert_eq!(window_at(&ws, 1, 200, 200), Some(5), "una cerrada no tapa a las de debajo");
     ws[5].workspace = 2;
-    assert_eq!(ventana_en(&ws, 1, 200, 200), Some(3), "ni una de otro escritorio");
+    assert_eq!(window_at(&ws, 1, 200, 200), Some(3), "ni una de otro escritorio");
     let mut z = 9;
     for i in [2, 0, 4] {
-        clic_ventana(&mut ws, i, &mut z);
-        assert_eq!(*orden_z(&ws).last().unwrap(), i, "cada clic deja la pulsada la última en pintarse");
-        assert_eq!(ventana_en(&ws, 1, 200, 200), Some(i));
+        click_window(&mut ws, i, &mut z);
+        assert_eq!(*z_order(&ws).last().unwrap(), i, "cada clic deja la pulsada la última en pintarse");
+        assert_eq!(window_at(&ws, 1, 200, 200), Some(i));
     }
-    let o = orden_z(&ws);
+    let o = z_order(&ws);
     assert_eq!(&o[o.len() - 3..], &[2, 0, 4], "y las anteriores quedan debajo en el orden de los clics");
 }
 
 #[test]
 fn menu_de_inicio() {
     let bar_y = ALTO - 46;
-    let m = menu_inicio(ALTO);
+    let m = start_menu_rect(ALTO);
     assert_eq!(m, Rect::new(16, ALTO - 376, 260, 320));
     // [T-111 L3, T-112] Las 10 del menú de portix-wm (con «Consola de recuperación», «Instalar en
     // un disco» y «Ayuda»): la última acaba justo en la raya de «Salir al Shell».
-    let filas = 10;
-    assert!(MENU_PRIMERA_FILA + MENU_FILA * filas <= MENU_SALIR, "las 10 filas caben encima de Salir");
-    for f in 0..filas {
+    let rows = 10;
+    assert!(MENU_FIRST_ROW + MENU_ROW * rows <= MENU_EXIT, "las 10 filas caben encima de Salir");
+    for f in 0..rows {
         let y = m.y + 76 + f * 22;
-        assert_eq!(clic_menu(100, y, ALTO, filas, bar_y), ClicMenu::Abrir(f));
-        assert_eq!(clic_menu(100, y + 21, ALTO, filas, bar_y), ClicMenu::Abrir(f), "toda la fila");
+        assert_eq!(click_menu(100, y, ALTO, rows, bar_y), MenuClick::Open(f));
+        assert_eq!(click_menu(100, y + 21, ALTO, rows, bar_y), MenuClick::Open(f), "toda la fila");
     }
-    assert_eq!(clic_menu(100, m.y + 75, ALTO, filas, bar_y), ClicMenu::Nada, "encima de la primera fila");
-    assert_eq!(clic_menu(100, m.y + 76 + 22 * filas, ALTO, filas, bar_y), ClicMenu::Salir, "debajo de la última, Salir");
-    assert_eq!(clic_menu(100, m.y + 76 + 22 * 9, ALTO, 9, bar_y), ClicMenu::Nada, "con 9 filas queda un hueco sin nada");
-    assert_eq!(clic_menu(100, m.y + 296, ALTO, filas, bar_y), ClicMenu::Salir);
-    assert_eq!(clic_menu(100, m.y + 319, ALTO, filas, bar_y), ClicMenu::Salir);
-    assert_eq!(clic_menu(m.x + 260, m.y + 100, ALTO, filas, bar_y), ClicMenu::Cerrar, "un clic fuera, a la derecha, lo cierra");
-    assert_eq!(clic_menu(600, 100, ALTO, filas, bar_y), ClicMenu::Cerrar, "un clic en el escritorio lo cierra");
-    assert_eq!(clic_menu(600, bar_y + 10, ALTO, filas, bar_y), ClicMenu::Nada, "un clic en la barra de tareas lo deja a la barra");
+    assert_eq!(click_menu(100, m.y + 75, ALTO, rows, bar_y), MenuClick::Nothing, "encima de la primera fila");
+    assert_eq!(click_menu(100, m.y + 76 + 22 * rows, ALTO, rows, bar_y), MenuClick::Exit, "debajo de la última, Salir");
+    assert_eq!(click_menu(100, m.y + 76 + 22 * 9, ALTO, 9, bar_y), MenuClick::Nothing, "con 9 filas queda un hueco sin nada");
+    assert_eq!(click_menu(100, m.y + 296, ALTO, rows, bar_y), MenuClick::Exit);
+    assert_eq!(click_menu(100, m.y + 319, ALTO, rows, bar_y), MenuClick::Exit);
+    assert_eq!(click_menu(m.x + 260, m.y + 100, ALTO, rows, bar_y), MenuClick::Close, "un clic fuera, a la derecha, lo cierra");
+    assert_eq!(click_menu(600, 100, ALTO, rows, bar_y), MenuClick::Close, "un clic en el escritorio lo cierra");
+    assert_eq!(click_menu(600, bar_y + 10, ALTO, rows, bar_y), MenuClick::Nothing, "un clic en la barra de tareas lo deja a la barra");
     // [T-111 L3] El clic en el menú abierto o en la barra no llega a la ventana de debajo.
-    assert!(!clic_para_ventanas(100, m.y + 76 + 7 * 22 + 11, ALTO, true, bar_y), "una fila del menu abierto no es de la ventana de debajo");
-    assert!(clic_para_ventanas(100, m.y + 76 + 7 * 22 + 11, ALTO, false, bar_y), "con el menu cerrado ese punto es de las ventanas");
-    assert!(clic_para_ventanas(600, 100, ALTO, true, bar_y), "fuera del menu, aunque este abierto, si");
-    assert!(!clic_para_ventanas(60, bar_y + 20, ALTO, false, bar_y), "la barra de tareas no es de las ventanas");
+    assert!(!click_is_for_windows(100, m.y + 76 + 7 * 22 + 11, ALTO, true, bar_y), "una fila del menu abierto no es de la ventana de debajo");
+    assert!(click_is_for_windows(100, m.y + 76 + 7 * 22 + 11, ALTO, false, bar_y), "con el menu cerrado ese punto es de las ventanas");
+    assert!(click_is_for_windows(600, 100, ALTO, true, bar_y), "fuera del menu, aunque este abierto, si");
+    assert!(!click_is_for_windows(60, bar_y + 20, ALTO, false, bar_y), "la barra de tareas no es de las ventanas");
 }
 
 #[test]
 fn tab_enfoca_la_siguiente_y_la_sube() {
     let mut ws = tres();
-    ws.push(Estado::nuevo(0, 0, 100, 100, 2, 4, false)); // otro escritorio
-    ws.push(Estado::nuevo(0, 0, 100, 100, 1, 5, false));
-    ws[4].cerrar(); // cerrada
+    ws.push(WindowState::new(0, 0, 100, 100, 2, 4, false)); // otro escritorio
+    ws.push(WindowState::new(0, 0, 100, 100, 1, 5, false));
+    ws[4].close(); // cerrada
     let mut z = 5;
     assert_eq!(tab(&mut ws, 1, &mut z), Some(0), "tras la última da la vuelta y salta cerradas y otros escritorios");
     assert_eq!(una_activa(&ws), Some(0));
     assert_eq!(la_de_arriba(&ws, 1), Some(0), "con Tab la ventana enfocada queda encima: el teclado va a una ventana que se ve");
     assert_eq!(tab(&mut ws, 1, &mut z), Some(1));
     assert_eq!(la_de_arriba(&ws, 1), Some(1));
-    assert_eq!(ventana_en(&ws, 1, 300, 200), Some(1));
+    assert_eq!(window_at(&ws, 1, 300, 200), Some(1));
 }
 
 #[test]
 fn abrir_desde_el_menu_la_deja_activa_y_encima() {
     let mut ws = tres();
     let mut z = 3;
-    ws[0].cerrar();
-    abrir(&mut ws, 0, &mut z);
+    ws[0].close();
+    open(&mut ws, 0, &mut z);
     assert!(ws[0].visible);
     assert_eq!(una_activa(&ws), Some(0), "abrir desde el menú quita el foco a las demás");
     assert_eq!(la_de_arriba(&ws, 1), Some(0), "y no la deja tapada");
@@ -200,26 +232,26 @@ fn abrir_desde_el_menu_la_deja_activa_y_encima() {
 #[test]
 fn cerrar_la_activa_pasa_el_foco_a_la_de_arriba() {
     let mut ws = tres();
-    cerrar_ventana(&mut ws, 2);
-    assert!(!ws[2].visible && !ws[2].en_barra_de_tareas());
+    close_window(&mut ws, 2);
+    assert!(!ws[2].visible && !ws[2].in_taskbar());
     assert_eq!(una_activa(&ws), Some(1), "tras cerrar, el teclado va a la de más arriba");
-    cerrar_ventana(&mut ws, 0); // no era la activa: el foco no cambia
+    close_window(&mut ws, 0); // no era la activa: el foco no cambia
     assert_eq!(una_activa(&ws), Some(1));
 }
 
 #[test]
 fn cambiar_de_escritorio_enfoca_la_de_arriba() {
     let mut ws = tres();
-    ws.push(Estado::nuevo(0, 0, 100, 100, 4, 1, false)); // la tienda, sola en el escritorio 4
-    ws.push(Estado::nuevo(0, 0, 100, 100, 2, 5, false));
-    ws.push(Estado::nuevo(0, 0, 100, 100, 2, 6, false));
-    cambiar_escritorio(&mut ws, 4);
+    ws.push(WindowState::new(0, 0, 100, 100, 4, 1, false)); // la tienda, sola en el escritorio 4
+    ws.push(WindowState::new(0, 0, 100, 100, 2, 5, false));
+    ws.push(WindowState::new(0, 0, 100, 100, 2, 6, false));
+    switch_workspace(&mut ws, 4);
     assert_eq!(una_activa(&ws), Some(3), "en el escritorio 4 el teclado va a su única ventana");
-    cambiar_escritorio(&mut ws, 2);
+    switch_workspace(&mut ws, 2);
     assert_eq!(una_activa(&ws), Some(5), "a la de más arriba del nuevo escritorio");
-    cambiar_escritorio(&mut ws, 3);
+    switch_workspace(&mut ws, 3);
     assert_eq!(una_activa(&ws), None, "un escritorio vacío no deja el foco en una ventana que no se ve");
-    cambiar_escritorio(&mut ws, 1);
+    switch_workspace(&mut ws, 1);
     assert_eq!(una_activa(&ws), Some(2));
 }
 
@@ -227,122 +259,122 @@ fn cambiar_de_escritorio_enfoca_la_de_arriba() {
 fn barra_de_tareas_minimiza_y_devuelve() {
     let mut ws = tres();
     let mut z = 3;
-    assert_eq!(entradas_barra_tareas(&ws, 1), vec![0, 1, 2]);
-    clic_barra_tareas(&mut ws, 2, &mut z); // la activa: se minimiza
+    assert_eq!(taskbar_entries(&ws, 1), vec![0, 1, 2]);
+    click_taskbar(&mut ws, 2, &mut z); // la activa: se minimiza
     assert!(!ws[2].visible);
-    assert_eq!(entradas_barra_tareas(&ws, 1), vec![0, 1, 2], "una ventana minimizada sigue en la barra de tareas");
+    assert_eq!(taskbar_entries(&ws, 1), vec![0, 1, 2], "una ventana minimizada sigue en la barra de tareas");
     assert_eq!(una_activa(&ws), Some(1));
-    clic_barra_tareas(&mut ws, 2, &mut z); // vuelve
-    assert!(ws[2].visible && !ws[2].minimizada);
+    click_taskbar(&mut ws, 2, &mut z); // vuelve
+    assert!(ws[2].visible && !ws[2].minimized);
     assert_eq!(una_activa(&ws), Some(2));
     assert_eq!(la_de_arriba(&ws, 1), Some(2));
-    clic_barra_tareas(&mut ws, 0, &mut z); // una inactiva: se enfoca
+    click_taskbar(&mut ws, 0, &mut z); // una inactiva: se enfoca
     assert_eq!(una_activa(&ws), Some(0), "elegir otra en la barra deja una sola activa");
     assert_eq!(la_de_arriba(&ws, 1), Some(0));
-    minimizar_ventana(&mut ws, 1);
-    cerrar_ventana(&mut ws, 1);
-    assert!(!entradas_barra_tareas(&ws, 1).contains(&1), "cerrada ya no está en la barra");
+    minimize_window(&mut ws, 1);
+    close_window(&mut ws, 1);
+    assert!(!taskbar_entries(&ws, 1).contains(&1), "cerrada ya no está en la barra");
 }
 
 #[test]
 fn pestanas_solo_donde_se_dibujan() {
     // Barra de 1008 px (pantalla de 1024): caben 2 pestañas antes del reloj (como dibujaba ebb3427).
     let (bar_x, bar_w) = (8usize, 1008usize);
-    let ws: Vec<Estado> = (0..8).map(|i| Estado::nuevo(0, 0, 100, 100, 1, i + 1, false)).collect();
-    let p = pestanas(&ws, 1, bar_x, bar_w);
+    let ws: Vec<WindowState> = (0..8).map(|i| WindowState::new(0, 0, 100, 100, 1, i + 1, false)).collect();
+    let p = tabs(&ws, 1, bar_x, bar_w);
     assert_eq!(p, vec![(0, 294), (1, 414)]);
     for &(_, x) in &p {
-        assert!(x + PESTANA_ANCHO <= bar_x + bar_w - PESTANA_RESERVA, "pestaña en x={} encima del reloj", x);
+        assert!(x + TAB_WIDTH <= bar_x + bar_w - TAB_RESERVED, "pestaña en x={} encima del reloj", x);
     }
-    assert_eq!(pestana_en(&ws, 1, bar_x, bar_w, 300), Some(0));
-    assert_eq!(pestanas(&ws, 1, 8, 1904).len(), 8, "en 1920 px caben las 8");
-    assert_eq!(pestana_en(&ws, 1, bar_x, bar_w, 410), None, "entre pestañas no hay ninguna");
-    assert_eq!(pestana_en(&ws, 1, bar_x, bar_w, 534 + 10), None, "detrás de la última dibujada, el clic no elige una ventana invisible");
+    assert_eq!(tab_at(&ws, 1, bar_x, bar_w, 300), Some(0));
+    assert_eq!(tabs(&ws, 1, 8, 1904).len(), 8, "en 1920 px caben las 8");
+    assert_eq!(tab_at(&ws, 1, bar_x, bar_w, 410), None, "entre pestañas no hay ninguna");
+    assert_eq!(tab_at(&ws, 1, bar_x, bar_w, 534 + 10), None, "detrás de la última dibujada, el clic no elige una ventana invisible");
 }
 
 #[test]
 fn maximizar_y_restaurar_con_orig() {
-    let mut w = Estado::nuevo(100, 100, 400, 300, 1, 1, true);
+    let mut w = WindowState::new(100, 100, 400, 300, 1, 1, true);
     // La arrastra primero: restaurar tiene que volver a donde la dejó el usuario.
-    w.empezar_arrastre(150, 110);
-    assert!(w.arrastrar(250, 210, ANCHO, ALTO));
-    w.soltar();
-    let flotante = w.marco();
+    w.start_drag(150, 110);
+    assert!(w.drag(250, 210, ANCHO, ALTO));
+    w.end_drag();
+    let flotante = w.frame();
     assert_eq!(flotante, Rect::new(200, 200, 400, 300));
-    w.alternar_maximizar(ANCHO, ALTO);
-    assert!(w.maximizada, "el botón verde / doble clic maximiza");
-    assert_eq!(w.marco(), area_util(ANCHO, ALTO), "maximizada ocupa el área útil (sin la barra de tareas)");
-    assert_eq!(area_util(ANCHO, ALTO), Rect::new(10, 10, 1004, 703));
-    w.empezar_arrastre(300, 20);
-    assert!(!w.arrastrar(600, 400, ANCHO, ALTO), "una ventana maximizada no se arrastra");
-    assert_eq!(w.marco(), area_util(ANCHO, ALTO));
-    w.alternar_maximizar(ANCHO, ALTO);
-    assert!(!w.maximizada);
-    assert_eq!(w.marco(), flotante, "restaurar vuelve a la posición y el tamaño de antes");
+    w.toggle_maximize(ANCHO, ALTO);
+    assert!(w.maximized, "el botón verde / doble clic maximiza");
+    assert_eq!(w.frame(), usable_area(ANCHO, ALTO), "maximizada ocupa el área útil (sin la barra de tareas)");
+    assert_eq!(usable_area(ANCHO, ALTO), Rect::new(10, 10, 1004, 703));
+    w.start_drag(300, 20);
+    assert!(!w.drag(600, 400, ANCHO, ALTO), "una ventana maximizada no se arrastra");
+    assert_eq!(w.frame(), usable_area(ANCHO, ALTO));
+    w.toggle_maximize(ANCHO, ALTO);
+    assert!(!w.maximized);
+    assert_eq!(w.frame(), flotante, "restaurar vuelve a la posición y el tamaño de antes");
 }
 
 #[test]
 fn salir_del_mosaico_vuelve_a_donde_estaba() {
     let mut ws = tres();
-    ws[0].empezar_arrastre(110, 110);
-    ws[0].arrastrar(310, 260, ANCHO, ALTO);
-    ws[0].soltar();
-    let antes: Vec<Rect> = ws.iter().map(|w| w.marco()).collect();
-    entrar_mosaico(&mut ws, 1, ANCHO, ALTO);
-    assert_ne!(ws[0].marco(), antes[0]);
-    salir_mosaico(&mut ws);
-    let despues: Vec<Rect> = ws.iter().map(|w| w.marco()).collect();
-    assert_eq!(despues, antes, "al salir del mosaico cada ventana vuelve a su sitio, también la arrastrada");
+    ws[0].start_drag(110, 110);
+    ws[0].drag(310, 260, ANCHO, ALTO);
+    ws[0].end_drag();
+    let before: Vec<Rect> = ws.iter().map(|w| w.frame()).collect();
+    enter_tiling(&mut ws, 1, ANCHO, ALTO);
+    assert_ne!(ws[0].frame(), before[0]);
+    leave_tiling(&mut ws);
+    let after: Vec<Rect> = ws.iter().map(|w| w.frame()).collect();
+    assert_eq!(after, before, "al salir del mosaico cada ventana vuelve a su sitio, también la arrastrada");
     // Maximizada al entrar: al salir vuelve a su posición flotante, no al tamaño maximizado.
-    ws[1].alternar_maximizar(ANCHO, ALTO);
-    entrar_mosaico(&mut ws, 1, ANCHO, ALTO);
-    salir_mosaico(&mut ws);
-    assert_eq!(ws[1].marco(), antes[1]);
+    ws[1].toggle_maximize(ANCHO, ALTO);
+    enter_tiling(&mut ws, 1, ANCHO, ALTO);
+    leave_tiling(&mut ws);
+    assert_eq!(ws[1].frame(), before[1]);
 }
 
 #[test]
 fn arrastre_con_umbral_y_dentro_de_la_pantalla() {
-    let mut w = Estado::nuevo(100, 100, 400, 300, 1, 1, true);
-    w.empezar_arrastre(150, 110);
-    assert!(!w.arrastrar(153, 113, ANCHO, ALTO), "un clic quieto (3 px) no mueve la ventana");
+    let mut w = WindowState::new(100, 100, 400, 300, 1, 1, true);
+    w.start_drag(150, 110);
+    assert!(!w.drag(153, 113, ANCHO, ALTO), "un clic quieto (3 px) no mueve la ventana");
     assert_eq!((w.x, w.y), (100, 100));
-    assert!(w.arrastrar(160, 130, ANCHO, ALTO));
+    assert!(w.drag(160, 130, ANCHO, ALTO));
     assert_eq!((w.target_x, w.target_y), (110, 120), "la ventana sigue al puntero con el mismo desfase");
-    w.arrastrar(5000, 5000, ANCHO, ALTO);
+    w.drag(5000, 5000, ANCHO, ALTO);
     assert_eq!((w.target_x, w.target_y), (ANCHO - 400, ALTO - 300), "no sale por la derecha ni por abajo");
-    w.arrastrar(0, 0, ANCHO, ALTO);
+    w.drag(0, 0, ANCHO, ALTO);
     assert_eq!((w.target_x, w.target_y), (0, 0), "ni por la izquierda ni por arriba");
-    assert!(w.soltar());
+    assert!(w.end_drag());
     assert_eq!((w.x, w.y), (0, 0), "al soltar queda en el destino");
-    assert!(!w.soltar() && !w.arrastrar(300, 300, ANCHO, ALTO), "sin botón pulsado no hay arrastre");
+    assert!(!w.end_drag() && !w.drag(300, 300, ANCHO, ALTO), "sin botón pulsado no hay arrastre");
 }
 
 #[test]
 fn puntero_dentro_de_la_pantalla() {
-    assert_eq!(limitar_puntero(10, 20, ANCHO, ALTO), (10, 20));
-    assert_eq!(limitar_puntero(5000, 5000, ANCHO, ALTO), (ANCHO - 1, ALTO - 1));
-    assert_eq!(limitar_puntero(-5, -3, ANCHO, ALTO), (0, 0), "una coordenada negativa es el borde izquierdo/superior, no el derecho");
+    assert_eq!(clamp_pointer(10, 20, ANCHO, ALTO), (10, 20));
+    assert_eq!(clamp_pointer(5000, 5000, ANCHO, ALTO), (ANCHO - 1, ALTO - 1));
+    assert_eq!(clamp_pointer(-5, -3, ANCHO, ALTO), (0, 0), "una coordenada negativa es el borde izquierdo/superior, no el derecho");
 }
 
 #[test]
 fn mosaico_sin_solapes_con_cualquier_numero() {
-    let area = area_util(ANCHO, ALTO);
+    let area = usable_area(ANCHO, ALTO);
     for n in 1..=10usize {
-        let mut ws: Vec<Estado> = (0..n).map(|i| Estado::nuevo(20 + 3 * i, 30 + 2 * i, 300, 200, 1, i + 1, false)).collect();
-        ws.push(Estado::nuevo(5, 5, 50, 50, 2, 99, false)); // otro escritorio: no se toca
-        entrar_mosaico(&mut ws, 1, ANCHO, ALTO);
-        assert_eq!(ws[n].marco(), Rect::new(5, 5, 50, 50), "n={}: el mosaico movió una ventana de otro escritorio", n);
+        let mut ws: Vec<WindowState> = (0..n).map(|i| WindowState::new(20 + 3 * i, 30 + 2 * i, 300, 200, 1, i + 1, false)).collect();
+        ws.push(WindowState::new(5, 5, 50, 50, 2, 99, false)); // otro escritorio: no se toca
+        enter_tiling(&mut ws, 1, ANCHO, ALTO);
+        assert_eq!(ws[n].frame(), Rect::new(5, 5, 50, 50), "n={}: el mosaico movió una ventana de otro escritorio", n);
         for i in 0..n {
-            let r = ws[i].marco();
+            let r = ws[i].frame();
             assert!(r.w > 0 && r.h > 0, "n={}: ventana {} vacía", n, i);
-            assert!(r.dentro_de(&area), "n={}: ventana {} {:?} fuera del área útil {:?}", n, i, r, area);
+            assert!(r.inside(&area), "n={}: ventana {} {:?} fuera del área útil {:?}", n, i, r, area);
             for j in 0..i {
-                assert!(!r.se_solapa(&ws[j].marco()), "n={}: se solapan las ventanas {} {:?} y {} {:?}", n, j, ws[j].marco(), i, r);
+                assert!(!r.overlaps(&ws[j].frame()), "n={}: se solapan las ventanas {} {:?} y {} {:?}", n, j, ws[j].frame(), i, r);
             }
         }
     }
-    assert_eq!(mosaico(1, ANCHO, ALTO), vec![area]);
-    assert_eq!(mosaico(2, ANCHO, ALTO)[1], Rect::new(10 + 498 + 8, 10, 498, 703), "dos columnas como antes");
+    assert_eq!(tile_rects(1, ANCHO, ALTO), vec![area]);
+    assert_eq!(tile_rects(2, ANCHO, ALTO)[1], Rect::new(10 + 498 + 8, 10, 498, 703), "dos columnas como antes");
 }
 
 #[test]
@@ -381,11 +413,11 @@ fn mezcla_alfa() {
     for c in [medio >> 16 & 0xFF, medio >> 8 & 0xFF, medio & 0xFF] {
         assert!((127..=129).contains(&c), "blanco al 50 % sobre negro: {:06x}", medio);
     }
-    let mut anterior = 0;
+    let mut previous = 0;
     for a in 0..=255u8 {
         let r = alpha_blend(blanco, negro, a) >> 16 & 0xFF;
-        assert!(r >= anterior, "la mezcla tiene que crecer con alfa (a={})", a);
-        anterior = r;
+        assert!(r >= previous, "la mezcla tiene que crecer con alfa (a={})", a);
+        previous = r;
         let m = alpha_blend(rojo, azul, a);
         assert_eq!(m >> 8 & 0xFF, 0, "un canal a 0 en los dos sigue a 0");
         assert_eq!(m >> 24, 0, "no se sale de 24 bits");
@@ -437,11 +469,11 @@ TITULOS = [
 
 def arnes(ventanas: Path) -> str:
     ruta = str(ventanas).replace("\\", "/")
-    cabecera = f'#![allow(dead_code)]\nextern crate alloc;\n#[path = "{ruta}"]\nmod ventanas;\nuse ventanas::*;\n'
+    cabecera = f'#![allow(dead_code)]\nextern crate alloc;\n#[path = "{ruta}"]\nmod window_logic;\nuse window_logic::*;\n'
     return cabecera + alpha_blend() + PRUEBAS
 
 
-def resultados(ventanas: Path = VENTANAS) -> tuple[dict[str, bool] | None, str]:
+def resultados(ventanas: Path = LOGIC) -> tuple[dict[str, bool] | None, str]:
     """Compila y corre el arnés. Devuelve ({prueba: pasó}, salida); None si no hay rustc o no compila."""
     import subprocess
     import tempfile
@@ -452,6 +484,10 @@ def resultados(ventanas: Path = VENTANAS) -> tuple[dict[str, bool] | None, str]:
     with tempfile.TemporaryDirectory() as tmp:
         fuente = Path(tmp) / "t111_ventanas_host.rs"
         binario = Path(tmp) / "t111_ventanas_host"
+        if ventanas.resolve() != LOGIC.resolve():
+            translated = Path(tmp) / "window_logic.rs"
+            translated.write_text(translate_old_names(ventanas.read_text(encoding="utf-8")), encoding="utf-8")
+            ventanas = translated
         fuente.write_text(arnes(ventanas.resolve()), encoding="utf-8")
         r = subprocess.run([compilador, toolchain.mas(RAIZ), "--edition=2021", "--test", str(fuente),
                             "-o", str(binario)], cwd=RAIZ, capture_output=True, text=True, timeout=300)
@@ -484,7 +520,7 @@ class LogicaDeVentanas(unittest.TestCase):
                          "cada prueba respalda algún título y cada título nombra pruebas que existen")
 
     def test_logica_de_ventanas_de_portix_wm(self):
-        salida = rust_anfitrion.correr(self, "t111_ventanas_host", arnes(VENTANAS))
+        salida = rust_anfitrion.correr(self, "t111_ventanas_host", arnes(LOGIC))
         self.assertIn(f"test result: ok. {len(PRUEBAS_RUST)} passed", salida)
 
 

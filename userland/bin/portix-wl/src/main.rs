@@ -18,7 +18,7 @@ mod real;
 use alloc::vec::Vec;
 use portix_rt::println;
 
-fn uso() {
+fn usage() {
     println!("Uso: portix-wl --serve [--gl] [--once] [--client] [--exec <ruta> [args...]]");
     println!("  --serve   atiende clientes Wayland en /tmp/wayland-0");
     println!("  --gl      superficies con el camino GL");
@@ -35,7 +35,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
     let mut gl = false;
     let mut once = false;
     let mut client = false;
-    let mut simular_wm = false;
+    let mut simulate_wm = false;
     let mut exec_args: Vec<&[u8]> = Vec::new();
     let mut index = 1isize;
     while index < argc {
@@ -51,7 +51,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
             b"--gl" => gl = true,
             b"--once" => once = true,
             b"--client" => client = true,
-            b"--simular-wm" => simular_wm = true,
+            b"--simular-wm" => simulate_wm = true,
             b"--exec" => {
                 index += 1;
                 while index < argc {
@@ -65,7 +65,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
                 }
                 break;
             }
-            b"--help" | b"-h" => { uso(); return 0; }
+            b"--help" | b"-h" => { usage(); return 0; }
             _ => {
                 println!("portix-wl: argumento desconocido; use --serve [--once] [--exec <ruta> [args...]]");
                 return 2;
@@ -73,7 +73,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
         }
         index += 1;
     }
-    if serve && simular_wm {
+    if serve && simulate_wm {
         return real::run_wm_sim() as isize;
     }
     if serve {
@@ -92,6 +92,6 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
         println!("portix-wl {} (compositor Wayland de Portix)", portix_rt::PORTIX_VERSION);
         return 0;
     }
-    uso();
+    usage();
     2
 }

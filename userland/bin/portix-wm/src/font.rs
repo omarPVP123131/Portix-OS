@@ -199,7 +199,7 @@ pub const FONT_8X8: [[u8; 8]; 96] = [
 ];
 
 pub fn draw_char(fb: &portix_rt::Framebuffer, x: usize, y: usize, c: char, fg: u32) {
-    let c = sin_tilde(c);
+    let c = strip_accent(c);
     if c as u32 > 127 { return; } // sin glifo (antes `as u8` truncaba: U+0141 salía «A»)
     let b = c as u8;
     if b < 32 || b > 127 {
@@ -218,7 +218,7 @@ pub fn draw_char(fb: &portix_rt::Framebuffer, x: usize, y: usize, c: char, fg: u
 
 /// [T-111 L3] La fuente es ASCII: las vocales con tilde y la eñe se pintan con su letra base
 /// («Consola de recuperación» se leía «recuperacin»: el carácter se saltaba).
-pub fn sin_tilde(c: char) -> char {
+pub fn strip_accent(c: char) -> char {
     match c {
         'á' | 'à' | 'ä' => 'a', 'é' | 'è' | 'ë' => 'e', 'í' | 'ì' | 'ï' => 'i',
         'ó' | 'ò' | 'ö' => 'o', 'ú' | 'ù' | 'ü' => 'u', 'ñ' => 'n',

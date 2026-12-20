@@ -200,7 +200,7 @@ impl WaylandServer {
                 let _ = syscall::sys_close(fd);
                 let cl = clip();
                 cl.offers.retain(|(_, dfd, _)| *dfd != fd);
-                cl.enfocados.retain(|f| *f != fd);
+                cl.focused.retain(|f| *f != fd);
                 if cl.owner_fd == fd { cl.owner_fd = -1; cl.source = 0; cl.mimes.clear(); }
             }
         }
@@ -209,23 +209,23 @@ impl WaylandServer {
     /// [T-249] Corta a un cliente al que no se le puede escribir (cola de
     /// salida llena o socket roto) y deja el motivo en el serial. El WM sigue
     /// con los demás.
-    fn desconectar_por_envio(&mut self, n: usize, rc: i64) {
-        let (fd, pendientes, desbordado) = match self.clients.get(n).and_then(|c| c.as_ref()) {
-            Some(c) => (c.fd, c.tx_bytes, c.desbordado),
+    fn disconnect_on_send_error(&mut self, n: usize, rc: i64) {
+        let (fd, pending_bytes, overflowed) = match self.clients.get(n).and_then(|c| c.as_ref()) {
+            Some(c) => (c.fd, c.tx_bytes, c.overflowed),
             None => return,
         };
-        let motivo = if desbordado || rc == COLA_LLENA { "cola de salida llena" } else { "error al escribir" };
+        let reason = if overflowed || rc == QUEUE_FULL { "cola de salida llena" } else { "error al escribir" };
         println!("[T249-WL-DESCONECTA] slot={} fd={} motivo={} rc={} pendientes={} limite={}",
-                 n, fd, motivo, rc, pendientes, COLA_SALIDA_MAX);
+                 n, fd, reason, rc, pending_bytes, TX_QUEUE_MAX);
         self.close_slot(n);
     }
 
     /// Resultado de un envío del WM a un cliente: un error desconecta a ese
     /// cliente y no se propaga al bucle.
-    fn tras_envio(&mut self, n: usize, r: Result<bool, i64>) -> Result<bool, i64> {
+    fn after_send(&mut self, n: usize, r: Result<bool, i64>) -> Result<bool, i64> {
         match r {
             Ok(v) => Ok(v),
-            Err(e) => { self.desconectar_por_envio(n, e); Ok(false) }
+            Err(e) => { self.disconnect_on_send_error(n, e); Ok(false) }
         }
     }
 
@@ -264,12 +264,12 @@ impl WaylandServer {
         // [T-249] Lo que quedó en las colas de salida, sin esperar a nadie.
         for slot in 0..self.clients.len() {
             let r = match self.clients[slot].as_mut() {
-                Some(c) if c.desbordado => Err(COLA_LLENA),
-                Some(c) if c.pendiente() => c.vaciar(),
+                Some(c) if c.overflowed => Err(QUEUE_FULL),
+                Some(c) if c.pending() => c.flush(),
                 _ => Ok(()),
             };
             if let Err(e) = r {
-                self.desconectar_por_envio(slot, e);
+                self.disconnect_on_send_error(slot, e);
                 changed = true;
             }
         }
@@ -313,9 +313,9 @@ impl WaylandServer {
                 }
             }
             if let Err(-32) = outcome { disconnected = true; }
-            let desbordado = self.clients[slot].as_ref().map(|c| c.desbordado).unwrap_or(false);
-            if desbordado || outcome == Err(COLA_LLENA) {
-                self.desconectar_por_envio(slot, COLA_LLENA);
+            let overflowed = self.clients[slot].as_ref().map(|c| c.overflowed).unwrap_or(false);
+            if overflowed || outcome == Err(QUEUE_FULL) {
+                self.disconnect_on_send_error(slot, QUEUE_FULL);
                 changed = true;
                 continue;
             }
@@ -337,28 +337,28 @@ impl WaylandServer {
         loop {
             let item = { let c = clip(); if c.cancel_pend.is_empty() { None } else { Some(c.cancel_pend.remove(0)) } };
             let Some((fd, src)) = item else { break };
-            let mut enviado = false;
+            let mut sent = false;
             for slot in self.clients.iter_mut().flatten() {
                 if slot.fd == fd {
                     let mut out = Vec::new();
                     header(&mut out, src, 2, 8); // wl_data_source.cancelled
                     if slot.encolar(&out).is_ok() {
                         println!("[WL-CLIPBOARD] cancelled source={} ->fd={}", src, fd);
-                        enviado = true;
+                        sent = true;
                     }
                     break;
                 }
             }
-            if !enviado {
+            if !sent {
                 println!("[WL-CLIPBOARD] cancelled descartado source={} fd={}", src, fd);
             }
             changed = true;
         }
         // [HITO2] Reenvios del portapapeles: fd del destino al dueno (send).
         loop {
-            let reenvio = { let c = clip(); if c.reenvios.is_empty() { None } else { Some(c.reenvios.remove(0)) } };
-            let Some((owner_fd, source, mime, fd)) = reenvio else { break };
-            let mut entregado = false;
+            let forward = { let c = clip(); if c.reenvios.is_empty() { None } else { Some(c.reenvios.remove(0)) } };
+            let Some((owner_fd, source, mime, fd)) = forward else { break };
+            let mut delivered = false;
                 for slot in self.clients.iter_mut().flatten() {
                     if slot.fd == owner_fd {
                         let mut out = Vec::new();
@@ -372,17 +372,17 @@ impl WaylandServer {
                     // La cola se queda con el fd y lo cierra al enviarlo.
                     if slot.encolar_fd(&out, fd).is_ok() {
                         println!("[WL-CLIPBOARD] transfer mime={} ->fd={}", mime, owner_fd);
-                        entregado = true;
+                        delivered = true;
                     }
                     break;
                 }
             }
-            if !entregado && !self.clients.iter().flatten().any(|c| c.fd == owner_fd) {
+            if !delivered && !self.clients.iter().flatten().any(|c| c.fd == owner_fd) {
                 let _ = syscall::sys_close(fd);
             }
-            if !entregado { println!("[WL-CLIPBOARD] dueno ausente, transfer descartado"); }
+            if !delivered { println!("[WL-CLIPBOARD] dueno ausente, transfer descartado"); }
             changed = true;
-            let _ = entregado;
+            let _ = delivered;
         }
         Ok(changed)
     }
@@ -431,7 +431,7 @@ impl WaylandServer {
             Some(c) => c.set_focus(active),
             None => Ok(false),
         };
-        self.tras_envio(n, r)
+        self.after_send(n, r)
     }
 
     pub fn key_char(&mut self, ch: char) -> Result<bool, i64> {
@@ -445,7 +445,7 @@ impl WaylandServer {
                 Ok(false)
             }
         };
-        self.tras_envio(n, r)
+        self.after_send(n, r)
     }
 
     /// Usado por las pruebas internas del WM (T-006); el bucle principal
@@ -473,15 +473,15 @@ impl WaylandServer {
             Some(c) => c.pointer_input(mx, my, x0, y0, left, enabled),
             None => Ok(false),
         };
-        self.tras_envio(n, r)
+        self.after_send(n, r)
     }
 
     /// Cierre limpio pedido por el WM (boton X): xdg_toplevel.close.
     pub fn request_close_slot(&mut self, n: usize) -> Result<bool, i64> {
-        let r = self.request_close_slot_sin_corte(n);
-        self.tras_envio(n, r)
+        let r = self.request_close_slot_inner(n);
+        self.after_send(n, r)
     }
-    fn request_close_slot_sin_corte(&mut self, n: usize) -> Result<bool, i64> {
+    fn request_close_slot_inner(&mut self, n: usize) -> Result<bool, i64> {
         let c = match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
             Some(c) => c, None => return Ok(false),
         };
@@ -503,10 +503,10 @@ impl WaylandServer {
 
     /// Redimension pedido por el WM (agarre): configure con el tamano nuevo.
     pub fn request_resize_slot(&mut self, n: usize, w: u32, h: u32) -> Result<bool, i64> {
-        let r = self.request_resize_slot_sin_corte(n, w, h);
-        self.tras_envio(n, r)
+        let r = self.request_resize_slot_inner(n, w, h);
+        self.after_send(n, r)
     }
-    fn request_resize_slot_sin_corte(&mut self, n: usize, w: u32, h: u32) -> Result<bool, i64> {
+    fn request_resize_slot_inner(&mut self, n: usize, w: u32, h: u32) -> Result<bool, i64> {
         let c = match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
             Some(c) => c, None => return Ok(false),
         };

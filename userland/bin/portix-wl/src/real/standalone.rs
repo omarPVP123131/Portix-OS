@@ -26,13 +26,13 @@ fn serve(listener: i32, fb: Framebuffer, once: bool) -> i32 {
         // [T-249] Con salida pendiente también se espera a POLLOUT. Este
         // servidor sólo atiende a un cliente, así que esperarle no frena a
         // nadie más (el WM usa WaylandServer::poll, que no espera nunca).
-        let pendiente = client.as_ref().unwrap().pendiente();
-        let mut p = PollFd { fd, events: if pendiente { POLLIN | POLLOUT } else { POLLIN }, revents: 0 };
+        let pending = client.as_ref().unwrap().pending();
+        let mut p = PollFd { fd, events: if pending { POLLIN | POLLOUT } else { POLLIN }, revents: 0 };
         let rc = syscall::sys_poll(&mut p, 1, 1000);
         if rc < 0 && rc != -4 { return 1; }
-        if pendiente {
+        if pending {
             let c = client.as_mut().unwrap();
-            if let Err(e) = c.vaciar() {
+            if let Err(e) = c.flush() {
                 println!("[T006-FAIL] envio rc={}", e);
                 c.cleanup();
                 let _ = syscall::sys_close(c.fd);
@@ -74,7 +74,7 @@ fn serve(listener: i32, fb: Framebuffer, once: bool) -> i32 {
             // Las últimas respuestas (release, frame done) salen antes de
             // cerrar: hasta 1 s si el cliente tarda en leerlas.
             for _ in 0..100 {
-                if !c.pendiente() || c.vaciar().is_err() { break; }
+                if !c.pending() || c.flush().is_err() { break; }
                 let mut p = PollFd { fd: c.fd, events: POLLOUT, revents: 0 };
                 let _ = syscall::sys_poll(&mut p, 1, 10);
             }
@@ -216,44 +216,44 @@ pub fn run_wm_sim() -> i32 {
         Ok(s) => s,
         Err(e) => { println!("[T249-SIM] socket rc={}", e); return 1; }
     };
-    let inicio = monotonic_ms();
-    let mut anterior = inicio;
-    let mut vuelta_max = 0u32;
-    let mut vueltas = 0u64;
-    let mut tuvo_clientes = false;
-    let mut vacio_desde: Option<u32> = None;
+    let start = monotonic_ms();
+    let mut previous = start;
+    let mut max_iteration_ms = 0u32;
+    let mut iterations = 0u64;
+    let mut had_clients = false;
+    let mut empty_since: Option<u32> = None;
     loop {
         if let Err(e) = server.poll(&fb) {
             println!("[T249-SIM] protocolo rc={}", e);
         }
-        let x = 10 + (vueltas & 1) as i32;
+        let x = 10 + (iterations & 1) as i32;
         for slot in 0..4usize {
             if let Err(e) = server.slot_pointer_input(slot, x, 10, 0, 0, false, true) {
                 println!("[T249-SIM] puntero slot={} rc={}", slot, e);
             }
         }
-        vueltas += 1;
-        let ahora = monotonic_ms();
-        vuelta_max = vuelta_max.max(ahora.wrapping_sub(anterior));
-        anterior = ahora;
+        iterations += 1;
+        let now = monotonic_ms();
+        max_iteration_ms = max_iteration_ms.max(now.wrapping_sub(previous));
+        previous = now;
         if server.has_client() {
-            tuvo_clientes = true;
-            vacio_desde = None;
-        } else if tuvo_clientes {
-            match vacio_desde {
-                None => vacio_desde = Some(ahora),
-                Some(t) if ahora.wrapping_sub(t) >= 300 => break,
+            had_clients = true;
+            empty_since = None;
+        } else if had_clients {
+            match empty_since {
+                None => empty_since = Some(now),
+                Some(t) if now.wrapping_sub(t) >= 300 => break,
                 Some(_) => {}
             }
         }
-        if ahora.wrapping_sub(inicio) > 60_000 {
-            println!("[T249-SIM] tope de 60 s vueltas={} vuelta_max_ms={}", vueltas, vuelta_max);
+        if now.wrapping_sub(start) > 60_000 {
+            println!("[T249-SIM] tope de 60 s vueltas={} vuelta_max_ms={}", iterations, max_iteration_ms);
             server.shutdown();
             return 1;
         }
         yield_now();
     }
-    println!("[T249-SIM] fin vueltas={} vuelta_max_ms={}", vueltas, vuelta_max);
+    println!("[T249-SIM] fin vueltas={} vuelta_max_ms={}", iterations, max_iteration_ms);
     server.shutdown();
     0
 }

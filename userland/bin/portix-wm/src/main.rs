@@ -13,9 +13,9 @@ use portix_rt::gfx::{poll_key_code, keys};
 extern crate alloc;
 
 mod font;
-mod sesion;
+mod pty_session;
 mod store;
-mod ventanas;
+mod window_logic;
 // [T-112] Un solo intérprete VT: el de la consola del núcleo, que la Terminal comparte.
 // `tomar_subidas` es de la consola del núcleo (repintado por diferencias); aquí no se usa.
 #[allow(dead_code)]
@@ -47,7 +47,7 @@ use main_loop::*;
 // Posiciones en `wins` (el `id` de cada ventana no cambia).
 // [T-107] La ventana «Cliente externo» (id 4, índice 3) se retiró el 2026-12-07: solo contaba
 // clics y aparecía si `winclient` dejaba un fichero en /tmp/wm. Los índices bajaron uno.
-const IDX_ARCHIVOS: usize = 3;
+const IDX_FILES: usize = 3;
 const IDX_VISOR: usize = 4;
 const IDX_STORE: usize = 5;
 const IDX_WL0: usize = 6; // primera de las cuatro ranuras Wayland (ids 11-14)
@@ -55,27 +55,27 @@ const IDX_TERMINAL: usize = 1;
 /// [T-111 L2] Editor de texto (id 7): nano en su pty. Va detrás de las ranuras Wayland.
 const IDX_EDITOR: usize = 10;
 /// [T-111 L3] Consola de recuperación (id 8): /bin/recuperacion en su pty (/dev/recuperacion).
-const IDX_RECUPERACION: usize = 11;
+const IDX_RECOVERY: usize = 11;
 /// Fila del menú que abre la recuperación con el asistente de instalación.
-const MENU_INSTALAR: &str = "Instalar en un disco";
+const MENU_INSTALL: &str = "Instalar en un disco";
 /// [T-112] La Ayuda (ventana 15), que antes era del escritorio del núcleo.
-const IDX_AYUDA: usize = 12;
+const IDX_HELP: usize = 12;
 /// Existe en cuanto se cierra la Ayuda: desde entonces no vuelve a abrirse sola.
-const MARCA_AYUDA: &str = "/var/lib/portix/ayuda-vista";
+const HELP_SEEN_MARK: &str = "/var/lib/portix/ayuda-vista";
 
 /// Aplicaciones del menú de inicio, en orden, con el índice de su ventana en `wins`.
 const MENU_APPS: [(&str, u32, usize); 10] = [
     ("Terminal", 0x60a5fa, IDX_TERMINAL),
-    ("Archivos", 0xfbbf24, IDX_ARCHIVOS),
+    ("Archivos", 0xfbbf24, IDX_FILES),
     ("Editor de texto", 0xf0abfc, IDX_EDITOR),
     ("Portix-Store", 0x34d399, IDX_STORE),
     ("Visor de texto", 0x818cf8, IDX_VISOR),
     ("Calculadora", 0xa3e635, 2),
     ("Monitor del Sistema", 0x93c5fd, 0),
     // [T-111 L3] Las dos abren la ventana de recuperación: la consola, o el asistente de `install`.
-    ("Consola de recuperación", 0xfb923c, IDX_RECUPERACION),
-    (MENU_INSTALAR, 0xf43f5e, IDX_RECUPERACION),
-    ("Ayuda", 0x22d3ee, IDX_AYUDA),
+    ("Consola de recuperación", 0xfb923c, IDX_RECOVERY),
+    (MENU_INSTALL, 0xf43f5e, IDX_RECOVERY),
+    ("Ayuda", 0x22d3ee, IDX_HELP),
 ];
 
 use alloc::string::String;
@@ -111,7 +111,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     // [T-226] DOOM lanzado desde el icono: la sesión no se cierra por inactividad mientras viva
     // (un timedemo, o jugar solo con el teclado del cliente), y se recoge al terminar.
     let mut doom_pid = -1i32;
-    let exec_grupos = argument_exec_multi(argc, argv);
+    let exec_groups = argument_exec_multi(argc, argv);
     let exec_cmd = argument_exec_slice(argc, argv);
     let launch_exec = !exec_cmd.is_empty();
     let launch_simple = argument_present(argc, argv, b"--wayland-client");
@@ -120,17 +120,17 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     let wayland_gl = argument_present(argc, argv, b"--wayland-gl");
     if launch_exec || launch_simple || launch_terminal || launch_gtk4 {
         if let Some(server) = wayland.as_ref() {
-            wayland_child = launch_wayland_clients(server, &exec_grupos, &exec_cmd, launch_exec, launch_terminal,
+            wayland_child = launch_wayland_clients(server, &exec_groups, &exec_cmd, launch_exec, launch_terminal,
                                                    launch_gtk4, wayland_gl, &mut wayland_children);
         }
     }
 
     // [T-111 L2] Terminal y Editor de texto: 80x32 celdas si caben (8x12 px cada una).
-    let ancho_vt = (80 * 8 + 12).min(fb.width.saturating_sub(24));
-    let alto_vt = (32 * CEL_H + 38).min(fb.height.saturating_sub(100));
+    let vt_width = (80 * 8 + 12).min(fb.width.saturating_sub(24));
+    let vt_height = (32 * CEL_H + 38).min(fb.height.saturating_sub(100));
     let mut wins = [
         Window::new(1, 60, 45, 460, 310, "Monitor del Sistema (Ring 3)", false, 1),
-        Window::new(2, fb.width.saturating_sub(ancho_vt + 12), 40, ancho_vt, alto_vt, "Terminal", true, 1),
+        Window::new(2, fb.width.saturating_sub(vt_width + 12), 40, vt_width, vt_height, "Terminal", true, 1),
         Window::new(3, 60, 370, 420, 290, "Calculadora Nativa en Rust (Ring 3)", true, 1),
         Window::new(5, 70, 50, 480, 320, "Archivos", true, 2),
         Window::new(6, 560, 50, 440, 320, "Visor de texto", false, 2),
@@ -139,13 +139,13 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         Window::new(12, 620, 210, 254, 282, "Cliente Wayland 2 (wl_shm)", false, 1),
         Window::new(13, 60, 420, 254, 282, "Cliente Wayland 3 (wl_shm)", false, 1),
         Window::new(14, 620, 420, 254, 282, "Cliente Wayland 4 (wl_shm)", false, 1),
-        Window::new(7, 80, 60, ancho_vt, alto_vt, "Editor de texto", false, 1),
-        Window::new(8, 100, 70, ancho_vt, alto_vt, "Consola de recuperación", false, 1),
-        Window::new(15, 120, 60, (68 * 8 + 40).min(fb.width.saturating_sub(24)), (AYUDA.len() * 16 + 60).min(fb.height.saturating_sub(100)), "Ayuda", false, 1),
+        Window::new(7, 80, 60, vt_width, vt_height, "Editor de texto", false, 1),
+        Window::new(8, 100, 70, vt_width, vt_height, "Consola de recuperación", false, 1),
+        Window::new(15, 120, 60, (68 * 8 + 40).min(fb.width.saturating_sub(24)), (HELP_TEXT.len() * 16 + 60).min(fb.height.saturating_sub(100)), "Ayuda", false, 1),
     ];
     for w in wins.iter_mut().skip(IDX_WL0) { w.visible = false; }
-    wins[IDX_VISOR].ruta = alloc::string::String::from("/etc/os-release");
-    for w in wins.iter_mut() { w.refrescar(); }
+    wins[IDX_VISOR].path = alloc::string::String::from("/etc/os-release");
+    for w in wins.iter_mut() { w.refresh(); }
     // [HITO2] Con clientes Wayland (--wayland-exec y afines) el escritorio
     // arranca SIN las ventanas demo builtin: solapaban los marcos de los
     // slots (la Terminal en (530,45,470,310) cubria todo el slot 1) y los
@@ -167,9 +167,9 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     let mut tiling_mode = false;
 
     let mut calc = Calculator::new();
-    let mut sesiones = Sesiones { terminal: None, editor: None, recuperacion: None, envp };
+    let mut sessions = Sessions { terminal: None, editor: None, recovery: None, envp };
     // La Terminal abierta al empezar es bash de verdad (sin clientes Wayland, que la ocultan).
-    if wins[IDX_TERMINAL].visible { sesiones.abrir_terminal(&wins[IDX_TERMINAL]); }
+    if wins[IDX_TERMINAL].visible { sessions.open_terminal(&wins[IDX_TERMINAL]); }
     let mut store = Store::new();
     println!("[PORTIX-WM] Portix-Store: {} paquetes en el indice ({}), {} instalados", store.pkgs.len(), store.index_source, store.pkgs.iter().filter(|p| p.installed).count());
     let mut start_menu_open = false;
@@ -180,7 +180,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     for i in z_order(&wins) {
         let win = &wins[i];
         if win.workspace == current_workspace {
-            win.draw(&fb, &calc, &sesiones, &store);
+            win.draw(&fb, &calc, &sessions, &store);
             if (11..=14).contains(&win.id) && win.visible {
                 if let Some(server) = wayland.as_ref() {
                     server.composite_slot_at(win.id - 11, &fb, win.x + 2, win.y + 30);
@@ -204,20 +204,20 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     // Una sola ventana activa al empezar, y encima: la Terminal (si se ve; con clientes Wayland
     // las propias están ocultas y el foco lo toma el primer cliente que pinta).
     for w in wins.iter_mut() { w.active = false; }
-    if wins[1].visible { ventanas::enfocar(&mut wins, 1, &mut z_counter); }
+    if wins[1].visible { window_logic::focus(&mut wins, 1, &mut z_counter); }
     // [T-112] La Ayuda del primer arranque, encima de todo (la única que se abre sola).
     // [T-112 L2] `--sesion`: lo lanza init. No se cierra por inactividad, no lee la serie (eso lo
     // decide el núcleo) y, cuando vuelve de la consola (Ctrl+Alt+F1, SIGCONT), se repinta entero.
-    let es_sesion = argument_present(argc, argv, b"--sesion");
-    if es_sesion {
-        if portix_rt::process::install_handler(portix_rt::syscall::SIGCONT, al_reanudar).is_err() {
+    let is_session = argument_present(argc, argv, b"--sesion");
+    if is_session {
+        if portix_rt::process::install_handler(portix_rt::syscall::SIGCONT, on_resume).is_err() {
             println!("[PORTIX-WM] aviso: sin manejador de SIGCONT; al volver de la consola no se repintara");
         }
         println!("[PORTIX-WM] sesion de escritorio de init (Ctrl+Alt+F2: consola de texto)");
     }
-    if !(launch_exec || launch_simple || launch_terminal || launch_gtk4) && ayuda_primer_arranque(es_sesion) {
-        ventanas::abrir(&mut wins, IDX_AYUDA, &mut z_counter);
-        println!("[PORTIX-WM] Ayuda de primer arranque abierta ({} no existe)", MARCA_AYUDA);
+    if !(launch_exec || launch_simple || launch_terminal || launch_gtk4) && first_boot_help(is_session) {
+        window_logic::open(&mut wins, IDX_HELP, &mut z_counter);
+        println!("[PORTIX-WM] Ayuda de primer arranque abierta ({} no existe)", HELP_SEEN_MARK);
     }
     let wayland_had_frame = false;
     let wayland_pass_pending = false;
@@ -240,13 +240,13 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     // [2.2.0] Contabilidad de la entrada, para que una prueba que no ve su
     // orden diga por qué: no llegó nada, llegó sin el salto de línea, o llegó
     // con el foco en otra ventana (y se descartó).
-    let mut teclas_recibidas = 0usize;
-    let mut teclas_a_terminal = 0usize;
-    let mut teclas_sin_destino = 0usize;
+    let mut keys_received = 0usize;
+    let mut keys_to_terminal = 0usize;
+    let mut keys_unrouted = 0usize;
 
     loop {
         let mut user_active = false;
-        let mut needs_redraw = REANUDADO.swap(false, core::sync::atomic::Ordering::AcqRel);
+        let mut needs_redraw = RESUMED.swap(false, core::sync::atomic::Ordering::AcqRel);
 
         if doom_pid > 0 {
             let mut st = 0i32;
@@ -281,75 +281,75 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         let wayland_focused = focused_slot.is_some();
         if let Some(server) = wayland.as_mut() {
             for slot in 0..4usize {
-                let activo = focused_slot == Some(slot);
-                if let Err(e) = server.set_slot_focus(slot, activo) {
+                let is_active = focused_slot == Some(slot);
+                if let Err(e) = server.set_slot_focus(slot, is_active) {
                     println!("[T006-WM-FAIL] foco Wayland rc={}", e);
                 }
             }
         }
 
-        if pump_sessions(&mut sesiones, &mut wins) { needs_redraw = true; }
+        if pump_sessions(&mut sessions, &mut wins) { needs_redraw = true; }
 
         // 1. Teclado. Atajos del escritorio (con cualquier ventana delante, también la Terminal):
         //    F5-F8 escritorio 1-4, F9 mosaico, F11 siguiente ventana, F12 salir al shell. Con la
         //    Terminal o el Editor delante, todas las demás teclas (Tab, q, Esc, flechas, Ctrl+…)
         //    son de bash o nano. Varias teclas por vuelta mientras vayan a una sesión.
-        let mut salir = false;
+        let mut quit = false;
         for _ in 0..32 {
             let Some(cod) = poll_key_code() else { break };
             user_active = true;
-            teclas_recibidas += 1;
-            let mut cambiar_esc = None;
+            keys_received += 1;
+            let mut workspace_switch = None;
             match cod {
-                c if c == keys::F1 + 11 => { salir = true; break; } // F12
+                c if c == keys::F1 + 11 => { quit = true; break; } // F12
                 c if c == keys::F1 + 10 => { // F11
-                    if ventanas::tab(&mut wins, current_workspace, &mut z_counter).is_some() { needs_redraw = true; }
+                    if window_logic::tab(&mut wins, current_workspace, &mut z_counter).is_some() { needs_redraw = true; }
                     break;
                 }
                 c if c == keys::F1 + 8 => { // F9
                     tiling_mode = !tiling_mode;
-                    if tiling_mode { ventanas::entrar_mosaico(&mut wins, current_workspace, fb.width, fb.height); }
-                    else { ventanas::salir_mosaico(&mut wins); }
+                    if tiling_mode { window_logic::enter_tiling(&mut wins, current_workspace, fb.width, fb.height); }
+                    else { window_logic::leave_tiling(&mut wins); }
                     needs_redraw = true;
                     break;
                 }
-                c if c >= keys::F1 + 4 && c <= keys::F1 + 7 => cambiar_esc = Some((c - keys::F1 - 3) as usize),
+                c if c >= keys::F1 + 4 && c <= keys::F1 + 7 => workspace_switch = Some((c - keys::F1 - 3) as usize),
                 _ => {}
             }
-            if let Some(n) = cambiar_esc {
+            if let Some(n) = workspace_switch {
                 current_workspace = n;
-                ventanas::cambiar_escritorio(&mut wins, current_workspace);
+                window_logic::switch_workspace(&mut wins, current_workspace);
                 if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
                 println!("[WM-ESCRITORIO] {}", n);
                 needs_redraw = true;
                 break;
             }
-            let delante = |i: usize| wins[i].active && wins[i].visible && wins[i].workspace == current_workspace;
-            if delante(IDX_TERMINAL) {
-                teclas_a_terminal += 1;
-                match sesiones.terminal.as_mut() {
-                    Some(s) if s.viva => s.tecla(cod),
-                    _ => if cod == 0x0A || cod == 0x0D { sesiones.abrir_terminal(&wins[IDX_TERMINAL]); needs_redraw = true; },
+            let in_front = |i: usize| wins[i].active && wins[i].visible && wins[i].workspace == current_workspace;
+            if in_front(IDX_TERMINAL) {
+                keys_to_terminal += 1;
+                match sessions.terminal.as_mut() {
+                    Some(s) if s.alive => s.send_key(cod),
+                    _ => if cod == 0x0A || cod == 0x0D { sessions.open_terminal(&wins[IDX_TERMINAL]); needs_redraw = true; },
                 }
                 continue;
             }
-            if delante(IDX_EDITOR) {
-                if let Some(s) = sesiones.editor.as_mut() { if s.viva { s.tecla(cod); } }
+            if in_front(IDX_EDITOR) {
+                if let Some(s) = sessions.editor.as_mut() { if s.alive { s.send_key(cod); } }
                 continue;
             }
-            if delante(IDX_RECUPERACION) {
-                match sesiones.recuperacion.as_mut() {
-                    Some(s) if s.viva => s.tecla(cod),
-                    _ => if cod == 0x0A || cod == 0x0D { sesiones.abrir_recuperacion(&wins[IDX_RECUPERACION], false); needs_redraw = true; },
+            if in_front(IDX_RECOVERY) {
+                match sessions.recovery.as_mut() {
+                    Some(s) if s.alive => s.send_key(cod),
+                    _ => if cod == 0x0A || cod == 0x0D { sessions.open_recovery(&wins[IDX_RECOVERY], false); needs_redraw = true; },
                 }
                 continue;
             }
-            if cod >= 0x100 { teclas_sin_destino += 1; break; }
+            if cod >= 0x100 { keys_unrouted += 1; break; }
             let ch = cod as u8 as char;
             if ch == '\t' {
                 // Tab, fuera de la Terminal y el Editor, es del WM: deja el foco Wayland y sale con q.
                 // La ventana enfocada sube encima: el teclado va a una ventana que se ve.
-                if ventanas::tab(&mut wins, current_workspace, &mut z_counter).is_some() {
+                if window_logic::tab(&mut wins, current_workspace, &mut z_counter).is_some() {
                     needs_redraw = true;
                 }
             } else if wayland_focused {
@@ -362,24 +362,24 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                 }
             } else {
                 if ch == 'q' || ch == 'Q' || ch == '\x1B' {
-                    salir = true;
+                    quit = true;
                     break;
                 }
                 // Teclado hacia Portix-Store (ventana 9) cuando esta visible y activa
-                if delante(IDX_STORE) {
+                if in_front(IDX_STORE) {
                     if ch == 'u' { store.update(); needs_redraw = true; }
                     else if let Some(d) = ch.to_digit(10) { if d >= 1 { store.toggle((d - 1) as usize); needs_redraw = true; } }
                 } else {
-                    teclas_sin_destino += 1;
+                    keys_unrouted += 1;
                 }
             }
             break;
         }
-        if salir { break; }
+        if quit { break; }
 
         // 2. Process Mouse input
         if let Some(mouse) = get_mouse() {
-            let (mx, my) = ventanas::limitar_puntero(mouse.x, mouse.y, fb.width, fb.height);
+            let (mx, my) = window_logic::clamp_pointer(mouse.x, mouse.y, fb.width, fb.height);
             let lbtn = mouse.buttons & 0x01 != 0;
             let lclick = lbtn && !prev_lbtn;
             let mut wayland_consumed = false;
@@ -410,13 +410,13 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
             }
             if wayland_consumed && lclick {
                 let wi = IDX_WL0 + consumed_slot.unwrap_or(0);
-                ventanas::clic_ventana(&mut wins, wi, &mut z_counter);
+                window_logic::click_window(&mut wins, wi, &mut z_counter);
                 needs_redraw = true;
             }
             // Z-order: sólo la ventana visible más alta bajo el puntero recibe el clic.
             // [T-111 L3] Ni la barra de tareas ni el menú abierto pasan el clic a la ventana de debajo.
-            let para_ventanas = ventanas::clic_para_ventanas(mx, my, fb.height, start_menu_open, fb.height.saturating_sub(46));
-            let top_hit = if lclick && !wayland_consumed && para_ventanas { top_window_at(&wins, current_workspace, mx, my) } else { None };
+            let for_windows = window_logic::click_is_for_windows(mx, my, fb.height, start_menu_open, fb.height.saturating_sub(46));
+            let top_hit = if lclick && !wayland_consumed && for_windows { top_window_at(&wins, current_workspace, mx, my) } else { None };
             if lclick {
                 let mut det = [0u32; 20];
                 let mut n = 0usize;
@@ -458,7 +458,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                     let target_ws = 1 + (mx - (bar_x + 124)) / 26;
                     if target_ws >= 1 && target_ws <= 4 {
                         current_workspace = target_ws;
-                        ventanas::cambiar_escritorio(&mut wins, current_workspace);
+                        window_logic::switch_workspace(&mut wins, current_workspace);
                         if tiling_mode {
                             apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
                         }
@@ -468,15 +468,15 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                     // Click on TILE / FLOAT toggle button
                     tiling_mode = !tiling_mode;
                     if tiling_mode {
-                        ventanas::entrar_mosaico(&mut wins, current_workspace, fb.width, fb.height);
+                        window_logic::enter_tiling(&mut wins, current_workspace, fb.width, fb.height);
                     } else {
-                        ventanas::salir_mosaico(&mut wins);
+                        window_logic::leave_tiling(&mut wins);
                     }
                     needs_redraw = true;
                 } else {
                     // Pestañas: la misma lista que se dibuja (no hay clics detrás del reloj).
-                    if let Some(i) = ventanas::pestana_en(&wins, current_workspace, bar_x, bar_w, mx) {
-                        ventanas::clic_barra_tareas(&mut wins, i, &mut z_counter);
+                    if let Some(i) = window_logic::tab_at(&wins, current_workspace, bar_x, bar_w, mx) {
+                        window_logic::click_taskbar(&mut wins, i, &mut z_counter);
                         if tiling_mode {
                             apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
                         }
@@ -487,31 +487,31 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
 
             // B. Check Start Menu Item Clicks
             if lclick && !wayland_consumed && start_menu_open {
-                // Mismo orden que draw_start_menu (ventanas::clic_menu).
-                match ventanas::clic_menu(mx, my, fb.height, MENU_APPS.len(), bar_y) {
-                    ventanas::ClicMenu::Abrir(fila) => {
-                        let t_idx = MENU_APPS[fila].2;
-                        if t_idx == IDX_EDITOR || t_idx == IDX_RECUPERACION { wins[t_idx].workspace = current_workspace; }
+                // Mismo orden que draw_start_menu (window_logic::click_menu).
+                match window_logic::click_menu(mx, my, fb.height, MENU_APPS.len(), bar_y) {
+                    window_logic::MenuClick::Open(row) => {
+                        let t_idx = MENU_APPS[row].2;
+                        if t_idx == IDX_EDITOR || t_idx == IDX_RECOVERY { wins[t_idx].workspace = current_workspace; }
                         current_workspace = wins[t_idx].workspace;
-                        ventanas::abrir(&mut wins, t_idx, &mut z_counter);
-                        if t_idx == IDX_TERMINAL { sesiones.abrir_terminal(&wins[IDX_TERMINAL]); }
-                        if t_idx == IDX_EDITOR { sesiones.abrir_editor(&wins[IDX_EDITOR], None); }
-                        if t_idx == IDX_RECUPERACION {
-                            sesiones.abrir_recuperacion(&wins[IDX_RECUPERACION], MENU_APPS[fila].0 == MENU_INSTALAR);
+                        window_logic::open(&mut wins, t_idx, &mut z_counter);
+                        if t_idx == IDX_TERMINAL { sessions.open_terminal(&wins[IDX_TERMINAL]); }
+                        if t_idx == IDX_EDITOR { sessions.open_editor(&wins[IDX_EDITOR], None); }
+                        if t_idx == IDX_RECOVERY {
+                            sessions.open_recovery(&wins[IDX_RECOVERY], MENU_APPS[row].0 == MENU_INSTALL);
                         }
-                        println!("[WM-MENU] {}", MENU_APPS[fila].0);
+                        println!("[WM-MENU] {}", MENU_APPS[row].0);
                         if tiling_mode {
                             apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
                         }
                         start_menu_open = false;
                         needs_redraw = true;
                     }
-                    ventanas::ClicMenu::Salir => break,
-                    ventanas::ClicMenu::Cerrar => {
+                    window_logic::MenuClick::Exit => break,
+                    window_logic::MenuClick::Close => {
                         start_menu_open = false;
                         needs_redraw = true;
                     }
-                    ventanas::ClicMenu::Nada => {}
+                    window_logic::MenuClick::Nothing => {}
                 }
             }
 
@@ -522,15 +522,15 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                     println!("[WM-DOOM] ya en marcha pid={}", doom_pid);
                 } else if icon_idx == 5 {
                     // [T-226] DOOM: cliente Wayland en una ranura libre, o cómo instalarlo.
-                    match doom_iwad().filter(|_| doom_falta_gl().is_none()) {
+                    match doom_iwad().filter(|_| doom_missing_gl().is_none()) {
                         Some(iwad) => {
-                            doom_preparar_config();
-                            let args = doom_argumentos(iwad);
-                            let lanzado = match wayland.as_ref() {
-                                Some(server) => server.launch_exec_env(DOOM_BIN, &args, entorno_de(DOOM_BIN)),
+                            doom_prepare_config();
+                            let args = doom_args(iwad);
+                            let launched = match wayland.as_ref() {
+                                Some(server) => server.launch_exec_env(DOOM_BIN, &args, env_for(DOOM_BIN)),
                                 None => Err(-1),
                             };
-                            match lanzado {
+                            match launched {
                                 Ok(pid) => {
                                     doom_pid = pid;
                                     println!("[WM-DOOM] lanzado pid={} iwad={}", pid,
@@ -538,19 +538,19 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                                 }
                                 Err(e) => {
                                     println!("[WM-DOOM] no se pudo lanzar rc={}", e);
-                                    if let Some(s) = sesiones.terminal.as_mut() { s.aviso("DOOM: no se pudo lanzar (ver la consola)."); }
+                                    if let Some(s) = sessions.terminal.as_mut() { s.notice("DOOM: no se pudo lanzar (ver la consola)."); }
                                 }
                             }
                         }
                         None => {
-                            let falta = if doom_iwad().is_none() { DOOM_BIN } else { doom_falta_gl().unwrap_or(b"?") };
+                            let missing = if doom_iwad().is_none() { DOOM_BIN } else { doom_missing_gl().unwrap_or(b"?") };
                             println!("[WM-DOOM] no instalado: falta {} (motor, IWAD de Freedoom o GL); {} && {}",
-                                     core::str::from_utf8(falta).unwrap_or("?"), DOOM_INSTALAR, DOOM_INSTALAR_GL);
+                                     core::str::from_utf8(missing).unwrap_or("?"), DOOM_INSTALL, DOOM_INSTALL_GL);
                             current_workspace = wins[IDX_TERMINAL].workspace;
-                            ventanas::abrir(&mut wins, IDX_TERMINAL, &mut z_counter);
-                            sesiones.abrir_terminal(&wins[IDX_TERMINAL]);
-                            if let Some(s) = sesiones.terminal.as_mut() {
-                                s.aviso(&alloc::format!("DOOM no esta instalado. Con red: {} && {}", DOOM_INSTALAR, DOOM_INSTALAR_GL));
+                            window_logic::open(&mut wins, IDX_TERMINAL, &mut z_counter);
+                            sessions.open_terminal(&wins[IDX_TERMINAL]);
+                            if let Some(s) = sessions.terminal.as_mut() {
+                                s.notice(&alloc::format!("DOOM no esta instalado. Con red: {} && {}", DOOM_INSTALL, DOOM_INSTALL_GL));
                             }
                         }
                     }
@@ -558,7 +558,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                 }
                 let target_win = match icon_idx {
                     0 => Some(IDX_TERMINAL),
-                    1 => Some(IDX_ARCHIVOS),
+                    1 => Some(IDX_FILES),
                     2 => Some(2), // Calculadora
                     3 => Some(IDX_VISOR),
                     4 => Some(0), // Monitor
@@ -566,8 +566,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                 };
                 if let Some(t_idx) = target_win {
                     current_workspace = wins[t_idx].workspace;
-                    ventanas::abrir(&mut wins, t_idx, &mut z_counter);
-                    if t_idx == IDX_TERMINAL { sesiones.abrir_terminal(&wins[IDX_TERMINAL]); }
+                    window_logic::open(&mut wins, t_idx, &mut z_counter);
+                    if t_idx == IDX_TERMINAL { sessions.open_terminal(&wins[IDX_TERMINAL]); }
                     if tiling_mode {
                         apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
                     }
@@ -579,8 +579,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
             let mut clicked_win_idx = None;
             let mut need_tiling_recalc = false;
             // Cerrar, minimizar y maximizar se aplican tras el bucle: cambian el foco de todas.
-            let mut accion: Option<(usize, Accion)> = None;
-            let mut abrir_en_editor: Option<alloc::string::String> = None;
+            let mut action: Option<(usize, Action)> = None;
+            let mut open_in_editor: Option<alloc::string::String> = None;
 
             for (w_idx, win) in wins.iter_mut().enumerate() {
                 if !win.visible || win.workspace != current_workspace { continue; }
@@ -588,8 +588,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
 
                 if lclick {
                     println!("[WM-DBG] clic w_idx={} id={} close={} px={} py={} win=({},{}) top_hit={:?}",
-                             w_idx, win.id, win.en_cerrar(mx, my), mx, my, win.x, win.y, top_hit);
-                    if win.en_cerrar(mx, my) {
+                             w_idx, win.id, win.on_close(mx, my), mx, my, win.x, win.y, top_hit);
+                    if win.on_close(mx, my) {
                         if (11..=14).contains(&win.id) {
                             if let Some(server) = wayland.as_mut() {
                                 match server.request_close_slot(win.id - 11) {
@@ -601,64 +601,64 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                         // Marcador estable que las sondas usan como veredicto
                         // del cierre por la boton X de la barra de titulo.
                         println!("[WM-CLOSE] slot={} visible=false", win.id.saturating_sub(11));
-                        accion = Some((w_idx, Accion::Cerrar));
+                        action = Some((w_idx, Action::Close));
                         needs_redraw = true;
                         continue;
-                    } else if win.en_minimizar(mx, my) {
+                    } else if win.on_minimize(mx, my) {
                         println!("[WM-MIN] ventana={}", win.id);
-                        accion = Some((w_idx, Accion::Minimizar));
+                        action = Some((w_idx, Action::Minimize));
                         needs_redraw = true;
                         continue;
-                    } else if win.en_maximizar(mx, my) {
-                        accion = Some((w_idx, Accion::Maximizar));
+                    } else if win.on_maximize(mx, my) {
+                        action = Some((w_idx, Action::Maximize));
                         needs_redraw = true;
                         continue;
-                    } else if win.en_barra(mx, my) {
+                    } else if win.on_title_bar(mx, my) {
                         // Doble clic en la barra: maximizar o restaurar (como el botón verde).
                         // En una ventana Wayland se pide el tamaño al cliente (xdg_toplevel.configure).
-                        let ahora = mono_ms();
-                        if ahora.saturating_sub(last_title_click_ms) < 600 && last_title_click_win == win.id {
+                        let now = mono_ms();
+                        if now.saturating_sub(last_title_click_ms) < 600 && last_title_click_win == win.id {
                             last_title_click_ms = 0;
-                            accion = Some((w_idx, Accion::Maximizar));
+                            action = Some((w_idx, Action::Maximize));
                             needs_redraw = true;
                             continue;
                         }
-                        last_title_click_ms = ahora;
+                        last_title_click_ms = now;
                         last_title_click_win = win.id;
                         if !tiling_mode {
-                            win.empezar_arrastre(mx, my);
+                            win.start_drag(mx, my);
                         }
                         clicked_win_idx = Some(w_idx);
                         needs_redraw = true;
                         continue;
-                    } else if win.en_cliente(mx, my) {
+                    } else if win.in_client(mx, my) {
                         clicked_win_idx = Some(w_idx);
-                        let (redraw, ruta) = click_client_area(win, mx, my, &mut calc, &mut store);
+                        let (redraw, path) = click_client_area(win, mx, my, &mut calc, &mut store);
                         if redraw { needs_redraw = true; }
-                        if ruta.is_some() { abrir_en_editor = ruta; }
+                        if path.is_some() { open_in_editor = path; }
                     }
                 } else if lbtn && win.dragging && !tiling_mode {
-                    // Umbral de arrastre (ventanas::UMBRAL_ARRASTRE): un clic quieto en la barra
+                    // Umbral de arrastre (window_logic::DRAG_THRESHOLD): un clic quieto en la barra
                     // no mueve la ventana (la calibración del puntero PS/2 del siguiente clic la
                     // arrastraba y los clics de la sonda perdían su objetivo).
-                    if win.arrastrar(mx, my, fb.width, fb.height) {
+                    if win.drag(mx, my, fb.width, fb.height) {
                         needs_redraw = true;
                     }
-                } else if !lbtn && win.soltar() {
+                } else if !lbtn && win.end_drag() {
                     needs_redraw = true;
                 }
             }
 
-            if let Some(ruta) = abrir_en_editor {
+            if let Some(path) = open_in_editor {
                 wins[IDX_EDITOR].workspace = current_workspace;
-                ventanas::abrir(&mut wins, IDX_EDITOR, &mut z_counter);
-                println!("[WM-EDITOR] abrir {}", ruta);
-                sesiones.abrir_editor(&wins[IDX_EDITOR], Some(&ruta));
+                window_logic::open(&mut wins, IDX_EDITOR, &mut z_counter);
+                println!("[WM-EDITOR] abrir {}", path);
+                sessions.open_editor(&wins[IDX_EDITOR], Some(&path));
                 needs_redraw = true;
             }
 
-            if let Some((w_idx, a)) = accion {
-                if apply_window_action(w_idx, a, &mut wins, &mut sesiones, &mut z_counter, tiling_mode, &fb,
+            if let Some((w_idx, a)) = action {
+                if apply_window_action(w_idx, a, &mut wins, &mut sessions, &mut z_counter, tiling_mode, &fb,
                                        &mut wayland) {
                     need_tiling_recalc = true;
                 }
@@ -670,7 +670,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
 
             // Bring clicked window to active/front
             if let Some(w_idx) = clicked_win_idx {
-                ventanas::clic_ventana(&mut wins, w_idx, &mut z_counter);
+                window_logic::click_window(&mut wins, w_idx, &mut z_counter);
                 needs_redraw = true;
             }
 
@@ -679,7 +679,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
             if store.busy { user_active = true; }
             // [T-111 L3] Con la recuperación abierta el escritorio no se cierra por inactividad: el
             // cierre mandaría SIGHUP a `recuperacion` a mitad de una instalación (como la Store con pkg).
-            if sesiones.recuperacion.as_ref().map(|s| s.viva).unwrap_or(false) { user_active = true; }
+            if sessions.recovery.as_ref().map(|s| s.alive).unwrap_or(false) { user_active = true; }
 
             // [2.2.0 etapa 2] Fuera la «auto-interaccion demostrativa»: cada vez
             // que el raton se quedaba quieto tecleaba `uptime`, pulsaba 7*6 en la
@@ -691,7 +691,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                 // Los clientes interactivos permanecen abiertos también mientras
                 // cargan, antes de aceptar su conexión; simple-shm conserva el
                 // cierre por inactividad usado por la regresión de una pasada.
-                if !es_sesion && idle_ticks >= 60 && !((launch_terminal || launch_gtk4 || launch_exec) && wayland_child > 0) && doom_pid <= 0 &&
+                if !is_session && idle_ticks >= 60 && !((launch_terminal || launch_gtk4 || launch_exec) && wayland_child > 0) && doom_pid <= 0 &&
                         mono_ms().wrapping_sub(last_input_ms) >= IDLE_EXIT_MS {
                     break;
                 }
@@ -702,7 +702,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
 
             // Repaint Desktop if anything changed or mouse moved
             if needs_redraw || mx != prev_mx || my != prev_my {
-                repaint(&fb, &wins, current_workspace, &calc, &sesiones, &store, &wayland, &mut slot_pass_pending,
+                repaint(&fb, &wins, current_workspace, &calc, &sessions, &store, &wayland, &mut slot_pass_pending,
                         start_menu_open, tiling_mode, mx, my);
                 prev_mx = mx;
                 prev_my = my;
@@ -715,7 +715,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         // trajo nada (ni entrada ni nada que pintar) duerme 5 ms en vez de ceder y volver a
         // girar. Con solo `yield_now` el escritorio ocupaba una CPU entera y un proceso
         // despertado en esa CPU esperaba al tick (TEST 4937: 998 ms en vez de 15).
-        if es_sesion && !user_active && !needs_redraw {
+        if is_session && !user_active && !needs_redraw {
             idle_pause();
         } else {
             yield_now();
@@ -726,10 +726,10 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         println!("[T006-INPUT] teclas_enviadas={} botones_enviados={}", server.keys_sent(), server.buttons_sent());
     }
     {
-        let foco = wins.iter().find(|w| w.active).map(|w| w.id).unwrap_or(0);
-        let pendiente = sesiones.terminal.as_ref().map(|s| s.pendiente.as_str()).unwrap_or("");
+        let focused_id = wins.iter().find(|w| w.active).map(|w| w.id).unwrap_or(0);
+        let pending = sessions.terminal.as_ref().map(|s| s.pending.as_str()).unwrap_or("");
         println!("[WM-ENTRADA] teclas={} a_terminal={} sin_destino={} foco={} linea_pendiente='{}'",
-                 teclas_recibidas, teclas_a_terminal, teclas_sin_destino, foco, pendiente);
+                 keys_received, keys_to_terminal, keys_unrouted, focused_id, pending);
     }
     if wayland_child > 0 {
         let status = wayland::stop_child(wayland_child);
@@ -740,9 +740,9 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         println!("[WM-DOOM] detenido al cerrar la sesion status={}", status);
     }
     // [T-111 L2] bash y nano reciben SIGHUP y se recogen: no quedan procesos sueltos.
-    if let Some(mut s) = sesiones.editor.take() { s.terminar(); }
-    if let Some(mut s) = sesiones.recuperacion.take() { s.terminar(); }
-    if let Some(mut s) = sesiones.terminal.take() { s.terminar(); }
+    if let Some(mut s) = sessions.editor.take() { s.terminate(); }
+    if let Some(mut s) = sessions.recovery.take() { s.terminate(); }
+    if let Some(mut s) = sessions.terminal.take() { s.terminate(); }
     if let Some(server) = wayland.as_mut() { server.shutdown(); }
     println!("[PORTIX-WM] Sesion grafica finalizada con exito.");
     0

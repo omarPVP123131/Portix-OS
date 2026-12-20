@@ -48,7 +48,7 @@ enum Kind {
 /// botones de toda ventana, así que el modo efectivo es siempre el del
 /// servidor. Con él, Qt6 no dibuja su propia barra dentro de la del WM. Los
 /// clientes que se decoran solos sin negociar (GTK4) son T-182.
-const DECORACION_SERVIDOR: u32 = 2;
+const DECORATION_SERVER_SIDE: u32 = 2;
 
 #[derive(Clone, Copy)]
 struct Obj { id: u32, kind: Kind }
@@ -228,13 +228,13 @@ fn log_txh(fd: i32, bytes: &[u8]) {
 /// y el escritorio se congelaba un segundo con cada movimiento del ratón.
 /// 64 KiB son unos 3000 movimientos del puntero: un cliente ocupado unos
 /// segundos no se pierde nada; uno parado se desconecta.
-const COLA_SALIDA_MAX: usize = 64 * 1024;
+const TX_QUEUE_MAX: usize = 64 * 1024;
 /// -ENOBUFS: la cola de salida del cliente está llena.
-const COLA_LLENA: i64 = -105;
+const QUEUE_FULL: i64 = -105;
 
 /// Un mensaje (o tanda) pendiente; `fd` viaja con su primer byte (SCM_RIGHTS)
 /// y es propiedad de la cola hasta que se envía.
-struct Pendiente { datos: Vec<u8>, hecho: usize, fd: i32 }
+struct PendingWrite { data: Vec<u8>, written: usize, fd: i32 }
 
 #[repr(C)]
 struct OneFdControl {
@@ -382,7 +382,7 @@ struct ClipSel {
     source: u32,
     mimes: Vec<String>,
     offers: Vec<(u32, i32, u32)>, // (offer_id, fd del destino, source del dueno)
-    enfocados: Vec<i32>,
+    focused: Vec<i32>,
     reenvios: Vec<(i32, u32, String, i32)>, // (fd dueno, source, mime, fd a entregar)
     cancel_pend: Vec<(i32, u32)>, // (fd dueno, source) -> wl_data_source.cancelled
 }
@@ -391,7 +391,7 @@ fn clip() -> &'static mut ClipSel {
     unsafe {
         if CLIP.is_none() {
             CLIP = Some(ClipSel { owner_fd: -1, source: 0, mimes: Vec::new(),
-                                  offers: Vec::new(), enfocados: Vec::new(), reenvios: Vec::new(),
+                                  offers: Vec::new(), focused: Vec::new(), reenvios: Vec::new(),
                                   cancel_pend: Vec::new() });
         }
         CLIP.as_mut().unwrap()
@@ -434,9 +434,9 @@ struct Client {
     data_device: u32,
     data_sources: Vec<(u32, Vec<String>)>,
     next_offer: u32,
-    // [T-249] Cola de salida acotada (ver COLA_SALIDA_MAX).
-    tx: alloc::collections::VecDeque<Pendiente>,
+    // [T-249] Cola de salida acotada (ver TX_QUEUE_MAX).
+    tx: alloc::collections::VecDeque<PendingWrite>,
     tx_bytes: usize,
-    desbordado: bool,
+    overflowed: bool,
 }
 

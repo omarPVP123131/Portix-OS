@@ -146,5 +146,8 @@ se buscaría en un sitio distinto en cada crate. Por eso cada submódulo lleva
 - En local pasan `cargo check`, `build.py`, `test_modulos_vivos`, `code_order.py`,
   `verificar_reglas.py` y `check_repo.py`.
 - `--trozo base` en local: 187/187/0.
+- Suite completa en la CI: **3293/3293/0**, run 50664213553, `7acfd79`. En la misma run, la suite rápida de la ISO
+  dio 2885/2886: la TEST 4058 (DR6 por `PTRACE_GETTRAPINFO`, del núcleo) no recibió la trampa de la
+  ranura 0; se abre T-277.
 - Los nombres en español de la zona pasan al inglés en la parte 2, sin tocar las órdenes que teclea el
   usuario.

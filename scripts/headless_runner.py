@@ -1761,7 +1761,7 @@ class PortixHeadlessRunner:
 
     def _menu_wm(self, idx, prefijo):
         """Abre el menú de inicio con el ratón y pulsa la fila que empieza por `prefijo`. La
-        fila sale de la lista «Menu de inicio:» que imprime el WM (ventanas::menu_inicio:
+        fila sale de la lista «Menu de inicio:» que imprime el WM (window_logic::start_menu_rect:
         arriba en alto-376, filas de 22 px desde +76). El registro va en latin-1: por eso
         prefijos ASCII («Consola de recuperaci»)."""
         _, alto = self._pantalla_wm(idx)
@@ -2544,7 +2544,7 @@ class PortixHeadlessRunner:
         return " / ".join(lineas) or f"cola={tramo[-400:]!r}"
 
     def verificar_ventanas_anfitrion(self):
-        """[T-111] La lógica de ventanas de portix-wm (ventanas.rs) compilada y probada en el
+        """[T-111] La lógica de ventanas de portix-wm (window_logic.rs) compilada y probada en el
         anfitrión: 15 títulos (los que T-105 L6 borró por nombrarla sin probarla), cada uno con
         sus pruebas de scripts/test_t111_ventanas_host.py. No usa la VM."""
         if not self._seccion_activa():

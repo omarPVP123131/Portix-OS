@@ -36,12 +36,12 @@ const SIGSET_SIZE: usize = 8;
 const ANY_CHILD: i32 = -1;
 
 /// El escritorio y sus argumentos.
-const ESCRITORIO: &[u8] = b"/bin/portix-wm\0";
+const DESKTOP_BIN: &[u8] = b"/bin/portix-wm\0";
 const ARG0: &[u8] = b"portix-wm\0";
-const ARG_SESION: &[u8] = b"--sesion\0";
-/// Fallos seguidos que se reintentan dentro de `VENTANA_MS`; al llegar a este número, se para.
-const FALLOS_MAX: usize = 3;
-const VENTANA_MS: u64 = 60_000;
+const ARG_SESSION: &[u8] = b"--sesion\0";
+/// Fallos seguidos que se reintentan dentro de `FAILURE_WINDOW_MS`; al llegar a este número, se para.
+const MAX_FAILURES: usize = 3;
+const FAILURE_WINDOW_MS: u64 = 60_000;
 
 /// `escritorio` en la consola (SIGUSR1): volver a intentarlo desde cero.
 static REINTENTAR: AtomicBool = AtomicBool::new(false);
@@ -53,88 +53,88 @@ extern "C" fn on_child_exit(_signal: u64) {}
 
 extern "C" fn on_retry(_signal: u64) { REINTENTAR.store(true, Ordering::Release); }
 
-fn ahora_ms() -> u64 {
+fn now_ms() -> u64 {
     let mut ts = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
     let _ = portix_rt::clock_gettime(1, &mut ts);
     (ts.tv_sec as u64) * 1000 + (ts.tv_nsec as u64) / 1_000_000
 }
 
-fn aviso(texto: &str) {
-    let _ = sc::sys_write(1, texto.as_ptr(), texto.len());
+fn notice(text: &str) {
+    let _ = sc::sys_write(1, text.as_ptr(), text.len());
 }
 
-fn aviso_estado(antes: &str, estado: i32, despues: &str) {
-    let mut cifras = [0u8; 12];
-    let mut n = cifras.len();
-    let mut v = estado as u32;
+fn notice_status(before: &str, status: i32, after: &str) {
+    let mut digits = [0u8; 12];
+    let mut n = digits.len();
+    let mut v = status as u32;
     loop {
         n -= 1;
-        cifras[n] = b'0' + (v % 10) as u8;
+        digits[n] = b'0' + (v % 10) as u8;
         v /= 10;
         if v == 0 || n == 0 { break; }
     }
-    aviso(antes);
-    aviso(core::str::from_utf8(&cifras[n..]).unwrap_or("?"));
-    aviso(despues);
+    notice(before);
+    notice(core::str::from_utf8(&digits[n..]).unwrap_or("?"));
+    notice(after);
 }
 
 /// Lanza el escritorio; devuelve su pid (o un valor ≤ 0 si `fork` falla).
-fn lanzar_escritorio(envp: *const *const u8) -> i64 {
+fn launch_desktop(envp: *const *const u8) -> i64 {
     let pid = sc::sys_fork();
     if pid == 0 {
         // Su propia sesión: Ctrl+C en la consola no le llega. Y sin la máscara de init.
         let _ = sc::sys_setsid();
         let _ = sigprocmask(SIG_SETMASK, Some(0), None);
-        let argv: [*const u8; 3] = [ARG0.as_ptr(), ARG_SESION.as_ptr(), core::ptr::null()];
-        sc::sys_execve(ESCRITORIO.as_ptr(), argv.as_ptr() as *const u8, envp as *const u8);
+        let argv: [*const u8; 3] = [ARG0.as_ptr(), ARG_SESSION.as_ptr(), core::ptr::null()];
+        sc::sys_execve(DESKTOP_BIN.as_ptr(), argv.as_ptr() as *const u8, envp as *const u8);
         sc::sys_exit(127);
     }
     pid
 }
 
 /// Lo que init sabe del escritorio.
-struct Vigilancia {
+struct Watchdog {
     pid: i64,
     /// Momentos (ms) de los últimos fallos.
-    fallos: [u64; FALLOS_MAX],
-    n_fallos: usize,
+    failures: [u64; MAX_FAILURES],
+    n_failures: usize,
 }
 
-impl Vigilancia {
+impl Watchdog {
     /// El escritorio terminó con `estado` (de `waitpid`). ¿Se vuelve a abrir?
-    fn termino(&mut self, estado: i32) -> bool {
+    fn child_exited(&mut self, status: i32) -> bool {
         self.pid = -1;
-        if wifexited(estado) && wexitstatus(estado) == 0 {
-            aviso("init: el escritorio se cerro. Escribe 'escritorio' para abrirlo otra vez.\n");
+        if wifexited(status) && wexitstatus(status) == 0 {
+            notice("init: el escritorio se cerro. Escribe 'escritorio' para abrirlo otra vez.\n");
             return false;
         }
-        let t = ahora_ms();
-        if self.n_fallos == FALLOS_MAX {
-            self.fallos.copy_within(1.., 0);
-            self.n_fallos -= 1;
+        let t = now_ms();
+        if self.n_failures == MAX_FAILURES {
+            self.failures.copy_within(1.., 0);
+            self.n_failures -= 1;
         }
-        self.fallos[self.n_fallos] = t;
-        self.n_fallos += 1;
-        let recientes = self.fallos[..self.n_fallos].iter().filter(|&&f| t.wrapping_sub(f) < VENTANA_MS).count();
-        if recientes >= FALLOS_MAX {
-            aviso_estado("init: el escritorio fallo 3 veces en un minuto (estado ", estado,
+        self.failures[self.n_failures] = t;
+        self.n_failures += 1;
+        let recent = self.failures[..self.n_failures].iter().filter(|&&f| t.wrapping_sub(f) < FAILURE_WINDOW_MS).count();
+        if recent >= MAX_FAILURES {
+            notice_status("init: el escritorio fallo 3 veces en un minuto (estado ", status,
                          "). Escribe 'escritorio' para intentarlo otra vez.\n");
             return false;
         }
-        aviso_estado("init: el escritorio termino de forma inesperada (estado ", estado, "); se abre otra vez.\n");
+        notice_status("init: el escritorio termino de forma inesperada (estado ", status, "); se abre otra vez.\n");
         true
     }
 }
 
 /// Recoge a todos los hijos que ya terminaron (no espera a los que siguen
 /// vivos) y avisa si uno era el escritorio.
-fn reap_finished_children(v: &mut Vigilancia, envp: *const *const u8) {
+fn reap_finished_children(v: &mut Watchdog, envp: *const *const u8) {
     let mut status = 0i32;
     loop {
         let pid = waitpid(ANY_CHILD, &mut status, WNOHANG);
         if pid <= 0 { break; }
-        if pid == v.pid && v.termino(status) {
-            v.pid = lanzar_escritorio(envp);
+        if pid == v.pid && v.child_exited(status) {
+            v.pid = launch_desktop(envp);
         }
     }
 }
@@ -147,18 +147,18 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, envp: *const *const 
     // SIGCHLD y SIGUSR1 quedan bloqueadas fuera de `rt_sigsuspend`: si llegan
     // entre la recogida y la espera, quedan pendientes y la espera vuelve en el
     // acto en vez de dormir con un Zombie sin recoger.
-    let senales = bit(SIGCHLD) | bit(SIGUSR1);
+    let signals = bit(SIGCHLD) | bit(SIGUSR1);
     let mut wait_mask = 0u64;
-    if sigprocmask(SIG_BLOCK, Some(senales), Some(&mut wait_mask)).is_err() {
+    if sigprocmask(SIG_BLOCK, Some(signals), Some(&mut wait_mask)).is_err() {
         return 1;
     }
-    wait_mask &= !senales;
-    let mut v = Vigilancia { pid: lanzar_escritorio(envp), fallos: [0; FALLOS_MAX], n_fallos: 0 };
+    wait_mask &= !signals;
+    let mut v = Watchdog { pid: launch_desktop(envp), failures: [0; MAX_FAILURES], n_failures: 0 };
     loop {
         reap_finished_children(&mut v, envp);
         if REINTENTAR.swap(false, Ordering::AcqRel) {
-            v.n_fallos = 0;
-            if v.pid <= 0 { v.pid = lanzar_escritorio(envp); }
+            v.n_failures = 0;
+            if v.pid <= 0 { v.pid = launch_desktop(envp); }
         }
         sys_rt_sigsuspend(&wait_mask as *const u64 as usize, SIGSET_SIZE);
     }

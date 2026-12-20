@@ -17,6 +17,10 @@
 //!   * La orden `escritorio` de la consola le manda SIGUSR1: vuelve a intentarlo
 //!     desde cero.
 //!
+//! [T-229] Antes de abrir el escritorio aplica la distribución de teclado guardada
+//! (`/etc/portix/teclado`, la que se elige en la barra de portix-wm). `init --teclado`
+//! hace solo ese paso y sale: 0 si la aplicó.
+//!
 //! Solo escribe en la consola en esos casos (una línea): el resto del tiempo
 //! corre en segundo plano mientras la consola o un programa están en primer
 //! plano, y una línea suya se colaría en medio de su salida.
@@ -52,6 +56,30 @@ static REINTENTAR: AtomicBool = AtomicBool::new(false);
 extern "C" fn on_child_exit(_signal: u64) {}
 
 extern "C" fn on_retry(_signal: u64) { REINTENTAR.store(true, Ordering::Release); }
+
+/// [T-229] La distribución guardada y el nodo del núcleo que la aplica.
+const SAVED_LAYOUT: &str = "/etc/portix/teclado";
+const LAYOUT_NODE: &str = "/proc/sys/portix/teclado";
+
+/// Aplica la distribución guardada, si la hay. Un nombre que el núcleo no conoce da EINVAL y
+/// deja la que había.
+fn apply_saved_layout() -> bool {
+    use portix_rt::fs::{File, O_RDONLY, O_WRONLY};
+    let mut buf = [0u8; 16];
+    match File::open(SAVED_LAYOUT, O_RDONLY).and_then(|f| f.read(&mut buf)) {
+        Ok(n) if n > 0 => File::open(LAYOUT_NODE, O_WRONLY).and_then(|f| f.write(&buf[..n])).is_ok(),
+        _ => false,
+    }
+}
+
+/// ¿Es `--teclado` el primer argumento?
+fn layout_only(argc: i32, argv: *const *const u8) -> bool {
+    if argc < 2 || argv.is_null() { return false; }
+    let arg = unsafe { *argv.add(1) };
+    if arg.is_null() { return false; }
+    let expected = b"--teclado\0";
+    (0..expected.len()).all(|i| unsafe { *arg.add(i) } == expected[i])
+}
 
 fn now_ms() -> u64 {
     let mut ts = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
@@ -140,7 +168,9 @@ fn reap_finished_children(v: &mut Watchdog, envp: *const *const u8) {
 }
 
 #[no_mangle]
-pub extern "C" fn main(_argc: i32, _argv: *const *const u8, envp: *const *const u8) -> i32 {
+pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8) -> i32 {
+    let layout_applied = apply_saved_layout();
+    if layout_only(argc, argv) { return if layout_applied { 0 } else { 1 }; }
     if install_handler(SIGCHLD, on_child_exit).is_err() || install_handler(SIGUSR1, on_retry).is_err() {
         return 1;
     }

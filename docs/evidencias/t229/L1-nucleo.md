@@ -90,3 +90,16 @@ trozo lenguajes) pasan las 91: la tienda, `execve` al borde de página, T-247 y 
 
 Las 3 comprobaciones de cierre que fallan con `--solo` (debugfs de L2, T-001 y L2b) son las de
 siempre en una suite parcial.
+
+## En la CI (run 50672505801, `8da2c16`)
+
+- La suite completa en trozos pasó entera: la unión certifica **3295/3295/0**.
+- El job «Imagen sin base (--sin-base)» falló. En la sonda de T-248, la Terminal abrió `/bin/sh`
+  (medición 1), pero no le llegó nada de lo que se escribió: las mediciones 2 a 5 no ven ninguna
+  línea, y las capturas 3, 4 y 5 son iguales.
+- En local (TCG), con la imagen sin base de este árbol, las mediciones 1, 2, 3 y 5 de la misma sonda
+  pasan: `eco_simple=True` y `linea_300=True veces=2`. La 4 se cortó a propósito a los 30 s, porque
+  descarga los paquetes de Debian.
+- No se pudo reproducir, así que esta parte no se certifica con ese run. La certifica el run de la
+  parte 2, que vuelve a pasar la suite y la imagen sin base. Si la imagen sin base vuelve a fallar,
+  es un error de verdad y se investiga antes de cerrar T-229.

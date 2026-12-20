@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3295  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3297  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -191,6 +191,8 @@ ESPERADAS = 3295  # comprobaciones de la suite completa (la release exige todas)
 # 3293 -> 3295: T-229 L1, teclado `es` con teclas reales (scripts/keyboard_layout_check.py):
 #   /proc/sys/portix/teclado cambia y rechaza un nombre malo, y portix-wm recibe del 8042 teclas
 #   muertas, ñ, ¿ y ¡ (+2).
+# 3295 -> 3297: T-229 L2, el botón de la barra de portix-wm cambia la distribución y la guarda, e
+#   `init --teclado` (lo que init hace al arrancar) aplica la guardada (+2).
 
 
 def cargar_tablas():

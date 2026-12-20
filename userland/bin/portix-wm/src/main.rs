@@ -34,6 +34,7 @@ mod window;
 mod draw;
 mod args;
 mod main_loop;
+mod keyboard_layout; // [T-229]
 use calculator::*;
 use sessions::*;
 use help::*;
@@ -96,6 +97,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
             return 1;
         }
     };
+    keyboard_layout::load(); // [T-229] la distribución que tiene el núcleo, para la barra
 
     println!("[PORTIX-WM] Framebuffer mapeado: {}x{}x{} pitch={} (modo real via SYS_FB_INFO)", fb.width, fb.height, fb.bpp, fb.pitch);
 
@@ -453,6 +455,9 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                 } else if mx >= bar_x + bar_w - 48 && mx < bar_x + bar_w - 8 {
                     // Click on OFF / Exit button
                     break;
+                } else if keyboard_layout::hit(mx, bar_x, bar_w) {
+                    keyboard_layout::cycle(); // [T-229] US -> ES -> LA, y se guarda
+                    needs_redraw = true;
                 } else if mx >= bar_x + 124 && mx < bar_x + 124 + 4 * 26 {
                     // Click on Workspace buttons [1] [2] [3] [4]
                     let target_ws = 1 + (mx - (bar_x + 124)) / 26;

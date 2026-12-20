@@ -274,6 +274,7 @@ pub(super) fn draw_taskbar(fb: &Framebuffer, wins: &[Window], start_open: bool, 
         let clock = alloc::format!("{:02}:{:02} UTC", d / 3600, (d / 60) % 60);
         font::draw_str(fb, tray_x + 304, bar_y + 16, &clock, 0xf8fafc);
     }
+    keyboard_layout::draw(fb, bar_x, bar_y, bar_w); // [T-229]
     fb.fill_rect(bar_x + bar_w - 48, bar_y + 6, 40, 30, 0xef4444);
     font::draw_str(fb, bar_x + bar_w - 38, bar_y + 16, "OFF", 0xffffff);
 }

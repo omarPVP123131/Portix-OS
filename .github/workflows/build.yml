@@ -335,6 +335,58 @@ jobs:
         if: always()
         run: scripts/ci_tiempos.sh "rapida iso"
 
+  # [T-248] La imagen sin base (`build.py --sin-base`: sin bash ni nano) sólo la construye
+  # la CI, aquí, en cada push, PR, tag y nocturna. Tiene que ser la completa menos el
+  # sistema base, byte a byte (scripts/comparar_sin_base.py), y su escritorio tiene que
+  # funcionar igual: la Terminal abre /bin/sh y la orden que da para instalar bash y nano
+  # funciona en ella (scripts/sonda_sin_base.py). No se publica; sin ella en verde no hay release.
+  sin-base:
+    name: Imagen sin base (--sin-base)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Preparar y construir (dependencias, build.py, KVM)
+        uses: ./.github/actions/preparar
+
+      - name: Construir la imagen sin base
+        run: |
+          mv build/dist/portix.img build/completa.img
+          python3 scripts/build.py --no-run --sin-base > "$RUNNER_TEMP/build-sin-base.out" 2>&1 || { tail -n 60 "$RUNNER_TEMP/build-sin-base.out"; exit 1; }
+          grep -a "sin-base\|\[ERROR\]" "$RUNNER_TEMP/build-sin-base.out" | head -n 5
+
+      - name: La sin base es la completa menos bash y nano, byte a byte
+        run: |
+          python3 scripts/comparar_sin_base.py --completa build/completa.img --sin-base build/dist/portix.img | tee "$RUNNER_TEMP/comparar.out"
+          rc=${PIPESTATUS[0]}
+          grep -a "^\[SIN-BASE\]" "$RUNNER_TEMP/comparar.out" | head -n 12 | while IFS= read -r l; do echo "::notice title=sin base (bytes)::${l:0:400}"; done
+          rm -f build/completa.img
+          exit $rc
+
+      - name: Caché de paquetes de la sonda
+        uses: actions/cache@v5
+        with:
+          path: build/cache-pkgs
+          key: sonda-sin-base-pkgs-${{ hashFiles('scripts/sonda_sin_base.py') }}
+          restore-keys: sonda-sin-base-pkgs-
+
+      - name: Escritorio sin bash ni nano
+        timeout-minutes: 45
+        run: scripts/ci_sonda_sin_base.sh 40m
+
+      - name: Capturas, serie y log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: sonda-sin-base-${{ github.sha }}
+          path: build/sonda-sin-base/
+          retention-days: 30
+          if-no-files-found: warn
+
   # [2.1.1] Suite completa en trozos (headless_runner.py --trozo): cada uno
   # construye y arranca su propia VM con KVM, en paralelo con `imagenes`.
   # [2.2.0] Seis trozos repartidos con los tiempos medidos con KVM (ver TROZOS
@@ -461,8 +513,9 @@ jobs:
     name: Publicar release
     # Sólo con la certificación completa: imágenes construidas Y la unión de
     # los trozos con todas las comprobaciones esperadas en verde (último total en
-    # docs/estado.json), check_repo en verde y [T-245] la suite rápida desde la ISO.
-    needs: [repositorio, imagenes, certificacion, iso]
+    # docs/estado.json), check_repo en verde, [T-245] la suite rápida desde la ISO y
+    # [T-248] la imagen sin base.
+    needs: [repositorio, imagenes, certificacion, iso, sin-base]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
     # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en
     # `openssl req`/`x509`); ubuntu-24.04 trae 3.0.13 y la build falla.

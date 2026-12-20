@@ -12,12 +12,16 @@ Falla si el núcleo entra en pánico, declara [MODO DEGRADADO], QEMU termina
 antes de tiempo (triple fallo con -no-reboot) o no se llega a PID 1 dentro del
 plazo. Las imágenes se abren con -snapshot: no se modifican.
 
+[T-276] Los casos `vbox-bios` y `vbox-uefi` arrancan portix.img como la VM de
+VirtualBox del informe (3.5 GiB, 6 CPU, PCnet): las tablas ACPI quedan por
+encima del mapa directo y en BIOS el log tiene que decir que se leyeron así.
+
 [T-238] Antes de los casos `inst-bios` e `inst-uefi`, la ISO se arranca con un
 disco vacío y se ejecuta `install N confirmar` por el puerto serie
 (scripts/install_check.py); la zona de arranque del disco tiene que ser la de
 portix.img, y después ese disco arranca en BIOS y en UEFI como los demás casos.
 
-    python3 scripts/ci_arranque.py                  # los seis casos
+    python3 scripts/ci_arranque.py                  # los ocho casos
     python3 scripts/ci_arranque.py --caso iso-uefi  # uno solo
     python3 scripts/ci_arranque.py --plazo 600      # sin KVM (TCG) va más lento
 
@@ -45,6 +49,13 @@ LOGS = RAIZ / "build" / "logs"
 INSTALLED_DISK = RAIZ / "build" / "instalado.img"     # [T-238] disco donde `install` escribe
 
 EXITO = ("[EXT2] montado en / (raiz)", "init process PID=1 registered")
+# [T-276] Casos vbox-*: portix.img con la memoria de la VM de VirtualBox del informe
+# (3.5 GiB y 6 CPU, PCnet). El firmware deja las tablas ACPI al final de la RAM baja
+# (0xDFxx_xxxx), fuera del mapa directo de 1 GiB: con 1 GiB de RAM ese camino no se
+# ejercita. El arranque tiene que pasar por él y decirlo.
+VBOX_RAM = "3583M"
+VBOX_CPUS = 6
+ACPI_OUTSIDE_MAP = "[SMP] tablas ACPI leidas fuera del mapa directo: "
 FALLO = ("=== KERNEL PANIC ===", "[MODO DEGRADADO]", "EXCEPCION NO RECUPERABLE")
 
 OVMF = (
@@ -69,19 +80,25 @@ def acelerador() -> list[str]:
     return ["-accel", "tcg", "-cpu", "max"]
 
 
-def qemu_base(memoria: str, cpu: str | None = None) -> list[str]:
+def qemu_base(memoria: str, cpu: str | None = None, smp: int = 2) -> list[str]:
     acel = acelerador()
     if cpu:
         acel = acel[:-1] + [cpu]
-    return ["qemu-system-x86_64", *acel, "-m", memoria, "-smp", "2",
+    return ["qemu-system-x86_64", *acel, "-m", memoria, "-smp", str(smp),
             "-display", "none", "-vga", "std", "-no-reboot", "-monitor", "none"]
 
 
 def comando(caso: str, log: Path, memoria: str, cpu: str | None = None) -> list[str]:
     img, iso = DIST / "portix.img", DIST / "portix.iso"
-    base = [*qemu_base(memoria, cpu), "-snapshot", "-serial", f"file:{log}"]
     medio, firmware = caso.split("-")
-    if medio == "img":
+    if medio == "vbox":
+        memoria, smp = VBOX_RAM, VBOX_CPUS
+    else:
+        smp = 2
+    base = [*qemu_base(memoria, cpu, smp), "-snapshot", "-serial", f"file:{log}"]
+    if medio == "vbox":
+        base += ["-drive", f"format=raw,file={img},if=ide,index=0,media=disk", "-nic", "user,model=pcnet"]
+    elif medio == "img":
         base += ["-drive", f"format=raw,file={img},if=ide,index=0,media=disk"]
     elif medio == "inst":
         base += ["-drive", f"format=raw,file={INSTALLED_DISK},if=ide,index=0,media=disk"]
@@ -113,6 +130,9 @@ def probar(caso: str, plazo: float, memoria: str, cpu: str | None = None, sufijo
                 motivo = f"el núcleo registró «{malo}»"
                 break
             if all(m in texto for m in EXITO):
+                if caso.startswith("vbox") and firmware_bios(caso) and ACPI_OUTSIDE_MAP not in texto:
+                    motivo = "PID 1 sin pasar por las tablas ACPI fuera del mapa directo (T-276)"
+                    break
                 ok, motivo = True, "raíz ext2 montada y PID 1 registrado"
                 break
             if proc.poll() is not None:
@@ -128,6 +148,11 @@ def probar(caso: str, plazo: float, memoria: str, cpu: str | None = None, sufijo
             except subprocess.TimeoutExpired:
                 proc.kill()
     return ok, motivo, time.monotonic() - t0
+
+
+def firmware_bios(caso: str) -> bool:
+    """[T-276] En UEFI el cargador mapea toda la memoria: el aviso de ACPI solo sale en BIOS."""
+    return caso.endswith("-bios")
 
 
 def check_single_rootfs_copy(iso: Path) -> bool:
@@ -155,7 +180,7 @@ def install_from_iso(plazo: float, memoria: str) -> install_check.InstallResult:
 
 
 def main() -> int:
-    casos = ["img-bios", "img-uefi", "iso-bios", "iso-uefi", "inst-bios", "inst-uefi"]
+    casos = ["img-bios", "img-uefi", "iso-bios", "iso-uefi", "inst-bios", "inst-uefi", "vbox-bios", "vbox-uefi"]
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--caso", action="append", choices=casos, help="caso a probar (repetible; defecto: todos)")
     ap.add_argument("--plazo", type=float, default=None, help="segundos por caso (defecto: 240 con KVM, 600 sin)")

@@ -175,10 +175,10 @@ impl Sesiones {
         if self.terminal.as_ref().map(|s| s.viva).unwrap_or(false) { return; }
         if let Some(mut viejo) = self.terminal.take() { viejo.terminar(); }
         let (filas, cols) = rejilla(win);
-        let args: [&[u8]; 2] = [buscar_programa(&[b"/bin/bash\0", b"/usr/bin/bash\0"]), b"-i"];
-        match sesion::Sesion::lanzar("WM-PTY", "bash", &args, self.envp, filas, cols) {
-            Ok(s) => self.terminal = Some(s),
-            Err(e) => println!("[WM-PTY] no se pudo abrir bash: {}", e),
+        let (path, arg, name, fallback) = sesion::terminal_program();  // [T-248] /bin/sh sin bash
+        match sesion::Sesion::lanzar("WM-PTY", name, &[path, arg][..if fallback { 1 } else { 2 }], self.envp, filas, cols) {
+            Ok(mut s) => { if fallback { sesion::announce_without_bash(&mut s); } self.terminal = Some(s) }
+            Err(e) => println!("[WM-PTY] no se pudo abrir {}: {}", name, e),
         }
     }
 
@@ -190,8 +190,8 @@ impl Sesiones {
         }
         if let Some(mut viejo) = self.editor.take() { viejo.terminar(); }
         let (filas, cols) = rejilla(win);
-        let r = ruta.map(|r| r.as_bytes()).unwrap_or(b"");
-        let args: [&[u8]; 2] = [buscar_programa(&[b"/usr/bin/nano\0", b"/bin/nano\0"]), r];
+        let Some(nano) = sesion::nano_path() else { return println!("[WM-EDITOR] nano no esta instalado: {}", sesion::INSTALL_BASE) };
+        let args: [&[u8]; 2] = [nano, ruta.map(|r| r.as_bytes()).unwrap_or(b"")];
         let n = if ruta.is_some() { 2 } else { 1 };
         match sesion::Sesion::lanzar("WM-EDITOR", "nano", &args[..n], self.envp, filas, cols) {
             Ok(s) => self.editor = Some(s),
@@ -223,17 +223,6 @@ impl Sesiones {
     }
 }
 
-/// La primera ruta que existe (terminadas en NUL); sin ninguna, la primera (execve dará el error).
-fn buscar_programa(rutas: &[&'static [u8]]) -> &'static [u8] {
-    for r in rutas {
-        let fd = portix_rt::syscall::sys_open(r.as_ptr(), 0);
-        if fd >= 0 {
-            let _ = portix_rt::syscall::sys_close(fd as i32);
-            return &r[..r.len() - 1];
-        }
-    }
-    &rutas[0][..rutas[0].len() - 1]
-}
 
 /// Filas y columnas de la rejilla que caben en el área de cliente de una ventana.
 fn rejilla(win: &Window) -> (usize, usize) {
@@ -560,7 +549,8 @@ impl Window {
         fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, self.height - 46, 0x1a1b26);
         let max_c = (self.width.saturating_sub(40)) / 8;
         let filas = (self.height.saturating_sub(56)) / 16;
-        for (i, l) in AYUDA.iter().take(filas).enumerate() {
+        let without_bash = sesion::terminal_program().3;  // [T-248]
+        for (i, l) in AYUDA.iter().map(|l| sesion::help_line(l, without_bash)).take(filas).enumerate() {
             let col = if i == 0 { 0x22d3ee } else if !l.starts_with(' ') { 0xfbbf24 } else { 0xc0caf5 };
             let fin = l.char_indices().nth(max_c).map(|(k, _)| k).unwrap_or(l.len());
             font::draw_str(fb, self.x + 20, self.y + 44 + i * 16, &l[..fin], col);
@@ -631,7 +621,8 @@ impl Window {
         let (x0, y0, w, h) = area_vt(self);
         fb.fill_rect(x0, y0, w, h, vt::BG_DEF);
         let Some(s) = sesion else {
-            let texto = if self.id == 2 { "bash no esta abierto: pulsa Intro" } else { "nano no esta abierto" };
+            let texto = if self.id == 2 { "La terminal no esta abierta: pulsa Intro" } else if sesion::nano_path().is_none() {
+                "nano no esta instalado. En la Terminal, con red: pkg deb-add bash nano" } else { "nano no esta abierto" };
             font::draw_str(fb, x0 + 8, y0 + 8, texto, 0xe0af68);
             return;
         };

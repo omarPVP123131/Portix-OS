@@ -3,6 +3,8 @@
 
 extern crate alloc;
 
+mod line_termios;
+
 use alloc::vec::Vec;
 use alloc::string::{String, ToString};
 use core::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -107,7 +109,6 @@ const WUNTRACED: i32 = 2;
 const SIGINT: i32 = 2; const SIGKILL: i32 = 9; const SIGTERM: i32 = 15;
 const SIGCONT: i32 = 18; const SIGSTOP: i32 = 19; const SIGTSTP: i32 = 20;
 const TIOCSPGRP: u64 = 0x5410;
-const TIOCGPGRP: u64 = 0x540F;
 
 #[derive(Clone, Copy, PartialEq)]
 enum EstadoTrabajo { Ejecutando, Detenido, Hecho(i32) }
@@ -135,13 +136,6 @@ fn disposicion_tty(ignorar: bool) {
 /// ni toca la terminal; si lo hiciera recibiría SIGTTOU del núcleo.
 static CONTROL_TRABAJOS: AtomicBool = AtomicBool::new(false);
 fn control_trabajos() -> bool { CONTROL_TRABAJOS.load(Ordering::Relaxed) }
-
-#[allow(dead_code)]
-fn tcgetpgrp() -> i32 {
-    let mut pg: u32 = 0;
-    let r = portix_rt::syscall::sys_ioctl(0, TIOCGPGRP, &mut pg as *mut u32 as usize);
-    if r < 0 { -1 } else { pg as i32 }
-}
 
 fn tcsetpgrp(pgid: i32) {
     if !control_trabajos() || en_segundo_plano() || pgid <= 0 { return; }
@@ -859,7 +853,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     // Interactive Mode
     // Shell interactivo: dueño de la terminal, inmune a ^C/^Z (POSIX 2.11).
     disposicion_tty(true);
-    println!("Portix OS — Ring-3 Shell {}", portix_rt::PORTIX_VERSION);
+    println!("Portix OS - Ring-3 Shell {}", portix_rt::PORTIX_VERSION);
     println!("Escribe 'help' para comandos disponibles o 'exit' para salir.");
 
     let mut line_buf: Vec<u8> = Vec::new();
@@ -872,6 +866,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     let mut read_len = 0usize;
 
     loop {
+        let saved_termios = line_termios::begin_line();  // [T-248]
         let mut cwd_buf = [0u8; 128];
         let cwd_str = if let Ok(len) = getcwd(&mut cwd_buf) {
             core::str::from_utf8(&cwd_buf[..len]).unwrap_or("/")
@@ -923,6 +918,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
             }
         }
 
+        line_termios::end_line(saved_termios);
         if line_rechazados > 0 {
             println!("portix-sh: Linea demasiado larga o sin memoria (maximo 4096 bytes); orden descartada");
             continue;

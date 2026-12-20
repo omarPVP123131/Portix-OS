@@ -258,3 +258,45 @@ impl Sesion {
         }
     }
 }
+
+// ── [T-248] Imágenes sin bash ni nano (`build.py --sin-base`) ────────────────────
+/// Lo que dice portix-wm donde faltan bash o nano: una orden que funciona en la Terminal, que
+/// entonces es la /bin/sh de Portix (`pkg` es /bin/pkg, en su PATH).
+pub const INSTALL_BASE: &str = "pkg deb-add bash nano";
+const BASH_PATHS: [&[u8]; 2] = [b"/bin/bash\0", b"/usr/bin/bash\0"];
+const NANO_PATHS: [&[u8]; 2] = [b"/usr/bin/nano\0", b"/bin/nano\0"];
+
+fn first_present(paths: &[&'static [u8]]) -> Option<&'static [u8]> {
+    paths.iter().copied().find(|r| {
+        let fd = sc::sys_open(r.as_ptr(), 0);
+        if fd >= 0 { let _ = sc::sys_close(fd as i32); }
+        fd >= 0
+    })
+}
+
+/// El programa de la Terminal: bash (`-i`) o, sin él, la /bin/sh de Portix. Ruta y argumento sin
+/// el NUL, el nombre corto para la serie y si es la alternativa.
+pub fn terminal_program() -> (&'static [u8], &'static [u8], &'static str, bool) {
+    match first_present(&BASH_PATHS) {
+        Some(r) => (&r[..r.len() - 1], b"-i", "bash", false),
+        None => (b"/bin/sh", b"", "sh", true),
+    }
+}
+
+/// La ruta de nano sin el NUL, si la imagen lo trae.
+pub fn nano_path() -> Option<&'static [u8]> { first_present(&NANO_PATHS).map(|r| &r[..r.len() - 1]) }
+
+/// La línea `l` de la Ayuda, reescrita si la imagen no trae bash (las de la Terminal y nano).
+pub fn help_line(l: &'static str, without_bash: bool) -> &'static str {
+    if !without_bash { return l; }
+    if l.contains("GNU bash") { return "  Boton PORTIX OS > Terminal: /bin/sh de Portix (sin bash)."; }
+    if l.contains("abre nano") { return "  Para bash y nano, en la terminal con red: pkg deb-add bash nano"; }
+    l
+}
+
+/// Aviso que se escribe en la Terminal (y en la serie) cuando abre /bin/sh en vez de bash.
+pub fn announce_without_bash(s: &mut Sesion) {
+    let notice = alloc::format!("Esta imagen no trae bash: esta es la /bin/sh de Portix. Para bash y nano (con red): {}", INSTALL_BASE);
+    println!("[{}] aviso: {}", s.etiqueta, notice);
+    s.aviso(&notice);
+}

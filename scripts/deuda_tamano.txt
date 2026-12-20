@@ -7,7 +7,7 @@
 2867 userland/crates/portix-rt/src/syscall.rs
 2749 userland/bin/dbg/src/main.rs
 2612 userland/bin/portix-wl/src/real.rs
-2136 userland/bin/portix-wm/src/main.rs
+2127 userland/bin/portix-wm/src/main.rs
 2049 kernel/src/console/terminal/commands/disk.rs
 1611 userland/bin/portix-bench/src/main.rs
 1211 userland/bin/python/src/main.rs
@@ -15,7 +15,7 @@
 1085 kernel/src/graphics/driver/framebuffer.rs
 1055 kernel/src/system/devsuite.rs
 991 kernel/src/console/terminal/editor.rs
-939 userland/bin/sh/src/main.rs
+935 userland/bin/sh/src/main.rs
 928 scripts/linea_base.py
 903 userland/crates/portix-rt/src/fs.rs
 902 kernel/src/main.rs

@@ -7,7 +7,6 @@
 2867 userland/crates/portix-rt/src/syscall.rs
 2749 userland/bin/dbg/src/main.rs
 2612 userland/bin/portix-wl/src/real.rs
-2507 kernel/src/fs/ext2.rs
 2136 userland/bin/portix-wm/src/main.rs
 2049 kernel/src/console/terminal/commands/disk.rs
 1611 userland/bin/portix-bench/src/main.rs

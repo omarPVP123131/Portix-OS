@@ -34,16 +34,16 @@ llamadas de ficheros (syscall/)
 
 - Un sistema montado implementa `SistemaDeFicheros` (`fs/mod.rs:97`): metadatos, leer, escribir,
   crear, truncar, eliminar, directorios, renombrar, enlaces, modo, propietario, tiempos, sincronizar,
-  verificar y espacio. Lo implementan ext2 (`fs/ext2.rs:2158`), la FAT de `/boot`
+  verificar y espacio. Lo implementan ext2 (`fs/ext2/vfs_impl.rs:10`), la FAT de `/boot`
   (`fs/fat_adaptador.rs:71`) y ramfs (`fs/ramfs_adaptador.rs:45`).
 - Las rutas llegan absolutas y los errores son `errno` positivos; la llamada los niega al devolverlos
   (`fs/mod.rs:14-19`, la lista en `fs/mod.rs:27-44`).
 - `verificar()` es el verificador de invariantes de cada sistema (`fs/mod.rs:169`). El de ext2 recuenta
-  mapas de bits y contadores y recorre el árbol (`fs/ext2.rs:2284-2289`); `vfs::verify_all` lo
+  mapas de bits y contadores y recorre el árbol (`fs/ext2/vfs_impl.rs:135-140`); `vfs::verify_all` lo
   pasa a todos tras volcar lo pendiente (`drivers/storage/vfs/flush.rs:81-83`), y el runner contrasta el
   resultado con `e2fsck -fn` del anfitrión (`scripts/headless_runner.py:1664-1675`).
 - Dos capacidades opcionales: `metadatos_concurrentes` (`fs/mod.rs:108`), que ext2 declara
-  (`fs/ext2.rs:2159`) para que `stat` se sirva con el VFS compartido, y `solo_lectura`
+  (`fs/ext2/vfs_impl.rs:10`) para que `stat` se sirva con el VFS compartido, y `solo_lectura`
   (`fs/mod.rs:112`), que declara la FAT (`fs/fat_adaptador.rs:73`).
 
 ## El VFS
@@ -88,7 +88,7 @@ En orden, en `kmain`:
    `/dev/ram0` (`main.rs:514-521`). Si no, se busca en cada disco IDE, SATA o NVMe la primera partición
    ext2 (`main.rs:539-603`). `hallar_particion_en` mira primero una GPT (tipo «Linux filesystem») y
    luego las cuatro entradas MBR de tipo `0x83`, y en los dos casos exige la magia de ext2
-   (`fs/ext2.rs:633-672`); en un disco de 4 KiB las cuentas de la tabla se multiplican por 8. El origen es el nodo de esa partición, el mismo de `/dev` (`/dev/sda3`, `main.rs:551-553`).
+   (`fs/ext2/partition.rs:32-71`); en un disco de 4 KiB las cuentas de la tabla se multiplican por 8. El origen es el nodo de esa partición, el mismo de `/dev` (`/dev/sda3`, `main.rs:551-553`).
 5. Con raíz de disco, la FAT de ese mismo disco queda en `/boot`, solo lectura (`main.rs:575-586`).
 6. El núcleo no formatea nada para arrancar. Antes, sin FAT, formateaba el disco 0; se retiró en T-001
    (`main.rs:613-616`). Formatear es una orden explícita, `mkfs` (`console/terminal/commands/mod.rs:545`,
@@ -100,24 +100,24 @@ En orden, en `kmain`:
   `e2fsck -fn` (`fs/ext2.rs:5-7`).
 - **Montaje.** Rechaza bloques de más de 4 KiB, cualquier característica `incompat` salvo `filetype`
   (ext3 y ext4 no montan) y las `ro_compat` salvo `sparse_super` y `large_file`
-  (`fs/ext2.rs:1073-1080`). `mount(2)` puede pedir solo lectura, y entonces no escribe nada
-  (`fs/ext2.rs:1059`); con `ro_compat` desconocidas monta de solo lectura en vez de fallar. Antes «no montado» que «corrompido» (`fs/ext2.rs:17-19`).
+  (`fs/ext2/mount.rs:46-53`). `mount(2)` puede pedir solo lectura, y entonces no escribe nada
+  (`fs/ext2/mount.rs:32`); con `ro_compat` desconocidas monta de solo lectura en vez de fallar. Antes «no montado» que «corrompido» (`fs/ext2.rs:17-19`).
 - **Tamaño de fichero.** 12 bloques directos más indirecto simple, doble y triple; más allá, `EFBIG`
-  (`fs/ext2.rs:20-21`, `fs/ext2.rs:1381`).
-- **Caché de bloques.** Asociativa por conjuntos de 8 vías (`fs/ext2.rs:239-260`). Es de 2 MiB
-  (`fs/ext2.rs:262`), salvo la de la raíz, que reserva entera al montar RAM/16, entre 2 y 64 MiB
-  (`fs/ext2.rs:264-271`). Hay además una caché ruta → inodo de 128 entradas que se vacía con cualquier
-  cambio del árbol (`fs/ext2.rs:273-286`).
-- **Escritura diferida.** Cada operación se hace en un lote (`fs/ext2.rs:840-848`). Lo sucio se queda
+  (`fs/ext2.rs:20-21`, `fs/ext2/inodes.rs:186`).
+- **Caché de bloques.** Asociativa por conjuntos de 8 vías (`fs/ext2/cache.rs:7-28`). Es de 2 MiB
+  (`fs/ext2/cache.rs:30`), salvo la de la raíz, que reserva entera al montar RAM/16, entre 2 y 64 MiB
+  (`fs/ext2/cache.rs:32-39`). Hay además una caché ruta → inodo de 128 entradas que se vacía con cualquier
+  cambio del árbol (`fs/ext2/cache.rs:41-54`).
+- **Escritura diferida.** Cada operación se hace en un lote (`fs/ext2/block_io.rs:176-184`). Lo sucio se queda
   en memoria hasta 5 s desde el primer cambio, o hasta `fsync`, `sync`, `syncfs`, desmontar, apagar,
-  E/S cruda al disco o 4 MiB de lote (`fs/ext2.rs:335-346`). El plazo se ajusta en
-  `/proc/sys/vm/dirty_expire_centisecs` (`fs/ext2.rs:348-351`, `drivers/storage/procfs.rs:49`).
-  `fsync` vuelca sin reescribir las copias de respaldo del superbloque (`fs/ext2.rs:2252-2258`, `fs/ext2.rs:1160-1166`). Si un volcado falla,
-  se reintenta en el plazo siguiente (`fs/ext2.rs:2260-2273`).
+  E/S cruda al disco o 4 MiB de lote (`fs/ext2/cache.rs:103-114`). El plazo se ajusta en
+  `/proc/sys/vm/dirty_expire_centisecs` (`fs/ext2/cache.rs:116-119`, `drivers/storage/procfs.rs:49`).
+  `fsync` vuelca sin reescribir las copias de respaldo del superbloque (`fs/ext2/vfs_impl.rs:103-109`, `fs/ext2/mount.rs:133-139`). Si un volcado falla,
+  se reintenta en el plazo siguiente (`fs/ext2/vfs_impl.rs:111-124`).
 - **Lecturas.** Los bloques contiguos que faltan en caché se piden al disco en una sola orden de hasta
-  64 KiB (`fs/ext2.rs:324-328`); los volcados, en tramos de hasta 2 MiB (`fs/ext2.rs:330-333`).
+  64 KiB (`fs/ext2/cache.rs:92-96`); los volcados, en tramos de hasta 2 MiB (`fs/ext2/cache.rs:98-101`).
 - **Generación.** Un contador global sube con cada bloque que cambia en cualquier ext2
-  (`fs/ext2.rs:514-517`).
+  (`fs/ext2/cache.rs:282-285`).
 
 ## FAT32 en `/boot`
 

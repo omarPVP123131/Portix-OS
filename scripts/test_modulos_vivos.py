@@ -28,6 +28,10 @@ SIN_REFERENCIA_PERMITIDOS = {
     "drivers/storage/ahci/controller.rs", # T-263: métodos de `AhciController`; se usan por el tipo
     "drivers/storage/fat32/volume.rs", # T-263: métodos de `Fat32Volume`; se usan por el tipo
     "drivers/storage/nvme/init.rs",   # T-263: métodos de `NvmeControllerState`; se usan por el tipo
+    "fs/ext2/block_io.rs",            # T-264: métodos de `Ext2`; se usan por el tipo
+    "fs/ext2/dirs.rs",
+    "fs/ext2/inodes.rs",
+    "fs/ext2/vfs_impl.rs",            # T-264: impl SistemaDeFicheros (vfs lo usa por el rasgo)
 }
 
 

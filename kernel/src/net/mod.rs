@@ -100,7 +100,7 @@ pub fn next_hop(dst: [u8; 4]) -> [u8; 4] {
 pub fn arp_resolve(ip: [u8; 4], timeout_ticks: u64) -> Option<[u8; 6]> {
     if let Some(m) = arp_lookup(ip) { return Some(m); }
     if arp_send_request(ip).is_err() { return None; }
-    let inicio = crate::time::pit::ticks();
+    let start = crate::time::pit::ticks();
     loop {
         // Solo ARP: `arp_resolve` puede ejecutarse con TCP_TABLE tomado (envio
         // de segmentos), asi que las tramas no-ARP se difieren al proximo poll().
@@ -109,7 +109,7 @@ pub fn arp_resolve(ip: [u8; 4], timeout_ticks: u64) -> Option<[u8; 6]> {
             serial::write_str("[NET] ARP resuelto "); print_ip(&ip); serial::write_str(" -> "); print_mac(&m); serial::write_str("\n");
             return Some(m);
         }
-        if crate::time::pit::ticks().wrapping_sub(inicio) > timeout_ticks { break; }
+        if crate::time::pit::ticks().wrapping_sub(start) > timeout_ticks { break; }
         unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
     }
     ARP_STATS.lock().failures += 1;
@@ -247,7 +247,7 @@ pub fn is_loopback_v4(ip: [u8; 4]) -> bool { ip[0] == 127 || ip == get_ip() }
 /// dormirse con tráfico en curso).
 pub fn poll() -> usize {
     if !nic::is_active() { return 0; }
-    let mut tramas = 0usize;
+    let mut frames = 0usize;
     ipv6::dad_tick();
 
     // Primero las tramas diferidas por arp_resolve()
@@ -255,7 +255,7 @@ pub fn poll() -> usize {
         // FIFO: con LIFO los segmentos TCP del bucle local llegaban desordenados
         let frame = { let mut d = DEFERRED.lock(); if d.n == 0 { break; } let l = d.len[0]; let mut f = [0u8; 1518]; f[..l].copy_from_slice(&d.buf[0][..l]);
             let n = d.n; for i in 1..n { let li = d.len[i]; d.len[i-1] = li; let (a, b) = d.buf.split_at_mut(i); a[i-1][..li].copy_from_slice(&b[0][..li]); } d.n -= 1; (f, l) };
-        tramas += 1;
+        frames += 1;
         handle_ethernet_frame(&frame.0[..frame.1]);
     }
 
@@ -264,11 +264,11 @@ pub fn poll() -> usize {
 
     let mut buf = [0u8; 1518];
     while let Some(len) = nic::poll_packet(&mut buf) {
-        tramas += 1;
+        frames += 1;
         if len < 14 { continue; }
         handle_ethernet_frame(&buf[..len]);
     }
-    tramas
+    frames
 }
 
 fn handle_ethernet_frame(frame: &[u8]) {

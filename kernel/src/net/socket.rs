@@ -161,9 +161,9 @@ pub fn socket_close(id: usize) {
                 table.sockets[id].unix_path_len = 0;
                 table.sockets[id].unix_detached = false;
                 // [CICLO 47-c] Ultima referencia: purgar conexiones AF_UNIX pendientes
-                // (UNIX_PENDIENTES es un cerrojo distinto; se suelta SOCKETS antes).
-                let era_unix = table.sockets[id].domain == 1;
-                if era_unix { drop(table); unix_drop_pending(id); table = SOCKETS.lock(); }
+                // (UNIX_PENDING es un cerrojo distinto; se suelta SOCKETS antes).
+                let was_unix = table.sockets[id].domain == 1;
+                if was_unix { drop(table); unix_drop_pending(id); table = SOCKETS.lock(); }
                 table.sockets[id].connected = false;
                 table.sockets[id].listening = false;
                 table.sockets[id].backlog = 0;
@@ -193,11 +193,11 @@ pub fn socket_bind(id: usize, port: u16) -> Result<(), i32> {
     let mut table = SOCKETS.lock();
     if !table.sockets[id].in_use { return Err(-9); }
     if port != 0 {
-        let (tipo, reusar) = (table.sockets[id].sock_type, table.sockets[id].reuseaddr);
+        let (kind, reuse) = (table.sockets[id].sock_type, table.sockets[id].reuseaddr);
         for i in 0..MAX_SOCKETS {
             let s = &table.sockets[i];
             if i == id || !s.in_use || !s.bound || s.domain == 1 { continue; }
-            if s.sock_type == tipo && s.local_port == port && !(reusar && s.reuseaddr && !s.listening) {
+            if s.sock_type == kind && s.local_port == port && !(reuse && s.reuseaddr && !s.listening) {
                 return Err(-98); // -EADDRINUSE
             }
         }
@@ -211,9 +211,9 @@ pub fn socket_bind(id: usize, port: u16) -> Result<(), i32> {
 }
 
 /// [T-188] SO_REUSEADDR de un socket de la tabla.
-pub fn set_reuseaddr(id: usize, activo: bool) {
+pub fn set_reuseaddr(id: usize, active: bool) {
     let mut table = SOCKETS.lock();
-    if id < MAX_SOCKETS && table.sockets[id].in_use { table.sockets[id].reuseaddr = activo; }
+    if id < MAX_SOCKETS && table.sockets[id].in_use { table.sockets[id].reuseaddr = active; }
 }
 
 pub fn get_reuseaddr(id: usize) -> bool {
@@ -492,9 +492,9 @@ pub fn socket_poll_status(id: usize) -> (bool, bool) {
         }
     };
     if unix_listener {
-        // [T-006] accept AF_UNIX se alimenta de UNIX_PENDIENTES, no de la
+        // [T-006] accept AF_UNIX se alimenta de UNIX_PENDING, no de la
         // cola de paquetes de red. POLLIN debe reflejar una conexión real.
-        let pending = UNIX_PENDIENTES.lock().iter().any(|c| c.0 == id);
+        let pending = UNIX_PENDING.lock().iter().any(|c| c.0 == id);
         (pending, true)
     } else {
         (can_read, valid)
@@ -539,7 +539,7 @@ pub fn socket_is_dgram(id: usize) -> bool {
 
 /// Conexion pendiente de `accept`: (socket que escucha, tuberia a, tuberia b).
 /// El cliente lee de `b` y escribe en `a`; el servidor lee de `a` y escribe en `b`.
-static UNIX_PENDIENTES: Spinlock<Vec<(usize, u32, u32)>> = Spinlock::new(Vec::new());
+static UNIX_PENDING: Spinlock<Vec<(usize, u32, u32)>> = Spinlock::new(Vec::new());
 
 pub fn socket_domain(id: usize) -> i32 {
     let table = SOCKETS.lock();
@@ -548,10 +548,10 @@ pub fn socket_domain(id: usize) -> i32 {
 
 /// bind(2) para AF_UNIX con `path` ya resuelta contra el cwd y comprobada
 /// (permisos, ruta libre: ver `sys_bind`). EADDRINUSE si otro nodo ocupa la
-/// ruta antes de crear el nuestro. [T-223] El nodo S_IFSOCK se crea con `modo` (0777 & ~umask) y, si no
+/// ruta antes de crear el nuestro. [T-223] El nodo S_IFSOCK se crea con `mode` (0777 & ~umask) y, si no
 /// se puede crear, el bind falla y el socket queda sin ligar, como Linux
 /// (antes el fallo solo se anotaba en la serie y el bind devolvía 0).
-pub fn unix_bind(id: usize, path: &[u8], modo: u32) -> Result<(), i32> {
+pub fn unix_bind(id: usize, path: &[u8], mode: u32) -> Result<(), i32> {
     if path.is_empty() || path.len() > 107 { return Err(-36); } // -ENAMETOOLONG
     let mut table = SOCKETS.lock();
     if id >= MAX_SOCKETS || !table.sockets[id].in_use { return Err(-9); }
@@ -575,7 +575,7 @@ pub fn unix_bind(id: usize, path: &[u8], modo: u32) -> Result<(), i32> {
     // nombre en esta tabla: `ls /tmp` no mostraba nada y un cliente que
     // descubriera el socket por su ruta (D-Bus lo hace asi) no lo encontraba.
     let r = match core::str::from_utf8(path) {
-        Ok(ruta_str) => match crate::drivers::storage::vfs::with_fs(ruta_str, |fs| fs.create_socket_node(ruta_str, modo)) {
+        Ok(path_str) => match crate::drivers::storage::vfs::with_fs(path_str, |fs| fs.create_socket_node(path_str, mode)) {
             Some(Ok(true)) => Ok(()),
             Some(Ok(false)) => Err(-98), // la ruta apareció entre la comprobación y la creación
             Some(Err(e)) => Err(-e),
@@ -615,20 +615,20 @@ fn detach_stale_unix_paths(owner: usize, path: &[u8]) {
 }
 
 /// [D-BUS] SO_PASSCRED por id de socket.
-pub fn set_passcred(id: usize, activo: bool) {
+pub fn set_passcred(id: usize, active: bool) {
     let mut table = SOCKETS.lock();
     if id < MAX_SOCKETS && table.sockets[id].in_use {
-        table.sockets[id].passcred = activo;
+        table.sockets[id].passcred = active;
     }
 }
 
 /// [D-BUS] SO_PASSCRED de un par de tuberias AF_UNIX ya aceptado. Se guarda
 /// por par (read_pipe, write_pipe) en vez de por tipo de descriptor: el camino
 /// Wayland ya certificado sigue viendo SocketPairEnd y no cambia de forma.
-static PARES_PASSCRED: Spinlock<[(u32, u32); 32]> = Spinlock::new([(u32::MAX, u32::MAX); 32]);
+static PASSCRED_PAIRS: Spinlock<[(u32, u32); 32]> = Spinlock::new([(u32::MAX, u32::MAX); 32]);
 
-pub fn marcar_passcred(read_pipe: u32, write_pipe: u32) {
-    let mut t = PARES_PASSCRED.lock();
+pub fn mark_passcred(read_pipe: u32, write_pipe: u32) {
+    let mut t = PASSCRED_PAIRS.lock();
     for e in t.iter_mut() {
         if e.0 == read_pipe && e.1 == write_pipe { return; }
     }
@@ -637,20 +637,20 @@ pub fn marcar_passcred(read_pipe: u32, write_pipe: u32) {
     }
 }
 
-pub fn passcred_de_par(read_pipe: u32, write_pipe: u32) -> bool {
-    let t = PARES_PASSCRED.lock();
+pub fn pair_passcred(read_pipe: u32, write_pipe: u32) -> bool {
+    let t = PASSCRED_PAIRS.lock();
     t.iter().any(|e| e.0 == read_pipe && e.1 == write_pipe)
 }
 
-pub fn olvidar_passcred(read_pipe: u32, write_pipe: u32) {
-    let mut t = PARES_PASSCRED.lock();
+pub fn forget_passcred(read_pipe: u32, write_pipe: u32) {
+    let mut t = PASSCRED_PAIRS.lock();
     for e in t.iter_mut() {
         if e.0 == read_pipe && e.1 == write_pipe { *e = (u32::MAX, u32::MAX); }
     }
 }
 
 /// [D-BUS] SO_PASSCRED efectivo del extremo aceptado: lo hereda del listener.
-pub fn passcred_de_listener(id: usize) -> bool {
+pub fn listener_passcred(id: usize) -> bool {
     get_passcred(id)
 }
 
@@ -674,21 +674,21 @@ pub fn unix_listen(id: usize, backlog: i32) -> Result<(), i32> {
 pub fn unix_connect(path: &[u8]) -> Result<(u32, u32), i32> {
     let (listener, backlog) = {
         let table = SOCKETS.lock();
-        let mut encontrado = None;
+        let mut found = None;
         for i in 0..MAX_SOCKETS {
             let s = &table.sockets[i];
             if s.in_use && s.domain == 1 && !s.unix_detached && s.unix_path_len as usize == path.len()
                 && &s.unix_path[..path.len()] == path {
                 if !s.listening { return Err(-111); } // -ECONNREFUSED
-                encontrado = Some((i, s.backlog));
+                found = Some((i, s.backlog));
                 break;
             }
         }
-        match encontrado { Some(x) => x, None => return Err(-2) } // -ENOENT
+        match found { Some(x) => x, None => return Err(-2) } // -ENOENT
     };
     {
-        let cola = UNIX_PENDIENTES.lock();
-        if cola.iter().filter(|c| c.0 == listener).count() >= backlog.max(1) as usize {
+        let queue = UNIX_PENDING.lock();
+        if queue.iter().filter(|c| c.0 == listener).count() >= backlog.max(1) as usize {
             return Err(-11); // -EAGAIN: backlog lleno
         }
     }
@@ -697,25 +697,25 @@ pub fn unix_connect(path: &[u8]) -> Result<(u32, u32), i32> {
         Some(x) => x,
         None => { crate::process::pipe_close_reader(a); crate::process::pipe_close_writer(a); return Err(-24); }
     };
-    UNIX_PENDIENTES.lock().push((listener, a, b));
+    UNIX_PENDING.lock().push((listener, a, b));
     crate::drivers::serial::log("UNIX", "[UNIX-CONNECT] conexion encolada al listener");
     Ok((b, a))
 }
 
 /// accept(2) para AF_UNIX: devuelve las tuberias del SERVIDOR (lectura, escritura).
 pub fn unix_accept(id: usize, block: bool) -> Result<(u32, u32), i32> {
-    let tope = crate::time::pit::ticks().wrapping_add(1000); // 10 s de seguridad
+    let cap = crate::time::pit::ticks().wrapping_add(1000); // 10 s de seguridad
     loop {
         {
-            let mut cola = UNIX_PENDIENTES.lock();
-            if let Some(pos) = cola.iter().position(|c| c.0 == id) {
-                let (_, a, b) = cola.remove(pos);
+            let mut queue = UNIX_PENDING.lock();
+            if let Some(pos) = queue.iter().position(|c| c.0 == id) {
+                let (_, a, b) = queue.remove(pos);
                 crate::drivers::serial::log("UNIX", "[UNIX-ACCEPT] conexion aceptada por el servidor");
                 return Ok((a, b));
             }
         }
         if !block { return Err(-11); }
-        if crate::time::pit::ticks() >= tope { return Err(-11); }
+        if crate::time::pit::ticks() >= cap { return Err(-11); }
         if crate::process::signals::signal_interrupts() { return Err(-4); } // -EINTR
         crate::process::scheduler::wait_hlt_preemptible();
     }
@@ -723,8 +723,8 @@ pub fn unix_accept(id: usize, block: bool) -> Result<(u32, u32), i32> {
 
 /// Elimina las conexiones pendientes de un socket que se cierra.
 pub fn unix_drop_pending(id: usize) {
-    let mut cola = UNIX_PENDIENTES.lock();
-    cola.retain(|c| {
+    let mut queue = UNIX_PENDING.lock();
+    queue.retain(|c| {
         if c.0 == id {
             crate::process::pipe_close_reader(c.1); crate::process::pipe_close_writer(c.1);
             crate::process::pipe_close_reader(c.2); crate::process::pipe_close_writer(c.2);

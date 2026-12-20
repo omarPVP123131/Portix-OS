@@ -455,7 +455,7 @@ pub(super) fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
                 Some(e) => match e.fd_type {
                     process::FdType::Socket(id) => crate::net::socket::get_passcred(id),
                     process::FdType::SocketPairEnd { read_pipe, write_pipe } =>
-                        crate::net::socket::passcred_de_par(read_pipe, write_pipe),
+                        crate::net::socket::pair_passcred(read_pipe, write_pipe),
                     _ => false,
                 },
                 None => false,

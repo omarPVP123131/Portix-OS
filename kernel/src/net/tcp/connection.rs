@@ -64,7 +64,7 @@ impl TcpConnection {
         v.extend_from_slice(&stale.to_be_bytes());
         v.extend_from_slice(&self.ts_recent.to_be_bytes());
         let _ = send_tcp_segment_full(self.local_ip, self.remote_ip, self.local_port, self.remote_port, seq, self.ack_num, TCP_FLAG_ACK | TCP_FLAG_PSH, payload, self.adv_window(), &v);
-        { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             crate::drivers::serial::write_str("[TCP-PRUEBA] duplicado con marca de tiempo antigua emitido adrede (seq=");
             crate::drivers::serial::write_usize(seq as usize);
             crate::drivers::serial::write_str(", TSval=");
@@ -181,8 +181,8 @@ impl TcpConnection {
                 let flight = self.in_flight();
                 self.ssthresh = (flight / 2).max(2 * TCP_MSS);
                 self.cwnd = self.ssthresh + 3 * TCP_MSS;
-                let hueco_ya_reenviado = self.retx.iter().find(|s| !s.sacked).map(|s| (self.sack_recover.wrapping_sub(s.seq) as i32) > 0).unwrap_or(false);
-                if hueco_ya_reenviado {
+                let gap_already_resent = self.retx.iter().find(|s| !s.sacked).map(|s| (self.sack_recover.wrapping_sub(s.seq) as i32) > 0).unwrap_or(false);
+                if gap_already_resent {
                     crate::drivers::serial::write_str("[TCP] 3 ACK duplicados: el hueco ya fue retransmitido por SACK; no se reenvia\n");
                 } else if let Some(f) = self.retx.iter_mut().find(|s| !s.sacked) {
                     f.retries = f.retries.saturating_add(1); f.sent_ticks = now;
@@ -190,7 +190,7 @@ impl TcpConnection {
                     self.sack_recover = seq.wrapping_add(d.len() as u32);
                     self.retx_fast += 1;
                     let _ = (lip, rip, lp, rp, ack_n); self.xmit(seq, self.ack_num, TCP_FLAG_ACK | TCP_FLAG_PSH, &d, None, &[]);
-                    { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+                    { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                         crate::drivers::serial::write_str("[TCP] retransmision rapida tras 3 ACK duplicados (seq=");
                         crate::drivers::serial::write_usize(seq as usize);
                         crate::drivers::serial::write_str(", cwnd=");
@@ -219,7 +219,7 @@ impl TcpConnection {
         if self.cwnd > 2 * TCP_MSS { self.ssthresh = (self.in_flight() / 2).max(2 * TCP_MSS); self.cwnd = self.ssthresh; }
         sack_stat(4);
         let _ = (lip, rip, lp, rp, ack_n); self.xmit(seq, self.ack_num, TCP_FLAG_ACK | TCP_FLAG_PSH, &d, None, &[]);
-        { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             crate::drivers::serial::write_str("[TCP-SACK] retransmision selectiva del hueco (seq=");
             crate::drivers::serial::write_usize(seq as usize);
             crate::drivers::serial::write_str(", ");

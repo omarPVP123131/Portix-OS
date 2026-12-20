@@ -265,12 +265,12 @@ impl TcpConnection {
     /// Ventana de recepción anunciada: espacio libre real del búfer.
     /// Ventana anunciada tal como viaja en la cabecera: bytes libres >> RCV_WSCALE si se negoció WS.
     pub fn adv_window(&self) -> u16 {
-        let libre = RX_BUF_LIMIT.saturating_sub(self.rx_buffer.len());
-        let v = if self.ws_ok { libre >> RCV_WSCALE } else { libre };
+        let free = RX_BUF_LIMIT.saturating_sub(self.rx_buffer.len());
+        let v = if self.ws_ok { free >> RCV_WSCALE } else { free };
         v.min(RX_WINDOW_MAX as usize) as u16
     }
     /// Lo mismo, en bytes (para estadísticas y umbrales).
-    pub fn adv_bytes(&self) -> usize { let libre = RX_BUF_LIMIT.saturating_sub(self.rx_buffer.len()); if self.ws_ok { (libre >> RCV_WSCALE << RCV_WSCALE).min((RX_WINDOW_MAX as usize) << RCV_WSCALE) } else { libre.min(RX_WINDOW_MAX as usize) } }
+    pub fn adv_bytes(&self) -> usize { let free = RX_BUF_LIMIT.saturating_sub(self.rx_buffer.len()); if self.ws_ok { (free >> RCV_WSCALE << RCV_WSCALE).min((RX_WINDOW_MAX as usize) << RCV_WSCALE) } else { free.min(RX_WINDOW_MAX as usize) } }
 }
 
 pub fn send_tcp_segment_win(src_ip: IpAddr, dst_ip: IpAddr, src_port: u16, dst_port: u16, seq: u32, ack: u32, flags: u8, payload: &[u8], window: u16) -> Result<(), &'static str> {

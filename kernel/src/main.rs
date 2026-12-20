@@ -704,7 +704,7 @@ unsafe {
 
         // ── Poll Network (e1000 / ARP / ICMP / IPv4) ─────────────────────
         let tramas = crate::net::poll();
-        crate::net::dhcp::escribir_resolv_pendiente();
+        crate::net::dhcp::write_pending_resolv();
 
         // [T-112 L2] Ctrl+Alt+F2: en cuanto el escritorio está parado, la consola se repinta.
         ui::escritorio::vigilar();

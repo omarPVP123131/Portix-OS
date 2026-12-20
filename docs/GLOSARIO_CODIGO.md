@@ -43,11 +43,13 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 |---|---|---|
 | abortar | abort | |
 | abrir | open | |
+| aceptar, aceptado | accept | |
 | acierto | hit | acierto de caché; el fallo de caché es `miss` |
 | activo, activa | active | |
 | acuse | ack | acuse de recibo |
 | adaptador | adapter | `ramfs_adaptador.rs` → `ramfs_adapter.rs` |
 | ahora | now | |
+| alcanzable | reachable | el motivo de un destino inalcanzable es `unreach_reason` |
 | analizar | parse | analizar texto o bytes; «medir» es `measure` |
 | anillo | ring | Ring 3 → `ring3` |
 | anotar | record | |
@@ -69,6 +71,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | buscar | find | `search` cuando recorre un índice |
 | cabecera | header | |
 | cadena | string | |
+| cambio | change | «hubo un cambio» es `changed` |
 | campo | field | |
 | capacidad | capacity | |
 | captura | capture | |
@@ -104,6 +107,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | descarte, descartar | discard | |
 | desplazamiento | offset | |
 | despertar | wake | |
+| después | after | |
 | destino | destination | |
 | desvío | override | valor que sustituye al normal: `fsuid_override` |
 | deuda | debt | |
@@ -119,6 +123,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | ejecutar | execute | `run` para un programa o una prueba |
 | eliminar | unlink, remove | en el rasgo `FileSystem`, `unlink` (POSIX) |
 | emisor | sender | |
+| encontrar, encontrado | find, found | |
 | enlace | link | |
 | enlazar | link | enlace duro |
 | entrada | entry | entrada de una tabla; entrada de datos es `input` |
@@ -134,6 +139,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | estrés | stress | prueba de estrés |
 | etiqueta | label | |
 | evento | event | |
+| expirar | expire | |
 | fallo | failure | fallo de página es `fault`; fallo de caché es `miss` |
 | falla | fails | en nombres de pruebas |
 | fase | phase | |
@@ -177,7 +183,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | llamada | call | |
 | lote | batch | |
 | magia | magic | número mágico de un formato |
-| marca | mark | |
+| marca, marcar | mark | |
 | marco | frame | marco de página o de pila |
 | materializar | materialize | dar marco a una página perezosa |
 | mayor, menor | major, minor | números de dispositivo |
@@ -225,9 +231,11 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | raíz | root | |
 | ranura | slot | |
 | rápido, rápida | fast | |
+| reabrir | reopen | |
 | rechazo | rejection | |
 | recortar | trim | |
 | recuperación | recovery | |
+| reenviar, reenviado | resend | |
 | registro | log | registro de la CPU es `register` |
 | relleno, rellenar | fill | |
 | renombrar | rename | |
@@ -238,6 +246,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | resultado | result | |
 | retención | retain | |
 | retiro, retirar | retire | retirar un hilo o un líder; quitar de una lista es `remove` |
+| reusar | reuse | |
 | rodaja | slice | la rodaja de tiempo del planificador |
 | romper | break | romper un COW |
 | ruta | path | |
@@ -252,6 +261,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | simbólico | symbolic | `enlace_simbolico` → `symlink` |
 | sincronizar | sync | |
 | solapar | overlap | |
+| solicitar, solicitado | solicit | el nodo solicitado de NDP es `solicited` (RFC 4861) |
 | soltar | release | soltar un cerrojo |
 | sonda | probe | |
 | sondeo | poll | |
@@ -272,6 +282,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | tope | cap | |
 | trabajador | worker | |
 | trabajo | job | |
+| trama | frame | trama de red |
 | tramo | span | |
 | trampolín | trampoline | |
 | transferencia | transfer | |
@@ -310,3 +321,6 @@ Están en el léxico porque también son palabras del español, pero en el códi
 Nombres enteros que tienen una palabra del léxico pero no están en español:
 
 - `DosDateTime`: la fecha de MS-DOS en las entradas de FAT.
+- `FinWait1`, `FinWait2` y `TCP_FLAG_FIN`: los estados FIN-WAIT-1 y FIN-WAIT-2 y la bandera FIN de TCP (RFC 793).
+- `snd_una`: la variable SND.UNA de TCP (RFC 793), el primer byte enviado sin acuse.
+- `VecDeque`: la cola doble de `alloc`.

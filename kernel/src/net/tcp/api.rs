@@ -40,11 +40,11 @@ pub fn tcp_accept(listener: usize) -> Option<(usize, IpAddr, u16)> {
 /// [CIERRE RED] Espera (procesando la red) hasta que haya una conexión que
 /// aceptar o venza el plazo (0 = sin plazo).
 pub fn tcp_wait_accept(listener: usize, timeout_ticks: u64) -> Option<(usize, IpAddr, u16)> {
-    let inicio = crate::time::pit::ticks();
+    let start = crate::time::pit::ticks();
     loop {
         super::super::poll();
         if let Some(r) = tcp_accept(listener) { return Some(r); }
-        if timeout_ticks != 0 && crate::time::pit::ticks().wrapping_sub(inicio) > timeout_ticks { return None; }
+        if timeout_ticks != 0 && crate::time::pit::ticks().wrapping_sub(start) > timeout_ticks { return None; }
         crate::process::scheduler::wait_hlt_preemptible();
     }
 }
@@ -103,7 +103,7 @@ pub fn tcp_state(conn_id: usize) -> Option<TcpState> {
 /// [FRENTE B] Procesa la red hasta que la conexión queda establecida o vence
 /// el plazo (en ticks del PIT). Devuelve Ok(()) o Err(-110 ETIMEDOUT).
 pub fn tcp_wait_established(conn_id: usize, timeout_ticks: u64) -> Result<(), i32> {
-    let inicio = crate::time::pit::ticks();
+    let start = crate::time::pit::ticks();
     loop {
         super::super::poll();
         match tcp_state(conn_id) {
@@ -111,7 +111,7 @@ pub fn tcp_wait_established(conn_id: usize, timeout_ticks: u64) -> Result<(), i3
             Some(TcpState::SynSent) => { tcp_retransmit_syn_if_due(conn_id); }
             Some(_) | None => return Err(-111), // ECONNREFUSED / cerrada
         }
-        if crate::time::pit::ticks().wrapping_sub(inicio) > timeout_ticks {
+        if crate::time::pit::ticks().wrapping_sub(start) > timeout_ticks {
             tcp_abort(conn_id);
             return Err(-110);
         }
@@ -177,7 +177,7 @@ pub fn tcp_abort(conn_id: usize) {
 /// procesa la red (ACKs, RTO) hasta que haya hueco (plazo 15 s).
 pub fn tcp_send(conn_id: usize, data: &[u8]) -> Result<usize, i32> {
     let mut sent = 0usize;
-    let inicio = crate::time::pit::ticks();
+    let start = crate::time::pit::ticks();
     while sent < data.len() {
         let mut table = TCP_TABLE.lock();
         if conn_id >= MAX_TCP_CONNS || !table.conns[conn_id].in_use { return Err(-9); }
@@ -200,7 +200,7 @@ pub fn tcp_send(conn_id: usize, data: &[u8]) -> Result<usize, i32> {
             conn.seq_num = conn.seq_num.wrapping_add(chunk_len as u32);
             let (lip, rip, lp, rp, ack) = (conn.local_ip, conn.remote_ip, conn.local_port, conn.remote_port, conn.ack_num);
             if drop_hit(&DROP_TX) {
-                { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+                { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                     crate::drivers::serial::write_str("[TCP-PRUEBA] segmento de datos saliente NO enviado adrede (seq=");
                     crate::drivers::serial::write_usize(seq as usize);
                     crate::drivers::serial::write_str(", ");
@@ -216,7 +216,7 @@ pub fn tcp_send(conn_id: usize, data: &[u8]) -> Result<usize, i32> {
         }
         drop(table);
         // Ventana llena: esperar ACKs (la red se procesa aquí, incluido el RTO)
-        if crate::time::pit::ticks().wrapping_sub(inicio) > 1500 { return if sent > 0 { Ok(sent) } else { Err(-11) }; }
+        if crate::time::pit::ticks().wrapping_sub(start) > 1500 { return if sent > 0 { Ok(sent) } else { Err(-11) }; }
         super::super::poll();
         crate::process::scheduler::wait_hlt_preemptible();
     }
@@ -236,12 +236,12 @@ pub fn tcp_timer() {
             if !conn.in_use { continue; }
             // Expiración de TIME-WAIT (2·MSL) y de conexiones huérfanas en cierre.
             let age = now.wrapping_sub(conn.close_ticks);
-            let expira = match conn.state {
+            let expired = match conn.state {
                 TcpState::TimeWait => age >= TIME_WAIT_TICKS,
                 TcpState::FinWait1 | TcpState::FinWait2 | TcpState::Closing | TcpState::LastAck => age >= ORPHAN_TICKS,
                 _ => false,
             };
-            if expira {
+            if expired {
                 conn.in_use = false; conn.state = TcpState::Closed; conn.retx.clear(); conn.rx_buffer.clear(); conn.ooo.clear();
                 continue;
             }
@@ -264,7 +264,7 @@ pub fn tcp_timer() {
             let (lip, rip, lp, rp, ack_n) = (conn.local_ip, conn.remote_ip, conn.local_port, conn.remote_port, conn.ack_num);
             if let Some(f) = conn.retx.front_mut() {
                 f.retries += 1; f.sent_ticks = now;
-                { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+                { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                     crate::drivers::serial::write_str("[TCP] datos retransmitidos por RTO (seq=");
                     crate::drivers::serial::write_usize(f.seq as usize);
                     crate::drivers::serial::write_str(", ");
@@ -299,8 +299,8 @@ pub fn tcp_recv(conn_id: usize, buf: &mut [u8]) -> Result<usize, i32> {
         return Err(-11); // -EAGAIN
     }
 
-    let antes = conn.adv_bytes();
-    let campo_antes = conn.adv_window();
+    let before = conn.adv_bytes();
+    let field_before = conn.adv_window();
     let count = buf.len().min(conn.rx_buffer.len());
     for i in 0..count {
         if let Some(b) = conn.rx_buffer.pop_front() {
@@ -317,12 +317,12 @@ pub fn tcp_recv(conn_id: usize, buf: &mut [u8]) -> Result<usize, i32> {
     //     permanente si además se perdía el único ACK de actualización (no hay
     //     temporizador de persistencia propio; la recuperación dependía de las
     //     sondas del par).
-    let despues = conn.adv_bytes();
-    let campo_despues = conn.adv_window();
-    let reabre = antes < TCP_MSS as usize && despues >= TCP_MSS as usize;
-    let gran_drenaje = despues.saturating_sub(antes) >= TCP_MSS as usize;
-    let campo_cero = campo_antes == 0 && campo_despues > 0;
-    if conn.state == TcpState::Established && (reabre || gran_drenaje || campo_cero) {
+    let after = conn.adv_bytes();
+    let field_after = conn.adv_window();
+    let reopens = before < TCP_MSS as usize && after >= TCP_MSS as usize;
+    let large_drain = after.saturating_sub(before) >= TCP_MSS as usize;
+    let field_was_zero = field_before == 0 && field_after > 0;
+    if conn.state == TcpState::Established && (reopens || large_drain || field_was_zero) {
         { let mut st = RX_WND_STATS.lock(); st.1 += 1; }
         conn.xmit(conn.seq_num, conn.ack_num, TCP_FLAG_ACK, &[], None, &[]);
     }

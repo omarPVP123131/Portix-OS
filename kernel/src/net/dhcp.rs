@@ -178,7 +178,7 @@ pub fn handle_packet(payload: &[u8]) {
             set_gateway(router);
             set_dns(dns);
             if dns != [0, 0, 0, 0] {
-                RESOLV_PENDIENTE.store(true, Ordering::SeqCst);
+                RESOLV_PENDING.store(true, Ordering::SeqCst);
             }
             // Una sola escritura: la suite busca la línea entera (ver serial::line).
             serial::line(format_args!("[DHCP] Lease Bound! Assigned IP: {} Netmask: {} Gateway: {} DNS: {}\n",
@@ -202,16 +202,16 @@ impl core::fmt::Display for Ipv4Text {
 // y el NAT de VirtualBox) y fuera de ese caso no había resolución de nombres.
 // Se escribe desde el bucle principal, fuera del procesado de paquetes, en el
 // mismo contexto en que se guarda /var/log/dmesg.
-static RESOLV_PENDIENTE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static RESOLV_PENDING: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
-pub fn escribir_resolv_pendiente() {
-    if !RESOLV_PENDIENTE.swap(false, core::sync::atomic::Ordering::SeqCst) { return; }
+pub fn write_pending_resolv() {
+    if !RESOLV_PENDING.swap(false, core::sync::atomic::Ordering::SeqCst) { return; }
     if !crate::drivers::storage::vfs::es_dir_fs("/etc") { return; }
     let d = super::get_dns();
-    let texto = alloc::format!(
+    let text = alloc::format!(
         "# Generado por Portix con el DNS que dio el DHCP.\nnameserver {}.{}.{}.{}\n",
         d[0], d[1], d[2], d[3]);
-    if crate::drivers::storage::vfs::write_file_fs("/etc/resolv.conf", texto.as_bytes()) {
+    if crate::drivers::storage::vfs::write_file_fs("/etc/resolv.conf", text.as_bytes()) {
         serial::write_str("[DHCP] /etc/resolv.conf actualizado\n");
     }
 }

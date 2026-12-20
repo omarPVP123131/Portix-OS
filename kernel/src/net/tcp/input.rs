@@ -152,7 +152,7 @@ pub fn handle_tcp_packet(src_ip: IpAddr, dst_ip: IpAddr, payload: &[u8]) {
                             // descarta y se repite el ACK acumulativo.
                             if conn.ooo_insert(seg_seq, data) {
                                 sack_stat(0);
-                                { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+                                { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                                     crate::drivers::serial::write_str(if conn.sack_ok { "[TCP-SACK] hueco de " } else { "[TCP-OOO] hueco de " });
                                     crate::drivers::serial::write_usize((-delta) as usize);
                                     crate::drivers::serial::write_str(" bytes: segmento fuera de orden guardado (seq=");
@@ -166,7 +166,7 @@ pub fn handle_tcp_packet(src_ip: IpAddr, dst_ip: IpAddr, payload: &[u8]) {
                             }
                             data = &[];
                         } else if drop_hit(&DROP_RX) {
-                            { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+                            { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                                 crate::drivers::serial::write_str("[TCP-PRUEBA] segmento de datos entrante descartado adrede (seq=");
                                 crate::drivers::serial::write_usize(seg_seq as usize);
                                 crate::drivers::serial::write_str(", ");
@@ -178,16 +178,16 @@ pub fn handle_tcp_packet(src_ip: IpAddr, dst_ip: IpAddr, payload: &[u8]) {
                     }
                     let mut sack_recent: Option<u32> = if !data.is_empty() { None } else { Some(seg_seq) };
                     if !data.is_empty() {
-                        let libre = RX_BUF_LIMIT.saturating_sub(conn.rx_buffer.len());
-                        let aceptados = data.len().min(libre);
-                        if aceptados < data.len() { let mut st = RX_WND_STATS.lock(); st.2 += (data.len() - aceptados) as u64; }
-                        for &b in &data[..aceptados] { conn.rx_buffer.push_back(b); }
-                        conn.ack_num = conn.ack_num.wrapping_add(aceptados as u32);
+                        let free = RX_BUF_LIMIT.saturating_sub(conn.rx_buffer.len());
+                        let accepted_bytes = data.len().min(free);
+                        if accepted_bytes < data.len() { let mut st = RX_WND_STATS.lock(); st.2 += (data.len() - accepted_bytes) as u64; }
+                        for &b in &data[..accepted_bytes] { conn.rx_buffer.push_back(b); }
+                        conn.ack_num = conn.ack_num.wrapping_add(accepted_bytes as u32);
                         if !conn.ooo.is_empty() {
                             let m = conn.ooo_merge();
                             if m > 0 {
                                 sack_stat(1);
-                                { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+                                { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                                     crate::drivers::serial::write_str("[TCP-SACK] hueco cerrado: ");
                                     crate::drivers::serial::write_usize(m);
                                     crate::drivers::serial::write_str(" bytes fusionados desde la cola fuera de orden (RCV.NXT=");
@@ -209,8 +209,8 @@ pub fn handle_tcp_packet(src_ip: IpAddr, dst_ip: IpAddr, payload: &[u8]) {
                         conn.xmit(conn.seq_num, conn.ack_num, TCP_FLAG_ACK, &[], Some(w), &opt);
                     }
 
-                    let fin_en_orden = seg_seq.wrapping_add(data.len() as u32) == conn.ack_num;
-                    if (flags & TCP_FLAG_FIN) != 0 && fin_en_orden {
+                    let seg_end_in_order = seg_seq.wrapping_add(data.len() as u32) == conn.ack_num;
+                    if (flags & TCP_FLAG_FIN) != 0 && seg_end_in_order {
                         conn.ack_num = conn.ack_num.wrapping_add(1);
                         conn.state = TcpState::CloseWait;
                         conn.xmit(conn.seq_num, conn.ack_num, TCP_FLAG_ACK, &[], None, &[]);
@@ -254,8 +254,8 @@ pub fn handle_tcp_packet(src_ip: IpAddr, dst_ip: IpAddr, payload: &[u8]) {
             if table.conns[i].in_use && table.conns[i].state == TcpState::Listen && table.conns[i].local_port == dst_port { listener = Some(i); break; }
         }
         if let Some(l) = listener {
-            let pendientes = table.conns.iter().filter(|c| c.in_use && c.listener == Some(l) && !c.accepted).count();
-            if pendientes >= 8 { return; } // backlog lleno: se descarta (el cliente retransmitirá)
+            let pending = table.conns.iter().filter(|c| c.in_use && c.listener == Some(l) && !c.accepted).count();
+            if pending >= 8 { return; } // backlog lleno: se descarta (el cliente retransmitirá)
             for i in 0..MAX_TCP_CONNS {
                 if !table.conns[i].in_use {
                     let isn = 1000 + (i as u32 * 500) + (crate::time::pit::ticks() as u32).wrapping_mul(64);

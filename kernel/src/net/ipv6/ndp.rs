@@ -40,11 +40,11 @@ pub fn pick_source(dst: &Ipv6Addr) -> Ipv6Addr {
 pub fn ensure_configured(timeout_ticks: u64) -> bool {
     if !crate::drivers::net::nic::is_active() { return false; }
     let t0 = crate::time::pit::ticks();
-    let mut solicitado = false;
+    let mut solicited = false;
     loop {
         super::super::poll();
         { let st = IPV6_STATE.lock(); if st.router.is_some() && st.tentative.is_none() { return true; } }
-        if !solicitado && !link_local_tentative() { let _ = send_router_solicitation(); solicitado = true; }
+        if !solicited && !link_local_tentative() { let _ = send_router_solicitation(); solicited = true; }
         // la DAD añade hasta 1 s tras el RA: se concede ese margen
         if crate::time::pit::ticks().wrapping_sub(t0) > timeout_ticks + 2 * DAD_TICKS + 10 { return false; }
         crate::process::scheduler::wait_hlt_preemptible();
@@ -119,7 +119,7 @@ pub(super) fn send_dad_solicitation(target: &Ipv6Addr) -> Result<(), &'static st
     let r = emit_ipv6(multicast_mac(&dst), &Ipv6Addr::UNSPECIFIED, &dst, NEXT_HEADER_ICMPV6, 255, &p);
     if r.is_ok() {
         IPV6_STATE.lock().dad_ns_tx += 1;
-        { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             crate::drivers::serial::write_str("[IPV6-DAD] Neighbor Solicitation (origen ::) por "); crate::drivers::serial::write_str(&target.to_string());
             crate::drivers::serial::write_str(" -> "); crate::drivers::serial::write_str(&dst.to_string()); crate::drivers::serial::write_str("; escuchando 1000 ms\n");
         }
@@ -127,25 +127,25 @@ pub(super) fn send_dad_solicitation(target: &Ipv6Addr) -> Result<(), &'static st
     r
 }
 
-pub(super) fn dad_duplicate(target: &Ipv6Addr, motivo: &str) {
+pub(super) fn dad_duplicate(target: &Ipv6Addr, reason: &str) {
     let mut st = IPV6_STATE.lock();
     if st.ll_dad_status == 1 && *target == st.link_local {
         // RFC 4862 §5.4.5: dirección de enlace duplicada → IPv6 deshabilitado en la interfaz.
         st.ll_dad_status = 3; st.dad_dup += 1; st.rs_pending = false;
         st.ll_dad_elapsed_ms = crate::time::pit::ticks().wrapping_sub(st.ll_dad_started) * 10;
         drop(st);
-        { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             crate::drivers::serial::write_str("[IPV6-DAD] direccion de ENLACE DUPLICADA "); crate::drivers::serial::write_str(&target.to_string());
-            crate::drivers::serial::write_str(" ("); crate::drivers::serial::write_str(motivo); crate::drivers::serial::write_str("): IPv6 deshabilitado en la interfaz (RFC 4862 5.4.5)\n");
+            crate::drivers::serial::write_str(" ("); crate::drivers::serial::write_str(reason); crate::drivers::serial::write_str("): IPv6 deshabilitado en la interfaz (RFC 4862 5.4.5)\n");
         }
         return;
     }
     st.tentative = None; st.dad_status = 3; st.dad_dup += 1;
     st.dad_elapsed_ms = crate::time::pit::ticks().wrapping_sub(st.dad_started) * 10;
     drop(st);
-    { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+    { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
         crate::drivers::serial::write_str("[IPV6-DAD] direccion DUPLICADA "); crate::drivers::serial::write_str(&target.to_string());
-        crate::drivers::serial::write_str(" ("); crate::drivers::serial::write_str(motivo); crate::drivers::serial::write_str("): descartada, no se configura\n");
+        crate::drivers::serial::write_str(" ("); crate::drivers::serial::write_str(reason); crate::drivers::serial::write_str("): descartada, no se configura\n");
     }
 }
 

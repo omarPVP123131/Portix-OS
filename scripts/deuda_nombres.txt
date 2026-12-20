@@ -17,16 +17,7 @@ kernel/src/drivers/bus/pci.rs: x10DE
 kernel/src/elf.rs: huella_imagen register_for_pid_con_huella
 kernel/src/graphics/driver/framebuffer.rs: _linea write_at_transparente xFFAA00
 kernel/src/ipc.rs: xC0DE
-kernel/src/main.rs: NoHay Pantalla Sesion TablaPaginasBoot _linea a_la_consola al_escritorio aplicar_interruptor bloque bytes_serie caja controlador disco editor_abierto en_modo_grafico escribir_resolv_pendiente escritorio espacio guardar_arranque iniciar_consola invalidar marcar_escritorio_listo mostrar_prompt origen pintar_pendiente sectores sesion silicio tabla_ok tabla_va traducido tramas ultima_actividad util verificar_mitad_superior vigilar
-kernel/src/net/dhcp.rs: RESOLV_PENDIENTE escribir_resolv_pendiente texto
-kernel/src/net/ipv6/input.rs: alcanzable d_antes
-kernel/src/net/ipv6/ndp.rs: solicitado
-kernel/src/net/mod.rs: inicio tramas
-kernel/src/net/socket.rs: PARES_PASSCRED UNIX_PENDIENTES VecDeque activo cola encontrado era_unix marcar_passcred modo olvidar_passcred passcred_de_listener passcred_de_par reusar ruta_str tipo tope
-kernel/src/net/tcp.rs: FinWait1 FinWait2 TCP_FLAG_FIN VecDeque libre snd_una
-kernel/src/net/tcp/api.rs: campo_antes campo_cero campo_despues expira gran_drenaje reabre
-kernel/src/net/tcp/connection.rs: hueco_ya_reenviado
-kernel/src/net/tcp/input.rs: aceptados fin_en_orden
+kernel/src/main.rs: NoHay Pantalla Sesion TablaPaginasBoot _linea a_la_consola al_escritorio aplicar_interruptor bloque bytes_serie caja controlador disco editor_abierto en_modo_grafico escritorio espacio guardar_arranque iniciar_consola invalidar marcar_escritorio_listo mostrar_prompt origen pintar_pendiente sectores sesion silicio tabla_ok tabla_va traducido tramas ultima_actividad util verificar_mitad_superior vigilar
 kernel/src/process/scheduler.rs: IRQ0_HUECO_NUEVO IRQ0_SITIO_RIP
 kernel/src/syscall/types.rs: EPOLL_CTL_DEL ssi_signo
 kernel/src/system/autocomprobacion.rs: alto coherente entregadas fisica muestras muestras_profiler tuberias_en_uso
@@ -290,7 +281,7 @@ userland/bin/portix-cc/src/codegen.rs: PRELUDIO PUENTE_PORTIX
 userland/bin/portix-cc/src/main.rs: PRELUDIO PUENTE_PORTIX Salida anexar_simbolos ayuda compilar datos definidas fin funciones_definidas lineas sys_open_modo
 userland/bin/portix-cc/src/parser.rs: miembros oculto sin_tam vio_static
 userland/bin/portix-wl/src/main.rs: simular_wm uso
-userland/bin/portix-wl/src/real.rs: COLA_LLENA COLA_SALIDA_MAX Compositor DECORACION_SERVIDOR Pendiente VecDeque ahora anterior configurar_decoracion datos desbordado desconectar_por_envio dueno enfocados entregado entregar_seleccion enviado fds_antes hecho inicio modo motivo pedido pendiente pendientes reenvio request_close_slot_sin_corte request_resize_slot_sin_corte solo_liberar tras_envio tuvo_clientes vaciar vacio_desde vuelta_max vueltas x00ffcc66
+userland/bin/portix-wl/src/real.rs: COLA_LLENA COLA_SALIDA_MAX Compositor DECORACION_SERVIDOR Pendiente ahora anterior configurar_decoracion datos desbordado desconectar_por_envio dueno enfocados entregado entregar_seleccion enviado fds_antes hecho inicio modo motivo pedido pendiente pendientes reenvio request_close_slot_sin_corte request_resize_slot_sin_corte solo_liberar tras_envio tuvo_clientes vaciar vacio_desde vuelta_max vueltas x00ffcc66
 userland/bin/portix-wm/src/font.rs: sin_tilde
 userland/bin/portix-wm/src/main.rs: AYUDA Abrir Accion Cerrar ClicMenu DOOM_ENTORNO DOOM_INSTALAR DOOM_INSTALAR_GL Estado IDX_ARCHIVOS IDX_AYUDA IDX_RECUPERACION MARCA_AYUDA MENU_INSTALAR Maximizar Minimizar Nada PESTANA_ANCHO REANUDADO Salir Sesion Sesiones _senal abrir abrir_editor abrir_en_editor abrir_recuperacion abrir_terminal accion activo ahora al_reanudar alternar_maximizar alto_vt ancho_vt aplicar_mosaico arrastrar aviso ayuda_primer_arranque buscar_programa cambiar_esc cambiar_escritorio campo campo_kb celda cerrar_ventana clave clic_barra_tareas clic_menu clic_para_ventanas clic_ventana de_ventana delante doom_argumentos doom_falta_gl doom_preparar_config draw_ayuda empezar_arrastre en_barra en_cerrar en_cliente en_maximizar en_minimizar enfocar entorno_de entradas entrar_mosaico es_sesion exec_grupos existe falta fila filas fin foco grupo grupos hora instalar lanzado lanzar leer leer_texto libre limitar_puntero linea lineas listar marcar_ayuda_vista mas menu_inicio minimizada minimizar_ventana modelo modo nombre nuevo orden_z padre para_ventanas pedir_tamano_al_cliente pendiente pestana_en pestanas poll_tecla recuperacion refrescar refrescar_monitor rejilla resto ruta rutas salir salir_mosaico sesion sesiones soltar tecla teclas teclas_a_terminal teclas_recibidas teclas_sin_destino terminar texto usada ventana_en ventanas viejo viva
 userland/bin/portix-wm/src/sesion.rs: Sesion ahora alimentar alterna_antes aviso cambio cero codigo cursor_aplicacion datos destino en_alterna entorno escribir etiqueta fila filas hecho intentos lanzar leer limite listo nombre nuevo pendiente poner primera_salida_ms recogido ruta senal tecla terminar texto texto_fila tomar_lineas tomar_respuesta viva

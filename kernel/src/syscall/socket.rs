@@ -269,7 +269,7 @@ pub(super) fn sys_setsockopt(fd: i32, level: i32, optname: i32, optval: usize, o
         // EXTERNAL del daemon se quedaba esperando: medido como "conecta y no
         // recibe respuesta" y, en GTK, como cliente que arranca y no conecta.
         if let process::FdType::SocketPairEnd { read_pipe, write_pipe } = entry.fd_type {
-            if active { crate::net::socket::marcar_passcred(read_pipe, write_pipe); }
+            if active { crate::net::socket::mark_passcred(read_pipe, write_pipe); }
             return 0;
         }
         return 0;
@@ -353,7 +353,7 @@ pub(super) fn sys_getsockopt(fd: i32, level: i32, optname: i32, optval: usize, o
         SO_PASSCRED => match entry.fd_type {
             process::FdType::Socket(id) => crate::net::socket::get_passcred(id) as i32,
             process::FdType::SocketPairEnd { read_pipe, write_pipe } =>
-                crate::net::socket::passcred_de_par(read_pipe, write_pipe) as i32,
+                crate::net::socket::pair_passcred(read_pipe, write_pipe) as i32,
             _ => 0,
         },
         _ => return -22, // -EINVAL
@@ -650,8 +650,8 @@ pub(super) fn sys_accept4(sockfd: i32, addr_ptr: usize, addrlen_ptr: usize, flag
             // El extremo aceptado hereda SO_PASSCRED del listener: se anota
             // sobre sus tuberias (sin cambiar el tipo del descriptor, que el
             // protocolo Wayland ya certificado usa como SocketPairEnd).
-            if crate::net::socket::passcred_de_listener(id) {
-                crate::net::socket::marcar_passcred(rd, wr);
+            if crate::net::socket::listener_passcred(id) {
+                crate::net::socket::mark_passcred(rd, wr);
             }
             let mut new_value = process::FdEntry::new(process::FdType::SocketPairEnd { read_pipe: rd, write_pipe: wr });
             if (flags & 0x80000) != 0 { new_value.flags |= 1; }

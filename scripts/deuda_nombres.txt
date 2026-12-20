@@ -300,16 +300,16 @@ userland/bin/vmstat/src/main.rs: clave resto texto
 userland/bin/wp-demo/src/main.rs: VIGILADA antes bajo despues dir_leida dir_vigilada leer_ok leido objetivo restaurado verificado zona_de_parcheo
 userland/c_linux/px-banco.c: ahora_ns bloque dir_trabajo f_fijo fd_cero fin hilo_nada informar leidos limite medir medir_fallos medir_fichero medir_tanda medir_tuberia menor morir nombre op_abrir_cerrar op_crear_borrar op_hilo op_leer_cero op_tuberia paso_del_reloj que tanda unidad vuelta vueltas
 userland/crates/portix-rt/src/allocator.rs: falta fin hubo insertar_grande liberar_grande mejor nuevo nuevo_layout
-userland/crates/portix-rt/src/fs.rs: hecho
 userland/crates/portix-rt/src/gfx.rs: ABAJO ARRIBA DERECHA FIN INICIO INSERTAR IZQUIERDA SUPRIMIR poll_tecla teclas
 userland/crates/portix-rt/src/io.rs: Linea libre salida vaciar
 userland/crates/portix-rt/src/net.rs: clase datos dns_query_puerto dns_saltar_nombre explicar_error_red linea modo nombre ntp_query_puerto parte puerto resolver_hosts servidor_dns sin6_addr sin6_family sin6_flowinfo sin6_port sin6_scope_id sin_addr sin_family sin_port sin_zero texto tipo
 userland/crates/portix-rt/src/panic.rs: Linea
-userland/crates/portix-rt/src/syscall.rs: EPOLL_CTL_DEL fin modo persona repartir_vigilancia resto ssi_signo sys_open_modo
+userland/crates/portix-rt/src/syscall/posix_calls.rs: persona
 userland/crates/portix-rt/src/tls.rs: x2de92c6f
+userland/crates/portix-rt/src/tls13/client.rs: th_before_fin th_client_fin th_fin
 userland/crates/portix-rt/src/tls13/crypto.rs: x2de92c6f592b0275 x650a73548baf63de
-userland/crates/portix-rt/src/tls13/mod.rs: EcOtra alguna fin th_before_fin th_client_fin th_fin
 userland/crates/portix-rt/src/tls13/p256.rs: firmado
+userland/crates/portix-rt/src/tls13/server.rs: alguna th_client_fin th_fin
 userland/crates/portix-rt/src/tls13/x509.rs: Desconocida Desconocido EcOtra doy era
 userland/linux-gui/compilar_ecosistema.sh: FALLOS
 userland/linux-gui/meson-sdl2/portix_sdl2_studio.c: barra caja

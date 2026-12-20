@@ -111,5 +111,5 @@ más `exit_status::status_from_signal`, que ya lo era.
 - La parte 1 quedó certificada con la suite completa en la CI: **3293/3293/0**, run 50564311834,
   `b30a25a`.
 - `--trozo base` de esta parte en local: **187/187/0**, igual que la parte 1.
-- Con esta parte T-261 queda hecho; la suite completa de este commit se anota en el Historial de
-  RFC-0026.
+- Suite completa de esta parte en la CI: **3293/3293/0**, run 50566416813, `6a4b6f3`, con todos los
+  jobs en verde al primer intento. T-261 queda hecho.

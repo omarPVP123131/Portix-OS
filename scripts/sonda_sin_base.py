@@ -70,6 +70,23 @@ def wait_line(r: PortixHeadlessRunner, idx: int, predicate, timeout: float) -> b
     return False
 
 
+def click_confirmed(r: PortixHeadlessRunner, x: int, y: int, pattern: str, attempts: int = 5) -> int:
+    """Clic en (x, y) hasta que la serie diga `pattern`; devuelve el intento que valió (0: ninguno).
+
+    El primer clic tras el arranque a veces no llega al WM con KVM (runs 50672505801 y
+    50693136632: la Ayuda no se cerró y lo tecleado no fue a la Terminal), así que se confirma
+    con su línea en la serie y se repite.
+    """
+    for n in range(1, attempts + 1):
+        idx = r.get_log_len()
+        click_wm(r, x, y)
+        ok, _ = r.wait_for_pattern(pattern, start_idx=idx, timeout=5)
+        if ok:
+            return n
+        print(f"[REINTENTO] clic en ({x}, {y}) sin «{pattern}» (intento {n})", flush=True)
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--img", type=Path, default=ROOT / "build/dist/portix.img")
@@ -111,13 +128,15 @@ def main() -> int:
         notice = any(NOTICE_WITHOUT_BASH in l and INSTALL_BASE in l for l in t.splitlines() if "[WM-PTY] aviso: " in l)
         v["1_terminal_sh"] = bool(opened and ready) and "[WM-PTY] no se pudo abrir" not in t and notice
         capturar_png(r, evidence / "1-escritorio-ayuda.png")
-        click_wm(r, *CLOSE_HELP)
+        help_closed = click_confirmed(r, *CLOSE_HELP, "[PORTIX-WM] Ayuda vista")
         time.sleep(2)
         capturar_png(r, evidence / "1-terminal-sh.png")
-        print(f"[MEDICION 1] terminal_sh={v['1_terminal_sh']} abierta={bool(opened)} listo={bool(ready)} aviso={notice}", flush=True)
+        print(f"[MEDICION 1] terminal_sh={v['1_terminal_sh']} abierta={bool(opened)} listo={bool(ready)} aviso={notice} "
+              f"ayuda_cerrada_al_intento={help_closed}", flush=True)
 
         # ── 2. Sin eco doble ─────────────────────────────────────────────────
-        click_wm(r, *TERMINAL)
+        focused = click_confirmed(r, *TERMINAL, f"[WM-CLICK] x={TERMINAL[0]} y={TERMINAL[1]} ws=1 consumido=false top=Some(1)")
+        print(f"[FOCO] terminal_al_intento={focused}", flush=True)
         time.sleep(1)
         idx = run_line(r, "echo T248 una vez")
         wait_line(r, idx, lambda l: l == "T248 una vez", 20)

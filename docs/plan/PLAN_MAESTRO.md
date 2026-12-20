@@ -108,7 +108,7 @@ Aprobada (RFC-0011):
 | [0025](rfc/RFC-0025-credenciales.md) | Credenciales en las llamadas que actúan sobre otros (urgente) | **Aprobada** | 0 |
 | [0026](rfc/RFC-0026-orden-del-codigo.md) | Orden del código: nombres en inglés, módulos pequeños y después la arquitectura | **Aprobada** | R |
 
-**Tickets:** 235 en [`TICKETS.md`](TICKETS.md): 117 hechos, 30 listos, 85 en espera de su etapa,
+**Tickets:** 236 en [`TICKETS.md`](TICKETS.md): 117 hechos, 31 listos, 85 en espera de su etapa,
 3 del usuario y ninguno bloqueado (las 26 RFC están aprobadas).
 
 ## 5. Decisiones

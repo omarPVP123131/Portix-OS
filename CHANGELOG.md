@@ -24,6 +24,10 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 - *Cambio:* `GOP_GUID` de la especificación; el núcleo respeta el framebuffer de GOP (`source=2`); `SYS_MMAP_DEVICE` acepta el framebuffer que publica el núcleo esté donde esté.
 - *Prueba:* `scripts/ci_arranque.py` exige `EFI:fb Y` en los casos UEFI, y en `img-uefi`, con la VGA anunciando 1920×1080, el framebuffer a 1920×1080. En local `img-uefi` e `iso-uefi` llegan a PID 1 (1920×1080 y 1280×800, el modo de OVMF por defecto) y el escritorio sale completo a 1920×1080.
 
+**CI: la sonda de la imagen sin base confirma sus clics (T-279).**
+- *Antes:* el primer clic tras el arranque a veces no llegaba al WM con KVM; la Ayuda de primer arranque seguía delante, lo tecleado no iba a la Terminal y el job «Imagen sin base» se cortaba a los 45 minutos (runs 50672505801 y 50693136632).
+- *Cambio:* `scripts/sonda_sin_base.py` confirma cada clic con su línea en la serie («Ayuda vista» y `[WM-CLICK]` con la Terminal debajo) y lo repite hasta 5 veces; `ci_sonda_sin_base.sh` saca los reintentos y esas líneas como anotación.
+
 ## [v2.2.0-alpha.19] - 2026-12-20 (preversión de la 2.2.0: teclado español y latinoamericano, y la etapa R en `fs/`, `net/`, `portix-rt` y `portix-wm`)
 
 Decimonovena preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.18: el teclado español y latinoamericano, con teclas muertas, elegido en la barra de `portix-wm` y recordado al reiniciar (T-229); la Terminal y el Editor en la imagen sin bash ni nano (T-248); el arranque como la VM de VirtualBox en la CI (T-276); y la etapa R en `fs/`, `net/`, `portix-rt`, `portix-wm`, `portix-wl`, `init` y `recuperacion` (T-264, T-265, T-267 y T-268), en inglés y sin ficheros de más de 800 líneas, sin cambiar lo que hace el sistema. Es la primera preversión que publica la CI sola. El historial de totales está en la cabecera de la 2.2.0-alpha.1.

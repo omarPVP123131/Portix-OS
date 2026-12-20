@@ -118,6 +118,5 @@ de `gfx.rs`, que no cambia.
 ## Resultado
 
 - La parte 1 quedó certificada con la suite completa en la CI: **3293/3293/0**, run 50658272468, `564a8f4`.
-- Parte 2: pendiente de la CI de este commit.
-- La deuda de nombres baja de 7 729 a 7 638 entradas; en la zona no queda ninguna. T-267 queda hecho
-  cuando la CI lo certifique.
+- Suite completa en la CI: **3293/3293/0**, run 50659694947, `16972eb`, con todos los jobs al primer intento.
+- La deuda de nombres baja de 7 729 a 7 638 entradas; en la zona no queda ninguna. T-267 queda hecho.

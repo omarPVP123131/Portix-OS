@@ -78,4 +78,14 @@ En local no se construye la imagen sin base.
 
 ## Resultado
 
-Pendiente de la CI: el job «Imagen sin base» y la suite tienen que pasar en el run del commit.
+Run [50654515525](https://github.com/omarPVP123131/Portix-OS/actions/runs/50654515525) (`b28fd8f`), todo al primer intento:
+
+- **Byte a byte:** la sin base es la completa menos el sistema base; 38 797 312 bytes iguales antes de
+  la raíz y 641 entradas, ninguna distinta.
+- **Sonda:** medición 1, la Terminal abre `sh`, lista, con el aviso; 2, `echo T248 una vez` sale una
+  vez; 3, la línea de 300 caracteres aparece 2 veces (orden y salida); 4, `pkg deb-add bash nano`
+  instala bash y nano desde la Terminal; 5, tras `exit` e Intro la Terminal abre bash. Las capturas
+  están en el artefacto del job.
+- **Suite completa:** 3293/3293/0.
+
+T-248 queda hecho. Queda un detalle menor fuera del ticket: la ayuda de `pkg` lista `update` dos veces.

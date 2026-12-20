@@ -45,4 +45,7 @@ se quiere vigilar y el caso falla con «PID 1 sin pasar por las tablas ACPI fuer
 
 ## Resultado
 
-Pendiente de la CI: los dos casos tienen que pasar en el run del commit que los añade.
+Los dos casos pasan en la run [50654515525](https://github.com/omarPVP123131/Portix-OS/actions/runs/50654515525) (`b28fd8f`), al primer
+intento. `vbox-bios`: «tablas ACPI leidas fuera del mapa directo: 1 paginas mapeadas y liberadas», MADT
+en `0xDFEE2409`, 6 LAPIC, los 5 AP en línea y PID 1. `vbox-uefi`: MADT en `0xDF978000` (tablas del
+cargador) y PID 1. La suite completa da 3293/3293/0. T-276 queda hecho.

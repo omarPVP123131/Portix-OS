@@ -84,13 +84,16 @@ si no hay disco de persistencia.
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3293/3293/0** en la run
-  [50593479943](https://github.com/omarPVP123131/Portix-OS/actions/runs/50593479943) (`653b038`).
+  [50597789680](https://github.com/omarPVP123131/Portix-OS/actions/runs/50597789680) (`f8507c9`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** el escritorio se abre al arrancar y Ctrl+Alt+F1/F2 cambian entre el escritorio y
-  la consola (T-112); la Terminal es un terminal de verdad y el menú tiene «Consola de recuperación» e
-  «Instalar en un disco» (T-111). Certificado con 3293 en `9bd3367`, sin preversión nueva: el código
-  sigue diciendo 2.2.0-alpha.17. Antes, la 2.2.0-alpha.17 (certificada con 3185). La ISO vuelve a ejecutar programas: desde la
+- **Lo último:** la 2.2.0-alpha.18 (certificada con 3293). Empieza la etapa R (RFC-0026): `process/`,
+  `syscall/`, `mem/`, `arch/`, `boot/` y `drivers/` tienen los nombres en inglés y ningún fichero de más
+  de 800 líneas, sin cambiar lo que hacen (T-261, T-076, T-262 y T-263), y un comprobador impide que
+  vuelvan los nombres en español o crezcan los ficheros gigantes (T-259 y T-260). El escritorio se abre
+  al arrancar y Ctrl+Alt+F1/F2 cambian entre el escritorio y la consola (T-112); la Terminal es un
+  terminal de verdad y el menú tiene «Consola de recuperación» e «Instalar en un disco» (T-111).
+  Antes, la 2.2.0-alpha.17 (certificada con 3185). La ISO vuelve a ejecutar programas: desde la
   alpha.14 la primera orden externa desbordaba la pila de núcleo del proceso al descomprimir la raíz
   (T-244); la CI pasa ahora la suite rápida arrancando desde la ISO y sin ella no hay release (T-245),
   el runner corta la pasada si el núcleo se para (T-246) y las pilas de núcleo tienen página de

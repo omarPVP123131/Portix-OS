@@ -15,7 +15,7 @@ fn statvfs_from_fs(path: &str, buf_ptr: usize) -> i32 {
     let (free_count, totals, block) = if crate::drivers::storage::procfs::is_procfs_path(path) {
         (0, 0, 4096)
     } else {
-        let Some(values) = vfs::with_fs(path, |fs| fs.espacio()) else { return -2; };
+        let Some(values) = vfs::with_fs(path, |fs| fs.space_usage()) else { return -2; };
         values
     };
     let block = block as u64;
@@ -109,7 +109,7 @@ fn fs_magic(kind: &str) -> i64 {
 /// reales del sistema de ficheros que sirve `ruta` (`espacio()` y `tipo()`).
 fn statfs_linux(path: &str, buf_ptr: usize) -> i64 {
     if !verify_user_buffer(buf_ptr, 120) { return -14; }
-    let Some((free_count, totals, block, kind)) = crate::drivers::storage::vfs::with_fs(path, |fs| { let (l, t, b) = fs.espacio(); (l, t, b, fs.tipo()) }) else { return -2; };
+    let Some((free_count, totals, block, kind)) = crate::drivers::storage::vfs::with_fs(path, |fs| { let (l, t, b) = fs.space_usage(); (l, t, b, fs.kind()) }) else { return -2; };
     let f_type = fs_magic(kind);
     let mut b = [0u8; 120];
     let mut w = |o: usize, v: u64| b[o..o + 8].copy_from_slice(&v.to_le_bytes());
@@ -188,7 +188,7 @@ pub(super) fn sys_statmount(req_ptr: usize, buf_ptr: usize, bufsize: usize, flag
         return -2; // -ENOENT
     };
     // [T-158] El tipo sale de la tabla de montajes (la misma que `mountinfo`):
-    // `/proc` y `/dev` no tienen un `SistemaDeFicheros` detrás.
+    // `/proc` y `/dev` no tienen un `FileSystem` detrás.
     let kind = fs_magic(name);
     let sm = Statmount {
         size: sm_size as u32,

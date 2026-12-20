@@ -43,7 +43,7 @@ pub struct RamFs {
     pub files: Vec<RamFile>,
     /// [T-170] Siguiente número de inodo libre (el 1 es la raíz del montaje).
     next_ino: u64,
-    /// [CICLO 51] prefijo de montaje para el contrato `SistemaDeFicheros`.
+    /// [CICLO 51] prefijo de montaje para el contrato `FileSystem`.
     prefix: [u8; 64],
     prefix_len: usize,
 }

@@ -70,7 +70,7 @@ pub(super) fn es_dir_st(st: &Stat) -> bool { st.st_mode & 0o170000 == 0o040000 }
 /// lo rechaza el propio sistema con EROFS antes que los permisos, como
 /// `sb_permission` de Linux va antes que los bits del modo.
 pub(super) fn is_read_only(path: &str) -> bool {
-    vfs::with_fs(path, |fs| fs.solo_lectura()) == Some(true)
+    vfs::with_fs(path, |fs| fs.read_only()) == Some(true)
 }
 
 pub(super) fn parent_of(path: &str) -> &str {

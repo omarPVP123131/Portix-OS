@@ -205,17 +205,17 @@ fn mount_ext2(op: &str, origin: &str, dir: &str, flags: u64) -> i32 {
     };
     // Antes de leer el volumen: montarlo otra vez lo corrompería.
     if let Err((e, m)) = vfs::check_free(&info) { return record(op, e, &m); }
-    let (fs, ro_reason) = match crate::fs::ext2::Ext2::montar_con(node.device, node.lba, node.sectors, is_read_only, true) {
+    let (fs, ro_reason) = match crate::fs::ext2::Ext2::mount_with(node.device, node.lba, node.sectors, is_read_only, true) {
         Ok(x) => x,
         Err(r) => {
-            let text = alloc::format!("{}: {}", node.path(), r.texto());
+            let text = alloc::format!("{}: {}", node.path(), r.text());
             let e = if text.contains("no se pudo leer") { EIO } else { EINVAL };
             return record(op, e, &text);
         }
     };
     info.read_only = is_read_only || ro_reason.is_some();
     info.ro_reason = ro_reason.clone();
-    let boxed: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros> = alloc::boxed::Box::new(fs);
+    let boxed: alloc::boxed::Box<dyn crate::fs::FileSystem> = alloc::boxed::Box::new(fs);
     match vfs::mount_device(dir, vfs::FsType::Ext2, boxed, info.clone()) {
         Ok(id) => {
             let vol = blocks::ext2_volume(&node)

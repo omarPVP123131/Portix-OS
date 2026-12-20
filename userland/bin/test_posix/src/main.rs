@@ -43085,7 +43085,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // [CICLO 51 / LOTE 1] VFS por contrato `SistemaDeFicheros`: errno exactos
+    // [CICLO 51 / LOTE 1] VFS por contrato `FileSystem`: errno exactos
     // en /tmp a traves del camino generico (mkdir/rmdir/unlink/readlink/rename).
     {
         use portix_rt::syscall as sc;

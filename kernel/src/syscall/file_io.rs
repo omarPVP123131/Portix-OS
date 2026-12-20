@@ -26,10 +26,10 @@ pub(super) fn sys_fsync(fd: i32) -> i64 {
             let path = match core::str::from_utf8(&info.path[..info.path_len]) { Ok(p) => p, Err(_) => return -5 };
             let t0 = exec_profile::tsc();
             let v0 = crate::drivers::storage::ata::profile::CACHE_FLUSH_CYCLES.load(core::sync::atomic::Ordering::Relaxed);
-            let r = vfs::with_fs(path, |fs| fs.sincronizar_fichero());
+            let r = vfs::with_fs(path, |fs| fs.sync_file());
             if r.is_some() {
                 let v1 = crate::drivers::storage::ata::profile::CACHE_FLUSH_CYCLES.load(core::sync::atomic::Ordering::Relaxed);
-                crate::fs::ext2::anotar_fsync(t0, exec_profile::tsc().wrapping_sub(t0), v1.wrapping_sub(v0));
+                crate::fs::ext2::note_fsync(t0, exec_profile::tsc().wrapping_sub(t0), v1.wrapping_sub(v0));
             }
             match r {
                 Some(Ok(())) => 0,

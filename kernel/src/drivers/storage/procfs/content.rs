@@ -39,7 +39,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 "MemTotal:       {:8} kB\nMemFree:        {:8} kB\nMemAvailable:   {:8} kB\nBuffers:               0 kB\nCached:                0 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\nDirty:          {:8} kB\nWriteback:             0 kB\n",
                 total_kb, free_kb, free_kb,
                 // [2.2.0] Bloques de ext2 escritos y aún no volcados (volcado diferido).
-                crate::fs::ext2::BYTES_SUCIOS.load(core::sync::atomic::Ordering::Relaxed) / 1024
+                crate::fs::ext2::DIRTY_BYTES.load(core::sync::atomic::Ordering::Relaxed) / 1024
             ).into_bytes()
         }
         ProcFileType::Cpuinfo => {
@@ -380,7 +380,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             crate::process::get_pipes_report().into_bytes()
         }
         ProcFileType::IpcStatus => {
-            crate::ipc::informe().into_bytes()
+            crate::ipc::report().into_bytes()
         }
         ProcFileType::SignalsStatus => {
             crate::process::signals::get_signals_report().into_bytes()
@@ -403,7 +403,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::ExecProfile => exec_profile().into_bytes(),
         ProcFileType::DropCaches => Vec::from(&b"0\n"[..]),
         ProcFileType::DirtyExpire => format!("{}\n",
-            crate::fs::ext2::VOLCADO_PLAZO.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
+            crate::fs::ext2::FLUSH_DEADLINE.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
         ProcFileType::PipePollUs => format!("{}\n",
             crate::process::PIPE_POLL_WINDOW_US.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
         ProcFileType::BklFree => format!("{}\n",

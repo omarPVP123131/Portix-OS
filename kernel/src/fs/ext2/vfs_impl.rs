@@ -1,4 +1,4 @@
-//! El contrato `SistemaDeFicheros` de ext2.
+//! El contrato `FileSystem` de ext2.
 //!
 //! Separado de `fs/ext2.rs` sin cambios en el código (T-264).
 
@@ -7,129 +7,129 @@
 
 use super::*;
 
-impl SistemaDeFicheros for Ext2 {
-    fn metadatos_concurrentes(&self) -> bool { true }
-    fn solo_lectura(&self) -> bool { self.solo_lectura }
-    fn tipo(&self) -> &'static str { "ext2" }
-    fn generacion(&self) -> Option<u64> { Some(GENERACION.load(core::sync::atomic::Ordering::SeqCst)) }
-    fn montado_en(&self) -> &str { &self.prefijo }
-    fn fijar_montaje(&mut self, prefijo: &str) { self.prefijo = String::from(limpiar(prefijo)); self.olvidar_rutas(); }
+impl FileSystem for Ext2 {
+    fn concurrent_metadata(&self) -> bool { true }
+    fn read_only(&self) -> bool { self.read_only }
+    fn kind(&self) -> &'static str { "ext2" }
+    fn generation(&self) -> Option<u64> { Some(GENERATION.load(core::sync::atomic::Ordering::SeqCst)) }
+    fn mount_point(&self) -> &str { &self.prefix }
+    fn set_mount_point(&mut self, prefix: &str) { self.prefix = String::from(trim_path(prefix)); self.forget_paths(); }
 
-    fn metadatos(&self, ruta: &str) -> Resultado<Metadatos> {
-        let (num, ino) = self.resolver(ruta)?;
-        Ok(self.metadatos_de(num, &ino))
+    fn metadata(&self, path: &str) -> FsResult<Metadata> {
+        let (num, ino) = self.resolve(path)?;
+        Ok(self.metadata_of(num, &ino))
     }
 
-    fn leer(&mut self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Resultado<usize> {
-        self.leer_compartido(ruta, desplazamiento, buf).unwrap_or(Err(errno::EIO))
+    fn read(&mut self, path: &str, offset: u64, buf: &mut [u8]) -> FsResult<usize> {
+        self.read_shared(path, offset, buf).unwrap_or(Err(errno::EIO))
     }
 
     /// [2.2.0] La lectura no modifica el volumen (sólo las cachés, con sus
     /// cerrojos): con el VFS compartido, varias CPU leen a la vez.
-    fn leer_compartido(&self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Option<Resultado<usize>> {
+    fn read_shared(&self, path: &str, offset: u64, buf: &mut [u8]) -> Option<FsResult<usize>> {
         let t0 = p_tsc();
-        let r = self.leer_medido(ruta, desplazamiento, buf);
-        p_sumar(&perfil::LECTURAS, 1);
-        p_sumar(&perfil::CICLOS_LECTURA, p_tsc().wrapping_sub(t0));
+        let r = self.read_timed(path, offset, buf);
+        p_add(&profile::READS, 1);
+        p_add(&profile::READ_CYCLES, p_tsc().wrapping_sub(t0));
         Some(r)
     }
 
-    fn escribir(&mut self, ruta: &str, desplazamiento: u64, datos: &[u8]) -> Resultado<usize> {
+    fn write(&mut self, path: &str, offset: u64, data: &[u8]) -> FsResult<usize> {
         let t0 = p_tsc();
-        let r = self.en_lote(|s| s.escribir_lote(ruta, desplazamiento, datos));
-        p_sumar(&perfil::ESCRITURAS, 1);
-        p_sumar(&perfil::CICLOS_ESCRITURA, p_tsc().wrapping_sub(t0));
+        let r = self.in_batch(|s| s.write_batch(path, offset, data));
+        p_add(&profile::WRITES, 1);
+        p_add(&profile::WRITE_CYCLES, p_tsc().wrapping_sub(t0));
         r
     }
 
-    fn crear(&mut self, ruta: &str, modo: u32) -> Resultado<()> { self.en_lote(|s| s.crear_lote(ruta, modo)) }
+    fn create(&mut self, path: &str, mode: u32) -> FsResult<()> { self.in_batch(|s| s.create_batch(path, mode)) }
 
-    fn truncar(&mut self, ruta: &str, longitud: u64) -> Resultado<()> {
+    fn truncate(&mut self, path: &str, length: u64) -> FsResult<()> {
         let t0 = p_tsc();
-        let r = self.en_lote(|s| s.truncar_lote(ruta, longitud));
-        p_sumar(&perfil::CICLOS_TRUNCAR, p_tsc().wrapping_sub(t0));
+        let r = self.in_batch(|s| s.truncate_batch(path, length));
+        p_add(&profile::TRUNCATE_CYCLES, p_tsc().wrapping_sub(t0));
         r
     }
 
-    fn eliminar(&mut self, ruta: &str) -> Resultado<()> { self.en_lote(|s| s.eliminar_lote(ruta)) }
+    fn unlink(&mut self, path: &str) -> FsResult<()> { self.in_batch(|s| s.unlink_batch(path)) }
 
-    fn crear_directorio(&mut self, ruta: &str, modo: u32) -> Resultado<()> { self.en_lote(|s| s.crear_directorio_lote(ruta, modo)) }
+    fn mkdir(&mut self, path: &str, mode: u32) -> FsResult<()> { self.in_batch(|s| s.mkdir_batch(path, mode)) }
 
     /// [D-Bus] Nodo S_IFSOCK real: sin el, un cliente no puede descubrir el
     /// socket por su ruta y `ls /tmp` no muestra nada aunque haya bind().
-    fn crear_nodo_socket(&mut self, ruta: &str, modo: u32) -> Resultado<bool> { self.en_lote(|s| s.crear_nodo_socket_lote(ruta, modo)) }
+    fn create_socket_node(&mut self, path: &str, mode: u32) -> FsResult<bool> { self.in_batch(|s| s.create_socket_node_batch(path, mode)) }
 
-    fn eliminar_directorio(&mut self, ruta: &str) -> Resultado<()> { self.en_lote(|s| s.eliminar_directorio_lote(ruta)) }
+    fn rmdir(&mut self, path: &str) -> FsResult<()> { self.in_batch(|s| s.rmdir_batch(path)) }
 
-    fn listar(&self, ruta: &str) -> Resultado<Vec<EntradaDir>> {
-        let (_num, dir) = self.resolver(ruta)?;
-        if !dir.es_dir() { return Err(errno::ENOTDIR); }
-        let mut crudas: Vec<(u32, String)> = Vec::new();
-        self.recorrer_dir(&dir, &mut |ino, _t, n| {
+    fn read_dir(&self, path: &str) -> FsResult<Vec<DirEntry>> {
+        let (_num, dir) = self.resolve(path)?;
+        if !dir.is_dir() { return Err(errno::ENOTDIR); }
+        let mut raw_entries: Vec<(u32, String)> = Vec::new();
+        self.walk_dir(&dir, &mut |ino, _t, n| {
             if n != b"." && n != b".." {
-                if let Ok(s) = core::str::from_utf8(n) { crudas.push((ino, String::from(s))); }
+                if let Ok(s) = core::str::from_utf8(n) { raw_entries.push((ino, String::from(s))); }
             }
             true
         })?;
-        let mut salida = Vec::with_capacity(crudas.len());
-        for (ino, nombre) in crudas {
-            let i = self.leer_inodo(ino)?;
-            salida.push(EntradaDir { nombre, modo: i.modo as u32, tam: i.tamano(), ino: ino as u64 });
+        let mut output = Vec::with_capacity(raw_entries.len());
+        for (ino, name) in raw_entries {
+            let i = self.read_inode(ino)?;
+            output.push(DirEntry { name, mode: i.mode as u32, size: i.size(), ino: ino as u64 });
         }
-        Ok(salida)
+        Ok(output)
     }
 
-    fn renombrar(&mut self, origen: &str, destino: &str) -> Resultado<()> { self.en_lote(|s| s.renombrar_lote(origen, destino)) }
+    fn rename(&mut self, source: &str, dest: &str) -> FsResult<()> { self.in_batch(|s| s.rename_batch(source, dest)) }
 
-    fn enlace_simbolico(&mut self, destino: &str, ruta: &str) -> Resultado<()> { self.en_lote(|s| s.enlace_simbolico_lote(destino, ruta)) }
+    fn symlink(&mut self, dest: &str, path: &str) -> FsResult<()> { self.in_batch(|s| s.symlink_batch(dest, path)) }
 
-    fn leer_enlace(&self, ruta: &str) -> Resultado<String> {
-        let (_num, ino) = self.resolver_con(ruta, false)?;
-        if !ino.es_lnk() { return Err(errno::EINVAL); }
-        self.destino_enlace(&ino)
+    fn readlink(&self, path: &str) -> FsResult<String> {
+        let (_num, ino) = self.resolve_with(path, false)?;
+        if !ino.is_lnk() { return Err(errno::EINVAL); }
+        self.link_target(&ino)
     }
 
-    fn metadatos_sin_seguir(&self, ruta: &str) -> Resultado<Metadatos> {
-        let (num, ino) = self.resolver_con(ruta, false)?;
-        Ok(self.metadatos_de(num, &ino))
+    fn symlink_metadata(&self, path: &str) -> FsResult<Metadata> {
+        let (num, ino) = self.resolve_with(path, false)?;
+        Ok(self.metadata_of(num, &ino))
     }
 
-    fn cambiar_modo(&mut self, ruta: &str, modo: u32) -> Resultado<()> { self.en_lote(|s| s.cambiar_modo_lote(ruta, modo)) }
+    fn chmod(&mut self, path: &str, mode: u32) -> FsResult<()> { self.in_batch(|s| s.chmod_batch(path, mode)) }
 
-    fn cambiar_propietario(&mut self, ruta: &str, uid: u32, gid: u32) -> Resultado<()> { self.en_lote(|s| s.cambiar_propietario_lote(ruta, uid, gid)) }
-    fn fijar_tiempos(&mut self, ruta: &str, atime: Option<u64>, mtime: Option<u64>, seguir: bool) -> Resultado<()> { self.en_lote(|s| s.fijar_tiempos_lote(ruta, atime, mtime, seguir)) }
+    fn chown(&mut self, path: &str, uid: u32, gid: u32) -> FsResult<()> { self.in_batch(|s| s.chown_batch(path, uid, gid)) }
+    fn set_times(&mut self, path: &str, atime: Option<u64>, mtime: Option<u64>, follow: bool) -> FsResult<()> { self.in_batch(|s| s.set_times_batch(path, atime, mtime, follow)) }
 
-    fn enlazar(&mut self, existente: &str, nuevo: &str) -> Resultado<()> { self.en_lote(|s| s.enlazar_lote(existente, nuevo)) }
+    fn link(&mut self, existing: &str, new_path: &str) -> FsResult<()> { self.in_batch(|s| s.link_batch(existing, new_path)) }
 
-    fn sincronizar(&mut self) -> Resultado<()> {
-        self.volcar_ahora()
+    fn sync(&mut self) -> FsResult<()> {
+        self.flush_now()
     }
 
-    fn sincronizar_fichero(&mut self) -> Resultado<()> {
-        self.volcar_con(false)
+    fn sync_file(&mut self) -> FsResult<()> {
+        self.flush_with(false)
     }
 
-    fn volcar_vencido(&mut self, ahora: u64) -> Option<u64> {
-        if self.sucio_desde == 0 { return None; }
-        let vence = self.sucio_desde + plazo();
-        if ahora < vence { return Some(vence); }
-        VOLCADOS_DIFERIDOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        match self.volcar_ahora() {
+    fn flush_due(&mut self, now: u64) -> Option<u64> {
+        if self.dirty_since == 0 { return None; }
+        let due = self.dirty_since + deadline();
+        if now < due { return Some(due); }
+        DEFERRED_FLUSHES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        match self.flush_now() {
             Ok(()) => None,
             Err(_) => {
                 // Se reintenta con el siguiente plazo; el error ya salió por la serie.
-                self.sucio_desde = ahora.max(1);
-                Some(ahora + plazo())
+                self.dirty_since = now.max(1);
+                Some(now + deadline())
             }
         }
     }
 
-    fn pendiente_de_volcar(&self) -> bool { self.sucio_desde != 0 }
+    fn flush_pending(&self) -> bool { self.dirty_since != 0 }
 
-    fn descartar_cache_bloques(&mut self) { self.cache.lock().descartar_todo(); self.olvidar_rutas(); }
+    fn drop_block_cache(&mut self) { self.cache.lock().drop_all(); self.forget_paths(); }
 
-    fn cache_bloques(&self) -> Option<(u64, u64, usize)> {
-        let (a, f, _, bytes) = self.estadisticas_cache();
+    fn block_cache(&self) -> Option<(u64, u64, usize)> {
+        let (a, f, _, bytes) = self.cache_stats();
         Some((a, f, bytes))
     }
 
@@ -138,85 +138,85 @@ impl SistemaDeFicheros for Ext2 {
     /// (2) recorre el árbol desde la raíz y comprueba que el conjunto de inodos
     /// alcanzables coincide con el mapa de inodos, que los enlaces de cada
     /// directorio cuadran y que ningún bloque de datos está marcado libre.
-    fn verificar(&mut self) -> Resultado<InformeVerificacion> {
-        let mut inf = InformeVerificacion::default();
-        let mut mapa_b = alloc::vec![0u8; self.bs as usize];
-        let mut mapa_i = alloc::vec![0u8; self.bs as usize];
-        let mut libres_b_total = 0u32;
-        let mut libres_i_total = 0u32;
-        let mut bits_bloques: Vec<u8> = Vec::new();
-        let mut bits_inodos: Vec<u8> = Vec::new();
-        for g in 0..self.grupos {
-            self.leer_bloque(self.gd(g, 0), &mut mapa_b)?;
-            self.leer_bloque(self.gd(g, 4), &mut mapa_i)?;
-            let nb = self.bloques_en_grupo(g) as usize;
+    fn verify(&mut self) -> FsResult<VerifyReport> {
+        let mut inf = VerifyReport::default();
+        let mut block_bitmap = alloc::vec![0u8; self.bs as usize];
+        let mut inode_bitmap = alloc::vec![0u8; self.bs as usize];
+        let mut free_blocks_total = 0u32;
+        let mut free_inodes_total = 0u32;
+        let mut block_bits: Vec<u8> = Vec::new();
+        let mut inode_bits: Vec<u8> = Vec::new();
+        for g in 0..self.groups {
+            self.read_block(self.gd(g, 0), &mut block_bitmap)?;
+            self.read_block(self.gd(g, 4), &mut inode_bitmap)?;
+            let nb = self.blocks_per_group(g) as usize;
             let mut lb = 0u32;
-            for i in 0..nb { if mapa_b[i / 8] & (1 << (i % 8)) == 0 { lb += 1; } }
+            for i in 0..nb { if block_bitmap[i / 8] & (1 << (i % 8)) == 0 { lb += 1; } }
             let mut li = 0u32;
-            for i in 0..self.ipg as usize { if mapa_i[i / 8] & (1 << (i % 8)) == 0 { li += 1; } }
-            if lb != self.gd(g, 12) { inf.incoherencias.push(alloc::format!("grupo {}: bloques libres mapa={} descriptor={}", g, lb, self.gd(g, 12))); }
-            if li != self.gd(g, 14) { inf.incoherencias.push(alloc::format!("grupo {}: inodos libres mapa={} descriptor={}", g, li, self.gd(g, 14))); }
-            libres_b_total += lb; libres_i_total += li;
-            bits_bloques.extend_from_slice(&mapa_b[..(self.bpg as usize + 7) / 8]);
-            bits_inodos.extend_from_slice(&mapa_i[..(self.ipg as usize + 7) / 8]);
-            inf.bloques_revisados += nb as u64;
+            for i in 0..self.ipg as usize { if inode_bitmap[i / 8] & (1 << (i % 8)) == 0 { li += 1; } }
+            if lb != self.gd(g, 12) { inf.inconsistencies.push(alloc::format!("grupo {}: bloques libres mapa={} descriptor={}", g, lb, self.gd(g, 12))); }
+            if li != self.gd(g, 14) { inf.inconsistencies.push(alloc::format!("grupo {}: inodos libres mapa={} descriptor={}", g, li, self.gd(g, 14))); }
+            free_blocks_total += lb; free_inodes_total += li;
+            block_bits.extend_from_slice(&block_bitmap[..(self.bpg as usize + 7) / 8]);
+            inode_bits.extend_from_slice(&inode_bitmap[..(self.ipg as usize + 7) / 8]);
+            inf.blocks_checked += nb as u64;
         }
-        if libres_b_total != self.sb_libres_bloques() { inf.incoherencias.push(alloc::format!("superbloque: bloques libres {} frente a {} contados", self.sb_libres_bloques(), libres_b_total)); }
-        if libres_i_total != self.sb_libres_inodos() { inf.incoherencias.push(alloc::format!("superbloque: inodos libres {} frente a {} contados", self.sb_libres_inodos(), libres_i_total)); }
-        let bit_bloque = |b: u32| -> bool {
-            let r = b - self.primer_dato; let g = r / self.bpg; let i = (r % self.bpg) as usize;
+        if free_blocks_total != self.sb_free_blocks() { inf.inconsistencies.push(alloc::format!("superbloque: bloques libres {} frente a {} contados", self.sb_free_blocks(), free_blocks_total)); }
+        if free_inodes_total != self.sb_free_inodes() { inf.inconsistencies.push(alloc::format!("superbloque: inodos libres {} frente a {} contados", self.sb_free_inodes(), free_inodes_total)); }
+        let block_bit = |b: u32| -> bool {
+            let r = b - self.first_data_block; let g = r / self.bpg; let i = (r % self.bpg) as usize;
             let base = (g as usize) * ((self.bpg as usize + 7) / 8);
-            bits_bloques.get(base + i / 8).map(|x| x & (1 << (i % 8)) != 0).unwrap_or(false)
+            block_bits.get(base + i / 8).map(|x| x & (1 << (i % 8)) != 0).unwrap_or(false)
         };
-        let bit_inodo = |n: u32| -> bool {
+        let inode_bit = |n: u32| -> bool {
             let g = (n - 1) / self.ipg; let i = ((n - 1) % self.ipg) as usize;
             let base = (g as usize) * ((self.ipg as usize + 7) / 8);
-            bits_inodos.get(base + i / 8).map(|x| x & (1 << (i % 8)) != 0).unwrap_or(false)
+            inode_bits.get(base + i / 8).map(|x| x & (1 << (i % 8)) != 0).unwrap_or(false)
         };
         // Recorrido del árbol.
-        let mut alcanzados: Vec<u32> = Vec::new();
-        let mut enlaces: Vec<(u32, u32)> = Vec::new(); // (ino, referencias vistas)
-        let mut pila: Vec<u32> = alloc::vec![RAIZ];
-        let cuenta = |v: &mut Vec<(u32, u32)>, n: u32| { if let Some(e) = v.iter_mut().find(|e| e.0 == n) { e.1 += 1; } else { v.push((n, 1)); } };
-        cuenta(&mut enlaces, RAIZ); // ".." de la raíz apunta a sí misma: se cuenta abajo
-        while let Some(d) = pila.pop() {
-            if alcanzados.contains(&d) { continue; }
-            alcanzados.push(d);
-            let ino = self.leer_inodo(d)?;
-            inf.inodos_revisados += 1;
-            if !bit_inodo(d) { inf.incoherencias.push(alloc::format!("inodo {} en uso pero libre en el mapa", d)); }
+        let mut reached: Vec<u32> = Vec::new();
+        let mut links_count: Vec<(u32, u32)> = Vec::new(); // (ino, referencias vistas)
+        let mut stack: Vec<u32> = alloc::vec![ROOT_INO];
+        let count = |v: &mut Vec<(u32, u32)>, n: u32| { if let Some(e) = v.iter_mut().find(|e| e.0 == n) { e.1 += 1; } else { v.push((n, 1)); } };
+        count(&mut links_count, ROOT_INO); // ".." de la raíz apunta a sí misma: se cuenta abajo
+        while let Some(d) = stack.pop() {
+            if reached.contains(&d) { continue; }
+            reached.push(d);
+            let ino = self.read_inode(d)?;
+            inf.inodes_checked += 1;
+            if !inode_bit(d) { inf.inconsistencies.push(alloc::format!("inodo {} en uso pero libre en el mapa", d)); }
             // bloques del inodo marcados en uso
-            let nb = ((ino.tamano() + self.bs as u64 - 1) / self.bs as u64) as u32;
-            if !ino.enlace_rapido() {
+            let nb = ((ino.size() + self.bs as u64 - 1) / self.bs as u64) as u32;
+            if !ino.fast_symlink() {
                 for lb in 0..nb {
-                    let b = self.mapear(&ino, lb)?;
-                    if b != 0 && !bit_bloque(b) { inf.incoherencias.push(alloc::format!("inodo {}: bloque {} en uso pero libre en el mapa", d, b)); }
+                    let b = self.map_block(&ino, lb)?;
+                    if b != 0 && !block_bit(b) { inf.inconsistencies.push(alloc::format!("inodo {}: bloque {} en uso pero libre en el mapa", d, b)); }
                 }
             }
-            if ino.es_dir() {
-                let mut hijos: Vec<(u32, bool)> = Vec::new();
-                let mut vistos_punto = 0;
-                self.recorrer_dir(&ino, &mut |n, _t, nombre| {
-                    if nombre == b"." { vistos_punto += 1; if n != d { hijos.push((0, false)); } }
-                    else if nombre == b".." { vistos_punto += 1; hijos.push((n, true)); }
-                    else { hijos.push((n, false)); }
+            if ino.is_dir() {
+                let mut children: Vec<(u32, bool)> = Vec::new();
+                let mut seen_dot = 0;
+                self.walk_dir(&ino, &mut |n, _t, name| {
+                    if name == b"." { seen_dot += 1; if n != d { children.push((0, false)); } }
+                    else if name == b".." { seen_dot += 1; children.push((n, true)); }
+                    else { children.push((n, false)); }
                     true
                 })?;
-                if vistos_punto != 2 { inf.incoherencias.push(alloc::format!("directorio {}: faltan '.' o '..'", d)); }
-                for (n, es_pp) in hijos {
-                    if n == 0 { inf.incoherencias.push(alloc::format!("directorio {}: '.' no apunta a si mismo", d)); continue; }
-                    if es_pp { if d != RAIZ { cuenta(&mut enlaces, n); } continue; }
-                    cuenta(&mut enlaces, n);
-                    let h = self.leer_inodo(n)?;
-                    if h.es_dir() { pila.push(n); } else if !alcanzados.contains(&n) {
-                        alcanzados.push(n);
-                        inf.inodos_revisados += 1;
-                        if !bit_inodo(n) { inf.incoherencias.push(alloc::format!("inodo {} en uso pero libre en el mapa", n)); }
-                        if !h.enlace_rapido() {
-                            let nbh = ((h.tamano() + self.bs as u64 - 1) / self.bs as u64) as u32;
-                            for lb in 0..nbh.min(12 + self.punteros_por_bloque() * 2) {
-                                let b = self.mapear(&h, lb)?;
-                                if b != 0 && !bit_bloque(b) { inf.incoherencias.push(alloc::format!("inodo {}: bloque {} en uso pero libre en el mapa", n, b)); }
+                if seen_dot != 2 { inf.inconsistencies.push(alloc::format!("directorio {}: faltan '.' o '..'", d)); }
+                for (n, is_pp) in children {
+                    if n == 0 { inf.inconsistencies.push(alloc::format!("directorio {}: '.' no apunta a si mismo", d)); continue; }
+                    if is_pp { if d != ROOT_INO { count(&mut links_count, n); } continue; }
+                    count(&mut links_count, n);
+                    let h = self.read_inode(n)?;
+                    if h.is_dir() { stack.push(n); } else if !reached.contains(&n) {
+                        reached.push(n);
+                        inf.inodes_checked += 1;
+                        if !inode_bit(n) { inf.inconsistencies.push(alloc::format!("inodo {} en uso pero libre en el mapa", n)); }
+                        if !h.fast_symlink() {
+                            let nbh = ((h.size() + self.bs as u64 - 1) / self.bs as u64) as u32;
+                            for lb in 0..nbh.min(12 + self.pointers_per_block() * 2) {
+                                let b = self.map_block(&h, lb)?;
+                                if b != 0 && !block_bit(b) { inf.inconsistencies.push(alloc::format!("inodo {}: bloque {} en uso pero libre en el mapa", n, b)); }
                             }
                         }
                     }
@@ -224,21 +224,21 @@ impl SistemaDeFicheros for Ext2 {
             }
         }
         // Contadores de enlaces (directorios: 1 por entrada + 1 por "." + 1 por cada hijo "..").
-        for (n, refs) in &enlaces {
-            let i = self.leer_inodo(*n)?;
-            let esperado = if i.es_dir() { refs + 1 } else { *refs };
-            if esperado != i.enlaces as u32 { inf.incoherencias.push(alloc::format!("inodo {}: enlaces {} pero {} referencias", n, i.enlaces, esperado)); }
+        for (n, refs) in &links_count {
+            let i = self.read_inode(*n)?;
+            let expected = if i.is_dir() { refs + 1 } else { *refs };
+            if expected != i.links_count as u32 { inf.inconsistencies.push(alloc::format!("inodo {}: enlaces {} pero {} referencias", n, i.links_count, expected)); }
         }
         // Inodos marcados en uso que nadie alcanza (salvo los reservados < primer_inodo).
-        let mut huerfanos = 0u32;
-        for n in self.primer_inodo..=self.inodos_total {
-            if bit_inodo(n) && !alcanzados.contains(&n) { huerfanos += 1; }
+        let mut orphans = 0u32;
+        for n in self.first_ino..=self.inodes_total {
+            if inode_bit(n) && !reached.contains(&n) { orphans += 1; }
         }
-        if huerfanos > 0 { inf.incoherencias.push(alloc::format!("{} inodos marcados en uso sin entrada de directorio", huerfanos)); }
+        if orphans > 0 { inf.inconsistencies.push(alloc::format!("{} inodos marcados en uso sin entrada de directorio", orphans)); }
         Ok(inf)
     }
 
-    fn espacio(&self) -> (u64, u64, u32) {
-        (self.sb_libres_bloques() as u64, self.bloques_total as u64, self.bs)
+    fn space_usage(&self) -> (u64, u64, u32) {
+        (self.sb_free_blocks() as u64, self.blocks_total as u64, self.bs)
     }
 }

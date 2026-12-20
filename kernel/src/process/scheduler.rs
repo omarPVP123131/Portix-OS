@@ -64,7 +64,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
     // cerrojo se toma con `lock()` y no puede perderse.
     crate::process::consume_pending_wake();
     // [T-186] Avisos de IRQ con ruta aplazados por la interrupción (try_lock).
-    crate::ipc::entregar_avisos_desde_tick();
+    crate::ipc::deliver_notifications_from_tick();
     // [T-191] Despertar del lector del teclado que la IRQ 1 no pudo hacer.
     crate::arch::isr_handlers::wake_stdin_from_tick();
 

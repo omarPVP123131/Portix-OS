@@ -68,60 +68,60 @@ where F: FnOnce(&mut RamFs) -> R
         }
     }
 }
-// ── [CICLO 51] Ayudas de compatibilidad sobre el contrato `SistemaDeFicheros` ──
+// ── [CICLO 51] Ayudas de compatibilidad sobre el contrato `FileSystem` ──
 // Permiten migrar los puntos de `syscall/mod.rs` que hablaban con ramfs por su
 // API propia sin reescribirlos uno a uno; el errno exacto queda en `with_fs`.
 
 pub fn read_fs(path: &str, off: u64, buf: &mut [u8]) -> Result<usize, ()> {
-    match with_fs(path, |fs| fs.leer(path, off, buf)) { Some(Ok(n)) => Ok(n), _ => Err(()) }
+    match with_fs(path, |fs| fs.read(path, off, buf)) { Some(Ok(n)) => Ok(n), _ => Err(()) }
 }
 
 pub fn write_fs(path: &str, off: u64, data: &[u8]) -> Result<usize, ()> {
-    match with_fs(path, |fs| fs.escribir(path, off, data)) { Some(Ok(n)) => Ok(n), _ => Err(()) }
+    match with_fs(path, |fs| fs.write(path, off, data)) { Some(Ok(n)) => Ok(n), _ => Err(()) }
 }
 
 /// Tamaño si existe y no es directorio (como `RamFs::file_size`).
 pub fn tam_fs(path: &str) -> Option<usize> {
-    match with_fs(path, |fs| fs.metadatos(path)) { Some(Ok(m)) if !m.es_dir() => Some(m.tam as usize), _ => None }
+    match with_fs(path, |fs| fs.metadata(path)) { Some(Ok(m)) if !m.is_dir() => Some(m.size as usize), _ => None }
 }
 
 /// `true` si `path` existe en un sistema bajo el contrato (fichero, carpeta o
 /// enlace). `is_fs_path` sólo dice qué sistema atendería la ruta, no si existe.
 pub fn exists_fs(path: &str) -> bool {
-    matches!(with_fs(path, |fs| fs.metadatos(path)), Some(Ok(_)))
+    matches!(with_fs(path, |fs| fs.metadata(path)), Some(Ok(_)))
 }
 
 pub fn es_dir_fs(path: &str) -> bool {
-    matches!(with_fs(path, |fs| fs.metadatos(path)), Some(Ok(m)) if m.es_dir())
+    matches!(with_fs(path, |fs| fs.metadata(path)), Some(Ok(m)) if m.is_dir())
 }
 
 /// (modo, uid, gid, tamaño, es_dir, es_enlace) — misma forma que `RamFs::get_metadata`.
 pub fn meta_fs(path: &str) -> Option<(u32, u32, u32, usize, bool, bool)> {
-    match with_fs(path, |fs| fs.metadatos(path)) {
-        Some(Ok(m)) => Some((m.modo, m.uid, m.gid, m.tam as usize, m.es_dir(), m.es_enlace())),
+    match with_fs(path, |fs| fs.metadata(path)) {
+        Some(Ok(m)) => Some((m.mode, m.uid, m.gid, m.size as usize, m.is_dir(), m.is_symlink())),
         _ => None,
     }
 }
 
 pub fn list_fs(path: &str) -> Vec<(String, bool)> {
-    match with_fs(path, |fs| fs.listar(path)) {
-        Some(Ok(l)) => l.into_iter().map(|e| (e.nombre.clone(), e.es_dir())).collect(),
+    match with_fs(path, |fs| fs.read_dir(path)) {
+        Some(Ok(l)) => l.into_iter().map(|e| (e.name.clone(), e.is_dir())).collect(),
         _ => Vec::new(),
     }
 }
 
 pub fn truncate_fs(path: &str, len: u64) -> bool {
-    matches!(with_fs(path, |fs| fs.truncar(path, len)), Some(Ok(())))
+    matches!(with_fs(path, |fs| fs.truncate(path, len)), Some(Ok(())))
 }
 
 pub fn chmod_fs(path: &str, mode: u32) -> Result<(), i32> {
-    match with_fs(path, |fs| fs.cambiar_modo(path, mode)) { Some(Ok(())) => Ok(()), Some(Err(e)) => Err(-e), None => Err(-2) }
+    match with_fs(path, |fs| fs.chmod(path, mode)) { Some(Ok(())) => Ok(()), Some(Err(e)) => Err(-e), None => Err(-2) }
 }
 
 /// (nombre, es_dir, tamaño) para el `ls` del terminal del nucleo.
 pub fn list_fs_sized(path: &str) -> Result<Vec<(String, bool, u64)>, i32> {
-    match with_fs(path, |fs| fs.listar(path)) {
-        Some(Ok(l)) => Ok(l.into_iter().map(|e| (e.nombre.clone(), e.es_dir(), e.tam)).collect()),
+    match with_fs(path, |fs| fs.read_dir(path)) {
+        Some(Ok(l)) => Ok(l.into_iter().map(|e| (e.name.clone(), e.is_dir(), e.size)).collect()),
         Some(Err(e)) => Err(e),
         None => Err(2),
     }
@@ -135,7 +135,7 @@ pub fn create_directories(path: &str) -> bool {
         actual.push('/');
         actual.push_str(part);
         if es_dir_fs(&actual) { continue; }
-        match with_fs(&actual, |fs| fs.crear_directorio(&actual, 0o755)) {
+        match with_fs(&actual, |fs| fs.mkdir(&actual, 0o755)) {
             Some(Ok(())) => {}
             _ => return false,
         }
@@ -145,9 +145,9 @@ pub fn create_directories(path: &str) -> bool {
 
 pub fn write_file_fs(path: &str, data: &[u8]) -> bool {
     match with_fs(path, |fs| {
-        if fs.metadatos(path).is_err() { fs.crear(path, 0o644)?; }
-        fs.truncar(path, 0)?;
-        fs.escribir(path, 0, data)
+        if fs.metadata(path).is_err() { fs.create(path, 0o644)?; }
+        fs.truncate(path, 0)?;
+        fs.write(path, 0, data)
     }) {
         Some(Ok(n)) => n == data.len(),
         _ => false,

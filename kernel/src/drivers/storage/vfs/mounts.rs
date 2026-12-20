@@ -85,7 +85,7 @@ fn check_free_in(d: &[DeviceMount], points: &[Mount], info: &DeviceMount) -> Res
 /// del mismo ext2 tendrían cada una sus mapas de bits y su caché, y la
 /// segunda pisaría lo que escribe la primera; Linux, en cambio, comparte el
 /// superbloque y deja montar el mismo volumen en dos sitios.
-pub fn mount_device(point: &str, fs_type: FsType, fs: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros>,
+pub fn mount_device(point: &str, fs_type: FsType, fs: alloc::boxed::Box<dyn crate::fs::FileSystem>,
                           mut info: DeviceMount) -> Result<u64, (i32, String)> {
     // La tabla antes del cerrojo: `mounts()` también lo toma.
     let points = mounts();
@@ -95,7 +95,7 @@ pub fn mount_device(point: &str, fs_type: FsType, fs: alloc::boxed::Box<dyn crat
         let mut g = VFS.lock();
         if g.count >= MAX_MOUNTS { None } else {
             let mut fs = fs;
-            fs.fijar_montaje(point);
+            fs.set_mount_point(point);
             let idx = g.count;
             let id = g.mount_id(point, fs_type);
             if id.is_some() { g.generic_fs[idx] = Some(fs); }

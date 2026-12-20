@@ -138,7 +138,7 @@ pub(super) fn exec_profile() -> String {
     s.push_str(&format!("fallos_pagina {}\nfallos_pagina_ciclos {}\n", p::PAGE_FAULTS.load(Relaxed), p::PAGE_FAULT_CYCLES.load(Relaxed)));
     s.push_str(&format!("simbolos_reutilizados {}\n", crate::system::symbols::REUTILIZADOS_TOTAL.load(Relaxed)));
     s.push_str(&format!("imagenes_aciertos {}\nimagenes_fallos {}\n",
-        crate::elf::imagenes::ACIERTOS.load(Relaxed), crate::elf::imagenes::FALLOS.load(Relaxed)));
+        crate::elf::images::HITS.load(Relaxed), crate::elf::images::MISSES.load(Relaxed)));
     s.push_str(&format!("fork_llamadas {}\n", p::FORKS.load(Relaxed)));
     s.push_str(&format!("fork_ciclos {}\n", p::FORK_CYCLES.load(Relaxed)));
     s.push_str(&format!("salida_liberaciones {}\n", p::EXITS.load(Relaxed)));
@@ -158,33 +158,33 @@ pub(super) fn exec_profile() -> String {
 /// (`clave valor`, ciclos TSC). Quien mide resta dos lecturas.
 pub(super) fn disk_profile() -> String {
     use core::sync::atomic::Ordering::Relaxed;
-    use crate::fs::ext2::perfil as e;
+    use crate::fs::ext2::profile as e;
     use crate::drivers::storage::ata::profile as a;
     let rows: [(&str, u64); 32] = [
         ("tsc_hz", crate::time::pit::tsc_hz_cacheado()),
-        ("ext2_escrituras", e::ESCRITURAS.load(Relaxed)),
-        ("ext2_ciclos_escritura", e::CICLOS_ESCRITURA.load(Relaxed)),
-        ("ext2_ciclos_asignar", e::CICLOS_ASIGNAR.load(Relaxed)),
-        ("ext2_ciclos_truncar", e::CICLOS_TRUNCAR.load(Relaxed)),
-        ("ext2_vaciados_lote", e::VACIADOS_LOTE.load(Relaxed)),
-        ("ext2_bloques_volcados", e::BLOQUES_VOLCADOS.load(Relaxed)),
-        ("ext2_tramos", e::TRAMOS.load(Relaxed)),
-        ("ext2_ciclos_vaciar_lote", e::CICLOS_VACIAR_LOTE.load(Relaxed)),
-        ("ext2_ciclos_tramos_disco", e::CICLOS_TRAMOS_DISCO.load(Relaxed)),
+        ("ext2_escrituras", e::WRITES.load(Relaxed)),
+        ("ext2_ciclos_escritura", e::WRITE_CYCLES.load(Relaxed)),
+        ("ext2_ciclos_asignar", e::ALLOC_CYCLES.load(Relaxed)),
+        ("ext2_ciclos_truncar", e::TRUNCATE_CYCLES.load(Relaxed)),
+        ("ext2_vaciados_lote", e::BATCH_FLUSHES.load(Relaxed)),
+        ("ext2_bloques_volcados", e::BLOCKS_FLUSHED.load(Relaxed)),
+        ("ext2_tramos", e::SPANS.load(Relaxed)),
+        ("ext2_ciclos_vaciar_lote", e::BATCH_FLUSH_CYCLES.load(Relaxed)),
+        ("ext2_ciclos_tramos_disco", e::DISK_SPAN_CYCLES.load(Relaxed)),
         ("ext2_superbloques", e::SUPERBLOQUES.load(Relaxed)),
-        ("ext2_ciclos_superbloques", e::CICLOS_SUPERBLOQUES.load(Relaxed)),
-        ("ext2_volcados", e::VOLCADOS.load(Relaxed)),
-        ("ext2_ciclos_volcado", e::CICLOS_VOLCADO.load(Relaxed)),
-        ("lect_llamadas", e::LECT_LLAMADAS.load(Relaxed)),
-        ("lect_ciclos", e::LECT_CICLOS.load(Relaxed)),
-        ("lect_ciclos_metadatos", e::LECT_CICLOS_METADATOS.load(Relaxed)),
-        ("lect_ciclos_validar", e::LECT_CICLOS_VALIDAR.load(Relaxed)),
-        ("ext2_lecturas", e::LECTURAS.load(Relaxed)),
-        ("ext2_ciclos_lectura", e::CICLOS_LECTURA.load(Relaxed)),
-        ("ext2_ciclos_leer_resolver", e::CICLOS_LEER_RESOLVER.load(Relaxed)),
-        ("ext2_ciclos_leer_mapear", e::CICLOS_LEER_MAPEAR.load(Relaxed)),
-        ("ext2_ciclos_leer_tramo", e::CICLOS_LEER_TRAMO.load(Relaxed)),
-        ("ext2_ciclos_leer_bloques", e::CICLOS_LEER_BLOQUES.load(Relaxed)),
+        ("ext2_ciclos_superbloques", e::SUPERBLOCK_CYCLES.load(Relaxed)),
+        ("ext2_volcados", e::FLUSHES.load(Relaxed)),
+        ("ext2_ciclos_volcado", e::FLUSH_CYCLES.load(Relaxed)),
+        ("lect_llamadas", e::READ_CALLS.load(Relaxed)),
+        ("lect_ciclos", e::READ_CALL_CYCLES.load(Relaxed)),
+        ("lect_ciclos_metadatos", e::READ_METADATA_CYCLES.load(Relaxed)),
+        ("lect_ciclos_validar", e::READ_VALIDATE_CYCLES.load(Relaxed)),
+        ("ext2_lecturas", e::READS.load(Relaxed)),
+        ("ext2_ciclos_lectura", e::READ_CYCLES.load(Relaxed)),
+        ("ext2_ciclos_leer_resolver", e::READ_RESOLVE_CYCLES.load(Relaxed)),
+        ("ext2_ciclos_leer_mapear", e::READ_MAP_CYCLES.load(Relaxed)),
+        ("ext2_ciclos_leer_tramo", e::READ_SPAN_CYCLES.load(Relaxed)),
+        ("ext2_ciclos_leer_bloques", e::READ_BLOCKS_CYCLES.load(Relaxed)),
         ("ata_ordenes_escritura", a::WRITE_COMMANDS.load(Relaxed)),
         ("ata_sectores_escritos", a::SECTORS_WRITTEN.load(Relaxed)),
         ("ata_ordenes_lectura", a::READ_COMMANDS.load(Relaxed)),
@@ -197,7 +197,7 @@ pub(super) fn disk_profile() -> String {
     let mut s = String::new();
     for (k, v) in rows.iter() { s.push_str(&format!("{} {}\n", k, v)); }
     s.push_str(&format!("ata_ciclos_vaciado_cache {}\n", a::CACHE_FLUSH_CYCLES.load(Relaxed)));
-    s.push_str(&format!("ext2_bloques_directos {}\n", e::LECT_BLOQUES_DIRECTOS.load(Relaxed)));
+    s.push_str(&format!("ext2_bloques_directos {}\n", e::READ_DIRECT_BLOCKS.load(Relaxed)));
     // [2.2.0] El reloj frente al TSC: entre dos lecturas, CLOCK_MONOTONIC
     // debe avanzar lo mismo que el TSC (la línea base lo compara alrededor de
     // px-banco), y los ticks compensados y los reinyectados que se descontaron.

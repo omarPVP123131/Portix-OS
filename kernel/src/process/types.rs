@@ -18,7 +18,7 @@ pub const PAGE_SIZE_USIZE: usize = 4096;
 
 
 /// [CICLO 51] Descriptor de fichero de cualquier sistema bajo el contrato
-/// `fs::SistemaDeFicheros` (ramfs hoy, ext2 en el lote 2): guarda la ruta
+/// `fs::FileSystem` (ramfs hoy, ext2 en el lote 2): guarda la ruta
 /// absoluta y la posición; el VFS resuelve el sistema en cada operación.
 #[derive(Copy, Clone)]
 pub struct FsFileInfo {

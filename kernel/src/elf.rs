@@ -86,142 +86,142 @@ const KERNEL_BASE: usize = 0xFFFF_8000_0000_0000;
 /// del núcleo (cc1 de gcc son 37 MiB y el montículo tiene 64 MiB: el intento
 /// tiraba el núcleo con "memory allocation of 38981384 bytes failed"). Se
 /// leen por trozos directamente a los marcos del proceso.
-pub const ELF_EN_MEMORIA_MAX: usize = 4 * 1024 * 1024;
-const CABECERA_ELF: usize = 64 * 1024;
-const TROZO_ELF: usize = 256 * 1024;
+pub const ELF_IN_MEMORY_MAX: usize = 4 * 1024 * 1024;
+const ELF_HEADER_LEN: usize = 64 * 1024;
+const ELF_CHUNK: usize = 256 * 1024;
 
 /// Origen de los bytes de un ELF: en memoria (pequeño o embebido) o un
 /// fichero del que se leen los segmentos por trozos.
-pub enum FuenteElf<'a> {
-    Memoria(&'a [u8]),
-    Propia(alloc::vec::Vec<u8>),
-    Fichero { ruta: alloc::string::String, tam: usize, cab: alloc::vec::Vec<u8>, cache: alloc::vec::Vec<u8>, base: usize, cache_len: usize },
-    /// [2.2.0] Imagen de la caché de `execve` (`imagenes`), compartida, con la
+pub enum ElfSource<'a> {
+    Memory(&'a [u8]),
+    Owned(alloc::vec::Vec<u8>),
+    File { path: alloc::string::String, size: usize, hdr: alloc::vec::Vec<u8>, cache: alloc::vec::Vec<u8>, base: usize, cache_len: usize },
+    /// [2.2.0] Imagen de la caché de `execve` (`images`), compartida, con la
     /// huella de sus tablas de símbolos ya calculada.
-    Compartida(alloc::sync::Arc<alloc::vec::Vec<u8>>, u64),
+    Shared(alloc::sync::Arc<alloc::vec::Vec<u8>>, u64),
 }
 
 /// [2.2.0] Caché de imágenes ELF para `execve`: las dos últimas abiertas de un
-/// sistema que lleva `generacion` (ext2), de hasta IMAGEN_CACHE_MAX bytes. Vale
+/// sistema que lleva `generation` (ext2), de hasta IMAGEN_CACHE_MAX bytes. Vale
 /// mientras coincidan ruta, inodo, tamaño, mtime y la generación del volumen,
 /// que sube con cualquier bloque escrito: un fichero cambiado (o cualquier otro
 /// cambio en el disco) se vuelve a leer. Ahorra leer el ejecutable entero
 /// (`abrir`) y calcular la huella de sus símbolos en cada `execve`.
-pub mod imagenes {
-    use super::FuenteElf;
+pub mod images {
+    use super::ElfSource;
     use alloc::{string::String, sync::Arc, vec::Vec};
     use core::sync::atomic::{AtomicU64, Ordering};
-    pub const IMAGEN_CACHE_MAX: usize = 2 * 1024 * 1024;
-    const ENTRADAS: usize = 2;
-    struct Entrada { ruta: String, ino: u64, tam: usize, mtime: u64, gen: u64, datos: Arc<Vec<u8>>, huella: u64 }
-    static CACHE: crate::arch::spinlock::Spinlock<Vec<Entrada>> = crate::arch::spinlock::Spinlock::new(Vec::new());
-    pub static ACIERTOS: AtomicU64 = AtomicU64::new(0);
-    pub static FALLOS: AtomicU64 = AtomicU64::new(0);
+    pub const IMAGE_CACHE_MAX: usize = 2 * 1024 * 1024;
+    const ENTRIES: usize = 2;
+    struct CacheEntry { path: String, ino: u64, size: usize, mtime: u64, gen: u64, data: Arc<Vec<u8>>, fingerprint: u64 }
+    static CACHE: crate::arch::spinlock::Spinlock<Vec<CacheEntry>> = crate::arch::spinlock::Spinlock::new(Vec::new());
+    pub static HITS: AtomicU64 = AtomicU64::new(0);
+    pub static MISSES: AtomicU64 = AtomicU64::new(0);
 
-    /// La imagen de `path` (de `tam` bytes) de la caché, o leída y guardada.
+    /// La imagen de `path` (de `size` bytes) de la caché, o leída y guardada.
     /// `None` si el sistema no lleva generación o la lectura falla (quien
     /// llama la lee como siempre).
-    pub fn abrir(path: &str, tam: usize) -> Option<FuenteElf<'static>> {
-        if tam > IMAGEN_CACHE_MAX { return None; }
-        let (gen, m) = crate::drivers::storage::vfs::with_fs(path, |fs| (fs.generacion(), fs.metadatos(path)))?;
+    pub fn open(path: &str, size: usize) -> Option<ElfSource<'static>> {
+        if size > IMAGE_CACHE_MAX { return None; }
+        let (gen, m) = crate::drivers::storage::vfs::with_fs(path, |fs| (fs.generation(), fs.metadata(path)))?;
         let gen = gen?;
         let m = m.ok()?;
-        if m.es_dir() || m.tam as usize != tam { return None; }
+        if m.is_dir() || m.size as usize != size { return None; }
         {
             let mut c = CACHE.lock();
-            if let Some(i) = c.iter().position(|e| e.ruta == path && e.ino == m.ino && e.tam == tam && e.mtime == m.mtime && e.gen == gen) {
+            if let Some(i) = c.iter().position(|e| e.path == path && e.ino == m.ino && e.size == size && e.mtime == m.mtime && e.gen == gen) {
                 let e = c.remove(i);
-                let f = FuenteElf::Compartida(e.datos.clone(), e.huella);
+                let f = ElfSource::Shared(e.data.clone(), e.fingerprint);
                 c.insert(0, e);
-                ACIERTOS.fetch_add(1, Ordering::Relaxed);
+                HITS.fetch_add(1, Ordering::Relaxed);
                 return Some(f);
             }
         }
-        let mut v: Vec<u8> = Vec::with_capacity(tam);
-        unsafe { v.set_len(tam); }
-        if !super::leer_exacto(path, 0, &mut v) { return None; }
-        let huella = crate::system::symbols::huella_imagen(&v);
-        let datos = Arc::new(v);
-        FALLOS.fetch_add(1, Ordering::Relaxed);
+        let mut v: Vec<u8> = Vec::with_capacity(size);
+        unsafe { v.set_len(size); }
+        if !super::read_exact(path, 0, &mut v) { return None; }
+        let fingerprint = crate::system::symbols::huella_imagen(&v);
+        let data = Arc::new(v);
+        MISSES.fetch_add(1, Ordering::Relaxed);
         // Leer no cambia el volumen; si algo lo cambió entretanto (no debería:
         // execve va bajo el cerrojo grande), la entrada no se guarda.
-        let gen2 = crate::drivers::storage::vfs::with_fs(path, |fs| fs.generacion()).flatten();
+        let gen2 = crate::drivers::storage::vfs::with_fs(path, |fs| fs.generation()).flatten();
         if gen2 == Some(gen) {
             let mut c = CACHE.lock();
-            c.retain(|e| e.ruta != path);
-            c.insert(0, Entrada { ruta: String::from(path), ino: m.ino, tam, mtime: m.mtime, gen, datos: datos.clone(), huella });
-            c.truncate(ENTRADAS);
+            c.retain(|e| e.path != path);
+            c.insert(0, CacheEntry { path: String::from(path), ino: m.ino, size, mtime: m.mtime, gen, data: data.clone(), fingerprint });
+            c.truncate(ENTRIES);
         }
-        Some(FuenteElf::Compartida(datos, huella))
+        Some(ElfSource::Shared(data, fingerprint))
     }
 }
 
-impl<'a> FuenteElf<'a> {
+impl<'a> ElfSource<'a> {
     /// Abre `path`: entero en memoria si es pequeño, por trozos si es grande.
-    pub fn abrir(path: &str) -> Option<FuenteElf<'static>> {
+    pub fn open(path: &str) -> Option<ElfSource<'static>> {
         // usrmerge (Debian): los .deb instalan en /usr/bin|/usr/lib... y las rutas
         // combinadas (/bin/bash, /lib64/ld-...) viven como enlaces /bin -> usr/bin.
         // Portix conserva esos directorios como reales (como dpkg en sistemas sin
         // combinar), así que al CARGAR se intenta /usr+ruta si la combinada no está.
         // Sólo aquí (lectura): en crear/eliminar/metadatos la ruta se respeta tal cual.
-        match Self::abrir_directo(path) {
+        match Self::open_direct(path) {
             Some(f) => Some(f),
             None => {
                 let suf = crate::drivers::storage::vfs::usrmerge_suffix(path)?;
                 let alt = alloc::format!("/usr/{}", suf);
-                Self::abrir_directo(&alt)
+                Self::open_direct(&alt)
             }
         }
     }
 
-    fn abrir_directo(path: &str) -> Option<FuenteElf<'static>> {
+    fn open_direct(path: &str) -> Option<ElfSource<'static>> {
         if !crate::drivers::storage::vfs::is_fs_path(path) { crate::syscall::without_root(path); return None; }
-        let tam = crate::drivers::storage::vfs::tam_fs(path).unwrap_or(0);
-        if tam == 0 { return None; }
-        if let Some(f) = imagenes::abrir(path, tam) { return Some(f); }
-        if tam <= ELF_EN_MEMORIA_MAX {
-            // [2.2.0] Sin poner el búfer a cero antes de leer (`vec![0; tam]`
+        let size = crate::drivers::storage::vfs::tam_fs(path).unwrap_or(0);
+        if size == 0 { return None; }
+        if let Some(f) = images::open(path, size) { return Some(f); }
+        if size <= ELF_IN_MEMORY_MAX {
+            // [2.2.0] Sin poner el búfer a cero antes de leer (`vec![0; size]`
             // escribía ~900 KiB de un estático de glibc en cada `execve`, ~40 %
-            // de `abrir` con KVM): `leer_exacto` lo llena entero o el ELF se
+            // de `abrir` con KVM): `read_exact` lo llena entero o el ELF se
             // descarta, así que nunca se lee un byte sin escribir.
-            let mut v: alloc::vec::Vec<u8> = alloc::vec::Vec::with_capacity(tam);
-            unsafe { v.set_len(tam); }
-            if !leer_exacto(path, 0, &mut v) { return None; }
-            return Some(FuenteElf::Propia(v));
+            let mut v: alloc::vec::Vec<u8> = alloc::vec::Vec::with_capacity(size);
+            unsafe { v.set_len(size); }
+            if !read_exact(path, 0, &mut v) { return None; }
+            return Some(ElfSource::Owned(v));
         }
-        let n = tam.min(CABECERA_ELF);
-        let mut cab = alloc::vec![0u8; n];
-        if !leer_exacto(path, 0, &mut cab) { return None; }
-        Some(FuenteElf::Fichero { ruta: alloc::string::String::from(path), tam, cab, cache: alloc::vec::Vec::new(), base: usize::MAX, cache_len: 0 })
+        let n = size.min(ELF_HEADER_LEN);
+        let mut hdr = alloc::vec![0u8; n];
+        if !read_exact(path, 0, &mut hdr) { return None; }
+        Some(ElfSource::File { path: alloc::string::String::from(path), size, hdr, cache: alloc::vec::Vec::new(), base: usize::MAX, cache_len: 0 })
     }
     pub fn len(&self) -> usize {
-        match self { FuenteElf::Memoria(d) => d.len(), FuenteElf::Propia(v) => v.len(), FuenteElf::Compartida(v, _) => v.len(), FuenteElf::Fichero { tam, .. } => *tam }
+        match self { ElfSource::Memory(d) => d.len(), ElfSource::Owned(v) => v.len(), ElfSource::Shared(v, _) => v.len(), ElfSource::File { size, .. } => *size }
     }
     /// Bytes con cabecera ELF y tabla de programa (todo el fichero si está en memoria).
-    pub fn cabecera(&self) -> &[u8] {
-        match self { FuenteElf::Memoria(d) => d, FuenteElf::Propia(v) => v, FuenteElf::Compartida(v, _) => v, FuenteElf::Fichero { cab, .. } => cab }
+    pub fn header(&self) -> &[u8] {
+        match self { ElfSource::Memory(d) => d, ElfSource::Owned(v) => v, ElfSource::Shared(v, _) => v, ElfSource::File { hdr, .. } => hdr }
     }
     /// Imagen completa si está en memoria (para la tabla de símbolos); `None` si se lee por trozos.
-    pub fn imagen(&self) -> Option<&[u8]> {
-        match self { FuenteElf::Memoria(d) => Some(d), FuenteElf::Propia(v) => Some(v), FuenteElf::Compartida(v, _) => Some(v), FuenteElf::Fichero { .. } => None }
+    pub fn image(&self) -> Option<&[u8]> {
+        match self { ElfSource::Memory(d) => Some(d), ElfSource::Owned(v) => Some(v), ElfSource::Shared(v, _) => Some(v), ElfSource::File { .. } => None }
     }
     /// Huella de las tablas de símbolos, si ya se calculó (imagen de la caché).
-    pub fn huella(&self) -> Option<u64> {
-        match self { FuenteElf::Compartida(_, h) => Some(*h), _ => None }
+    pub fn fingerprint(&self) -> Option<u64> {
+        match self { ElfSource::Shared(_, h) => Some(*h), _ => None }
     }
     /// Copia `n` bytes desde el desplazamiento `off` del ELF a `dst`.
     /// El rango nunca cruza una frontera de página del fichero (p_offset ≡ p_vaddr mod 4096).
-    fn copiar(&mut self, off: usize, dst: *mut u8, n: usize) -> Result<(), &'static str> {
+    fn copy_to(&mut self, off: usize, dst: *mut u8, n: usize) -> Result<(), &'static str> {
         match self {
-            FuenteElf::Memoria(d) => { unsafe { core::ptr::copy_nonoverlapping(d.as_ptr().add(off), dst, n); } Ok(()) }
-            FuenteElf::Propia(v) => { unsafe { core::ptr::copy_nonoverlapping(v.as_ptr().add(off), dst, n); } Ok(()) }
-            FuenteElf::Compartida(v, _) => { unsafe { core::ptr::copy_nonoverlapping(v.as_ptr().add(off), dst, n); } Ok(()) }
-            FuenteElf::Fichero { ruta, tam, cache, base, cache_len, .. } => {
-                let b = off & !(TROZO_ELF - 1);
+            ElfSource::Memory(d) => { unsafe { core::ptr::copy_nonoverlapping(d.as_ptr().add(off), dst, n); } Ok(()) }
+            ElfSource::Owned(v) => { unsafe { core::ptr::copy_nonoverlapping(v.as_ptr().add(off), dst, n); } Ok(()) }
+            ElfSource::Shared(v, _) => { unsafe { core::ptr::copy_nonoverlapping(v.as_ptr().add(off), dst, n); } Ok(()) }
+            ElfSource::File { path, size, cache, base, cache_len, .. } => {
+                let b = off & !(ELF_CHUNK - 1);
                 if *base != b || off + n > b + *cache_len {
-                    if cache.len() != TROZO_ELF { *cache = alloc::vec![0u8; TROZO_ELF]; }
-                    let l = TROZO_ELF.min(*tam - b);
-                    if !leer_exacto(ruta, b, &mut cache[..l]) { return Err("lectura del ELF por trozos fallo"); }
+                    if cache.len() != ELF_CHUNK { *cache = alloc::vec![0u8; ELF_CHUNK]; }
+                    let l = ELF_CHUNK.min(*size - b);
+                    if !read_exact(path, b, &mut cache[..l]) { return Err("lectura del ELF por trozos fallo"); }
                     *base = b; *cache_len = l;
                 }
                 if off + n > b + *cache_len { return Err("segment data beyond ELF"); }
@@ -233,37 +233,37 @@ impl<'a> FuenteElf<'a> {
 }
 
 /// Lee exactamente `buf.len()` bytes de `path` desde `off` (reintenta lecturas cortas).
-fn leer_exacto(path: &str, off: usize, buf: &mut [u8]) -> bool {
-    let mut hecho = 0;
-    while hecho < buf.len() {
-        match crate::drivers::storage::vfs::read_fs(path, (off + hecho) as u64, &mut buf[hecho..]) {
+fn read_exact(path: &str, off: usize, buf: &mut [u8]) -> bool {
+    let mut done = 0;
+    while done < buf.len() {
+        match crate::drivers::storage::vfs::read_fs(path, (off + done) as u64, &mut buf[done..]) {
             Ok(0) | Err(()) => return false,
-            Ok(n) => hecho += n,
+            Ok(n) => done += n,
         }
     }
     true
 }
 
 pub(crate) fn load_segments_into_cr3(cr3: u64, data: &[u8], _info: &ElfLoader, load_bias: u64) -> Result<(), &'static str> {
-    load_segments_fuente(cr3, &mut FuenteElf::Memoria(data), load_bias)
+    load_segments_source(cr3, &mut ElfSource::Memory(data), load_bias)
 }
 
-/// [T-003] Carga los PT_LOAD de `fuente` en `cr3` leyendo los datos por trozos.
-pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: u64) -> Result<(), &'static str> {
-    let total = fuente.len();
-    let data = fuente.cabecera();
+/// [T-003] Carga los PT_LOAD de `source` en `cr3` leyendo los datos por trozos.
+pub(crate) fn load_segments_source(cr3: u64, source: &mut ElfSource, load_bias: u64) -> Result<(), &'static str> {
+    let total = source.len();
+    let data = source.header();
     if data.len() < 64 { return Err("ELF too small"); }
     let hdr: &Elf64Header = unsafe { &*(data.as_ptr() as *const Elf64Header) };
     let phdr_end = (hdr.e_phoff as usize)
         .checked_add(hdr.e_phnum as usize * core::mem::size_of::<Elf64Phdr>())
         .ok_or("phdr overflow")?;
     if phdr_end > data.len() { return Err("phdr beyond EOF"); }
-    // Copia de las cabeceras de programa: `fuente` se presta mutable al copiar.
+    // Copia de las cabeceras de programa: `source` se presta mutable al copiar.
     let phdrs: alloc::vec::Vec<Elf64Phdr> = (0..hdr.e_phnum as usize).map(|i| unsafe {
         core::ptr::read_unaligned(data.as_ptr().add(hdr.e_phoff as usize + i * core::mem::size_of::<Elf64Phdr>()) as *const Elf64Phdr)
     }).collect();
 
-    let por_trozos = matches!(fuente, FuenteElf::Fichero { .. });
+    let chunked = matches!(source, ElfSource::File { .. });
     for phdr in phdrs.iter() {
         if phdr.p_type != PT_LOAD { continue; }
         let vaddr = (phdr.p_vaddr + load_bias) as usize;
@@ -319,7 +319,7 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
             // el cargador escribía sobre ella y el proceso acababa ejecutando
             // memoria ajena —o inexistente— con la imagen a medias.
             let t_a = pe::tsc();
-            let heredado = match paging::translate(cr3, page_va) {
+            let inherited = match paging::translate(cr3, page_va) {
                 Some((paddr, fl)) => {
                     (fl & paging::USER == 0)
                         || (fl & paging::HUGE_PAGE != 0)
@@ -329,7 +329,7 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
             };
             let t_b = pe::tsc();
             sc[1] += t_b.wrapping_sub(t_a);
-            let (heap_va, _already_mapped) = if let (false, Some((paddr, old_flags))) = (heredado, paging::translate(cr3, page_va)) {
+            let (heap_va, _already_mapped) = if let (false, Some((paddr, old_flags))) = (inherited, paging::translate(cr3, page_va)) {
                 // Dos segmentos pueden compartir página (fin de .text / inicio de .data):
                 // la página es ejecutable si CUALQUIERA de los dos lo es.
                 let mut combined_flags = old_flags | flags;
@@ -343,8 +343,8 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
                 // la sobrescribe entera, así que el marco no se pone a cero antes
                 // (era la mitad de `allocate`). Un fallo de copia aborta la carga
                 // y el espacio nuevo se libera sin llegar a ejecutarse.
-                let entera = page_va >= vaddr && page_va + PAGE_SIZE <= vaddr + filesz;
-                let hva = if entera { paging::allocate_user_frame_uncleared() } else { alloc_kernel_page() }.ok_or("OOM")?;
+                let whole = page_va >= vaddr && page_va + PAGE_SIZE <= vaddr + filesz;
+                let hva = if whole { paging::allocate_user_frame_uncleared() } else { alloc_kernel_page() }.ok_or("OOM")?;
                 let t_c = pe::tsc();
                 if let Err(e) = paging::map_page(cr3, page_va, hva, flags) {
                     paging::free_page(hva); // allocation not yet owned by the mm
@@ -369,7 +369,7 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
                     return Err("segment data beyond ELF");
                 }
                 let t_f = pe::tsc();
-                fuente.copiar(src_off, (heap_va + dst_off) as *mut u8, n)?;
+                source.copy_to(src_off, (heap_va + dst_off) as *mut u8, n)?;
                 sc[5] += pe::tsc().wrapping_sub(t_f);
             }
 
@@ -388,10 +388,10 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
         for (c, v) in pe::SEG_CYCLES.iter().zip(sc.iter()) { pe::add(c, *v); }
     }
 
-    if por_trozos {
-        let (tot, libres, pico, respaldo) = crate::mem::frame_alloc::stats();
+    if chunked {
+        let (tot, free_count, peak, fallback) = crate::mem::frame_alloc::stats();
         serial::line(format_args!("[ELF] imagen cargada por trozos desde disco: {} bytes marcos={}/{} pico={} respaldo_heap={} refs_pico={} tabla_llena={}\n",
-            fuente.len(), libres, tot, pico, respaldo as usize,
+            source.len(), free_count, tot, peak, fallback as usize,
             crate::mem::frames::PEAK_TRACKED.load(core::sync::atomic::Ordering::Relaxed) as usize,
             crate::mem::frames::TABLE_FULL.load(core::sync::atomic::Ordering::Relaxed) as usize));
     }
@@ -507,18 +507,18 @@ pub fn elf_load_and_create_process(data: &[u8], name: &str) -> Option<u64> {
 }
 
 pub fn elf_load_and_create_process_args(data: &[u8], name: &str, cmdline: &str) -> Option<u64> {
-    crear_proceso_desde_fuente(&mut FuenteElf::Memoria(data), name, cmdline)
+    create_process_from_source(&mut ElfSource::Memory(data), name, cmdline)
 }
 
-fn crear_proceso_desde_fuente(fuente: &mut FuenteElf, name: &str, cmdline: &str) -> Option<u64> {
-    let mut info = elf_load_raw(fuente.cabecera()).ok()?;
+fn create_process_from_source(source: &mut ElfSource, name: &str, cmdline: &str) -> Option<u64> {
+    let mut info = elf_load_raw(source.header()).ok()?;
     let cr3 = paging::new_address_space()?;
 
     serial::line(format_args!("[ELF] loading {}{}0x{:016X} segments={} stack={}K\n",
         name, if info.is_pie { " (PIE): entry=" } else { ": entry=" },
         info.entry as usize, info.segment_count, info.stack_size / 1024));
 
-    if let Err(e) = load_segments_fuente(cr3, fuente, info.load_bias) {
+    if let Err(e) = load_segments_source(cr3, source, info.load_bias) {
         serial::write_str("[ELF] segment load failed: "); serial::write_str(e); serial::write_str("\n");
         return None;
     }
@@ -529,14 +529,14 @@ fn crear_proceso_desde_fuente(fuente: &mut FuenteElf, name: &str, cmdline: &str)
         return None;
     }
 
-    let initial_rip = cargar_interprete(cr3, &mut info)?;
+    let initial_rip = load_interpreter(cr3, &mut info)?;
 
     let pid = process::process_create_into_args_auxv(cr3, initial_rip, name, cmdline, Some(info.auxv))?;
     // [CICLO v6.x] Tabla de símbolos de la imagen recién cargada: habilita el
     // perfilado simbólico y la simbolización del depurador de Ring 3.
-    if let Some(data) = fuente.imagen() { crate::system::symbols::register_for_pid_con_huella(pid, data, info.load_bias, fuente.huella()); }
+    if let Some(data) = source.image() { crate::system::symbols::register_for_pid_con_huella(pid, data, info.load_bias, source.fingerprint()); }
     process::set_process_image_end(pid, info.total_size as usize);
-    { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+    { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
         serial::write_str("[ELF] loaded ");
         serial::write_str(name);
         serial::write_str(" PID=");
@@ -556,9 +556,9 @@ fn crear_proceso_desde_fuente(fuente: &mut FuenteElf, name: &str, cmdline: &str)
 /// Devuelve el RIP inicial; `None` si el ELF exige un PT_INTERP que no existe o
 /// no cabe (Linux: `execve` falla con ENOENT; arrancar sin intérprete acabaría
 /// saltando a 0 porque la PLT/GOT nunca se resuelve).
-pub fn cargar_interprete(cr3: u64, info: &mut ElfLoader) -> Option<u64> {
+pub fn load_interpreter(cr3: u64, info: &mut ElfLoader) -> Option<u64> {
     let mut initial_rip = info.entry;
-    let mut cargado = info.interp_path.is_none();
+    let mut loaded = info.interp_path.is_none();
     // Comprobar si requiere intérprete dinámico (PT_INTERP: ld-linux-x86-64.so.2 o ld-portix.so)
     if let Some(ref interp) = info.interp_path {
         serial::line(format_args!("[ELF] PT_INTERP requested: {}\n", interp));
@@ -573,32 +573,32 @@ pub fn cargar_interprete(cr3: u64, info: &mut ElfLoader) -> Option<u64> {
         if let Some(idata) = interp_bytes {
             if let Ok(interp_info) = elf_load_raw(&idata) {
                 let interp_bias = INTERP_LOAD_BASE;
-                let cabe = (interp_info.total_size - interp_info.load_bias) as usize <= INTERP_WINDOW;
-                if !cabe {
+                let fits = (interp_info.total_size - interp_info.load_bias) as usize <= INTERP_WINDOW;
+                if !fits {
                     serial::write_str("[ELF] interprete mayor que INTERP_WINDOW: no se carga\n");
                 }
-                if cabe && load_segments_into_cr3(cr3, &idata, &interp_info, interp_bias).is_ok() {
+                if fits && load_segments_into_cr3(cr3, &idata, &interp_info, interp_bias).is_ok() {
                     // [CICLO 50 / T1b] `elf_load_raw` ya sumó PIE_LOAD_BASE a la
                     // entrada (el intérprete es ET_DYN); aquí se recoloca en
                     // INTERP_LOAD_BASE: entrada = base + (e_entry sin sesgo).
                     initial_rip = interp_bias + (interp_info.entry - interp_info.load_bias);
                     info.auxv.base = interp_bias;
-                    cargado = true;
+                    loaded = true;
                     serial::line(format_args!("[ELF] Dynamic linker mapped @ 0x{:016X} entry=0x{:016X}\n",
                         interp_bias as usize, initial_rip as usize));
                 }
             }
         }
-        if !cargado { serial::write_str("[ELF] PT_INTERP no disponible: execve -> ENOENT\n"); }
+        if !loaded { serial::write_str("[ELF] PT_INTERP no disponible: execve -> ENOENT\n"); }
     }
 
-    if cargado { Some(initial_rip) } else { None }
+    if loaded { Some(initial_rip) } else { None }
 }
 
 pub fn read_binary_file(path: &str) -> Option<alloc::vec::Vec<u8>> {
     let mut file_data = alloc::vec::Vec::new();
     if crate::drivers::storage::vfs::is_fs_path(path) {
-        // [CICLO 51] contrato `SistemaDeFicheros` (ramfs hoy; ext2 en el lote 2)
+        // [CICLO 51] contrato `FileSystem` (ramfs hoy; ext2 en el lote 2)
         let sz = crate::drivers::storage::vfs::tam_fs(path).unwrap_or(0);
         if sz == 0 { return None; }
         file_data.resize(sz, 0);
@@ -618,8 +618,8 @@ pub fn elf_load_from_path_and_create(path: &str, name: &str) -> Option<u64> {
 }
 
 pub fn elf_load_from_path_and_create_args(path: &str, name: &str, cmdline: &str) -> Option<u64> {
-    let mut fuente = FuenteElf::abrir(path)?;
-    crear_proceso_desde_fuente(&mut fuente, name, cmdline)
+    let mut source = ElfSource::open(path)?;
+    create_process_from_source(&mut source, name, cmdline)
 }
 
 pub fn init() {

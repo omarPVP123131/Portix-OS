@@ -360,7 +360,7 @@ pub fn cmd_ls(t: &mut Terminal, args: &[u8]) {
         let mut count_dirs  = 0u32;
         let mut total_bytes = 0u64;
 
-        // [CICLO 51] por el contrato SistemaDeFicheros (ramfs o ext2 raiz)
+        // [CICLO 51] por el contrato FileSystem (ramfs o ext2 raiz)
         let result = crate::drivers::storage::vfs::list_fs_sized(abs_str).map(|lista| {
             for (name, is_dir, size) in lista.iter() {
                 let (name, is_dir, size) = (name.as_str(), *is_dir, *size);
@@ -656,7 +656,7 @@ pub fn cmd_cat(t: &mut Terminal, args: &[u8]) {
 
     if crate::drivers::storage::vfs::is_fs_path(abs_str) {
         let mut content = [0u8; 8192];
-        // [CICLO 51] por el contrato SistemaDeFicheros (ramfs o ext2 raiz)
+        // [CICLO 51] por el contrato FileSystem (ramfs o ext2 raiz)
         let read_res = if crate::drivers::storage::vfs::es_dir_fs(abs_str) {
             Err("es un directorio. Usa 'ls' para listar su contenido.")
         } else {
@@ -887,7 +887,7 @@ pub fn cmd_write(t: &mut Terminal, args: &[u8]) {
     let abs_len = make_abs_path(&t.cwd, t.cwd_len, name_bytes, &mut abs);
     let abs_str = core::str::from_utf8(&abs[..abs_len]).unwrap_or("");
 
-    // [CICLO 51 / L3] ramfs o raiz ext2: por el contrato SistemaDeFicheros
+    // [CICLO 51 / L3] ramfs o raiz ext2: por el contrato FileSystem
     if crate::drivers::storage::vfs::is_fs_path(abs_str) {
         let res = if crate::drivers::storage::vfs::write_file_fs(abs_str, content) { Ok(content.len()) } else { Err(()) };
         match res {
@@ -1019,14 +1019,14 @@ pub fn cmd_rm(t: &mut Terminal, args: &[u8]) {
     let abs_len = make_abs_path(&t.cwd, t.cwd_len, args, &mut abs);
     let abs_str = core::str::from_utf8(&abs[..abs_len]).unwrap_or("");
 
-    // [b188] Raiz ext2 (o cualquier volumen del contrato SistemaDeFicheros): `rm` del
+    // [b188] Raiz ext2 (o cualquier volumen del contrato FileSystem): `rm` del
     // shell del nucleo solo sabia de RamFS y FAT; sobre / decia "no encontrado".
     if crate::drivers::storage::vfs::is_fs_path(abs_str) && !crate::drivers::storage::vfs::is_ramfs_path(abs_str) {
         let es_dir = crate::drivers::storage::vfs::es_dir_fs(abs_str);
         // [T-170] ext2 reutiliza los números de inodo: los atributos extendidos
         // del borrado no pasan al siguiente fichero que reciba el suyo.
         let dying = crate::syscall::xattr::inode_dying_with(abs_str);
-        let r = crate::drivers::storage::vfs::with_fs(abs_str, |fs| if es_dir { fs.eliminar_directorio(abs_str) } else { fs.eliminar(abs_str) });
+        let r = crate::drivers::storage::vfs::with_fs(abs_str, |fs| if es_dir { fs.rmdir(abs_str) } else { fs.unlink(abs_str) });
         match r {
             Some(Ok(())) => {
                 crate::syscall::xattr::forget_removed_inode(dying);
@@ -1297,7 +1297,7 @@ pub fn cmd_edit(t: &mut Terminal, args: &[u8]) {
         return;
     }
 
-    // [CICLO 51 / L3] edicion por el contrato SistemaDeFicheros (raiz ext2,
+    // [CICLO 51 / L3] edicion por el contrato FileSystem (raiz ext2,
     // ramfs): el editor guarda con `write_file_fs`; la FAT solo si la
     // raiz no esta montada.
     {

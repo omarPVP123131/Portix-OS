@@ -8,9 +8,9 @@ pub(super) struct VfsState {
     pub(super) table: [MountEntry; MAX_MOUNTS],
     pub(super) count: usize,
     pub(super) ramfs: Option<RamFs>,
-    /// [CICLO 51] sistemas montados bajo el contrato `SistemaDeFicheros`
+    /// [CICLO 51] sistemas montados bajo el contrato `FileSystem`
     /// (ext2 y sucesores), indexados igual que `table`.
-    pub(super) generic_fs: [Option<alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros>>; MAX_MOUNTS],
+    pub(super) generic_fs: [Option<alloc::boxed::Box<dyn crate::fs::FileSystem>>; MAX_MOUNTS],
     symlinks: [UniversalSymlink; MAX_SYMLINKS],
     symlink_count: usize,
 }
@@ -90,7 +90,7 @@ impl VfsState {
                 // siguiente (o sin ella).
                 let outgoing_id = self.table[i].id;
                 let outgoing = self.generic_fs[i].take();
-                if let Some(mut fs) = outgoing { let _ = fs.sincronizar(); }
+                if let Some(mut fs) = outgoing { let _ = fs.sync(); }
                 for j in i..(self.count - 1) {
                     self.table[j] = self.table[j + 1];
                     self.generic_fs[j] = self.generic_fs[j + 1].take();
@@ -191,6 +191,6 @@ impl VfsState {
 }
 
 /// [2.2.0] Cerrojo de lectores y escritor: `lock()` es exclusivo, como antes;
-/// `read()` sólo para `VfsRead` (resolver montajes y `metadatos` de los
-/// sistemas que declaran `metadatos_concurrentes`).
+/// `read()` sólo para `VfsRead` (resolver montajes y `metadata` de los
+/// sistemas que declaran `concurrent_metadata`).
 pub(super) static VFS: crate::arch::spinlock::RwSpin<VfsState> = crate::arch::spinlock::RwSpin::new(VfsState::new());

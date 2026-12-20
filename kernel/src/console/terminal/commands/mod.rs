@@ -54,7 +54,7 @@ pub fn dispatch(
         b"uname"
             => t.write_line("  PORTIX 2.2.0-alpha.18 x86_64 bare-metal #1", LineColor::Normal),
         // [CICLO 51] verificador de invariantes de cada sistema de ficheros
-        // montado bajo el contrato SistemaDeFicheros (ext2: mapas de bits,
+        // montado bajo el contrato FileSystem (ext2: mapas de bits,
         // contadores, arbol de directorios y enlaces). Imprime una linea por
         // montaje: LIMPIO o INCOHERENTE con el detalle.
         b"fsverify" | b"verificar-fs" => {
@@ -64,10 +64,10 @@ pub fn dispatch(
             }
             for (ruta, tipo, inf) in informes.iter() {
                 let linea = alloc::format!("  [FSVERIFY] {} ({}) -> {} inodos={} bloques={} incoherencias={}", ruta, tipo,
-                    if inf.limpio() { "LIMPIO" } else { "INCOHERENTE" },
-                    inf.inodos_revisados, inf.bloques_revisados, inf.incoherencias.len());
-                t.write_line(&linea, if inf.limpio() { LineColor::Success } else { LineColor::Error });
-                for inc in inf.incoherencias.iter().take(8) {
+                    if inf.is_clean() { "LIMPIO" } else { "INCOHERENTE" },
+                    inf.inodes_checked, inf.blocks_checked, inf.inconsistencies.len());
+                t.write_line(&linea, if inf.is_clean() { LineColor::Success } else { LineColor::Error });
+                for inc in inf.inconsistencies.iter().take(8) {
                     t.write_line(&alloc::format!("    - {}", inc), LineColor::Error);
                 }
             }
@@ -618,7 +618,7 @@ fn cmd_insmod(t: &mut Terminal, path: &str) {
 
     t.write_line(&alloc::format!("  [LKM] Cargando modulo: {}", file_path), LineColor::Info);
 
-    // [CICLO 51 / L3] el modulo se lee por el contrato SistemaDeFicheros
+    // [CICLO 51 / L3] el modulo se lee por el contrato FileSystem
     // (raiz ext2); `read_binary_file` conserva el respaldo FAT solo si la
     // raiz no esta montada.
     let file_data = match crate::elf::read_binary_file(&file_path)

@@ -8,7 +8,7 @@
 //     el reset.
 //   - memoria física en uso: del asignador de marcos (`mem::frame_alloc`).
 //   - lectura ext2: MB/s leyendo entero un fichero grande de la raíz por el
-//     contrato `SistemaDeFicheros` (VFS -> ext2 -> ATA), medido con el TSC.
+//     contrato `FileSystem` (VFS -> ext2 -> ATA), medido con el TSC.
 // La latencia de syscall se mide desde Ring 3 por `/bin/portix-bench`
 // (getpid x N por TSC): el núcleo no puede medirla honestamente desde Ring 0.
 //
@@ -115,11 +115,11 @@ pub fn medir() -> Medidas {
             else { m.ext2_bytes = leido; m.ext2_us = us; m.ext2_kbps = kbps; }
         };
         // Fria de verdad: se descarta la cache antes (es write-through, no se pierde nada).
-        let _ = crate::drivers::storage::vfs::with_fs(FICHERO_LECTURA, |fs| fs.descartar_cache_bloques());
+        let _ = crate::drivers::storage::vfs::with_fs(FICHERO_LECTURA, |fs| fs.drop_block_cache());
         pasada(&mut m, false);
         pasada(&mut m, true);
     }
-    if let Some(Some((a, f, bytes))) = crate::drivers::storage::vfs::with_fs(FICHERO_LECTURA, |fs| fs.cache_bloques()) {
+    if let Some(Some((a, f, bytes))) = crate::drivers::storage::vfs::with_fs(FICHERO_LECTURA, |fs| fs.block_cache()) {
         m.cache_aciertos = a; m.cache_fallos = f; m.cache_bytes = bytes as u64;
     }
     *ULTIMAS.lock() = Some(m);

@@ -19,8 +19,8 @@ pub(super) fn sys_unlink(path_ptr: usize) -> i32 {
     if vfs::is_fs_path(path) {
         // [T-170] Con el último enlace se van los atributos extendidos del inodo.
         let dying = xattr::inode_dying_with(path);
-        // [CICLO 51] contrato `SistemaDeFicheros`: ENOENT / EISDIR exactos
-        return match vfs::with_fs(path, |fs| fs.eliminar(path)) {
+        // [CICLO 51] contrato `FileSystem`: ENOENT / EISDIR exactos
+        return match vfs::with_fs(path, |fs| fs.unlink(path)) {
             Some(Ok(())) => { xattr::forget_removed_inode(dying); 0 }
             Some(Err(e)) => -e,
             None => -2,
@@ -58,7 +58,7 @@ pub(super) fn sys_rename(old_ptr: usize, new_ptr: usize) -> i32 {
         return -18; // -EXDEV
     }
     if vfs::is_fs_path(old_path) && vfs::is_fs_path(new_path) {
-        // [CICLO 51] contrato `SistemaDeFicheros`; entre montajes distintos, EXDEV
+        // [CICLO 51] contrato `FileSystem`; entre montajes distintos, EXDEV
         let (old_type, idx_old) = vfs::resolve_fs(old_path);
         let (new_type, idx_new) = vfs::resolve_fs(new_path);
         if idx_old != idx_new && (old_type != vfs::FsType::RamFs || new_type != vfs::FsType::RamFs) {
@@ -72,7 +72,7 @@ pub(super) fn sys_rename(old_ptr: usize, new_ptr: usize) -> i32 {
         // destino que existía y pierde su último enlace se lleva los suyos.
         let source = lstat_path_internal(old_path).ok().map(|st| (st.st_dev, st.st_ino));
         let replaced = xattr::inode_dying_with(new_path).filter(|id| Some(*id) != source);
-        return match vfs::with_fs(old_path, |fs| fs.renombrar(old_path, new_path)) {
+        return match vfs::with_fs(old_path, |fs| fs.rename(old_path, new_path)) {
             Some(Ok(())) => { xattr::forget_removed_inode(replaced); 0 }
             Some(Err(e)) => -e,
             None => -2,
@@ -126,8 +126,8 @@ pub(super) fn sys_readlink(path_ptr: usize, buf_ptr: usize, bufsiz: usize) -> i6
     }
 
     if vfs::is_fs_path(path) {
-        // [CICLO 51] contrato `SistemaDeFicheros`: EINVAL si no es enlace, ENOENT si no existe
-        match vfs::with_fs(path, |fs| fs.leer_enlace(path)) {
+        // [CICLO 51] contrato `FileSystem`: EINVAL si no es enlace, ENOENT si no existe
+        match vfs::with_fs(path, |fs| fs.readlink(path)) {
             Some(Ok(resolved_target)) => {
                 let to_copy = resolved_target.len().min(bufsiz);
                 if paging::copy_to_user(buf_ptr, &resolved_target.as_bytes()[..to_copy]).is_ok() { to_copy as i64 } else { -14 }
@@ -166,8 +166,8 @@ pub(super) fn sys_symlink(target_ptr: usize, linkpath_ptr: usize) -> i32 {
     if r != 0 { return r; }
 
     if vfs::is_fs_path(linkpath) {
-        // [CICLO 51] contrato `SistemaDeFicheros`: EEXIST / ENOENT / ENOTDIR exactos
-        match vfs::with_fs(linkpath, |fs| fs.enlace_simbolico(target, linkpath)) { Some(Ok(())) => 0, Some(Err(e)) => -e, None => -2 }
+        // [CICLO 51] contrato `FileSystem`: EEXIST / ENOENT / ENOTDIR exactos
+        match vfs::with_fs(linkpath, |fs| fs.symlink(target, linkpath)) { Some(Ok(())) => 0, Some(Err(e)) => -e, None => -2 }
     } else {
         if vfs::create_symlink_universal(target, linkpath) {
             0
@@ -205,7 +205,7 @@ pub(super) fn sys_link(oldpath_ptr: usize, newpath_ptr: usize) -> i64 {
     if r != 0 { return r as i64; }
     let r = may_write_parent(&c, new_path);
     if r != 0 { return r as i64; }
-    match vfs::with_fs(old_path, |fs| fs.enlazar(old_path, new_path)) {
+    match vfs::with_fs(old_path, |fs| fs.link(old_path, new_path)) {
         Some(Ok(())) => 0,
         Some(Err(e)) => -(e as i64),
         // FAT32 (/boot) y los sistemas virtuales no soportan enlaces duros:

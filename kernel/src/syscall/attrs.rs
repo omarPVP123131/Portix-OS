@@ -46,7 +46,7 @@ fn path_access(path_ptr: usize, mode: i32, effective: bool, no_follow: bool) -> 
     }
     let kind = st.st_mode & 0o170000;
     if mode & 2 != 0 && matches!(kind, 0o100000 | 0o040000 | 0o120000)
-        && vfs::with_fs(path, |fs| fs.solo_lectura()) == Some(true)
+        && vfs::with_fs(path, |fs| fs.read_only()) == Some(true)
     {
         return -30; // -EROFS
     }
@@ -73,8 +73,8 @@ pub(super) fn sys_ftruncate(fd: i32, length: i64) -> i64 {
                 Ok(s) => s,
                 Err(_) => return -14,
             };
-            // [CICLO 51] contrato `SistemaDeFicheros`
-            match vfs::with_fs(path, |fs| fs.truncar(path, length as u64)) {
+            // [CICLO 51] contrato `FileSystem`
+            match vfs::with_fs(path, |fs| fs.truncate(path, length as u64)) {
                 Some(Ok(())) => { info.size = length as u64; 0 }
                 Some(Err(e)) => -(e as i64),
                 None => -2,
@@ -98,8 +98,8 @@ pub(super) fn sys_truncate(path_ptr: usize, length: i64) -> i64 {
     let r = may_access_file(&Credential::for_files(), path, 2); // [T-189] w en el fichero
     if r != 0 { return r as i64; }
     if vfs::is_fs_path(path) {
-        // [CICLO 51] contrato `SistemaDeFicheros`
-        return match vfs::with_fs(path, |fs| fs.truncar(path, length as u64)) { Some(Ok(())) => 0, Some(Err(e)) => -(e as i64), None => -2 };
+        // [CICLO 51] contrato `FileSystem`
+        return match vfs::with_fs(path, |fs| fs.truncate(path, length as u64)) { Some(Ok(())) => 0, Some(Err(e)) => -(e as i64), None => -2 };
     }
 
     // [T-001] Sin raiz montada bajo el contrato no hay sistema de ficheros
@@ -196,7 +196,7 @@ fn chown_at_path(path: &str, owner: u32, group: u32) -> i64 {
     let cur_euid = process::current_euid();
     let cur_fsuid = process::current_fsuid(); // [2.1.1] privilegio por euid; propiedad por fsuid, como Linux
     if cur_euid != 0 {
-        let m = match vfs::with_fs(path, |fs| fs.metadatos(path)) {
+        let m = match vfs::with_fs(path, |fs| fs.metadata(path)) {
             Some(Ok(m)) => m,
             Some(Err(e)) => return -(e as i64),
             // [T-172] devfs y /proc: sus nodos son de root; al que no es el
@@ -213,7 +213,7 @@ fn chown_at_path(path: &str, owner: u32, group: u32) -> i64 {
     }
 
     // [T-001] Por el contrato: ramfs y ext2. Nada de "0 sin hacer nada".
-    match vfs::with_fs(path, |fs| fs.cambiar_propietario(path, owner, group)) {
+    match vfs::with_fs(path, |fs| fs.chown(path, owner, group)) {
         Some(Ok(())) => 0,
         Some(Err(e)) => -(e as i64),
         None => if stat_path_internal(path).is_err() { -2 } else { -30 }, // EROFS: /boot FAT, devfs
@@ -357,7 +357,7 @@ fn request_from_timespec(t: Option<[(i64, i64); 2]>) -> Result<TimesRequest, i32
 /// utimes solo validaban los argumentos y devolvían 0 sin cambiar nada.
 fn set_path_times(path: &str, p: &TimesRequest, follow: bool) -> i32 {
     if path.is_empty() { return -2; } // -ENOENT
-    let m = match vfs::with_fs(path, |fs| if follow { fs.metadatos(path) } else { fs.metadatos_sin_seguir(path) }) {
+    let m = match vfs::with_fs(path, |fs| if follow { fs.metadata(path) } else { fs.symlink_metadata(path) }) {
         Some(Ok(m)) => m,
         Some(Err(e)) => return -e,
         // devfs y /proc no guardan fechas: EROFS (como un montaje de solo lectura).
@@ -367,11 +367,11 @@ fn set_path_times(path: &str, p: &TimesRequest, follow: bool) -> i32 {
         let fsuid = process::current_fsuid();
         if m.uid != fsuid {
             if p.explicit { return -1; } // -EPERM
-            let w = if process::in_current_group(m.gid) { m.modo & 0o020 } else { m.modo & 0o002 };
+            let w = if process::in_current_group(m.gid) { m.mode & 0o020 } else { m.mode & 0o002 };
             if w == 0 { return -13; } // -EACCES
         }
     }
-    match vfs::with_fs(path, |fs| fs.fijar_tiempos(path, p.atime, p.mtime, follow)) {
+    match vfs::with_fs(path, |fs| fs.set_times(path, p.atime, p.mtime, follow)) {
         Some(Ok(())) => 0,
         Some(Err(e)) => -e,
         None => -30,
@@ -457,7 +457,7 @@ pub(super) fn sys_lchown(path_ptr: usize, _owner: u32, _group: u32) -> i32 {
     // [T-001] Si la ruta es un enlace simbolico, cambiar el dueño del propio
     // enlace no esta soportado: EOPNOTSUPP (nunca un 0 sin efecto). Si no,
     // es chown(2).
-    if let Some(Ok(m)) = vfs::with_fs(path_str, |fs| fs.metadatos(path_str)) { if m.es_enlace() { return -95; } }
+    if let Some(Ok(m)) = vfs::with_fs(path_str, |fs| fs.metadata(path_str)) { if m.is_symlink() { return -95; } }
     sys_chown(path_ptr, _owner, _group) as i32
 }
 

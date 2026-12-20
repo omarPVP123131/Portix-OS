@@ -36,7 +36,7 @@ pub fn flush_if_due() {
     FLUSH_DUE.store(u64::MAX, core::sync::atomic::Ordering::SeqCst);
     let now = crate::time::pit::ticks();
     for fs in g.generic_fs.iter_mut().flatten() {
-        if let Some(next) = fs.volcar_vencido(now) { announce_flush(next); }
+        if let Some(next) = fs.flush_due(now) { announce_flush(next); }
     }
 }
 
@@ -47,7 +47,7 @@ pub fn sync_all() -> Result<(), i32> {
     FLUSH_DUE.store(u64::MAX, core::sync::atomic::Ordering::SeqCst);
     let mut r = Ok(());
     for fs in g.generic_fs.iter_mut().flatten() {
-        if let Err(e) = fs.sincronizar() { if r.is_ok() { r = Err(e); } }
+        if let Err(e) = fs.sync() { if r.is_ok() { r = Err(e); } }
     }
     r
 }
@@ -57,14 +57,14 @@ pub fn sync_all() -> Result<(), i32> {
 /// el lote de ext2 hasta el volcado y no se toca, como en Linux.
 pub fn drop_caches() {
     let mut g = VFS.lock();
-    for fs in g.generic_fs.iter_mut().flatten() { fs.descartar_cache_bloques(); }
+    for fs in g.generic_fs.iter_mut().flatten() { fs.drop_block_cache(); }
 }
 
 /// Como `sync_all`, sin esperar por el VFS (apagado, reinicio).
 pub fn sync_all_if_free() {
     let Some(mut g) = VFS.try_lock() else { return; };
     FLUSH_DUE.store(u64::MAX, core::sync::atomic::Ordering::SeqCst);
-    for fs in g.generic_fs.iter_mut().flatten() { let _ = fs.sincronizar(); }
+    for fs in g.generic_fs.iter_mut().flatten() { let _ = fs.sync(); }
 }
 
 /// Como `sync_all`, pero sólo si hay algo pendiente (barato si no).
@@ -78,7 +78,7 @@ pub fn flush_pending_now() {
 /// el contrato. Devuelve (punto de montaje, tipo, informe).
 /// [2.2.0] Antes vuelca lo pendiente: se verifica lo que hay en el disco (el
 /// runner pasa después `e2fsck` del anfitrión sobre la imagen).
-pub fn verify_all() -> Vec<(String, &'static str, crate::fs::InformeVerificacion)> {
+pub fn verify_all() -> Vec<(String, &'static str, crate::fs::VerifyReport)> {
     flush_pending_now();
     let mut g = VFS.lock();
     let mut output = Vec::new();
@@ -90,13 +90,13 @@ pub fn verify_all() -> Vec<(String, &'static str, crate::fs::InformeVerificacion
         let kind = g.table[i].fs_type;
         if g.generic_fs[i].is_some() {
             if let Some(fs) = g.generic_fs[i].as_mut() {
-                let tnombre = fs.tipo();
-                if let Ok(inf) = fs.verificar() { output.push((path, tnombre, inf)); }
+                let tnombre = fs.kind();
+                if let Ok(inf) = fs.verify() { output.push((path, tnombre, inf)); }
             }
         } else if kind == FsType::RamFs && !ram_done {
             ram_done = true;
             if let Some(ram) = g.ramfs.as_mut() {
-                let inf = crate::fs::SistemaDeFicheros::verificar(ram).unwrap_or_default();
+                let inf = crate::fs::FileSystem::verify(ram).unwrap_or_default();
                 output.push((path, "ramfs", inf));
             }
         }

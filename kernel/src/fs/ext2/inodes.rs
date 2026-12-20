@@ -10,80 +10,80 @@ use super::*;
 impl Ext2 {
     // ─── Descriptores de grupo ─────────────────────────────────────────────
 
-    pub(super) fn gd(&self, g: u32, campo: usize) -> u32 {
-        let o = (g * 32) as usize + campo;
-        if campo >= 12 { rd16(&self.gdt, o) as u32 } else { rd32(&self.gdt, o) }
+    pub(super) fn gd(&self, g: u32, field: usize) -> u32 {
+        let o = (g * 32) as usize + field;
+        if field >= 12 { rd16(&self.gdt, o) as u32 } else { rd32(&self.gdt, o) }
     }
-    fn gd_set16(&mut self, g: u32, campo: usize, v: u16) { let o = (g * 32) as usize + campo; wr16(&mut self.gdt, o, v); self.sucio = true; }
-    pub(super) fn sb_libres_bloques(&self) -> u32 { rd32(&self.sb, 12) }
-    pub(super) fn sb_libres_inodos(&self) -> u32 { rd32(&self.sb, 16) }
+    fn gd_set16(&mut self, g: u32, field: usize, v: u16) { let o = (g * 32) as usize + field; wr16(&mut self.gdt, o, v); self.dirty = true; }
+    pub(super) fn sb_free_blocks(&self) -> u32 { rd32(&self.sb, 12) }
+    pub(super) fn sb_free_inodes(&self) -> u32 { rd32(&self.sb, 16) }
 
-    pub(super) fn bloques_en_grupo(&self, g: u32) -> u32 {
-        let ini = self.primer_dato + g * self.bpg;
-        (self.bloques_total - ini).min(self.bpg)
+    pub(super) fn blocks_per_group(&self, g: u32) -> u32 {
+        let ini = self.first_data_block + g * self.bpg;
+        (self.blocks_total - ini).min(self.bpg)
     }
 
     // ─── Inodos ────────────────────────────────────────────────────────────
 
-    fn pos_inodo(&self, num: u32) -> Resultado<(u32, usize)> {
-        if num == 0 || num > self.inodos_total { return Err(errno::EIO); }
+    fn inode_pos(&self, num: u32) -> FsResult<(u32, usize)> {
+        if num == 0 || num > self.inodes_total { return Err(errno::EIO); }
         let g = (num - 1) / self.ipg;
         let idx = ((num - 1) % self.ipg) as usize;
-        let tabla = self.gd(g, 8);
-        let off = idx * self.tam_inodo;
-        Ok((tabla + (off / self.bs as usize) as u32, off % self.bs as usize))
+        let table = self.gd(g, 8);
+        let off = idx * self.inode_size;
+        Ok((table + (off / self.bs as usize) as u32, off % self.bs as usize))
     }
 
-    pub(super) fn leer_inodo(&self, num: u32) -> Resultado<Inodo> {
-        let (b, o) = self.pos_inodo(num)?;
+    pub(super) fn read_inode(&self, num: u32) -> FsResult<Inode> {
+        let (b, o) = self.inode_pos(num)?;
         // [2.2.0] Los campos se leen en su sitio si el bloque está en memoria
         // (en el lote o en la caché): antes se reservaba, ponía a cero y copiaba
         // el bloque entero (4 KiB) para sacar 128-256 bytes, tres veces por
         // `stat`, y después, un búfer de 1 KiB puesto a cero en cada lectura.
-        let n = self.tam_inodo;
-        self.with_block_ro(b, |d| Inodo::de_bytes(&d[o..o + n]))
+        let n = self.inode_size;
+        self.with_block_ro(b, |d| Inode::from_bytes(&d[o..o + n]))
     }
 
-    pub(super) fn escribir_inodo(&self, num: u32, ino: &Inodo) -> Resultado<()> {
-        let (b, o) = self.pos_inodo(num)?;
-        // [2.2.0] En sitio (ver `modificar_bloque`): antes, reservar, leer y
+    pub(super) fn write_inode(&self, num: u32, ino: &Inode) -> FsResult<()> {
+        let (b, o) = self.inode_pos(num)?;
+        // [2.2.0] En sitio (ver `modify_block`): antes, reservar, leer y
         // volver a copiar al lote el bloque entero de la tabla de inodos.
-        let tam = self.tam_inodo.max(128);
-        self.modificar_bloque(b, |buf| {
-            let n = tam.min(buf.len() - o);
+        let size = self.inode_size.max(128);
+        self.modify_block(b, |buf| {
+            let n = size.min(buf.len() - o);
             if ino.fresh { buf[o..o + n].fill(0); }
             ino.write_fields(&mut buf[o..o + 128]);
         })
     }
 
-    pub(super) fn asignar_inodo(&mut self, g_pref: u32, es_dir: bool) -> Resultado<u32> {
-        for k in 0..self.grupos {
-            let g = (g_pref + k) % self.grupos;
+    pub(super) fn alloc_inode(&mut self, g_pref: u32, is_dir: bool) -> FsResult<u32> {
+        for k in 0..self.groups {
+            let g = (g_pref + k) % self.groups;
             if self.gd(g, 14) == 0 { continue; }
-            let mapa_b = self.gd(g, 4);
+            let block_bitmap = self.gd(g, 4);
             let n = self.ipg as usize;
-            let (ipg, primer) = (self.ipg, self.primer_inodo);
+            let (ipg, first) = (self.ipg, self.first_ino);
             // [2.2.0] Búsqueda en sitio (se saltan los bytes llenos) y marca
-            // sobre el mapa del lote (ver `modificar_bloque`).
-            let hallado = self.with_block_ro(mapa_b, |mapa| {
+            // sobre el mapa del lote (ver `modify_block`).
+            let found = self.with_block_ro(block_bitmap, |map| {
                 let mut i = 0usize;
                 while i < n {
-                    if i % 8 == 0 && i + 8 <= n && mapa[i / 8] == 0xFF { i += 8; continue; }
-                    if mapa[i / 8] & (1 << (i % 8)) == 0 && g * ipg + i as u32 + 1 >= primer { return Some(i); }
+                    if i % 8 == 0 && i + 8 <= n && map[i / 8] == 0xFF { i += 8; continue; }
+                    if map[i / 8] & (1 << (i % 8)) == 0 && g * ipg + i as u32 + 1 >= first { return Some(i); }
                     i += 1;
                 }
                 None
             })?;
-            if let Some(i) = hallado {
+            if let Some(i) = found {
                 {
                     let num = g * self.ipg + i as u32 + 1;
-                    self.modificar_bloque(mapa_b, |mapa| mapa[i / 8] |= 1 << (i % 8))?;
+                    self.modify_block(block_bitmap, |map| map[i / 8] |= 1 << (i % 8))?;
                     let li = self.gd(g, 14) as u16 - 1;
                     self.gd_set16(g, 14, li);
-                    if es_dir { let d = self.gd(g, 16) as u16 + 1; self.gd_set16(g, 16, d); }
-                    let sl = self.sb_libres_inodos().saturating_sub(1);
+                    if is_dir { let d = self.gd(g, 16) as u16 + 1; self.gd_set16(g, 16, d); }
+                    let sl = self.sb_free_inodes().saturating_sub(1);
                     wr32(&mut self.sb, 16, sl);
-                    self.sucio = true;
+                    self.dirty = true;
                     return Ok(num);
                 }
             }
@@ -91,63 +91,63 @@ impl Ext2 {
         Err(errno::ENOSPC)
     }
 
-    pub(super) fn liberar_inodo(&mut self, num: u32, es_dir: bool) -> Resultado<()> {
-        if num < self.primer_inodo && num != RAIZ { return Err(errno::EIO); }
+    pub(super) fn free_inode(&mut self, num: u32, is_dir: bool) -> FsResult<()> {
+        if num < self.first_ino && num != ROOT_INO { return Err(errno::EIO); }
         let g = (num - 1) / self.ipg;
         let i = ((num - 1) % self.ipg) as usize;
-        let mapa_b = self.gd(g, 4);
+        let block_bitmap = self.gd(g, 4);
         // [2.2.0] En sitio. Doble liberación: incoherencia real (EIO, sin tocar el mapa).
-        let estaba = self.with_block_ro(mapa_b, |mapa| mapa[i / 8] & (1 << (i % 8)) != 0)?;
-        if !estaba { return Err(errno::EIO); }
-        self.modificar_bloque(mapa_b, |mapa| mapa[i / 8] &= !(1 << (i % 8)))?;
+        let was_set = self.with_block_ro(block_bitmap, |map| map[i / 8] & (1 << (i % 8)) != 0)?;
+        if !was_set { return Err(errno::EIO); }
+        self.modify_block(block_bitmap, |map| map[i / 8] &= !(1 << (i % 8)))?;
         let li = self.gd(g, 14) as u16 + 1;
         self.gd_set16(g, 14, li);
-        if es_dir { let d = (self.gd(g, 16) as u16).saturating_sub(1); self.gd_set16(g, 16, d); }
-        let sl = self.sb_libres_inodos() + 1;
+        if is_dir { let d = (self.gd(g, 16) as u16).saturating_sub(1); self.gd_set16(g, 16, d); }
+        let sl = self.sb_free_inodes() + 1;
         wr32(&mut self.sb, 16, sl);
-        self.sucio = true;
+        self.dirty = true;
         Ok(())
     }
 
     // ─── Bloques ───────────────────────────────────────────────────────────
 
-    fn asignar_bloque(&mut self, g_pref: u32, poner_a_cero: bool) -> Resultado<u32> {
-        for k in 0..self.grupos {
-            let g = (g_pref + k) % self.grupos;
+    fn alloc_block(&mut self, g_pref: u32, zero_fill: bool) -> FsResult<u32> {
+        for k in 0..self.groups {
+            let g = (g_pref + k) % self.groups;
             if self.gd(g, 12) == 0 { continue; }
-            let mapa_b = self.gd(g, 0);
-            let n = self.bloques_en_grupo(g) as usize;
+            let block_bitmap = self.gd(g, 0);
+            let n = self.blocks_per_group(g) as usize;
             // [2.1.1] Se busca desde la pista del grupo (el siguiente al último
             // asignado; liberar la baja) y se saltan bytes llenos: antes cada
             // asignación recorría el mapa desde el bit 0 (hasta 32768 bits).
-            let pista = (self.pista.get(g as usize).copied().unwrap_or(0) as usize).min(n);
+            let hint = (self.hint.get(g as usize).copied().unwrap_or(0) as usize).min(n);
             // [2.2.0] Búsqueda y marca en sitio, sobre el mapa del lote.
-            let hallado = self.modificar_bloque(mapa_b, |mapa| {
-                let mut hallado: Option<usize> = None;
-                for (desde, hasta) in [(pista, n), (0, pista)] {
-                    let mut i = desde;
-                    while i < hasta {
-                        if i % 8 == 0 && i + 8 <= hasta && mapa[i / 8] == 0xFF { i += 8; continue; }
-                        if mapa[i / 8] & (1 << (i % 8)) == 0 { hallado = Some(i); break; }
+            let found = self.modify_block(block_bitmap, |map| {
+                let mut found: Option<usize> = None;
+                for (from, until) in [(hint, n), (0, hint)] {
+                    let mut i = from;
+                    while i < until {
+                        if i % 8 == 0 && i + 8 <= until && map[i / 8] == 0xFF { i += 8; continue; }
+                        if map[i / 8] & (1 << (i % 8)) == 0 { found = Some(i); break; }
                         i += 1;
                     }
-                    if hallado.is_some() { break; }
+                    if found.is_some() { break; }
                 }
-                if let Some(i) = hallado { mapa[i / 8] |= 1 << (i % 8); }
-                hallado
+                if let Some(i) = found { map[i / 8] |= 1 << (i % 8); }
+                found
             })?;
-            if let Some(i) = hallado {
+            if let Some(i) = found {
                 {
-                    if let Some(p) = self.pista.get_mut(g as usize) { *p = (i + 1) as u32; }
+                    if let Some(p) = self.hint.get_mut(g as usize) { *p = (i + 1) as u32; }
                     let lb = self.gd(g, 12) as u16 - 1;
                     self.gd_set16(g, 12, lb);
-                    let sl = self.sb_libres_bloques().saturating_sub(1);
+                    let sl = self.sb_free_blocks().saturating_sub(1);
                     wr32(&mut self.sb, 12, sl);
-                    self.sucio = true;
-                    let b = self.primer_dato + g * self.bpg + i as u32;
-                    if poner_a_cero {
-                        let ceros = alloc::vec![0u8; self.bs as usize];
-                        self.escribir_bloque(b, &ceros)?;
+                    self.dirty = true;
+                    let b = self.first_data_block + g * self.bpg + i as u32;
+                    if zero_fill {
+                        let zeros = alloc::vec![0u8; self.bs as usize];
+                        self.write_block(b, &zeros)?;
                     }
                     return Ok(b);
                 }
@@ -156,39 +156,39 @@ impl Ext2 {
         Err(errno::ENOSPC)
     }
 
-    fn liberar_bloque(&mut self, b: u32) -> Resultado<()> {
-        if b < self.primer_dato || b >= self.bloques_total { return Err(errno::EIO); }
-        let g = (b - self.primer_dato) / self.bpg;
-        let i = ((b - self.primer_dato) % self.bpg) as usize;
-        let mapa_b = self.gd(g, 0);
-        // [2.2.0] En sitio (ver `modificar_bloque`). Liberar un bit ya libre es
+    fn free_block(&mut self, b: u32) -> FsResult<()> {
+        if b < self.first_data_block || b >= self.blocks_total { return Err(errno::EIO); }
+        let g = (b - self.first_data_block) / self.bpg;
+        let i = ((b - self.first_data_block) % self.bpg) as usize;
+        let block_bitmap = self.gd(g, 0);
+        // [2.2.0] En sitio (ver `modify_block`). Liberar un bit ya libre es
         // una incoherencia real: EIO, y el mapa queda como estaba.
-        let estaba = self.modificar_bloque(mapa_b, |mapa| {
-            let estaba = mapa[i / 8] & (1 << (i % 8)) != 0;
-            mapa[i / 8] &= !(1 << (i % 8));
-            estaba
+        let was_set = self.modify_block(block_bitmap, |map| {
+            let was_set = map[i / 8] & (1 << (i % 8)) != 0;
+            map[i / 8] &= !(1 << (i % 8));
+            was_set
         })?;
-        if !estaba { return Err(errno::EIO); }
-        if let Some(p) = self.pista.get_mut(g as usize) { if (i as u32) < *p { *p = i as u32; } }
+        if !was_set { return Err(errno::EIO); }
+        if let Some(p) = self.hint.get_mut(g as usize) { if (i as u32) < *p { *p = i as u32; } }
         let lb = self.gd(g, 12) as u16 + 1;
         self.gd_set16(g, 12, lb);
-        let sl = self.sb_libres_bloques() + 1;
+        let sl = self.sb_free_blocks() + 1;
         wr32(&mut self.sb, 12, sl);
-        self.sucio = true;
+        self.dirty = true;
         Ok(())
     }
 
-    pub(super) fn grupo_de_inodo(&self, num: u32) -> u32 { (num.saturating_sub(1)) / self.ipg }
-    pub(super) fn punteros_por_bloque(&self) -> u32 { self.bs / 4 }
+    pub(super) fn inode_group(&self, num: u32) -> u32 { (num.saturating_sub(1)) / self.ipg }
+    pub(super) fn pointers_per_block(&self) -> u32 { self.bs / 4 }
 
     /// [T-001] Geometría del bloque lógico `n`: (nivel, índices por nivel).
     /// nivel 0 = directo (índice en i_block), 1..3 = indirecto simple/doble/
     /// triple con los índices de cada salto. `EFBIG` si excede el triple.
-    fn geometria(&self, n: u32) -> Resultado<(usize, [u32; 3])> {
+    fn geometry(&self, n: u32) -> FsResult<(usize, [u32; 3])> {
         // [2.2.0] Con desplazamientos: los punteros por bloque (bs/4) son
         // siempre potencia de dos, y esto corre una vez por bloque leído (antes
         // dos o tres divisiones de 64 bits por cada uno).
-        let ppb = self.punteros_por_bloque() as u64;
+        let ppb = self.pointers_per_block() as u64;
         let sh = ppb.trailing_zeros();
         let m = ppb - 1;
         let n = n as u64;
@@ -204,23 +204,23 @@ impl Ext2 {
         Err(errno::EFBIG)
     }
 
-    /// [L3] Como `mapear`, pero reutiliza el último bloque indirecto leído
+    /// [L3] Como `map_block`, pero reutiliza el último bloque indirecto leído
     /// (`cache` = (número de bloque, contenido)): en una lectura secuencial de
     /// un ELF de varios MiB evita releer el mismo indirecto por cada bloque.
-    pub(super) fn mapear_cacheado(&self, ino: &Inodo, n: u32, cache: &mut CacheInd) -> Resultado<u32> {
-        let (nivel, idx) = self.geometria(n)?;
-        if nivel == 0 { return Ok(ino.bloque[idx[0] as usize]); }
-        let mut b = ino.bloque[11 + nivel];
-        for paso in 0..nivel {
+    pub(super) fn map_block_cached(&self, ino: &Inode, n: u32, cache: &mut CacheInd) -> FsResult<u32> {
+        let (level, idx) = self.geometry(n)?;
+        if level == 0 { return Ok(ino.block[idx[0] as usize]); }
+        let mut b = ino.block[11 + level];
+        for step in 0..level {
             if b == 0 { return Ok(0); }
-            if paso + 1 == nivel {
+            if step + 1 == level {
                 // último salto: es el que se repite en lecturas secuenciales
-                if cache.hoja != b {
-                    if cache.datos.len() != self.bs as usize { cache.datos = alloc::vec![0u8; self.bs as usize]; }
-                    self.leer_bloque(b, &mut cache.datos)?;
-                    cache.hoja = b;
+                if cache.leaf != b {
+                    if cache.data.len() != self.bs as usize { cache.data = alloc::vec![0u8; self.bs as usize]; }
+                    self.read_block(b, &mut cache.data)?;
+                    cache.leaf = b;
                 }
-                return Ok(rd32(&cache.datos, (idx[paso] * 4) as usize));
+                return Ok(rd32(&cache.data, (idx[step] * 4) as usize));
             }
             // [2.2.0] Saltos intermedios (indirecto doble y triple): sólo el
             // puntero, sin copiar el bloque. Antes, por CADA bloque de datos
@@ -230,12 +230,12 @@ impl Ext2 {
             // [2.2.0] Y el puntero se recuerda: en una lectura secuencial el
             // mismo salto vale para 1024 bloques de datos (antes, dos cerrojos y
             // una búsqueda en la caché por cada bloque más allá de 4 MiB).
-            let (mb, mi, mv) = cache.medio[paso];
-            b = if mb == b && mi == idx[paso] {
+            let (mb, mi, mv) = cache.mid[step];
+            b = if mb == b && mi == idx[step] {
                 mv
             } else {
-                let v = self.leer_u32(b, (idx[paso] * 4) as usize)?;
-                cache.medio[paso] = (b, idx[paso], v);
+                let v = self.read_u32(b, (idx[step] * 4) as usize)?;
+                cache.mid[step] = (b, idx[step], v);
                 v
             };
         }
@@ -243,96 +243,96 @@ impl Ext2 {
     }
 
     /// Bloque físico del bloque lógico `n` (0 = agujero).
-    pub(super) fn mapear(&self, ino: &Inodo, n: u32) -> Resultado<u32> {
-        let (nivel, idx) = self.geometria(n)?;
-        if nivel == 0 { return Ok(ino.bloque[idx[0] as usize]); }
-        let mut b = ino.bloque[11 + nivel];
-        for paso in 0..nivel {
+    pub(super) fn map_block(&self, ino: &Inode, n: u32) -> FsResult<u32> {
+        let (level, idx) = self.geometry(n)?;
+        if level == 0 { return Ok(ino.block[idx[0] as usize]); }
+        let mut b = ino.block[11 + level];
+        for step in 0..level {
             if b == 0 { return Ok(0); }
-            b = self.leer_u32(b, (idx[paso] * 4) as usize)?; // [2.2.0] sin copiar el indirecto
+            b = self.read_u32(b, (idx[step] * 4) as usize)?; // [2.2.0] sin copiar el indirecto
         }
         Ok(b)
     }
 
-    /// Como `mapear`, pero asigna el bloque (y los indirectos) si no existe.
-    pub(super) fn mapear_o_asignar(&mut self, num: u32, ino: &mut Inodo, n: u32) -> Resultado<u32> {
-        let existente = self.mapear(ino, n)?;
-        if existente != 0 { return Ok(existente); }
-        let g = self.grupo_de_inodo(num);
+    /// Como `map_block`, pero asigna el bloque (y los indirectos) si no existe.
+    pub(super) fn map_or_alloc(&mut self, num: u32, ino: &mut Inode, n: u32) -> FsResult<u32> {
+        let existing = self.map_block(ino, n)?;
+        if existing != 0 { return Ok(existing); }
+        let g = self.inode_group(num);
         let spb = self.bs / 512;
-        let (nivel, idx) = self.geometria(n)?;
-        if nivel == 0 {
-            let b = self.asignar_bloque(g, false)?;
-            ino.bloque[idx[0] as usize] = b; ino.bloques512 += spb;
+        let (level, idx) = self.geometry(n)?;
+        if level == 0 {
+            let b = self.alloc_block(g, false)?;
+            ino.block[idx[0] as usize] = b; ino.blocks512 += spb;
             return Ok(b);
         }
-        if ino.bloque[11 + nivel] == 0 {
-            ino.bloque[11 + nivel] = self.asignar_bloque(g, true)?; ino.bloques512 += spb;
+        if ino.block[11 + level] == 0 {
+            ino.block[11 + level] = self.alloc_block(g, true)?; ino.blocks512 += spb;
         }
-        let mut cur = ino.bloque[11 + nivel];
-        for paso in 0..nivel {
-            let o = (idx[paso] * 4) as usize;
-            let mut hijo = self.leer_u32(cur, o)?;
-            if hijo == 0 {
-                let es_dato = paso + 1 == nivel;
-                hijo = self.asignar_bloque(g, !es_dato)?; ino.bloques512 += spb;
-                // [2.2.0] El puntero se escribe en sitio (ver `modificar_bloque`).
-                self.modificar_bloque(cur, |buf| wr32(buf, o, hijo))?;
+        let mut cur = ino.block[11 + level];
+        for step in 0..level {
+            let o = (idx[step] * 4) as usize;
+            let mut child = self.read_u32(cur, o)?;
+            if child == 0 {
+                let is_data = step + 1 == level;
+                child = self.alloc_block(g, !is_data)?; ino.blocks512 += spb;
+                // [2.2.0] El puntero se escribe en sitio (ver `modify_block`).
+                self.modify_block(cur, |buf| wr32(buf, o, child))?;
             }
-            cur = hijo;
+            cur = child;
         }
         Ok(cur)
     }
 
-    /// [T-001] Libera, dentro del subárbol indirecto `b` de `nivel` saltos, los
+    /// [T-001] Libera, dentro del subárbol indirecto `b` de `level` saltos, los
     /// bloques lógicos con índice relativo >= `ini`. Devuelve si quedan
     /// bloques vivos (si no, el llamador libera `b` también).
-    fn liberar_subarbol(&mut self, b: u32, nivel: usize, ini: u64, ino: &mut Inodo) -> Resultado<bool> {
-        let ppb = self.punteros_por_bloque() as u64;
+    fn free_subtree(&mut self, b: u32, level: usize, ini: u64, ino: &mut Inode) -> FsResult<bool> {
+        let ppb = self.pointers_per_block() as u64;
         let spb = self.bs / 512;
-        let span: u64 = if nivel == 1 { 1 } else if nivel == 2 { ppb } else { ppb * ppb };
+        let span: u64 = if level == 1 { 1 } else if level == 2 { ppb } else { ppb * ppb };
         let mut buf = alloc::vec![0u8; self.bs as usize];
-        self.leer_bloque(b, &mut buf)?;
-        let mut quedan = false;
-        let mut cambiado = false;
+        self.read_block(b, &mut buf)?;
+        let mut remaining = false;
+        let mut changed = false;
         for j in 0..ppb {
             let o = (j * 4) as usize;
-            let hijo = rd32(&buf, o);
-            if hijo == 0 { continue; }
-            let desde_hijo = ini.saturating_sub(j * span);
-            if desde_hijo >= span { quedan = true; continue; }   // intacto
-            let vivo = if nivel == 1 {
+            let child = rd32(&buf, o);
+            if child == 0 { continue; }
+            let from_child = ini.saturating_sub(j * span);
+            if from_child >= span { remaining = true; continue; }   // intacto
+            let alive = if level == 1 {
                 false
             } else {
-                self.liberar_subarbol(hijo, nivel - 1, desde_hijo, ino)?
+                self.free_subtree(child, level - 1, from_child, ino)?
             };
-            if vivo { quedan = true; }
+            if alive { remaining = true; }
             else {
-                self.liberar_bloque(hijo)?;
-                wr32(&mut buf, o, 0); cambiado = true;
-                ino.bloques512 = ino.bloques512.saturating_sub(spb);
+                self.free_block(child)?;
+                wr32(&mut buf, o, 0); changed = true;
+                ino.blocks512 = ino.blocks512.saturating_sub(spb);
             }
         }
-        if quedan && cambiado { self.escribir_bloque(b, &buf)?; }
-        Ok(quedan)
+        if remaining && changed { self.write_block(b, &buf)?; }
+        Ok(remaining)
     }
 
-    /// Libera todos los bloques lógicos >= `desde` (y los indirectos que queden vacíos).
-    pub(super) fn liberar_desde(&mut self, ino: &mut Inodo, desde: u32) -> Resultado<()> {
-        let ppb = self.punteros_por_bloque() as u64;
+    /// Libera todos los bloques lógicos >= `from` (y los indirectos que queden vacíos).
+    pub(super) fn free_from(&mut self, ino: &mut Inode, from: u32) -> FsResult<()> {
+        let ppb = self.pointers_per_block() as u64;
         let spb = self.bs / 512;
-        for i in (desde.min(12) as usize)..12 {
-            if ino.bloque[i] != 0 { self.liberar_bloque(ino.bloque[i])?; ino.bloque[i] = 0; ino.bloques512 = ino.bloques512.saturating_sub(spb); }
+        for i in (from.min(12) as usize)..12 {
+            if ino.block[i] != 0 { self.free_block(ino.block[i])?; ino.block[i] = 0; ino.blocks512 = ino.blocks512.saturating_sub(spb); }
         }
         let bases = [12u64, 12 + ppb, 12 + ppb + ppb * ppb];
-        for nivel in 1..=3usize {
-            let raiz = ino.bloque[11 + nivel];
-            if raiz == 0 { continue; }
-            let ini = (desde as u64).saturating_sub(bases[nivel - 1]);
-            let quedan = self.liberar_subarbol(raiz, nivel, ini, ino)?;
-            if !quedan {
-                self.liberar_bloque(raiz)?; ino.bloque[11 + nivel] = 0;
-                ino.bloques512 = ino.bloques512.saturating_sub(spb);
+        for level in 1..=3usize {
+            let root = ino.block[11 + level];
+            if root == 0 { continue; }
+            let ini = (from as u64).saturating_sub(bases[level - 1]);
+            let remaining = self.free_subtree(root, level, ini, ino)?;
+            if !remaining {
+                self.free_block(root)?; ino.block[11 + level] = 0;
+                ino.blocks512 = ino.blocks512.saturating_sub(spb);
             }
         }
         Ok(())

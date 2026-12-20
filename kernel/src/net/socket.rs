@@ -558,7 +558,7 @@ pub fn unix_bind(id: usize, path: &[u8], modo: u32) -> Result<(), i32> {
     if table.sockets[id].domain != 1 { return Err(-22); }
     if table.sockets[id].unix_path_len != 0 { return Err(-22); } // ya ligado
     // [T-112] Quién usa la ruta lo decide el nodo del VFS, no esta tabla: `sys_bind`
-    // ya comprobó que la ruta está libre y `crear_nodo_socket` falla si otro la
+    // ya comprobó que la ruta está libre y `create_socket_node` falla si otro la
     // ocupó entre medias. Un socket de la tabla con la misma ruta tiene el nodo
     // borrado y se desliga cuando este bind crea el suyo (abajo).
     let s = &mut table.sockets[id];
@@ -575,7 +575,7 @@ pub fn unix_bind(id: usize, path: &[u8], modo: u32) -> Result<(), i32> {
     // nombre en esta tabla: `ls /tmp` no mostraba nada y un cliente que
     // descubriera el socket por su ruta (D-Bus lo hace asi) no lo encontraba.
     let r = match core::str::from_utf8(path) {
-        Ok(ruta_str) => match crate::drivers::storage::vfs::with_fs(ruta_str, |fs| fs.crear_nodo_socket(ruta_str, modo)) {
+        Ok(ruta_str) => match crate::drivers::storage::vfs::with_fs(ruta_str, |fs| fs.create_socket_node(ruta_str, modo)) {
             Some(Ok(true)) => Ok(()),
             Some(Ok(false)) => Err(-98), // la ruta apareció entre la comprobación y la creación
             Some(Err(e)) => Err(-e),

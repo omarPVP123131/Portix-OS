@@ -27,7 +27,7 @@ fn errno_lkm(e: &str) -> i64 {
         "Unresolved external symbol" => -2,                       // ENOENT (Unknown symbol)
         "Module already loaded" => -17,                           // EEXIST
         "init_module failed" => {
-            let r = crate::lkm::ULTIMO_RET_INIT.load(core::sync::atomic::Ordering::Relaxed);
+            let r = crate::lkm::LAST_INIT_RET.load(core::sync::atomic::Ordering::Relaxed);
             if r < 0 { r as i64 } else { -22 }
         }
         _ => -8,                                                  // ENOEXEC: ELF no válido
@@ -153,7 +153,7 @@ pub(in crate::syscall) fn sys_finit_module(fd: i32, uargs_ptr: usize, flags: i32
             _ => return -5,                                        // EIO
         }
     }
-    if !crate::lkm::cabecera_valida(&img) { return -8; }
+    if !crate::lkm::valid_header(&img) { return -8; }
     if uargs_ptr == 0 || !verify_user_string(uargs_ptr, 64) { return -14; }
     let mut nb = [0u8; 64];
     let n = match paging::copy_cstr_from_user(&mut nb, uargs_ptr) { Ok(n) => n, Err(_) => return -14 };

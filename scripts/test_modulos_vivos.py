@@ -17,7 +17,7 @@ TEST_POSIX = os.path.join(RAIZ, "userland", "bin", "test_posix", "src", "main.rs
 
 # Se usan sin nombrar el módulo desde fuera: por un rasgo o desde su directorio.
 SIN_REFERENCIA_PERMITIDOS = {
-    "fs/ramfs_adaptador.rs",          # impl SistemaDeFicheros (vfs lo usa por el rasgo)
+    "fs/ramfs_adapter.rs",            # impl FileSystem (vfs lo usa por el rasgo)
     "graphics/driver/mod.rs",         # vacío; el módulo vive en sus hijos
     "graphics/render/mod.rs",
     "arch/isr_handlers/faults.rs",    # T-262: manejadores #[no_mangle] que llama arch/isr.asm
@@ -31,7 +31,7 @@ SIN_REFERENCIA_PERMITIDOS = {
     "fs/ext2/block_io.rs",            # T-264: métodos de `Ext2`; se usan por el tipo
     "fs/ext2/dirs.rs",
     "fs/ext2/inodes.rs",
-    "fs/ext2/vfs_impl.rs",            # T-264: impl SistemaDeFicheros (vfs lo usa por el rasgo)
+    "fs/ext2/vfs_impl.rs",            # T-264: impl FileSystem (vfs lo usa por el rasgo)
 }
 
 

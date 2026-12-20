@@ -19,8 +19,8 @@ llamadas de ficheros (syscall/)
    │
    └── VFS (drivers/storage/vfs/): tabla de montajes, prefijo más largo
          ├── /          ext2 de lectura y escritura   (fs/ext2.rs)
-         ├── /boot      FAT32 de solo lectura          (fs/fat_adaptador.rs → drivers/storage/fat32.rs)
-         └── /tmp, /dev/shm   ramfs, una sola instancia (fs/ramfs_adaptador.rs → drivers/storage/ramfs.rs)
+         ├── /boot      FAT32 de solo lectura          (fs/fat_adapter.rs → drivers/storage/fat32.rs)
+         └── /tmp, /dev/shm   ramfs, una sola instancia (fs/ramfs_adapter.rs → drivers/storage/ramfs.rs)
                │
                └── registro de dispositivos de bloque (drivers/storage/registry.rs, 8 huecos)
                      ├── ATA/IDE, DMA con bus maestro y PIO de reserva (drivers/storage/ata.rs)
@@ -30,21 +30,21 @@ llamadas de ficheros (syscall/)
                      └── namespaces NVMe, DMA por sondeo               (drivers/storage/nvme.rs)
 ```
 
-## El contrato `SistemaDeFicheros`
+## El contrato `FileSystem`
 
-- Un sistema montado implementa `SistemaDeFicheros` (`fs/mod.rs:97`): metadatos, leer, escribir,
+- Un sistema montado implementa `FileSystem` (`fs/mod.rs:97`): metadatos, leer, escribir,
   crear, truncar, eliminar, directorios, renombrar, enlaces, modo, propietario, tiempos, sincronizar,
   verificar y espacio. Lo implementan ext2 (`fs/ext2/vfs_impl.rs:10`), la FAT de `/boot`
-  (`fs/fat_adaptador.rs:71`) y ramfs (`fs/ramfs_adaptador.rs:45`).
+  (`fs/fat_adapter.rs:71`) y ramfs (`fs/ramfs_adapter.rs:45`).
 - Las rutas llegan absolutas y los errores son `errno` positivos; la llamada los niega al devolverlos
   (`fs/mod.rs:14-19`, la lista en `fs/mod.rs:27-44`).
 - `verificar()` es el verificador de invariantes de cada sistema (`fs/mod.rs:169`). El de ext2 recuenta
   mapas de bits y contadores y recorre el árbol (`fs/ext2/vfs_impl.rs:135-140`); `vfs::verify_all` lo
   pasa a todos tras volcar lo pendiente (`drivers/storage/vfs/flush.rs:81-83`), y el runner contrasta el
   resultado con `e2fsck -fn` del anfitrión (`scripts/headless_runner.py:1664-1675`).
-- Dos capacidades opcionales: `metadatos_concurrentes` (`fs/mod.rs:108`), que ext2 declara
+- Dos capacidades opcionales: `concurrent_metadata` (`fs/mod.rs:108`), que ext2 declara
   (`fs/ext2/vfs_impl.rs:10`) para que `stat` se sirva con el VFS compartido, y `solo_lectura`
-  (`fs/mod.rs:112`), que declara la FAT (`fs/fat_adaptador.rs:73`).
+  (`fs/mod.rs:112`), que declara la FAT (`fs/fat_adapter.rs:73`).
 
 ## El VFS
 
@@ -55,7 +55,7 @@ llamadas de ficheros (syscall/)
 - **Resolución.** Gana el punto de montaje con el prefijo más largo (`drivers/storage/vfs/state.rs:147-176`).
   `with_fs` entrega el sistema de esa entrada (`drivers/storage/vfs/access.rs:167`); `/dev` y `/proc` quedan
   fuera del contrato (`drivers/storage/vfs/access.rs:54-59`).
-- **Montar.** `mount_generic` pone un `SistemaDeFicheros` en la tabla (`drivers/storage/vfs/access.rs:38`).
+- **Montar.** `mount_generic` pone un `FileSystem` en la tabla (`drivers/storage/vfs/access.rs:38`).
   `mount` a secas (`drivers/storage/vfs/access.rs:7`) solo añade la entrada y, si es ramfs, crea la única
   instancia de ramfs (`drivers/storage/vfs/state.rs:62-64`), que sirven todos los montajes ramfs
   (`drivers/storage/vfs/access.rs:176-186`). Un dispositivo se monta con `mount_device`, que antes
@@ -86,7 +86,7 @@ En orden, en `kmain`:
 3. Si el dispositivo 0 es un disco (IDE, SATA o NVMe), se intenta montar su FAT32 (`main.rs:472-506`).
 4. **Raíz.** Si el cargador dejó la raíz de la ISO en RAM, se monta esa en `/`, con origen
    `/dev/ram0` (`main.rs:514-521`). Si no, se busca en cada disco IDE, SATA o NVMe la primera partición
-   ext2 (`main.rs:539-603`). `hallar_particion_en` mira primero una GPT (tipo «Linux filesystem») y
+   ext2 (`main.rs:539-603`). `find_partition_on` mira primero una GPT (tipo «Linux filesystem») y
    luego las cuatro entradas MBR de tipo `0x83`, y en los dos casos exige la magia de ext2
    (`fs/ext2/partition.rs:32-71`); en un disco de 4 KiB las cuentas de la tabla se multiplican por 8. El origen es el nodo de esa partición, el mismo de `/dev` (`/dev/sda3`, `main.rs:551-553`).
 5. Con raíz de disco, la FAT de ese mismo disco queda en `/boot`, solo lectura (`main.rs:575-586`).
@@ -123,8 +123,8 @@ En orden, en `kmain`:
 
 - La FAT de arranque contiene el cargador, el núcleo y el cargador UEFI. Se monta de solo lectura:
   toda escritura da `EROFS`, porque su contenido lo producen la imagen y el instalador
-  (`fs/fat_adaptador.rs:1-7`).
-- Cada operación vuelve a leer el BPB de su dispositivo (`fs/fat_adaptador.rs:9-12`) con el
+  (`fs/fat_adapter.rs:1-7`).
+- Cada operación vuelve a leer el BPB de su dispositivo (`fs/fat_adapter.rs:9-12`) con el
   controlador FAT32 heredado (`drivers/storage/fat32.rs`).
 - Solo se monta si la raíz salió de un disco y ese disco tiene la FAT: el 0 en el arranque de
   siempre, el NVMe si la raíz va en él (`main.rs:575-586`).
@@ -135,8 +135,8 @@ En orden, en `kmain`:
 - Una sola instancia sirve los dos puntos (`drivers/storage/vfs/access.rs:176-186`). Admite 512 ficheros
   (`drivers/storage/ramfs.rs:7`) con rutas de hasta 256 bytes (`drivers/storage/ramfs.rs:8`) y de
   4 MiB cada uno como máximo (`drivers/storage/ramfs.rs:10-11`).
-- El adaptador traduce su API a `errno` exactos (`fs/ramfs_adaptador.rs:1-4`). `sincronizar` no hace
-  nada: no hay disco detrás (`fs/ramfs_adaptador.rs:215`).
+- El adaptador traduce su API a `errno` exactos (`fs/ramfs_adapter.rs:1-4`). `sync` no hace
+  nada: no hay disco detrás (`fs/ramfs_adapter.rs:215`).
 
 ## devfs y procfs
 
@@ -144,7 +144,7 @@ En orden, en `kmain`:
   lista fija (`drivers/storage/vfs/helpers.rs:17-27`), más los nodos de bloque `sdX`, `sdXN`, `srN` y `ramN`
   y los NVMe `nvme<c>n<n>` y `nvme<c>n<n>p<N>`
   (`drivers/storage/blocks.rs:1-28`), `pts/*` y `dri/card0`
-  (`drivers/storage/vfs/helpers.rs:45-50`). No es un `SistemaDeFicheros`: cada llamada lo resuelve por su
+  (`drivers/storage/vfs/helpers.rs:45-50`). No es un `FileSystem`: cada llamada lo resuelve por su
   cuenta.
 - **procfs.** Es `/proc` (`drivers/storage/procfs.rs:23`). Se resuelve ruta a ruta en
   `resolve_proc_path` (`drivers/storage/procfs.rs:28`). Las entradas de almacenamiento:

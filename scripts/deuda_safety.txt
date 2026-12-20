@@ -331,11 +331,11 @@ ae297b5582e3316d	kernel/src/drivers/virtio_console.rs:314	unsafe {
 68086ce295b86ecf	kernel/src/drivers/virtio_console.rs:320	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
 87f9f72567fff5b7	kernel/src/drivers/virtio_console.rs:348	unsafe { &mut *core::ptr::addr_of_mut!(STATE) }
 dad8d07c8f33374b	kernel/src/elf.rs:73	let hdr: &Elf64Header = unsafe { &*(data.as_ptr() as *const Elf64Header) };
-8b1f579fbfc34e68	kernel/src/elf.rs:141	unsafe { v.set_len(tam); }
-8b1f579fbfc34e68	kernel/src/elf.rs:188	unsafe { v.set_len(tam); }
-674d61238a8d9d80	kernel/src/elf.rs:216	FuenteElf::Memoria(d) => { unsafe { core::ptr::copy_nonoverlapping(d.as_ptr().add(off), ds
-2d885aeab046d65f	kernel/src/elf.rs:217	FuenteElf::Propia(v) => { unsafe { core::ptr::copy_nonoverlapping(v.as_ptr().add(off), dst
-2d885aeab046d65f	kernel/src/elf.rs:218	FuenteElf::Compartida(v, _) => { unsafe { core::ptr::copy_nonoverlapping(v.as_ptr().add(of
+97ee561cf864458f	kernel/src/elf.rs:141	unsafe { v.set_len(size); }
+97ee561cf864458f	kernel/src/elf.rs:188	unsafe { v.set_len(size); }
+674d61238a8d9d80	kernel/src/elf.rs:216	ElfSource::Memory(d) => { unsafe { core::ptr::copy_nonoverlapping(d.as_ptr().add(off), dst
+2d885aeab046d65f	kernel/src/elf.rs:217	ElfSource::Owned(v) => { unsafe { core::ptr::copy_nonoverlapping(v.as_ptr().add(off), dst,
+2d885aeab046d65f	kernel/src/elf.rs:218	ElfSource::Shared(v, _) => { unsafe { core::ptr::copy_nonoverlapping(v.as_ptr().add(off), 
 a3e2d09d474a1387	kernel/src/elf.rs:228	unsafe { core::ptr::copy_nonoverlapping(cache.as_ptr().add(off - b), dst, n); }
 dad8d07c8f33374b	kernel/src/elf.rs:256	let hdr: &Elf64Header = unsafe { &*(data.as_ptr() as *const Elf64Header) };
 3b6c7ff9ee33353a	kernel/src/elf.rs:262	let phdrs: alloc::vec::Vec<Elf64Phdr> = (0..hdr.e_phnum as usize).map(|i| unsafe {
@@ -365,7 +365,7 @@ cf9417606fd32d32	kernel/src/graphics/driver/framebuffer.rs:957	unsafe {
 0785e011858f5477	kernel/src/graphics/driver/framebuffer.rs:987	unsafe { self.fb.draw_pixel(px, py, if on { fg } else { bg }); }
 0785e011858f5477	kernel/src/graphics/driver/framebuffer.rs:1004	unsafe { self.fb.draw_pixel(px, py, if on { fg } else { bg }); }
 3e8394c29d39935a	kernel/src/graphics/driver/framebuffer.rs:1058	unsafe { self.fb.draw_pixel(px, py, color); }
-e939b631b829f069	kernel/src/ipc.rs:316	unsafe {
+e6284c0e0b2e06cc	kernel/src/ipc.rs:316	unsafe {
 8f00fb19cc211ded	kernel/src/ipc.rs:331	unsafe {
 7d7ee1451b108347	kernel/src/ipc.rs:415	unsafe {
 c4197a899a5e85cd	kernel/src/ipc.rs:456	unsafe {

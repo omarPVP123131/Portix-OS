@@ -173,7 +173,7 @@ impl EditorState {
     }
 
     /// [CICLO 51 / L3] editor de texto sobre un fichero servido por el
-    /// contrato `SistemaDeFicheros` (raiz ext2 o ramfs); sin entrada FAT.
+    /// contrato `FileSystem` (raiz ext2 o ramfs); sin entrada FAT.
     pub fn new_text_contrato(
         content: Box<[u8; EDITOR_MAX_BYTES]>,
         content_len: usize,

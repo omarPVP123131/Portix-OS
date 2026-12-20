@@ -139,7 +139,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // [T-189] x en un fichero regular, también para root (algún bit x).
     let r = may_execute(path);
     if r != 0 { return SyscallResult(r as i64 as u64, 0); }
-    let Some(mut source) = crate::elf::FuenteElf::abrir(path) else {
+    let Some(mut source) = crate::elf::ElfSource::open(path) else {
         serial::write_str("[EXEC] file not found\n");
         return SyscallResult(-2i64 as u64, 0);
     };
@@ -151,12 +151,12 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     let script_path: alloc::vec::Vec<u8> = alloc::vec::Vec::from(root::user_view(path).as_bytes());
     let mut interp_string: alloc::vec::Vec<(alloc::vec::Vec<u8>, Option<alloc::vec::Vec<u8>>)> = alloc::vec::Vec::new();
     loop {
-        if !source.cabecera().starts_with(b"#!") { break; }
+        if !source.header().starts_with(b"#!") { break; }
         if interp_string.len() >= 4 {
             serial::write_str("[EXEC] shebang: cadena demasiado profunda\n");
             return SyscallResult(-8i64 as u64, 0);
         }
-        let cab = source.cabecera();
+        let cab = source.header();
         let end = cab.iter().position(|&b| b == b'\n').unwrap_or(cab.len());
         let line = core::str::from_utf8(&cab[2..end]).unwrap_or("").trim();
         let mut parts = line.splitn(2, |c: char| c.is_whitespace());
@@ -175,7 +175,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
         let interp_global = alloc::string::String::from(core::str::from_utf8(&ib[..il]).unwrap_or(""));
         let r = may_execute(&interp_global); // [T-189] el intérprete también
         if r != 0 { return SyscallResult(r as i64 as u64, 0); }
-        let Some(f) = crate::elf::FuenteElf::abrir(&interp_global) else {
+        let Some(f) = crate::elf::ElfSource::open(&interp_global) else {
             serial::write_str("[EXEC] shebang: interprete no encontrado\n");
             return SyscallResult(-2i64 as u64, 0);
         };
@@ -185,7 +185,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     marks.mark(1);
 
     // 3. Validate and parse ELF
-    let mut info = match crate::elf::elf_load_raw(source.cabecera()) {
+    let mut info = match crate::elf::elf_load_raw(source.header()) {
         Ok(i) => i,
         Err(e) => { serial::write_str("[EXEC] "); serial::write_str(e); serial::write_str("\n"); return SyscallResult(-8i64 as u64, 0); }
     };
@@ -201,7 +201,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     let mut candidate = ExecCandidate { cr3: new_cr3, stack: 0 };
 
     // 5. Load ELF segments into new CR3
-    if let Err(e) = crate::elf::load_segments_fuente(new_cr3, &mut source, info.load_bias) {
+    if let Err(e) = crate::elf::load_segments_source(new_cr3, &mut source, info.load_bias) {
         serial::write_str("[EXEC] segment load failed: ");
         serial::write_str(e);
         serial::write_str("\n");
@@ -210,7 +210,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // [CICLO 50 / T1b] PT_INTERP: el RIP inicial es la entrada del cargador
     // dinámico; AT_ENTRY sigue siendo la entrada del programa.
     marks.mark(4);
-    let initial_rip = match crate::elf::cargar_interprete(new_cr3, &mut info) {
+    let initial_rip = match crate::elf::load_interpreter(new_cr3, &mut info) {
         Some(r) => r,
         None => { // ENOENT: liberar la imagen ya cargada en new_cr3 (ventana baja + tablas)
             return SyscallResult(-2i64 as u64, 0);
@@ -505,7 +505,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // atribuir muestras a la imagen anterior).
     let pid_actual = proc.pid;
     marks.mark(8);
-    if let Some(d) = source.imagen() { crate::system::symbols::register_for_pid_con_huella(pid_actual, d, info.load_bias, source.huella()); }
+    if let Some(d) = source.image() { crate::system::symbols::register_for_pid_con_huella(pid_actual, d, info.load_bias, source.fingerprint()); }
     marks.mark(9);
 
     // Conservar todos los recursos antiguos hasta conmutar y confirmar

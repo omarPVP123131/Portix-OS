@@ -519,9 +519,9 @@ unsafe {
         // con el que se arrancó.
         if let Some(rd) = crate::drivers::storage::ramdisk::register_from_bootinfo() {
             let n = registry::with_device(rd, |d| d.map(|d| d.total_sectors()).unwrap_or(0));
-            match crate::fs::ext2::Ext2::montar_en(rd, 0, n) {
+            match crate::fs::ext2::Ext2::mount_on(rd, 0, n) {
                 Ok(fs) => {
-                    let caja: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros> = alloc::boxed::Box::new(fs);
+                    let caja: alloc::boxed::Box<dyn crate::fs::FileSystem> = alloc::boxed::Box::new(fs);
                     if crate::drivers::storage::vfs::mount_generic("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
                         crate::drivers::storage::vfs::set_source("/", "/dev/ram0");
                         crate::drivers::storage::vfs::set_root_device(rd, 0, n);
@@ -546,11 +546,11 @@ unsafe {
             if root_ext2_mounted { break; }
             let kind = registry::with_device(ext2_device_id, |d| d.map(|d| d.device_info().kind));
             if !kind.map_or(false, |k| k.is_disk()) { continue; }
-            let Some((lba, n)) = crate::fs::ext2::hallar_particion_en(ext2_device_id) else { continue; };
-            match crate::fs::ext2::Ext2::montar_en(ext2_device_id, lba, n) {
+            let Some((lba, n)) = crate::fs::ext2::find_partition_on(ext2_device_id) else { continue; };
+            match crate::fs::ext2::Ext2::mount_on(ext2_device_id, lba, n) {
                 Ok(fs) => {
-                    let (bs, bt, bl, it, il) = fs.resumen();
-                    let caja: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros> = alloc::boxed::Box::new(fs);
+                    let (bs, bt, bl, it, il) = fs.summary();
+                    let caja: alloc::boxed::Box<dyn crate::fs::FileSystem> = alloc::boxed::Box::new(fs);
                     if crate::drivers::storage::vfs::mount_generic("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
                         let disco = (b'a' + ext2_device_id.min(25) as u8) as char;
                         // [T-090] El nodo de la partición (`/dev/sda3`), el mismo de /dev.
@@ -585,7 +585,7 @@ unsafe {
                             registry::with_device(ext2_device_id, |d| d.map_or(false, |d| fat32::Fat32Volume::mount(d).is_ok()))
                         };
                         if fat_ok {
-                            let fat = alloc::boxed::Box::new(crate::fs::fat_adaptador::FatSoloLectura::nuevo(ext2_device_id));
+                            let fat = alloc::boxed::Box::new(crate::fs::fat_adapter::FatReadOnly::new(ext2_device_id));
                             if crate::drivers::storage::vfs::mount_generic("/boot", crate::drivers::storage::vfs::FsType::Fat32, fat) {
                                 serial::log("FS", "FAT de arranque montada en /boot (solo lectura)");
                             }

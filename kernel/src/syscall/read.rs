@@ -553,8 +553,8 @@ pub(super) fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: proce
     // escrito algo, se devuelve la escritura corta (POSIX).
     const CHUNK: usize = 256 * 1024;
     let path = core::str::from_utf8(&info.path[..info.path_len]).map_err(|_| 0)?;
-    // [CICLO 51] escritura por el contrato `SistemaDeFicheros`
-    let tam = |p: &str| crate::drivers::storage::vfs::with_fs(p, |fs| fs.metadatos(p).map(|m| m.tam).unwrap_or(0)).unwrap_or(0);
+    // [CICLO 51] escritura por el contrato `FileSystem`
+    let tam = |p: &str| crate::drivers::storage::vfs::with_fs(p, |fs| fs.metadata(p).map(|m| m.size).unwrap_or(0)).unwrap_or(0);
     if (info.flags & 0x0400) != 0 {
         // POSIX O_APPEND: Seek to end of file before writing
         info.pos = tam(path);
@@ -577,7 +577,7 @@ pub(super) fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: proce
         // El VFS solo lee de `origen`.
         let origin = unsafe { core::slice::from_raw_parts((buf + n) as *const u8, k) };
         let pos = info.pos + n as u64;
-        match crate::drivers::storage::vfs::with_fs(path, |fs| fs.escribir(path, pos, origin)) {
+        match crate::drivers::storage::vfs::with_fs(path, |fs| fs.write(path, pos, origin)) {
             Some(Ok(w)) => { n += w; if w < k { break; } }
             Some(Err(e)) => { if n > 0 { break; } return Err(e); }
             None => { if n > 0 { break; } return Err(0); }

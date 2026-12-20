@@ -186,7 +186,7 @@ class ExecFrameValidation(unittest.TestCase):
 class ExecCandidateRollback(unittest.TestCase):
     def test_guard_created_before_loading_and_committed_at_publication(self):
         body = function_body(SYSCALL, "fn sys_execve(")
-        self.assertLess(body.index("let mut candidate = ExecCandidate"), body.index("crate::elf::load_segments_fuente"))
+        self.assertLess(body.index("let mut candidate = ExecCandidate"), body.index("crate::elf::load_segments_source"))
         self.assertIn("candidate.cr3 = 0; // transfer ownership immediately before publication\n    proc.cr3 = new_cr3;", body)
         self.assertNotIn("paging::free_address_space(new_cr3)", body)
         self.assertNotIn("paging::free_user_frames_contiguous(us_base", body)

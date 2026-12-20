@@ -8,115 +8,115 @@
 use super::*;
 
 /// [2.2.0] Bloques enteros que `leer` traduce y copia de la caché de una vez.
-const LOTE_COPIA: usize = 16;
+const COPY_BATCH: usize = 16;
 
-/// [2.2.0] Lo que `mapear_cacheado` recuerda durante una lectura: el último
+/// [2.2.0] Lo que `map_block_cached` recuerda durante una lectura: el último
 /// bloque indirecto hoja (entero) y, de los saltos intermedios (indirecto
 /// doble y triple), el último puntero leído en cada nivel (bloque, índice, valor).
 #[derive(Default)]
 pub(super) struct CacheInd {
-    pub(super) hoja: u32,
-    pub(super) datos: Vec<u8>,
-    pub(super) medio: [(u32, u32, u32); 2],
+    pub(super) leaf: u32,
+    pub(super) data: Vec<u8>,
+    pub(super) mid: [(u32, u32, u32); 2],
 }
 
 // [2.2.0] Cuerpo de `leer`, con el reparto de /proc/perfil_disco.
 impl Ext2 {
-    /// Copia a `dst` los bloques físicos `fis` (enteros y seguidos en `dst`)
+    /// Copia a `dst` los bloques físicos `phys` (enteros y seguidos en `dst`)
     /// que estén en la caché, hasta el primero que falte o que esté sucio en el
-    /// lote (ese se lee por `leer_bloque`). Devuelve cuántos copió. Un cerrojo
+    /// lote (ese se lee por `read_block`). Devuelve cuántos copió. Un cerrojo
     /// del lote y uno de la caché para todos, no dos por bloque.
-    fn copiar_de_cache(&self, fis: &[u32], dst: &mut [u8]) -> usize {
+    fn copy_from_cache(&self, phys: &[u32], dst: &mut [u8]) -> usize {
         let bs = self.bs as usize;
-        let mut lim = fis.len();
-        if let Some(m) = self.lote.lock().as_ref() {
+        let mut lim = phys.len();
+        if let Some(m) = self.batch.lock().as_ref() {
             if !m.is_empty() {
-                if let Some(i) = fis.iter().position(|b| m.contains_key(b)) { lim = i; }
+                if let Some(i) = phys.iter().position(|b| m.contains_key(b)) { lim = i; }
             }
         }
         let mut c = self.cache.lock();
         let mut i = 0usize;
         while i < lim {
-            let b = fis[i];
-            if b >= self.bloques_total { break; }
-            let Some(r) = c.hallar(b) else { break };
-            dst[i * bs..(i + 1) * bs].copy_from_slice(c.ranura(r, bs));
-            c.tocar(r);
-            c.aciertos += 1;
+            let b = phys[i];
+            if b >= self.blocks_total { break; }
+            let Some(r) = c.find(b) else { break };
+            dst[i * bs..(i + 1) * bs].copy_from_slice(c.slot(r, bs));
+            c.touch(r);
+            c.hits += 1;
             i += 1;
         }
         i
     }
 
-    pub(super) fn leer_medido(&self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Resultado<usize> {
+    pub(super) fn read_timed(&self, path: &str, offset: u64, buf: &mut [u8]) -> FsResult<usize> {
         let tr = p_tsc();
-        let (_num, ino) = self.resolver_lectura(ruta)?;
-        p_sumar(&perfil::CICLOS_LEER_RESOLVER, p_tsc().wrapping_sub(tr));
-        if ino.es_dir() { return Err(errno::EISDIR); }
-        let tam = ino.tamano();
-        if desplazamiento >= tam { return Ok(0); }
-        let total = ((tam - desplazamiento) as usize).min(buf.len());
-        let mut hecho = 0usize;
-        let mut bloque: Vec<u8> = Vec::new();
-        let mut tramo: Vec<u8> = Vec::new();
+        let (_num, ino) = self.resolve_read(path)?;
+        p_add(&profile::READ_RESOLVE_CYCLES, p_tsc().wrapping_sub(tr));
+        if ino.is_dir() { return Err(errno::EISDIR); }
+        let size = ino.size();
+        if offset >= size { return Ok(0); }
+        let total = ((size - offset) as usize).min(buf.len());
+        let mut done = 0usize;
+        let mut block: Vec<u8> = Vec::new();
+        let mut span: Vec<u8> = Vec::new();
         let mut cache_ind = CacheInd::default();
-        let ult_lb = ((tam - 1) / self.bs as u64).min(u32::MAX as u64) as u32;
-        while hecho < total {
-            let pos = desplazamiento + hecho as u64;
+        let ult_lb = ((size - 1) / self.bs as u64).min(u32::MAX as u64) as u32;
+        while done < total {
+            let pos = offset + done as u64;
             let lb = (pos / self.bs as u64) as u32;
             let o = (pos % self.bs as u64) as usize;
-            let n = (self.bs as usize - o).min(total - hecho);
+            let n = (self.bs as usize - o).min(total - done);
             // [2.2.0] Bloques enteros: se traducen hasta LOTE_COPIA seguidos y se
             // copian de la caché al destino con un solo paso por sus cerrojos.
             // El primero que falte (o un agujero) sigue por el camino de siempre,
             // que lo lee del disco con su lectura adelantada.
             if o == 0 && n == self.bs as usize {
                 let bs = self.bs as usize;
-                let mut fis = [0u32; LOTE_COPIA];
+                let mut phys = [0u32; COPY_BATCH];
                 let mut k = 0usize;
                 let tm = p_tsc();
-                while k < LOTE_COPIA && hecho + (k + 1) * bs <= total {
-                    match self.mapear_cacheado(&ino, lb + k as u32, &mut cache_ind) {
-                        Ok(b) if b != 0 => { fis[k] = b; k += 1; }
+                while k < COPY_BATCH && done + (k + 1) * bs <= total {
+                    match self.map_block_cached(&ino, lb + k as u32, &mut cache_ind) {
+                        Ok(b) if b != 0 => { phys[k] = b; k += 1; }
                         Ok(_) => break,
                         Err(e) => { if k == 0 { return Err(e); } break; }
                     }
                 }
-                p_sumar(&perfil::CICLOS_LEER_MAPEAR, p_tsc().wrapping_sub(tm));
+                p_add(&profile::READ_MAP_CYCLES, p_tsc().wrapping_sub(tm));
                 if k > 0 {
                     let tb = p_tsc();
-                    let copiados = self.copiar_de_cache(&fis[..k], &mut buf[hecho..hecho + k * bs]);
-                    p_sumar(&perfil::CICLOS_LEER_BLOQUES, p_tsc().wrapping_sub(tb));
-                    if copiados > 0 {
-                        p_sumar(&perfil::LECT_BLOQUES_DIRECTOS, copiados as u64);
-                        hecho += copiados * bs;
+                    let copied = self.copy_from_cache(&phys[..k], &mut buf[done..done + k * bs]);
+                    p_add(&profile::READ_BLOCKS_CYCLES, p_tsc().wrapping_sub(tb));
+                    if copied > 0 {
+                        p_add(&profile::READ_DIRECT_BLOCKS, copied as u64);
+                        done += copied * bs;
                         continue;
                     }
                 }
             }
             let tm = p_tsc();
-            let b = self.mapear_cacheado(&ino, lb, &mut cache_ind)?;
-            p_sumar(&perfil::CICLOS_LEER_MAPEAR, p_tsc().wrapping_sub(tm));
+            let b = self.map_block_cached(&ino, lb, &mut cache_ind)?;
+            p_add(&profile::READ_MAP_CYCLES, p_tsc().wrapping_sub(tm));
             if b == 0 {
-                for x in buf[hecho..hecho + n].iter_mut() { *x = 0; }
-                hecho += n;
+                for x in buf[done..done + n].iter_mut() { *x = 0; }
+                done += n;
                 continue;
             }
             let tt = p_tsc();
-            self.leer_tramo(&ino, lb, b, ult_lb, &mut cache_ind, &mut tramo);
+            self.read_span(&ino, lb, b, ult_lb, &mut cache_ind, &mut span);
             let tb = p_tsc();
-            p_sumar(&perfil::CICLOS_LEER_TRAMO, tb.wrapping_sub(tt));
+            p_add(&profile::READ_SPAN_CYCLES, tb.wrapping_sub(tt));
             if o == 0 && n == self.bs as usize {
                 // bloque completo: directamente al destino, sin copia intermedia
-                self.leer_bloque(b, &mut buf[hecho..hecho + n])?;
+                self.read_block(b, &mut buf[done..done + n])?;
             } else {
-                if bloque.is_empty() { bloque = alloc::vec![0u8; self.bs as usize]; }
-                self.leer_bloque(b, &mut bloque)?;
-                buf[hecho..hecho + n].copy_from_slice(&bloque[o..o + n]);
+                if block.is_empty() { block = alloc::vec![0u8; self.bs as usize]; }
+                self.read_block(b, &mut block)?;
+                buf[done..done + n].copy_from_slice(&block[o..o + n]);
             }
-            p_sumar(&perfil::CICLOS_LEER_BLOQUES, p_tsc().wrapping_sub(tb));
-            hecho += n;
+            p_add(&profile::READ_BLOCKS_CYCLES, p_tsc().wrapping_sub(tb));
+            done += n;
         }
-        Ok(hecho)
+        Ok(done)
     }
 }

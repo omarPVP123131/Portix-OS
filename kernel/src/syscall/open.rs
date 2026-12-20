@@ -54,7 +54,7 @@ pub(crate) fn do_open_path(path: &str, flags: u32, mode: u32) -> i64 {
     }
 
     // [CICLO 51] VFS: toda ruta servida por un sistema bajo el contrato
-    // `SistemaDeFicheros` (ramfs, ext2...) pasa por la apertura genérica.
+    // `FileSystem` (ramfs, ext2...) pasa por la apertura genérica.
     if crate::drivers::storage::vfs::is_fs_path(path) {
         return sys_open_ramfs(path, &path_buf, actual_len, flags, mode);
     }
@@ -92,7 +92,7 @@ pub(super) fn sys_open(path_ptr: usize, flags: u32, mode: u32) -> i64 {
 
 // ── RamFS helpers (Phase 10) ──────────────────────────────────────────
 
-/// [CICLO 51] Apertura sobre cualquier `SistemaDeFicheros` (nombre histórico).
+/// [CICLO 51] Apertura sobre cualquier `FileSystem` (nombre histórico).
 fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u32, mode: u32) -> i64 {
     use crate::drivers::storage::vfs;
     // [2.2.0] Con el VFS compartido si el sistema lo admite.
@@ -100,13 +100,13 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
     if crate::arch::bkl::attempt_active() {
         // Un intento (sólo lectura, ver `es_intento`) no crea, no trunca y no
         // abre FIFOs; abortado, no reserva el fd.
-        let es_fifo = matches!(meta, Ok(m) if m.modo & 0o170000 == 0o010000);
+        let es_fifo = matches!(meta, Ok(m) if m.mode & 0o170000 == 0o010000);
         if crate::arch::bkl::attempt_aborted() || es_fifo || meta.is_err() && (flags & 0x0040) != 0 {
             crate::arch::bkl::abort_attempt();
             return -11;
         }
     }
-    let is_dir = matches!(meta, Ok(m) if m.es_dir());
+    let is_dir = matches!(meta, Ok(m) if m.is_dir());
     if is_dir {
         if (flags & (0x0001 | 0x0002 | 0x0040 | 0x0200)) != 0 {
             if serial::trace_enabled() {
@@ -138,7 +138,7 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
         };
     }
     // [CICLO 48] FIFO con nombre: se abre como tuberia compartida, no como fichero.
-    let es_fifo = matches!(meta, Ok(m) if m.modo & 0o170000 == 0o010000);
+    let es_fifo = matches!(meta, Ok(m) if m.mode & 0o170000 == 0o010000);
     if es_fifo {
         if (flags & 0x0040) != 0 && (flags & 0x0080) != 0 { return -17; } // O_CREAT|O_EXCL sobre FIFO existente
         let proc = match process::current_process() { Some(p) => p, None => return -9 };
@@ -164,7 +164,7 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
             // lo dejaba legible por todos y un binario recién escrito no tenía x.
             // Los sistemas toman 0 por «el de siempre»: un 0 pedido se fija aparte.
             let m = mode & 0o7777 & !process::current_umask();
-            match vfs::with_fs(path, |fs| fs.crear(path, m).and_then(|()| if m == 0 { fs.cambiar_modo(path, 0) } else { Ok(()) })) {
+            match vfs::with_fs(path, |fs| fs.create(path, m).and_then(|()| if m == 0 { fs.chmod(path, 0) } else { Ok(()) })) {
                 Some(Ok(())) => {}
                 Some(Err(e)) => return -(e as i64),
                 None => return -2i64,
@@ -176,14 +176,14 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
             return -2i64;
         }
     } else if (flags & 0x0200) != 0 && (flags & 0x0003) != 0 {
-        if let Some(Err(e)) = vfs::with_fs(path, |fs| fs.truncar(path, 0)) { return -(e as i64); }
+        if let Some(Err(e)) = vfs::with_fs(path, |fs| fs.truncate(path, 0)) { return -(e as i64); }
     }
     // [2.2.0] El tamaño de los metadatos de arriba si nada lo cambió (antes,
     // otra resolución de la ruta en cada `open`). Creado: 0; truncado: 0.
     let size = match &meta {
-        Ok(m) if (flags & 0x0200) == 0 || (flags & 0x0003) == 0 => m.tam,
+        Ok(m) if (flags & 0x0200) == 0 || (flags & 0x0003) == 0 => m.size,
         Ok(_) => 0,
-        Err(_) => vfs::with_fs(path, |fs| fs.metadatos(path).map(|m| m.tam).unwrap_or(0)).unwrap_or(0),
+        Err(_) => vfs::with_fs(path, |fs| fs.metadata(path).map(|m| m.size).unwrap_or(0)).unwrap_or(0),
     };
     let pos = if (flags & 0x0400) != 0 { size } else { 0 };
     let mut rpath = [0u8; 256];
@@ -228,27 +228,27 @@ pub(super) fn sys_read_ramfile(fd: i32, buf: usize, count: usize, info: &process
     if fd < 0 || fd as usize >= process::MAX_FDS { return (-9, 0); }
     let t0 = crate::drivers::storage::ata::profile::tsc();
     let r = sys_read_ramfile_timed(fd, buf, count, info, t0);
-    use crate::fs::ext2::perfil as pf;
-    crate::drivers::storage::ata::profile::add(&pf::LECT_LLAMADAS, 1);
-    crate::drivers::storage::ata::profile::add(&pf::LECT_CICLOS, crate::drivers::storage::ata::profile::tsc().wrapping_sub(t0));
+    use crate::fs::ext2::profile as pf;
+    crate::drivers::storage::ata::profile::add(&pf::READ_CALLS, 1);
+    crate::drivers::storage::ata::profile::add(&pf::READ_CALL_CYCLES, crate::drivers::storage::ata::profile::tsc().wrapping_sub(t0));
     r
 }
 
 /// [2.2.0] Cuerpo de `sys_read_ramfile`, con el reparto de /proc/perfil_disco.
 fn sys_read_ramfile_timed(fd: i32, buf: usize, count: usize, info: &process::FsFileInfo, t0: u64) -> (i64, u64) {
     use crate::drivers::storage::ata::profile::{tsc, add};
-    use crate::fs::ext2::perfil as pf;
+    use crate::fs::ext2::profile as pf;
     let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("/tmp/f");
-    // [CICLO 51] lectura por el contrato `SistemaDeFicheros`
+    // [CICLO 51] lectura por el contrato `FileSystem`
     let attempt = crate::arch::bkl::attempt_active();
     let actual_size = match crate::drivers::storage::vfs::metadata_of(path_str, true) {
-        Some(Some(Ok(m))) => m.tam,
+        Some(Some(Ok(m))) => m.size,
         _ => info.size,
     };
     // [2.2.0] Un intento abortado no sigue: la posición no debe avanzar dos veces.
     if attempt && crate::arch::bkl::attempt_aborted() { return (-11, 0); }
     let t1 = tsc();
-    add(&pf::LECT_CICLOS_METADATOS, t1.wrapping_sub(t0));
+    add(&pf::READ_METADATA_CYCLES, t1.wrapping_sub(t0));
     if info.pos >= actual_size { return (0, 0); }
     // [T-002] lectura acotada a 1 MiB por llamada: el usuario reintenta
     // (lectura corta POSIX) y el heap del núcleo no se agota con `read(9 MiB)`.
@@ -275,7 +275,7 @@ fn sys_read_ramfile_timed(fd: i32, buf: usize, count: usize, info: &process::FsF
     // sigue así hasta el final por lo que explica el comentario de arriba (cerrojo grande o
     // proceso sin hilos con IF=0). Nadie más tiene una referencia de Rust a esa memoria.
     let target = unsafe { core::slice::from_raw_parts_mut(buf as *mut u8, to_read) };
-    add(&pf::LECT_CICLOS_VALIDAR, tsc().wrapping_sub(t1));
+    add(&pf::READ_VALIDATE_CYCLES, tsc().wrapping_sub(t1));
 
     let read_count = crate::drivers::storage::vfs::read_from(path_str, info.pos as u64, target);
     if attempt && crate::arch::bkl::attempt_aborted() { return (-11, 0); }
@@ -312,13 +312,13 @@ fn sys_read_ramfile_timed(fd: i32, buf: usize, count: usize, info: &process::FsF
 
 pub(super) fn sys_getdents_ramfs(path: &str, buf: usize, count: usize) -> i64 {
     let mut entries: alloc::vec::Vec<([u8; 64], usize, bool)> = alloc::vec::Vec::new();
-    // [CICLO 51] listado por el contrato `SistemaDeFicheros`
-    match crate::drivers::storage::vfs::with_fs(path, |fs| fs.listar(path)) {
+    // [CICLO 51] listado por el contrato `FileSystem`
+    match crate::drivers::storage::vfs::with_fs(path, |fs| fs.read_dir(path)) {
         Some(Ok(list)) => for e in list {
             let mut nb = [0u8; 64];
-            let nl = e.nombre.len().min(63);
-            nb[..nl].copy_from_slice(&e.nombre.as_bytes()[..nl]);
-            entries.push((nb, nl, e.es_dir()));
+            let nl = e.name.len().min(63);
+            nb[..nl].copy_from_slice(&e.name.as_bytes()[..nl]);
+            entries.push((nb, nl, e.is_dir()));
         },
         Some(Err(e)) => return -(e as i64),
         None => return -2,

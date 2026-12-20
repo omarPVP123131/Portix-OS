@@ -43,8 +43,10 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 |---|---|---|
 | abortar | abort | |
 | abrir | open | |
+| acierto | hit | acierto de caché; el fallo de caché es `miss` |
 | activo, activa | active | |
 | acuse | ack | acuse de recibo |
+| adaptador | adapter | `ramfs_adaptador.rs` → `ramfs_adapter.rs` |
 | ahora | now | |
 | analizar | parse | analizar texto o bytes; «medir» es `measure` |
 | anillo | ring | Ring 3 → `ring3` |
@@ -57,7 +59,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | arnés | harness | |
 | arrancar, arranque | boot | arrancar un programa es `start` |
 | asignar | allocate | asignar memoria o un marco; asignar un valor es `assign` |
-| aviso | notice | aviso al usuario; aviso de un dispositivo es `notification` |
+| aviso | notice | aviso al usuario; aviso de un dispositivo o de una IRQ a un proceso (IPC) es `notification` |
 | bandera | flag | |
 | binario | binary | |
 | bloque | block | |
@@ -86,6 +88,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | comprobar | check | |
 | comprobación | check | |
 | condición | condition | |
+| confirmar | commit | |
 | consola | console | |
 | contador | counter | |
 | contenido | content | |
@@ -104,6 +107,8 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | destino | destination | |
 | desvío | override | valor que sustituye al normal: `fsuid_override` |
 | deuda | debt | |
+| diferido | deferred | |
+| diferir | defer | |
 | dirección | address | dirección de memoria o de red |
 | directorio | directory | |
 | disco | disk | |
@@ -112,8 +117,10 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | dueño | owner | |
 | duplicar | duplicate | |
 | ejecutar | execute | `run` para un programa o una prueba |
+| eliminar | unlink, remove | en el rasgo `FileSystem`, `unlink` (POSIX) |
 | emisor | sender | |
 | enlace | link | |
+| enlazar | link | enlace duro |
 | entrada | entry | entrada de una tabla; entrada de datos es `input` |
 | enviar | send | |
 | escribir, escritura | write | |
@@ -127,7 +134,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | estrés | stress | prueba de estrés |
 | etiqueta | label | |
 | evento | event | |
-| fallo | failure | fallo de página es `fault` |
+| fallo | failure | fallo de página es `fault`; fallo de caché es `miss` |
 | falla | fails | en nombres de pruebas |
 | fase | phase | |
 | fecha | date | |
@@ -138,9 +145,11 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | firma | signature | |
 | física | physical | memoria física |
 | fuente | source | código fuente; fuente de letra es `font` |
+| generación | generation | |
 | grupo | group | |
 | guardar | save | |
 | guion | script | |
+| hallar | find | |
 | heredar | inherit | |
 | hijo | child | |
 | hilo | thread | |
@@ -149,11 +158,13 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | huérfano | orphan | |
 | imagen | image | |
 | índice | index | |
+| informe | report | `InformeVerificacion` → `VerifyReport` |
 | inicio | start | |
 | instalador | installer | |
 | instalar | install | |
 | intento | attempt | |
 | interno | inner | como sufijo, la variante sin cerrojo o sin comprobaciones: `count_ofd_inner` |
+| intérprete | interpreter | el `PT_INTERP` de un ELF |
 | latido | heartbeat | |
 | leer, lectura | read | |
 | liberar | release | memoria o un marco: `free` |
@@ -165,11 +176,13 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | listo | ready | |
 | llamada | call | |
 | lote | batch | |
+| magia | magic | número mágico de un formato |
 | marca | mark | |
 | marco | frame | marco de página o de pila |
 | materializar | materialize | dar marco a una página perezosa |
 | mayor, menor | major, minor | números de dispositivo |
 | memoria | memory | |
+| metadatos | metadata | |
 | modo | mode | |
 | montaje, montar | mount | |
 | montículo | heap | |
@@ -189,6 +202,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | pantalla | screen | |
 | paquete | package | paquete de red es `packet` |
 | parte | part | |
+| partición | partition | |
 | patada | kick | IPI que despierta a una CPU ociosa |
 | pendiente | pending | |
 | perezoso | lazy | |
@@ -201,6 +215,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | presente | present | |
 | proceso | process | |
 | profundidad | depth | |
+| propietario | owner | `cambiar_propietario` → `chown` |
 | prueba | test | |
 | puerto | port | |
 | punto | point | |
@@ -208,15 +223,17 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | rama | branch | |
 | rango | range | |
 | raíz | root | |
+| ranura | slot | |
 | rápido, rápida | fast | |
 | rechazo | rejection | |
 | recortar | trim | |
 | recuperación | recovery | |
 | registro | log | registro de la CPU es `register` |
 | relleno, rellenar | fill | |
+| renombrar | rename | |
 | reproteger | reprotect | |
 | resolver | resolve | |
-| respaldo | fallback | |
+| respaldo | fallback | las copias de respaldo del superbloque de ext2 son `backup` |
 | respirar, respiro | breathe, breather | abrir las interrupciones a mitad de un trabajo largo |
 | resultado | result | |
 | retención | retain | |
@@ -232,11 +249,13 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | sesión | session | |
 | siguiente | next | |
 | silencio | silence | |
+| simbólico | symbolic | `enlace_simbolico` → `symlink` |
 | sincronizar | sync | |
 | solapar | overlap | |
 | soltar | release | soltar un cerrojo |
 | sonda | probe | |
 | sondeo | poll | |
+| sucio | dirty | bloque o página por escribir |
 | sueño | sleep | |
 | suma, sumar | sum | |
 | tabla | table | |
@@ -258,6 +277,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | transferencia | transfer | |
 | traza | trace | |
 | trozo | chunk | los trozos de la suite |
+| truncar | truncate | |
 | tubería | pipe | |
 | último | last | |
 | uso | usage | |

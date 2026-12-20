@@ -114,11 +114,11 @@ fn get_str_from_table<'a>(table: &'a [u8], offset: usize) -> &'a str {
 
 /// [2.2.0] Valor que devolvió el último `init_module()` de un módulo que falló
 /// (negativo, convención 0/-E de Linux): `init_module(2)` lo devuelve tal cual.
-pub static ULTIMO_RET_INIT: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(0);
+pub static LAST_INIT_RET: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(0);
 
 /// [2.2.0] Comprobación barata de la cabecera ELF (la de `elf_validity_check`):
 /// `finit_module` la hace antes de mirar los argumentos, como Linux.
-pub fn cabecera_valida(data: &[u8]) -> bool {
+pub fn valid_header(data: &[u8]) -> bool {
     if data.len() < core::mem::size_of::<Elf64Ehdr>() { return false; }
     let ehdr: Elf64Ehdr = unsafe { core::ptr::read_unaligned(data.as_ptr() as *const Elf64Ehdr) };
     ehdr.ident[..4] == [0x7F, b'E', b'L', b'F'] && ehdr.ident[4] == 2 && ehdr.ident[5] == 1
@@ -126,9 +126,9 @@ pub fn cabecera_valida(data: &[u8]) -> bool {
 }
 
 /// [2.2.0] ¿Hay ya un módulo cargado con este nombre (con o sin `.ko`)?
-pub fn esta_cargado(name: &str) -> bool {
-    let limpio = name.strip_suffix(".ko").unwrap_or(name);
-    MODULES.lock().iter().any(|m| m.name == name || m.name == limpio)
+pub fn is_loaded(name: &str) -> bool {
+    let is_clean = name.strip_suffix(".ko").unwrap_or(name);
+    MODULES.lock().iter().any(|m| m.name == name || m.name == is_clean)
 }
 
 pub fn load_module(data: &[u8], name_opt: Option<&str>) -> Result<usize, &'static str> {
@@ -151,7 +151,7 @@ pub fn load_module(data: &[u8], name_opt: Option<&str>) -> Result<usize, &'stati
     }
     // [2.2.0] Como Linux (`add_unformed_module`): un nombre ya cargado es -EEXIST
     // y no se vuelve a ejecutar su init (antes se cargaba dos veces).
-    if esta_cargado(name_opt.unwrap_or("unnamed_module")) {
+    if is_loaded(name_opt.unwrap_or("unnamed_module")) {
         return Err("Module already loaded");
     }
 
@@ -399,7 +399,7 @@ pub fn load_module(data: &[u8], name_opt: Option<&str>) -> Result<usize, &'stati
             serial::write_str("\n");
         }
         if ret < 0 {
-            ULTIMO_RET_INIT.store(ret, core::sync::atomic::Ordering::Relaxed);
+            LAST_INIT_RET.store(ret, core::sync::atomic::Ordering::Relaxed);
             serial::write_str("[LKM] init_module() returned error code: ");
             serial::write_usize(ret as usize);
             serial::write_str("\n");
@@ -486,8 +486,8 @@ pub fn proc_modules_text() -> String {
     let guard = MODULES.lock();
     let mut out = String::new();
     for m in guard.iter() {
-        let nombre = m.name.strip_suffix(".ko").unwrap_or(&m.name);
-        out.push_str(&alloc::format!("{} {} {} - Live 0x{:016x}\n", nombre, m.size, m.ref_count, m.base_addr));
+        let name = m.name.strip_suffix(".ko").unwrap_or(&m.name);
+        out.push_str(&alloc::format!("{} {} {} - Live 0x{:016x}\n", name, m.size, m.ref_count, m.base_addr));
     }
     out
 }

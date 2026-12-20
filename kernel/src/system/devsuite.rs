@@ -813,7 +813,7 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
         // [2.2.0] Plazo del volcado diferido de ext2, en centisegundos (como Linux).
         ("dirty_expire_centisecs", c) => match c.parse::<u64>() {
             Ok(v) if v <= 8_640_000 => {
-                crate::fs::ext2::VOLCADO_PLAZO.store(v, Ordering::Relaxed);
+                crate::fs::ext2::FLUSH_DEADLINE.store(v, Ordering::Relaxed);
                 data.len() as i64
             }
             _ => -22,
@@ -838,12 +838,12 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
         ("bkl_free", "1") => { crate::syscall::BKL_FREE.store(true, Ordering::Relaxed); data.len() as i64 }
         ("bkl_free", _) => -22,
         // [T-186] Prueba de la IPC en contexto de interrupción (TEST 4983).
-        ("ipc", "irq1_con_cerrojo") => match crate::ipc::prueba_irq1_con_cerrojo() {
+        ("ipc", "irq1_con_cerrojo") => match crate::ipc::irq1_test_with_lock() {
             0 => data.len() as i64,
             e => e,
         },
         // [T-191] La IRQ 1 sin ruta con la tabla de procesos ocupada (TEST 4986).
-        ("ipc", "irq1_con_tabla") => match crate::ipc::prueba_irq1_con_tabla() {
+        ("ipc", "irq1_con_tabla") => match crate::ipc::irq1_test_with_table() {
             0 => data.len() as i64,
             e => e,
         },

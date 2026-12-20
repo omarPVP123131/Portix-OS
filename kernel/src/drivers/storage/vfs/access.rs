@@ -34,11 +34,11 @@ pub fn resolve_fs(path: &str) -> (FsType, usize) {
 }
 
 /// [CICLO 51] Monta un sistema de ficheros que implementa el contrato
-/// `SistemaDeFicheros` (ext2, ...). Devuelve false si no hay hueco.
-pub fn mount_generic(path: &str, fs_type: FsType, mut fs: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros>) -> bool {
+/// `FileSystem` (ext2, ...). Devuelve false si no hay hueco.
+pub fn mount_generic(path: &str, fs_type: FsType, mut fs: alloc::boxed::Box<dyn crate::fs::FileSystem>) -> bool {
     let mut g = VFS.lock();
     if g.count >= MAX_MOUNTS { return false; }
-    fs.fijar_montaje(path);
+    fs.set_mount_point(path);
     let idx = g.count;
     if !g.mount(path, fs_type) { return false; }
     g.generic_fs[idx] = Some(fs);
@@ -49,7 +49,7 @@ pub fn mount_generic(path: &str, fs_type: FsType, mut fs: alloc::boxed::Box<dyn 
 }
 
 /// [CICLO 51] `true` si la ruta la sirve un sistema bajo el contrato
-/// `SistemaDeFicheros` (ramfs o cualquier montaje genérico). Las rutas de
+/// `FileSystem` (ramfs o cualquier montaje genérico). Las rutas de
 /// FAT32 (raíz), devfs y procfs devuelven false hasta su migración.
 /// Rutas que nunca pertenecen a un sistema de ficheros de disco aunque la
 /// raiz este montada: /dev (devfs, salvo /dev/shm que es un montaje ramfs
@@ -81,14 +81,14 @@ fn acquire_vfs() -> Option<crate::arch::spinlock::RwSpinGuard<'static, VfsState>
 
 /// [2.2.0] El VFS compartido con otras CPU: sólo lo que admite lectores
 /// simultáneos (la tabla de montajes y los sistemas con
-/// `metadatos_concurrentes`). No da acceso a la ramfs ni a nada `&mut`.
+/// `concurrent_metadata`). No da acceso a la ramfs ni a nada `&mut`.
 pub(super) struct VfsRead(crate::arch::spinlock::RwSpinRead<'static, VfsState>);
 impl VfsRead {
     pub(super) fn resolve_fs(&self, path: &str) -> (FsType, usize) { self.0.resolve_fs(path) }
     fn has_generic(&self, idx: usize) -> bool { self.0.generic_fs[idx].is_some() }
-    fn concurrent(&self, idx: usize) -> Option<&dyn crate::fs::SistemaDeFicheros> {
+    fn concurrent(&self, idx: usize) -> Option<&dyn crate::fs::FileSystem> {
         let fs = self.0.generic_fs[idx].as_ref()?;
-        if fs.metadatos_concurrentes() { Some(fs.as_ref()) } else { None }
+        if fs.concurrent_metadata() { Some(fs.as_ref()) } else { None }
     }
 }
 
@@ -114,43 +114,43 @@ pub fn is_fs_path(path: &str) -> bool {
     t == FsType::RamFs || g.has_generic(idx)
 }
 
-/// [2.2.0] `read` de `path` desde `desplazamiento`, como `metadatos_de`: con
-/// el VFS compartido si el sistema tiene `leer_compartido`.
-pub fn read_from(path: &str, offset: u64, buf: &mut [u8]) -> Option<crate::fs::Resultado<usize>> {
+/// [2.2.0] `read` de `path` desde `desplazamiento`, como `metadata_of`: con
+/// el VFS compartido si el sistema tiene `read_shared`.
+pub fn read_from(path: &str, offset: u64, buf: &mut [u8]) -> Option<crate::fs::FsResult<usize>> {
     if is_virtual_path(path) { return None; }
     {
         let g = acquire_vfs_read()?;
         let (_t, idx) = g.resolve_fs(path);
         if idx == usize::MAX { return None; }
         if let Some(fs) = g.concurrent(idx) {
-            if let Some(r) = fs.leer_compartido(path, offset, buf) { return Some(r); }
+            if let Some(r) = fs.read_shared(path, offset, buf) { return Some(r); }
         }
     }
-    with_fs(path, |fs| fs.leer(path, offset, buf))
+    with_fs(path, |fs| fs.read(path, offset, buf))
 }
 
 /// [2.2.0] `stat`/`lstat` de `path`. `None`: no es de un sistema del contrato
 /// (o se abortó un intento sin el cerrojo grande); `Some(None)`: lo es pero no
-/// hay sistema que lo sirva. Si el sistema admite `metadatos` simultáneos, con
+/// hay sistema que lo sirva. Si el sistema admite `metadata` simultáneos, con
 /// el cerrojo del VFS compartido: dos `stat` en dos CPU no se esperan.
-pub fn metadata_of(path: &str, follow: bool) -> Option<Option<crate::fs::Resultado<crate::fs::Metadatos>>> {
+pub fn metadata_of(path: &str, follow: bool) -> Option<Option<crate::fs::FsResult<crate::fs::Metadata>>> {
     if is_virtual_path(path) { return None; }
     {
         let g = acquire_vfs_read()?;
         let (t, idx) = g.resolve_fs(path);
         if idx == usize::MAX { return None; }
         if let Some(fs) = g.concurrent(idx) {
-            return Some(Some(if follow { fs.metadatos(path) } else { fs.metadatos_sin_seguir(path) }));
+            return Some(Some(if follow { fs.metadata(path) } else { fs.symlink_metadata(path) }));
         }
         if t != FsType::RamFs && !g.has_generic(idx) { return None; }
     }
-    let r = with_fs(path, |fs| if follow { fs.metadatos(path) } else { fs.metadatos_sin_seguir(path) });
+    let r = with_fs(path, |fs| if follow { fs.metadata(path) } else { fs.symlink_metadata(path) });
     if r.is_none() && crate::arch::bkl::attempt_aborted() { return None; }
     Some(r)
 }
 
 /// [CICLO 51] Ejecuta `f` sobre el sistema de ficheros que sirve `path`
-/// (como `&mut dyn SistemaDeFicheros`). `None` si la ruta no pertenece a un
+/// (como `&mut dyn FileSystem`). `None` si la ruta no pertenece a un
 /// sistema bajo el contrato (FAT32 raíz, devfs, procfs).
 /// usrmerge (Debian): /bin, /sbin, /lib y /lib64 son enlaces a /usr/* en las
 /// distribuciones modernas. Portix los conserva como directorios reales (como
@@ -164,7 +164,7 @@ pub fn usrmerge_suffix(path: &str) -> Option<&str> {
     None
 }
 
-pub fn with_fs<R>(path: &str, f: impl FnOnce(&mut dyn crate::fs::SistemaDeFicheros) -> R) -> Option<R> {
+pub fn with_fs<R>(path: &str, f: impl FnOnce(&mut dyn crate::fs::FileSystem) -> R) -> Option<R> {
     if is_virtual_path(path) { return None; }
     let mut g = acquire_vfs()?;
     let (t, idx) = g.resolve_fs(path);

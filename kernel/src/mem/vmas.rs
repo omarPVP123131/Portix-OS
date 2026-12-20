@@ -203,7 +203,7 @@ pub fn fill_from_file(cr3: u64, vaddr: usize, frame: &mut [u8]) -> Fill {
     // página siguiente al fin; aquí la cola queda a cero, como el .bss).
     let mut done = 0usize;
     while done < frame.len() {
-        let (reason, err) = match crate::drivers::storage::vfs::with_fs(path_str, |fs| fs.leer(path_str, off + done as u64, &mut frame[done..])) {
+        let (reason, err) = match crate::drivers::storage::vfs::with_fs(path_str, |fs| fs.read(path_str, off + done as u64, &mut frame[done..])) {
             Some(Ok(n)) if n > 0 => { done += n; continue }
             Some(Ok(_)) => ("lectura 0", 0),
             Some(Err(e)) => ("error del fs", e as i64),

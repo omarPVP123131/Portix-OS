@@ -4,21 +4,21 @@
 
 use super::*;
 
-/// [2.1.0] `Stat` a partir de los metadatos del contrato `SistemaDeFicheros`.
+/// [2.1.0] `Stat` a partir de los metadatos del contrato `FileSystem`.
 /// Única copia para stat, lstat y fstat: antes eran tres y sólo stat copiaba
 /// mtime, así que `ls -l`, `find -newer` o `tar` (lstat/statx NOFOLLOW) veían
 /// todas las fechas en 1970. [T-172] atime y ctime son los del inodo (antes
-/// `Metadatos` sólo guardaba mtime y los tres campos lo repetían).
-fn stat_from_metadata(st: &mut Stat, path: &str, m: &crate::fs::Metadatos) {
-    st.st_mode = m.modo;
+/// `Metadata` sólo guardaba mtime y los tres campos lo repetían).
+fn stat_from_metadata(st: &mut Stat, path: &str, m: &crate::fs::Metadata) {
+    st.st_mode = m.mode;
     st.st_uid = m.uid;
     st.st_gid = m.gid;
-    st.st_size = m.tam as i64;
+    st.st_size = m.size as i64;
     st.st_ino = m.ino;
     st.st_dev = vfs::st_dev_of(path);
     st.st_blksize = 4096;
     // [T-001] bloques reales asignados (ficheros dispersos); ramfs no los cuenta
-    st.st_blocks = if m.bloques > 0 || m.tam == 0 { m.bloques as i64 } else { (st.st_size + 511) / 512 };
+    st.st_blocks = if m.blocks > 0 || m.size == 0 { m.blocks as i64 } else { (st.st_size + 511) / 512 };
     st.st_nlink = m.nlink as u64;
     st.st_mtime = m.mtime as i64;
     st.st_atime = m.atime as i64;
@@ -143,14 +143,14 @@ fn stat_one_node(path: &str) -> Result<StatNode, i32> {
         };
     }
     let mut st = Stat::default();
-    // [CICLO 51] metadatos por el contrato `SistemaDeFicheros`; errno exacto.
-    // [2.2.0] Con el VFS compartido si el sistema lo admite (`vfs::metadatos_de`).
+    // [CICLO 51] metadatos por el contrato `FileSystem`; errno exacto.
+    // [2.2.0] Con el VFS compartido si el sistema lo admite (`vfs::metadata_of`).
     if let Some(r) = vfs::metadata_of(path, true) {
         return match r {
-            Some(Ok(m)) if m.modo & 0o170000 == 0o120000 => {
+            Some(Ok(m)) if m.mode & 0o170000 == 0o120000 => {
                 // [T-257] El sistema no lo siguió: se lee el destino y se
                 // vuelve a resolver desde el VFS.
-                match vfs::with_fs(path, |fs| fs.leer_enlace(path)) {
+                match vfs::with_fs(path, |fs| fs.readlink(path)) {
                     Some(Ok(d)) if !d.is_empty() => Ok(StatNode::Link(link_target(path, &d))),
                     Some(Ok(_)) => Err(-2), // destino vacío: ENOENT, como Linux
                     Some(Err(e)) => Err(-e),
@@ -274,7 +274,7 @@ pub(super) fn fstat_inner(fd: i32) -> Result<Stat, i32> {
         process::FdType::FsFile(info) => {
             let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("");
             // [T-001] fstat por el contrato: inodo, nlink y bloques reales (no inventados).
-            if let Some(Ok(m)) = crate::drivers::storage::vfs::with_fs(path_str, |fs| fs.metadatos(path_str)) {
+            if let Some(Ok(m)) = crate::drivers::storage::vfs::with_fs(path_str, |fs| fs.metadata(path_str)) {
                 stat_from_metadata(&mut st, path_str, &m);
             } else if let Some((mode, uid, gid, sz, is_dir, _is_symlink)) = crate::drivers::storage::vfs::meta_fs(path_str) {
                 st.st_mode = mode;
@@ -365,7 +365,7 @@ pub(super) fn sys_lstat(path_ptr: usize, statbuf_ptr: usize) -> i64 {
     let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
 
     {
-        // [CICLO 51] contrato `SistemaDeFicheros` (lstat no sigue el enlace: metadatos del propio nodo)
+        // [CICLO 51] contrato `FileSystem` (lstat no sigue el enlace: metadatos del propio nodo)
         let stat_res = match vfs::metadata_of(path, false).flatten() {
             Some(Ok(m)) => {
                 let mut st = Stat::default();

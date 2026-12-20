@@ -84,10 +84,13 @@ si no hay disco de persistencia.
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3297/3297/0** en la run
-  [50676431812](https://github.com/omarPVP123131/Portix-OS/actions/runs/50676431812) (`19a2b89`).
+  [50681298515](https://github.com/omarPVP123131/Portix-OS/actions/runs/50681298515) (`9de4721`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** la 2.2.0-alpha.18 (certificada con 3293). Empieza la etapa R (RFC-0026): `process/`,
+- **Lo último:** la 2.2.0-alpha.19 (certificada con 3297), la primera que la CI publica sola: el
+  teclado español y latinoamericano, con teclas muertas, elegido en la barra de `portix-wm` y recordado
+  al reiniciar (T-229), y la etapa R en `fs/`, `net/`, `portix-rt` y `portix-wm` (T-264, T-265, T-267
+  y T-268). Antes, la 2.2.0-alpha.18 (certificada con 3293). Empieza la etapa R (RFC-0026): `process/`,
   `syscall/`, `mem/`, `arch/`, `boot/` y `drivers/` tienen los nombres en inglés y ningún fichero de más
   de 800 líneas, sin cambiar lo que hacen (T-261, T-076, T-262 y T-263), y un comprobador impide que
   vuelvan los nombres en español o crezcan los ficheros gigantes (T-259 y T-260). El escritorio se abre

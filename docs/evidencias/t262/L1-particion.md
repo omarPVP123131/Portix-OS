@@ -157,5 +157,6 @@ enlazar si cambia solo la macro.
   - `check_repo.py` (886 pruebas de anfitrión; nombres: 10 115 entradas en 411 ficheros; tamaño: 30
     ficheros).
 - `--trozo base` da **187/187/0**.
-- Suite completa en la CI: pendiente de la run del commit.
+- Suite completa en la CI: **3293/3293/0**, run 50577089955, `a5c427b`, con todos los jobs en verde al primer
+  intento.
 - Los nombres en español de la zona pasan al inglés en la parte 2.

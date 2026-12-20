@@ -137,4 +137,6 @@ de lo que explican.
   entradas en 386 ficheros; tamaño: 21 ficheros).
 - `--trozo base` da **187/187/0**, con la raíz en NVMe (T-209), la instalación en disco (T-111) y el
   apagado ACPI.
+- Suite completa en la CI: **3293/3293/0**, run 50588518386, `cc31c1c`, con todos los jobs en verde al primer
+  intento.
 - Los nombres en español de la zona pasan al inglés en la parte 2.

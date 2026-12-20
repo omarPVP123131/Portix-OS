@@ -26,13 +26,22 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "scripts"))
 
 WM = RAIZ / "userland" / "bin" / "portix-wm" / "src" / "main.rs"
+# [T-268] main.rs se partió en submódulos (y `main()` en los pasos de main_loop.rs): se leen todos.
+WM_MODULES = ("main", "main_loop", "calculator", "sessions", "help", "doom", "window", "draw", "args")
+WL = RAIZ / "userland" / "bin" / "portix-wl" / "src" / "real.rs"
 SONDA = RAIZ / "scripts" / "sonda_doom.py"
 GUION = RAIZ / "scripts" / "ci_sonda_doom.sh"
 FLUJO = RAIZ / ".github" / "workflows" / "sonda-gui.yml"
 
 
 def wm() -> str:
-    return WM.read_text(encoding="utf-8")
+    return "\n".join((WM.parent / f"{m}.rs").read_text(encoding="utf-8") for m in WM_MODULES)
+
+
+def wl() -> str:
+    """real.rs y sus submódulos de real/ (T-268)."""
+    return "\n".join([WL.read_text(encoding="utf-8")] +
+                     [f.read_text(encoding="utf-8") for f in sorted((WL.parent / "real").glob("*.rs"))])
 
 
 def sonda():
@@ -108,7 +117,7 @@ class LanzadorDelEscritorio(unittest.TestCase):
         self.assertNotRegex(t, r"server\.launch_exec\(", "ningún cliente se lanza sin pasar por entorno_de")
 
     def test_el_entorno_extra_llega_al_execve(self):
-        r = (RAIZ / "userland" / "bin" / "portix-wl" / "src" / "real.rs").read_text(encoding="utf-8")
+        r = wl()
         cuerpo = r.split("fn spawn_wayland_process_env(", 1)[1].split("\n}\n", 1)[0]
         extra = cuerpo.index("for v in extra_env")
         self.assertLess(cuerpo.index('b"HOME=/root\\0"'), extra)
@@ -131,7 +140,7 @@ class Compositor(unittest.TestCase):
     def test_un_frame_uniforme_se_compone_y_no_corta_al_cliente(self):
         # DOOM y SDL2 empiezan con un frame negro: antes portix-wl lo tomaba por error de
         # protocolo (rc=-22) y el cliente moría por SIGPIPE (run 49642763329).
-        r = (RAIZ / "userland" / "bin" / "portix-wl" / "src" / "real.rs").read_text(encoding="utf-8")
+        r = wl()
         self.assertNotIn("buffer uniforme: no se acepta", r)
         cuerpo = r.split("        if nonuniform {\n            self.valid_frames += 1;", 1)
         self.assertEqual(len(cuerpo), 2, "el frame no uniforme sigue siendo el que cuenta como ventana")

@@ -5,8 +5,6 @@
 8311 scripts/headless_runner.py
 3143 scripts/build.py
 2749 userland/bin/dbg/src/main.rs
-2612 userland/bin/portix-wl/src/real.rs
-2127 userland/bin/portix-wm/src/main.rs
 2049 kernel/src/console/terminal/commands/disk.rs
 1611 userland/bin/portix-bench/src/main.rs
 1211 userland/bin/python/src/main.rs

@@ -3,9 +3,9 @@
 - **Estado:** Aprobada (2026-12-19: decisiones del usuario; etapa R en curso tras cerrar T-112)
 - **Etapa:** R
 - **Depende de:** RFC-0024 (regla 12 y pregunta 6), RFC-0003 (orden de trabajo), RFC-0008 (objetos y concurrencia)
-- **Tickets:** T-259 … T-273, T-076 (orden: T-112, T-259, T-260, T-261, T-076, T-262 … T-273)
+- **Tickets:** T-259 … T-273, T-280, T-281, T-076 (orden: T-112, T-259, T-260, T-261, T-076, T-262 … T-268, T-280, T-269 … T-272, T-281, T-273)
 - **Sustituye / absorbe:** la pregunta 6 de RFC-0024 (la regla 12 en el código que ya existe); T-076 (dividir `syscall/mod.rs`), que pasa de la etapa D a la R
-- **Creada:** 2026-12-19 · **Última revisión:** 2026-12-19
+- **Creada:** 2026-12-19 · **Última revisión:** 2026-12-20
 
 ## Resumen
 
@@ -99,6 +99,8 @@ del núcleo hacia fuera, y el runner al final, para no mover la red de seguridad
 | T-271 | `build.py` y el resto de `scripts/` |
 | T-272 | `headless_runner.py`, en un paquete con una sección por módulo |
 | T-273 | Adelantar la arquitectura: qué sale primero del núcleo |
+| T-280 | Nombres de fichero y de directorio en inglés: el comprobador los mira y congela los que había |
+| T-281 | `userland/c_linux/` y `userland/linux-gui/`, que no estaban en ninguna zona |
 
 **6. Después, la arquitectura.** Con el código ordenado, T-273 propone el orden para adelantar lo que ya
 está aprobado en D y E y que saca piezas del núcleo o quita el cerrojo grande: T-073 … T-075 (objetos y
@@ -129,7 +131,8 @@ Ninguna abierta. T-273 traerá la pregunta del orden de la arquitectura cuando l
 
 - Ningún fichero de código pasa de 800 líneas y `scripts/deuda_tamano.txt` está vacía, o cada excepción está
   justificada en esta RFC.
-- El comprobador de nombres no encuentra identificadores en español en todo el árbol (no solo en el diff).
+- El comprobador de nombres no encuentra identificadores en español en todo el árbol (no solo en el diff), ni
+  nombres de fichero o de directorio en español (`scripts/file_name_debt.txt` vacía, T-280).
 - La suite completa certifica con el mismo total que al empezar la etapa, y cada ticket de zona dejó su evidencia
   en `docs/evidencias/`.
 - T-273 decidido por el usuario: los tickets de D y E que se adelantan tienen prioridad y orden nuevos.
@@ -139,6 +142,7 @@ Ninguna abierta. T-273 traerá la pregunta del orden de la arquitectura cuando l
 | Commit | Cambio |
 |---|---|
 | — | RFC nueva y aprobada con las decisiones del usuario del 2026-12-19; tickets T-259 … T-273 y T-076 |
+| — | 2026-12-20, petición del usuario: también los nombres de fichero en inglés; T-280 (comprobador y deuda) y T-281 (`c_linux/` y `linux-gui/`, sin zona) |
 | — | T-260 hecho: `scripts/code_order.py`, glosario y las dos deudas congeladas (nombres y tamaño) |
 | `b30a25a` | T-261, parte 1: `process/` partido en módulos de menos de 800 líneas, sin cambiar lo que hace |
 | `ce65c88` | T-259 hecho: «Comprobaciones del repositorio» en verde en tres runs seguidas |

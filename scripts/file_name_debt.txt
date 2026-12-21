@@ -1,0 +1,208 @@
+# Deuda congelada de nombres de fichero en español (T-280, RFC-0026). Una línea por fichero:
+# «ruta: palabras». Solo baja: un fichero nuevo, o renombrado, con una palabra en español en su nombre o
+# en el de sus directorios hace fallar scripts/code_order.py. Salen con --actualizar-deuda cuando su zona
+# los renombra (T-266, T-269 … T-272, T-281). No se edita a mano para añadir.
+kernel/src/console/terminal/commands/consola.rs: consola
+kernel/src/system/autocomprobacion.rs: autocomprobacion
+kernel/src/system/nombres_linux.rs: nombres
+kernel/src/system/recuperacion.rs: recuperacion
+kernel/src/ui/escritorio.rs: escritorio
+kernel/src/ui/pantalla_vt.rs: pantalla
+scripts/abi_inventario.py: inventario
+scripts/agregar_trozos.py: agregar trozos
+scripts/analizar_t032_reintentos.py: analizar reintentos
+scripts/analizar_t032_srst.py: analizar
+scripts/analizar_t032_traza.py: analizar traza
+scripts/auditar_evidencia_b203.py: auditar evidencia
+scripts/auditoria_pruebas.py: auditoria pruebas
+scripts/c_del_repo.py: del
+scripts/captura_png.py: captura
+scripts/ci_arranque.py: arranque
+scripts/ci_cache_fuentes.py: fuentes
+scripts/ci_fases_build.py: fases
+scripts/ci_sonda_doom.sh: sonda
+scripts/ci_sonda_gui.sh: sonda
+scripts/ci_sonda_sin_base.sh: sonda sin
+scripts/ci_suite_serie.sh: serie
+scripts/ci_tiempos.sh: tiempos
+scripts/codigo_vivo.py: codigo vivo
+scripts/comparar_sin_base.py: comparar sin
+scripts/crear_t032_imagen_prueba.py: crear imagen prueba
+scripts/empaquetar_release.py: empaquetar
+scripts/entorno.sh: entorno
+scripts/evidencia_testing.py: evidencia
+scripts/forensia.py: forensia
+scripts/generar_abi_doc.py: generar
+scripts/generar_nombres_linux.py: generar nombres
+scripts/linea_base.py: linea
+scripts/paquetes_base.py: paquetes
+scripts/pcc_prueba.c: prueba
+scripts/pcc_prueba2.c: prueba
+scripts/pcc_prueba3.c: prueba
+scripts/perfil_kvm.py: perfil
+scripts/preparar_t006_weston.sh: preparar
+scripts/probar_prerequisitos.py: probar prerequisitos
+scripts/prueba_red.py: prueba
+scripts/prueba_t001.sh: prueba
+scripts/prueba_t002.sh: prueba
+scripts/prueba_t003.sh: prueba
+scripts/prueba_t004.sh: prueba
+scripts/prueba_t004b.sh: prueba
+scripts/prueba_t004c.sh: prueba
+scripts/prueba_t013.sh: prueba
+scripts/prueba_t015.sh: prueba
+scripts/prueba_t1.sh: prueba
+scripts/prueba_t1b.sh: prueba
+scripts/prueba_tcc.c: prueba
+scripts/qmp_seguro.py: seguro
+scripts/referencia/linux-6.12-unistd_64.h: referencia
+scripts/reglas_c.py: reglas
+scripts/rust_anfitrion.py: anfitrion
+scripts/rutas_imagenes.py: rutas imagenes
+scripts/sonda_ata_b203.py: sonda
+scripts/sonda_compilar_gui_linux.py: sonda compilar
+scripts/sonda_doom.py: sonda
+scripts/sonda_ecosistema_gui_linux.py: sonda ecosistema
+scripts/sonda_imagen_t029.py: sonda imagen
+scripts/sonda_java_reuso_b203.py: sonda reuso
+scripts/sonda_java_version_b203.py: sonda
+scripts/sonda_marcos_b203.py: sonda marcos
+scripts/sonda_sin_base.py: sonda sin
+scripts/sonda_smp_b203.py: sonda
+scripts/sonda_spawn_cierre.py: sonda cierre
+scripts/sonda_t006_drm.py: sonda
+scripts/sonda_t006_kmscube_cr.py: sonda
+scripts/sonda_t006_ppoll.py: sonda
+scripts/sonda_t006_ppoll_glibc.py: sonda
+scripts/sonda_t006_ppoll_ignarrival.py: sonda
+scripts/sonda_t006_ppoll_ignpend.py: sonda
+scripts/sonda_t006_ppoll_native.py: sonda
+scripts/sonda_t006_ppoll_readonly.py: sonda
+scripts/sonda_t006_sigreset.py: sonda
+scripts/sonda_t006_sigsuspend.py: sonda
+scripts/sonda_t006_sigsuspend_glibc.py: sonda
+scripts/sonda_t006_sigsuspend_ignarrival.py: sonda
+scripts/sonda_t006_sigsuspend_ignpend.py: sonda
+scripts/sonda_t006_unix.py: sonda
+scripts/sonda_t006_wayland.py: sonda
+scripts/sonda_t021_espacio.py: sonda espacio
+scripts/sonda_t023_trazas.py: sonda trazas
+scripts/sonda_t024_accept4.py: sonda
+scripts/sonda_t031_b203.py: sonda
+scripts/sonda_t032_hgdb.py: sonda
+scripts/sonda_t032_inyeccion_gdb.py: sonda inyeccion
+scripts/sonda_t032_topologias.py: sonda topologias
+scripts/sonda_t033_exec_lifecycle.py: sonda
+scripts/sonda_t033_exit_contract_negative.py: sonda
+scripts/sonda_t035_b203.py: sonda
+scripts/sonda_t035_uefi.py: sonda
+scripts/sonda_t046_stage2.py: sonda
+scripts/sondas/t005_hilos.c: sondas hilos
+scripts/sondas/t007_rust.rs: sondas
+scripts/sondas/t008_nasm.asm: sondas
+scripts/sondas/t009_python.py: sondas
+scripts/sondas/t015_sueno.rs: sondas sueno
+scripts/sondas/t017_exec_hilo.c: sondas hilo
+scripts/sondas/t018_futex_pi.c: sondas
+scripts/sondas/t028_reloj.rs: sondas reloj
+scripts/sondas/t033_exec_lifecycle.rs: sondas
+scripts/sondas/t033_smp.rs: sondas
+scripts/sondas/t034_exit_group.rs: sondas
+scripts/sondas/t035_memoria.rs: sondas memoria
+scripts/sondas/t237_iconv.c: sondas
+scripts/subir_version.py: subir
+scripts/tablero.py: tablero
+scripts/test_abi_inventario.py: inventario
+scripts/test_agregar_trozos.py: agregar trozos
+scripts/test_analizar_t032_reintentos.py: analizar reintentos
+scripts/test_analizar_t032_srst.py: analizar
+scripts/test_analizar_t032_traza.py: analizar traza
+scripts/test_auditar_evidencia_b203.py: auditar evidencia
+scripts/test_c_del_repo.py: del
+scripts/test_ci_cache_fuentes.py: fuentes
+scripts/test_ci_fases_build.py: fases
+scripts/test_crear_t032_imagen_prueba.py: crear imagen prueba
+scripts/test_diagnostico_t024.py: diagnostico
+scripts/test_linea_base.py: linea
+scripts/test_modulos_vivos.py: modulos vivos
+scripts/test_perfil_kvm.py: perfil
+scripts/test_probar_prerequisitos.py: probar prerequisitos
+scripts/test_publicar_alpha.py: publicar
+scripts/test_qmp_seguro.py: seguro
+scripts/test_rutas_build_b203.py: rutas
+scripts/test_rutas_headless_b203.py: rutas
+scripts/test_serie_sin_binarios.py: serie sin binarios
+scripts/test_sin_banners_falsos.py: sin falsos
+scripts/test_sonda_ata_b203.py: sonda
+scripts/test_sonda_doom.py: sonda
+scripts/test_sonda_gui_ci.py: sonda
+scripts/test_sonda_imagen_t029.py: sonda imagen
+scripts/test_sonda_java_version_b203.py: sonda
+scripts/test_sonda_marcos_b203.py: sonda marcos
+scripts/test_sonda_smp_b203.py: sonda
+scripts/test_sonda_t006_kmscube_cr.py: sonda
+scripts/test_sonda_t006_ppoll.py: sonda
+scripts/test_sonda_t006_ppoll_glibc.py: sonda
+scripts/test_sonda_t006_ppoll_ignarrival.py: sonda
+scripts/test_sonda_t006_ppoll_ignpend.py: sonda
+scripts/test_sonda_t006_ppoll_native.py: sonda
+scripts/test_sonda_t006_ppoll_readonly.py: sonda
+scripts/test_sonda_t006_sigreset.py: sonda
+scripts/test_sonda_t006_sigsuspend.py: sonda
+scripts/test_sonda_t006_sigsuspend_glibc.py: sonda
+scripts/test_sonda_t006_sigsuspend_ignarrival.py: sonda
+scripts/test_sonda_t006_sigsuspend_ignpend.py: sonda
+scripts/test_sonda_t006_unix.py: sonda
+scripts/test_sonda_t022.py: sonda
+scripts/test_sonda_t023.py: sonda
+scripts/test_sonda_t024.py: sonda
+scripts/test_sonda_t032_hgdb.py: sonda
+scripts/test_sonda_t032_inyeccion_gdb.py: sonda inyeccion
+scripts/test_sonda_t032_topologias.py: sonda topologias
+scripts/test_sonda_t035_b203.py: sonda
+scripts/test_sonda_t046_stage2.py: sonda
+scripts/test_subir_version.py: subir
+scripts/test_t048_reader_sin_bloqueo.py: sin bloqueo
+scripts/test_t111_ventanas_host.py: ventanas
+scripts/test_t112_consola_host.py: consola
+scripts/test_t217_reglas_c.py: reglas
+scripts/test_t222_codigo_vivo.py: codigo vivo
+scripts/test_t227_fuente_host.py: fuente
+scripts/test_t229_teclado_host.py: teclado
+scripts/test_trazas_una_linea.py: trazas una linea
+scripts/test_verificaciones_b203.py: verificaciones
+scripts/test_verificaciones_java_b203.py: verificaciones
+scripts/test_verificaciones_t029.py: verificaciones
+scripts/test_verificaciones_t033_marcos.py: verificaciones marcos
+scripts/test_verificaciones_t033_smp.py: verificaciones
+scripts/test_verificaciones_t033_tlb.py: verificaciones
+scripts/test_verificaciones_t034.py: verificaciones
+scripts/test_verificaciones_t035_memoria.py: verificaciones memoria
+scripts/test_verificar_changelog.py: verificar
+scripts/test_verificar_enlaces.py: verificar enlaces
+scripts/test_verificar_estado.py: verificar estado
+scripts/test_verificar_reglas.py: verificar reglas
+scripts/test_verificar_semantica.py: verificar semantica
+scripts/test_verificar_sin_sustrato.py: verificar sin sustrato
+scripts/verificaciones_b203.py: verificaciones
+scripts/verificaciones_java_b203.py: verificaciones
+scripts/verificaciones_t029.py: verificaciones
+scripts/verificaciones_t033_marcos.py: verificaciones marcos
+scripts/verificaciones_t033_smp.py: verificaciones
+scripts/verificaciones_t033_tlb.py: verificaciones
+scripts/verificaciones_t034.py: verificaciones
+scripts/verificaciones_t035_memoria.py: verificaciones memoria
+scripts/verificar_changelog.py: verificar
+scripts/verificar_enlaces.py: verificar enlaces
+scripts/verificar_estado.py: verificar estado
+scripts/verificar_reglas.py: verificar reglas
+scripts/verificar_semantica.py: verificar semantica
+scripts/verificar_sin_sustrato.py: verificar sin sustrato
+userland/bin/paralelo/src/main.rs: paralelo
+userland/bin/pkg/src/espacio.rs: espacio
+userland/bin/pkg/src/presupuesto.rs: presupuesto
+userland/bin/pkg/src/sha256_estado.rs: estado
+userland/bin/recuperacion/src/main.rs: recuperacion
+userland/c_linux/px-banco.c: banco
+userland/linux-gui/compilar.sh: compilar
+userland/linux-gui/compilar_ecosistema.sh: compilar ecosistema

@@ -193,6 +193,36 @@ class Check(unittest.TestCase):
         self.assertEqual([f for f in self.run_check(root) if "leer_tabla" in f], [])
         self.assertIn("`tabla`", " ".join(self.run_check(root)))
 
+    def file_check(self, root: Path) -> list[str]:
+        return co.problems(co.scan(root), co.read_names_debt(root), co.read_size_debt(root),
+                           co.read_file_names_debt(root))
+
+    def test_spanish_file_and_directory_names_are_found(self):
+        lexicon = co.Lexicon({"tabla", "proceso", "leer"}, {"util"})
+        self.assertEqual(co.spanish_path_words("kernel/src/tabla/read.rs", lexicon), ["tabla"])
+        self.assertEqual(co.spanish_path_words("scripts/leer-proceso.sh", lexicon), ["leer", "proceso"])
+        self.assertEqual(co.spanish_path_words("kernel/src/util/fmt.rs", lexicon), [], "palabra permitida")
+        self.assertEqual(co.spanish_path_words("scripts/sonda_t1_reintentos.py", lexicon), ["reintentos"],
+                         "palabras de FILE_NAME_WORDS")
+        self.assertEqual(co.spanish_path_words("scripts/process_table.py", lexicon), [])
+
+    def test_new_spanish_file_name_fails_and_frozen_one_passes(self):
+        root = self.frozen_tree({"kernel/tabla.rs": "fn read() {}\n"})
+        co.write_file_names_debt(co.scan(root).paths, root)
+        self.assertEqual(self.file_check(root), [])
+        (root / "kernel/hijo.rs").write_text("fn read() {}\n", encoding="utf-8")
+        failures = self.file_check(root)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("kernel/hijo.rs: nombre de fichero en español (hijo)", failures[0])
+
+    def test_renaming_to_another_spanish_name_fails(self):
+        root = self.frozen_tree({"kernel/tabla.rs": "fn read() {}\n"})
+        co.write_file_names_debt(co.scan(root).paths, root)
+        (root / "kernel/tabla.rs").rename(root / "kernel/proceso.rs")
+        self.assertIn("kernel/proceso.rs", " ".join(self.file_check(root)))
+        (root / "kernel/proceso.rs").rename(root / "kernel/table.rs")
+        self.assertEqual(self.file_check(root), [], "el nombre en inglés pasa; la entrada vieja solo sobra")
+
     def test_legacy_and_skipped_dirs_do_not_count(self):
         root = self.frozen_tree({})
         for rel in ("legacy/x.c", "kernel/target/y.rs", "docs/z.py"):
@@ -205,7 +235,8 @@ class Repository(unittest.TestCase):
     def test_repository_is_in_order(self):
         """El árbol real pasa: lo que había está congelado y no ha entrado nada nuevo."""
         result = co.scan()
-        self.assertEqual(co.problems(result, co.read_names_debt(), co.read_size_debt()), [])
+        self.assertEqual(co.problems(result, co.read_names_debt(), co.read_size_debt(),
+                                     co.read_file_names_debt()), [])
 
     def test_check_repo_runs_it(self):
         text = (co.ROOT / "scripts/check_repo.py").read_text(encoding="utf-8")

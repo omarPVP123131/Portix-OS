@@ -15,6 +15,10 @@ fuera: son históricas.
   llamar a una función de una zona que aún no se ha renombrado no es inventar un nombre.
 - **Tamaño.** Ningún fichero pasa de 800 líneas. Los que ya pasaban están en
   `scripts/deuda_tamano.txt` con su tamaño, y no pueden crecer.
+- **Nombres de fichero (T-280).** Ni el fichero ni sus directorios (sin contar la zona ni la extensión)
+  llevan palabras en español, con el mismo léxico. Los que ya las llevaban están en
+  `scripts/file_name_debt.txt` y salen cuando su zona los renombra; uno nuevo, o uno renombrado a otro
+  nombre en español, falla.
 
 Las dos deudas solo bajan. Cuando una zona se reordena (T-261 … T-272), sus entradas salen con
 `--actualizar-deuda`, que quita lo que ya no está y baja los tamaños, pero nunca añade nada.
@@ -48,6 +52,10 @@ LEXICON_FILE = "scripts/spanish_words.txt"
 GLOSSARY_FILE = "docs/GLOSARIO_CODIGO.md"
 NAMES_DEBT_FILE = "scripts/deuda_nombres.txt"
 SIZE_DEBT_FILE = "scripts/deuda_tamano.txt"
+FILE_NAMES_DEBT_FILE = "scripts/file_name_debt.txt"
+# Palabras de nombres de fichero que el léxico no trae (compuestas o poco frecuentes). No van al léxico
+# porque también están en identificadores congelados con otra forma.
+FILE_NAME_WORDS = {"autocomprobacion", "forensia", "prerequisitos", "reintentos", "topologias"}
 
 # T-267: no empieza detrás de una cifra, para que `0x2de92c6f` o `1u32` no cuenten como nombres.
 IDENTIFIER = re.compile(r"(?<!\w)[^\W\d]\w*", re.UNICODE)
@@ -340,6 +348,16 @@ def spanish_identifiers(path: Path, lexicon: Lexicon, source: str | None = None)
     return found
 
 
+def spanish_path_words(rel: str, lexicon: Lexicon) -> list[str]:
+    """Palabras en español del nombre de un fichero y de sus directorios, sin la zona ni la extensión."""
+    found: list[str] = []
+    for part in rel.split("/")[1:]:
+        stem = part.split(".", 1)[0].replace("-", "_")
+        words = lexicon.spanish_words(stem) + [w for w in words_of(stem) if w.lower() in FILE_NAME_WORDS]
+        found += [w.lower() for w in words if w.lower() not in found]
+    return found
+
+
 def line_count(path: Path) -> int:
     with path.open("rb") as f:
         return sum(1 for _ in f)
@@ -356,6 +374,28 @@ DEBT_HEADER_SIZE = """# Deuda congelada de tamaño (T-260, RFC-0026): ficheros d
 # tenían al congelarse. No pueden crecer; salen de aquí cuando su zona se reordena
 # (scripts/code_order.py --actualizar-deuda).
 """
+DEBT_HEADER_FILES = """# Deuda congelada de nombres de fichero en español (T-280, RFC-0026). Una línea por fichero:
+# «ruta: palabras». Solo baja: un fichero nuevo, o renombrado, con una palabra en español en su nombre o
+# en el de sus directorios hace fallar scripts/code_order.py. Salen con --actualizar-deuda cuando su zona
+# los renombra (T-266, T-269 … T-272, T-281). No se edita a mano para añadir.
+"""
+
+
+def read_file_names_debt(root: Path = ROOT) -> dict[str, list[str]]:
+    debt: dict[str, list[str]] = {}
+    path = root / FILE_NAMES_DEBT_FILE
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("#") or ":" not in line:
+                continue
+            rel, words = line.split(":", 1)
+            debt[rel.strip()] = words.split()
+    return debt
+
+
+def write_file_names_debt(debt: dict[str, list[str]], root: Path = ROOT) -> None:
+    lines = [f"{rel}: {' '.join(words)}" for rel, words in sorted(debt.items())]
+    (root / FILE_NAMES_DEBT_FILE).write_text(DEBT_HEADER_FILES + "\n".join(lines) + "\n", encoding="utf-8")
 
 
 def read_names_debt(root: Path = ROOT) -> dict[str, set[str]]:
@@ -396,22 +436,28 @@ def write_size_debt(debt: dict[str, int], root: Path = ROOT) -> None:
 class Scan:
     names: dict[str, dict[str, int]]   # ruta → {identificador en español: línea}
     sizes: dict[str, int]              # ruta → líneas
+    paths: dict[str, list[str]] = field(default_factory=dict)  # ruta → palabras en español de su nombre
 
 
 def scan(root: Path = ROOT, lexicon: Lexicon | None = None) -> Scan:
     lexicon = lexicon or load_lexicon(root)
-    names, sizes = {}, {}
+    names, sizes, paths = {}, {}, {}
     for path in code_files(root):
         rel = path.relative_to(root).as_posix()
         found = spanish_identifiers(path, lexicon)
         if found:
             names[rel] = found
         sizes[rel] = line_count(path)
-    return Scan(names, sizes)
+        words = spanish_path_words(rel, lexicon)
+        if words:
+            paths[rel] = words
+    return Scan(names, sizes, paths)
 
 
-def problems(result: Scan, names_debt: dict[str, set[str]], size_debt: dict[str, int]) -> list[str]:
-    """Lo que hace fallar la comprobación; vacío si todo está en orden."""
+def problems(result: Scan, names_debt: dict[str, set[str]], size_debt: dict[str, int],
+             file_debt: dict[str, list[str]] | None = None) -> list[str]:
+    """Lo que hace fallar la comprobación; vacío si todo está en orden. Sin `file_debt` no se miran los
+    nombres de fichero."""
     failures = []
     # Un nombre congelado vale en cualquier fichero: una línea nueva puede llamar a una función en
     # español de otra zona que aún no se ha renombrado. Lo que falla es un nombre en español nuevo.
@@ -427,6 +473,11 @@ def problems(result: Scan, names_debt: dict[str, set[str]], size_debt: dict[str,
             failures.append(f"{rel}: {count} líneas; el tope es {MAX_LINES} (parte el fichero por responsabilidad)")
         elif limit is not None and count > limit:
             failures.append(f"{rel}: {count} líneas; estaba congelado en {limit} ({SIZE_DEBT_FILE}) y no puede crecer")
+    if file_debt is not None:
+        for rel, words in sorted(result.paths.items()):
+            if rel not in file_debt:
+                failures.append(f"{rel}: nombre de fichero en español ({', '.join(words)}); ponle el nombre en "
+                                f"inglés del glosario ({GLOSSARY_FILE})")
     return failures
 
 
@@ -477,11 +528,12 @@ def main(argv: list[str]) -> int:
             print(f"{line}: {name}")
         return 0
     result = scan()
-    names_debt, size_debt = read_names_debt(), read_size_debt()
+    names_debt, size_debt, file_debt = read_names_debt(), read_size_debt(), read_file_names_debt()
     if argv == ["--congelar"]:
         names, sizes = frozen_debt(result)
         write_names_debt(names)
         write_size_debt(sizes)
+        write_file_names_debt(result.paths)
         print(f"[INFO] deuda congelada: {sum(map(len, names.values()))} identificadores en {len(names)} ficheros, "
               f"{len(sizes)} ficheros de más de {MAX_LINES} líneas")
         return 0
@@ -490,22 +542,27 @@ def main(argv: list[str]) -> int:
         before = sum(map(len, names_debt.values())), len(size_debt)
         write_names_debt(names)
         write_size_debt(sizes)
+        names_debt, size_debt = names, sizes
+        files = {rel: words for rel, words in file_debt.items() if rel in result.paths}
+        write_file_names_debt(files)
+        print(f"[INFO] nombres de fichero: {len(file_debt)} → {len(files)}")
+        file_debt = files
         print(f"[INFO] deuda de nombres: {before[0]} → {sum(map(len, names.values()))}; "
               f"deuda de tamaño: {before[1]} → {len(sizes)} ficheros")
         argv = []
     if argv:
         print(__doc__)
         return 2
-    failures = problems(result, names_debt, size_debt)
+    failures = problems(result, names_debt, size_debt, file_debt)
     for failure in failures:
         print(f"[FAIL] {failure}")
     if failures:
         return 1
-    stale = stale_debt(result, names_debt, size_debt)
+    stale = stale_debt(result, names_debt, size_debt) + sum(1 for rel in file_debt if rel not in result.paths)
     note = f"; {stale} entradas ya arregladas (quítalas con --actualizar-deuda)" if stale else ""
     print(f"[PASS] Orden del código: ningún nombre nuevo en español ni fichero de más de {MAX_LINES} líneas "
           f"fuera de la deuda (nombres: {sum(map(len, names_debt.values()))} en {len(names_debt)} ficheros; "
-          f"tamaño: {len(size_debt)} ficheros){note}")
+          f"tamaño: {len(size_debt)} ficheros; nombres de fichero en español: {len(file_debt)}){note}")
     return 0
 
 

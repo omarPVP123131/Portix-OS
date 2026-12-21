@@ -61,7 +61,7 @@ La suite (`scripts/border_check.py`, +3, `ESPERADAS` 3302 → 3305): el veredict
 `[T058-FRONTERA-PASS]`, los cuatro avisos de dmesg con su pid, puerta, resultado y modo, y
 `/proc/abi` de vuelta en `vigilar` con los cruces y al menos un rechazo en cada puerta.
 
-`scripts/test_t058_frontera_host.py` (anfitrión): `portix_note_version` extraída del núcleo con
+`scripts/test_t058_border_host.py` (anfitrión): `portix_note_version` extraída del núcleo con
 un arnés de `#[test]` (nota sola, detrás de la de GNU, de otro tipo, otro nombre o cortada), las
 tres fuentes de la nota dan los mismos 24 bytes, la comprobación de la build y las decisiones de
 `border_check.py`.

@@ -139,8 +139,13 @@ Con cada opción cambia su atributo de `argparse` en el guion que la define (`ar
 - Una búsqueda de opciones `--palabra` con alguna palabra de `scripts/spanish_words.txt` fuera de lo histórico
   solo encuentra las que no son de los guiones del anfitrión: opciones de programas del invitado citadas en
   filas viejas del plan, el texto de relleno `--opcion` de la ayuda de `build.py` y un comentario.
-- La CI corre los workflows con las opciones nuevas: los trozos con sus nombres nuevos, la caché de fuentes con
-  `save`/`restore` y la suite completa; el certificado va en el changelog.
+- La CI corre los workflows con las opciones nuevas: los seis trozos con sus nombres nuevos (`base`, `ring3`,
+  `ecosystem`, `rust-threads`, `languages`, `python-java`), la caché de fuentes con `save`/`restore`, la imagen
+  sin base con `--no-base`, el fuzzer con `--minutes` y la suite rápida de la ISO con `--iso --quick`. La unión
+  de los trozos certifica **3305/3305/0** en la run
+  [50898487275](https://github.com/omarPVP123131/Portix-OS/actions/runs/50898487275), sobre `6d99e54`: un
+  commit vacío encima del cambio (`5438a78`), porque a este le faltaba la marca `[suite completa]` y su run
+  solo pasó las suites rápidas y las comprobaciones.
 
 ## Resultado
 

@@ -194,6 +194,52 @@ def _modulos_importados(texto: str) -> set[str]:
     return mods
 
 
+def _package_files(f: str, text: str, known: set[str]) -> set[str]:
+    """Ficheros de los paquetes de `scripts/` que importa `f` (T-271): `from .config import x`,
+    `from . import state`, `from ..rutas_imagenes import y` y `from builder import cli`."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return set()
+    found: set[str] = set()
+
+    def descend(parts: list[str], start: Path) -> Path | None:
+        """Sigue `a.b.c` desde `start`: añade cada `__init__.py` y el módulo final; devuelve el
+        directorio del último paquete (None si acabó en un módulo o no existe)."""
+        directory = start
+        for part in parts:
+            module, package = directory / f"{part}.py", directory / part / "__init__.py"
+            if module.as_posix() in known:
+                found.add(module.as_posix())
+                return None
+            if package.as_posix() not in known:
+                return None
+            found.add(package.as_posix())
+            directory = directory / part
+        return directory
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                parts = alias.name.split(".")
+                descend(parts[1:] if parts[0] == "scripts" else parts, Path("scripts"))
+        elif isinstance(node, ast.ImportFrom):
+            parts = node.module.split(".") if node.module else []
+            start = Path(f).parent
+            for _ in range(max(node.level - 1, 0)):
+                start = start.parent
+            if not node.level:
+                start = Path("scripts")
+                parts = parts[1:] if parts[:1] == ["scripts"] else parts
+            package = descend(parts, start) if parts else start
+            if package is not None:
+                for alias in node.names:
+                    module = package / f"{alias.name}.py"
+                    if module.as_posix() in known:
+                        found.add(module.as_posix())
+    return found
+
+
 def guiones_alcanzados(todos: list[str]) -> tuple[set[str], dict[str, str]]:
     por_nombre: dict[str, list[str]] = {}
     for f in todos:
@@ -201,6 +247,7 @@ def guiones_alcanzados(todos: list[str]) -> tuple[set[str], dict[str, str]]:
     modulos_py = {Path(f).stem: f for f in todos
                   if f.startswith("scripts/") and f.endswith(".py") and f.count("/") == 1}
     raices = [f for f in todos if f.startswith(".github/workflows/")]
+    known_files = set(todos)
     alcanzado: dict[str, str] = {f: "raíz" for f in raices}
     pendientes = list(raices)
     re_ruta = re.compile(r"[A-Za-z0-9_.\-/]+")
@@ -241,6 +288,7 @@ def guiones_alcanzados(todos: list[str]) -> tuple[set[str], dict[str, str]]:
                     nuevos.add("scripts/__init__.py")
                 elif mod in modulos_py:
                     nuevos.add(modulos_py[mod])
+            nuevos |= _package_files(f, (RAIZ / f).read_text(encoding="utf-8", errors="replace"), known_files)
             if "unittest" in texto and "discover" in texto and "test_*.py" in texto:
                 nuevos.update(c for c in todos if re.fullmatch(r"scripts/test_[^/]*\.py", c))
         for n in nuevos:

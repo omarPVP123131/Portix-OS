@@ -20,7 +20,7 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
 | Regla suelta | Dónde estaba | ¿Se cumple? | Evidencia |
 |---|---|---|---|
 | Núcleo sin crates externas: solo `core` y `alloc` | `CODING_STANDARDS.md` §1.1, `ARCHITECTURE.md` §1 | **sí** | `kernel/Cargo.toml`: `[dependencies]` vacío |
-| Núcleo `no_std` | `CONTRIBUTING.md` | **sí** | `scripts/build.py:1220`: `-Z build-std=core,alloc` |
+| Núcleo `no_std` | `CONTRIBUTING.md` | **sí** | `scripts/builder/kernel.py:111`: `-Z build-std=core,alloc` |
 | Un cambio está hecho cuando compila y pasa la suite | `CODING_STANDARDS.md` §4.1–4.2 | **sí** | criterio de los tickets (RFC-0001); job `certificacion` de la CI con `ESPERADAS` de `scripts/agregar_trozos.py` |
 | Todo cambio queda en el `CHANGELOG.md`, y en su RFC si cambia una decisión | `CODING_STANDARDS.md` §4.3 | **sí** | `CHANGELOG.md` [Sin publicar]; regla 5 de `rfc/README.md` |
 | Arranque, `linker.ld`, `arch/`, `mem/` y el cargador UEFI no se tocan sin preguntar | `CONTRIBUTING.md`, «qué NO tocar» | **sí** | RFC-0001 lo amplía: toda decisión de diseño se pregunta |
@@ -30,7 +30,7 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
 | La frontera es solo `int $0x80` | `CODING_STANDARDS.md` §1.3 | **no**, y contradice al plan | RFC-0012: dos puertas, `int 0x80` nativa y `syscall` de Linux |
 | `// SAFETY:` antes de cada `unsafe` | `CODING_STANDARDS.md` §2.1, `CONTRIBUTING.md` | **no**: 12 de 993 bloques | `grep -c "unsafe {"` y `"// SAFETY"` en `kernel/src` |
 | Cero avisos del compilador (`deny(warnings)`) | `CODING_STANDARDS.md` §2.1 | **sí** en el núcleo desde T-096 y en el cargador UEFI desde T-218: `#![deny(warnings)]` en los dos `main.rs`, que `scripts/verificar_reglas.py` comprueba; antes, 8 avisos y nada lo imponía | build de `c27f1b9` (`unreachable expression` en la línea 1202 de entonces de `arch/isr_handlers.rs`, `unsafe` innecesarios en `arch/fpu.rs:77` y en la línea 1315 de entonces de `arch/smp.rs`, …); el cargador UEFI (`boot/efi/src/main.rs`), también desde T-218 |
-| C con `-Wall -Wextra -Werror -pedantic -std=c99` | `CODING_STANDARDS.md` §2.2 | **en parte**: `-Wall -Wextra`, sin `-Werror` ni `-pedantic`; desde T-216, `-Werror` en todo el C del repo menos `linux-gui`, comprobado por `scripts/c_del_repo.py` (`-pedantic` y C99 no se fuerzan: pregunta 3) | `scripts/build.py:1690` |
+| C con `-Wall -Wextra -Werror -pedantic -std=c99` | `CODING_STANDARDS.md` §2.2 | **en parte**: `-Wall -Wextra`, sin `-Werror` ni `-pedantic`; desde T-216, `-Werror` en todo el C del repo menos `linux-gui`, comprobado por `scripts/c_del_repo.py` (`-pedantic` y C99 no se fuerzan: pregunta 3) | `scripts/c_del_repo.py:32` |
 | C sin `gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de `stdint.h` | `CODING_STANDARDS.md` §2.2 | **no medido** hasta T-217; desde T-217, **sí**: `scripts/reglas_c.py` (en `check_repo.py`) midió 8 fallos en 14 ficheros, se arreglaron y ahora falla con cualquiera nuevo | 9 ficheros `.c` en `userland/` al crear la RFC; la medida de T-217 en `docs/evidencias/t217/medida.md` |
 | «Añadir órdenes a la consola del núcleo» como área de contribución | `CONTRIBUTING.md` | **contradice al plan** | RFC-0014 retira las órdenes propias; RFC-0015 deja en el núcleo solo una consola de texto |
 

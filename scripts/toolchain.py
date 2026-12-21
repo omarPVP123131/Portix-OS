@@ -36,7 +36,7 @@ _FIJADO = re.compile(r"^nightly-\d{4}-\d{2}-\d{2}$")
 
 # Dónde se pide un toolchain: la CI, las acciones y los guiones. Los documentos explican cómo
 # instalarlo y se comprueban aparte (que citen `rust-toolchain.toml`, no `nightly` a secas).
-_DONDE = (".github/workflows/*.yml", ".github/actions/*/action.yml", "scripts/*.py", "scripts/*.sh")
+_DONDE = (".github/workflows/*.yml", ".github/actions/*/action.yml", "scripts/*.py", "scripts/*/*.py", "scripts/*.sh")
 # `+nightly` suelto, `--toolchain nightly` (también en una lista de Python:
 # `"--toolchain", "nightly"`), `toolchain install nightly`, `default nightly` y
 # `--default-toolchain nightly`: cualquier «nightly» que no lleve fecha detrás.

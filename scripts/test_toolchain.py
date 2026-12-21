@@ -241,7 +241,7 @@ class Repositorio(unittest.TestCase):
         self.assertLess(job.index("python3 scripts/toolchain.py --instalar"), job.index("scripts/check_repo.py"))
 
     def test_build_y_clippy_usan_el_fijado(self):
-        build = (RAIZ / "scripts/build.py").read_text(encoding="utf-8")
+        build = "".join(p.read_text(encoding="utf-8") for p in sorted((RAIZ / "scripts/builder").glob("*.py")))
         self.assertEqual(len(re.findall(r"\bcargo\"?,\s*TOOLCHAIN,", build)), 4)
         self.assertIn('"+" + canal', (RAIZ / "scripts/clippy_safety.py").read_text(encoding="utf-8"))
 

@@ -140,6 +140,28 @@ class Comprobador(unittest.TestCase):
         self.assertEqual(cv.comprobar(), [])
 
 
+class Packages(unittest.TestCase):
+    """T-271: los módulos de un paquete de scripts/ (scripts/builder/) se alcanzan por sus imports."""
+    KNOWN = {"scripts/build.py", "scripts/builder/__init__.py", "scripts/builder/cli.py",
+                  "scripts/builder/state.py", "scripts/builder/config.py", "scripts/rutas_imagenes.py"}
+
+    def test_from_outside_the_package(self):
+        for text in ("from builder import cli\n", "from .builder import cli\n", "import builder.cli\n",
+                      "from scripts.builder import cli\n"):
+            with self.subTest(text=text):
+                self.assertEqual(cv._package_files("scripts/build.py", text, self.KNOWN),
+                                 {"scripts/builder/__init__.py", "scripts/builder/cli.py"})
+
+    def test_relative_inside_the_package(self):
+        text = "from . import state\nfrom .config import ROOT\nfrom ..rutas_imagenes import RUN\n"
+        self.assertEqual(cv._package_files("scripts/builder/cli.py", text, self.KNOWN),
+                         {"scripts/builder/state.py", "scripts/builder/config.py", "scripts/rutas_imagenes.py"})
+
+    def test_missing_files_do_not_count(self):
+        self.assertEqual(cv._package_files("scripts/build.py", "from builder import nada\nimport os\n",
+                                                  self.KNOWN), {"scripts/builder/__init__.py"})
+
+
 class Real(unittest.TestCase):
     def test_el_repo_cumple(self):
         self.assertEqual(cv.comprobar(), [])
@@ -149,7 +171,8 @@ class Real(unittest.TestCase):
                     "userland/bin_c", "scripts/build_ring3.py", "scripts/ring3_build.py", "scripts/diag",
                     "scripts/sondas/t006_stdin.c"):
             self.assertFalse((RAIZ / rel).exists(), rel)
-        self.assertNotIn("_compile_c_userland", (RAIZ / "scripts/build.py").read_text(encoding="utf-8"))
+        for source in [RAIZ / "scripts/build.py", *sorted((RAIZ / "scripts/builder").glob("*.py"))]:
+            self.assertNotIn("_compile_c_userland", source.read_text(encoding="utf-8"))
 
     def test_check_repo_lo_lanza(self):
         self.assertIn('"scripts/codigo_vivo.py"', (RAIZ / "scripts/check_repo.py").read_text(encoding="utf-8"))

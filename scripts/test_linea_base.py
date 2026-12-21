@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Pruebas del análisis y la tabla de scripts/linea_base.py (sin QEMU)."""
+"""Pruebas del análisis y la tabla de scripts/linea_base.py y scripts/baseline_analysis.py (sin QEMU)."""
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import baseline_analysis as br  # noqa: E402  (T-271: el análisis salió de linea_base.py)
 import linea_base as lb  # noqa: E402
 
 SALIDA = """\
@@ -20,73 +21,73 @@ BANCO-FIN
 
 class Analisis(unittest.TestCase):
     def test_banco(self):
-        r = lb.analizar_banco(SALIDA)
+        r = br.analizar_banco(SALIDA)
         self.assertEqual(set(r), {"syscall_getppid", "fork_wait", "escribir_fichero_fsync"})
         self.assertEqual(r["fork_wait"], {"mediana": 85.9, "min": 84.9, "max": 86.4, "unidad": "us", "ops": 3502})
 
     def test_banco_linea_rota_no_cuenta(self):
-        r = lb.analizar_banco("BANCO stat mediana=3[SCHED]51.0 min=1 max=2 unidad=ns ops=4\n")
+        r = br.analizar_banco("BANCO stat mediana=3[SCHED]51.0 min=1 max=2 unidad=ns ops=4\n")
         self.assertEqual(r, {})
 
     def test_info(self):
-        self.assertEqual(lb.analizar_info(SALIDA), {"reloj_res_ns": 1, "reloj_paso_ns": 10000000, "cpus": 2})
-        self.assertEqual(lb.analizar_info("nada"), {})
+        self.assertEqual(br.analizar_info(SALIDA), {"reloj_res_ns": 1, "reloj_paso_ns": 10000000, "cpus": 2})
+        self.assertEqual(br.analizar_info("nada"), {})
 
     def test_disco_portix(self):
-        antes = lb.analizar_perfil_disco("cat /proc/perfil_disco\r\ntsc_hz 1000000000\r\nata_vaciados_cache 1\r\n"
+        antes = br.analizar_perfil_disco("cat /proc/perfil_disco\r\ntsc_hz 1000000000\r\nata_vaciados_cache 1\r\n"
                                          "ata_ciclos_vaciado_cache 0\r\nata_sectores_escritos 0\r\n")
-        despues = lb.analizar_perfil_disco("tsc_hz 1000000000\nata_vaciados_cache 6\nata_ciclos_vaciado_cache 250000000\n"
+        despues = br.analizar_perfil_disco("tsc_hz 1000000000\nata_vaciados_cache 6\nata_ciclos_vaciado_cache 250000000\n"
                                            "ata_sectores_escritos 163840\nata_ordenes_escritura 100\n")
-        r = {"banco": lb.analizar_banco(SALIDA), "tsc_hz": 1000000000, "perfil_disco": lb.diferencia(antes, despues)}
-        c = lb.disco_por_ciclo(r)  # 1280 ops = 5 ciclos
+        r = {"banco": br.analizar_banco(SALIDA), "tsc_hz": 1000000000, "perfil_disco": br.diferencia(antes, despues)}
+        c = br.disco_por_ciclo(r)  # 1280 ops = 5 ciclos
         self.assertEqual((c["ciclos"], c["vaciados"], c["vaciado_ms"], c["escrito_mib"]), (5, 1, 50, 16))
         self.assertNotIn("ordenes", r["perfil_disco"])  # sólo lo que está en las dos lecturas
-        self.assertIn("1.00 vaciados × 50.0 ms", lb.texto_disco([{"titulo": "Portix", **r}]))
+        self.assertIn("1.00 vaciados × 50.0 ms", br.texto_disco([{"titulo": "Portix", **r}]))
         self.assertAlmostEqual(c["ciclo_ms"], 16 / 88.9 * 1000)
         self.assertEqual(c["ext2_escribir_ms"], 0)  # sin el contador en las lecturas
         r["perfil_disco"].update(ext2_ciclos_escritura=60000000, ext2_volcados=5, ext2_ciclos_volcado=300000000)
-        c = lb.disco_por_ciclo(r)
+        c = br.disco_por_ciclo(r)
         self.assertEqual((c["ext2_escribir_ms"], c["ext2_volcados"], c["ext2_volcado_ms"]), (12, 1, 60))
         self.assertIn("ext2: write 12.0 ms, truncar 0.0 ms, 1.00 volcados = 60.0 ms",
-                      lb.texto_disco([{"titulo": "Portix", **r}]))
+                      br.texto_disco([{"titulo": "Portix", **r}]))
 
     def test_ritmo_fsync(self):
         hz = 1000000  # 1 ciclo = 1 µs
-        antes = lb.analizar_fsyncs("fsync 1000 5 1\r\nfsync 2000 5 1\r\next2_bloques_directos 3\r\n")
+        antes = br.analizar_fsyncs("fsync 1000 5 1\r\nfsync 2000 5 1\r\next2_bloques_directos 3\r\n")
         t = "".join(f"fsync {t0} {d} {v}\n" for t0, d, v in
                     [(1000, 5, 1), (2000, 5, 1), (100000, 60000, 50000), (200000, 60000, 50000),
                      (310000, 70000, 60000), (2000000, 60000, 50000)])
-        f = lb.ritmo_fsync(antes, lb.analizar_fsyncs(t), hz)
+        f = br.ritmo_fsync(antes, br.analizar_fsyncs(t), hz)
         self.assertEqual(f["n"], 4)
         self.assertEqual(f["primeros"], [100, 110, 1690])
         self.assertEqual((f["ciclo_med"], f["ciclo_max"]), (110, 110))  # 1690 > 4 × mediana
         self.assertEqual((f["fsync_med"], f["vaciado_max"], f["hueco_med"]), (60, 60, 50))
-        self.assertIsNone(lb.ritmo_fsync(antes, antes, hz))
+        self.assertIsNone(br.ritmo_fsync(antes, antes, hz))
         # El reloj frente al TSC (con un núcleo que publica `tsc_ahora`).
         d = {"banco": {"escribir_fichero_fsync": {"ops": 512, "mediana": 160.0}}, "tsc_hz": 1000,
              "perfil_disco": {"reloj_ns": 2_100_000_000, "tsc_ahora": 2000, "irq0_perdidos": 15,
                               "irq0_reinyectados": 15}, "titulo": "Portix"}
-        c = lb.disco_por_ciclo(d)
+        c = br.disco_por_ciclo(d)
         self.assertEqual((c["reloj_s"], c["tsc_s"]), (2.1, 2.0))
         self.assertIn("reloj durante px-bench: 2.100 s frente a 2.000 s del TSC (+100 ms); ticks compensados 15, "
-                      "reinyectados descontados 15", lb.texto_disco([d]))
+                      "reinyectados descontados 15", br.texto_disco([d]))
         r = {"titulo": "Portix", "ritmo_fsync": f}
-        self.assertIn("4 fsync: ciclo 110.0 ms", lb.texto_disco([r]))
+        self.assertIn("4 fsync: ciclo 110.0 ms", br.texto_disco([r]))
 
     def test_disco_linux(self):
         t0 = "cat /sys/block/sda/stat; echo @@LB\"\"1@@\r\n  100 0 800 5 10 0 80 2 0 7 7 0 0 0 0 2 4\r\n@@LB1@@\r\n"
         t1 = "     110        0      880        6       60        5    163920      152        0       57       57" \
              "        0        0        0        0        7      204\n"
-        r = {"banco": lb.analizar_banco(SALIDA),
-             "stat_bloque": lb.diferencia(lb.analizar_stat_bloque(t0), lb.analizar_stat_bloque(t1))}
-        c = lb.disco_por_ciclo(r)
+        r = {"banco": br.analizar_banco(SALIDA),
+             "stat_bloque": br.diferencia(br.analizar_stat_bloque(t0), br.analizar_stat_bloque(t1))}
+        c = br.disco_por_ciclo(r)
         self.assertEqual((c["vaciados"], c["vaciado_ms"], c["escrito_mib"], c["ordenes"], c["escritura_ms"]),
                          (1, 40, 16, 10, 30))
-        self.assertIsNone(lb.disco_por_ciclo({"banco": {}}))
-        self.assertEqual(lb.analizar_stat_bloque("nada 1 2"), {})
+        self.assertIsNone(br.disco_por_ciclo({"banco": {}}))
+        self.assertEqual(br.analizar_stat_bloque("nada 1 2"), {})
         # bash de Debian: fin del pegado entre corchetes delante de la salida
         t2 = "cat /sys/block/sdb/stat\r\n\x1b[?2004l\r     110 0 880 6 60 5 163920 152 0 57 57 0 0 0 0 7 204\r\n"
-        self.assertEqual(lb.analizar_stat_bloque(t2)["vaciados_ms"], 204)
+        self.assertEqual(br.analizar_stat_bloque(t2)["vaciados_ms"], 204)
 
     def test_serie_por_op(self):
         # 37 bytes (la línea PROC: y su salto) entre syscall_getppid y fork_wait, en 3502 ops
@@ -128,39 +129,39 @@ class Analisis(unittest.TestCase):
 
     def test_meminfo(self):
         t = "MemTotal:         439128 kB\r\nMemFree:          400000 kB\r\nMemAvailable:     410000 kB\r\n"
-        self.assertEqual(lb.analizar_meminfo(t), {"MemTotal": 439128, "MemFree": 400000, "MemAvailable": 410000})
+        self.assertEqual(br.analizar_meminfo(t), {"MemTotal": 439128, "MemFree": 400000, "MemAvailable": 410000})
 
     def test_relacion(self):
-        self.assertAlmostEqual(lb.relacion(200.0, [100.0, 50.0], False), 4.0)   # coste: contra el menor
-        self.assertAlmostEqual(lb.relacion(50.0, [100.0, 200.0], True), 4.0)    # MB/s: contra el mayor
-        self.assertIsNone(lb.relacion(None, [1.0], False))
-        self.assertIsNone(lb.relacion(1.0, [None], False))
+        self.assertAlmostEqual(br.relacion(200.0, [100.0, 50.0], False), 4.0)   # coste: contra el menor
+        self.assertAlmostEqual(br.relacion(50.0, [100.0, 200.0], True), 4.0)    # MB/s: contra el mayor
+        self.assertIsNone(br.relacion(None, [1.0], False))
+        self.assertIsNone(br.relacion(1.0, [None], False))
 
     def test_formato_relacion(self):
-        self.assertEqual(lb._fmt_relacion(0.05), "×0.05")
-        self.assertEqual(lb._fmt_relacion(4.84), "×4.8")
-        self.assertEqual(lb._fmt_relacion(149253.7), "×149254")
-        self.assertEqual(lb._fmt_relacion(None), "—")
+        self.assertEqual(br._fmt_relacion(0.05), "×0.05")
+        self.assertEqual(br._fmt_relacion(4.84), "×4.8")
+        self.assertEqual(br._fmt_relacion(149253.7), "×149254")
+        self.assertEqual(br._fmt_relacion(None), "—")
 
     def test_formato(self):
-        self.assertEqual(lb._fmt(108.7, "ns"), "108.7 ns")
-        self.assertEqual(lb._fmt(21197.4, "ns"), "21.2 µs")
-        self.assertEqual(lb._fmt(85.9, "us"), "85.9 µs")
-        self.assertEqual(lb._fmt(12500.0, "us"), "12.5 ms")
-        self.assertEqual(lb._fmt(9390.9, "ns"), "9.4 µs")
-        self.assertEqual(lb._fmt(1526.9, "us"), "1.5 ms")
-        self.assertEqual(lb._fmt(None, "ns"), "—")
+        self.assertEqual(br._fmt(108.7, "ns"), "108.7 ns")
+        self.assertEqual(br._fmt(21197.4, "ns"), "21.2 µs")
+        self.assertEqual(br._fmt(85.9, "us"), "85.9 µs")
+        self.assertEqual(br._fmt(12500.0, "us"), "12.5 ms")
+        self.assertEqual(br._fmt(9390.9, "ns"), "9.4 µs")
+        self.assertEqual(br._fmt(1526.9, "us"), "1.5 ms")
+        self.assertEqual(br._fmt(None, "ns"), "—")
 
     def test_tabla(self):
         res = [
             {"sistema": "portix", "titulo": "Portix", "arranque_s": 40.0, "meminfo": {"MemAvailable": 409600},
-             "banco": lb.analizar_banco(SALIDA)},
+             "banco": br.analizar_banco(SALIDA)},
             {"sistema": "alpine", "titulo": "Alpine 3.25", "arranque_s": 16.0, "meminfo": {"MemAvailable": 450560},
-             "banco": lb.analizar_banco(SALIDA.replace("85.9", "42.95"))},
+             "banco": br.analizar_banco(SALIDA.replace("85.9", "42.95"))},
         ]
-        res[0]["info"] = lb.analizar_info(SALIDA)
+        res[0]["info"] = br.analizar_info(SALIDA)
         res[1]["info"] = {"reloj_res_ns": 1, "reloj_paso_ns": 40, "cpus": 2}
-        t = lb.tabla_markdown(res)
+        t = br.tabla_markdown(res)
         self.assertIn("| Resolución declarada de `CLOCK_MONOTONIC` (`clock_getres`) | 1.0 ns | 1.0 ns | ×1.0 |", t)
         self.assertIn("| Paso real de `CLOCK_MONOTONIC` (menor salto observado) | 10.0 ms | 40.0 ns | ×250000 |", t)
         self.assertIn("| Medida | Portix | Alpine 3.25 | Portix / mejor Linux |", t)
@@ -174,19 +175,19 @@ class Analisis(unittest.TestCase):
     def test_table_with_and_without_traces(self):
         # Una columna de relación por cada variante de Portix, contra el mejor Linux.
         res = [
-            {"sistema": "portix", "titulo": "Portix", "banco": lb.analizar_banco(SALIDA)},
+            {"sistema": "portix", "titulo": "Portix", "banco": br.analizar_banco(SALIDA)},
             {"sistema": "portix-no-traces", "titulo": "Portix sin trazas",
-             "banco": lb.analizar_banco(SALIDA.replace("85.9", "8.59"))},
-            {"sistema": "alpine", "titulo": "Alpine 3.25", "banco": lb.analizar_banco(SALIDA.replace("85.9", "42.95"))},
+             "banco": br.analizar_banco(SALIDA.replace("85.9", "8.59"))},
+            {"sistema": "alpine", "titulo": "Alpine 3.25", "banco": br.analizar_banco(SALIDA.replace("85.9", "42.95"))},
         ]
-        t = lb.tabla_markdown(res)
+        t = br.tabla_markdown(res)
         self.assertIn("| Medida | Portix | Portix sin trazas | Alpine 3.25 | Portix / mejor Linux"
                       " | Portix sin trazas / mejor Linux |", t)
         self.assertIn("| `fork` + `_exit` + `waitpid` | 85.9 µs | 8.6 µs | 43.0 µs | ×2.0 | ×0.20 |", t)
         self.assertEqual(len({l.count("|") for l in t.strip().splitlines()}), 1)
 
     def test_table_portix_only(self):
-        t = lb.tabla_markdown([{"sistema": "portix", "titulo": "Portix", "banco": lb.analizar_banco(SALIDA)},
+        t = br.tabla_markdown([{"sistema": "portix", "titulo": "Portix", "banco": br.analizar_banco(SALIDA)},
                                {"sistema": "portix-no-traces", "titulo": "Portix sin trazas", "banco": {}}])
         self.assertIn("| Medida | Portix | Portix sin trazas |\n", t)
         self.assertEqual(len({l.count("|") for l in t.strip().splitlines()}), 1)
@@ -194,7 +195,7 @@ class Analisis(unittest.TestCase):
     def test_measures_match_px_bench(self):
         with open(lb.FUENTE, encoding="utf-8") as f:
             fuente = f.read()
-        for clave, _, _ in lb.MEDIDAS:
+        for clave, _, _ in br.MEDIDAS:
             self.assertIn(f'"{clave}"', fuente, clave)
 
 
@@ -238,8 +239,8 @@ class T220(unittest.TestCase):
         self.assertFalse(lb.tiempo_agotado())
 
     def test_tabla_con_un_sistema_sin_medir(self):
-        t = lb.tabla_markdown([
-            {"sistema": "portix", "titulo": "Portix", "banco": lb.analizar_banco(SALIDA)},
+        t = br.tabla_markdown([
+            {"sistema": "portix", "titulo": "Portix", "banco": br.analizar_banco(SALIDA)},
             {"sistema": "alpine", "error": "sin medir: límite global de 1800 s agotado"}])
         self.assertIn("| `fork` + `_exit` + `waitpid` | 85.9 µs |", t)
         self.assertEqual(len({l.count("|") for l in t.strip().splitlines()}), 1)

@@ -2,5 +2,3 @@
 # tenían al congelarse. No pueden crecer; salen de aquí cuando su zona se reordena
 # (scripts/code_order.py --actualizar-deuda).
 8311 scripts/headless_runner.py
-3143 scripts/build.py
-928 scripts/linea_base.py

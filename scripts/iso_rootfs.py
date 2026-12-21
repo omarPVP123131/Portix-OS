@@ -7,7 +7,7 @@ y escribe en stage2 cuántos sectores de CD hay desde la imagen de arranque BIOS
 
 Este módulo hace esa parte sin depender del resto de `build.py`, para poder probarla con ISO de
 prueba (`scripts/test_t236_single_rootfs.py`) y comprobar la ISO de verdad en la CI
-(`scripts/ci_arranque.py`).
+(`scripts/ci_boot.py`).
 """
 from __future__ import annotations
 

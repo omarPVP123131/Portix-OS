@@ -2,8 +2,8 @@
 
 Código que ya no forma parte de Portix y se guarda solo como referencia histórica (RFC-0024,
 regla 11; T-222). Nada de aquí se compila, se ejecuta ni entra en la imagen, y las comprobaciones
-del repositorio no lo miran: `scripts/codigo_vivo.py` (código que no corre en la CI) y
-`scripts/c_del_repo.py` (C con `-Werror`) lo dejan fuera a propósito.
+del repositorio no lo miran: `scripts/live_code.py` (código que no corre en la CI) y
+`scripts/repo_c.py` (C con `-Werror`) lo dejan fuera a propósito.
 
 | Directorio | Qué es |
 |---|---|

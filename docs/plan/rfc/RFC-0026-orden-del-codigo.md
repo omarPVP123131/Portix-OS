@@ -48,7 +48,7 @@ ve siguen en español.
 **2. Organización (código limpio).**
 
 - Un fichero, una responsabilidad. **Tope orientativo de 800 líneas por fichero.** Los ficheros que ya lo pasan
-  quedan en una deuda congelada (`scripts/deuda_tamano.txt`, como `deuda_safety.txt`): no pueden crecer y
+  quedan en una deuda congelada (`scripts/size_debt.txt`, como `safety_debt.txt`): no pueden crecer y
   salen de la lista cuando su zona se reordena.
 - Funciones cortas, con un nombre que diga qué hacen; sin abreviaturas opacas.
 - Un **glosario** (documento nuevo en `docs/`, de T-260) fija la traducción de cada término (proceso → `process`,
@@ -61,10 +61,10 @@ ve siguen en español.
 apunta como ticket aparte. Se exige:
 
 - la suite completa verde con el mismo número de comprobaciones (`ESPERADAS` no cambia);
-- `check_repo`, `clippy_safety` y `verificar_reglas` en verde. La deuda de `// SAFETY:` no sube; las entradas se
+- `check_repo`, `clippy_safety` y `check_rules` en verde. La deuda de `// SAFETY:` no sube; las entradas se
   mueven con `--actualizar-deuda`;
 - las trazas y las etiquetas de la suite, byte a byte iguales;
-- los documentos vigentes que citan una ruta movida, corregidos (`verificar_semantica`). Las evidencias de
+- los documentos vigentes que citan una ruta movida, corregidos (`check_semantics`). Las evidencias de
   tickets cerrados son históricas y no se tocan.
 
 **4. Cómo se protege.** T-260 va primero: un comprobador en `check_repo` que falla si una línea nueva o cambiada
@@ -72,8 +72,8 @@ de un diff introduce un identificador en español (lista de palabras y raíces d
 en identificadores), y si un fichero de la deuda de tamaño crece.
 
 *Cómo quedó (T-260):* `scripts/code_order.py`, en `check_repo`. En vez de leer el diff, congela por fichero los
-identificadores en español que ya había (`scripts/deuda_nombres.txt`, 11 903 en 392 ficheros) y los ficheros de
-más de 800 líneas (`scripts/deuda_tamano.txt`, 41), y falla con un identificador en español que no esté
+identificadores en español que ya había (`scripts/names_debt.txt`, 11 903 en 392 ficheros) y los ficheros de
+más de 800 líneas (`scripts/size_debt.txt`, 41), y falla con un identificador en español que no esté
 congelado en ningún fichero o con un fichero que pasa del tope o de su tamaño congelado. Así da lo mismo de
 dónde venga el cambio (un commit, un PR, una rama larga), y una línea nueva puede llamar a una función en
 español de una zona que aún no se ha renombrado. El léxico (`scripts/spanish_words.txt`) y el
@@ -132,7 +132,7 @@ Ninguna abierta. T-273 traerá la pregunta del orden de la arquitectura cuando l
 
 ## Criterio de aceptación
 
-- Ningún fichero de código pasa de 800 líneas y `scripts/deuda_tamano.txt` está vacía, o cada excepción está
+- Ningún fichero de código pasa de 800 líneas y `scripts/size_debt.txt` está vacía, o cada excepción está
   justificada en esta RFC.
 - El comprobador de nombres no encuentra identificadores en español en todo el árbol (no solo en el diff), ni
   nombres de fichero o de directorio en español (`scripts/file_name_debt.txt` vacía, T-280).
@@ -171,4 +171,5 @@ Ninguna abierta. T-273 traerá la pregunta del orden de la arquitectura cuando l
 | `d458014` | T-269 hecho, parte 2: los nombres de `userland/bin/` en inglés (sin `test_posix`), 659 nombres en 36 programas (`dbg`: `Symbol`, `spawn_traced`, `set_condition_n`; `pkg`: `Package`, `load_index`, `verify_signature`; `sh`: `JobState`, `expand_variables`), y `pkg/src/espacio.rs`, `presupuesto.rs` y `sha256_estado.rs` → `space.rs`, `budget.rs` y `sha256_state.rs`. Los nombres de los programas y los tres símbolos `#[no_mangle]` que busca la suite no cambian. Mismos literales; certificada con 3305/3305/0 (run 50740752130) |
 | `c99eabc` | T-270, parte 1: `test_posix/src/main.rs` (50 823 líneas) partido en 60 ficheros de `src/suite/` con las pruebas en el orden en que corren (`basics`, `privilege_rules`, `linux_permission_rules`, `cpu_accounting_and_forks` y `tests_0022_0058` … `tests_4925_4926`) y nueve de `src/helpers/` con las sondas; los guiones que leían `main.rs` leen todas las fuentes con `scripts/posix_suite_sources.py`. Ningún fichero de la zona pasa de 800 líneas y no cambia lo que hace; certificada con 3305/3305/0 (run 50745729690) |
 | `a347e53` | T-270 hecho, parte 2: los nombres de `test_posix` en inglés, 770 nombres en 54 ficheros (`run_sh`, `read_text_file`, `ThreadStack`, `T162Outcome`, `t190_kill_group`); las sondas conservan su prefijo de ticket y los literales, los números de TEST y la salida no cambian; la zona sale de la deuda de nombres (5 824 → 5 039); certificada con 3305/3305/0 (run 50750366976) |
-| `075c93f` | T-271, parte 1: `scripts/build.py` (3 143 líneas) partido en 15 módulos de `scripts/builder/` y `linea_base.py` (928) en dos, con `scripts/baseline_analysis.py`; `build.py` se queda como punto de entrada. Ningún fichero de la zona pasa de 800 líneas y `kernel.elf` y `portix.img` salen idénticos; certificada con 3305/3305/0 (run 50756044107) |
+| `075c93f` | T-271, parte 1: `scripts/build.py` (3 143 líneas) partido en 15 módulos de `scripts/builder/` y `linea_base.py` (928, hoy `baseline.py`) en dos, con `scripts/baseline_analysis.py`; `build.py` se queda como punto de entrada. Ningún fichero de la zona pasa de 800 líneas y `kernel.elf` y `portix.img` salen idénticos; certificada con 3305/3305/0 (run 50756044107) |
+| — | T-271, parte 2: 173 ficheros y directorios de `scripts/` y 3 de `.github/` con nombre en inglés (`plan_board.py`, `check_*`, `probe_*`, `merge_chunks.py`, `environment.sh`, `names_debt.txt`), con todas sus citas; los del invitado pasan con T-282. La deuda de nombres de fichero baja de 192 a 29 y `kernel.bin` sale idéntico |

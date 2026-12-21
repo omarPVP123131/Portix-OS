@@ -10,7 +10,7 @@ Contesta sólo a consultas bien formadas (QR=0, una pregunta):
   * «cname.portix-prueba.test», con un CNAME seguido del A (obliga al cliente
     a saltar un registro que no es A y a seguir punteros de compresión);
   * cualquier otro nombre, con NXDOMAIN (RCODE 3).
-Lo usan scripts/headless_runner.py y scripts/perfil_kvm.py.
+Lo usan scripts/headless_runner.py y scripts/kvm_profile.py.
 """
 import socket
 import struct

@@ -5,10 +5,10 @@
 > Dependencias necesarias para compilar y ejecutar Portix OS.
 >
 > Cada sección de sistema dice si está **probada**: el job «Plataformas»
-> ([`.github/workflows/plataformas.yml`](.github/workflows/plataformas.yml)) pega su
+> ([`.github/workflows/platforms.yml`](.github/workflows/platforms.yml)) pega su
 > bloque tal cual en un contenedor limpio de ese sistema (o en un runner de macOS) y
 > construye Portix con `scripts/build.py --no-run`. Corre en cada cambio de esta guía
-> y cada semana; `scripts/probar_prerequisitos.py --comprobar` (en `check_repo`) falla si
+> y cada semana; `scripts/check_prerequisites.py --comprobar` (en `check_repo`) falla si
 > una sección dice «probada» y el job no la prueba, o al revés. Windows y Gentoo se
 > retiraron: ver [Sistemas retirados](#sistemas-retirados).
 

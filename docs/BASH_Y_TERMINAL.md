@@ -77,7 +77,7 @@ ejecutan: Portix lo avisa en cada paquete.
 
 ## 3. Qué lleva la imagen
 
-`scripts/paquetes_base.py` (llamado por `build.py`) inyecta en la raíz ext2:
+`scripts/base_packages.py` (llamado por `build.py`) inyecta en la raíz ext2:
 
 | Paquete Debian 13 | Para qué |
 |---|---|

@@ -30,7 +30,7 @@ import argparse
 import qemu_console, keyboard_layout_check, font_check, random_check, border_check  # [2.2.0] consola por virtio-console (o UART); [T-229] teclado es; [T-227] fuente; [T-059] CSPRNG; [T-058] frontera
 
 # Versión de referencia: la del núcleo. Las comprobaciones que esperan la
-# versión impresa por un programa la toman de aquí (scripts/subir_version.py).
+# versión impresa por un programa la toman de aquí (scripts/bump_version.py).
 def _version_portix():
     _rs = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kernel", "src", "version.rs")
     # T-232: con preversión (2.2.0-alpha.19) si la hay; se compara como texto, no como regex.
@@ -48,27 +48,27 @@ MAX_YIELD_CYCLES = 500_000
 YIELD_COST_LABEL = "Ring 3: sched_yield < 500000 ciclos de media sin nadie mas listo (T-255)"
 
 if __package__:
-    from .verificaciones_b203 import (verificar_libstdcpp, paginas_desde_fichero,
+    from .checks_b203 import (verificar_libstdcpp, paginas_desde_fichero,
                                       verificar_delta, verificar_mapeos_java)
-    from .rutas_imagenes import (DISCOS_SILICIO, copia_privada, conservar_exclusivo,
+    from .image_paths import (DISCOS_SILICIO, copia_privada, conservar_exclusivo,
                                  crear_disco_patron, crear_disco_t090, crear_disco_t209,
                                  create_t105_gpt_disk, dentro_de_dist)
-    from .verificaciones_t029 import ejecutar_busybox, registrar_paquete_busybox
-    from .qmp_seguro import consultar_qmp
+    from .checks_t029 import ejecutar_busybox, registrar_paquete_busybox
+    from .safe_qmp import consultar_qmp
     from . import ntp_suite
     from . import dns_suite
-    from .c_del_repo import AVISOS as AVISOS_C
+    from .repo_c import AVISOS as AVISOS_C
 else:
-    from verificaciones_b203 import (verificar_libstdcpp, paginas_desde_fichero,
+    from checks_b203 import (verificar_libstdcpp, paginas_desde_fichero,
                                      verificar_delta, verificar_mapeos_java)
-    from rutas_imagenes import (DISCOS_SILICIO, copia_privada, conservar_exclusivo,
+    from image_paths import (DISCOS_SILICIO, copia_privada, conservar_exclusivo,
                                crear_disco_patron, crear_disco_t090, crear_disco_t209,
                                create_t105_gpt_disk, dentro_de_dist)
-    from verificaciones_t029 import ejecutar_busybox, registrar_paquete_busybox
-    from qmp_seguro import consultar_qmp
+    from checks_t029 import ejecutar_busybox, registrar_paquete_busybox
+    from safe_qmp import consultar_qmp
     import ntp_suite
     import dns_suite
-    from c_del_repo import AVISOS as AVISOS_C  # [T-216] -Wall -Wextra -Werror
+    from repo_c import AVISOS as AVISOS_C  # [T-216] -Wall -Wextra -Werror
 
 RESET = "\033[0m"
 BOLD = "\033[1m"
@@ -97,7 +97,7 @@ SECCIONES_RAPIDAS = [
 # [2.1.1] Suite COMPLETA repartida en trozos que corren en paralelo (CI). Cada
 # trozo arranca su VM desde la imagen limpia, así que lleva consigo las secciones
 # de las que depende. Unidos cubren las comprobaciones de la completa y el job
-# final (scripts/agregar_trozos.py) exige el total exacto y cero fallos.
+# final (scripts/merge_chunks.py) exige el total exacto y cero fallos.
 # "dependientes": si el trozo ejecuta las comprobaciones que leen lo que dejan
 # varias secciones (huella L2, T-001, L2b y las pruebas POSIX de toolchain).
 # [2.2.0] Seis trozos, repartidos con los tiempos de la CI con KVM (run
@@ -2546,11 +2546,11 @@ class PortixHeadlessRunner:
     def verificar_ventanas_anfitrion(self):
         """[T-111] La lógica de ventanas de portix-wm (window_logic.rs) compilada y probada en el
         anfitrión: 15 títulos (los que T-105 L6 borró por nombrarla sin probarla), cada uno con
-        sus pruebas de scripts/test_t111_ventanas_host.py. No usa la VM."""
+        sus pruebas de scripts/test_t111_windows_host.py. No usa la VM."""
         if not self._seccion_activa():
             return
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        import test_t111_ventanas_host as _t111
+        import test_t111_windows_host as _t111
         estado, salida = _t111.resultados()
         if estado is None:
             print(f"  {RED}[T-111] el arnes de ventanas no corrio: {salida[-600:]}{RESET}")
@@ -2562,11 +2562,11 @@ class PortixHeadlessRunner:
     def verificar_consola_anfitrion(self):
         """[T-112] El intérprete VT de la consola de texto (ui/vt.rs) y su repintado por diferencias
         (ui/vt_screen.rs) compilados y probados en el anfitrión: TEST 3181, 4021, 4023 y 4024 (los
-        que T-105 L6 borró por nombrarlos sin probarlos), con scripts/test_t112_consola_host.py."""
+        que T-105 L6 borró por nombrarlos sin probarlos), con scripts/test_t112_console_host.py."""
         if not self._seccion_activa():
             return
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        import test_t112_consola_host as _t112
+        import test_t112_console_host as _t112
         estado, salida = _t112.resultados()
         if estado is None:
             print(f"  {RED}[T-112] el arnes de la consola no corrio: {salida[-600:]}{RESET}")
@@ -3753,7 +3753,7 @@ class PortixHeadlessRunner:
         # verifica Size+SHA256 de cada .deb, desempaqueta ar/xz/tar sin modificar nada y crea /lib64 -> usr/lib64.
         # Despues GNU Hello (ELF dinamico contra glibc) arranca con el ld-linux de Debian. Sin red FALLA todo.
         print("\n[*] Validating T-004 (glibc 2.41 de Debian y un .deb de la distro corren dentro de Portix):")
-        # [T-237] iconv con los conversores que deja paquetes_base.py: un programa dinamico (glibc de la
+        # [T-237] iconv con los conversores que deja base_packages.py: un programa dinamico (glibc de la
         # raiz, no la del anfitrion) convierte a UTF-16 y a ISO-8859-1 con los bytes exactos, da EILSEQ
         # con el euro en ISO-8859-1, y no encuentra IBM037 (quitado). Tras `pkg deb-add hello`, que
         # reinstala libc6 entero, IBM037 vuelve: es la forma de recuperar el resto, y se prueba abajo.
@@ -3777,7 +3777,7 @@ class PortixHeadlessRunner:
             time.sleep(0.3)
 
         # [T-021] El rechazo con raíz casi llena y su control A/B viven en
-        # scripts/sonda_t021_espacio.py: materializar casi 2 GiB dentro de cada
+        # scripts/probe_t021_namespace.py: materializar casi 2 GiB dentro de cada
         # CI sería lento y frágil. Esta suite comprueba la integración normal y
         # la limpieza de caché; la sonda comprueba el ENOSPC previo a la red.
         self.execute_and_verify("run pkg deb-add hello", r"\[DEB-OK\] instalados: gcc-14-base_[^ ]+ libgcc-s1_[^ ]+ libc6_[^ ]+ hello_2.10-5", "T-004: pkg deb-add hello (4 .deb de deb.debian.org, orden topologico)", timeout=400.0, regex=True)
@@ -8124,7 +8124,7 @@ class PortixHeadlessRunner:
         print(f"{BOLD}{CYAN}----------------------------------------------------------------------{RESET}")
         print(f"  TOTAL: {total} | {GREEN}PASSED: {passed}{RESET} | {RED if failed else GREEN}FAILED: {failed}{RESET}")
         if self.trozo:
-            print(f"  {YELLOW}TROZO {self.trozo}: {total} comprobaciones ({self.omitidas} omitidas, de otros trozos). Sólo certifica unido a los demás (scripts/agregar_trozos.py).{RESET}")
+            print(f"  {YELLOW}TROZO {self.trozo}: {total} comprobaciones ({self.omitidas} omitidas, de otros trozos). Sólo certifica unido a los demás (scripts/merge_chunks.py).{RESET}")
         elif self.rapida:
             print(f"  {YELLOW}SUITE RAPIDA: {total} comprobaciones de las secciones rapidas ({self.omitidas} omitidas). Sirve para cada push; NO certifica: la release exige la suite completa.{RESET}")
         elif self.solo:
@@ -8225,7 +8225,7 @@ def main():
     parser.add_argument("--timeout", type=int, default=30, help="Max test timeout")
     parser.add_argument("--verbose", "-v", action="store_true", help="Stream raw QEMU output")
     parser.add_argument("--rapida", action="store_true", help="suite rapida para cada push: secciones de SECCIONES_RAPIDAS + el cierre. Sale 0 si todo lo ejecutado pasa; NO certifica")
-    parser.add_argument("--trozo", default=None, choices=sorted(TROZOS), help="parte de la suite completa (CI en paralelo). Sale 0 si todo lo ejecutado pasa; certifica sólo unido a los demás trozos con scripts/agregar_trozos.py. Con --rapida, parte de la rápida (RAPIDA_TROZOS)")
+    parser.add_argument("--trozo", default=None, choices=sorted(TROZOS), help="parte de la suite completa (CI en paralelo). Sale 0 si todo lo ejecutado pasa; certifica sólo unido a los demás trozos con scripts/merge_chunks.py. Con --rapida, parte de la rápida (RAPIDA_TROZOS)")
     parser.add_argument("--solo", default=None, help="[desarrollo] ejecutar solo las secciones cuyo titulo contenga estos patrones (coma): p. ej. --solo T-004,T-005. Resultado NO certificable")
     args = parser.parse_args()
 

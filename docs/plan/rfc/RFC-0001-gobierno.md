@@ -67,7 +67,7 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 
 | Commit | Cambio |
 |---|---|
-| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/plan_board.py (RFC-0001) |
 | `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
 

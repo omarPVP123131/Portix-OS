@@ -64,7 +64,7 @@ ya lo tenía apuntado: línea 107).
 
 ### C6. Las comprobaciones solo miran la forma
 
-`check_repo.py` y `verificar_changelog.py` comprueban enlaces, estructura y
+`check_repo.py` y `check_changelog.py` comprueban enlaces, estructura y
 sellos de versión. Nada comprueba que un dato coincida con el código o con
 otro documento. Nada avisa de que un documento lleva N versiones sin tocarse.
 

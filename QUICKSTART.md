@@ -154,7 +154,7 @@ consola.
 
 ```bash
 # Arranque de las imágenes (BIOS y UEFI, img e ISO)
-python3 scripts/ci_arranque.py
+python3 scripts/ci_boot.py
 
 # Suite headless completa
 python3 scripts/headless_runner.py --img build/dist/portix.img

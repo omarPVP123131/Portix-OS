@@ -21,7 +21,7 @@ class ArbolTemporal(unittest.TestCase):
         self.raiz = Path(self._tmp.name)
         self.escribir("rust-toolchain.toml", "[toolchain]\n" + BUENO)
         self.escribir("scripts/build.py", "TOOLCHAIN = tc.mas()\nrun(['cargo', TOOLCHAIN, 'build'])\n")
-        self.escribir(".github/actions/preparar/action.yml",
+        self.escribir(".github/actions/setup/action.yml",
                       'run: |\n  CANAL="$(python3 scripts/toolchain.py)"\n  rustup toolchain install "$CANAL"\n')
 
     def tearDown(self):
@@ -61,12 +61,12 @@ class Comprobar(ArbolTemporal):
         self.assertIn("scripts/clippy_safety.py:1", fallos[0])
 
     def test_la_ci_instalando_nightly_sin_fecha_falla(self):
-        self.escribir(".github/actions/preparar/action.yml",
+        self.escribir(".github/actions/setup/action.yml",
                       "run: rustup toolchain install nightly --profile minimal\n")
         self.assertTrue(any("action.yml:1" in f for f in tc.problemas(self.raiz)))
 
     def test_toolchain_nightly_y_default_toolchain_fallan(self):
-        self.escribir("scripts/entorno.sh", "sh rustup.sh -y --default-toolchain nightly\n"
+        self.escribir("scripts/environment.sh", "sh rustup.sh -y --default-toolchain nightly\n"
                                             "rustup component add clippy --toolchain nightly\n")
         self.assertEqual(len(tc.problemas(self.raiz)), 2)
 
@@ -231,7 +231,7 @@ class Repositorio(unittest.TestCase):
         self.assertEqual(tc.problemas(RAIZ), [])
 
     def test_la_accion_de_la_ci_instala_el_fijado(self):
-        texto = (RAIZ / ".github/actions/preparar/action.yml").read_text(encoding="utf-8")
+        texto = (RAIZ / ".github/actions/setup/action.yml").read_text(encoding="utf-8")
         self.assertIn('CANAL="$(python3 scripts/toolchain.py)"', texto)
         self.assertIn("python3 scripts/toolchain.py --instalar", texto)
 

@@ -1,5 +1,5 @@
 // kernel/src/system/linux_names.rs — GENERADO por
-// scripts/generar_nombres_linux.py desde scripts/referencia/linux-6.12-unistd_64.h.
+// scripts/generate_linux_names.py desde scripts/reference/linux-6.12-unistd_64.h.
 // No editar a mano.
 // Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
 #![deny(clippy::undocumented_unsafe_blocks)]

@@ -2,7 +2,7 @@
  * px-bench: linea base de rendimiento de Portix frente a Debian y Alpine.
  *
  * El MISMO binario estatico (x86_64, ABI de Linux) corre en los tres sistemas,
- * en la misma VM de QEMU (scripts/linea_base.py). Cada medida repite su
+ * en la misma VM de QEMU (scripts/baseline.py). Cada medida repite su
  * operacion durante `ms` milisegundos, `reps` veces, y da la mediana, el minimo
  * y el maximo del coste por operacion. Nada depende de ficheros del sistema:
  * los ficheros de prueba se crean en el directorio de trabajo.

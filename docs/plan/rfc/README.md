@@ -20,7 +20,7 @@ previó (un `panic!`, un atajo, una excepción a una regla), se para y se pregun
 
 ## Plantilla (v2, T-141)
 
-Cada RFC sigue esta plantilla. `scripts/tablero.py --comprobar` (y con él `check_repo.py`) falla si
+Cada RFC sigue esta plantilla. `scripts/plan_board.py --comprobar` (y con él `check_repo.py`) falla si
 falta un campo de la ficha o una sección obligatoria, si están fuera de orden, si el resumen pasa de
 tres líneas o si cita un ticket que no existe.
 

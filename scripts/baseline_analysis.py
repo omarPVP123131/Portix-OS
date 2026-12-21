@@ -1,6 +1,6 @@
 """Análisis de la salida de px-bench y tabla de la línea base (sin QEMU).
 
-Parte de scripts/linea_base.py (T-271): lee los resultados de cada sistema y escribe la
+Parte de scripts/baseline.py (T-271): lee los resultados de cada sistema y escribe la
 tabla Markdown. El código es el de antes.
 """
 import re
@@ -27,7 +27,7 @@ _RE_INFO = re.compile(r"BANCO-INFO reloj_res_ns=(\d+) reloj_paso_ns=(-?\d+) cpus
 _RE_MEMINFO = re.compile(r"^(MemTotal|MemFree|MemAvailable):\s+(\d+) kB", re.M)
 
 
-# ── análisis (probado en scripts/test_linea_base.py) ──────────────────────────
+# ── análisis (probado en scripts/test_baseline.py) ──────────────────────────
 
 def analizar_banco(texto):
     """Medidas `BANCO …` de una salida de px-bench (la última de cada nombre)."""

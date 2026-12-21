@@ -2,7 +2,7 @@
 //
 // Aquí se decide dónde está cada ventana, cuál recibe un clic o el teclado, cómo se reparte la
 // pantalla en mosaico y qué hacen los botones de la barra de título. Son datos y funciones sin
-// efectos: main.rs dibuja y llama, y scripts/test_t111_ventanas_host.py compila este mismo
+// efectos: main.rs dibuja y llama, y scripts/test_t111_windows_host.py compila este mismo
 // fichero en el anfitrión y lo prueba (antes no había pruebas: T-105 L6 borró los 15 títulos que
 // nombraban esta lógica sin probarla).
 //

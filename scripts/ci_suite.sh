@@ -8,7 +8,7 @@
 #
 # GitHub admite unas 10 anotaciones de cada nivel por paso, así que se reparten:
 # notice = resumen y progreso, warning = cola del runner, error = cada fallo con
-# su contexto. La cola del serie del núcleo va en otro paso (ci_suite_serie).
+# su contexto. La cola del serie del núcleo va en otro paso (ci_serial_suite).
 set -u
 nombre=$1; limite=$2; shift 2
 mkdir -p build/logs

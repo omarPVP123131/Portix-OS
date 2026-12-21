@@ -39,7 +39,7 @@ La consola interpreta la salida como xterm: colores SGR (16, 256 y 24 bits), cur
 
 La serie siempre es de la consola, esté delante quien esté. Las teclas del PS/2 son de quien está delante.
 
-`test_consola` comprueba todo esto sobre la consola que está en la pantalla (12 pasos, ver [`ESCRITORIO.md`](ESCRITORIO.md), sección 4). El intérprete y el repintado también se prueban en el anfitrión: `scripts/test_t112_consola_host.py` cubre los TEST 3181, 4021, 4023 y 4024.
+`test_consola` comprueba todo esto sobre la consola que está en la pantalla (12 pasos, ver [`ESCRITORIO.md`](ESCRITORIO.md), sección 4). El intérprete y el repintado también se prueban en el anfitrión: `scripts/test_t112_console_host.py` cubre los TEST 3181, 4021, 4023 y 4024.
 
 ## Escritorio (`portix-wm`)
 

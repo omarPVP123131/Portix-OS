@@ -37,8 +37,8 @@ def main(argv=None):
     if actual != EXPECTED_QEMU_SHA256:
         print(f"[FAIL] QEMU SHA-256 {actual}; esperado {EXPECTED_QEMU_SHA256}; GDB no se inicia", file=sys.stderr)
         return 126
-    name = os.environ.get("T032_HGDB_SCRIPT", "inyeccion.gdb")
-    if name not in ("inyeccion.gdb", "inyeccion_firma_atapi.gdb"):
+    name = os.environ.get("T032_HGDB_SCRIPT", "injection.gdb")
+    if name not in ("injection.gdb", "injection_atapi_signature.gdb"):
         print("[FAIL] sólo se permiten los dos guiones GDB versionados", file=sys.stderr)
         return 2
     script = SCRIPTS / name

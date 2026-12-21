@@ -1,6 +1,6 @@
 """Los conversores de glibc (`gconv`) que deja la raíz (T-237).
 
-`paquetes_base.prune_gconv` deja en la raíz solo los módulos que nombra `gconv-modules` (el
+`base_packages.prune_gconv` deja en la raíz solo los módulos que nombra `gconv-modules` (el
 conjunto base del propio glibc) y quita `gconv-modules.d/` y `gconv-modules.cache`, que
 nombrarían los demás. Aquí se comprueba sobre un directorio de prueba:
 
@@ -19,7 +19,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import paquetes_base  # noqa: E402
+import base_packages  # noqa: E402
 
 BASE_CONFIG = """# comentario: module FALSO// INTERNAL FALSO 1
 alias\tLATIN1//\t\tISO-8859-1//
@@ -40,7 +40,7 @@ class PruneGconvTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        gconv_dir = root / paquetes_base.GCONV_DIR
+        gconv_dir = root / base_packages.GCONV_DIR
         (gconv_dir / "gconv-modules.d").mkdir(parents=True)
         (gconv_dir / "gconv-modules").write_text(base_config)
         (gconv_dir / "gconv-modules.d" / "gconv-modules-extra.conf").write_text(EXTRA_CONFIG)
@@ -51,8 +51,8 @@ class PruneGconvTest(unittest.TestCase):
 
     def test_keeps_only_declared_modules(self):
         root = self.make_root()
-        result = paquetes_base.prune_gconv(root)
-        gconv_dir = root / paquetes_base.GCONV_DIR
+        result = base_packages.prune_gconv(root)
+        gconv_dir = root / base_packages.GCONV_DIR
         self.assertEqual(result.kept_modules, ["ISO8859-1", "UTF-16"])
         self.assertEqual(sorted(f.name for f in gconv_dir.iterdir()),
                          ["ISO8859-1.so", "UTF-16.so", "gconv-modules"])
@@ -60,21 +60,21 @@ class PruneGconvTest(unittest.TestCase):
         self.assertEqual(result.removed_bytes, 3 * MODULE_SIZE + len(EXTRA_CONFIG.encode()) + 100)
 
     def test_comments_and_aliases_are_not_modules(self):
-        self.assertEqual(paquetes_base.declared_gconv_modules(BASE_CONFIG), {"ISO8859-1", "UTF-16"})
+        self.assertEqual(base_packages.declared_gconv_modules(BASE_CONFIG), {"ISO8859-1", "UTF-16"})
 
     def test_stops_without_utf16_declared(self):
         config = "\n".join(line for line in BASE_CONFIG.splitlines() if "UTF-16" not in line)
         with self.assertRaises(SystemExit):
-            paquetes_base.prune_gconv(self.make_root(base_config=config))
+            base_packages.prune_gconv(self.make_root(base_config=config))
 
     def test_stops_without_required_module_file(self):
         with self.assertRaises(SystemExit):
-            paquetes_base.prune_gconv(self.make_root(modules=("UTF-16", "IBM037")))
+            base_packages.prune_gconv(self.make_root(modules=("UTF-16", "IBM037")))
 
     def test_stops_when_declared_module_is_missing(self):
         config = BASE_CONFIG + "module\tCP1252//\t\tINTERNAL\t\tCP1252\t\t1\n"
         with self.assertRaises(SystemExit):
-            paquetes_base.prune_gconv(self.make_root(base_config=config))
+            base_packages.prune_gconv(self.make_root(base_config=config))
 
 
 if __name__ == "__main__":

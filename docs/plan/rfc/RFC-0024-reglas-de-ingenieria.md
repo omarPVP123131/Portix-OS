@@ -21,17 +21,17 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
 |---|---|---|---|
 | Núcleo sin crates externas: solo `core` y `alloc` | `CODING_STANDARDS.md` §1.1, `ARCHITECTURE.md` §1 | **sí** | `kernel/Cargo.toml`: `[dependencies]` vacío |
 | Núcleo `no_std` | `CONTRIBUTING.md` | **sí** | `scripts/builder/kernel.py:111`: `-Z build-std=core,alloc` |
-| Un cambio está hecho cuando compila y pasa la suite | `CODING_STANDARDS.md` §4.1–4.2 | **sí** | criterio de los tickets (RFC-0001); job `certificacion` de la CI con `ESPERADAS` de `scripts/agregar_trozos.py` |
+| Un cambio está hecho cuando compila y pasa la suite | `CODING_STANDARDS.md` §4.1–4.2 | **sí** | criterio de los tickets (RFC-0001); job `certificacion` de la CI con `ESPERADAS` de `scripts/merge_chunks.py` |
 | Todo cambio queda en el `CHANGELOG.md`, y en su RFC si cambia una decisión | `CODING_STANDARDS.md` §4.3 | **sí** | `CHANGELOG.md` [Sin publicar]; regla 5 de `rfc/README.md` |
 | Arranque, `linker.ld`, `arch/`, `mem/` y el cargador UEFI no se tocan sin preguntar | `CONTRIBUTING.md`, «qué NO tocar» | **sí** | RFC-0001 lo amplía: toda decisión de diseño se pregunta |
-| Depurar midiendo: `forensia.py` primero, dos intentos sin mover la métrica y se para, anclas que no se reescriben | `METODOLOGIA_DEPURACION.md` | **sí** | `scripts/forensia.py`; método usado en T-024 y T-033 |
+| Depurar midiendo: `forensics.py` primero, dos intentos sin mover la métrica y se para, anclas que no se reescriben | `METODOLOGIA_DEPURACION.md` | **sí** | `scripts/forensics.py`; método usado en T-024 y T-033 |
 | Cero `unwrap()`/`expect()` en el núcleo | `CODING_STANDARDS.md` §1.2, `CONTRIBUTING.md` | **no**: 15 llamadas | `grep` en `kernel/src`; el calendario ya lo fija RFC-0006 (T-064 en B, T-143 en D) |
 | Todo puntero de usuario se valida antes de usarlo | `CODING_STANDARDS.md` §1.3 | **en parte** | 77 `from_raw_parts` de usuario; lo cierra T-061 (RFC-0006, etapa B) |
 | La frontera es solo `int $0x80` | `CODING_STANDARDS.md` §1.3 | **no**, y contradice al plan | RFC-0012: dos puertas, `int 0x80` nativa y `syscall` de Linux |
 | `// SAFETY:` antes de cada `unsafe` | `CODING_STANDARDS.md` §2.1, `CONTRIBUTING.md` | **no**: 12 de 993 bloques | `grep -c "unsafe {"` y `"// SAFETY"` en `kernel/src` |
-| Cero avisos del compilador (`deny(warnings)`) | `CODING_STANDARDS.md` §2.1 | **sí** en el núcleo desde T-096 y en el cargador UEFI desde T-218: `#![deny(warnings)]` en los dos `main.rs`, que `scripts/verificar_reglas.py` comprueba; antes, 8 avisos y nada lo imponía | build de `c27f1b9` (`unreachable expression` en la línea 1202 de entonces de `arch/isr_handlers.rs`, `unsafe` innecesarios en `arch/fpu.rs:77` y en la línea 1315 de entonces de `arch/smp.rs`, …); el cargador UEFI (`boot/efi/src/main.rs`), también desde T-218 |
-| C con `-Wall -Wextra -Werror -pedantic -std=c99` | `CODING_STANDARDS.md` §2.2 | **en parte**: `-Wall -Wextra`, sin `-Werror` ni `-pedantic`; desde T-216, `-Werror` en todo el C del repo menos `linux-gui`, comprobado por `scripts/c_del_repo.py` (`-pedantic` y C99 no se fuerzan: pregunta 3) | `scripts/c_del_repo.py:32` |
-| C sin `gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de `stdint.h` | `CODING_STANDARDS.md` §2.2 | **no medido** hasta T-217; desde T-217, **sí**: `scripts/reglas_c.py` (en `check_repo.py`) midió 8 fallos en 14 ficheros, se arreglaron y ahora falla con cualquiera nuevo | 9 ficheros `.c` en `userland/` al crear la RFC; la medida de T-217 en `docs/evidencias/t217/medida.md` |
+| Cero avisos del compilador (`deny(warnings)`) | `CODING_STANDARDS.md` §2.1 | **sí** en el núcleo desde T-096 y en el cargador UEFI desde T-218: `#![deny(warnings)]` en los dos `main.rs`, que `scripts/check_rules.py` comprueba; antes, 8 avisos y nada lo imponía | build de `c27f1b9` (`unreachable expression` en la línea 1202 de entonces de `arch/isr_handlers.rs`, `unsafe` innecesarios en `arch/fpu.rs:77` y en la línea 1315 de entonces de `arch/smp.rs`, …); el cargador UEFI (`boot/efi/src/main.rs`), también desde T-218 |
+| C con `-Wall -Wextra -Werror -pedantic -std=c99` | `CODING_STANDARDS.md` §2.2 | **en parte**: `-Wall -Wextra`, sin `-Werror` ni `-pedantic`; desde T-216, `-Werror` en todo el C del repo menos `linux-gui`, comprobado por `scripts/repo_c.py` (`-pedantic` y C99 no se fuerzan: pregunta 3) | `scripts/repo_c.py:32` |
+| C sin `gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de `stdint.h` | `CODING_STANDARDS.md` §2.2 | **no medido** hasta T-217; desde T-217, **sí**: `scripts/c_rules.py` (en `check_repo.py`) midió 8 fallos en 14 ficheros, se arreglaron y ahora falla con cualquiera nuevo | 9 ficheros `.c` en `userland/` al crear la RFC; la medida de T-217 en `docs/evidencias/t217/medida.md` |
 | «Añadir órdenes a la consola del núcleo» como área de contribución | `CONTRIBUTING.md` | **contradice al plan** | RFC-0014 retira las órdenes propias; RFC-0015 deja en el núcleo solo una consola de texto |
 
 ## Decisión vigente
@@ -48,7 +48,7 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
 5. **Las zonas críticas no se tocan sin preguntar:** arranque (`boot/`), `kernel/linker.ld`,
    `kernel/src/arch/`, `kernel/src/mem/` y el cargador UEFI. RFC-0001 ya pide preguntar antes de
    cualquier decisión de diseño; esta regla nombra dónde un error no da aviso.
-6. **Depurar midiendo** (`METODOLOGIA_DEPURACION.md`): la sesión empieza con `scripts/forensia.py`,
+6. **Depurar midiendo** (`METODOLOGIA_DEPURACION.md`): la sesión empieza con `scripts/forensics.py`,
    se para tras dos intentos que no mueven la métrica y se compara siempre contra anclas que no se
    reescriben.
 
@@ -64,8 +64,8 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
 
 7. **`// SAFETY:` en cada `unsafe`** del código nuevo y del que se toque, comprobado (T-214); la
    deuda se paga por etapas (T-215: B, y el resto con T-143 en D). Cómo se comprueba (T-214):
-   `scripts/verificar_reglas.py` falla si un bloque `unsafe` o un `unsafe impl` de `kernel/src` sin
-   `// SAFETY:` encima no está en `scripts/deuda_safety.txt` (la deuda congelada, por huella del
+   `scripts/check_rules.py` falla si un bloque `unsafe` o un `unsafe impl` de `kernel/src` sin
+   `// SAFETY:` encima no está en `scripts/safety_debt.txt` (la deuda congelada, por huella del
    texto del bloque: modificarlo cuenta como nuevo, moverlo no) y si la lista guarda entradas que ya
    no son deuda; la lista solo baja. Cada módulo sin deuda, y solo esos, lleva
    `#![deny(clippy::undocumented_unsafe_blocks)]`, y la CI pasa `scripts/clippy_safety.py`.
@@ -73,16 +73,16 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
    673); las estructuras que se ven como bytes pasan por `mem::plain`, que impide al compilar el
    relleno implícito.
 8. **Cero avisos del compilador:** se corrigen los de hoy y el núcleo compila con `-D warnings` (T-096,
-   hecho: `#![deny(warnings)]` en el crate, comprobado por `scripts/verificar_reglas.py`); el cargador
+   hecho: `#![deny(warnings)]` en el crate, comprobado por `scripts/check_rules.py`); el cargador
    UEFI, igual (T-218).
 9. **C con `-Werror`**, con el `-std` que ya compila; el código de terceros de `userland/linux-gui`
-   no se fuerza (T-216). Cómo se comprueba (T-216): `scripts/c_del_repo.py` (en `check_repo.py`)
+   no se fuerza (T-216). Cómo se comprueba (T-216): `scripts/repo_c.py` (en `check_repo.py`)
    guarda el inventario de cada `.c` del repo con las opciones de su guion y lo que queda fuera con
    su motivo; falla si un `.c` no está en ninguna de las dos listas, si una variante no compila con
    `-Wall -Wextra -Werror` o si una orden de compilar C de los guiones no lleva `-Werror`.
 10. **Reglas de C** (`gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de
     `stdint.h`): se miden con un script y lo que falle va a un ticket (T-217). Cómo se comprueba
-    (T-217): `scripts/reglas_c.py` (en `check_repo.py`) mide cada `.c` y `.h` del repo (sin
+    (T-217): `scripts/c_rules.py` (en `check_repo.py`) mide cada `.c` y `.h` del repo (sin
     `legacy/`, `docs/` ni las cabeceras copiadas de Linux) y da cada fallo con `fichero:línea`. La
     primera medida dio 8 fallos, pocos y pequeños, y se arreglaron en el mismo cambio en vez de
     abrir otro ticket; desde entonces falla con cualquiera. `userland/linux-gui/` (de terceros) se
@@ -90,9 +90,9 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
     la prueba de PCC, cuyo runtime no trae otra función de cadenas).
 11. **Lo que no corre en la CI se borra.** Código, guiones y fuentes que ningún job ejecuta ni
     compila se borran o pasan a la CI; `legacy/` se conserva como archivo, con un README y fuera
-    de las comprobaciones (T-222). Lo comprueba `scripts/codigo_vivo.py` en `check_repo.py`: falla
+    de las comprobaciones (T-222). Lo comprueba `scripts/live_code.py` en `check_repo.py`: falla
     con un `.rs` que ningún `mod` declara o con un guion que nada alcanza desde los workflows y no
-    está en `scripts/codigo_vivo_excepciones.txt` con su motivo. El nightly de Rust va fijado, para que un lint nuevo no rompa
+    está en `scripts/live_code_exceptions.txt` con su motivo. El nightly de Rust va fijado, para que un lint nuevo no rompa
     el build sin cambiar el código (T-219).
 12. **El código, en inglés; la documentación y los comentarios, en español** (decisión del usuario,
     «regla de oro»). Los nombres que se escriben (funciones, tipos, variables, constantes, módulos,
@@ -142,7 +142,7 @@ Ninguna abierta.
 
 - **2026-12-16 · Regla 12 (decisión del usuario).** «La convención principal es escribir el código
   en inglés usando prácticas de clean code, solo documentación y comentarios en español; es una
-  regla de oro.» Aplicada desde T-237 (`prune_gconv` en `scripts/paquetes_base.py`,
+  regla de oro.» Aplicada desde T-237 (`prune_gconv` en `scripts/base_packages.py`,
   `scripts/sondas/t237_iconv.c`, `scripts/test_t237_gconv.py`). Queda abierta la pregunta 6.
 
 - **2026-12-19 · Pregunta 6 (decisión del usuario): (b) y (c).** Todo el proyecto pasa a la regla 12 por zonas, un
@@ -161,13 +161,13 @@ aprobada tiene una comprobación o un criterio de ticket que falla si no se cump
 |---|---|
 | `bfb57fd` | creada con T-140: reglas sueltas de `CODING_STANDARDS.md`, `CONTRIBUTING.md` y `METODOLOGIA_DEPURACION.md` |
 | `c36ca6a` | decisiones del usuario sobre las preguntas 1 a 5: reglas 7 a 10 aprobadas, con T-096 y T-214 … T-217 |
-| `1e64684` | regla 8 aplicada (T-096): el núcleo sin avisos y con `#![deny(warnings)]`, comprobado por `scripts/verificar_reglas.py`; certificado 3175/3175/0 en la run 49448108872 |
+| `1e64684` | regla 8 aplicada (T-096): el núcleo sin avisos y con `#![deny(warnings)]`, comprobado por `scripts/check_rules.py`; certificado 3175/3175/0 en la run 49448108872 |
 | `86f038d` | regla 8 en el cargador UEFI (T-218, decisión del usuario): sin avisos y con `#![deny(warnings)]`; certificado 3175/3175/0 en la run 49457628389 |
-| `18ce2b5` | regla 7 comprobada (T-214): `scripts/verificar_reglas.py` con la deuda congelada en `scripts/deuda_safety.txt` y clippy en `deny` en los módulos sin deuda; certificado 3175/3175/0 en la run 49505215377 (`2082e5a`) |
+| `18ce2b5` | regla 7 comprobada (T-214): `scripts/check_rules.py` con la deuda congelada en `scripts/safety_debt.txt` y clippy en `deny` en los módulos sin deuda; certificado 3175/3175/0 en la run 49505215377 (`2082e5a`) |
 | `4da3542` | nightly fijado (T-219): `rust-toolchain.toml` en la raíz con `nightly-2026-12-15`, leído por `scripts/toolchain.py` en el build, clippy, las pruebas y la CI; `--comprobar` en `check_repo.py` y subida como commit propio con la suite completa; certificado 3175/3175/0 en la run 49675492342 |
-| `8d71845` | regla 11 aplicada (T-222): `scripts/codigo_vivo.py` en `check_repo.py` (un `.rs` sin `mod` o un guion que nada alcanza desde los workflows, salvo excepción con motivo); 162 ficheros borrados, `legacy/` con su README; certificado 3178/3178/0 en la run 49720848833 |
-| `ece7ace` | regla 10 medida (T-217): `scripts/reglas_c.py` en `check_repo.py` da cada fallo de las reglas de C con `fichero:línea`; los 8 de la primera medida, arreglados; `codigo_vivo.py` exige una clase de `unittest` en cada `scripts/test_*.py` (las tres de T-033 que no corrían); certificado 3178/3178/0 en la run 49727256002 |
-| `cd89b4d` | regla 9 aplicada (T-216): todo el C del repo con `-Wall -Wextra -Werror` menos `linux-gui`, comprobado por `scripts/c_del_repo.py`; certificado 3175/3175/0 en la run 49521756768 (`958d2d4`) |
+| `8d71845` | regla 11 aplicada (T-222): `scripts/live_code.py` en `check_repo.py` (un `.rs` sin `mod` o un guion que nada alcanza desde los workflows, salvo excepción con motivo); 162 ficheros borrados, `legacy/` con su README; certificado 3178/3178/0 en la run 49720848833 |
+| `ece7ace` | regla 10 medida (T-217): `scripts/c_rules.py` en `check_repo.py` da cada fallo de las reglas de C con `fichero:línea`; los 8 de la primera medida, arreglados; `live_code.py` exige una clase de `unittest` en cada `scripts/test_*.py` (las tres de T-033 que no corrían); certificado 3178/3178/0 en la run 49727256002 |
+| `cd89b4d` | regla 9 aplicada (T-216): todo el C del repo con `-Wall -Wextra -Werror` menos `linux-gui`, comprobado por `scripts/repo_c.py`; certificado 3175/3175/0 en la run 49521756768 (`958d2d4`) |
 | `a74c6dd` | regla 12 (decisión del usuario, «regla de oro»): el código en inglés y con prácticas de código limpio, documentación y comentarios en español; aplicada desde T-237; pregunta 6 abierta (el código que ya existe); certificado 3183/3183/0 en la run 49738089116 |
 | `85d27e2` | regla 7 en `syscall/` y `mem/` (T-224): cada `unsafe` con `// SAFETY:` y clippy en `deny` en los dos; la deuda baja de 988 a 673; `mem::plain` para ver estructuras como bytes sin relleno; su hallazgo T-243 (`mremap`), arreglado; certificado 3183/3183/0 en la run 49923784701 |
 | `8f23d37`, `78f51b0` | lo que se publica se prueba (T-245, T-246, hallazgos de T-244): la CI pasa `headless_runner.py --iso --rapida` en el trabajo `iso`, que la release necesita, y el runner corta la pasada con la última `[EXCEPTION]` y rc 1 si el núcleo está parado (QMP), sin reintento; la ISO de la alpha.16 falla en 23 s en vez de colgarse; certificado 3183/3183/0 y la ISO 2812/2812/0 en la run 49946958935 |

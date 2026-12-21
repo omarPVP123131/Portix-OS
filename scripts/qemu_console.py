@@ -19,8 +19,8 @@ Dos modos, elegidos con PORTIX_CONSOLE (por defecto `virtio`):
 - `uart`: sólo `-serial stdio`, como hasta la 2.2.0. Sirve para comparar y
   para probar el respaldo del núcleo cuando no hay virtio-console.
 
-El hierro, VirtualBox y las sondas de arranque (ci_arranque.py,
-perfil_kvm.py) siguen sólo con el UART: así también se ejerce el respaldo.
+El hierro, VirtualBox y las sondas de arranque (ci_boot.py,
+kvm_profile.py) siguen sólo con el UART: así también se ejerce el respaldo.
 """
 import os
 

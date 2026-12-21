@@ -19,7 +19,7 @@
 | La demo mato el QEMU de la sonda v20 (hostfwd compartidos) | ~40 min de compilacion | Recursos compartidos sin preflight | Checklist de preflight (seccion 4) |
 | Disco lleno durante la demo | paradas y limpiezas | Sin control de espacio por corrida | Checklist de preflight |
 | Silencios de 355 s parecidos a un colgado (T-024) | dudas y sondeos manuales | El silencio no era observable | Presupuesto de silencio (seccion 5) |
-| Re-aprender rutas de QMP, offsets y `nm` a mano en cada sesion | decenas de minutos | Forensia ad-hoc sin estandarizar | `scripts/forensia.py` (seccion 6) |
+| Re-aprender rutas de QMP, offsets y `nm` a mano en cada sesion | decenas de minutos | Forensia ad-hoc sin estandarizar | `scripts/forensics.py` (seccion 6) |
 | `read(2 GB)` para buscar strings (MemoryError) | 1 intento muerto | Herramienta mal elegida | Franela de herramientas (seccion 6) |
 
 ---
@@ -51,7 +51,7 @@
 
 ```
 1. PREFLIGHT (checklist de la seccion 4)
-2. CAPTURAR  (scripts/forensia.py + log del arnes)   -> artefacto fechado
+2. CAPTURAR  (scripts/forensics.py + log del arnes)   -> artefacto fechado
 3. CLASIFICAR (host / arnes / invitado / sonda)
 4. HIPOTESIS CON PREDICCION FALSABLE
    («si es X, vere Y en Z dentro de N segundos»)
@@ -113,15 +113,15 @@ dispara forensia (seccion 6), no un reinicio a ciegas.
 
 | Herramienta | Para que |
 |---|---|
-| `scripts/forensia.py` | Volcado estandar en un comando: estado QEMU, CPUs con RIP/RSP/CR3, nucleos, ticks, contadores de shootdown TLB por CPU y tabla de procesos con estado y kstack. Escribe un informe fechado para adjuntar al defecto. |
-| `scripts/qmp_seguro.py` | Consultas QMP puntuales con plazo. |
-| `nm kernel/target/x86_64-portix/release/kernel` | Simbolos del kernel ACTUAL (los enmanglados de Rust los resuelve forensia.py; `/tmp/syms.txt` es historia). |
+| `scripts/forensics.py` | Volcado estandar en un comando: estado QEMU, CPUs con RIP/RSP/CR3, nucleos, ticks, contadores de shootdown TLB por CPU y tabla de procesos con estado y kstack. Escribe un informe fechado para adjuntar al defecto. |
+| `scripts/safe_qmp.py` | Consultas QMP puntuales con plazo. |
+| `nm kernel/target/x86_64-portix/release/kernel` | Simbolos del kernel ACTUAL (los enmanglados de Rust los resuelve forensics.py; `/tmp/syms.txt` es historia). |
 | `grep -a` / `python3` con `errors='replace'` | Logs mixtos texto/binario. Jamas `open(img).read()` completo. |
 | Screendump QMP (`capturar_png`) | Evidencia visual: se genera en la misma corrida que la prueba. |
 | `build/dist/kernel.elf` (release: `kernel.elf.xz`) | (2.1.0) Nucleo con tablas de lineas: `addr2line -f -C -e kernel.elf 0xffffffff8012abcd` traduce el RIP de un `#PF` o panico a funcion y linea; `gdb kernel.elf` + `qemu ... -s -S` para depurar en vivo. |
 | `dmesg [N\|-g TEXTO]`, `/var/log/dmesg` | (2.1.0) Registro del nucleo desde el propio sistema, sin cable serie: anillo de 128 KiB en la consola del núcleo; se guarda en `/var/log/dmesg` al llegar a PID 1. |
 | `depuracion on\|off`, `/etc/portix/depuracion` | (2.1.0) Trazas detalladas en caliente o desde el arranque (si el fichero existe en la raiz). |
-| `scripts/ci_arranque.py [--caso img-uefi]` | (2.1.0) Arranque real de img/ISO x BIOS/UEFI con el log serie en `build/logs/arranque-<caso>.log`; lo mismo que ejecuta la CI. |
+| `scripts/ci_boot.py [--caso img-uefi]` | (2.1.0) Arranque real de img/ISO x BIOS/UEFI con el log serie en `build/logs/arranque-<caso>.log`; lo mismo que ejecuta la CI. |
 | `scripts/fuzz_syscalls.py [--minutos N] [--semilla S]` | (T-225) Fuzzer de syscalls: arranca la imagen, lanza `portix-fuzz` en modo estrés (hilos con llamadas aleatorias y uno que desmapea) y vuelve a arrancar tras cada parada hasta agotar el tiempo. Cada parada (pánico, cuelgue, fin de QEMU) sale con su firma, la semilla y la ronda; el informe va a `build/logs/fuzz-informe.json` y el log serie de cada arranque a `build/logs/fuzz-<n>.log`. |
 
 **Reproducir una parada del fuzzer.** El informe da la semilla de la ronda que paró (la línea
@@ -133,7 +133,7 @@ varias repeticiones. El pánico dice qué syscall estaba en curso (`syscall:
 nativa|linux N pid= cpu=`). Cada parada distinta es un ticket, con una prueba que falle antes del
 arreglo (como las fases 4 y 5 de `portix-fuzz`, T-240 y T-241).
 
-Regla: **toda sesion de depuracion empieza con `forensia.py`** y su informe
+Regla: **toda sesion de depuracion empieza con `forensics.py`** y su informe
 es el primer artefacto del defecto. Si algo nuevo se repite dos veces a mano,
 se automatiza en el script.
 

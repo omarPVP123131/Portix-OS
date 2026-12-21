@@ -142,7 +142,7 @@ La pila incluye Ethernet, ARP, IPv4/IPv6, ICMP, DHCP, DNS, UDP y TCP en distinto
 
 Las tarjetas de red con driver son e1000 (la de las pruebas en QEMU), PCnet y virtio-net (VirtualBox). NVMe, AHCI, IDE, xHCI, HDA y otros controladores tienen rutas de inicialización y sondas específicas. «Dispositivo emulado por QEMU» y «dispositivo físico soportado» son afirmaciones distintas (RFC-0022).
 
-T-151 retiró los módulos que se compilaban sin que nadie los llamara (Wi-Fi, cortafuegos, TLS del núcleo, audio multicanal…); `scripts/test_modulos_vivos.py` impide que vuelvan. `/dev/dsp` acepta las muestras y las descarta (el sonido real es T-184). `drivers/gpu/` es solo el DRM de `/dev/dri/card0`, *dumb buffers* sobre el framebuffer del firmware; sus pruebas son T-185.
+T-151 retiró los módulos que se compilaban sin que nadie los llamara (Wi-Fi, cortafuegos, TLS del núcleo, audio multicanal…); `scripts/test_live_modules.py` impide que vuelvan. `/dev/dsp` acepta las muestras y las descarta (el sonido real es T-184). `drivers/gpu/` es solo el DRM de `/dev/dri/card0`, *dumb buffers* sobre el framebuffer del firmware; sus pruebas son T-185.
 
 ## 9. Ring 3 y formatos ejecutables
 
@@ -173,7 +173,7 @@ python3 scripts/check_repo.py
 python3 scripts/build.py --no-run
 
 # Arranque de las imágenes (BIOS y UEFI) y suite completa
-python3 scripts/ci_arranque.py
+python3 scripts/ci_boot.py
 python3 scripts/headless_runner.py --img build/dist/portix.img
 # La suite rápida desde la ISO (T-245): la CI la pasa en cada push y la release la exige
 python3 scripts/headless_runner.py --iso --rapida

@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import border_check  # noqa: E402
 import portix_note  # noqa: E402
-import rust_anfitrion  # noqa: E402
+import host_rust  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 GATE = ROOT / "kernel/src/syscall/abi_gate.rs"
@@ -84,7 +84,7 @@ def linker_note() -> bytes:
 
 class KernelParser(unittest.TestCase):
     def test_portix_note_version(self):
-        out = rust_anfitrion.correr(self, "abi_gate", fuente=extract_parser() + TESTS)
+        out = host_rust.correr(self, "abi_gate", fuente=extract_parser() + TESTS)
         self.assertIn("3 passed; 0 failed", out)
 
 

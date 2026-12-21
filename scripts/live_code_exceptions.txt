@@ -1,0 +1,7 @@
+# Guiones que ningún job de la CI ejecuta y se quedan (RFC-0024, regla 11; T-222).
+# Una línea por pieza: «ruta motivo». Una ruta que acaba en «/» cubre el directorio entero.
+# scripts/live_code.py falla si falta el motivo, si la ruta no existe, si la CI ya la alcanza
+# (sobra) o si un .py de aquí no compila. Lo demás que nada ejecuta se borra (git lo conserva).
+scripts/flash_usb.py herramienta del usuario (docs/GUIA_INSTALACION_BAREMETAL.md): graba la imagen en un USB físico, que la CI no tiene
+scripts/forensics.py herramienta de depuración a mano (docs/METODOLOGIA_DEPURACION.md): vuelca el estado de un QEMU vivo por QMP; no tiene sentido sin una sesión colgada
+scripts/probe_spawn_close.py criterio de aceptación de T-092 (abierto, «N veces sin fallo»): al cerrarlo se borra o pasa a la suite

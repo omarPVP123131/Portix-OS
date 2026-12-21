@@ -3,9 +3,9 @@
 // Sustituye a `test_ui`, que recorría el escritorio del núcleo (borrado en T-112: el escritorio es
 // portix-wm). Cada paso mira algo que puede fallar, sobre la consola de verdad (la que está en la
 // pantalla) o sobre un intérprete aparte (`ui/vt.rs` y `ui/pantalla_vt.rs`, los mismos ficheros),
-// y cada línea del resultado sale sólo si su paso pasó (T-106: `scripts/auditoria/banners.json`
+// y cada línea del resultado sale sólo si su paso pasó (T-106: `scripts/audit/banners.json`
 // fija la guarda de cada línea que lee el runner). Las pruebas en el anfitrión de lo mismo están
-// en scripts/test_t112_consola_host.py.
+// en scripts/test_t112_console_host.py.
 
 // Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
 #![deny(clippy::undocumented_unsafe_blocks)]

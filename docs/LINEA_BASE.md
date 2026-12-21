@@ -8,7 +8,7 @@ señale, y cada cambio trae la cifra de antes y la de después.
 
 ## Cómo se mide
 
-`python3 scripts/linea_base.py` arranca los tres sistemas uno tras otro en la
+`python3 scripts/baseline.py` arranca los tres sistemas uno tras otro en la
 **misma máquina virtual** (Portix dos veces: con las trazas de procesos por la
 serie, como se distribuye, y con `process_traces` a 0):
 
@@ -44,7 +44,7 @@ miden:
 - **Memoria disponible en reposo:** `MemAvailable` de `/proc/meminfo` a los
   15 s de arrancar.
 
-`build/linea_base/resultados.json` guarda los datos completos: versiones,
+`build/baseline/resultados.json` guarda los datos completos: versiones,
 núcleo, `meminfo`, mínimos y máximos, y los bytes de trazas serie de Portix.
 `--tabla resultados.json` vuelve a dibujar la tabla. En la CI, el job
 `imagenes` la ejecuta con KVM en cada suite completa: deja la tabla en el
@@ -61,7 +61,7 @@ Desde T-220 tampoco puede fallar en silencio:
   `continue-on-error`);
 - la medida de Portix espera `BANCO-FIN` o `BANCO-ERROR`: px-bench sale al primer
   fallo, y esperar sólo `BANCO-FIN` colgaba la medida una hora;
-- `build/linea_base/<sistema>_consola.log` guarda la consola según llega, y el
+- `build/baseline/<sistema>_consola.log` guarda la consola según llega, y el
   script dice por dónde va (arranque, prompt, descarga, px-bench).
 
 Portix descarga px-bench con `curl`, que lo guarda 0644; desde T-189 `execve`
@@ -224,7 +224,7 @@ Donde Portix va por delante:
 
 ## Antes y después
 
-Cada arreglo vuelve a pasar por `scripts/linea_base.py` en la misma máquina.
+Cada arreglo vuelve a pasar por `scripts/baseline.py` en la misma máquina.
 La cifra con KVM sale en la siguiente suite completa de la CI.
 
 | Arreglo | Medida | Antes | Después | Mejor Linux |
@@ -278,7 +278,7 @@ y vuelta antes de tocar nada.
 ## Por qué con KVM va más lento que con TCG (medido)
 
 Con KVM, `fork`, los hilos, crear/borrar y `fsync` salen peor que con TCG, al
-revés de lo esperable. `linea_base.py --accesos` traza con QEMU cada acceso a
+revés de lo esperable. `baseline.py --accesos` traza con QEMU cada acceso a
 un dispositivo emulado (`memory_region_ops_read/write`) y lo reparte por
 medida: con KVM cada uno es una salida de la VM al proceso de QEMU. Accesos
 por operación (TCG, misma imagen que el run 47241759999), y el coste de cada
@@ -316,7 +316,7 @@ con TCG el acceso es una llamada a función. Eso explica las filas de KVM:
 
 `/proc/sys/portix/process_traces` (1 por defecto) a 0 deja las trazas de
 procesos (`[FORK]`, `PROC: exit`, `[R3] SYS_EXIT`, `SCHED[…]`, `[T-005]`,
-`[SYMS]`) sólo en `dmesg`. `linea_base.py` mide las dos variantes con la
+`[SYMS]`) sólo en `dmesg`. `baseline.py` mide las dos variantes con la
 misma imagen (`portix` y `portix-no-traces`). Con TCG, en una misma
 ejecución:
 
@@ -354,7 +354,7 @@ Desde la TEST 4940 la consola del núcleo sale por un virtio-console cuando
 QEMU lo ofrece (`scripts/qemu_console.py`): las trazas son las mismas, pero
 van en una notificación por línea en vez de una salida de la VM por byte. Con
 virtio activo, el UART sólo se lee una vez por tick si está vacío (antes, en
-cada vuelta de los bucles de lectura). `linea_base.py --accesos` separa ahora
+cada vuelta de los bucles de lectura). `baseline.py --accesos` separa ahora
 las fases por la hora de llegada de cada línea `BANCO`. Las notificaciones
 virtio no salen en la traza: QEMU las atiende por ioeventfd y, con KVM, no
 llegan al proceso de QEMU.
@@ -404,7 +404,7 @@ CPU que la del run 47253454655, así que el «antes» es orientativo):
 Con las trazas encendidas, `fork` pasa de 4,6 ms a 240 µs (÷19) y un hilo de
 6,7 ms a 273 µs (÷25). Lo que queda entre «Portix» y «sin trazas» (100 µs por
 `fork`, 184 µs por hilo) son unas pocas notificaciones por línea (cada una,
-otra salida de la VM) y el formateo de las trazas. En `perfil_kvm.py`, la
+otra salida de la VM) y el formateo de las trazas. En `kvm_profile.py`, la
 serie baja a lecturas del LSR (1 635 en todo `test_posix`, una por tick con el
 UART vacío). Lo que manda ahora es lo mismo que sin trazas: el disco IDE
 (crear/borrar, `fsync`) y el LAPIC (la tubería).

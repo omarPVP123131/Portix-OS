@@ -98,7 +98,7 @@ run portix-wm --wayland-exec /usr/local/bin/portix-gtk4-studio
 
 `build.sh` usa bash y las órdenes de la base (coreutils, grep); no hace falta busybox. Los
 pasos 1 y 2 se probaron así en QEMU con `99a44b4` (T-150): los dos binarios compilan y enlazan.
-Las sondas `scripts/sonda_compilar_gui_linux.py` y `scripts/sonda_ecosistema_gui_linux.py` siguen
+Las sondas `scripts/probe_compile_gui_linux.py` y `scripts/probe_gui_linux_ecosystem.py` siguen
 lanzándolo con `busybox sh`, que también vale: el guion no usa nada propio de bash.
 
 ---
@@ -107,28 +107,28 @@ lanzándolo con `busybox sh`, que también vale: el guion no usa nada propio de 
 
 Las sondas `sonda_dbus_bus.py` y `sonda_t006_gtk4.py` no las lanzaba ningún job y T-222 las borró
 (RFC-0024, regla 11); sus filas quedan como resultado medido y el guion se recupera con
-`git show 355ffa1:scripts/<sonda>`. Las otras dos las ejecuta `sonda-gui.yml`.
+`git show 355ffa1:scripts/<sonda>`. Las otras dos las ejecuta `gui-probe.yml`.
 
 | Sonda | Resultado | Evidencia verificada |
 |---|---|---|
 | `scripts/sonda_dbus_bus.py` | **PASS (5/5, rc=0)** | `1_bus_arranca=True 2_nodo_en_vfs=True 3_cliente_dbus=True 4_gtk_frame=True 4b_sin_aviso_bus=True` (`app_id=org.gtk.WidgetFactory4`) |
-| `scripts/sonda_t006_wayland.py` | **PASS (rc=0)** | `weston-simple-shm` compone `wl_shm` no uniforme y cierra con `status=0` |
+| `scripts/probe_t006_wayland.py` | **PASS (rc=0)** | `weston-simple-shm` compone `wl_shm` no uniforme y cierra con `status=0` |
 | `scripts/sonda_t006_gtk4.py` | **PASS (rc=0)** | `gtk4-widget-factory` compone `wl_shm`, cambia a tema oscuro (`Ctrl+D`) y cierra con `Ctrl+Q` (`status=0`) |
-| `scripts/sonda_compilar_gui_linux.py` | **PASS (6/6, rc=0)** | `1_sdk_instalado=True 2_compilacion_wayland_cairo=True 3_compilacion_gtk4_dbus=True 4_bus_sesion_activo=True 5_ejecucion_wayland_cairo=True 6_ejecucion_gtk4_studio=True` |
+| `scripts/probe_compile_gui_linux.py` | **PASS (6/6, rc=0)** | `1_sdk_instalado=True 2_compilacion_wayland_cairo=True 3_compilacion_gtk4_dbus=True 4_bus_sesion_activo=True 5_ejecucion_wayland_cairo=True 6_ejecucion_gtk4_studio=True` |
 
 ## El ecosistema completo en la CI (T-109)
 
-`scripts/sonda_ecosistema_gui_linux.py` (Qt6 con CMake, SDL2 con Meson, EGL/GLES2,
+`scripts/probe_gui_linux_ecosystem.py` (Qt6 con CMake, SDL2 con Meson, EGL/GLES2,
 multiventana con portapapeles, resize y cierre, GTK4 con `GSK_RENDERER=gl`) compila
 Qt6 dentro de Portix y necesita KVM, así que corre en la CI:
 
-- **Dónde:** el workflow [`sonda-gui.yml`](../.github/workflows/sonda-gui.yml), con el
-  guion `scripts/ci_sonda_gui.sh`.
+- **Dónde:** el workflow [`gui-probe.yml`](../.github/workflows/gui-probe.yml), con el
+  guion `scripts/ci_gui_probe.sh`.
 - **Cuándo:** a mano, con «[sonda gui]» en el commit y cada domingo sobre master.
 - **Resultado:**
   - Las capturas, el serie y el log van al artefacto `sonda-gui-<commit>`.
   - Cada captura tiene que mostrar algo: 16 colores distintos o más
-    (`scripts/captura_png.py`).
+    (`scripts/capture_png.py`).
   - Las mediciones salen como anotaciones del run.
 - **Capturas del repositorio:** las de
   [`docs/evidencias/ecosistema-gui-linux/`](evidencias/ecosistema-gui-linux/LEEME.md) son

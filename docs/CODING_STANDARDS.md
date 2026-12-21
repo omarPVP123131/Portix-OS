@@ -18,9 +18,9 @@ orienta pero no bloquea un cambio. Si algo de aquí contradice a una RFC, manda 
 | Depurar midiendo: [`METODOLOGIA_DEPURACION.md`](METODOLOGIA_DEPURACION.md) | aprobada |
 | Sin `unwrap`/`expect`/`panic!` alcanzables | la fija RFC-0006: T-064 (etapa B) y T-143 (etapa D) |
 | Todo puntero de usuario pasa por `UserPtr`/`UserSlice` | la fija RFC-0006: T-061 (etapa B) |
-| `// SAFETY:` antes de cada `unsafe` | aprobada y aplicada: obligatorio en lo nuevo y en lo que se toque, lo comprueban `scripts/verificar_reglas.py` (la deuda congelada en `scripts/deuda_safety.txt`) y clippy en los módulos sin deuda (T-214); la deuda, por etapas (T-215) |
-| Cero avisos del compilador | aprobada y aplicada: el núcleo (T-096) y el cargador UEFI (T-218) compilan con `#![deny(warnings)]`, que `scripts/verificar_reglas.py` comprueba |
-| C con `-Werror` y el `-std` que ya compila; reglas de C (`strcpy`, `malloc`/`free`, guardas) medidas con un script | aprobada: `-Werror` aplicado y comprobado por `scripts/c_del_repo.py` (T-216); las reglas de C, medidas por `scripts/reglas_c.py` en `check_repo.py` (T-217) |
+| `// SAFETY:` antes de cada `unsafe` | aprobada y aplicada: obligatorio en lo nuevo y en lo que se toque, lo comprueban `scripts/check_rules.py` (la deuda congelada en `scripts/safety_debt.txt`) y clippy en los módulos sin deuda (T-214); la deuda, por etapas (T-215) |
+| Cero avisos del compilador | aprobada y aplicada: el núcleo (T-096) y el cargador UEFI (T-218) compilan con `#![deny(warnings)]`, que `scripts/check_rules.py` comprueba |
+| C con `-Werror` y el `-std` que ya compila; reglas de C (`strcpy`, `malloc`/`free`, guardas) medidas con un script | aprobada: `-Werror` aplicado y comprobado por `scripts/repo_c.py` (T-216); las reglas de C, medidas por `scripts/c_rules.py` en `check_repo.py` (T-217) |
 
 La frontera del núcleo tiene dos puertas, `int 0x80` para la ABI nativa y `syscall` para la de
 Linux ([RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md)).
@@ -34,7 +34,7 @@ Linux ([RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md)).
   `// SAFETY:` por qué es correcto (obligatorio en lo nuevo y en lo que se toque, RFC-0024). El
   comentario va en las líneas justo encima del `unsafe` o de la sentencia que lo contiene (pueden
   mediar atributos u otras líneas de comentario, no una línea en blanco). Al documentar un bloque
-  de la deuda, `python3 scripts/verificar_reglas.py --actualizar-deuda` lo quita de la lista; un
+  de la deuda, `python3 scripts/check_rules.py --actualizar-deuda` lo quita de la lista; un
   módulo que se queda sin deuda pasa a llevar `#![deny(clippy::undocumented_unsafe_blocks)]`.
   `kernel/src/mem/` y `kernel/src/syscall/` ya están enteros sin deuda (T-224).
 - Una estructura que cruza la frontera con el usuario como bytes se declara con
@@ -49,7 +49,7 @@ Linux ([RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md)).
 ### C (`userland/c_linux`, `scripts/sondas`, `userland/linux-gui`)
 
 - Todo el C que compila el repo lleva `-Wall -Wextra -Werror` (RFC-0024, regla 9), con el `-std` por
-  defecto del gcc. Un `.c` nuevo entra en el inventario de `scripts/c_del_repo.py` con las opciones
+  defecto del gcc. Un `.c` nuevo entra en el inventario de `scripts/repo_c.py` con las opciones
   de su guion (o en su lista `FUERA`, con el motivo); los guiones de Python toman las opciones de
   `AVISOS` de ese mismo fichero. `userland/linux-gui` es de terceros y no se fuerza.
 - Comprobar el resultado de `malloc` y que cada camino libera lo que reserva.

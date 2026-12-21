@@ -67,13 +67,13 @@ cambiaba para quien usa el sistema.
 **Mapa:** 2.2.0 = etapas 0 y A + lo ya hecho en la 2.2.0 · 2.3.0 = B · 2.4.0 = C · 2.5.0 = D ·
 E = 3.0.0 si retira la ABI nativa actual (si convive, 2.6.0) · F = la menor siguiente.
 
-**Freno automático:** `scripts/subir_version.py` se niega a subir la menor si la etapa tiene
+**Freno automático:** `scripts/bump_version.py` se niega a subir la menor si la etapa tiene
 tickets sin «Hecho» en `TICKETS.md`, y a subir la mayor si no hay una RFC aprobada que rompa la ABI.
 Las versiones ya publicadas no se renumeran.
 
 **Preversiones (T-232):** el freno se aplica a la versión final y se mide desde la última publicada.
 Las preversiones de la versión en desarrollo solo se comprueban por forma: hacia delante (alpha <
-rc < final) y sin saltarse la `.0` de la menor. `subir_version.py --alpha` calcula la siguiente
+rc < final) y sin saltarse la `.0` de la menor. `bump_version.py --alpha` calcula la siguiente
 (`2.1.1` → `2.2.0-alpha.1` → `2.2.0-alpha.2`…). Cada una tiene su sección en `CHANGELOG.md`, y su tag
 publica una pre-release que GitHub no marca como la última.
 
@@ -83,10 +83,10 @@ Reglas que ya se aplicaban antes del plan y no lo contradicen; estaban sueltas e
 que ahora solo describe cómo se hace:
 
 1. **La versión vive en un sitio por lado:** `kernel/src/version.rs` (la referencia) y
-   `userland/crates/portix-rt/src/version.rs`. Solo la cambia `scripts/subir_version.py`, que aplica el
+   `userland/crates/portix-rt/src/version.rs`. Solo la cambia `scripts/bump_version.py`, que aplica el
    freno; `--comprobar` falla en la CI y en `check_repo.py` si queda un sello viejo.
 2. **Una release es un tag `vX.Y.Z` igual a `version.rs`.** La CI construye las imágenes, las arranca
-   en QEMU (`scripts/ci_arranque.py`, BIOS y UEFI), pasa la suite completa y solo con la certificación
+   en QEMU (`scripts/ci_boot.py`, BIOS y UEFI), pasa la suite completa y solo con la certificación
    en verde las publica, con `SHA256SUMS` y atestación de procedencia (Sigstore).
 3. **Las imágenes no van al repositorio** (`*.img`, `*.iso`, `*.vdi`, `*.vmdk` en `.gitignore`): se
    publican como ficheros de la release.
@@ -128,7 +128,7 @@ roadmap gráfico) la sustituye la pregunta 3; repetir el tag lo decide la pregun
   número: cada ticket que cierra con la suite completa en verde sube `X.Y.Z-alpha.N` en su propio
   commit (la suite certifica esas cadenas), y el tag `vX.Y.Z-alpha.N` publica una pre-release con las imágenes para probarla. Al
   terminar el trabajo sale `-rc.N`, y con la etapa certificada, la versión final. El freno de
-  `subir_version.py` se aplica a la versión final, no a las preversiones (T-232).
+  `bump_version.py` se aplica a la versión final, no a las preversiones (T-232).
 - **2026-12-15 · Ajuste de los que chocan** (decisión del usuario). T-188 (`bind` de TCP/UDP) va en
   el mismo cambio que T-223 (`bind` de AF_UNIX); T-182 (decoraciones de GTK4) y T-183 (locale UTF-8)
   pasan al pulido del escritorio, y T-184 (`/dev/dsp`) va con DOOM y el volumen. T-226 (DOOM con
@@ -143,7 +143,7 @@ roadmap gráfico) la sustituye la pregunta 3; repetir el tag lo decide la pregun
 
 | Commit | Cambio |
 |---|---|
-| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/plan_board.py (RFC-0001) |
 | `d2170db` | plan: decisiones del usuario 2026-11-28 (RFC-0002 hibrido, RFC-0003/0004/0005 aprobadas; T-056..T-058 listo… |
 | `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |

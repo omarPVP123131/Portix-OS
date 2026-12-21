@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fuzz_syscalls  # noqa: E402
-import rust_anfitrion  # noqa: E402
+import host_rust  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 FUZZ_SRC = ROOT / "userland" / "bin" / "portix-fuzz" / "src"
@@ -56,7 +56,7 @@ ALLOC_PANIC = """
 
 class PlanOnHostTest(unittest.TestCase):
     def test_plan_guarantees_hold(self):
-        output = rust_anfitrion.correr(self, "t225_plan", fichero=PLAN)
+        output = host_rust.correr(self, "t225_plan", fichero=PLAN)
         for name in ("generated_values_never_point_into_own_memory", "random_calls_are_never_denied",
                      "deadly_calls_are_denied_in_both_tables", "region_ops_stay_inside_the_region",
                      "splitmix64_matches_reference_vector"):

@@ -7,7 +7,7 @@
 // código Unicode); quien lo entrega a un programa lo codifica en UTF-8. El euro (AltGr+E en `es`)
 // no cabe en Latin-1 y no se da.
 //
-// Solo usa `core`: `scripts/test_t229_teclado_host.py` lo compila solo en el anfitrión.
+// Solo usa `core`: `scripts/test_t229_keyboard_host.py` lo compila solo en el anfitrión.
 #![allow(dead_code)]
 // Sin `unsafe`: que clippy avise si alguna vez entra uno sin `// SAFETY:` (T-214).
 #![deny(clippy::undocumented_unsafe_blocks)]

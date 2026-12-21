@@ -1,7 +1,7 @@
 #![no_std]
 #![no_main]
 // Cero avisos (RFC-0024, regla 8; T-218): un aviso nuevo rompe el build, como en el núcleo.
-// Lo comprueba scripts/verificar_reglas.py. Permite el aviso concreto, nunca todos.
+// Lo comprueba scripts/check_rules.py. Permite el aviso concreto, nunca todos.
 #![deny(warnings)]
 
 use core::ffi::c_void;

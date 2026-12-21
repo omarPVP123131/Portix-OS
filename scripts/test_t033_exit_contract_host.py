@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rust_source  # noqa: E402
-import rust_anfitrion  # noqa: E402
+import host_rust  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 source = rust_source.read_module(ROOT / "kernel/src/process/mod.rs")
@@ -44,7 +44,7 @@ fn deferred_stack_accepts_unowned_context() {
 
 class ContratoDeSalida(unittest.TestCase):
     def test_predicado_salida_tiene_handoff(self):
-        rust_anfitrion.correr(self, "t033_exit_contract_host", harness, args=("--nocapture",))
+        host_rust.correr(self, "t033_exit_contract_host", harness, args=("--nocapture",))
 
 
 if __name__ == "__main__":

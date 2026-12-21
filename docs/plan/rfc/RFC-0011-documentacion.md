@@ -54,16 +54,16 @@ propagan, sin cabecera de estado, texto aspiracional, comprobaciones solo de for
     como descripción de lo que hay, con la cabecera estándar y enlace a su RFC (T-140).
   - Las 22 RFC pasan a la **plantilla v2** de `rfc/README.md`: ficha con fechas y commit de la
     última revisión, resumen de tres líneas, evidencia con `fichero:línea` o run de la CI, registro
-    de decisiones que solo se amplía y nunca se reescribe, e historial de cambios. `tablero.py
+    de decisiones que solo se amplía y nunca se reescribe, e historial de cambios. `plan_board.py
     --comprobar` falla si a una RFC le falta una sección obligatoria (T-141).
-- **2026-12-07 · `ROADMAP.md` escrito a mano y comprobado**, no generado. Lo vigila `verificar_estado.py`
+- **2026-12-07 · `ROADMAP.md` escrito a mano y comprobado**, no generado. Lo vigila `check_state.py`
   y un comprobador semántico de todos los `.md` vigentes (T-148). El tablero no guarda copias del
   Excel: cada sincronización añade una fila a la pestaña «Historial», y el historial completo es git.
 - **2026-12-07 · T-140:** una decisión suelta que ya se aplica y no contradice al plan se registra como
   «aprobada antes del plan»; si contradice al plan, queda como pregunta abierta en la RFC y no se aplica.
 - **2026-12-07 · T-140 aplicado.** Reglas de código → RFC-0024; de publicación → RFC-0003; del
   escritorio → RFC-0015. Los documentos de referencia llevan la cabecera de la regla 2 de §3
-  (`Estado` · `Depende de` · `Revisado`), y `verificar_semantica.py` falla si falta, si cita un commit
+  (`Estado` · `Depende de` · `Revisado`), y `check_semantics.py` falla si falta, si cita un commit
   que no existe o si sigue «pendiente» con su ticket hecho. «Revisado» con commit solo donde el
   documento se comprobó contra el código; el resto dice «pendiente (T-150)».
 - **2026-12-11 · Revisión de la referencia (T-150).** Los 15 documentos con «pendiente (T-150)» se
@@ -85,7 +85,7 @@ propagan, sin cabecera de estado, texto aspiracional, comprobaciones solo de for
 
 - **2026-12-12 · T-193 → `STORAGE.md` nuevo.** Escrito desde el código de `1f8a3be`, con
   `fichero:línea` en cada afirmación, y de vuelta en `docs.json`. El usuario eligió que
-  `verificar_semantica.py` compruebe esas citas en todos los documentos vigentes: el fichero tiene
+  `check_semantics.py` compruebe esas citas en todos los documentos vigentes: el fichero tiene
   que existir (desde la raíz, desde `kernel/src/` o junto al documento) y las líneas, caber en él.
   No detecta una línea que se haya movido; sí un fichero renombrado o borrado. Las 162 citas que
   había ya cumplían.
@@ -94,7 +94,7 @@ propagan, sin cabecera de estado, texto aspiracional, comprobaciones solo de for
   Ubuntu 26.04, Fedora, Arch, openSUSE Tumbleweed, Alpine) o en `macos-latest`, hasta
   `build.py --no-run` y las tres imágenes; los siete pasaron en la run 50234429496. Se probaron en vez de
   retirar todo lo que no fuera Debian/Ubuntu porque probar costaba un job y no cambiaba la guía. Windows nativo y Gentoo se retiran (WSL 2 con la sección Debian/Ubuntu).
-  `probar_prerequisitos.py --comprobar` mantiene guía y matriz iguales.
+  `check_prerequisites.py --comprobar` mantiene guía y matriz iguales.
 ## Criterio de aceptación
 
 Ningún documento vigente contradice al plan maestro; `check_repo.py` falla si la versión o
@@ -104,13 +104,13 @@ el total no coinciden con `estado.json` o si un ticket no tiene RFC.
 
 | Commit | Cambio |
 |---|---|
-| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/plan_board.py (RFC-0001) |
 | `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
 | `30ab9e3` | decisiones del 2026-12-07 (4) |
 | `bfb57fd` | T-140: cabecera de los documentos de referencia y su comprobación; T-150 |
 | `5e8ca00` | T-150 hecho: los 15 documentos con «pendiente (T-150)» revisados contra el código en `99a44b4` (14 citan ese commit; `STORAGE.md` al histórico); convención de commits real en `CONTRIBUTING.md`; plataformas sin probar (T-192); `STORAGE.md` nuevo (T-193); `compilar.sh` con bash, probado en QEMU; certificado 3143/3143/0 en la run 48916698895 |
-| `893520e` | T-193 hecho: `STORAGE.md` nuevo, escrito desde el código de `1f8a3be` con `fichero:línea`, de vuelta en `docs.json`; `verificar_semantica.py` comprueba las citas `fichero:línea` de los documentos vigentes; hallazgos T-090 (adelantado a la etapa 0) y T-209; certificado 3159/3159/0 en la run 49034534561 |
+| `893520e` | T-193 hecho: `STORAGE.md` nuevo, escrito desde el código de `1f8a3be` con `fichero:línea`, de vuelta en `docs.json`; `check_semantics.py` comprueba las citas `fichero:línea` de los documentos vigentes; hallazgos T-090 (adelantado a la etapa 0) y T-209; certificado 3159/3159/0 en la run 49034534561 |
 
 | `53a87d9` | T-192 (1/2): job «Plataformas» que ejecuta cada sección de `PREREQUISITES.md` hasta la build completa; Windows nativo y Gentoo retirados |
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

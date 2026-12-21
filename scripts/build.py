@@ -22,7 +22,7 @@
 #   portix-ventoy-sim.img (y antes portix-vbox.iso).
 #
 #   Validación: QEMU (BIOS y UEFI, disco e ISO) en local y en la CI
-#   (scripts/ci_arranque.py). VirtualBox y hardware físico no certificados.
+#   (scripts/ci_boot.py). VirtualBox y hardware físico no certificados.
 #
 # Heredado de v5.2:
 #   [FIX-ALL-IMAGES]   main() siempre genera las cuatro imágenes.

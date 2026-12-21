@@ -1,0 +1,655 @@
+# Deuda de `// SAFETY:` en kernel/src (RFC-0024, regla 7; T-214 la congela, T-215 la paga).
+# Un bloque `unsafe` sin `// SAFETY:` encima por línea: huella del texto del bloque, fichero y su
+# primera línea. Solo puede bajar: scripts/check_rules.py falla si aparece un bloque sin
+# documentar que no está aquí (nuevo o modificado) y si queda aquí uno que ya no es deuda.
+# Para quitar lo pagado: python3 scripts/check_rules.py --actualizar-deuda (nunca añade).
+# Solo cuenta la huella; fichero:línea es orientativo y se refresca con --actualizar-deuda.
+f0e037497621c0d9	kernel/src/arch/bkl.rs:63	unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rflags, options(nomem, preserves_flag
+68086ce295b86ecf	kernel/src/arch/bkl.rs:65	if if_cleared { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }
+692437ee30908223	kernel/src/arch/bkl.rs:71	if if_cleared { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
+b50a2be9df9e73e9	kernel/src/arch/debug_regs.rs:60	unsafe {
+f64edf7d566eabfc	kernel/src/arch/debug_regs.rs:88	unsafe { asm!("mov dr7, {}", in(reg) val, options(nostack, preserves_flags)); }
+a71ff1f3379d3158	kernel/src/arch/debug_regs.rs:95	unsafe { asm!("mov {}, dr6", out(reg) v, options(nostack, preserves_flags)); }
+e5ee74847ee1d5ce	kernel/src/arch/debug_regs.rs:102	unsafe { asm!("mov dr6, {}", in(reg) 0u64, options(nostack, preserves_flags)); }
+992c3ec5f01d8edc	kernel/src/arch/debug_regs.rs:162	unsafe {
+3964bead8063e2d8	kernel/src/arch/debug_regs.rs:192	unsafe { asm!("mov {}, dr7", out(reg) v, options(nostack, preserves_flags)); }
+069d080372348484	kernel/src/arch/fpu.rs:89	unsafe {
+f04aec7e92885f00	kernel/src/arch/fpu.rs:100	unsafe {
+9a0b58bfa0b10c8a	kernel/src/arch/fpu.rs:116	unsafe { xsetbv(mascara); }
+9a0b58bfa0b10c8a	kernel/src/arch/fpu.rs:121	unsafe { xsetbv(mascara); }
+9a0b58bfa0b10c8a	kernel/src/arch/fpu.rs:126	unsafe { xsetbv(mascara); }
+91532c4453e0de4c	kernel/src/arch/fpu.rs:153	unsafe { core::arch::asm!("pushfq; pop {}; cli", out(reg) flags, options(nomem)); }
+3dce3c353d1635c3	kernel/src/arch/fpu.rs:155	unsafe {
+47cff65ee8611f6f	kernel/src/arch/fpu.rs:160	let t0 = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/arch/fpu.rs:162	best = best.min(unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0) / 50);
+3d76d9394101899b	kernel/src/arch/fpu.rs:164	unsafe {
+39e835640e04fe9b	kernel/src/arch/halt.rs:6	unsafe { asm!("cli; hlt", options(nostack, nomem)); }
+8d5ad9a17887bc00	kernel/src/arch/hardware.rs:87	unsafe {
+8251aaea2ba53b01	kernel/src/arch/hardware.rs:377	unsafe {
+7a0a285a9c8d42f6	kernel/src/arch/hardware.rs:424	unsafe {
+4efabbb3c613f133	kernel/src/arch/idt.rs:158	unsafe { core::ptr::addr_of_mut!(TSS[i]) }
+cebd586b6ffca326	kernel/src/arch/idt.rs:164	unsafe { core::ptr::addr_of!(TSS[i.min(N_CPU_TABLES - 1)]) as u64 }
+726f8eca1b72e2af	kernel/src/arch/idt.rs:170	unsafe { asm!("str {0:x}", out(reg) tr, options(nostack, nomem, preserves_flags)); }
+a7db81f4be5e948d	kernel/src/arch/isr_handlers/exceptions.rs:132	unsafe {
+de63d9dd7a8559e0	kernel/src/arch/isr_handlers/exceptions.rs:226	unsafe {
+cd4f7d35218a7a06	kernel/src/arch/isr_handlers/exceptions.rs:237	unsafe {
+7bef4bdb4b3b5e7f	kernel/src/arch/isr_handlers/exceptions.rs:363	unsafe { core::arch::asm!("mov {}, cr2", out(reg) cr2, options(nostack, preserves_flags));
+07d2e14ba9b29141	kernel/src/arch/isr_handlers/faults.rs:15	let l = |o: u64| unsafe { core::ptr::read_volatile((hw_frame + o) as *const u64) };
+f4e48808fc5d617d	kernel/src/arch/isr_handlers/faults.rs:43	unsafe {
+2ccc816fd9dcbaf7	kernel/src/arch/isr_handlers/faults.rs:131	unsafe {
+bae97f7538e91c0d	kernel/src/arch/isr_handlers/faults.rs:139	unsafe {
+6a0bcf65fd22683d	kernel/src/arch/isr_handlers/faults.rs:217	unsafe { vga_error(b"  PORTIX-OS  #DE DIVIDE BY ZERO  |  Sistema detenido         ",
+97d55373ca9beee0	kernel/src/arch/isr_handlers/faults.rs:270	unsafe { vga_error(b"  PORTIX-OS  #BR BOUND RANGE  |  Sistema detenido            ",
+b7465ee1cfe0620b	kernel/src/arch/isr_handlers/faults.rs:335	unsafe { core::arch::asm!("mov {}, cr4", out(reg) cr4, options(nomem, nostack, preserves_f
+c38363b5433b50ff	kernel/src/arch/isr_handlers/faults.rs:364	unsafe {
+b17cea83bc8e8413	kernel/src/arch/isr_handlers/faults.rs:419	unsafe { vga_error(b"  PORTIX-OS  CPU EXCEPTION  |  Sistema detenido              ",
+85059769a379cadd	kernel/src/arch/isr_handlers/input.rs:43	let byte = unsafe { *buf.as_ptr().add(t as usize) };
+83c7ac5fa174951e	kernel/src/arch/isr_handlers/input.rs:49	unsafe {
+78108d6b5b57f49b	kernel/src/arch/isr_handlers/input.rs:56	pop_ring(&SCANCODE_HEAD, &SCANCODE_TAIL, unsafe { &SCANCODE_BUF }, SCANCODE_BUF_SIZE as u3
+cb0d6c3a03668f7b	kernel/src/arch/isr_handlers/input.rs:77	pop_ring(&RING3_HEAD, &RING3_TAIL, unsafe { &RING3_SCANCODE_BUF }, RING3_BUF_SIZE as u32)
+613622230a149f48	kernel/src/arch/isr_handlers/input.rs:81	unsafe {
+5183ca9f18aa9e7e	kernel/src/arch/isr_handlers/input.rs:87	pop_ring(&MOUSE_HEAD, &MOUSE_TAIL, unsafe { &MOUSE_BUF }, MOUSE_BUF_SIZE as u32)
+a621cc3dfe19e6d0	kernel/src/arch/isr_handlers/page_fault.rs:49	unsafe { core::arch::asm!("mov {r}, cr2", r = out(reg) cr2, options(nostack, preserves_fla
+683888a337d846f4	kernel/src/arch/isr_handlers/page_fault.rs:79	let (owns_cr3, sole) = unsafe {
+49a1cd8e985a4dda	kernel/src/arch/isr_handlers/page_fault.rs:316	unsafe {
+8531c3d07dfdea45	kernel/src/arch/isr_handlers/panic_screen.rs:249	unsafe { inline_capture_frame(); }
+f4e48808fc5d617d	kernel/src/arch/isr_handlers/panic_screen.rs:266	unsafe {
+c86a7b38f3daca7d	kernel/src/arch/isr_handlers.rs:105	unsafe { &*(crate::arch::percpu::actual().crash_frame.as_ptr() as *const CrashFrame) }
+dc2b6ae25523d179	kernel/src/arch/percpu.rs:111	unsafe { core::arch::asm!("add qword ptr [{}], 1", in(reg) p, options(nostack)); }
+f67a8ba4436b00a6	kernel/src/arch/percpu.rs:118	unsafe { core::arch::asm!("add qword ptr [{}], {}", in(reg) p, in(reg) v, options(nostack)
+0d93f6e514600bcb	kernel/src/arch/percpu.rs:187	unsafe {
+69ad6531366aa5f8	kernel/src/arch/percpu.rs:207	unsafe { core::arch::asm!("mov {}, gs:[0]", out(reg) p, options(nostack, readonly, preserv
+f05294b0ada8892b	kernel/src/arch/percpu.rs:211	let b = unsafe { &*(p as *const PerCpu) };
+69ad6531366aa5f8	kernel/src/arch/percpu.rs:224	unsafe { core::arch::asm!("mov {}, gs:[0]", out(reg) p, options(nostack, readonly, preserv
+f05294b0ada8892b	kernel/src/arch/percpu.rs:228	unsafe { &*(p as *const PerCpu) }
+515c1f91a911bfc3	kernel/src/arch/percpu.rs:242	if !unsafe { (*core::ptr::addr_of!(BLOCKS[0])).installed.load(Ordering::Relaxed) } {
+ff83dce646c613e2	kernel/src/arch/percpu.rs:243	return unsafe { &*core::ptr::addr_of!(BLOCKS[0]) };
+b78bc8a1fabb37dd	kernel/src/arch/percpu.rs:246	unsafe {
+ff83dce646c613e2	kernel/src/arch/percpu.rs:270	unsafe { &*core::ptr::addr_of!(BLOCKS[0]) }
+f4e24f387eeeb618	kernel/src/arch/percpu.rs:277	unsafe { &*core::ptr::addr_of!(BLOCKS[i.min(MAX_CPUS - 1)]) }
+5640dac28dcac37c	kernel/src/arch/percpu.rs:326	pub fn exception_cs_actual() -> u64 { unsafe { core::ptr::read_volatile(core::ptr::addr_of
+e3eae1728b23fc10	kernel/src/arch/percpu.rs:327	pub fn ring3_ret_rsp_actual() -> u64 { unsafe { core::ptr::read_volatile(core::ptr::addr_o
+730f34d0789e7d4d	kernel/src/arch/smp/acpi.rs:67	unsafe { core::ptr::read_volatile(paging::phys_to_virt(p) as *const u8) }
+1b682aacbc0b50f2	kernel/src/arch/smp/acpi.rs:72	unsafe { core::ptr::read_unaligned(paging::phys_to_virt(p) as *const u16) }
+0aed08bd4a5ad2e2	kernel/src/arch/smp/acpi.rs:77	unsafe { core::ptr::read_unaligned(paging::phys_to_virt(p) as *const u32) }
+0a1b0b919e9aede1	kernel/src/arch/smp/acpi.rs:82	unsafe { core::ptr::read_unaligned(paging::phys_to_virt(p) as *const u64) }
+517d5e0aa7099e1d	kernel/src/arch/smp/ap.rs:15	unsafe { crate::arch::idt::load_ap_tables(idx, stack_top); }
+47cff65ee8611f6f	kernel/src/arch/smp/ap.rs:46	CORES[idx].tsc_at_boot.store(unsafe { core::arch::x86_64::_rdtsc() }, Ordering::SeqCst);
+6de833be541140ea	kernel/src/arch/smp/ap.rs:75	let f: fn(usize) -> u64 = unsafe { core::mem::transmute(f) };
+d6483ecada48fdf2	kernel/src/arch/smp/ap.rs:83	unsafe { core::arch::asm!("sti; hlt", options(nomem, nostack)); }
+efe24c9f58b43b1a	kernel/src/arch/smp/boot.rs:9	unsafe { core::ptr::write_volatile(paging::phys_to_virt(TRAMPOLINE_BASE + off) as *mut u64
+f2737ae03f691def	kernel/src/arch/smp/boot.rs:12	unsafe { core::ptr::read_volatile(paging::phys_to_virt(TRAMPOLINE_BASE + off) as *const u6
+2475d743c589dd0a	kernel/src/arch/smp/boot.rs:26	unsafe { core::ptr::copy_nonoverlapping(TRAMPOLINE_BIN.as_ptr(), dst, 4096); }
+0a230423f08cb1e3	kernel/src/arch/smp/boot.rs:28	unsafe {
+66d9a39b4c9eb8a6	kernel/src/arch/smp/boot.rs:43	let p = unsafe { alloc::alloc::alloc_zeroed(layout) };
+68cbb8ca891cecfa	kernel/src/arch/smp/boot.rs:198	unsafe { crate::arch::idt::install_ipi_vectors(); }
+cb58b7d81fc97be6	kernel/src/arch/smp/idle.rs:60	unsafe { core::arch::asm!("mov {}, cr0", out(reg) cr0, options(nomem, nostack, preserves_f
+47cff65ee8611f6f	kernel/src/arch/smp/idle.rs:79	let now = unsafe { core::arch::x86_64::_rdtsc() };
+d37124fef9bb4ac1	kernel/src/arch/smp/idle.rs:111	unsafe {
+2c8003f71bb3d7ed	kernel/src/arch/smp/idle.rs:144	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+692437ee30908223	kernel/src/arch/smp/idle.rs:154	unsafe { core::arch::asm!("cli", options(nomem, nostack)); }
+9eb7a71965a5244b	kernel/src/arch/smp/idle.rs:156	unsafe { let c = crate::process::current_raw(); if !c.is_null() { crate::process::schedule
+9c13191c710c6427	kernel/src/arch/smp/idle.rs:162	unsafe {
+692437ee30908223	kernel/src/arch/smp/idle.rs:178	unsafe { core::arch::asm!("cli", options(nomem, nostack)); }
+9eb7a71965a5244b	kernel/src/arch/smp/idle.rs:180	unsafe { let c = crate::process::current_raw(); if !c.is_null() { crate::process::schedule
+fab9493a8355ccad	kernel/src/arch/smp/idle.rs:187	unsafe {
+46db052b58ba519f	kernel/src/arch/smp/ipi.rs:68	unsafe { core::arch::asm!("mov {0}, cr3; mov cr3, {0}", out(reg) _, options(nostack)); }
+6de833be541140ea	kernel/src/arch/smp/ipi.rs:84	let f: fn(usize) -> u64 = unsafe { core::mem::transmute(f) };
+99d5c3a2ed6d22ea	kernel/src/arch/smp/tlb.rs:164	unsafe {
+2071b82519f12843	kernel/src/arch/smp/tlb.rs:169	let a = unsafe { core::ptr::read_volatile(v) };
+267a65e01836123d	kernel/src/arch/smp/tlb.rs:170	let b = unsafe { core::ptr::read_volatile(v.add(511)) };
+47cff65ee8611f6f	kernel/src/arch/smp/tlb.rs:209	let t0 = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/arch/smp/tlb.rs:228	let t1 = unsafe { core::arch::x86_64::_rdtsc() };
+c063b13ffa40b3c7	kernel/src/arch/smp.rs:190	unsafe { core::ptr::read_volatile((lapic_base() + reg as usize) as *const u32) }
+897a9fa93df6f69f	kernel/src/arch/smp.rs:195	unsafe { core::ptr::write_volatile((lapic_base() + reg as usize) as *mut u32, val) }
+74ae669ee3fb2364	kernel/src/arch/smp.rs:214	unsafe { core::arch::asm!("invlpg [{}]", in(reg) base as usize, options(nostack)); }
+843144b0f56fc0ea	kernel/src/arch/smp.rs:227	unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rflags, options(nomem)); }
+68086ce295b86ecf	kernel/src/arch/smp.rs:229	if rflags & (1 << 9) != 0 { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }
+47cff65ee8611f6f	kernel/src/arch/smp.rs:236	let t0 = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/arch/smp.rs:237	while unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0) < cycles {
+ecdc8787eab84e37	kernel/src/arch/spinlock.rs:152	unsafe { core::arch::asm!("pushfq; pop {}; cli", out(reg) rflags, options(nomem)); }
+f49d78385c6987f3	kernel/src/arch/spinlock.rs:169	unsafe { &mut *self.data.get() }
+68086ce295b86ecf	kernel/src/arch/spinlock.rs:224	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+de2e3f5a712fa2fc	kernel/src/arch/spinlock.rs:292	unsafe impl<T: Send> Send for RwSpin<T> {}
+7f0ca63055666d6b	kernel/src/arch/spinlock.rs:293	unsafe impl<T: Send> Sync for RwSpin<T> {}
+51407cb1ada7e0f4	kernel/src/arch/spinlock.rs:350	fn deref(&self) -> &T { unsafe { &*self.rw.data.get() } }
+89e98c383a87925b	kernel/src/arch/spinlock.rs:353	fn deref_mut(&mut self) -> &mut T { unsafe { &mut *self.rw.data.get() } }
+51407cb1ada7e0f4	kernel/src/arch/spinlock.rs:361	fn deref(&self) -> &T { unsafe { &*self.rw.data.get() } }
+848546704a84d91b	kernel/src/bootinfo.rs:196	let info = unsafe { &*ptr };
+145413e6feea23ed	kernel/src/bootinfo.rs:235	unsafe {
+eaed70ed95bdc2c2	kernel/src/bootinfo.rs:256	unsafe {
+0938a44c1fa9f5f4	kernel/src/bootinfo.rs:286	unsafe {
+bd1980af96fc5c8a	kernel/src/bootinfo.rs:297	let b = unsafe { core::ptr::read_volatile(ptr.add(i)) };
+bd1980af96fc5c8a	kernel/src/bootinfo.rs:306	let w = unsafe { core::ptr::read_volatile(ptr.add(i)) };
+a7147f62de3d8276	kernel/src/console/terminal/commands/debug.rs:47	let byte = unsafe { core::ptr::read_volatile((base + col as u64) as *const u8) };
+eeb8f54f32c079bd	kernel/src/console/terminal/commands/debug.rs:75	let val = unsafe { core::ptr::read_volatile(addr as *const u64) };
+069f869745482927	kernel/src/console/terminal/commands/debug.rs:98	unsafe { core::ptr::write_volatile(addr as *mut u8, val); }
+059a662ee8ec2a71	kernel/src/console/terminal/commands/debug.rs:114	unsafe {
+6e78e412ede9ad85	kernel/src/console/terminal/commands/debug.rs:165	unsafe {
+5c3e18534308cbac	kernel/src/console/terminal/commands/debug.rs:202	unsafe { core::arch::asm!("sgdt [{}]", in(reg) gdtr.as_mut_ptr(), options(nostack)); }
+8083fdfc504b6bf9	kernel/src/console/terminal/commands/debug.rs:215	let raw   = unsafe { core::ptr::read_volatile((base + (i * 8) as u64) as *const u64) };
+9b65f01101a62be2	kernel/src/console/terminal/commands/debug.rs:259	for i in 0..size { unsafe { core::ptr::write_volatile((addr + i as u64) as *mut u8, pat); 
+cd84293fe4a577f8	kernel/src/console/terminal/commands/debug.rs:261	let r = unsafe { core::ptr::read_volatile((addr + i as u64) as *const u8) };
+ea17334af9282b85	kernel/src/console/terminal/commands/debug.rs:264	for i in 0..size { unsafe { core::ptr::write_volatile((addr + i as u64) as *mut u8, 0); } 
+1b25732a3ddff5f4	kernel/src/console/terminal/commands/debug.rs:290	unsafe { core::arch::asm!("in al, dx", out("al") val, in("dx") port, options(nostack, nome
+b924fdd03f385fef	kernel/src/console/terminal/commands/debug.rs:316	unsafe { core::arch::asm!("out dx, al", in("dx") port, in("al") val, options(nostack, nome
+89cc28eb12ee530d	kernel/src/console/terminal/commands/disk.rs:156	return Some((unsafe { &mut *vol }, unsafe { &mut *mnt }));
+66b6bffb2828419d	kernel/src/console/terminal/commands/disk.rs:156	return Some((unsafe { &mut *vol }, unsafe { &mut *mnt }));
+89cc28eb12ee530d	kernel/src/console/terminal/commands/disk.rs:181	return Some((unsafe { &mut *vol }, unsafe { &mut *mnt }));
+66b6bffb2828419d	kernel/src/console/terminal/commands/disk.rs:181	return Some((unsafe { &mut *vol }, unsafe { &mut *mnt }));
+6848a1e3f87a84d6	kernel/src/console/terminal/commands/fun.rs:12	unsafe {
+f273905aa7d9a23b	kernel/src/console/terminal/commands/fun.rs:24	unsafe { core::arch::asm!("pause", options(nostack, nomem)); }
+a7662db5244c3b52	kernel/src/console/terminal/commands/fun.rs:26	unsafe {
+2c8003f71bb3d7ed	kernel/src/console/terminal/commands/mod.rs:140	while crate::net::ipv6::link_local_tentative() && crate::time::pit::ticks().wrapping_sub(t
+2c8003f71bb3d7ed	kernel/src/console/terminal/commands/mod.rs:144	while crate::time::pit::ticks().wrapping_sub(t0) < 100 { crate::net::poll(); if crate::net
+2c8003f71bb3d7ed	kernel/src/console/terminal/commands/mod.rs:148	while crate::net::ipv6::dad_in_progress() && crate::time::pit::ticks().wrapping_sub(t0) < 
+46126adab29cc0d8	kernel/src/console/terminal/commands/mod.rs:705	unsafe {
+05c262d53a9d1460	kernel/src/console/terminal/commands/system.rs:303	unsafe {
+72e09e395bb9b79d	kernel/src/drivers/audio/hda.rs:376	unsafe { core::ptr::write_volatile(dir as *mut u32, command) };
+2fe8b56e1b936ad1	kernel/src/drivers/audio/hda.rs:405	let response = unsafe { core::ptr::read_volatile(dir as *const u32) };
+6684a97098441f52	kernel/src/drivers/audio/hda.rs:406	let info = unsafe { core::ptr::read_volatile((dir + 4) as *const u32) };
+741bab41b84f97af	kernel/src/drivers/audio/mod.rs:61	unsafe {
+601795bcd8faff6b	kernel/src/drivers/bus/acpi.rs:32	unsafe {
+e32f628616455363	kernel/src/drivers/bus/acpi.rs:43	unsafe {
+7522ec965a665de6	kernel/src/drivers/bus/acpi.rs:68	unsafe {
+f0a7b06d9e224bc8	kernel/src/drivers/bus/pci.rs:148	unsafe {
+0414b20e680cded2	kernel/src/drivers/bus/pci.rs:185	unsafe {
+96dda4cd9acd0246	kernel/src/drivers/bus/xhci/bulk.rs:12	unsafe { core::ptr::write_volatile((self.input_ctx.vaddr + i) as *mut u8, 0) };
+b93ea787a748f8eb	kernel/src/drivers/bus/xhci/bulk.rs:27	unsafe { core::ptr::write_volatile((self.input_ctx.vaddr + 4) as *mut u32, add_flags) };
+abc85079f21b75b4	kernel/src/drivers/bus/xhci/bulk.rs:32	unsafe {
+80e1a2043658d3bd	kernel/src/drivers/bus/xhci/bulk.rs:40	unsafe {
+69aa056f1edb9381	kernel/src/drivers/bus/xhci/bulk.rs:85	unsafe {
+d1939db367bb62ad	kernel/src/drivers/bus/xhci/control.rs:26	unsafe {
+1e3c3c83affb9685	kernel/src/drivers/bus/xhci/control.rs:230	let dw0 = unsafe { core::ptr::read_volatile(slot as *const u32) };
+c345d6edf9422de9	kernel/src/drivers/bus/xhci/control.rs:238	let e0 = unsafe { core::ptr::read_volatile(ep as *const u32) };
+a0ea5c2c99f29131	kernel/src/drivers/bus/xhci/control.rs:239	let e1 = unsafe { core::ptr::read_volatile((ep + 4) as *const u32) };
+e9e55c60eb48d980	kernel/src/drivers/bus/xhci/control.rs:240	let dq = unsafe {
+202b22a4de7a30a0	kernel/src/drivers/bus/xhci/init.rs:12	let f0_id = unsafe { pci_read32(b, d, 0, 0) };
+9e169ca78b552c66	kernel/src/drivers/bus/xhci/init.rs:14	let f0_hdr = unsafe { crate::drivers::bus::pci::pci_read8(b, d, 0, 0x0E) };
+93c9fe07374dcaf2	kernel/src/drivers/bus/xhci/init.rs:17	let fid = if f == 0 { f0_id } else { unsafe { pci_read32(b, d, f, 0) } };
+0e708a71cd603f13	kernel/src/drivers/bus/xhci/init.rs:20	let cls = unsafe { pci_read32(b, d, f, 0x08) };
+6a978741496b1041	kernel/src/drivers/bus/xhci/init.rs:25	let bar0 = unsafe { pci_read32(b, d, f, 0x10) };
+58831aca98ebd72b	kernel/src/drivers/bus/xhci/init.rs:26	let bar1 = unsafe { pci_read32(b, d, f, 0x14) };
+dbae5753144fe7ae	kernel/src/drivers/bus/xhci/init.rs:28	let cmd = unsafe { pci_read32(b, d, f, 0x04) } as u16;
+486b547b379aad46	kernel/src/drivers/bus/xhci/init.rs:29	unsafe { pci_write16(b, d, f, 0x04, cmd | 0x06) };
+59b51eea51cf9ede	kernel/src/drivers/bus/xhci/init.rs:135	unsafe {
+96dda4cd9acd0246	kernel/src/drivers/bus/xhci/init.rs:248	unsafe { core::ptr::write_volatile((self.input_ctx.vaddr + i) as *mut u8, 0) };
+6c8600b9a659c75c	kernel/src/drivers/bus/xhci/init.rs:252	unsafe {
+d8759e5023f000c9	kernel/src/drivers/bus/xhci/init.rs:260	unsafe {
+f3ff94ed516bfbbe	kernel/src/drivers/bus/xhci/init.rs:273	unsafe {
+6e87379f9a2c0f9d	kernel/src/drivers/bus/xhci/init.rs:293	let got = unsafe {
+88110e57339baccf	kernel/src/drivers/bus/xhci.rs:331	unsafe {
+672a190c74c5fec2	kernel/src/drivers/bus/xhci.rs:369	let ctrl = unsafe { core::ptr::read_volatile((dir + 12) as *const u32) };
+dd74a90a424d384f	kernel/src/drivers/bus/xhci.rs:383	let p0 = unsafe {
+1a274b7f932c3b29	kernel/src/drivers/bus/xhci.rs:388	let status = unsafe { core::ptr::read_volatile((dir + 8) as *const u32) };
+672a190c74c5fec2	kernel/src/drivers/bus/xhci.rs:389	let control = unsafe { core::ptr::read_volatile((dir + 12) as *const u32) };
+d0bfe997f1383b13	kernel/src/drivers/gpu/drm_device.rs:144	let bytes = unsafe { core::slice::from_raw_parts(&event as *const FlipEvent as *const u8, 
+ae28bf6ab39446cf	kernel/src/drivers/gpu/drm_device.rs:212	unsafe { core::ptr::write_bytes(paging::phys_to_virt(page) as *mut u8, 0, paging::PAGE_SIZ
+caf38c14cbeab005	kernel/src/drivers/gpu/drm_device.rs:331	unsafe {
+393af00ffd3c68cb	kernel/src/drivers/gpu/drm_device.rs:348	unsafe {
+dea87ba10ff730a2	kernel/src/drivers/input/mouse.rs:30	unsafe {
+037a0796f11e4586	kernel/src/drivers/input/mouse.rs:41	unsafe {
+39e28592c21d2d9a	kernel/src/drivers/input/mouse.rs:261	unsafe {
+a0bbd82cd3182112	kernel/src/drivers/input/mouse.rs:337	unsafe { drain_kbc(); }
+853de0f1bcd4570e	kernel/src/drivers/input/mouse.rs:451	unsafe {
+c592e988742bf5dd	kernel/src/drivers/mmio.rs:43	unsafe { core::slice::from_raw_parts(self.vaddr as *const u8, self.len) }
+5af5df6f655be1b4	kernel/src/drivers/mmio.rs:47	unsafe { core::slice::from_raw_parts_mut(self.vaddr as *mut u8, self.len) }
+6fd3f92deb82e273	kernel/src/drivers/mmio.rs:54	unsafe { core::ptr::read_volatile((self.vaddr as *const u32).add(index)) }
+45b848c209f5a6c2	kernel/src/drivers/mmio.rs:69	dest[i] = unsafe { core::ptr::read_volatile((buf.vaddr + i) as *const u8) };
+b0d54b4ea4d0d2bb	kernel/src/drivers/mmio.rs:78	unsafe { core::ptr::write_volatile((buf.vaddr + i) as *mut u8, source[i]) };
+48c5f0c6ae24d7cf	kernel/src/drivers/mmio.rs:91	unsafe { core::ptr::write_volatile((buf.vaddr + off + i) as *mut u8, source[i]) };
+66d9a39b4c9eb8a6	kernel/src/drivers/mmio.rs:105	let ptr = unsafe { alloc::alloc::alloc_zeroed(layout) };
+59efb25b727cfeb2	kernel/src/drivers/mmio.rs:115	unsafe { alloc::alloc::dealloc(ptr, layout) };
+59efb25b727cfeb2	kernel/src/drivers/mmio.rs:122	unsafe { alloc::alloc::dealloc(ptr, layout) };
+691466f033e9ef01	kernel/src/drivers/mmio.rs:134	unsafe { alloc::alloc::dealloc(buf.vaddr as *mut u8, layout) };
+625db0d4cb8d3887	kernel/src/drivers/mmio.rs:195	unsafe { core::ptr::read_volatile((base as usize + off) as *const u8) }
+559867e73c15c890	kernel/src/drivers/mmio.rs:200	unsafe { core::ptr::read_volatile((base as usize + off) as *const u16) }
+568d51cd6a8c9868	kernel/src/drivers/mmio.rs:205	unsafe { core::ptr::read_volatile((base as usize + off) as *const u32) }
+56a47de8d44cef20	kernel/src/drivers/mmio.rs:210	unsafe { core::ptr::read_volatile((base as usize + off) as *const u64) }
+defccb7af87e869a	kernel/src/drivers/mmio.rs:215	unsafe { core::ptr::write_volatile((base as usize + off) as *mut u8, val) };
+da270478db119359	kernel/src/drivers/mmio.rs:220	unsafe { core::ptr::write_volatile((base as usize + off) as *mut u16, val) };
+affb604b2dbdbe3f	kernel/src/drivers/mmio.rs:225	unsafe { core::ptr::write_volatile((base as usize + off) as *mut u32, val) };
+885790f76500935c	kernel/src/drivers/mmio.rs:230	unsafe { core::ptr::write_volatile((base as usize + off) as *mut u64, val) };
+47cff65ee8611f6f	kernel/src/drivers/mmio.rs:248	let tsc_limit = unsafe { core::arch::x86_64::_rdtsc() }.saturating_add(hz / 1000 * MAX_DEA
+47cff65ee8611f6f	kernel/src/drivers/mmio.rs:254	if i & 0xFF == 0 && unsafe { core::arch::x86_64::_rdtsc() } > tsc_limit {
+37724488232dc04d	kernel/src/drivers/mmio.rs:265	unsafe { core::arch::asm!("mfence", options(nostack, preserves_flags)) };
+abedb97260d61a48	kernel/src/drivers/net/e1000.rs:102	unsafe {
+2fbfc87e1bcc5f66	kernel/src/drivers/net/e1000.rs:124	let bar0 = unsafe { pci::pci_read32(dev.bus, dev.device, dev.function, 0x10) };
+ecc023a83fd4d714	kernel/src/drivers/net/e1000.rs:136	unsafe {
+86cb679517c3e8b3	kernel/src/drivers/net/e1000.rs:152	unsafe {
+c1bcb83959073095	kernel/src/drivers/net/e1000.rs:182	unsafe {
+5d84e899eab874d4	kernel/src/drivers/net/e1000.rs:200	unsafe {
+acf5c21a42deccaf	kernel/src/drivers/net/e1000.rs:259	unsafe {
+084a1ba89a549e92	kernel/src/drivers/net/e1000.rs:272	let status = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(guard.rx_descs[cur].sta
+30d82967ddc33c4f	kernel/src/drivers/net/e1000.rs:282	unsafe {
+c6228293cffad81e	kernel/src/drivers/net/pcnet.rs:118	unsafe {
+80d9aa18b8734340	kernel/src/drivers/net/pcnet.rs:164	unsafe {
+edf4b046b92c2bcb	kernel/src/drivers/net/pcnet.rs:199	let flags = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(g.tx[cur].flags)) };
+dfa5234908fa603e	kernel/src/drivers/net/pcnet.rs:204	unsafe {
+1b722d6d25e151ab	kernel/src/drivers/net/pcnet.rs:219	let flags = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(g.rx[cur].flags)) };
+c3b9913429b642ef	kernel/src/drivers/net/pcnet.rs:221	let mcnt = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(g.rx[cur].misc)) } & 0x0F
+2c5e72d50995f272	kernel/src/drivers/net/pcnet.rs:231	unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(g.rx[cur].flags), OWN | bcnt(BU
+2fbfc87e1bcc5f66	kernel/src/drivers/net/pio.rs:44	let bar0 = unsafe { pci::pci_read32(dev.bus, dev.device, dev.function, 0x10) };
+868e97b2d05539f6	kernel/src/drivers/net/pio.rs:48	unsafe {
+c8b38f536621d2c5	kernel/src/drivers/net/pio.rs:58	for _ in 0..n { unsafe { outb(0x80, 0); } }
+d176a33996c58104	kernel/src/drivers/net/virtio_net.rs:164	unsafe {
+f34a270c19a07a3d	kernel/src/drivers/net/virtio_net.rs:219	unsafe {
+1651c00a3264f7f6	kernel/src/drivers/net/virtio_net.rs:232	unsafe {
+24b2d9ee0706a7c7	kernel/src/drivers/net/virtio_net.rs:247	let (id, len) = unsafe { g.rxq.pop_used()? };
+786b93c39a353c96	kernel/src/drivers/net/virtio_net.rs:252	unsafe {
+c4a2b44ccff02a81	kernel/src/drivers/serial.rs:79	unsafe {
+da613dc16972f154	kernel/src/drivers/serial.rs:140	unsafe { inb(COM1 + 5) & 0x20 != 0 }
+3e97099427e55302	kernel/src/drivers/serial.rs:145	unsafe { inb(COM1 + 5) & 0x01 != 0 }
+adcaa764b256aa1b	kernel/src/drivers/serial.rs:210	Some(unsafe { inb(COM1) })
+7f4d4987e68e20b4	kernel/src/drivers/serial.rs:230	unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(KMSG).cast::<u8>().add(p % KMSG
+eaa932fea624d61c	kernel/src/drivers/serial.rs:240	v.push(unsafe { core::ptr::read_volatile(base.add(i % KMSG_TAM)) });
+eaa932fea624d61c	kernel/src/drivers/serial.rs:257	v.push(unsafe { core::ptr::read_volatile(base.add(i % KMSG_TAM)) });
+abe7a2377c71331a	kernel/src/drivers/serial.rs:368	unsafe { outb(COM1, b); }
+ae297b5582e3316d	kernel/src/drivers/serial.rs:444	unsafe {
+68086ce295b86ecf	kernel/src/drivers/serial.rs:469	if self.prev_if { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }
+f76c0d73a1705295	kernel/src/drivers/storage/ahci/controller.rs:90	unsafe { core::ptr::write_volatile((ct + i) as *mut u8, 0) };
+d2cee224a3dc7300	kernel/src/drivers/storage/ahci/controller.rs:94	unsafe { core::ptr::write_volatile((ct + i) as *mut u8, *src.add(i)) };
+a9be99bc0b16efcc	kernel/src/drivers/storage/ahci/controller.rs:100	unsafe {
+8dff18c6618a4b03	kernel/src/drivers/storage/ahci/controller.rs:111	unsafe {
+96a73ff4c4c3e1ee	kernel/src/drivers/storage/ahci/controller.rs:142	let prdbc = unsafe { core::ptr::read_volatile((cl + 4) as *const u32) };
+202b22a4de7a30a0	kernel/src/drivers/storage/ahci/io.rs:11	let f0_id = unsafe { pci_read32(b, d, 0, 0) };
+9e169ca78b552c66	kernel/src/drivers/storage/ahci/io.rs:13	let f0_hdr = unsafe { crate::drivers::bus::pci::pci_read8(b, d, 0, 0x0E) };
+93c9fe07374dcaf2	kernel/src/drivers/storage/ahci/io.rs:16	let fid = if f == 0 { f0_id } else { unsafe { pci_read32(b, d, f, 0) } };
+0e708a71cd603f13	kernel/src/drivers/storage/ahci/io.rs:19	let cls = unsafe { pci_read32(b, d, f, 0x08) };
+e089c24f979e02ee	kernel/src/drivers/storage/ahci/io.rs:24	let bar5 = unsafe { pci_read32(b, d, f, 0x24) };
+dbae5753144fe7ae	kernel/src/drivers/storage/ahci/io.rs:26	let cmd = unsafe { pci_read32(b, d, f, 0x04) } as u16;
+486b547b379aad46	kernel/src/drivers/storage/ahci/io.rs:27	unsafe { pci_write16(b, d, f, 0x04, cmd | 0x06) };
+0e87df78ca823643	kernel/src/drivers/storage/ata/bus.rs:41	let primary_ready = unsafe { PRIMARY.reset_and_init() };
+612695afc9bff429	kernel/src/drivers/storage/ata/bus.rs:42	let secondary_ready = unsafe { SECONDARY.reset_and_init() };
+7acfa5df97fb1d0a	kernel/src/drivers/storage/ata/bus.rs:52	if let Some(words) = unsafe { chan.identify_no_reset(is_slave) } {
+47cff65ee8611f6f	kernel/src/drivers/storage/ata/channel.rs:237	let t0 = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/drivers/storage/ata/channel.rs:238	while unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0) < cycles {
+47cff65ee8611f6f	kernel/src/drivers/storage/ata/channel.rs:261	let now = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/drivers/storage/ata/channel.rs:282	let cycles = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(self.tsc_ini);
+47cff65ee8611f6f	kernel/src/drivers/storage/ata/dma.rs:43	#[inline] pub fn tsc() -> u64 { unsafe { core::arch::x86_64::_rdtsc() } }
+125276899eb75ef7	kernel/src/drivers/storage/ata/dma.rs:72	let len = unsafe { (*core::ptr::addr_of!(DMA_BUF)).len };
+f795a810b9c6a3f4	kernel/src/drivers/storage/ata/dma.rs:124	let bar4 = unsafe { crate::drivers::bus::pci::pci_read32(d.bus, d.device, d.function, 0x20
+991b18de97e43de2	kernel/src/drivers/storage/ata/dma.rs:127	unsafe {
+44c14a007e030f3b	kernel/src/drivers/storage/ata/dma.rs:151	unsafe { DMA_PRD = prd; DMA_BUF = buf; }
+4a407dffa7298904	kernel/src/drivers/storage/ata/pio.rs:28	unsafe { self.read48(lba, count, buf) }
+3b8c0b5f94196e9e	kernel/src/drivers/storage/ata/pio.rs:30	unsafe { self.read28(lba, count, buf) }
+6e5e3b94d01cba41	kernel/src/drivers/storage/ata/pio.rs:39	unsafe { self.write48(lba, count, buf) }
+f26815be4ee6eee6	kernel/src/drivers/storage/ata/pio.rs:41	unsafe { self.write28(lba, count, buf) }
+ea05e98c37f80d8d	kernel/src/drivers/storage/ata/pio.rs:55	unsafe {
+fc226dde26386d4b	kernel/src/drivers/storage/ata/pio.rs:82	unsafe {
+20a7c7026a76b4ba	kernel/src/drivers/storage/atapi.rs:156	unsafe {
+479d53a4dffe68c8	kernel/src/drivers/storage/fat32/volume.rs:215	let raw: DirEntry83 = unsafe {
+5bcfa90a998d716a	kernel/src/drivers/storage/fat32/volume.rs:221	let lfn: LfnEntry = unsafe {
+e4cd0734cbb43cca	kernel/src/drivers/storage/fat32/volume.rs:456	let bytes = unsafe { core::slice::from_raw_parts(raw, DIR_ENTRY_SIZE) };
+fca7c7248b4056f0	kernel/src/drivers/storage/fat32.rs:109	let d: u16 = unsafe { core::ptr::read_unaligned(core::ptr::addr_of!(self.wrt_date)) };
+73b4cd1ec4ed849d	kernel/src/drivers/storage/fat32.rs:110	let t: u16 = unsafe { core::ptr::read_unaligned(core::ptr::addr_of!(self.wrt_time)) };
+18fc3e78c624c05e	kernel/src/drivers/storage/fat32.rs:118	let hi: u16 = unsafe { core::ptr::read_unaligned(core::ptr::addr_of!(self.clus_hi)) };
+ba88cd59c5317474	kernel/src/drivers/storage/fat32.rs:119	let lo: u16 = unsafe { core::ptr::read_unaligned(core::ptr::addr_of!(self.clus_lo)) };
+c213183cc089bc70	kernel/src/drivers/storage/fat32.rs:123	unsafe { core::ptr::read_unaligned(core::ptr::addr_of!(self.file_size)) }
+e49f523d51520f54	kernel/src/drivers/storage/fat32.rs:206	let w: u16 = unsafe {
+f8ef012803cd2a82	kernel/src/drivers/storage/fat32.rs:213	let w: u16 = unsafe {
+a1d6f8158dea9bc3	kernel/src/drivers/storage/fat32.rs:220	let w: u16 = unsafe {
+202b22a4de7a30a0	kernel/src/drivers/storage/nvme/init.rs:12	let f0_id = unsafe { pci_read32(b, d, 0, 0) };
+9e169ca78b552c66	kernel/src/drivers/storage/nvme/init.rs:14	let f0_hdr = unsafe { crate::drivers::bus::pci::pci_read8(b, d, 0, 0x0E) };
+93c9fe07374dcaf2	kernel/src/drivers/storage/nvme/init.rs:17	let fid = if f == 0 { f0_id } else { unsafe { pci_read32(b, d, f, 0) } };
+0e708a71cd603f13	kernel/src/drivers/storage/nvme/init.rs:20	let cls = unsafe { pci_read32(b, d, f, 0x08) };
+6a978741496b1041	kernel/src/drivers/storage/nvme/init.rs:25	let bar0 = unsafe { pci_read32(b, d, f, 0x10) };
+58831aca98ebd72b	kernel/src/drivers/storage/nvme/init.rs:26	let bar1 = unsafe { pci_read32(b, d, f, 0x14) };
+dbae5753144fe7ae	kernel/src/drivers/storage/nvme/init.rs:28	let cmd = unsafe { pci_read32(b, d, f, 0x04) } as u16;
+486b547b379aad46	kernel/src/drivers/storage/nvme/init.rs:29	unsafe { pci_write16(b, d, f, 0x04, cmd | 0x06) }; // Bus Master + MMIO
+2ea38f95bf43eda7	kernel/src/drivers/storage/nvme/io.rs:19	unsafe { core::ptr::write_volatile(dir as *mut u64, paddr + (i as u64) * 4096) };
+46ade582beb291df	kernel/src/drivers/storage/nvme.rs:273	unsafe { core::ptr::write_volatile(dir as *mut u32, *dw) };
+c0c07b8809df7976	kernel/src/drivers/storage/nvme.rs:293	let st = unsafe { core::ptr::read_volatile((dir + 14) as *const u16) };
+c0c07b8809df7976	kernel/src/drivers/storage/nvme.rs:302	let st = unsafe { core::ptr::read_volatile((dir + 14) as *const u16) };
+2fe8b56e1b936ad1	kernel/src/drivers/storage/nvme.rs:303	let dw0 = unsafe { core::ptr::read_volatile(dir as *const u32) };
+c0c07b8809df7976	kernel/src/drivers/storage/nvme.rs:327	let st = unsafe { core::ptr::read_volatile((dir + 14) as *const u16) };
+c0c07b8809df7976	kernel/src/drivers/storage/nvme.rs:336	let st = unsafe { core::ptr::read_volatile((dir + 14) as *const u16) };
+2fe8b56e1b936ad1	kernel/src/drivers/storage/nvme.rs:337	let dw0 = unsafe { core::ptr::read_volatile(dir as *const u32) };
+47cff65ee8611f6f	kernel/src/drivers/storage/procfs/content.rs:275	let tsc_d = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(n.tsc_at_boot.load(Orderi
+b67b031eb069adcb	kernel/src/drivers/storage/ramdisk.rs:68	let rd = unsafe { &*p };
+e62f552b185e28dc	kernel/src/drivers/storage/ramdisk.rs:132	unsafe { core::ptr::read_unaligned(paging::phys_to_virt(fis + off) as *const u32) }
+54b28a4aba279ccb	kernel/src/drivers/storage/ramdisk.rs:135	unsafe { core::ptr::read_unaligned(paging::phys_to_virt(fis + off) as *const u64) }
+707d0b74d4050f17	kernel/src/drivers/storage/ramdisk.rs:173	let signature = unsafe { core::slice::from_raw_parts(paging::phys_to_virt(phys) as *const 
+18849fa365973e03	kernel/src/drivers/storage/ramdisk.rs:383	unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), v as *mut u8, BLOCK_SIZE); }
+938314874df82c4b	kernel/src/drivers/storage/ramdisk.rs:401	Some(v) => unsafe {
+f6c63e287bb3bb55	kernel/src/drivers/storage/ramdisk.rs:424	unsafe { core::ptr::copy_nonoverlapping(src.as_ptr(), (v + off) as *mut u8, SECTOR); }
+5b0eded174552dff	kernel/src/drivers/storage/ramdisk.rs:432	let data = unsafe { core::slice::from_raw_parts(v as *const u8, BLOCK_SIZE) };
+f05558491e8dcb3b	kernel/src/drivers/storage/ramdisk.rs:498	let id = crate::drivers::storage::registry::register_device(unsafe { alloc::boxed::Box::fr
+6176f8a516336a22	kernel/src/drivers/storage/registry.rs:36	Some(unsafe { &mut *ptr })
+2435a2f8fde76e9b	kernel/src/drivers/storage/registry.rs:44	unsafe impl Sync for DeviceRegistry {}
+7c105f1f4a6433d3	kernel/src/drivers/virtio_console/device.rs:114	let failure = unsafe { start_device(st) };
+a711f4a50ade266b	kernel/src/drivers/virtio_console/io.rs:14	unsafe {
+adfaef4535db9343	kernel/src/drivers/virtio_console/io.rs:33	unsafe {
+074d81ef3e92f10b	kernel/src/drivers/virtio_console/io.rs:84	unsafe {
+711db696c2c2cedd	kernel/src/drivers/virtio_console/io.rs:164	unsafe {
+a8973766771bac2a	kernel/src/drivers/virtio_console/io.rs:192	unsafe { state().rx.has_used() }
+739f563257f3935f	kernel/src/drivers/virtio_console/io.rs:204	let (id, len) = unsafe { st.rx.pop_used()? };
+7826ac8c6de7603c	kernel/src/drivers/virtio_console/io.rs:210	let byte = unsafe { core::ptr::read_volatile(&(*slots.add(slot))[0]) };
+773bdb9f89cd91a0	kernel/src/drivers/virtio_console/io.rs:211	unsafe {
+68086ce295b86ecf	kernel/src/drivers/virtio_console.rs:302	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+ae297b5582e3316d	kernel/src/drivers/virtio_console.rs:314	unsafe {
+68086ce295b86ecf	kernel/src/drivers/virtio_console.rs:320	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+87f9f72567fff5b7	kernel/src/drivers/virtio_console.rs:348	unsafe { &mut *core::ptr::addr_of_mut!(STATE) }
+dad8d07c8f33374b	kernel/src/elf.rs:82	let hdr: &Elf64Header = unsafe { &*(data.as_ptr() as *const Elf64Header) };
+97ee561cf864458f	kernel/src/elf.rs:150	unsafe { v.set_len(size); }
+97ee561cf864458f	kernel/src/elf.rs:197	unsafe { v.set_len(size); }
+674d61238a8d9d80	kernel/src/elf.rs:225	ElfSource::Memory(d) => { unsafe { core::ptr::copy_nonoverlapping(d.as_ptr().add(off), dst
+2d885aeab046d65f	kernel/src/elf.rs:226	ElfSource::Owned(v) => { unsafe { core::ptr::copy_nonoverlapping(v.as_ptr().add(off), dst,
+2d885aeab046d65f	kernel/src/elf.rs:227	ElfSource::Shared(v, _) => { unsafe { core::ptr::copy_nonoverlapping(v.as_ptr().add(off), 
+a3e2d09d474a1387	kernel/src/elf.rs:237	unsafe { core::ptr::copy_nonoverlapping(cache.as_ptr().add(off - b), dst, n); }
+dad8d07c8f33374b	kernel/src/elf.rs:265	let hdr: &Elf64Header = unsafe { &*(data.as_ptr() as *const Elf64Header) };
+3b6c7ff9ee33353a	kernel/src/elf.rs:271	let phdrs: alloc::vec::Vec<Elf64Phdr> = (0..hdr.e_phnum as usize).map(|i| unsafe {
+609fa8a872d9b283	kernel/src/elf.rs:391	unsafe {
+dad8d07c8f33374b	kernel/src/elf.rs:416	let hdr: &Elf64Header = unsafe { &*(data.as_ptr() as *const Elf64Header) };
+bc7f7a77d5d11a09	kernel/src/elf.rs:424	let phdr_slice = unsafe {
+aaf57c4a74b2b1ea	kernel/src/fs/ext2/cache.rs:181	unsafe { core::slice::from_raw_parts((self.frames[off / 4096] + off % 4096) as *const u8, 
+d77f007517603c97	kernel/src/fs/ext2/cache.rs:186	unsafe { core::slice::from_raw_parts_mut((self.frames[off / 4096] + off % 4096) as *mut u8
+cf9417606fd32d32	kernel/src/graphics/driver/framebuffer/console.rs:81	unsafe {
+0785e011858f5477	kernel/src/graphics/driver/framebuffer/console.rs:111	unsafe { self.fb.draw_pixel(px, py, if on { fg } else { bg }); }
+0785e011858f5477	kernel/src/graphics/driver/framebuffer/console.rs:128	unsafe { self.fb.draw_pixel(px, py, if on { fg } else { bg }); }
+3e8394c29d39935a	kernel/src/graphics/driver/framebuffer/console.rs:182	unsafe { self.fb.draw_pixel(px, py, color); }
+76ae08c0b4b1fa7f	kernel/src/graphics/driver/framebuffer/draw.rs:15	unsafe {
+4abc64313cf54070	kernel/src/graphics/driver/framebuffer/draw.rs:86	unsafe { self.draw_pixel(px, py, Color::new(r, g, b)); }
+19804011ac9e986c	kernel/src/graphics/driver/framebuffer/draw.rs:101	unsafe {
+227f9103c59c7e43	kernel/src/graphics/driver/framebuffer/draw.rs:120	unsafe { self.draw_pixel(x0 as usize, y0 as usize, c); }
+0d1280f914a4d620	kernel/src/graphics/driver/framebuffer/draw.rs:167	unsafe {
+92b50b5c9e89c64a	kernel/src/graphics/driver/framebuffer/draw.rs:180	unsafe { Self::fast_copy_u32(dst, src, w.min(self.width - sx)); }
+8ad958fb95b959a1	kernel/src/graphics/driver/framebuffer/draw.rs:196	unsafe { self.draw_pixel(dx + col, dy + row, c); }
+76b6624878dbfa5d	kernel/src/graphics/driver/framebuffer/draw.rs:226	unsafe {
+2a514a5eee51f1f8	kernel/src/graphics/driver/framebuffer/draw.rs:240	unsafe { self.draw_pixel(cx + col, cy + row, c); }
+fa69ac52bf76959d	kernel/src/graphics/driver/framebuffer/draw.rs:244	unsafe { self.draw_pixel(cx, cy, Color::new(10, 10, 10)); }
+afc1212ca25dc83b	kernel/src/graphics/driver/framebuffer.rs:79	unsafe {
+d1ada4e8f073ffb5	kernel/src/graphics/driver/framebuffer.rs:125	unsafe {
+68a51dec525dcdef	kernel/src/graphics/driver/framebuffer.rs:136	unsafe { ALPHA_LUT[a as usize][v as usize] }
+f42b4c75b5699cb6	kernel/src/graphics/driver/framebuffer.rs:559	unsafe {
+c2f9f39b21a4b512	kernel/src/graphics/driver/framebuffer.rs:626	unsafe {
+b2af50a6757e9169	kernel/src/graphics/driver/framebuffer.rs:643	unsafe { Self::fast_fill_u32(self.backbuf as *mut u32, val, total); }
+e6284c0e0b2e06cc	kernel/src/ipc.rs:316	unsafe {
+8f00fb19cc211ded	kernel/src/ipc.rs:331	unsafe {
+7d7ee1451b108347	kernel/src/ipc.rs:415	unsafe {
+c4197a899a5e85cd	kernel/src/ipc.rs:456	unsafe {
+47cff65ee8611f6f	kernel/src/ipc.rs:472	let t0 = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/ipc.rs:478	let dt = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0);
+4d2fb2614aab1609	kernel/src/lkm/mod.rs:123	let ehdr: Elf64Ehdr = unsafe { core::ptr::read_unaligned(data.as_ptr() as *const Elf64Ehdr
+82697d68a10dd52c	kernel/src/lkm/mod.rs:139	let ehdr: &Elf64Ehdr = unsafe { &*(data.as_ptr() as *const Elf64Ehdr) };
+6b8f46b82dbc7c51	kernel/src/lkm/mod.rs:170	let shdrs: &[Elf64Shdr] = unsafe {
+66d9a39b4c9eb8a6	kernel/src/lkm/mod.rs:198	let mem_ptr = unsafe { alloc::alloc::alloc_zeroed(layout) };
+208b668feac1a099	kernel/src/lkm/mod.rs:229	unsafe { alloc::alloc::dealloc(mem_ptr, layout); }
+1e87ffdc2f9f1fab	kernel/src/lkm/mod.rs:232	unsafe {
+208b668feac1a099	kernel/src/lkm/mod.rs:249	unsafe { alloc::alloc::dealloc(mem_ptr, layout); }
+53d9453e56ccc558	kernel/src/lkm/mod.rs:258	let syms: &[Elf64Sym] = unsafe {
+4eb587cc8da5dd5d	kernel/src/lkm/mod.rs:299	let relas: &[Elf64Rela] = unsafe {
+208b668feac1a099	kernel/src/lkm/mod.rs:308	unsafe { alloc::alloc::dealloc(mem_ptr, layout); }
+208b668feac1a099	kernel/src/lkm/mod.rs:316	unsafe { alloc::alloc::dealloc(mem_ptr, layout); }
+a9f050906169242a	kernel/src/lkm/mod.rs:328	unsafe { *(p_addr as *mut u64) = val; }
+208b668feac1a099	kernel/src/lkm/mod.rs:334	unsafe { alloc::alloc::dealloc(mem_ptr, layout); }
+9129db92a1c3c5e5	kernel/src/lkm/mod.rs:337	unsafe { *(p_addr as *mut u32) = full as u32; }
+208b668feac1a099	kernel/src/lkm/mod.rs:343	unsafe { alloc::alloc::dealloc(mem_ptr, layout); }
+ea062890a50a6134	kernel/src/lkm/mod.rs:346	unsafe { *(p_addr as *mut u32) = full as i32 as u32; }
+208b668feac1a099	kernel/src/lkm/mod.rs:352	unsafe { alloc::alloc::dealloc(mem_ptr, layout); }
+93d885fbca6b646f	kernel/src/lkm/mod.rs:355	unsafe { *(p_addr as *mut u32) = disp as i32 as u32; }
+208b668feac1a099	kernel/src/lkm/mod.rs:361	unsafe { alloc::alloc::dealloc(mem_ptr, layout); }
+a7799dce65995c5e	kernel/src/lkm/mod.rs:376	init_fn = Some(unsafe { core::mem::transmute(addr) });
+a7799dce65995c5e	kernel/src/lkm/mod.rs:380	exit_fn = Some(unsafe { core::mem::transmute(addr) });
+208b668feac1a099	kernel/src/lkm/mod.rs:406	unsafe { alloc::alloc::dealloc(mem_ptr, layout); }
+4ccd4104a440046d	kernel/src/lkm/mod.rs:450	unsafe {
+0308aa11f331a295	kernel/src/main.rs:223	unsafe { core::arch::asm!("lea {}, [rip + 0]", out(reg) rip, options(nomem, nostack)); }
+362da436361e269a	kernel/src/main.rs:225	unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack)); }
+4a5cc9d1ff9f9df9	kernel/src/main.rs:253	loop { unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); } }
+a3a802bb55d45bfd	kernel/src/main.rs:262	unsafe { bootinfo::init(boot_info); }
+51b65a9ed4d4095f	kernel/src/main.rs:263	unsafe { init_cpu_features(); }
+3c97249e2fa3af40	kernel/src/main.rs:269	unsafe {
+8082fbd4427970a7	kernel/src/main.rs:282	unsafe { arch::idt::init_idt(); }  // instala GDT+TSS+IDT y hace STI
+d8f71cef59727e86	kernel/src/main.rs:286	unsafe { ALLOCATOR.init(); }
+68086ce295b86ecf	kernel/src/main.rs:428	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+c2c144cf39f615d6	kernel/src/main.rs:477	match unsafe { drivers::input::mouse::poll_aux() } {
+68086ce295b86ecf	kernel/src/main.rs:559	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+d6483ecada48fdf2	kernel/src/main.rs:630	unsafe { core::arch::asm!("sti; hlt", options(nomem, nostack)); }
+f273905aa7d9a23b	kernel/src/main.rs:632	unsafe { core::arch::asm!("pause", options(nostack, nomem)); }
+94694a063c7216b0	kernel/src/net/dns.rs:45	unsafe {
+fc8e6e8d3043d9a2	kernel/src/net/dns.rs:52	let id = unsafe { QUERY_ID };
+d303f64ee9c165de	kernel/src/net/dns.rs:97	if let Some(ip) = unsafe { RESOLVED_IP } {
+fc8e6e8d3043d9a2	kernel/src/net/dns.rs:118	if id != unsafe { QUERY_ID } { return; }
+cfaa8e5ee329b9e6	kernel/src/net/dns.rs:154	unsafe {
+24e7e4e7a1920555	kernel/src/net/ipv6/fragments.rs:31	let ip_bytes: [u8; IPV6_HEADER_LEN] = unsafe { core::mem::transmute(ip_hdr) };
+79c8eb7826b59bf1	kernel/src/net/ipv6/fragments.rs:36	let frag_bytes: [u8; 8] = unsafe { core::mem::transmute(frag_hdr) };
+47cff65ee8611f6f	kernel/src/net/ipv6/input.rs:24	let tsc0 = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/net/ipv6/input.rs:42	let tsc1 = unsafe { core::arch::x86_64::_rdtsc() };
+2c8003f71bb3d7ed	kernel/src/net/ipv6/input.rs:48	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+2c8003f71bb3d7ed	kernel/src/net/ipv6/ndp.rs:214	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+2c8003f71bb3d7ed	kernel/src/net/mod.rs:113	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+47cff65ee8611f6f	kernel/src/net/mod.rs:528	let tsc0 = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/net/mod.rs:533	let tsc1 = unsafe { core::arch::x86_64::_rdtsc() };
+2c8003f71bb3d7ed	kernel/src/net/mod.rs:539	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+8f954ce27a3b58b6	kernel/src/process/access.rs:13	unsafe {
+4b97ebe31eb03b44	kernel/src/process/access.rs:34	let p = unsafe { scheduler::find_by_current_pid(pid) };
+69ec53c1e4a740af	kernel/src/process/access.rs:35	if !p.is_null() { return Some(unsafe { &mut *p }); }
+4b97ebe31eb03b44	kernel/src/process/access.rs:42	if pid != 0 && !unsafe { scheduler::find_by_current_pid(pid) }.is_null() { return pid; }
+9b608007c7bfa41c	kernel/src/process/access.rs:59	unsafe {
+66b1e0002975f151	kernel/src/process/access.rs:97	unsafe {
+7733c981b88c66b3	kernel/src/process/access.rs:134	unsafe {
+f3ec501fe47df683	kernel/src/process/access.rs:144	unsafe {
+e2d39c0a778233c0	kernel/src/process/access.rs:164	unsafe {
+70858d23fe6a8d7a	kernel/src/process/access.rs:183	unsafe {
+bf8e299b2bf62141	kernel/src/process/access.rs:239	unsafe {
+005d2c6f63c3a655	kernel/src/process/access.rs:259	unsafe {
+0f7b65500643e4c3	kernel/src/process/credentials.rs:208	unsafe {
+e8552ee26a612463	kernel/src/process/credentials.rs:226	unsafe {
+a95affe6206f7a9d	kernel/src/process/credentials.rs:238	unsafe {
+ae8c3e289272170a	kernel/src/process/credentials.rs:288	unsafe {
+37ab67d5a0b3a29a	kernel/src/process/credentials.rs:369	unsafe {
+2ca865817d6e889f	kernel/src/process/debug.rs:21	unsafe {
+6138e022a5bec68c	kernel/src/process/debug.rs:73	unsafe {
+96c32a5fd9c614bd	kernel/src/process/debug.rs:100	unsafe {
+b5dc42c46e5cfd3f	kernel/src/process/debug.rs:118	unsafe {
+221c6effef5cb5d7	kernel/src/process/debug.rs:132	unsafe {
+53f2d35a9b32fe77	kernel/src/process/debug.rs:147	unsafe {
+b150014ba804176a	kernel/src/process/debug.rs:295	unsafe {
+7b3a286205d1396e	kernel/src/process/debug.rs:331	unsafe {
+124e7befe8def5c0	kernel/src/process/debug.rs:367	unsafe {
+215e309b5cef8ed1	kernel/src/process/debug.rs:387	unsafe {
+8e85ac9449083a9f	kernel/src/process/debug.rs:419	unsafe {
+8100af9bcc877444	kernel/src/process/debug.rs:491	unsafe {
+29fbc34f7e6ea4b0	kernel/src/process/debug.rs:511	unsafe {
+44cbdb2d94e4376d	kernel/src/process/debug.rs:528	unsafe {
+da03d83461822b07	kernel/src/process/debug.rs:543	unsafe {
+2cc28d621348a59c	kernel/src/process/debug.rs:562	unsafe {
+19534ea9e9105a7f	kernel/src/process/debug.rs:577	unsafe {
+aa0fbf0008d9e2c4	kernel/src/process/debug.rs:596	unsafe {
+f0a9069d35f8c5c8	kernel/src/process/debug.rs:618	unsafe {
+0e032e49c3005d00	kernel/src/process/debug.rs:633	unsafe {
+ffc99495efafe136	kernel/src/process/dispatch.rs:12	unsafe {
+701daa1af24e93f4	kernel/src/process/dispatch.rs:22	if target.is_null() || unsafe { (*target).retire_claiming } {
+f9657e83d020b5a2	kernel/src/process/dispatch.rs:30	unsafe {
+542e29c49b42d2ae	kernel/src/process/dispatch.rs:39	unsafe {
+362da436361e269a	kernel/src/process/dispatch.rs:80	unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack)); }
+362da436361e269a	kernel/src/process/dispatch.rs:97	unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack)); }
+aeddd9483f1db4ac	kernel/src/process/dispatch.rs:117	unsafe {
+827ca26904e0c1a1	kernel/src/process/dispatch.rs:156	let cur = unsafe { current_raw() };
+34347c84cccf4d09	kernel/src/process/dispatch.rs:160	let group = unsafe { if (*cur).is_thread { (*cur).tgid } else { (*cur).pid } };
+c33e8da3e7b4a13d	kernel/src/process/dispatch.rs:205	unsafe { if (*p).pid == t && (*p).state != ProcessState::Dead {
+5795346ad76398f0	kernel/src/process/dispatch.rs:211	unsafe {
+3a0e4e8c9795435d	kernel/src/process/dispatch.rs:240	let p = unsafe { &*slot.as_ptr() };
+859b2fa257d78b46	kernel/src/process/exec.rs:17	unsafe { if (*p).exec_transaction == self.token { (*p).exec_transaction = 0; } }
+3a0e4e8c9795435d	kernel/src/process/exec.rs:27	let p = unsafe { &*slot.as_ptr() };
+2bdc252baa637817	kernel/src/process/exec.rs:35	unsafe { if (*p).pid == group && !(*p).is_thread && (*p).state != ProcessState::Dead {
+827ca26904e0c1a1	kernel/src/process/exec.rs:60	let cur = unsafe { current_raw() };
+4e45196dc0d23f0c	kernel/src/process/exec.rs:64	unsafe { (*l).exec_transaction != 0 }
+a16ab10d0e2a815b	kernel/src/process/exec.rs:84	unsafe {
+c46e5bb72bed4495	kernel/src/process/exec.rs:109	unsafe { if (*l).pid == tgid {
+c3e21b7a7764b6e0	kernel/src/process/exec.rs:133	unsafe { if (*l).pid == tgid {
+827ca26904e0c1a1	kernel/src/process/exec.rs:155	let cur = unsafe { current_raw() };
+518ffd8bc6847901	kernel/src/process/exec.rs:157	if unsafe { !(*cur).is_thread } {
+b6a0fbe530e1e1b3	kernel/src/process/exec.rs:161	let (pid, cr3) = unsafe { ((*cur).pid, (*cur).cr3) };
+fe878453edc66ed7	kernel/src/process/exec.rs:171	let (tid, tgid) = unsafe { ((*cur).pid, (*cur).tgid) };
+05193f7be5867b3e	kernel/src/process/exit.rs:46	guard.processes.iter().any(|p| unsafe {
+5b86df3b28f2c769	kernel/src/process/exit.rs:102	unsafe {
+35e16704731c82cc	kernel/src/process/exit.rs:183	unsafe {
+8b06d952cf23aff4	kernel/src/process/exit.rs:222	unsafe {
+17095c4531bcb05d	kernel/src/process/exit.rs:240	unsafe {
+548f3cf159e371f6	kernel/src/process/exit.rs:250	unsafe {
+05e9a1ac854dfb7b	kernel/src/process/exit.rs:430	let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
+68086ce295b86ecf	kernel/src/process/exit.rs:432	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+692437ee30908223	kernel/src/process/exit.rs:436	if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
+c43370fa0e050f36	kernel/src/process/fd.rs:116	unsafe {
+66f6bba304e02a15	kernel/src/process/fd.rs:140	let proc = unsafe { &*p.as_ptr() };
+c9390620253bec30	kernel/src/process/fd.rs:292	unsafe {
+827ca26904e0c1a1	kernel/src/process/fork.rs:30	let parent_ptr = unsafe { current_raw() };
+9b1f0756e57df5c6	kernel/src/process/fork.rs:32	let parent = unsafe { &*parent_ptr };
+d7489fece5e69ab2	kernel/src/process/fork.rs:35	let mem: &Process = unsafe { &*leader_raw(parent_ptr) };
+bb00efe72b70d386	kernel/src/process/fork.rs:47	unsafe {
+ddba2ca8a15696af	kernel/src/process/fork.rs:133	unsafe {
+ddba2ca8a15696af	kernel/src/process/fork.rs:149	unsafe { core::ptr::copy_nonoverlapping(paging::phys_to_virt(paddr) as *const u8, child_p 
+58e129eb933cc5ef	kernel/src/process/fork.rs:199	let child_kernel_rsp = unsafe {
+f027446f96ff8c96	kernel/src/process/fork.rs:222	let child = unsafe { &mut *guard.processes[slot].as_mut_ptr() };
+f68d50b9de89a1c0	kernel/src/process/fork.rs:225	unsafe { crate::arch::fpu::inherit(child); }
+2c8003f71bb3d7ed	kernel/src/process/job_control.rs:22	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+b21c555ff2ca4266	kernel/src/process/job_control.rs:26	unsafe { let cur = current_raw(); if !cur.is_null() && (*cur).state == ProcessState::Ready
+619ae0f285943382	kernel/src/process/job_control.rs:32	unsafe { let cur = current_raw(); if !cur.is_null() { crate::arch::debug_regs::apply_for(&
+524169f9947f793f	kernel/src/process/job_control.rs:38	unsafe { let cur = current_raw(); !cur.is_null() && (*cur).state == ProcessState::Stopped 
+bfc4f38b8c815adf	kernel/src/process/job_control.rs:47	unsafe {
+5a6c5e885db11fc7	kernel/src/process/job_control.rs:57	let (interested, is_child) = unsafe {
+f60c46ce81cc13e0	kernel/src/process/job_control.rs:88	unsafe {
+83c8aa1af1b103b7	kernel/src/process/job_control.rs:104	unsafe {
+92f1f524248ee007	kernel/src/process/job_control.rs:126	unsafe {
+83e368d1d1b20225	kernel/src/process/job_control.rs:141	unsafe {
+ef3facbf59cec00e	kernel/src/process/job_control.rs:159	unsafe {
+ca2c1843dddbaa34	kernel/src/process/job_control.rs:255	unsafe {
+266384d4a91704b8	kernel/src/process/job_control.rs:292	unsafe {
+66f6bba304e02a15	kernel/src/process/job_control.rs:319	let proc = unsafe { &*p.as_ptr() };
+87e48f1796421738	kernel/src/process/job_control.rs:339	unsafe {
+dfcbfd790ae5d40d	kernel/src/process/mod.rs:93	unsafe {
+4b97ebe31eb03b44	kernel/src/process/mod.rs:108	let proc = unsafe { scheduler::find_by_current_pid(pid) };
+eed1ddf71e4c109d	kernel/src/process/mod.rs:109	if !proc.is_null() { return Some(unsafe { &mut *proc }); }
+dd9a9ac1e32aa51a	kernel/src/process/mod.rs:112	unsafe {
+1bfb33c2602e4072	kernel/src/process/mod.rs:124	unsafe {
+404f572870e027c5	kernel/src/process/mod.rs:195	unsafe {
+66f6bba304e02a15	kernel/src/process/mod.rs:244	let q = unsafe { &*p.as_ptr() };
+cf5dee16bd5efebb	kernel/src/process/mod.rs:266	unsafe {
+de7ea254d954e6e5	kernel/src/process/mod.rs:277	unsafe {
+1c67168b302667bc	kernel/src/process/mod.rs:292	unsafe {
+73a5664e505f06ea	kernel/src/process/mod.rs:308	let proc = unsafe { &*(p.as_ptr() as *const Process) };
+a2037304a803d63b	kernel/src/process/mod.rs:321	let proc = unsafe { &mut *(p.as_ptr() as *mut Process) };
+2311e5866bdcfb9b	kernel/src/process/mod.rs:332	unsafe {
+9a4d710b77da8ff9	kernel/src/process/pipe.rs:208	unsafe {
+17ffc22044ed2f45	kernel/src/process/pty.rs:365	let group_found = guard.processes.iter().any(|p| unsafe {
+b4bdb2ed6d60ae23	kernel/src/process/reaping.rs:11	unsafe {
+dd4142d81865dccb	kernel/src/process/scheduler/affinity.rs:8	unsafe {
+f2a4335f632586e4	kernel/src/process/scheduler/affinity.rs:34	unsafe {
+73b8d63abf041975	kernel/src/process/scheduler/affinity.rs:99	unsafe {
+2d4b3e7af9385731	kernel/src/process/scheduler/affinity.rs:115	unsafe {
+c8a1d21e643fd07f	kernel/src/process/scheduler/affinity.rs:135	unsafe {
+970c49259e1ef123	kernel/src/process/scheduler/affinity.rs:156	unsafe {
+0dbcd6fba6f03efc	kernel/src/process/scheduler/pick.rs:11	unsafe {
+9a70fef52fbf48e4	kernel/src/process/scheduler/pick.rs:235	unsafe {
+8a8823e3412cd672	kernel/src/process/scheduler.rs:32	unsafe { crate::arch::fpu::leave(cur); }
+7f746efed7cb25a7	kernel/src/process/scheduler.rs:44	unsafe {
+e51cfbc31a7ba2e3	kernel/src/process/scheduler.rs:79	let sample_rip = unsafe { core::ptr::read_volatile((current_rsp + 376) as *const u64) };
+19f478e821ce812f	kernel/src/process/scheduler.rs:80	let sample_rsp = unsafe { core::ptr::read_volatile((current_rsp + 400) as *const u64) };
+2177386fe40d6ced	kernel/src/process/scheduler.rs:113	unsafe { wake_blocked(); }
+ceab46ccef6c595d	kernel/src/process/scheduler.rs:119	unsafe {
+b31887dfab1d1047	kernel/src/process/scheduler.rs:141	unsafe { count_kernel_tick(); }
+cc01fe00c4ca2940	kernel/src/process/scheduler.rs:145	unsafe {
+353cc5bcfa91d5d3	kernel/src/process/scheduler.rs:317	unsafe {
+68c9a2f5571f3de1	kernel/src/process/scheduler.rs:328	unsafe {
+00ba717f189a79dc	kernel/src/process/scheduler.rs:555	unsafe {
+0f667751b3359903	kernel/src/process/scheduler.rs:561	unsafe { core::arch::asm!("sti"); }
+1f71b7a07a100a12	kernel/src/process/signals/delivery.rs:23	let saved_cs = unsafe { core::ptr::read_unaligned((frame_rsp as *const u64).add(FRAME_CS /
+dfc1a4d626b4d7ac	kernel/src/process/signals/delivery.rs:39	let requested = !cur.is_null() && !strict.is_null() && unsafe { (*strict).exec_retiring };
+a98f1b2aeff7ff74	kernel/src/process/signals/delivery.rs:42	if unsafe { (*cur).exec_retiring } && super::super::exec_retire_allowed() {
+1f71b7a07a100a12	kernel/src/process/signals/delivery.rs:240	let saved_cs = unsafe { core::ptr::read_unaligned((frame_rsp as *const u64).add(FRAME_CS /
+142da45a1533501e	kernel/src/process/signals/delivery.rs:260	unsafe { core::ptr::read_unaligned((frame_rsp as *const u64).add(FRAME_RAX / 8)) }
+e8830c94a389217b	kernel/src/process/signals/delivery.rs:461	guard.processes.iter().filter(|p| unsafe {
+fe62c5c82d0523d2	kernel/src/process/signals/frame.rs:59	let saved_rip = unsafe { core::ptr::read_unaligned(f.add(FRAME_RIP / 8)) };
+849a5f0e2eafffe0	kernel/src/process/signals/frame.rs:60	let saved_cs = unsafe { core::ptr::read_unaligned(f.add(FRAME_CS / 8)) };
+5f86a1571fb0c2b9	kernel/src/process/signals/frame.rs:61	let saved_rflags = unsafe { core::ptr::read_unaligned(f.add(FRAME_RFLAGS / 8)) };
+9cb431e9b2e75c8c	kernel/src/process/signals/frame.rs:62	let saved_rsp = unsafe { core::ptr::read_unaligned(f.add(FRAME_RSP / 8)) };
+2ea22f97ec75bd32	kernel/src/process/signals/frame.rs:146	None => unsafe { core::ptr::read_unaligned(f.add(FRAME_RAX / 8)) },
+0e5f12aca4f9978f	kernel/src/process/signals/frame.rs:148	sf.rcx = unsafe { core::ptr::read_unaligned(f.add(FRAME_RCX / 8)) };
+6f01cc504650d1d1	kernel/src/process/signals/frame.rs:149	sf.rdx = unsafe { core::ptr::read_unaligned(f.add(FRAME_RDX / 8)) };
+cfc8f53dc7412dc6	kernel/src/process/signals/frame.rs:150	sf.rsi = unsafe { core::ptr::read_unaligned(f.add(FRAME_RSI / 8)) };
+a2da604f688c3039	kernel/src/process/signals/frame.rs:151	sf.rdi = unsafe { core::ptr::read_unaligned(f.add(FRAME_RDI / 8)) };
+bd0141183b7f24a9	kernel/src/process/signals/frame.rs:152	sf.r8 = unsafe { core::ptr::read_unaligned(f.add(FRAME_R8 / 8)) };
+1f2d2163510a2ece	kernel/src/process/signals/frame.rs:153	sf.r9 = unsafe { core::ptr::read_unaligned(f.add(FRAME_R9 / 8)) };
+c266c3026d7f3483	kernel/src/process/signals/frame.rs:154	sf.r10 = unsafe { core::ptr::read_unaligned(f.add(FRAME_R10 / 8)) };
+d1219d9c30b43bdb	kernel/src/process/signals/frame.rs:155	sf.r11 = unsafe { core::ptr::read_unaligned(f.add(FRAME_R11 / 8)) };
+6a471b9fb54ad5a8	kernel/src/process/signals/frame.rs:156	sf.rbx = unsafe { core::ptr::read_unaligned(f.add(FRAME_RBX / 8)) };
+160786481697d8ea	kernel/src/process/signals/frame.rs:157	sf.rbp = unsafe { core::ptr::read_unaligned(f.add(FRAME_RBP / 8)) };
+1f21cda59e19e3f3	kernel/src/process/signals/frame.rs:158	sf.r12 = unsafe { core::ptr::read_unaligned(f.add(FRAME_R12 / 8)) };
+953ab515baafcbce	kernel/src/process/signals/frame.rs:159	sf.r13 = unsafe { core::ptr::read_unaligned(f.add(FRAME_R13 / 8)) };
+e745d04b73e69c36	kernel/src/process/signals/frame.rs:160	sf.r14 = unsafe { core::ptr::read_unaligned(f.add(FRAME_R14 / 8)) };
+bbdc68ba12fa18ea	kernel/src/process/signals/frame.rs:161	sf.r15 = unsafe { core::ptr::read_unaligned(f.add(FRAME_R15 / 8)) };
+7bd20977d6f9dead	kernel/src/process/signals/frame.rs:168	let src = unsafe {
+d7a880e5eafd2d9c	kernel/src/process/signals/frame.rs:171	unsafe {
+2fed5fb3cb35bdd3	kernel/src/process/signals/frame.rs:203	let saved_ss = unsafe { core::ptr::read_unaligned(f.add(FRAME_SS / 8)) };
+4776cbc2b858dea5	kernel/src/process/signals/frame.rs:217	if unsafe { crate::arch::fpu::dump_for_signal(&mut uc[UC_FXSAVE..]) } {
+1a4354840f6cc8f8	kernel/src/process/signals/frame.rs:220	let xmm = unsafe { core::slice::from_raw_parts(frame_rsp as *const u8, 256) };
+18259595cbcc8b5e	kernel/src/process/signals/frame.rs:222	unsafe { core::ptr::copy_nonoverlapping(uc.as_ptr(), uc_ptr as *mut u8, UCONTEXT_SIZE); }
+311111a9176d07fc	kernel/src/process/signals/frame.rs:245	unsafe { core::ptr::copy_nonoverlapping(info.as_ptr(), info_ptr as *mut u8, SIGINFO_SIZE);
+56e7fe691e4401ca	kernel/src/process/signals/frame.rs:250	unsafe {
+09f1706ccdac6c28	kernel/src/process/signals/frame.rs:309	unsafe {
+3dc85007cf2e52c2	kernel/src/process/signals/posix_api.rs:71	unsafe {
+66f6bba304e02a15	kernel/src/process/signals/posix_api.rs:192	let t = unsafe { &*p.as_ptr() };
+66f6bba304e02a15	kernel/src/process/signals/posix_api.rs:217	let t = unsafe { &*p.as_ptr() };
+66f6bba304e02a15	kernel/src/process/signals/posix_api.rs:242	let t = unsafe { &*p.as_ptr() };
+849a5f0e2eafffe0	kernel/src/process/signals/sigreturn.rs:45	let saved_cs = unsafe { core::ptr::read_unaligned(f.add(FRAME_CS / 8)) };
+0ffb4d587af574a0	kernel/src/process/signals/sigreturn.rs:51	unsafe {
+3585409e08aa0ddb	kernel/src/process/signals/sigreturn.rs:139	let mut sf = unsafe { core::ptr::read_unaligned(frame_ptr as *const SigFrame) };
+ef75b068c93bd065	kernel/src/process/signals/sigreturn.rs:149	unsafe { core::ptr::copy_nonoverlapping((uc_ptr as usize + UC_GREGS + i * 8) as *const u8,
+12047ece0c4d96ec	kernel/src/process/signals/sigreturn.rs:160	unsafe { core::ptr::copy_nonoverlapping((uc_ptr as usize + UC_SIGMASK) as *const u8, m.as_
+61681da11bd14888	kernel/src/process/signals/sigreturn.rs:171	unsafe {
+bb9a34651def6cb5	kernel/src/process/signals/sigreturn.rs:180	unsafe {
+62a3d0c83e94283d	kernel/src/process/signals.rs:290	unsafe {
+2f757e35ff49ae0e	kernel/src/process/signals.rs:305	Some(unsafe { core::ptr::read_unaligned(addr as *const u64) })
+6c3595ce9d21b88c	kernel/src/process/signals.rs:313	unsafe { core::ptr::write_unaligned(addr as *mut u64, val) };
+9fe32470351859fa	kernel/src/process/signals.rs:328	unsafe {
+b58ef6970e3977b6	kernel/src/process/signals.rs:345	let (disp, ign, dflt, ret_trap, ret_sys, segv, pipe, chld) = unsafe {
+a85c436d3b017fbb	kernel/src/process/thread.rs:10	unsafe {
+827ca26904e0c1a1	kernel/src/process/thread.rs:42	let cur = unsafe { current_raw() };
+a8c92df1a7e448b0	kernel/src/process/thread.rs:44	Some(unsafe { &mut *leader_raw(cur) })
+963d8dd9c6e7f762	kernel/src/process/thread.rs:52	unsafe { &mut (*leader_raw(p)).fds }
+70c201f09432902a	kernel/src/process/thread.rs:95	unsafe {
+b8195b6af4765319	kernel/src/process/thread.rs:150	unsafe {
+b58b8403ba22daea	kernel/src/process/thread.rs:166	unsafe {
+827ca26904e0c1a1	kernel/src/process/thread.rs:185	let parent_ptr = unsafe { current_raw() };
+9b1f0756e57df5c6	kernel/src/process/thread.rs:187	let parent = unsafe { &*parent_ptr };
+d7489fece5e69ab2	kernel/src/process/thread.rs:188	let leader = unsafe { &*leader_raw(parent_ptr) };
+4094434b7b72921f	kernel/src/process/thread.rs:200	unsafe { (*leader_raw(parent_ptr)).shared_cr3 = parent.cr3; }
+a61b8a88f64aff29	kernel/src/process/thread.rs:209	let child_kernel_rsp = unsafe {
+f027446f96ff8c96	kernel/src/process/thread.rs:231	let child = unsafe { &mut *guard.processes[slot].as_mut_ptr() };
+f68d50b9de89a1c0	kernel/src/process/thread.rs:234	unsafe { crate::arch::fpu::inherit(child); }
+61e7cb399f80a0b4	kernel/src/process/thread.rs:383	unsafe {
+3a0e4e8c9795435d	kernel/src/process/thread.rs:414	let p = unsafe { &*slot.as_ptr() };
+05e9a1ac854dfb7b	kernel/src/process/thread.rs:438	let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
+68086ce295b86ecf	kernel/src/process/thread.rs:440	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+692437ee30908223	kernel/src/process/thread.rs:446	if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
+3fd8468418ee9878	kernel/src/process/tty.rs:73	unsafe { TTY_RX[h] = b; }
+aa09eadcb134ac86	kernel/src/process/tty.rs:85	let b = unsafe { TTY_RX[t] };
+34e4eb67438ca7f1	kernel/src/process/tty.rs:102	let without_shell = guard.processes.iter().all(|p| unsafe {
+e20aee48da639c8d	kernel/src/process/tty.rs:114	unsafe {
+d94380ab19284341	kernel/src/process/tty.rs:169	unsafe {
+c8dd05c3f128c7a1	kernel/src/process/tty.rs:202	let table = unsafe { &*PROCESS_TABLE.as_mut_ptr() };
+73a5664e505f06ea	kernel/src/process/tty.rs:204	let q = unsafe { &*(p.as_ptr() as *const Process) };
+625d5a6de4564773	kernel/src/process/tty.rs:225	unsafe {
+68086ce295b86ecf	kernel/src/process/tty.rs:236	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+aabaa7cc30c164d6	kernel/src/system/self_check.rs:207	let ptr = unsafe { alloc::alloc::alloc(layout) };
+63e952053c74697a	kernel/src/system/self_check.rs:210	unsafe {
+0308aa11f331a295	kernel/src/system/self_check.rs:243	unsafe { core::arch::asm!("lea {}, [rip + 0]", out(reg) rip, options(nomem, nostack)); }
+8ef4132493382762	kernel/src/system/devsuite/control.rs:144	let name = unsafe { core::str::from_utf8(core::slice::from_raw_parts(name.as_ptr(), name_l
+e912feab512779a3	kernel/src/system/devsuite.rs:151	unsafe {
+dbd595baa9baa646	kernel/src/system/symbols.rs:532	let mut fresh: alloc::boxed::Box<SymbolMap> = unsafe {
+7920a17d57b635d6	kernel/src/system/symbols.rs:580	unsafe { core::ptr::copy_nonoverlapping(&*fresh as *const SymbolMap, &mut guard.maps[slot]
+72d45773ce37d078	kernel/src/time/pit.rs:108	unsafe { core::arch::asm!("lea {}, [rip + 0]", out(reg) rip, options(nomem, nostack)) };
+4d8f894a35e36664	kernel/src/time/pit.rs:123	unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem, preserves_flags));
+47cff65ee8611f6f	kernel/src/time/pit.rs:155	V_ENTRY[cpu].tsc.store(unsafe { core::arch::x86_64::_rdtsc() }, Ordering::Relaxed);
+47cff65ee8611f6f	kernel/src/time/pit.rs:182	let cycles = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t);
+47cff65ee8611f6f	kernel/src/time/pit.rs:232	let now = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/time/pit.rs:368	let now = unsafe { core::arch::x86_64::_rdtsc() };
+2f253644067a8476	kernel/src/time/pit.rs:426	unsafe {
+2c8003f71bb3d7ed	kernel/src/time/pit.rs:467	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+47cff65ee8611f6f	kernel/src/time/pit.rs:454	unsafe { core::arch::x86_64::_rdtsc() }
+2c8003f71bb3d7ed	kernel/src/time/pit.rs:473	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+47cff65ee8611f6f	kernel/src/time/pit.rs:471	let c0 = unsafe { core::arch::x86_64::_rdtsc() };
+1740ae809c6be7c0	kernel/src/time/rtc.rs:42	unsafe {
+879b508a1570e5f7	kernel/src/time/vdso.rs:77	unsafe impl Sync for PageTable {}
+f25fa0a5410c77d9	kernel/src/time/vdso.rs:149	unsafe {

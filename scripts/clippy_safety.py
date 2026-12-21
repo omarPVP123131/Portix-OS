@@ -2,7 +2,7 @@
 """clippy con un solo lint, `clippy::undocumented_unsafe_blocks` (RFC-0024, regla 7; T-214).
 
 Los módulos del núcleo sin deuda de `// SAFETY:` llevan `#![deny(clippy::undocumented_unsafe_blocks)]`
-(lo exige `scripts/verificar_reglas.py`); este guion pasa clippy sobre el núcleo con el resto de
+(lo exige `scripts/check_rules.py`); este guion pasa clippy sobre el núcleo con el resto de
 lints de clippy apagados (`-A clippy::all`), así que solo falla un bloque `unsafe` sin
 `// SAFETY:` en uno de esos módulos. Los avisos de rustc siguen siendo errores
 (`#![deny(warnings)]`, T-096), igual que en el build.

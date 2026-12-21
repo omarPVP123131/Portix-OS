@@ -14,7 +14,7 @@ ensamblador). **Los comentarios, la documentación y los textos que ve el usuari
 - Las de «Palabras permitidas» no cuentan aunque estén en el léxico.
 
 Un identificador nuevo con una palabra en español hace fallar `check_repo.py`. Los que ya había están
-congelados en `scripts/deuda_nombres.txt` y salen cuando su zona se renombra.
+congelados en `scripts/names_debt.txt` y salen cuando su zona se renombra.
 
 ## Qué no se traduce
 

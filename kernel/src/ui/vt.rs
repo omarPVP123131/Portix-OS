@@ -6,7 +6,7 @@
 //   * la Terminal de portix-wm (`userland/bin/portix-wm/src/sesion.rs`, que incluye este fichero
 //     con `#[path]`): lee el maestro del pty, pasa los bytes a `Vt::alimentar` y pinta `celdas`;
 //     las teclas pasan por `tecla` antes de escribirse en el maestro.
-// scripts/test_t111_vt_host.py y scripts/test_t112_consola_host.py compilan este mismo fichero en
+// scripts/test_t111_vt_host.py y scripts/test_t112_console_host.py compilan este mismo fichero en
 // el anfitrión y lo prueban. Nació como el intérprete de terminal_r3.rs (T-111 L2 lo sacó a
 // portix-wm; T-112 lo devuelve al núcleo y deja uno solo).
 //

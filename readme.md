@@ -36,7 +36,7 @@ Construir en local (Debian/Ubuntu; Fedora, Arch, openSUSE, Alpine y macOS están
 
 ```bash
 python3 scripts/build.py --no-run     # núcleo, userland, sistema base e imágenes
-python3 scripts/ci_arranque.py        # arranca img e ISO en BIOS y UEFI, como la CI
+python3 scripts/ci_boot.py        # arranca img e ISO en BIOS y UEFI, como la CI
 qemu-system-x86_64 -m 512M -smp 2 \
   -drive format=raw,file=build/dist/portix.img,if=ide,index=0,media=disk
 ```
@@ -85,7 +85,7 @@ si no hay disco de persistencia.
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3305/3305/0** en la run
   [50756044107](https://github.com/omarPVP123131/Portix-OS/actions/runs/50756044107) (`075c93f`).
-  La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
+  La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/check_state.py` falla si
   este readme cita otro total u otra run.
 - **Lo último:** la 2.2.0-alpha.19 (certificada con 3297), la primera que la CI publica sola: el
   teclado español y latinoamericano, con teclas muertas, elegido en la barra de `portix-wm` y recordado
@@ -120,7 +120,7 @@ si no hay disco de persistencia.
   UTF-16 y a ISO-8859-1 sigue funcionando y el resto vuelve con `pkg deb-add libc6`. Antes, `chdir` y la ruta vacía con el errno de Linux (T-180, 2.2.0-alpha.10, certificado
   con 3179): `chdir` distingue `ENOENT` de `ENOTDIR`, la ruta vacía da `ENOENT` en todas las
   llamadas y el directorio actual admite 256 bytes. Antes, las reglas de C medidas y la ISO 14 MiB más pequeña (T-217 y T-235, 2.2.0-alpha.9,
-  certificado con 3178): `scripts/reglas_c.py` da cada fallo de C con `fichero:línea` (los 8 que
+  certificado con 3178): `scripts/c_rules.py` da cada fallo de C con `fichero:línea` (los 8 que
   encontró, arreglados), y la FAT de UEFI de la ISO ya no lleva 16 MB de ceros. Antes, lo que no corre en la CI, fuera (T-222, 2.2.0-alpha.8, certificado con 3178): un
   comprobador en `check_repo.py` falla con un `.rs` que ningún `mod` declara o un guion que nada
   ejecuta; se borraron 162 ficheros (sondas de tickets cerrados, la libc y las apps C viejas, las

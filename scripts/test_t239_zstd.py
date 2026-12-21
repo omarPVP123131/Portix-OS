@@ -2,7 +2,7 @@
 """[T-239] El descompresor zstd propio del núcleo, contra la biblioteca de referencia.
 
 `kernel/src/drivers/storage/zstd.rs` y `crc32.rs` se compilan tal cual en el anfitrión
-(`rust_anfitrion`, el nightly fijado) dentro de un arnés con `#[test]`. Python genera un
+(`host_rust`, el nightly fijado) dentro de un arnés con `#[test]`. Python genera un
 corpus con `zstandard` (libzstd, la versión fijada en requirements-dev.txt) y el arnés
 comprueba:
 
@@ -33,7 +33,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import rust_anfitrion  # noqa: E402
+import host_rust  # noqa: E402
 import rootfs_pack  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -293,7 +293,7 @@ fn corpus() -> Vec<Record> {
 class OwnZstdDecoderTest(unittest.TestCase):
     def setUp(self):
         if zstandard is None:
-            if rust_anfitrion.EN_CI:
+            if host_rust.EN_CI:
                 self.fail("la CI no tiene zstandard (requirements-dev.txt)")
             self.skipTest("sin zstandard")
 
@@ -307,7 +307,7 @@ class OwnZstdDecoderTest(unittest.TestCase):
             _write_corpus(corpus_path, _corpus())
             os.environ["PORTIX_ZSTD_CORPUS"] = str(corpus_path)
             try:
-                output = rust_anfitrion.correr(self, "t239_zstd", HARNESS.replace("@STORAGE@", str(STORAGE)),
+                output = host_rust.correr(self, "t239_zstd", HARNESS.replace("@STORAGE@", str(STORAGE)),
                                                args=("--nocapture",))
             finally:
                 os.environ.pop("PORTIX_ZSTD_CORPUS", None)
@@ -318,7 +318,7 @@ class OwnZstdDecoderTest(unittest.TestCase):
 class RootfsPackTest(unittest.TestCase):
     def setUp(self):
         if zstandard is None:
-            if rust_anfitrion.EN_CI:
+            if host_rust.EN_CI:
                 self.fail("la CI no tiene zstandard (requirements-dev.txt)")
             self.skipTest("sin zstandard")
         self.blocks = _pack_blocks()

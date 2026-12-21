@@ -10,11 +10,11 @@ fuera: son históricas.
   RFC-0024). Un identificador está en español si una de sus palabras (`snake_case` y `CamelCase`
   partidos) está en el léxico (`scripts/spanish_words.txt` más los términos del glosario,
   `docs/GLOSARIO_CODIGO.md`) o lleva tilde o eñe. Lo que ya había queda congelado por fichero en
-  `scripts/deuda_nombres.txt`. Falla un identificador en español que no está congelado en ningún
+  `scripts/names_debt.txt`. Falla un identificador en español que no está congelado en ningún
   fichero, sea de una línea nueva o de un fichero nuevo. Usar uno congelado en otro fichero vale:
   llamar a una función de una zona que aún no se ha renombrado no es inventar un nombre.
 - **Tamaño.** Ningún fichero pasa de 800 líneas. Los que ya pasaban están en
-  `scripts/deuda_tamano.txt` con su tamaño, y no pueden crecer.
+  `scripts/size_debt.txt` con su tamaño, y no pueden crecer.
 - **Nombres de fichero (T-280).** Ni el fichero ni sus directorios (sin contar la zona ni la extensión)
   llevan palabras en español, con el mismo léxico. Los que ya las llevaban están en
   `scripts/file_name_debt.txt` y salen cuando su zona los renombra; uno nuevo, o uno renombrado a otro
@@ -50,8 +50,8 @@ MAX_LINES = 800
 
 LEXICON_FILE = "scripts/spanish_words.txt"
 GLOSSARY_FILE = "docs/GLOSARIO_CODIGO.md"
-NAMES_DEBT_FILE = "scripts/deuda_nombres.txt"
-SIZE_DEBT_FILE = "scripts/deuda_tamano.txt"
+NAMES_DEBT_FILE = "scripts/names_debt.txt"
+SIZE_DEBT_FILE = "scripts/size_debt.txt"
 FILE_NAMES_DEBT_FILE = "scripts/file_name_debt.txt"
 # Palabras de nombres de fichero que el léxico no trae (compuestas o poco frecuentes). No van al léxico
 # porque también están en identificadores congelados con otra forma.

@@ -46,7 +46,7 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 
 | Commit | Cambio |
 |---|---|
-| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/plan_board.py (RFC-0001) |
 | `d2170db` | plan: decisiones del usuario 2026-11-28 (RFC-0002 hibrido, RFC-0003/0004/0005 aprobadas; T-056..T-058 listo… |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; T-008 confirmado por RFC-0002/0023 |
 

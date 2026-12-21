@@ -33,7 +33,7 @@ Ninguna abierta.
   `test_posix` se agrupan por familia en tickets de esta RFC, en espera de la etapa F: `io_uring` (T-195),
   la API de montaje nueva (T-196), `fanotify` y *handles* (T-197), cuotas y FUSE (T-198), administración
   (T-199), eBPF y `perf_event_open` (T-200) y llamadas sueltas (T-202). Cada prueba lleva su ticket en el
-  mensaje y `scripts/verificar_sin_sustrato.py` exige que siga abierto.
+  mensaje y `scripts/check_no_substrate.py` exige que siga abierto.
 
 ## Criterio de aceptación
 
@@ -44,7 +44,7 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 
 | Commit | Cambio |
 |---|---|
-| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/plan_board.py (RFC-0001) |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
 | `913c2ef` | T-154: T-195…T-200 y T-202, las `SIN-SUSTRATO` de `test_posix` que llaman a una syscall sin brazo, por familia |
 

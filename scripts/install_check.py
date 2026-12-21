@@ -1,6 +1,6 @@
 """[T-238] `install` desde la ISO a un disco vacío, como lo haría un usuario.
 
-`scripts/ci_arranque.py` arranca la ISO (BIOS) con un disco IDE vacío del tamaño
+`scripts/ci_boot.py` arranca la ISO (BIOS) con un disco IDE vacío del tamaño
 que pide `install`, escribe por el puerto serie `install` (para ver el número del
 disco) e `install N confirmar`, y espera «Instalacion completada». Después
 comprueba en el anfitrión que la zona de arranque del disco es, byte a byte, la de

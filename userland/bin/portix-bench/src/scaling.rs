@@ -6,7 +6,7 @@ use super::*;
 
 /// [2.2.0] `portix-bench tuberia N [cruzada]`: N idas y vueltas de 1 byte
 /// entre dos procesos por dos tuberías (como `tuberia_ida_vuelta` de
-/// px-bench). Para el perfil con KVM (`scripts/perfil_kvm.py`), que reparte las
+/// px-bench). Para el perfil con KVM (`scripts/kvm_profile.py`), que reparte las
 /// salidas de la VM entre las N vueltas; imprime ciclos TSC, no tiempo.
 /// `cruzada`: el padre fijado a la CPU 0 y el hijo a la 1, el caso en que cada
 /// espera era un `hlt` despertado por IPI (lo que px-bench acababa haciendo en

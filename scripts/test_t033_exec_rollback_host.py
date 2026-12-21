@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import rust_anfitrion  # noqa: E402
+import host_rust  # noqa: E402
 import rust_source  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,7 +51,7 @@ fn reset() { LOG.lock().unwrap().clear(); ACTIVE.store(0, Ordering::SeqCst); }
 
 class RetrocesoDelExec(unittest.TestCase):
     def test_drop_de_execcandidato(self):
-        rust_anfitrion.correr(self, "t033_exec_rollback_host", arnes(), args=("--test-threads=1",))
+        host_rust.correr(self, "t033_exec_rollback_host", arnes(), args=("--test-threads=1",))
 
 
 if __name__ == '__main__':

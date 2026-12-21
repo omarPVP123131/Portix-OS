@@ -44,18 +44,18 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import ci_arranque  # noqa: E402
+import ci_boot  # noqa: E402
 import install_check  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-REPORT = ci_arranque.LOGS / "fuzz-informe.json"
+REPORT = ci_boot.LOGS / "fuzz-informe.json"
 
 START_MARKER = "[PORTIX-FUZZ-ESTRES]"
 ROUND_MARKER = "[PORTIX-FUZZ-RONDA]"
 STOP_MARKER = "[PORTIX-FUZZ-PARADA]"
 PASS_MARKER = "[PORTIX-FUZZ-ESTRES-PASS]"
 FAIL_MARKER = "[PORTIX-FUZZ-ESTRES-FAIL]"
-KERNEL_FAILURE_MARKERS = (*ci_arranque.FALLO, "[EXCEPTION-K]")
+KERNEL_FAILURE_MARKERS = (*ci_boot.FALLO, "[EXCEPTION-K]")
 SMP_DUMP_KEY = b"\x1d"  # ^]: process::smp_dump() en el serie
 
 # Lo que portix-fuzz espera a un hijo antes y después de SIGKILL
@@ -196,7 +196,7 @@ def fuzz_command(seed: int, seconds: int, threads: int, round_secs: int) -> str:
 
 
 def qemu_command(image: Path, memory: str, cpus: int) -> list[str]:
-    command = ci_arranque.qemu_base(memory)
+    command = ci_boot.qemu_base(memory)
     command[command.index("-smp") + 1] = str(cpus)
     return [*command, "-snapshot", "-serial", "stdio",
             "-drive", f"format=raw,file={image},if=ide,index=0,media=disk"]
@@ -204,8 +204,8 @@ def qemu_command(image: Path, memory: str, cpus: int) -> list[str]:
 
 def run_boot(boot: int, seed: int, end: float, args: argparse.Namespace) -> BootResult:
     """Un arranque: PID 1, estrés hasta `end` (reloj monotónico) y vigilancia del serie."""
-    ci_arranque.LOGS.mkdir(parents=True, exist_ok=True)
-    log = ci_arranque.LOGS / f"fuzz-{boot}.log"
+    ci_boot.LOGS.mkdir(parents=True, exist_ok=True)
+    log = ci_boot.LOGS / f"fuzz-{boot}.log"
     result = BootResult(boot=boot, seed=f"{seed:#018x}", log=str(log.relative_to(ROOT)), outcome="plazo")
     command = qemu_command(args.img, args.memoria, args.cpus)
     print(f"[FUZZ] arranque {boot}: semilla {seed:#018x}: {' '.join(command)}", flush=True)
@@ -325,7 +325,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--ronda", type=int, default=3, help="segundos por ronda (def. 3)")
     parser.add_argument("--cpus", type=int, default=4, help="CPU de la VM (def. 4)")
     parser.add_argument("--memoria", default="1G", help="RAM de la VM (def. 1G)")
-    parser.add_argument("--img", type=Path, default=ci_arranque.DIST / "portix.img")
+    parser.add_argument("--img", type=Path, default=ci_boot.DIST / "portix.img")
     parser.add_argument("--plazo-arranque", type=float, default=300.0, help="segundos hasta PID 1")
     parser.add_argument("--estricto", action="store_true", help="salir con 1 si hay paradas")
     args = parser.parse_args(argv)

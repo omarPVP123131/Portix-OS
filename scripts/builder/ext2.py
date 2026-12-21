@@ -126,7 +126,7 @@ def _fijar_fechas_superbloque(img, epoch: int):
 def _inyectar_sistema_base():
     """[SISTEMA-BASE] Sistema base usable desde el primer arranque: GNU bash, nano y
     terminfo de Debian trixie (firmados y con SHA-256) en la raiz ext2, para que
-    el icono Terminal del escritorio abra bash. Ver scripts/paquetes_base.py.
+    el icono Terminal del escritorio abra bash. Ver scripts/base_packages.py.
 
     --sin-base lo omite. Sin red el build sigue (aviso) salvo con
     PORTIX_EXIGIR_BASE=1, que la CI activa para no publicar imagenes sin bash."""
@@ -136,8 +136,8 @@ def _inyectar_sistema_base():
     step("SISTEMA BASE (bash + nano de Debian trixie)")
     sys.path.insert(0, str(ROOT / "scripts"))
     try:
-        import paquetes_base
-        paquetes_base.inyectar(EXT2_STAGING)
+        import base_packages
+        base_packages.inyectar(EXT2_STAGING)
     except (Exception, SystemExit) as e:
         if os.environ.get("PORTIX_EXIGIR_BASE") == "1":
             log(f"[ERROR] sistema base: {e}")

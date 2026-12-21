@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import rust_anfitrion  # noqa: E402
+import host_rust  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
 VT = RAIZ / "kernel/src/ui/vt.rs"
@@ -203,7 +203,7 @@ class EmuladorDeTerminal(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r"#\[test\]\nfn (\w+)", PRUEBAS)), sorted(PRUEBAS_RUST))
 
     def test_vt_de_portix_wm(self):
-        salida = rust_anfitrion.correr(self, "t111_vt_host", arnes())
+        salida = host_rust.correr(self, "t111_vt_host", arnes())
         self.assertIn(f"test result: ok. {len(PRUEBAS_RUST)} passed", salida)
 
 

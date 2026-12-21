@@ -7,7 +7,7 @@
 //! (el método de font-rs): da el suavizado sin supermuestreo. No hay *hinting*: a 13–20 px la
 //! fuente se lee bien sin él.
 //!
-//! Solo usa `core` y `alloc`, para que la prueba del anfitrión (`scripts/test_t227_fuente_host.py`)
+//! Solo usa `core` y `alloc`, para que la prueba del anfitrión (`scripts/test_t227_font_host.py`)
 //! compile este mismo fichero.
 
 use alloc::vec;

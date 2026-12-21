@@ -9,7 +9,7 @@ pub const PORTIX_VERSION_MAJOR: u32 = 2;
 pub const PORTIX_VERSION_MINOR: u32 = 2;
 pub const PORTIX_VERSION_PATCH: u32 = 0;
 /// Preversión de SemVer (`alpha.N`, `rc.N`) o vacía en una versión final (T-232, RFC-0003).
-/// La pone `scripts/subir_version.py`, como las demás.
+/// La pone `scripts/bump_version.py`, como las demás.
 pub const PORTIX_VERSION_PRE: &str = "alpha.19";
 
 pub const PORTIX_VERSION: &str = "2.2.0-alpha.19";

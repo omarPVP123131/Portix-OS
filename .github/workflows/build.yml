@@ -13,7 +13,7 @@
 # tag v*, a mano, cada noche o con «[suite completa]» en el commit, la COMPLETA
 # repartida en 6 trozos paralelos (job `suite`, cada uno con su VM y KVM) que el
 # job `certificacion` junta: todas las comprobaciones esperadas (ESPERADAS en
-# scripts/agregar_trozos.py) y 0 fallos, o no hay release. Un push nuevo cancela
+# scripts/merge_chunks.py) y 0 fallos, o no hay release. Un push nuevo cancela
 # el run anterior de master.
 # [T-225] Con la completa corre además el fuzzer de syscalls (job `fuzz`: 60 min
 # de noche, 5 min si no), que sólo informa de las paradas con su semilla.
@@ -133,18 +133,18 @@ jobs:
       - name: Versión del tag = versión del código
         run: |
           ETIQUETA="${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}"
-          python3 scripts/subir_version.py --comprobar
+          python3 scripts/bump_version.py --comprobar
           if [ -n "$ETIQUETA" ]; then
             CODIGO="$(sed -n 's/^pub const PORTIX_VERSION: &str = "\(.*\)";/\1/p' kernel/src/version.rs)"
             if [ "${ETIQUETA#v}" != "$CODIGO" ]; then
-              echo "::error title=version::el tag es $ETIQUETA pero kernel/src/version.rs dice $CODIGO (scripts/subir_version.py)"
+              echo "::error title=version::el tag es $ETIQUETA pero kernel/src/version.rs dice $CODIGO (scripts/bump_version.py)"
               exit 1
             fi
             echo "::notice title=version::$ETIQUETA = versión del código"
           fi
 
       - name: Preparar y construir (dependencias, build.py, KVM)
-        uses: ./.github/actions/preparar
+        uses: ./.github/actions/setup
 
       # [T-214] RFC-0024, regla 7: los módulos sin deuda de `// SAFETY:` llevan
       # clippy::undocumented_unsafe_blocks en deny; aquí se pasa clippy con solo ese lint.
@@ -152,7 +152,7 @@ jobs:
         run: python3 scripts/clippy_safety.py
 
       - name: Arranque real en QEMU (img, iso y disco instalado con install, BIOS y UEFI, hasta PID 1)
-        run: python3 scripts/ci_arranque.py
+        run: python3 scripts/ci_boot.py
 
       # [2.1.1] Perfil con KVM: tiempo y salidas de la VM (accesos a puertos y
       # MMIO por dispositivo) de unas cargas cortas. Sólo informa, no falla: es
@@ -160,14 +160,14 @@ jobs:
       - name: Perfil con KVM (salidas de la VM por carga)
         continue-on-error: true
         timeout-minutes: 20
-        run: timeout 900 python3 -u scripts/perfil_kvm.py
+        run: timeout 900 python3 -u scripts/kvm_profile.py
 
       - name: Red con las tres tarjetas (e1000, PCnet de VirtualBox, virtio-net)
         timeout-minutes: 20
-        run: python3 scripts/prueba_red.py
+        run: python3 scripts/network_test.py
 
       # [2.2.0] Línea base con KVM: Portix, Alpine 3.25 y Debian 13 en la misma
-      # VM con el mismo binario estático (scripts/linea_base.py, docs/LINEA_BASE.md).
+      # VM con el mismo binario estático (scripts/baseline.py, docs/LINEA_BASE.md).
       # Sólo con la suite completa; informa (resumen del job y una anotación).
       # [T-220] No frena la release (continue-on-error), pero tampoco calla: el
       # límite propio (--limite 1800) corta a tiempo y publica lo medido; un
@@ -190,7 +190,7 @@ jobs:
           PORTIX_CACHE_BASE: ${{ runner.temp }}/linea-base
         run: |
           rc=0
-          timeout 2100 python3 -u scripts/linea_base.py --ci --limite 1800 || rc=$?
+          timeout 2100 python3 -u scripts/baseline.py --ci --limite 1800 || rc=$?
           if [ "$rc" = 124 ]; then
             echo "::error title=linea base::timeout 2100 agotado (salida 124): la línea base no terminó ni con su límite de 1800 s"
           fi
@@ -226,7 +226,7 @@ jobs:
           fi
           ARGS=()
           if [ -n "$ETIQUETA" ]; then ARGS+=(--etiqueta "${ETIQUETA#v}"); fi
-          python3 scripts/empaquetar_release.py --salida "$RUNNER_TEMP/release" "${ARGS[@]}"
+          python3 scripts/package_release.py --salida "$RUNNER_TEMP/release" "${ARGS[@]}"
           ls -la "$RUNNER_TEMP/release"
           echo "dir=$RUNNER_TEMP/release" >> "$GITHUB_OUTPUT"
 
@@ -301,7 +301,7 @@ jobs:
           fetch-depth: 1
 
       - name: Preparar y construir (dependencias, build.py, KVM)
-        uses: ./.github/actions/preparar
+        uses: ./.github/actions/setup
 
       - name: Suite rápida (trozo ${{ matrix.trozo }})
         timeout-minutes: 45
@@ -309,11 +309,11 @@ jobs:
 
       - name: Serie del núcleo (si la suite falla)
         if: failure()
-        run: scripts/ci_suite_serie.sh
+        run: scripts/ci_serial_suite.sh
 
       - name: Tiempos de la suite por sección
         if: always()
-        run: scripts/ci_tiempos.sh "rapida ${{ matrix.trozo }}"
+        run: scripts/ci_timings.sh "rapida ${{ matrix.trozo }}"
 
   # [T-245] Suite rápida arrancando desde la ISO (`--iso --rapida`), en cada push, PR,
   # tag y nocturna. La ISO de la alpha.14, la 15 y la 16 se publicó rota (T-244: se caía
@@ -332,7 +332,7 @@ jobs:
           fetch-depth: 1
 
       - name: Preparar y construir (dependencias, build.py, KVM)
-        uses: ./.github/actions/preparar
+        uses: ./.github/actions/setup
 
       - name: Suite rápida desde la ISO
         timeout-minutes: 45
@@ -340,17 +340,17 @@ jobs:
 
       - name: Serie del núcleo (si la suite falla)
         if: failure()
-        run: scripts/ci_suite_serie.sh
+        run: scripts/ci_serial_suite.sh
 
       - name: Tiempos de la suite por sección
         if: always()
-        run: scripts/ci_tiempos.sh "rapida iso"
+        run: scripts/ci_timings.sh "rapida iso"
 
   # [T-248] La imagen sin base (`build.py --sin-base`: sin bash ni nano) sólo la construye
   # la CI, aquí, en cada push, PR, tag y nocturna. Tiene que ser la completa menos el
-  # sistema base, byte a byte (scripts/comparar_sin_base.py), y su escritorio tiene que
+  # sistema base, byte a byte (scripts/compare_no_base.py), y su escritorio tiene que
   # funcionar igual: la Terminal abre /bin/sh y la orden que da para instalar bash y nano
-  # funciona en ella (scripts/sonda_sin_base.py). No se publica; sin ella en verde no hay release.
+  # funciona en ella (scripts/probe_no_base.py). No se publica; sin ella en verde no hay release.
   sin-base:
     name: Imagen sin base (--sin-base)
     runs-on: ubuntu-26.04
@@ -362,7 +362,7 @@ jobs:
           fetch-depth: 1
 
       - name: Preparar y construir (dependencias, build.py, KVM)
-        uses: ./.github/actions/preparar
+        uses: ./.github/actions/setup
 
       - name: Construir la imagen sin base
         run: |
@@ -372,7 +372,7 @@ jobs:
 
       - name: La sin base es la completa menos bash y nano, byte a byte
         run: |
-          python3 scripts/comparar_sin_base.py --completa build/completa.img --sin-base build/dist/portix.img | tee "$RUNNER_TEMP/comparar.out"
+          python3 scripts/compare_no_base.py --completa build/completa.img --sin-base build/dist/portix.img | tee "$RUNNER_TEMP/comparar.out"
           rc=${PIPESTATUS[0]}
           grep -a "^\[SIN-BASE\]" "$RUNNER_TEMP/comparar.out" | head -n 12 | while IFS= read -r l; do echo "::notice title=sin base (bytes)::${l:0:400}"; done
           rm -f build/completa.img
@@ -382,12 +382,12 @@ jobs:
         uses: actions/cache@v5
         with:
           path: build/cache-pkgs
-          key: sonda-sin-base-pkgs-${{ hashFiles('scripts/sonda_sin_base.py') }}
+          key: sonda-sin-base-pkgs-${{ hashFiles('scripts/probe_no_base.py') }}
           restore-keys: sonda-sin-base-pkgs-
 
       - name: Escritorio sin bash ni nano
         timeout-minutes: 45
-        run: scripts/ci_sonda_sin_base.sh 40m
+        run: scripts/ci_no_base_probe.sh 40m
 
       - name: Capturas, serie y log
         if: always()
@@ -419,7 +419,7 @@ jobs:
           fetch-depth: 1
 
       - name: Preparar y construir (dependencias, build.py, KVM)
-        uses: ./.github/actions/preparar
+        uses: ./.github/actions/setup
 
       # .apk/.deb que bajan los paquetes de la suite (rustc, Java, Python...):
       # se sirven desde el anfitrión y Portix los verifica igual (SHA-256/firma).
@@ -427,7 +427,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: build/cache-pkgs
-          key: suite-pkgs-${{ matrix.trozo }}-${{ hashFiles('scripts/headless_runner.py', 'scripts/paquetes_base.py') }}
+          key: suite-pkgs-${{ matrix.trozo }}-${{ hashFiles('scripts/headless_runner.py', 'scripts/base_packages.py') }}
           restore-keys: suite-pkgs-${{ matrix.trozo }}-
 
       - name: Suite (trozo ${{ matrix.trozo }})
@@ -436,11 +436,11 @@ jobs:
 
       - name: Serie del núcleo (si la suite falla)
         if: failure()
-        run: scripts/ci_suite_serie.sh
+        run: scripts/ci_serial_suite.sh
 
       - name: Tiempos de la suite por sección
         if: always()
-        run: scripts/ci_tiempos.sh ${{ matrix.trozo }}
+        run: scripts/ci_timings.sh ${{ matrix.trozo }}
 
       - name: Resultado del trozo
         if: always()
@@ -474,7 +474,7 @@ jobs:
           fetch-depth: 1
 
       - name: Preparar y construir (dependencias, build.py, KVM)
-        uses: ./.github/actions/preparar
+        uses: ./.github/actions/setup
 
       - name: Fuzzer (60 min de noche, 5 min con la suite completa)
         timeout-minutes: 80
@@ -511,7 +511,7 @@ jobs:
       - name: Todas las comprobaciones esperadas y 0 fallos
         run: |
           set +e
-          python3 scripts/agregar_trozos.py trozos/*/resultados.json > certificacion.txt 2>&1
+          python3 scripts/merge_chunks.py trozos/*/resultados.json > certificacion.txt 2>&1
           rc=$?
           set -e
           cat certificacion.txt

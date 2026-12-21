@@ -2,11 +2,11 @@
 
 **Estado:** 7 de noviembre de 2026 · inventario T-006.
 **Fuente:** generado a partir del código (`kernel/src/syscall/numbers.rs`, `kernel/src/syscall/portix/dispatch.rs`,
-`kernel/src/syscall/linux/table.rs`, `kernel/src/arch/isr.asm`) y de `unistd_64.h` de Linux 6.12 (`scripts/referencia/`). **No** es una declaración de intenciones:
+`kernel/src/syscall/linux/table.rs`, `kernel/src/arch/isr.asm`) y de `unistd_64.h` de Linux 6.12 (`scripts/reference/`). **No** es una declaración de intenciones:
 es lo que el núcleo despacha hoy.
 
-> Regenerar: `python3 scripts/generar_abi_doc.py`
-> Comprobar que no envejece: `python3 -m unittest scripts.test_abi_inventario`
+> Regenerar: `python3 scripts/generate_abi_doc.py`
+> Comprobar que no envejece: `python3 -m unittest scripts.test_abi_inventory`
 
 ---
 
@@ -543,10 +543,10 @@ no es un bug de comportamiento: es una llamada que no existe.
 ## 8. Cómo se prueba
 
 - **Sonda de referencia**: `scripts/sondas/t035_memoria.rs` (31 modos) mediante
-  `scripts/sonda_t035_b203.py` (BIOS) y `scripts/sonda_t035_uefi.py` (UEFI, misma batería).
+  `scripts/probe_t035_b203.py` (BIOS) y `scripts/probe_t035_uefi.py` (UEFI, misma batería).
   Cada modo imprime `[T035] modo=X inicio` y acaba en `[T035] PASS/ERROR modo=X fase=… esperado=…
   observado=…`; el anfitrión compara **etapas exactas y el código de salida del PID líder**.
-- **Cierre de grupo e hilos**: `scripts/sonda_t031_b203.py` (8/8) y la sección `T-031` de
+- **Cierre de grupo e hilos**: `scripts/probe_t031_b203.py` (8/8) y la sección `T-031` de
   `headless_runner.py`.
 - **Referencia Linux**: los mismos fixtures compilados con glibc en el anfitrión, para distinguir «Portix
   está mal» de «el fixture está mal».
@@ -568,9 +568,9 @@ no es un bug de comportamiento: es una llamada que no existe.
 ## Anexo — verificarse
 
 ```bash
-python3 scripts/abi_inventario.py                 # resumen (los números de esta página)
-python3 scripts/abi_inventario.py --tablas        # tablas markdown desde el código
-python3 -m unittest scripts.test_abi_inventario   # el documento no se ha desviado del código
+python3 scripts/abi_inventory.py                 # resumen (los números de esta página)
+python3 scripts/abi_inventory.py --tablas        # tablas markdown desde el código
+python3 -m unittest scripts.test_abi_inventory   # el documento no se ha desviado del código
 ```
 
 El control **falla** si el número de traducidas o de sin traducir del documento deja de coincidir con el

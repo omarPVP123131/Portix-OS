@@ -224,7 +224,7 @@ El área de arranque se compone con piezas de `/usr/lib/portix` (T-238):
 (una vez) y `arranque.piezas` los bytes donde se escribe (en bruto para stage2 y
 los dos ficheros de la ESP); el build comprueba que el resultado es, byte a
 byte, el de `portix.img`. El disco resultante arranca en BIOS y en UEFI, y la CI
-lo prueba (`scripts/ci_arranque.py`, casos `inst-bios` e `inst-uefi`). Se niega
+lo prueba (`scripts/ci_boot.py`, casos `inst-bios` e `inst-uefi`). Se niega
 a escribir en el disco de la raíz o en el de persistencia.
 
 ---
@@ -239,7 +239,7 @@ a escribir en el disco de la raíz o en el de persistencia.
 - `build/dist/kernel.elf` (también en cada release como `kernel.elf.xz`) tiene
   las tablas de líneas: `addr2line -f -e kernel.elf <RIP>` traduce el RIP de un
   `#PF` o de un pánico; con `qemu ... -s -S` se puede usar `gdb kernel.elf`.
-- `scripts/ci_arranque.py` arranca las cuatro combinaciones (img/iso × BIOS/UEFI)
+- `scripts/ci_boot.py` arranca las cuatro combinaciones (img/iso × BIOS/UEFI)
   y falla si no se monta la raíz o no llega PID 1. Lo ejecuta la CI.
 
 ---

@@ -1,6 +1,6 @@
 """Bloques `unsafe` de un árbol Rust y su comentario `// SAFETY:` (RFC-0024, regla 7; T-214).
 
-Lo usa `scripts/verificar_reglas.py`. Sin dependencias: un analizador léxico mínimo que
+Lo usa `scripts/check_rules.py`. Sin dependencias: un analizador léxico mínimo que
 blanquea cadenas, caracteres y comentarios (conservando las posiciones) para encontrar los
 `unsafe { … }` y los `unsafe impl` de verdad, no los que salen en un texto o un comentario.
 

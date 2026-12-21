@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rust_source  # noqa: E402
-import rust_anfitrion  # noqa: E402
+import host_rust  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -71,7 +71,7 @@ fn reset() {
 
 class PropietarioDelExec(unittest.TestCase):
     def test_reclamo_y_guarda_del_exec(self):
-        rust_anfitrion.correr(self, "t033_exec_owner_host", arnes(), args=("--test-threads=1",))
+        host_rust.correr(self, "t033_exec_owner_host", arnes(), args=("--test-threads=1",))
 
 
 if __name__ == '__main__':

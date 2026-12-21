@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import rust_anfitrion  # noqa: E402
+import host_rust  # noqa: E402
 import rust_source  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,7 +41,7 @@ def arnes() -> str:
 
 class MarcoDelExec(unittest.TestCase):
     def test_predicado_del_marco(self):
-        rust_anfitrion.correr(self, "t033_exec_frame_host", arnes(), args=("--nocapture",))
+        host_rust.correr(self, "t033_exec_frame_host", arnes(), args=("--nocapture",))
 
 
 if __name__ == '__main__':

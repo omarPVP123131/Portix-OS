@@ -279,7 +279,7 @@ class ExecRetirementInterruptState(unittest.TestCase):
         self.assertIn('assert_eq!(rf & 0x200, after & 0x200', wait)
         self.assertIn('assert!(crate::arch::bkl::is_owner()', wait)
         self.assertLess(wait.index('reacquire(d_cgn)'), wait.index('let after: u64'))
-        runner = (ROOT / 'scripts/sonda_t033_exec_lifecycle.py').read_text()
+        runner = (ROOT / 'scripts/probe_t033_exec_lifecycle.py').read_text()
         self.assertIn('T033-RETIRE-IF', runner)
         self.assertIn('after=\\1 bkl=1', runner)
 
@@ -414,7 +414,7 @@ class LeaderDispatchProbe(unittest.TestCase):
         self.assertIn('p.ppid != 0', request)
         self.assertIn('DISPATCH_TEST_RELEASE.store(true', request)
         self.assertNotIn('DISPATCH_TEST_RELEASE', function_body(request, 'let cpu ='))
-        runner = (ROOT / 'scripts/sonda_t033_exec_lifecycle.py').read_text()
+        runner = (ROOT / 'scripts/probe_t033_exec_lifecycle.py').read_text()
         self.assertIn('zombie=0 stack_owned=1 signal=1', runner)
         self.assertIn('T033-LEADER-DISPATCH-PASS', runner)
 
@@ -444,7 +444,7 @@ class FatalExceptionExit(unittest.TestCase):
     def test_probe_requires_real_cpu_entry_and_successor_checks(self):
         fixture = (ROOT / 'scripts/sondas/t033_exec_lifecycle.rs').read_text()
         self.assertEqual(fixture.count('asm!("ud2", options(noreturn))'), 2)
-        runner = (ROOT / 'scripts/sonda_t033_exec_lifecycle.py').read_text()
+        runner = (ROOT / 'scripts/probe_t033_exec_lifecycle.py').read_text()
         self.assertIn('text.count("[R3-EXC] invalid_opcode") == 2', runner)
         self.assertIn('T033-CPU-FAULT-SUCCESSOR', runner)
 
@@ -481,7 +481,7 @@ class ExitContractNegativeProbe(unittest.TestCase):
         self.assertLess(probe.index('[T033-EXIT-CONTRACT-TRIGGER]'), probe.index('process::process_exit(pid, 0)'))
 
     def test_runner_requires_contract_panic_before_process_exit_teardown(self):
-        runner = (ROOT / 'scripts/sonda_t033_exit_contract_negative.py').read_text()
+        runner = (ROOT / 'scripts/probe_t033_exit_contract_negative.py').read_text()
         self.assertIn('process_exit without exclusive retirement or stack handoff', runner)
         self.assertIn('[T033-EXIT-CONTRACT-TRIGGER]', runner)
         self.assertIn('exit-contract-negative-serial.log', runner)

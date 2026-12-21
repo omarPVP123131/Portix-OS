@@ -15,9 +15,9 @@ sys.path.pop(0)
 TOOLCHAIN = _toolchain.mas()      # "+" y el canal de rust-toolchain.toml
 
 if __package__.startswith("scripts."):
-    from ..rutas_imagenes import DISCOS_SILICIO, crear_disco_patron, dentro_de_dist
+    from ..image_paths import DISCOS_SILICIO, crear_disco_patron, dentro_de_dist
 else:
-    from rutas_imagenes import DISCOS_SILICIO, crear_disco_patron, dentro_de_dist
+    from image_paths import DISCOS_SILICIO, crear_disco_patron, dentro_de_dist
 
 cargo_bin = Path.home() / ".cargo" / "bin"
 if cargo_bin.exists():

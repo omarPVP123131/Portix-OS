@@ -14,7 +14,7 @@ Ahora la raíz guarda:
 
 `install` (kernel/src/drivers/storage/installer.rs) escribe la zona y encima las
 piezas. El build comprueba que la zona así compuesta es, byte a byte, la de
-`portix.img` (`split_boot_zone`), y `scripts/ci_arranque.py` instala desde la ISO
+`portix.img` (`split_boot_zone`), y `scripts/ci_boot.py` instala desde la ISO
 en un disco vacío y lo arranca en BIOS y en UEFI.
 """
 from __future__ import annotations

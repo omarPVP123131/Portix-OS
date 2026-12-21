@@ -391,7 +391,7 @@ unsafe {
                     }
                     let stack_top = core::ptr::addr_of!(__stack_top) as u64;
                     process::set_tss_rsp0(stack_top);
-                    // [2.2.0] Una sola línea: linea_base.py y el runner esperan este texto
+                    // [2.2.0] Una sola línea: baseline.py y el runner esperan este texto
                     // entero, y una traza de otra CPU colada en medio podía partirlo.
                     { let _line = serial::block();
                       serial::write_str("[R3] "); serial::write_str(&name[5..]); serial::write_str(" process PID=1 registered\n"); }

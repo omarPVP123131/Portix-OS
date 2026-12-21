@@ -10,7 +10,7 @@ import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import rutas_imagenes as images  # noqa: E402
+import image_paths as images  # noqa: E402
 
 SECTOR = 512
 

@@ -12,7 +12,7 @@ posición en el CD. Aquí, con ISO de prueba hechas a mano y FAT de verdad (`bui
 - la cadena `PXRDISK1` dentro del núcleo (a mitad de sector) no cuenta como copia;
 - el build parchea stage2 antes de la Boot Information Table y comprueba la copia única después.
 
-La ISO de verdad la comprueba también `scripts/ci_arranque.py` antes de arrancarla.
+La ISO de verdad la comprueba también `scripts/ci_boot.py` antes de arrancarla.
 """
 from __future__ import annotations
 

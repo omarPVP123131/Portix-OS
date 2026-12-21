@@ -33,7 +33,7 @@ Use a new evidence label each time. The image must be a disposable image under
 `build/dist/` and its full SHA must be supplied:
 
 ```sh
-python3 scripts/sonda_t032_hgdb.py \
+python3 scripts/probe_t032_hgdb.py \
   --img build/dist/t032-ab-v3.img \
   --sha256 672d51a6da199dbcc10e23aacfa1701d183d7cd96b33d9fa27b75c56fd1dc7a8 \
   --etiqueta reproducible-v3 \

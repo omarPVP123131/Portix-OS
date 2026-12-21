@@ -319,7 +319,7 @@ pub(crate) fn t207_thread_in_cr3() -> Result<String, String> {
 // El runner pone en el controlador NVMe el namespace 1 (disco de silicio con
 // la firma del anfitrion en el bloque 0, de 512 B) y el 2, de 4096 B, con una
 // MBR en bloques de 4096 y una ext2 de bloques de 1 KiB en la particion 1
-// (scripts/rutas_imagenes.py, crear_disco_t209).
+// (scripts/image_paths.py, crear_disco_t209).
 
 const T209_POINT: &str = "/mnt/t209";
 const T209_UUID: &str = "2d09a7c4-1e3b-4f5a-8c6d-9b0e7f1a2c34";
@@ -333,7 +333,7 @@ fn t209_identity(path: &str) -> Result<(u32, u64, u64), i64> {
     Ok((st.st_mode & 0o170000, (rdev >> 8) & 0xfff, (rdev & 0xff) | ((rdev >> 12) & !0xff)))
 }
 
-/// Firmas que el runner escribe en el disco GPT de prueba (scripts/rutas_imagenes.py).
+/// Firmas que el runner escribe en el disco GPT de prueba (scripts/image_paths.py).
 const T105_GPT_P1_HEAD: &[u8] = b"PORTIX-T105-GPT-P1-INICIO";
 const T105_GPT_P1_TAIL: &[u8] = b"PORTIX-T105-GPT-P1-FIN";
 const T105_GPT_P5_HEAD: &[u8] = b"PORTIX-T105-GPT-P5-INICIO";

@@ -20,7 +20,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import rust_anfitrion  # noqa: E402
+import host_rust  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
 CHACHA = RAIZ / "kernel/src/util/chacha20.rs"
@@ -120,7 +120,7 @@ class KernelChaCha20(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r"#\[test\]\nfn (\w+)", PRUEBAS)), sorted(PRUEBAS_RUST))
 
     def test_kernel_chacha20(self):
-        salida = rust_anfitrion.correr(self, "t059_chacha20_host", arnes())
+        salida = host_rust.correr(self, "t059_chacha20_host", arnes())
         self.assertIn(f"test result: ok. {len(PRUEBAS_RUST)} passed", salida)
 
 

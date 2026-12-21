@@ -33,8 +33,8 @@ class Harness(unittest.TestCase):
         self.assertEqual(len(h.EXPECTED_QEMU_SHA256), 64)
 
     def test_gdb_files_exist_and_have_expected_injection_markers(self):
-        normal = (h.SCRIPTS / "inyeccion.gdb").read_text()
-        stale = (h.SCRIPTS / "inyeccion_firma_atapi.gdb").read_text()
+        normal = (h.SCRIPTS / "injection.gdb").read_text()
+        stale = (h.SCRIPTS / "injection_atapi_signature.gdb").read_text()
         self.assertIn("ide_ctrl_write+0x98", normal)
         self.assertIn("replay_bh_schedule_oneshot_event", normal)
         self.assertIn("force_absent_slave_with_stale_atapi", stale)
@@ -50,7 +50,7 @@ class Harness(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="t032-gdb-") as d:
             bios = Path(d) / "bios.bin"
             bios.write_bytes(b"test bios")
-            with patch.object(h, "QEMU", Path(__file__)), patch.object(h, "sha256", return_value=h.EXPECTED_QEMU_SHA256), patch.object(h, "ROOT", Path(d)), patch("shutil.which", return_value="/usr/bin/gdb"), patch("subprocess.call", return_value=0) as call, patch.dict("os.environ", {"T032_HGDB_SCRIPT": "inyeccion.gdb", "T032_HGDB_LOG": str(Path(d) / "host-trace.log"), "T032_QEMU_DATA_DIR": str(Path(d) / "qemu-data"), "T032_QEMU_BIOS": str(bios)}):
+            with patch.object(h, "QEMU", Path(__file__)), patch.object(h, "sha256", return_value=h.EXPECTED_QEMU_SHA256), patch.object(h, "ROOT", Path(d)), patch("shutil.which", return_value="/usr/bin/gdb"), patch("subprocess.call", return_value=0) as call, patch.dict("os.environ", {"T032_HGDB_SCRIPT": "injection.gdb", "T032_HGDB_LOG": str(Path(d) / "host-trace.log"), "T032_QEMU_DATA_DIR": str(Path(d) / "qemu-data"), "T032_QEMU_BIOS": str(bios)}):
                 self.assertEqual(h.main(["-machine", "pc", "-m", "512"]), 0)
                 argv = call.call_args.args[0]
                 self.assertEqual(argv[0:3], ["/usr/bin/gdb", "-q", "-nx"])

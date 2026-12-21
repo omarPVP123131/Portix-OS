@@ -14,7 +14,7 @@ verdad), arman la zona como `create_raw` y comprueban que:
 - la CI elige el disco libre de la lista de `install` y compara la zona de arranque;
 - las rutas de Python y las de `installer.rs` son las mismas.
 
-Lo que hace `install` en el núcleo con esas piezas lo prueba `scripts/ci_arranque.py`
+Lo que hace `install` en el núcleo con esas piezas lo prueba `scripts/ci_boot.py`
 (instala desde la ISO en un disco vacío y lo arranca en BIOS y en UEFI).
 """
 from __future__ import annotations

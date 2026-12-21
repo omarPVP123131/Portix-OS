@@ -40,7 +40,7 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 
 | Commit | Cambio |
 |---|---|
-| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/plan_board.py (RFC-0001) |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
 | `713c94c` | T-203 nuevo (revisión de las retiradas de T-154): USB con un dispositivo conectado y driver HID, con 3384, 3693 y 3696 de `test_posix` |
 

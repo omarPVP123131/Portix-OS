@@ -11,7 +11,7 @@
 // Paso entre gráficos y texto: mientras un programa tiene el framebuffer (portix-wm, o el
 // escritorio en L2 de T-112) la consola sigue al día por dentro pero no pinta nada; al volver al
 // texto lo que había en la pantalla ya no es suyo y se repinta entero, con lo que se escribió
-// mientras tanto. scripts/test_t112_consola_host.py compila este fichero con `vt.rs` y lo prueba.
+// mientras tanto. scripts/test_t112_console_host.py compila este fichero con `vt.rs` y lo prueba.
 
 // Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
 #![deny(clippy::undocumented_unsafe_blocks)]

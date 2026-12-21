@@ -74,7 +74,7 @@ Variables de entorno:
 8.  run_qemu()               sólo sin --no-run
 ```
 
-Para publicar, `scripts/empaquetar_release.py --salida DIR` comprime los
+Para publicar, `scripts/package_release.py --salida DIR` comprime los
 `.img` con xz, copia ISO/VDI/VMDK, añade el código fuente (`git archive`) y
 `SHA256SUMS`. Lo ejecuta la CI (`.github/workflows/build.yml`) en cada push y
 en cada tag `v*`.
@@ -85,7 +85,7 @@ en cada tag `v*`.
 
 Ver `PREREQUISITES.md` en la raíz del proyecto para las instrucciones de
 instalación por sistema. Cada sección que dice «probada» la ejecuta tal cual el
-job «Plataformas» (`.github/workflows/plataformas.yml`, T-192) en un contenedor
+job «Plataformas» (`.github/workflows/platforms.yml`, T-192) en un contenedor
 limpio, o en un runner de macOS, hasta `build.py --no-run`. Windows nativo y
 Gentoo se retiraron (en Windows, WSL 2 con la sección Debian/Ubuntu).
 

@@ -178,7 +178,7 @@ munmap-contra-copia que hoy (sin cerrojo grande) pararía el núcleo y después 
 
 | Commit | Cambio |
 |---|---|
-| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/plan_board.py (RFC-0001) |
 | `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; absorbe la auditoría completa de `DISENO_NUCLEO.md` §2.1 (T-052) |
 | `de51ac1` | T-225 hecho: fuzzer de syscalls (modo estrés de `portix-fuzz`, `scripts/fuzz_syscalls.py`, trabajo `fuzz` de la CI) que informa cada parada con su semilla; sus hallazgos, arreglados con una prueba que falla antes: `mincore` (T-240), sockets y `fallocate` (T-241) reservaban la longitud del usuario, y `realloc` llevaba mal las cuentas del montón (T-242); 5 minutos sin paradas (2 063 023 llamadas en local, 3 186 354 en la CI); certificado 3183/3183/0 en la run 49893800178 |

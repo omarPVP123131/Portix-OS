@@ -17,7 +17,7 @@ certificado están en [`estado.json`](estado.json).
 | Candidata (`-rc.N`) | el trabajo está hecho y falta certificar |
 | Preversión (`-alpha.N`) | un ticket cierra con la suite completa en verde (T-232) |
 
-`scripts/subir_version.py` aplica el freno: se niega a subir la menor si quedan tickets abiertos en
+`scripts/bump_version.py` aplica el freno: se niega a subir la menor si quedan tickets abiertos en
 sus etapas, y la mayor si no se nombra una RFC aprobada que rompa la ABI (`--rompe NNNN`).
 `--simular` también frena. El freno es para la versión **final** y se mide desde la publicada
 (`estado.json`). Las preversiones solo se comprueban por forma.
@@ -27,7 +27,7 @@ sus etapas, y la mayor si no se nombra una RFC aprobada que rompa la ABI (`--rom
 Mientras una etapa está abierta, el código lleva la preversión de la versión en desarrollo, para
 que `uname -r`, el banner y `/etc/os-release` digan qué se está probando:
 
-1. En el commit del ticket (el que lleva `[suite completa]`): `python3 scripts/subir_version.py
+1. En el commit del ticket (el que lleva `[suite completa]`): `python3 scripts/bump_version.py
    --alpha` (2.1.1 → 2.2.0-alpha.1, alpha.1 → alpha.2…), compilar (actualiza los `Cargo.lock`) y
    abrir en `CHANGELOG.md` la sección `[2.2.0-alpha.N]`. Así la suite completa certifica las
    cadenas que llevará la imagen. Los arreglos que hagan falta para ponerla en verde no suben N.
@@ -36,7 +36,7 @@ que `uname -r`, el banner y `/etc/os-release` digan qué se está probando:
    mismo run, las mismas que una final. No pasa a ser la «latest» de GitHub. Si el tag ya existe en
    otro commit no se publica nada (un arreglo que deba salir sube N, o se repite el tag a mano). El
    registro de la certificación va después, en el commit de cierre del ticket.
-3. Al terminar la etapa: `-rc.N` si hace falta, y después `subir_version.py 2.2.0`, que pasa el freno.
+3. Al terminar la etapa: `-rc.N` si hace falta, y después `bump_version.py 2.2.0`, que pasa el freno.
 
 El orden es el de SemVer: `2.1.1 < 2.2.0-alpha.1 < 2.2.0-alpha.2 < 2.2.0-rc.1 < 2.2.0`.
 `version.rs` guarda la etiqueta en `PORTIX_VERSION_PRE` (`"alpha.1"`, vacía en una final).
@@ -49,7 +49,7 @@ El orden es el de SemVer: `2.1.1 < 2.2.0-alpha.1 < 2.2.0-alpha.2 < 2.2.0-rc.1 < 
 | `userland/crates/portix-rt/src/version.rs` | `PORTIX_VERSION` (herramientas de usuario: `pkg`, `httpd`, `gcc`, `make`…) |
 
 Muchos programas imprimen además su versión (`httpd --version`, `pkg`,
-`uname`…). **No se cambian a mano:** `python3 scripts/subir_version.py X.Y.Z`
+`uname`…). **No se cambian a mano:** `python3 scripts/bump_version.py X.Y.Z`
 sustituye todos los sellos del código (núcleo, userland, `Cargo.toml` y
 `Cargo.lock`, `build.py`) y respeta las menciones históricas («[2.1.0]»,
 «desde 2.1.0»); `--simular` enseña qué cambiaría y `--comprobar` falla si queda
@@ -65,7 +65,7 @@ todo coincide (`uname`, `run uname`, `cat /etc/os-release` y el TEST 2651 de
 | `v1.0.0` | `d32c4a1` | Estado **certificado** de referencia: triaje + saneamiento + T-006 + Shell real + entorno. MASTER-PASS 3860/3860/0 ×2 (logs `cert_full_2/3` en Drive). |
 | `v2.1.1` | 2026-12-01 | Red con PCnet (VirtualBox) y virtio-net, DNS del DHCP; escritorio simple y real (seis iconos, Monitor con datos reales, bash como terminal); el autotest de discos y el registro A/B ya no escriben en discos ajenos; `setfsuid` seguro; disco IDE por DMA, ext2 por tramos y por lotes; CI con suite rápida y completa en 4 trozos con KVM; `/proc/cpuinfo` real; repetir el tag actualiza las imágenes. Certificación 3860 con KVM. |
 | `v2.1.0` | 2026-11-28 | Cuatro imágenes (`portix.img` BIOS+UEFI, `portix.iso` híbrida con persistencia e `install`, `.vdi`, `.vmdk`) + `kernel.elf` con símbolos; arreglos de `cat`, `grep`, `head`/`wc` con stdin, `cp`/`od`, doble clic, `df`, mapa de memoria UEFI; `dmesg`; arranque real en QEMU en la CI; atestación Sigstore. Re-certificación 3860. |
-| `v2.0.0` | ver abajo (2026-11-28) | Sonda `sonda_ecosistema_gui_linux.py` con pasos 0-8 certificados (SDKs, compilación base, ecosistema Qt6/SDL2/EGL, Qt6 Studio en portix-wm, multiventana+portapapeles, SDL2 Wayland, EGL 120 fps, `GSK_RENDERER=gl`) + re-certificación 3860 limpia + familia de deadlocks cerrada. |
+| `v2.0.0` | ver abajo (2026-11-28) | Sonda `probe_gui_linux_ecosystem.py` con pasos 0-8 certificados (SDKs, compilación base, ecosistema Qt6/SDL2/EGL, Qt6 Studio en portix-wm, multiventana+portapapeles, SDL2 Wayland, EGL 120 fps, `GSK_RENDERER=gl`) + re-certificación 3860 limpia + familia de deadlocks cerrada. |
 
 ### Hasta la 2.1.1
 
@@ -76,7 +76,7 @@ tag se acumula en la sección `[Sin publicar]` del `CHANGELOG.md` hasta su relea
 
 ## Cómo se publica una release
 
-1. `python3 scripts/subir_version.py X.Y.Z` (si frena, falta cerrar tickets; y compilar:
+1. `python3 scripts/bump_version.py X.Y.Z` (si frena, falta cerrar tickets; y compilar:
    actualiza los `Cargo.lock`); mover las entradas de `[Sin publicar]` a una sección con
    versión y fecha en `CHANGELOG.md`; poner al día `ROADMAP.md`, `readme.md` y
    esta página.
@@ -85,7 +85,7 @@ tag se acumula en la sección `[Sin publicar]` del `CHANGELOG.md` hasta su relea
 3. `git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z`. El primer paso de la
    CI exige que el tag sea la versión de `kernel/src/version.rs`.
 4. El workflow `.github/workflows/build.yml` construye en GitHub las imágenes
-   de `scripts/build.py`, **las arranca en QEMU** (`scripts/ci_arranque.py`:
+   de `scripts/build.py`, **las arranca en QEMU** (`scripts/ci_boot.py`:
    img y la ISO, BIOS y UEFI; si no llegan a PID 1 con la raíz montada, no hay
    release), genera la **atestación de procedencia** (Sigstore) y lo adjunta
    todo, con el código fuente, a la release (que crea con notas generadas si no

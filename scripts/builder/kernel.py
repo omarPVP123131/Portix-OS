@@ -23,7 +23,7 @@ def fecha_de_la_fuente(generado, *fuentes):
     cargo decide por fechas: `smp_trampoline.bin` (include_bytes! de smp.rs)
     reensamblado con fecha de ahora recompilaba el núcleo entero en cada build,
     y en la CI siempre (build/ empieza vacío). Con la fecha de la fuente, sólo
-    un cambio real en el .asm lo invalida (ver scripts/ci_cache_fuentes.py)."""
+    un cambio real en el .asm lo invalida (ver scripts/ci_source_cache.py)."""
     t = max(Path(f).stat().st_mtime for f in fuentes)
     os.utime(generado, (t, t))
 

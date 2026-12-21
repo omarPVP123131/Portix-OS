@@ -5,7 +5,7 @@ Total fuera del cómputo: **574** (2.2.0, T-105 lote 6, escritorio, Wayland, aud
 | Categoría | Cantidad | Significado |
 |---|---|---|
 | `PENDIENTE` | 0 | T-105 las trió todas: cada una se convirtió en una prueba que puede fallar o se borró (destino de cada una en [`docs/evidencias/t105/destino.md`](evidencias/t105/destino.md)). Solo 2718 puede imprimirlo, si falta glibc. |
-| `SIN-SUSTRATO` | 574 | Falta en Portix el subsistema que comprueban. **No verificables** hasta que llegue. Cada una lleva en el mensaje el ticket que lo traerá (`SIN-SUSTRATO (T-NNN):`); `scripts/verificar_sin_sustrato.py` falla si falta, si el ticket no existe o si ya está Hecho (T-154). |
+| `SIN-SUSTRATO` | 574 | Falta en Portix el subsistema que comprueban. **No verificables** hasta que llegue. Cada una lleva en el mensaje el ticket que lo traerá (`SIN-SUSTRATO (T-NNN):`); `scripts/check_no_substrate.py` falla si falta, si el ticket no existe o si ya está Hecho (T-154). |
 | `RESUMEN-DE-EPOCA` | 0 | Bloques «Grand Master/Epoch» sin prueba propia. Los 219 se borraron en T-105; el avance de una época lo certifican sus pruebas individuales. |
 
 ## Convertidas en pruebas reales en el ciclo 47 (18)

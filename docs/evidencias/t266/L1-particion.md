@@ -101,3 +101,4 @@ primer ítem, así que la documentación sigue a su ítem.
 - Ningún fichero de la zona pasa de 800 líneas. El mayor es `commands/mod.rs`, con 723; de los
   partidos, `disk/modify.rs`, con 414.
 - La deuda de tamaño baja de 13 a 8 ficheros.
+- Suite completa en la CI: **3305/3305/0**, run 50719948357, `4ddda97`, con todos los jobs al primer intento.

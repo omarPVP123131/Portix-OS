@@ -37,9 +37,9 @@ class FallbackKernel(unittest.TestCase):
         self.userland.write_bytes(b"hello de userland, reemplazado despues del kernel")
         build.preparar_hello_kernel()
         primera = self.fallback.read_bytes()
-        self.assertEqual(len(primera), 256)
+        self.assertEqual(len(primera), 336)  # [T-058] con PT_NOTE y la nota Portix
         self.assertEqual(hashlib.sha256(primera).hexdigest(),
-                         "6f5cabd33b3309e146421c8bc2829934d97a945d69a33101114f3dcec564364a")
+                         "ba1eb2fe5caf48df9fc76d5d3887392850105cd6c6deaa832ce5d69f62971c14")
         self.assertEqual(self.userland.read_bytes(), b"hello de userland, reemplazado despues del kernel")
         # Cambiar el hello posterior no debe alterar el fallback ni su mtime.
         self.userland.write_bytes(b"otro hello de userland")
@@ -55,7 +55,7 @@ class FallbackKernel(unittest.TestCase):
         self.fallback.write_bytes(b"corrupto")
         build.preparar_hello_kernel()
         self.assertEqual(hashlib.sha256(self.fallback.read_bytes()).hexdigest(),
-                         "6f5cabd33b3309e146421c8bc2829934d97a945d69a33101114f3dcec564364a")
+                         "ba1eb2fe5caf48df9fc76d5d3887392850105cd6c6deaa832ce5d69f62971c14")
         self.assert_sin_temporales()
 
     def test_fallo_del_generador_conserva_el_anterior_y_limpia_temporal(self):

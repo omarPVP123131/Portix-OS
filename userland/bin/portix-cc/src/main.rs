@@ -112,7 +112,7 @@ fn compilar(src: &[u8]) -> Result<Salida, String> {
     let mut gen = codegen::Gen::new(codegen::PUENTE_PORTIX, prog.structs.clone());
     gen.gen_program(&prog)?;
 
-    // Disposición final: [cabecera ELF 120 B][código][cadenas][bss]
+    // Disposición final: [cabecera ELF y nota, 200 B][código][cadenas][bss]
     let code_len = gen.code.len() as u64;
     let mut datos: Vec<u8> = Vec::new();
     let mut str_addrs = Vec::with_capacity(prog.strings.len());
@@ -140,7 +140,7 @@ fn compilar(src: &[u8]) -> Result<Salida, String> {
     elf.extend_from_slice(&0u32.to_le_bytes());     // flags
     elf.extend_from_slice(&64u16.to_le_bytes());
     elf.extend_from_slice(&56u16.to_le_bytes());
-    elf.extend_from_slice(&1u16.to_le_bytes());
+    elf.extend_from_slice(&2u16.to_le_bytes());     // PT_LOAD y PT_NOTE
     elf.extend_from_slice(&0u16.to_le_bytes());
     elf.extend_from_slice(&0u16.to_le_bytes());
     elf.extend_from_slice(&0u16.to_le_bytes());
@@ -153,6 +153,17 @@ fn compilar(src: &[u8]) -> Result<Salida, String> {
     elf.extend_from_slice(&filesz.to_le_bytes());
     elf.extend_from_slice(&memsz.to_le_bytes());
     elf.extend_from_slice(&0x1000u64.to_le_bytes());
+    // [T-058] PT_NOTE con la nota «Portix», dentro del segmento cargado.
+    let note_off = 64 + 2 * 56u64;
+    elf.extend_from_slice(&4u32.to_le_bytes());
+    elf.extend_from_slice(&4u32.to_le_bytes());     // R
+    elf.extend_from_slice(&note_off.to_le_bytes());
+    elf.extend_from_slice(&(codegen::BASE + note_off).to_le_bytes());
+    elf.extend_from_slice(&(codegen::BASE + note_off).to_le_bytes());
+    elf.extend_from_slice(&(codegen::PORTIX_NOTE.len() as u64).to_le_bytes());
+    elf.extend_from_slice(&(codegen::PORTIX_NOTE.len() as u64).to_le_bytes());
+    elf.extend_from_slice(&4u64.to_le_bytes());
+    elf.extend_from_slice(&codegen::PORTIX_NOTE);
     debug_assert!(elf.len() as u64 == codegen::HDR);
     elf.extend_from_slice(&gen.code);
     elf.extend_from_slice(&datos);

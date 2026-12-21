@@ -262,6 +262,9 @@ fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
     child.sid = parent.sid;
     child.ctty = parent.ctty;
     child.umask = parent.umask;
+    child.abi = parent.abi; // [T-058] la personalidad se hereda; el aviso, no
+    child.abi_warned = false;
+    child.abi_crossings = 0;
     child.sig_actions = parent.sig_actions;
     child.sig_flags = parent.sig_flags;
     child.sig_masks = parent.sig_masks;

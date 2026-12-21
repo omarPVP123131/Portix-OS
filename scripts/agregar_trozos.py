@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3302  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3305  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -198,6 +198,9 @@ ESPERADAS = 3302  # comprobaciones de la suite completa (la release exige todas)
 # 3299 -> 3302: T-059, CSPRNG del núcleo (scripts/random_check.py): getrandom, /dev/urandom y
 #   /dev/random no se repiten, AT_RANDOM distinto en cada execve y la semilla sale de RDSEED/RDRAND
 #   cuando la CPU los tiene (+3).
+# 3302 -> 3305: T-058, personalidad por proceso y frontera de ABI (scripts/border_check.py): en
+#   vigilar los dos cruces pasan y se cuentan, en estricto dan ENOSYS, una nota más nueva da
+#   ENOEXEC, cada cruce deja su aviso en dmesg y /proc/abi los cuenta (+3).
 
 
 def cargar_tablas():

@@ -13,6 +13,7 @@
 
 use portix_rt::println;
 
+mod border;
 mod random;
 
 /// Invoca una llamada al sistema por la puerta `syscall` (ABI Linux x86_64).
@@ -129,6 +130,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         if a1 == b"hora" { return hora(); }
         if a1 == b"azar" { return random::check(envp); }
         if a1 == b"azar-hijo" { return random::child(envp); }
+        if a1 == b"frontera" { return border::check(envp); }
     }
     println!("=== Verificador de ABI Linux (puerta SYSCALL / MSR LSTAR) ===");
 

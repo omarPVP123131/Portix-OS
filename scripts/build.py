@@ -29,9 +29,7 @@
 #   [FIX-GP-DF]        ISRs con guardia valid==0 → VGA 0xB8000 fallback.
 
 import math, os, shutil, struct, subprocess, sys, tempfile, time, shlex
-import glob
-import re
-import importlib
+import glob, importlib, re
 from pathlib import Path
 from datetime import datetime
 
@@ -40,6 +38,7 @@ import toolchain as _toolchain  # noqa: E402  [T-219] nightly fijado en rust-too
 import iso_rootfs  # noqa: E402  [T-236] una sola copia de la raíz en la ISO
 import boot_zone  # noqa: E402  [T-238] zona de arranque de `install` sin copias del núcleo
 import rootfs_pack  # noqa: E402  [T-239] raíz de la ISO comprimida con zstd (PXRDISK1 v2)
+import portix_note  # noqa: E402  [T-058] la build rechaza nativos sin la nota ELF Portix
 sys.path.pop(0)
 TOOLCHAIN = _toolchain.mas()      # "+" y el canal de rust-toolchain.toml
 
@@ -1513,6 +1512,7 @@ def _compile_userland_rust(fs):
         "abi-linux", "vdso-check", "wp-demo", "forkargs", "paralelo",
         "recuperacion",  # [T-111 L3] consola de recuperacion (/dev/recuperacion)
     ]
+    portix_note.check_binaries([target_dir / b for b in bins + ["gcc", "portix-cc", "rustc", "cargo-portix", "make"]])
 
     for b in bins:
         src = target_dir / b

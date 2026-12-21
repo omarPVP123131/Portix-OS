@@ -111,7 +111,11 @@ for rel8_offset, label in relocs:
     code[rel8_offset] = disp & 0xff
 
 # ── ELF header ──────────────────────────────────────────────────────────────
-code_offset = 64 + 56  # ELF header + program header
+# [T-058] Cabecera ELF + PT_LOAD + PT_NOTE + la nota "Portix" (tipo 1, ABI nativa 1):
+# el núcleo da a este shell nativo la personalidad portix (sin ella, su int 0x80 cruza).
+NOTE = struct.pack('<III', 7, 4, 1) + b'Portix\0\0' + struct.pack('<I', 1)
+note_offset = 64 + 2 * 56
+code_offset = note_offset + len(NOTE)
 file_size = code_offset + len(code)
 
 elf = bytearray(64)
@@ -126,7 +130,7 @@ struct.pack_into('<Q', elf, 40, 0)
 struct.pack_into('<I', elf, 48, 0)
 struct.pack_into('<H', elf, 52, 64)
 struct.pack_into('<H', elf, 54, 56)
-struct.pack_into('<H', elf, 56, 1)
+struct.pack_into('<H', elf, 56, 2)
 struct.pack_into('<H', elf, 58, 0)
 struct.pack_into('<H', elf, 60, 0)
 struct.pack_into('<H', elf, 62, 0)
@@ -141,7 +145,9 @@ struct.pack_into('<Q', ph, 32, file_size)
 struct.pack_into('<Q', ph, 40, file_size)
 struct.pack_into('<Q', ph, 48, 0x1000)
 
-result = bytes(elf) + bytes(ph) + bytes(code)
+note_ph = struct.pack('<IIQQQQQQ', 4, 4, note_offset, VADDR + note_offset, VADDR + note_offset, len(NOTE), len(NOTE), 4)
+
+result = bytes(elf) + bytes(ph) + note_ph + NOTE + bytes(code)
 
 out_path = sys.argv[1] if len(sys.argv) > 1 else 'build/hello.elf'
 os.makedirs(os.path.dirname(out_path) or '.', exist_ok=True)

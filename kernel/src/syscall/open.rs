@@ -447,6 +447,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
             | process::ProcFileType::DropCaches
             | process::ProcFileType::PipePollUs
             | process::ProcFileType::Keymap
+            | process::ProcFileType::AbiMode
             | process::ProcFileType::BklFree
             | process::ProcFileType::ConsoleBatchUs
             | process::ProcFileType::LifeProfile

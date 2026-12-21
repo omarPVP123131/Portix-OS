@@ -361,3 +361,7 @@ pub const SYS_RT_SIGRETURN:             u64 = 352;
 // [FRENTE B-3] Modo real del framebuffer (phys, ancho, alto, bpp, pitch) para el
 // compositor de Ring 3: el LFB VESA puede ser de 24 bpp y portix-wm no debe suponerlo.
 pub const SYS_FB_INFO:                  u64 = 353;
+
+// [T-058, RFC-0005] `exit_group` por la puerta nativa: un nativo ya no cruza a la de Linux
+// (231) para terminar todo su grupo. Misma semántica que el `exit_group` de Linux.
+pub const SYS_EXIT_GROUP:               u64 = 354;

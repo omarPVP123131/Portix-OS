@@ -14,8 +14,9 @@ pub fn sys_exit(code: i32) -> ! {
 /// `sys_exit` sólo moría el hilo llamador y el resto del grupo quedaba vivo, de
 /// modo que el padre podía no ver nunca la terminación que `waitpid` aguarda.
 pub fn sys_exit_group(code: i32) -> ! {
-    // [T-207] Por `syscall` (ABI Linux), no por `int 0x80`: ver SYS_EXIT_GROUP.
-    unsafe { asm!("syscall", in("rax") SYS_EXIT_GROUP, in("rdi") code as i64 as u64, options(noreturn)); }
+    // [T-058] Por `int 0x80` con el número nativo (354): ya no cruza a la puerta de Linux.
+    unsafe { syscall!(SYS_EXIT_GROUP, code as i64 as u64); }
+    loop { unsafe { asm!("hlt", options(nostack)); } }
 }
 
 pub fn sys_write(fd: i32, buf: *const u8, len: usize) -> i64 {

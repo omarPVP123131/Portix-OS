@@ -189,6 +189,12 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
         Ok(i) => i,
         Err(e) => { serial::write_str("[EXEC] "); serial::write_str(e); serial::write_str("\n"); return SyscallResult(-8i64 as u64, 0); }
     };
+    // [T-058, RFC-0012 §2.4] Una nota «Portix» más nueva que la ABI del núcleo: ENOEXEC.
+    if info.abi_too_new() {
+        serial::line(format_args!("[EXEC] la nota Portix pide la ABI {} (el nucleo da {}): ENOEXEC\n",
+            info.abi_note.unwrap_or(0), crate::system::autocomprobacion::ABI_VERSION));
+        return SyscallResult(-8i64 as u64, 0);
+    }
 
     // 4. Create new address space
     marks.mark(2);
@@ -488,6 +494,10 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     proc.program_break_end = process::PROGRAM_BREAK_BASE;
     proc.mmap_base = process::MMAP_BASE;
     proc.image_end = info.total_size as usize;
+    // [T-058] La personalidad la da el ELF nuevo; el aviso de cruce vuelve a valer.
+    proc.abi = info.auxv.abi;
+    proc.abi_warned = false;
+    proc.abi_crossings = 0;
 
     // Update name
     let name_bytes = path_buf[..actual_len.min(31)].to_vec(); // already have path in buffer

@@ -66,6 +66,15 @@ pub struct ElfLoader {
     pub load_bias: u64,
     pub interp_path: Option<alloc::string::String>,
     pub auxv: process::AuxvInfo,
+    /// [T-058] Versión de la ABI nativa de la nota «Portix» (`None`: binario de Linux).
+    pub abi_note: Option<u32>,
+}
+
+impl ElfLoader {
+    /// [T-058, RFC-0012 §2.4] La nota pide una ABI nativa más nueva que la del núcleo.
+    pub fn abi_too_new(&self) -> bool {
+        self.abi_note.is_some_and(|v| v > crate::system::autocomprobacion::ABI_VERSION)
+    }
 }
 
 fn validate_elf(data: &[u8]) -> Result<(), &'static str> {
@@ -422,6 +431,7 @@ fn parse_elf(data: &[u8]) -> Result<ElfLoader, &'static str> {
 
     let mut interp_path: Option<alloc::string::String> = None;
     let mut phdr_va: u64 = 0;
+    let mut abi_note: Option<u32> = None;
 
     for phdr in phdr_slice {
         if phdr.p_type == PT_PHDR {
@@ -436,6 +446,13 @@ fn parse_elf(data: &[u8]) -> Result<ElfLoader, &'static str> {
                 if let Ok(s) = core::str::from_utf8(&s_bytes[..len]) {
                     interp_path = Some(alloc::string::String::from(s));
                 }
+            }
+        }
+        // [T-058] Nota «Portix»: tiene que caer en la cabecera leída (los 64 KiB primeros).
+        if phdr.p_type == PT_NOTE && abi_note.is_none() {
+            let (off, len) = (phdr.p_offset as usize, phdr.p_filesz as usize);
+            if let Some(notes) = off.checked_add(len).and_then(|end| data.get(off..end)) {
+                abi_note = crate::syscall::abi_gate::portix_note_version(notes);
             }
         }
         if phdr.p_type == PT_LOAD {
@@ -466,6 +483,7 @@ fn parse_elf(data: &[u8]) -> Result<ElfLoader, &'static str> {
         base: 0,
         entry: hdr.e_entry + load_bias,
         execfn: 0,
+        abi: if abi_note.is_some() { crate::syscall::abi_gate::ABI_PORTIX } else { crate::syscall::abi_gate::ABI_LINUX },
     };
 
     Ok(ElfLoader {
@@ -477,6 +495,7 @@ fn parse_elf(data: &[u8]) -> Result<ElfLoader, &'static str> {
         load_bias,
         interp_path,
         auxv,
+        abi_note,
     })
 }
 
@@ -512,6 +531,11 @@ pub fn elf_load_and_create_process_args(data: &[u8], name: &str, cmdline: &str) 
 
 fn create_process_from_source(source: &mut ElfSource, name: &str, cmdline: &str) -> Option<u64> {
     let mut info = elf_load_raw(source.header()).ok()?;
+    if info.abi_too_new() {
+        serial::line(format_args!("[ELF] {}: la nota Portix pide la ABI {} (el nucleo da {})\n",
+            name, info.abi_note.unwrap_or(0), crate::system::autocomprobacion::ABI_VERSION));
+        return None;
+    }
     let cr3 = paging::new_address_space()?;
 
     serial::line(format_args!("[ELF] loading {}{}0x{:016X} segments={} stack={}K\n",

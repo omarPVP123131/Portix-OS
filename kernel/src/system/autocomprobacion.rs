@@ -419,7 +419,7 @@ pub fn get_abi_report() -> String {
 
     out.push_str("\n  >> COMPATIBILIDAD BINARIA\n");
     out.push_str("    Estrategia                 : traduccion en el despachador (no emulacion)\n");
-    out.push_str("    Entrada Linux              : SYSCALL (MSR LSTAR) e int 0x80\n");
+    out.push_str("    Entrada Linux              : SYSCALL (MSR LSTAR); int 0x80 es la nativa\n");
     out.push_str("\n  >> COBERTURA DEL TRADUCTOR MEDIDA EN RUNTIME\n");
     {
         let total = crate::system::devsuite::LINUX_CALLS.load(Ordering::Relaxed);
@@ -441,6 +441,7 @@ pub fn get_abi_report() -> String {
         }
         out.push_str("    Detalle completo              : comando 'abi' / nodo /proc/abi\n");
     }
+    out.push_str(&crate::syscall::abi_gate::report());
 
     out
 }

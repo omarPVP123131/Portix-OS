@@ -383,7 +383,7 @@ impl Window {
                 v.push((alloc::format!("Libre:  {} KiB", available), 0x9ece6a));
             }
             2 => {
-                v.push((String::from("  PID  EST  RSS(KiB)  NOMBRE"), 0x7aa2f7));
+                v.push((String::from("  PID  EST  RSS(KiB)  ABI     NOMBRE"), 0x7aa2f7)); // [T-058] personalidad
                 let mut pids: Vec<u64> = list_dir("/proc").into_iter()
                     .filter(|(n, d)| *d && n.bytes().all(|b| b.is_ascii_digit()))
                     .filter_map(|(n, _)| n.parse().ok()).collect();
@@ -393,7 +393,7 @@ impl Window {
                     if st.is_empty() { continue; }
                     let field = |k: &str| st.lines().find(|l| l.starts_with(k)).map(|l| l[k.len()..].trim()).unwrap_or("");
                     let est = field("State:").chars().next().unwrap_or('?');
-                    v.push((alloc::format!("{:5}   {}   {:8}  {}", pid, est, field_kb(&st, "VmRSS:"), field("Name:")), 0xc0caf5));
+                    v.push((alloc::format!("{:5}   {}   {:8}  {:6}  {}", pid, est, field_kb(&st, "VmRSS:"), field("Abi:"), field("Name:")), 0xc0caf5));
                 }
             }
             _ => {

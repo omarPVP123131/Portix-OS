@@ -128,6 +128,8 @@ pub enum ProcFileType {
     PipePollUs,
     /// [T-229] /proc/sys/portix/teclado: distribución del teclado (us, es o latam).
     Keymap,
+    /// [T-058] /proc/sys/portix/abi: modo de la frontera entre ABI (vigilar o estricto).
+    AbiMode,
     /// [2.2.0] /proc/sys/portix/bkl_free: 1 = las syscalls que sólo
     /// leen datos del propio proceso no toman el cerrojo grande (0 = todas).
     BklFree,
@@ -288,6 +290,13 @@ pub struct Process {
     pub last_nr: u32,
     pub last_nr2: u32,
     pub last_nr3: u32,
+    /// [T-058, RFC-0005] Personalidad (`syscall::abi_gate::ABI_LINUX`/`ABI_PORTIX`), fijada
+    /// por `execve` según la nota ELF «Portix» y heredada por `fork`/`clone`.
+    pub abi: u8,
+    /// Ya dejó su aviso de cruce de la frontera (uno por proceso).
+    pub abi_warned: bool,
+    /// Llamadas hechas por la puerta de la otra ABI.
+    pub abi_crossings: u32,
     pub sleep_until: u64,
     pub ring3_ret_rsp: u64,
     pub ring3_ret_addr: u64,
@@ -650,6 +659,8 @@ pub struct AuxvInfo {
     pub entry: u64,
     pub base: u64,
     pub execfn: u64,
+    /// [T-058] Personalidad que da el ELF (nota «Portix»).
+    pub abi: u8,
 }
 
 pub const AT_NULL: u64 = 0;

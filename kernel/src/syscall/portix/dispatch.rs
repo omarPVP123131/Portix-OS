@@ -21,6 +21,7 @@ fn syscall_dispatch_core(
 ) -> SyscallResult {
     match num {
         SYS_EXIT   => sys_exit(a1 as usize),
+        SYS_EXIT_GROUP => sys_exit_group(a1 as usize), // [T-058] sin cruzar a la puerta de Linux
         SYS_WRITE  => SyscallResult(sys_write(a1 as i32, a2 as usize, a3 as usize) as u64, 0),
         SYS_GETPID => SyscallResult(sys_getpid(), 0),
         SYS_YIELD  => SyscallResult(0, sys_yield_switch(current_rsp)),
@@ -392,6 +393,8 @@ pub extern "C" fn syscall_dispatch(
     num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64,
     current_rsp: u64,
 ) -> SyscallResult {
+    // [T-058, RFC-0012 §3] Frontera: un proceso de Linux por la puerta nativa.
+    if !abi_gate::check(abi_gate::ABI_PORTIX, num) { return SyscallResult(-38i64 as u64, 0); }
     record_syscall(num | 0x8000_0000, 1); // bit 31: ABI nativa
     // [T-026] Ventana con IF=0: al soltarse se cierra y se publica en /proc/smp.
     let _if0_window = crate::time::pit::VentanaIf0::abrir_si_if0(num, 0, a1, a2, a3);

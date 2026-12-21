@@ -58,6 +58,9 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "sys/portix/teclado" {
         return Some((ProcFileType::Keymap, false));
     }
+    if rel == "sys/portix/abi" {
+        return Some((ProcFileType::AbiMode, false));
+    }
     if rel == "sys/portix/bkl_free" {
         return Some((ProcFileType::BklFree, false));
     }
@@ -216,6 +219,7 @@ pub fn node_name(ft: ProcFileType) -> &'static str {
         ProcFileType::DropCaches => "drop_caches",
         ProcFileType::PipePollUs => "pipe_poll_us",
         ProcFileType::Keymap => "teclado",
+        ProcFileType::AbiMode => "abi",
         ProcFileType::BklFree => "bkl_free",
         ProcFileType::ConsoleBatchUs => "console_batch_us",
         ProcFileType::LifeProfile => "perfil_vida",
@@ -284,6 +288,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("console_batch_us"), false));
         entries.push((String::from("perfil_vida"), false));
         entries.push((String::from("teclado"), false));
+        entries.push((String::from("abi"), false));
     } else if p == "/proc/sys/vm" {
         entries.push((String::from("."), true));
         entries.push((String::from(".."), true));
@@ -327,7 +332,7 @@ pub fn stat_proc(path: &str) -> Result<Stat, i32> {
         st.st_size = 0;
     } else {
         let content = generate_content(ft);
-        st.st_mode = if matches!(ft, ProcFileType::SerialTrace | ProcFileType::ProcessTraces | ProcFileType::DirtyExpire | ProcFileType::DropCaches | ProcFileType::PipePollUs | ProcFileType::Keymap | ProcFileType::BklFree | ProcFileType::ConsoleBatchUs | ProcFileType::LifeProfile | ProcFileType::IpcStatus) { 0o100644 } else { 0o100444 };
+        st.st_mode = if matches!(ft, ProcFileType::SerialTrace | ProcFileType::ProcessTraces | ProcFileType::DirtyExpire | ProcFileType::DropCaches | ProcFileType::PipePollUs | ProcFileType::Keymap | ProcFileType::AbiMode | ProcFileType::BklFree | ProcFileType::ConsoleBatchUs | ProcFileType::LifeProfile | ProcFileType::IpcStatus) { 0o100644 } else { 0o100444 };
         st.st_nlink = 1;
         st.st_size = content.len() as i64;
     }

@@ -71,6 +71,7 @@ pub fn orden_depuracion(args: &str) -> Vec<String> {
 
 /// Tras montar la raíz: activa las trazas si el usuario lo pidió.
 pub fn aplicar_interruptor() {
+    crate::syscall::abi_gate::apply_config_file(); // [T-058] /etc/portix/abi
     if vfs::tam_fs(RUTA_INTERRUPTOR).is_some() {
         serial::set_trace(true);
         serial::write_str("[DEPURACION] /etc/portix/depuracion presente: trazas detalladas activadas\n");

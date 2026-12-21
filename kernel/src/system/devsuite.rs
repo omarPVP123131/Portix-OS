@@ -574,7 +574,7 @@ pub fn syscall_name_kernel(num: u64) -> &'static str {
     330 => "utimes", 331 => "chroot", 332 => "getdomainname", 333 => "eventfd", 334 => "rt_tgsigqueueinfo", 335 => "recvmmsg",
     336 => "sendmmsg", 337 => "process_vm_readv", 338 => "process_vm_writev", 339 => "semtimedop", 340 => "acct", 341 => "ustat",
     342 => "syslog", 343 => "vhangup", 344 => "modify_ldt", 345 => "setfsuid", 346 => "setfsgid", 347 => "ptrace",
-    348 => "mount", 349 => "umount2", 350 => "symlink_full", 351 => "readlink_full", 352 => "rt_sigreturn",
+    348 => "mount", 349 => "umount2", 350 => "symlink_full", 351 => "readlink_full", 352 => "rt_sigreturn", 354 => "exit_group",
         _ => "syscall",
     }
 }

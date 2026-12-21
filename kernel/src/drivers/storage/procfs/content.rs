@@ -405,6 +405,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::DirtyExpire => format!("{}\n",
             crate::fs::ext2::FLUSH_DEADLINE.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
         ProcFileType::Keymap => Vec::from(crate::drivers::input::keymap::proc_text().as_bytes()),
+        ProcFileType::AbiMode => crate::syscall::abi_gate::proc_text().into_bytes(),
         ProcFileType::PipePollUs => format!("{}\n",
             crate::process::PIPE_POLL_WINDOW_US.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
         ProcFileType::BklFree => format!("{}\n",
@@ -483,19 +484,22 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     }
                     (p.sig_pending >> 1, p.sig_blocked >> 1, ign, cgt)
                 }).unwrap_or((0, 0, 0, 0));
+                // [T-058, RFC-0012 §2.5] Personalidad y llamadas por la puerta de la otra ABI.
+                let (abi, crossings) = process::with_process(pid, |p| (p.abi, p.abi_crossings)).unwrap_or((0, 0));
                 // [T-207] Ficha de muerte: un Zombie conserva cuánto ocupó al
                 // morir y cuántos marcos devolvió al salir (Linux los pierde).
                 let mm_line = if snap.state == ProcessState::Zombie && snap.without_mm {
                     format!("VmRSSalMorir:\t{:8} kB\nLiberado:\t{} marcos al salir\n", snap.rss_at_death * 4, snap.freed_on_exit)
                 } else { String::new() };
                 format!(
-                    "Name:\t{}\nState:\t{} ({})\nTgid:\t{}\nPid:\t{}\nPPid:\t{}\nUid:\t{} {} {} {}\nGid:\t{} {} {} {}\nVmSize:\t{:8} kB\nVmHWM:\t{:8} kB\nVmRSS:\t{:8} kB\n{}Threads:\t{}\nSigPnd:\t{:016x}\nShdPnd:\t{:016x}\nSigBlk:\t{:016x}\nSigIgn:\t{:016x}\nSigCgt:\t{:016x}\nvoluntary_ctxt_switches:\t{}\nnonvoluntary_ctxt_switches:\t{}\n",
+                    "Name:\t{}\nState:\t{} ({})\nTgid:\t{}\nPid:\t{}\nPPid:\t{}\nUid:\t{} {} {} {}\nGid:\t{} {} {} {}\nVmSize:\t{:8} kB\nVmHWM:\t{:8} kB\nVmRSS:\t{:8} kB\n{}Threads:\t{}\nSigPnd:\t{:016x}\nShdPnd:\t{:016x}\nSigBlk:\t{:016x}\nSigIgn:\t{:016x}\nSigCgt:\t{:016x}\nvoluntary_ctxt_switches:\t{}\nnonvoluntary_ctxt_switches:\t{}\nAbi:\t{}\nAbiCruces:\t{}\n",
                     name, state_ch, state_str, tgid, snap.pid, snap.ppid,
                     snap.uid, snap.uid, snap.uid, snap.uid,
                     snap.gid, snap.gid, snap.gid, snap.gid,
                     snap.vmsize_kb, snap.maxrss_pag.max(snap.rss_pages) * 4, snap.rss_pages * 4, mm_line, threads,
                     pnd, 0u64, blk, ign, cgt,
-                    snap.ev.nvcsw, snap.ev.nivcsw
+                    snap.ev.nvcsw, snap.ev.nivcsw,
+                    crate::syscall::abi_gate::abi_name(abi), crossings
                 ).into_bytes()
             } else {
                 Vec::new()

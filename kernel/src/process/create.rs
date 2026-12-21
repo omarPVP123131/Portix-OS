@@ -43,6 +43,7 @@ pub fn process_create_into_args_auxv(
     aux_info: Option<AuxvInfo>,
 ) -> Option<u64> {
     if entry as usize >= USER_STACK_TOP { return None; }
+    let abi = aux_info.as_ref().map_or(crate::syscall::abi_gate::ABI_LINUX, |a| a.abi);
     let (slot, pid) = alloc_slot_and_pid()?;
 
     // [T-251] Pila de núcleo con página de guarda (process/kernel_stack.rs).
@@ -127,6 +128,7 @@ pub fn process_create_into_args_auxv(
             base: 0,
             entry,
             execfn: arg_vaddrs.first().copied().unwrap_or(0),
+            abi: crate::syscall::abi_gate::ABI_LINUX,
         });
 
         // Auxiliary Vector (type, value) pairs
@@ -251,6 +253,9 @@ pub fn process_create_into_args_auxv(
     proc.last_nr = 0;
     proc.last_nr2 = 0;
     proc.last_nr3 = 0;
+    proc.abi = abi; // [T-058]
+    proc.abi_warned = false;
+    proc.abi_crossings = 0;
     proc.niceness = 0;
     proc.rlimit_nofile = MAX_FDS as u64;
     proc.rlimit_nofile_max = MAX_FDS as u64;

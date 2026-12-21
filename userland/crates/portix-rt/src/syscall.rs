@@ -9,7 +9,9 @@ pub const SYS_EXIT:   u64 = 0;
 /// tabla nativa (`int 0x80`) el 231 es `SYS_SHMAT`. `sys_exit_group` lo usaba
 /// por `int 0x80`, la llamada volvía con error, caía en `hlt` y el proceso
 /// moría con #GP (SIGSEGV) en vez de salir con su código.
-pub const SYS_EXIT_GROUP: u64 = 231;
+/// [T-058, RFC-0005] Desde la personalidad por proceso un nativo sólo habla por
+/// `int 0x80`: el núcleo da `exit_group` en la tabla nativa con el 354.
+pub const SYS_EXIT_GROUP: u64 = 354;
 pub const SYS_WRITE:  u64 = 1;
 pub const SYS_GETPID: u64 = 2;
 pub const SYS_YIELD:  u64 = 3;

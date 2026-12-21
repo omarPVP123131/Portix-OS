@@ -1079,10 +1079,10 @@ _LLAMADAS_REALES = (
     "sendto(", "recvfrom(", "execve", "clock_", "nanosleep", "getrandom",
     "ejecutar_sh(", "leer_texto(",  # [CICLO 47-b] helpers de test_posix que ejecutan /bin/sh
 )
-def detectar_tautologias_test_posix(ruta):
-    import re as _re
+def detectar_tautologias_test_posix(raiz):
+    import re as _re, posix_suite_sources  # [T-270] todas las fuentes de test_posix, en orden
     try:
-        src = ruta.read_text(encoding="utf-8", errors="replace")
+        src = posix_suite_sources.text(raiz)
     except OSError:
         return []
     etiquetas = ("PENDIENTE:", "SIN-SUSTRATO:", "RESUMEN-DE-EPOCA:", "NO-VERIFICADO:")
@@ -1468,7 +1468,7 @@ def _compile_userland_rust(fs):
     # 4. [CICLO 47] Guardia anti-tautologias de test_posix: un bloque que
     #    imprime "verified" sin ninguna llamada real (syscall, fork, fs, File,
     #    ioctl...) ni una etiqueta de categoria aborta la compilacion.
-    _tautologias = detectar_tautologias_test_posix(userland_dir / "bin" / "test_posix" / "src" / "main.rs")
+    _tautologias = detectar_tautologias_test_posix(ROOT)
     if _tautologias:
         log(f"  [ERROR] test_posix contiene {len(_tautologias)} bloque(s) tautologico(s) con veredicto 'verified' sin llamada real: {_tautologias[:10]}")
         raise RuntimeError("test_posix: pruebas tautologicas detectadas (ciclo 47)")

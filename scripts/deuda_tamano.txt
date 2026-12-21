@@ -1,7 +1,6 @@
 # Deuda congelada de tamaño (T-260, RFC-0026): ficheros de más de 800 líneas, con las que
 # tenían al congelarse. No pueden crecer; salen de aquí cuando su zona se reordena
 # (scripts/code_order.py --actualizar-deuda).
-50823 userland/bin/test_posix/src/main.rs
 8311 scripts/headless_runner.py
 3143 scripts/build.py
 928 scripts/linea_base.py

@@ -22,7 +22,10 @@ from collections import Counter
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-MAIN = Path("userland/bin/test_posix/src/main.rs")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import posix_suite_sources  # noqa: E402  [T-270] test_posix partido en módulos
+
+SRC = posix_suite_sources.SRC_REL
 TICKETS = Path("docs/plan/TICKETS.md")
 DOC = Path("docs/PRUEBAS_PENDIENTES_TEST_POSIX.md")
 
@@ -42,14 +45,15 @@ def duenos(raiz: Path) -> tuple[dict[int, set], list[str]]:
     """{test: {tickets}} y errores de formato."""
     por_test: dict[int, set] = {}
     errores = []
-    texto = (raiz / MAIN).read_text(encoding="utf-8", errors="replace")
-    for i, linea in enumerate(texto.split("\n"), 1):
-        for m in _LINEA.finditer(linea):
-            n, t = int(m.group(1)), m.group(2)
-            if t is None:
-                errores.append(f"{MAIN}:{i}: TEST {n} es SIN-SUSTRATO sin ticket (falta «(T-NNN)»)")
-                continue
-            por_test.setdefault(n, set()).add(t)
+    for fichero in posix_suite_sources.files(raiz):
+        rel = fichero.relative_to(raiz)
+        for i, linea in enumerate(fichero.read_text(encoding="utf-8", errors="replace").split("\n"), 1):
+            for m in _LINEA.finditer(linea):
+                n, t = int(m.group(1)), m.group(2)
+                if t is None:
+                    errores.append(f"{rel}:{i}: TEST {n} es SIN-SUSTRATO sin ticket (falta «(T-NNN)»)")
+                    continue
+                por_test.setdefault(n, set()).add(t)
     return por_test, errores
 
 

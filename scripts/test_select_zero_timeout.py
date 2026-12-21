@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Regresión: los tests 2044/2046 no deben bloquear con nfds=0."""
 from pathlib import Path
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import posix_suite_sources  # noqa: E402  [T-270] test_posix partido en módulos
 
 
 class SelectZeroTimeout(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        source = (ROOT / "userland/bin/test_posix/src/main.rs").read_bytes()
+        source = posix_suite_sources.text(ROOT).encode("utf-8")
         cls.source = source
         cls.select_test = source.split(b"// 2044.", 1)[1].split(b"// 2045.", 1)[0]
         cls.pselect_test = source.split(b"// 2046.", 1)[1].split(b"// 2047.", 1)[0]

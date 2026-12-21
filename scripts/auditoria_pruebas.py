@@ -3,7 +3,7 @@
 [CICLO 50] Auditoría estricta de las pruebas de /bin/test_posix.
 
 Una prueba que no puede fallar no es una prueba. Este guion recorre cada bloque
-`[TEST n]` de userland/bin/test_posix/src/main.rs y lo clasifica:
+`[TEST n]` de las fuentes de userland/bin/test_posix (T-270: `posix_suite_sources`) y lo clasifica:
 
   TAUTOLOGIA   : imprime "verified" sin ninguna condición (siempre pasa).
   ERROR-GENERICO: el camino de éxito acepta un error sin discriminar
@@ -20,11 +20,11 @@ Uso:
 """
 import re, sys, json, os
 
-RUTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "userland", "bin", "test_posix", "src", "main.rs")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import posix_suite_sources  # noqa: E402  [T-270] test_posix partido en módulos
 
 def cargar():
-    with open(RUTA, encoding="utf-8", errors="replace") as f:
-        return f.read().split("\n")
+    return posix_suite_sources.text().split("\n")
 
 # Patrones de "éxito" que en realidad aceptan un error genérico.
 GENERICOS = [
@@ -118,7 +118,8 @@ def main():
     hallazgos = {"TAUTOLOGIA": [], "SIN-RAMA-FALLO": [], "ERROR-GENERICO": [], "OK": [], "PENDIENTE": []}
     for n, ini, fin, cuerpo in bloques(lineas):
         cat, det = clasificar(n, cuerpo)
-        hallazgos[cat].append({"test": n, "linea": ini + 1, "detalle": det})
+        fichero, linea = posix_suite_sources.locate(ini + 1)
+        hallazgos[cat].append({"test": n, "fichero": str(fichero), "linea": linea, "detalle": det})
     total = sum(len(v) for v in hallazgos.values())
     print(f"Pruebas analizadas: {total}")
     for cat in ("TAUTOLOGIA", "ERROR-GENERICO", "SIN-RAMA-FALLO", "PENDIENTE", "OK"):
@@ -127,7 +128,7 @@ def main():
         if hallazgos[cat]:
             print(f"\n== {cat} ==")
             for h in hallazgos[cat]:
-                print(f"  TEST {h['test']:5d}  L{h['linea']:6d}  {h['detalle']}")
+                print(f"  TEST {h['test']:5d}  {h['fichero']}:{h['linea']}  {h['detalle']}")
     if salida_json:
         with open(salida_json, "w") as f:
             json.dump(hallazgos, f, indent=1)

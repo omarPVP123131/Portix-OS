@@ -17,7 +17,7 @@ comprobaciones que fallan cerradas y una prueba por llamada, ejecutada como uid 
 
 RFC-0004 cerró las llamadas de hardware. Al revisar las pruebas que prometen de más (T-104), TEST 2977
 resultó montar un ramfs en `/mnt` y recibir 0 ejecutándose como uid 1001: la suite baja a ese uid en
-`userland/bin/test_posix/src/main.rs:2429`, antes de la TEST 25. Al leer el núcleo (commit `9428e86`)
+`userland/bin/test_posix/src/suite/tests_0022_0058.rs:197` (desde T-270), antes de la TEST 25. Al leer el núcleo (commit `9428e86`)
 aparecen estas llamadas sin ninguna comprobación de credenciales:
 
 | Llamada | Dónde | Qué puede hacer hoy un usuario sin privilegios |

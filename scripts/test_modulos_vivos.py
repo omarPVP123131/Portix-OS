@@ -9,11 +9,13 @@ docs/evidencias/t151/inventario.md.
 """
 import os
 import re
+import sys
 import unittest
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NUCLEO = os.path.join(RAIZ, "kernel", "src")
-TEST_POSIX = os.path.join(RAIZ, "userland", "bin", "test_posix", "src", "main.rs")
+sys.path.insert(0, os.path.join(RAIZ, "scripts"))
+import posix_suite_sources  # noqa: E402  [T-270] test_posix partido en módulos
 
 # Se usan sin nombrar el módulo desde fuera: por un rasgo o desde su directorio.
 SIN_REFERENCIA_PERMITIDOS = {
@@ -75,8 +77,7 @@ class ModulosVivos(unittest.TestCase):
 
 class AudioHonesto(unittest.TestCase):
     def setUp(self):
-        with open(TEST_POSIX, encoding="utf-8", errors="replace") as h:
-            self.tp = h.read()
+        self.tp = posix_suite_sources.text()
         with open(os.path.join(NUCLEO, "drivers", "audio", "mod.rs"), encoding="utf-8") as h:
             self.audio = h.read()
 

@@ -93,3 +93,7 @@ corren en esa sección (init y los de `/bin` que lanza) deja aviso desde que `ex
 número nativo. El recuento de la suite entera queda en `/proc/abi` de cada pasada de la CI.
 Antes de `estricto` esos programas de prueba tendrían que separarse en un binario por
 personalidad.
+
+## Certificación
+
+Suite completa en la CI: **3305/3305/0**, run 50712189578, `e5ba5ad`, con todos los jobs en verde. La frontera sigue en `vigilar`; el paso a `estricto` espera la decisión del usuario (RFC-0005).

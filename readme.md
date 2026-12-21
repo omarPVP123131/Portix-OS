@@ -83,8 +83,8 @@ si no hay disco de persistencia.
 ## Estado ahora
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
-- **Último total certificado:** **3302/3302/0** en la run
-  [50704833418](https://github.com/omarPVP123131/Portix-OS/actions/runs/50704833418) (`c86a7f4`).
+- **Último total certificado:** **3305/3305/0** en la run
+  [50712189578](https://github.com/omarPVP123131/Portix-OS/actions/runs/50712189578) (`e5ba5ad`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
 - **Lo último:** la 2.2.0-alpha.19 (certificada con 3297), la primera que la CI publica sola: el

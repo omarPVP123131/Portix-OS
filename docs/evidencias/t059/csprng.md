@@ -82,3 +82,7 @@ glibc y musl toman el canario de pila y el *pointer guard* de `AT_RANDOM`: los d
 ## Pendiente
 
 ASLR (etapa C, RFC-0007) tomará su entropía de `random::fill`.
+
+## Certificación
+
+Suite completa en la CI: **3302/3302/0**, run 50704833418, `c86a7f4`, con todos los jobs en verde.

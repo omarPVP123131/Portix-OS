@@ -19,8 +19,8 @@ Protecciones por defecto. Generador aleatorio seguro en la etapa A; SMEP/SMAP/UM
 | SMEP / SMAP / UMIP | sí | no |
 | KPTI, Spectre, MDS | según CPU | no |
 | ASLR (pila, `mmap`, PIE, vDSO) | sí | no: pila en `0x7F00_0000_0000`, `mmap` en `0x3000_0000_0000` |
-| `getrandom` | CSPRNG | xorshift sembrado con `rdtsc` |
-| `AT_RANDOM` (canario de pila y *pointer guard* de glibc) | aleatorio | **predecible** (contador del PIT) |
+| `getrandom` | CSPRNG | CSPRNG: RDSEED/RDRAND + jitter del TSC, ChaCha20 (T-059, `c86a7f4`) |
+| `AT_RANDOM` (canario de pila y *pointer guard* de glibc) | aleatorio | aleatorio, del mismo CSPRNG (T-059, `c86a7f4`) |
 | Guardas en las pilas del núcleo | sí | no |
 | W^X del núcleo | sí | sin verificar |
 | seccomp, landlock, capabilities | sí | se aceptan sin aislar nada (`syscall/portix/dispatch.rs:380-381`; lo resuelve RFC-0010) |

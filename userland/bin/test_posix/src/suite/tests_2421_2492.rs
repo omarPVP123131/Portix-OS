@@ -23,8 +23,8 @@ pub(crate) fn run() {
         let mut m: u64 = 0;
         let r = portix_rt::syscall::sys_sched_getaffinity(0, 8, &mut m);
         // Pedir una CPU inexistente (bit 63) debe fallar y dejar la mascara intacta.
-        let mala: u64 = 1u64 << 63;
-        let rs = portix_rt::syscall::sys_sched_setaffinity(0, 8, &mala);
+        let bad_mask: u64 = 1u64 << 63;
+        let rs = portix_rt::syscall::sys_sched_setaffinity(0, 8, &bad_mask);
         let mut m2: u64 = 0;
         let r2 = portix_rt::syscall::sys_sched_getaffinity(0, 8, &mut m2);
         if r == 8 && (m & 1) == 1 && m.count_ones() <= 64 && rs == -22 && r2 == 8 && m2 == m {
@@ -108,12 +108,12 @@ pub(crate) fn run() {
 
     // 2430. ioprio_set class NONE with a level is -EINVAL; BE level 4 is 0
     {
-        let malo = portix_rt::syscall::sys_ioprio_set(portix_rt::syscall::IOPRIO_WHO_PROCESS, 0, 4);
+        let bad_conn = portix_rt::syscall::sys_ioprio_set(portix_rt::syscall::IOPRIO_WHO_PROCESS, 0, 4);
         let res = portix_rt::syscall::sys_ioprio_set(portix_rt::syscall::IOPRIO_WHO_PROCESS, 0, (2 << 13) | 4);
-        if malo == -22 && res == 0 {
+        if bad_conn == -22 && res == 0 {
             println!("[TEST 2430] ioprio_set self priority 4 returns 0 verified");
         } else {
-            println!("[TEST 2430] ioprio_set failed: malo={} res={}", malo, res);
+            println!("[TEST 2430] ioprio_set failed: malo={} res={}", bad_conn, res);
         }
     }
 
@@ -307,12 +307,12 @@ pub(crate) fn run() {
         let pag = portix_rt::syscall::sys_mmap(0, 8192, 3, 0x22);
         let base = if pag > 0 { pag as usize } else { 0 };
         let res = if base != 0 { portix_rt::syscall::sys_mlock(base, 4096) } else { -1 };
-        let fuera = portix_rt::syscall::sys_mlock(0x1000, 4096);
+        let outside = portix_rt::syscall::sys_mlock(0x1000, 4096);
         if pag > 0 { let _ = portix_rt::syscall::sys_munmap(base, 8192); }
-        if res == 0 && fuera == -12 {
+        if res == 0 && outside == -12 {
             println!("[TEST 2448] mlock page-aligned returns 0 verified");
         } else {
-            println!("[TEST 2448] mlock failed: {} fuera={}", res, fuera);
+            println!("[TEST 2448] mlock failed: {} fuera={}", res, outside);
         }
     }
 
@@ -321,12 +321,12 @@ pub(crate) fn run() {
         let pag = portix_rt::syscall::sys_mmap(0, 8192, 3, 0x22);
         let base = if pag > 0 { pag as usize } else { 0 };
         let res = if base != 0 { portix_rt::syscall::sys_munlock(base, 4096) } else { -1 };
-        let fuera = portix_rt::syscall::sys_munlock(0x1000, 4096);
+        let outside = portix_rt::syscall::sys_munlock(0x1000, 4096);
         if pag > 0 { let _ = portix_rt::syscall::sys_munmap(base, 8192); }
-        if res == 0 && fuera == -12 {
+        if res == 0 && outside == -12 {
             println!("[TEST 2449] munlock page-aligned returns 0 verified");
         } else {
-            println!("[TEST 2449] munlock failed: {} fuera={}", res, fuera);
+            println!("[TEST 2449] munlock failed: {} fuera={}", res, outside);
         }
     }
 

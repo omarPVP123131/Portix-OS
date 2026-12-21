@@ -1077,7 +1077,7 @@ _LLAMADAS_REALES = (
     "Vec::", "vec![", "String::", "kill(", "open(", "read(", "write(",
     "ioctl", "mmap", "socket", "connect(", "bind(", "listen(", "accept(",
     "sendto(", "recvfrom(", "execve", "clock_", "nanosleep", "getrandom",
-    "ejecutar_sh(", "leer_texto(",  # [CICLO 47-b] helpers de test_posix que ejecutan /bin/sh
+    "run_sh(", "read_text_file(",  # [CICLO 47-b] helpers de test_posix que ejecutan /bin/sh (T-270: en inglés)
 )
 def detectar_tautologias_test_posix(raiz):
     import re as _re, posix_suite_sources  # [T-270] todas las fuentes de test_posix, en orden

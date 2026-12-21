@@ -14,23 +14,23 @@ pub(crate) fn run() {
             let mut c = [0u8; 1];
             if s::sys_pread64(fd, c.as_mut_ptr(), 1, pos) == 1 { c[0] as i64 } else { -1 }
         }
-        let ruta = b"/tmp/mapsh_4925\0";
+        let path = b"/tmp/mapsh_4925\0";
         let mut r = [0i64; 9];
-        let fd = s::sys_open(ruta.as_ptr(), 0x242) as i32; // O_RDWR|O_CREAT|O_TRUNC
+        let fd = s::sys_open(path.as_ptr(), 0x242) as i32; // O_RDWR|O_CREAT|O_TRUNC
         if fd >= 0 {
-            let datos = [b'a'; 100];
-            s::sys_write(fd, datos.as_ptr(), 100);
+            let data = [b'a'; 100];
+            s::sys_write(fd, data.as_ptr(), 100);
             let m = s::sys_mmap_off(0, 4096, 3, 0x01, fd, 0);
             if m > 0 {
                 let m = m as usize;
-                let hijo = portix_rt::process::fork();
-                if hijo == 0 {
+                let child = portix_rt::process::fork();
+                if child == 0 {
                     unsafe { core::ptr::write_volatile((m + 10) as *mut u8, b'X'); }
                     portix_rt::process::exit(3); // sin munmap: lo escribe de vuelta exit
                 }
                 let mut st = 0i32;
-                let w = if hijo > 0 { portix_rt::process::waitpid(hijo as i32, &mut st, 0) } else { -1 };
-                r[0] = if w == hijo && portix_rt::process::wifexited(st) { portix_rt::process::wexitstatus(st) as i64 } else { -1 };
+                let w = if child > 0 { portix_rt::process::waitpid(child as i32, &mut st, 0) } else { -1 };
+                r[0] = if w == child && portix_rt::process::wifexited(st) { portix_rt::process::wexitstatus(st) as i64 } else { -1 };
                 r[1] = unsafe { core::ptr::read_volatile((m + 10) as *const u8) } as i64;
                 r[2] = byte(fd, 10);
                 unsafe {
@@ -63,13 +63,13 @@ pub(crate) fn run() {
             }
             r[8] = s::sys_lseek(fd, 0, 2);
             s::sys_close(fd);
-            s::sys_unlink(ruta.as_ptr());
+            s::sys_unlink(path.as_ptr());
         }
-        let esperado = [3i64, b'X' as i64, b'X' as i64, b'Y' as i64, 100, b'W' as i64, 97_000, b'M' as i64, 12288];
-        if fd >= 0 && r == esperado {
+        let expected = [3i64, b'X' as i64, b'X' as i64, b'Y' as i64, 100, b'W' as i64, 97_000, b'M' as i64, 12288];
+        if fd >= 0 && r == expected {
             println!("[TEST 4925] MAP_SHARED de fichero como Linux: fork comparte el marco, exit escribe de vuelta, sin alargar el fichero, con su offset y munmap parcial");
         } else {
-            println!("[TEST 4925] MAP_SHARED de fichero: fd={} r={:?} esperado={:?}", fd, r, esperado);
+            println!("[TEST 4925] MAP_SHARED de fichero: fd={} r={:?} esperado={:?}", fd, r, expected);
         }
     }
     // 4926. Posicion compartida por la descripcion abierta (POSIX): dup, fork y
@@ -78,11 +78,11 @@ pub(crate) fn run() {
     //       sigue escribiendo detras, no encima
     {
         use portix_rt::syscall as s;
-        let ruta = b"/tmp/ofd_4926\0";
+        let path = b"/tmp/ofd_4926\0";
         let mut r = [0i64; 12];
-        let mut contenido = [0u8; 32];
+        let mut content = [0u8; 32];
         let mut n_cont = 0i64;
-        let fd = s::sys_open(ruta.as_ptr(), 0x242) as i32; // O_RDWR|O_CREAT|O_TRUNC
+        let fd = s::sys_open(path.as_ptr(), 0x242) as i32; // O_RDWR|O_CREAT|O_TRUNC
         if fd >= 0 {
             s::sys_write(fd, b"abc".as_ptr(), 3);
             let d = s::sys_dup(fd) as i32;
@@ -90,16 +90,16 @@ pub(crate) fn run() {
             s::sys_write(d, b"de".as_ptr(), 2);
             r[1] = s::sys_lseek(fd, 0, 1);                // 5: la movio el dup
             // Hijo con stdout = el fichero, como `{ /bin/echo X; ... } > f`.
-            let hijo = portix_rt::process::fork();
-            if hijo == 0 {
+            let child = portix_rt::process::fork();
+            if child == 0 {
                 s::sys_dup2(fd, 1);
                 let argv: [*const u8; 3] = [b"/bin/echo\0".as_ptr(), b"X\0".as_ptr(), core::ptr::null()];
                 s::sys_execve(b"/bin/echo\0".as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
                 portix_rt::process::exit(127);
             }
             let mut st = 0i32;
-            let w = if hijo > 0 { portix_rt::process::waitpid(hijo as i32, &mut st, 0) } else { -1 };
-            r[2] = if w == hijo && portix_rt::process::wifexited(st) { portix_rt::process::wexitstatus(st) as i64 } else { -1 };
+            let w = if child > 0 { portix_rt::process::waitpid(child as i32, &mut st, 0) } else { -1 };
+            r[2] = if w == child && portix_rt::process::wifexited(st) { portix_rt::process::wexitstatus(st) as i64 } else { -1 };
             r[3] = s::sys_lseek(fd, 0, 1);                // 7: "abcde" + "X\n"
             s::sys_write(fd, b"Z".as_ptr(), 1);
             // pidfd_getfd sobre uno mismo: misma descripcion y FD_CLOEXEC.
@@ -116,11 +116,11 @@ pub(crate) fn run() {
             s::sys_read(fd, b2.as_mut_ptr(), 2);
             r[7] = if &a2 == b"bc" && &b2 == b"de" { 1 } else { (a2[0] as i64) << 8 | b2[0] as i64 };
             // Un open nuevo del mismo fichero no comparte posicion.
-            let otro = s::sys_open(ruta.as_ptr(), 0) as i32;
-            r[8] = if otro >= 0 { s::sys_lseek(otro, 0, 1) } else { otro as i64 }; // 0
-            n_cont = if otro >= 0 { s::sys_pread64(otro, contenido.as_mut_ptr(), 32, 0) } else { -1 };
+            let other = s::sys_open(path.as_ptr(), 0) as i32;
+            r[8] = if other >= 0 { s::sys_lseek(other, 0, 1) } else { other as i64 }; // 0
+            n_cont = if other >= 0 { s::sys_pread64(other, content.as_mut_ptr(), 32, 0) } else { -1 };
             r[9] = s::sys_lseek(fd, 0, 1);                // 5: el open nuevo no la toco
-            if otro >= 0 { s::sys_close(otro); }
+            if other >= 0 { s::sys_close(other); }
             // Tras cerrar el original, el dup conserva la posicion.
             s::sys_close(fd);
             r[10] = s::sys_lseek(d, 0, 1);                // 5
@@ -128,14 +128,14 @@ pub(crate) fn run() {
             s::sys_close(d);
             if g >= 0 { s::sys_close(g); }
             if pidfd >= 0 { s::sys_close(pidfd as i32); }
-            s::sys_unlink(ruta.as_ptr());
+            s::sys_unlink(path.as_ptr());
         }
-        let esperado = [3i64, 5, 0, 7, 8, 1, 1, 1, 0, 5, 5, 8];
-        let ok_cont = n_cont == 8 && &contenido[..8] == b"abcdeX\nZ";
-        if fd >= 0 && r == esperado && ok_cont {
+        let expected = [3i64, 5, 0, 7, 8, 1, 1, 1, 0, 5, 5, 8];
+        let ok_cont = n_cont == 8 && &content[..8] == b"abcdeX\nZ";
+        if fd >= 0 && r == expected && ok_cont {
             println!("[TEST 4926] posicion compartida por la descripcion abierta: dup, fork, exec y pidfd_getfd (con FD_CLOEXEC) la comparten y un open nuevo no");
         } else {
-            println!("[TEST 4926] posicion compartida: fd={} r={:?} esperado={:?} contenido={:?}", fd, r, esperado, &contenido[..n_cont.max(0).min(32) as usize]);
+            println!("[TEST 4926] posicion compartida: fd={} r={:?} esperado={:?} contenido={:?}", fd, r, expected, &content[..n_cont.max(0).min(32) as usize]);
         }
     }
 }

@@ -175,7 +175,7 @@ pub(crate) fn watchpoint_status_probe() -> u32 {
 }
 // ── [T-105, lote 2] Sondas de las pruebas convertidas de herramientas y shell ──
 // Cada sonda devuelve un mapa de bits de fallos (0 = todo bien). Las ordenes van
-// por `ejecutar_sh` (/bin/sh -c) y su salida se lee de ficheros en /tmp.
+// por `run_sh` (/bin/sh -c) y su salida se lee de ficheros en /tmp.
 
 const AR_DIR: &str = "/tmp/t105_ar";
 const AR_EXTRACT_DIR: &str = "/tmp/t105_ar/x";
@@ -215,7 +215,7 @@ pub(crate) fn ar_archive_probe() -> u32 {
     }
     let Ok(odd_stat) = portix_rt::fs::stat(&odd_path) else { return 1 };
     let Ok(even_stat) = portix_rt::fs::stat(&even_path) else { return 1 };
-    if ejecutar_sh(&alloc::format!("ar rcs {} {} {}", AR_ARCHIVE, odd_path, even_path)) != 0 { return 1 << 1; }
+    if run_sh(&alloc::format!("ar rcs {} {} {}", AR_ARCHIVE, odd_path, even_path)) != 0 { return 1 << 1; }
     let Ok(archive) = portix_rt::fs::read(AR_ARCHIVE) else { return 1 << 1 };
 
     let mut failures = 0u32;
@@ -240,18 +240,18 @@ pub(crate) fn ar_archive_probe() -> u32 {
         failures |= 1 << 5;
     }
 
-    let rc_list = ejecutar_sh(&alloc::format!("ar t {} > /tmp/t105_ar_t.txt", AR_ARCHIVE));
-    if rc_list != 0 || leer_texto("/tmp/t105_ar_t.txt") != "a.txt\nb.txt\n" { failures |= 1 << 6; }
+    let rc_list = run_sh(&alloc::format!("ar t {} > /tmp/t105_ar_t.txt", AR_ARCHIVE));
+    if rc_list != 0 || read_text_file("/tmp/t105_ar_t.txt") != "a.txt\nb.txt\n" { failures |= 1 << 6; }
 
-    let rc_extract = ejecutar_sh(&alloc::format!("cd {}; ar x {} b.txt", AR_EXTRACT_DIR, AR_ARCHIVE));
+    let rc_extract = run_sh(&alloc::format!("cd {}; ar x {} b.txt", AR_EXTRACT_DIR, AR_ARCHIVE));
     let extracted = portix_rt::fs::read("/tmp/t105_ar/x/b.txt").unwrap_or_default();
     if rc_extract != 0 || extracted != AR_EVEN_MEMBER || portix_rt::fs::stat("/tmp/t105_ar/x/a.txt").is_ok() {
         failures |= 1 << 7;
     }
 
-    let rc_delete = ejecutar_sh(&alloc::format!("ar d {} a.txt", AR_ARCHIVE));
-    let rc_relist = ejecutar_sh(&alloc::format!("ar t {} > /tmp/t105_ar_t2.txt", AR_ARCHIVE));
-    if rc_delete != 0 || rc_relist != 0 || leer_texto("/tmp/t105_ar_t2.txt") != "b.txt\n" { failures |= 1 << 8; }
+    let rc_delete = run_sh(&alloc::format!("ar d {} a.txt", AR_ARCHIVE));
+    let rc_relist = run_sh(&alloc::format!("ar t {} > /tmp/t105_ar_t2.txt", AR_ARCHIVE));
+    if rc_delete != 0 || rc_relist != 0 || read_text_file("/tmp/t105_ar_t2.txt") != "b.txt\n" { failures |= 1 << 8; }
     failures
 }
 
@@ -260,9 +260,9 @@ const FDISK_WARNING: &str = "fdisk de Portix solo lee";
 const FDISK_USAGE: &str = "usage: fdisk";
 
 pub(crate) fn stderr_split_probe() -> u32 {
-    let rc = ejecutar_sh("fdisk > /tmp/t105_out.txt 2> /tmp/t105_err.txt");
-    let out = leer_texto("/tmp/t105_out.txt");
-    let err = leer_texto("/tmp/t105_err.txt");
+    let rc = run_sh("fdisk > /tmp/t105_out.txt 2> /tmp/t105_err.txt");
+    let out = read_text_file("/tmp/t105_out.txt");
+    let err = read_text_file("/tmp/t105_err.txt");
     let mut failures = 0u32;
     if rc != 0 { failures |= 1; }
     if !out.contains(FDISK_USAGE) || out.contains(FDISK_WARNING) { failures |= 1 << 1; }
@@ -271,8 +271,8 @@ pub(crate) fn stderr_split_probe() -> u32 {
 }
 
 pub(crate) fn stderr_merge_probe() -> u32 {
-    let rc = ejecutar_sh("fdisk > /tmp/t105_both.txt 2>&1");
-    let both = leer_texto("/tmp/t105_both.txt");
+    let rc = run_sh("fdisk > /tmp/t105_both.txt 2>&1");
+    let both = read_text_file("/tmp/t105_both.txt");
     let mut failures = 0u32;
     if rc != 0 { failures |= 1; }
     if !both.contains(FDISK_USAGE) { failures |= 1 << 1; }
@@ -286,11 +286,11 @@ fn remove_files(paths: &[&str]) {
 
 pub(crate) fn and_operator_probe() -> u32 {
     remove_files(&["/tmp/t105_and_yes.txt", "/tmp/t105_and_no.txt"]);
-    let _ = ejecutar_sh("true && echo si > /tmp/t105_and_yes.txt; false && echo no > /tmp/t105_and_no.txt");
+    let _ = run_sh("true && echo si > /tmp/t105_and_yes.txt; false && echo no > /tmp/t105_and_no.txt");
     let mut failures = 0u32;
-    if leer_texto("/tmp/t105_and_yes.txt") != "si\n" { failures |= 1; }
+    if read_text_file("/tmp/t105_and_yes.txt") != "si\n" { failures |= 1; }
     if portix_rt::fs::stat("/tmp/t105_and_no.txt").is_ok() { failures |= 1 << 1; }
-    if ejecutar_sh("false && true") != 1 || ejecutar_sh("true && false") != 1 || ejecutar_sh("true && true") != 0 {
+    if run_sh("false && true") != 1 || run_sh("true && false") != 1 || run_sh("true && true") != 0 {
         failures |= 1 << 2;
     }
     failures
@@ -298,22 +298,22 @@ pub(crate) fn and_operator_probe() -> u32 {
 
 pub(crate) fn or_operator_probe() -> u32 {
     remove_files(&["/tmp/t105_or_yes.txt", "/tmp/t105_or_no.txt"]);
-    let _ = ejecutar_sh("false || echo si > /tmp/t105_or_yes.txt; true || echo no > /tmp/t105_or_no.txt");
+    let _ = run_sh("false || echo si > /tmp/t105_or_yes.txt; true || echo no > /tmp/t105_or_no.txt");
     let mut failures = 0u32;
-    if leer_texto("/tmp/t105_or_yes.txt") != "si\n" { failures |= 1; }
+    if read_text_file("/tmp/t105_or_yes.txt") != "si\n" { failures |= 1; }
     if portix_rt::fs::stat("/tmp/t105_or_no.txt").is_ok() { failures |= 1 << 1; }
-    if ejecutar_sh("false || true") != 0 || ejecutar_sh("false || false") != 1 || ejecutar_sh("true || false") != 0 {
+    if run_sh("false || true") != 0 || run_sh("false || false") != 1 || run_sh("true || false") != 0 {
         failures |= 1 << 2;
     }
     failures
 }
 
 pub(crate) fn exit_status_probe() -> u32 {
-    let _ = ejecutar_sh("false; echo $? > /tmp/t105_st_false.txt; true; echo $? > /tmp/t105_st_true.txt; wc -c /t105/no/existe > /tmp/t105_null.txt; echo $? > /tmp/t105_st_wc.txt");
+    let _ = run_sh("false; echo $? > /tmp/t105_st_false.txt; true; echo $? > /tmp/t105_st_true.txt; wc -c /t105/no/existe > /tmp/t105_null.txt; echo $? > /tmp/t105_st_wc.txt");
     let mut failures = 0u32;
-    if leer_texto("/tmp/t105_st_false.txt") != "1\n" { failures |= 1; }
-    if leer_texto("/tmp/t105_st_true.txt") != "0\n" { failures |= 1 << 1; }
-    if leer_texto("/tmp/t105_st_wc.txt") != "1\n" { failures |= 1 << 2; }
+    if read_text_file("/tmp/t105_st_false.txt") != "1\n" { failures |= 1; }
+    if read_text_file("/tmp/t105_st_true.txt") != "0\n" { failures |= 1 << 1; }
+    if read_text_file("/tmp/t105_st_wc.txt") != "1\n" { failures |= 1 << 2; }
     failures
 }
 
@@ -341,7 +341,7 @@ pub(crate) fn script_file_probe() -> u32 {
     }
     let mut failures = 0u32;
     let rc_failing = run_program(&["/bin/sh", "/tmp/t105_falla.sh"]);
-    if leer_texto("/tmp/t105_guion.txt") != "uno\ndos\n" { failures |= 1 << 1; }
+    if read_text_file("/tmp/t105_guion.txt") != "uno\ndos\n" { failures |= 1 << 1; }
     if rc_failing != 1 { failures |= 1 << 2; }
     if run_program(&["/bin/sh", "/tmp/t105_pasa.sh"]) != 0 { failures |= 1 << 3; }
     failures
@@ -355,35 +355,35 @@ fn field_value<'a>(text: &'a str, field: &str) -> Option<&'a str> {
 /// Lo que /var/pkg/installed.db dice de `name`, con la regla de pkg: una linea
 /// que es el nombre o que empieza por `nombre:`.
 fn listed_as_installed(name: &str) -> bool {
-    let db = leer_texto("/var/pkg/installed.db");
+    let db = read_text_file("/var/pkg/installed.db");
     let prefix = alloc::format!("{}:", name);
     db.lines().any(|line| line.trim() == name || line.starts_with(&prefix))
 }
 
 pub(crate) fn pkg_info_probe() -> u32 {
-    let rc = ejecutar_sh("pkg info tcc > /tmp/t105_pkg_info.txt");
-    let info = leer_texto("/tmp/t105_pkg_info.txt");
+    let rc = run_sh("pkg info tcc > /tmp/t105_pkg_info.txt");
+    let info = read_text_file("/tmp/t105_pkg_info.txt");
     let expected_state = if listed_as_installed("tcc") { "Instalado" } else { "No instalado" };
     let mut failures = 0u32;
     if rc != 0 { failures |= 1; }
     if field_value(&info, "Nombre:") != Some("tcc") { failures |= 1 << 1; }
     if field_value(&info, "Dependencias:") != Some("musl, musl-dev") { failures |= 1 << 2; }
     if field_value(&info, "Estado:") != Some(expected_state) { failures |= 1 << 3; }
-    let rc_missing = ejecutar_sh("pkg info t105-no-existe > /tmp/t105_pkg_missing.txt");
-    if rc_missing != 1 || !leer_texto("/tmp/t105_pkg_missing.txt").contains("no encontrado") { failures |= 1 << 4; }
+    let rc_missing = run_sh("pkg info t105-no-existe > /tmp/t105_pkg_missing.txt");
+    if rc_missing != 1 || !read_text_file("/tmp/t105_pkg_missing.txt").contains("no encontrado") { failures |= 1 << 4; }
     failures
 }
 
 pub(crate) fn pkg_search_probe() -> u32 {
-    let rc = ejecutar_sh("pkg search make > /tmp/t105_pkg_search.txt");
-    let found = leer_texto("/tmp/t105_pkg_search.txt");
+    let rc = run_sh("pkg search make > /tmp/t105_pkg_search.txt");
+    let found = read_text_file("/tmp/t105_pkg_search.txt");
     let results: Vec<&str> = found.lines().filter(|line| line.contains(" - ")).collect();
     let mut failures = 0u32;
     if rc != 0 { failures |= 1; }
     if !results.iter().any(|line| line.trim_start().starts_with("make-utils ")) { failures |= 1 << 1; }
     if results.iter().any(|line| !line.contains("make")) { failures |= 1 << 2; }
-    let rc_none = ejecutar_sh("pkg search t105zz > /tmp/t105_pkg_none.txt");
-    let none = leer_texto("/tmp/t105_pkg_none.txt");
+    let rc_none = run_sh("pkg search t105zz > /tmp/t105_pkg_none.txt");
+    let none = read_text_file("/tmp/t105_pkg_none.txt");
     if rc_none != 0 || !none.contains("No se encontraron paquetes coincidentes.") || none.contains(" - ") { failures |= 1 << 3; }
     failures
 }
@@ -441,8 +441,8 @@ fn fat32_image(sectors_per_cluster: u8) -> Vec<u8> {
 /// Escribe `image` en `path`, pasa fsck con `flags` y devuelve (rc, salida).
 fn fsck_on(path: &str, image: &[u8], flags: &str) -> Option<(i32, String)> {
     portix_rt::fs::write(path, image).ok()?;
-    let rc = ejecutar_sh(&alloc::format!("fsck {} {} > /tmp/t105_fsck.txt", flags, path));
-    Some((rc, leer_texto("/tmp/t105_fsck.txt")))
+    let rc = run_sh(&alloc::format!("fsck {} {} > /tmp/t105_fsck.txt", flags, path));
+    Some((rc, read_text_file("/tmp/t105_fsck.txt")))
 }
 
 pub(crate) fn fsck_image_probe() -> u32 {
@@ -462,8 +462,8 @@ pub(crate) fn fsck_image_probe() -> u32 {
         }
     }
     if portix_rt::fs::read(EXT2_IMAGE).ok().as_deref() != Some(&clean[..]) { failures |= 1 << 5; }
-    let rc_unknown = ejecutar_sh("fsck /etc/hostname > /tmp/t105_fsck.txt");
-    if rc_unknown != 8 || !leer_texto("/tmp/t105_fsck.txt").contains("no se reconoce ext2 ni FAT32") { failures |= 1 << 6; }
+    let rc_unknown = run_sh("fsck /etc/hostname > /tmp/t105_fsck.txt");
+    if rc_unknown != 8 || !read_text_file("/tmp/t105_fsck.txt").contains("no se reconoce ext2 ni FAT32") { failures |= 1 << 6; }
     failures
 }
 
@@ -472,17 +472,17 @@ const FILTER_INPUT: &str = "alfa\nbeta\nalfabeto\n";
 pub(crate) fn stream_filter_probe() -> u32 {
     if portix_rt::fs::write("/tmp/t105_filtro.txt", FILTER_INPUT.as_bytes()).is_err() { return 1; }
     let mut failures = 0u32;
-    let rc_match = ejecutar_sh("cat /tmp/t105_filtro.txt | grep alfa > /tmp/t105_grep.txt");
-    if rc_match != 0 || leer_texto("/tmp/t105_grep.txt") != "alfa\nalfabeto\n" { failures |= 1 << 1; }
-    let rc_none = ejecutar_sh("cat /tmp/t105_filtro.txt | grep zeta > /tmp/t105_grep0.txt");
-    if rc_none != 1 || !leer_texto("/tmp/t105_grep0.txt").is_empty() { failures |= 1 << 2; }
-    let rc_wc = ejecutar_sh("cat /tmp/t105_filtro.txt | wc > /tmp/t105_wc.txt");
-    let counts = leer_texto("/tmp/t105_wc.txt");
+    let rc_match = run_sh("cat /tmp/t105_filtro.txt | grep alfa > /tmp/t105_grep.txt");
+    if rc_match != 0 || read_text_file("/tmp/t105_grep.txt") != "alfa\nalfabeto\n" { failures |= 1 << 1; }
+    let rc_none = run_sh("cat /tmp/t105_filtro.txt | grep zeta > /tmp/t105_grep0.txt");
+    if rc_none != 1 || !read_text_file("/tmp/t105_grep0.txt").is_empty() { failures |= 1 << 2; }
+    let rc_wc = run_sh("cat /tmp/t105_filtro.txt | wc > /tmp/t105_wc.txt");
+    let counts = read_text_file("/tmp/t105_wc.txt");
     let expected_bytes = alloc::format!("{}", FILTER_INPUT.len());
     let counts: Vec<&str> = counts.split_whitespace().collect();
     if rc_wc != 0 || counts != ["3", "3", expected_bytes.as_str()] { failures |= 1 << 3; }
-    let rc_head_tail = ejecutar_sh("seq 1 10 | head -n 3 | tail -n 1 > /tmp/t105_head_tail.txt");
-    if rc_head_tail != 0 || leer_texto("/tmp/t105_head_tail.txt") != "3\n" { failures |= 1 << 4; }
+    let rc_head_tail = run_sh("seq 1 10 | head -n 3 | tail -n 1 > /tmp/t105_head_tail.txt");
+    if rc_head_tail != 0 || read_text_file("/tmp/t105_head_tail.txt") != "3\n" { failures |= 1 << 4; }
     failures
 }
 
@@ -568,7 +568,7 @@ pub(crate) fn t170_xattr_by_inode() -> Result<String, String> {
         t170_cleanup();
         return Err(alloc::format!("root: trusted.*={} security.*={} (0 y 0), otro prefijo={} (EOPNOTSUPP), user. vacio={} (EINVAL)", trusted, security, unknown, empty));
     }
-    let probe = t187_como(1001, 1001, t170_unprivileged_probe);
+    let probe = t187_as(1001, 1001, t170_unprivileged_probe);
     if probe != 0 {
         t170_cleanup();
         return Err(alloc::format!("uid 1001: f={:#x} (bits: 0 user.* en fichero de root sin EACCES, 1 trusted.* en fichero de root sin EPERM, 2 trusted.* en el suyo sin EPERM, 3 security.* en el suyo sin EPERM, 4 user.* en el suyo fallo, 5 trusted.* de root visible, 6 security.* de root no legible, 7 listxattr no oculta trusted.* o no trae security.*, 8 quitar security.* sin EPERM)", probe));

@@ -9,24 +9,24 @@ pub(crate) fn run(my_pid: u64) {
     // 642. tee multi-channel stream distribution algorithm
     {
         // [CICLO 47-b] Prueba REAL: ejecuta la utilidad en /bin/sh y comprueba su salida.
-        let rc = ejecutar_sh("echo hola-tee | tee /tmp/u642a.txt > /tmp/u642.txt");
-        let salida = leer_texto("/tmp/u642.txt");
-        if rc == 0 && salida.trim() == "hola-tee" && leer_texto("/tmp/u642a.txt").trim() == "hola-tee" {
-            println!("[TEST 642] tee duplica a fichero y stdout: salida real {:?} verified", salida.trim());
+        let rc = run_sh("echo hola-tee | tee /tmp/u642a.txt > /tmp/u642.txt");
+        let output = read_text_file("/tmp/u642.txt");
+        if rc == 0 && output.trim() == "hola-tee" && read_text_file("/tmp/u642a.txt").trim() == "hola-tee" {
+            println!("[TEST 642] tee duplica a fichero y stdout: salida real {:?} verified", output.trim());
         } else {
-            println!("[TEST 642] tee duplica a fichero y stdout failed: rc={} salida={:?}", rc, salida);
+            println!("[TEST 642] tee duplica a fichero y stdout failed: rc={} salida={:?}", rc, output);
         }
     }
 
     // 643. env environment variable lookup & inheritance
     {
         // [CICLO 47-b] Prueba REAL: ejecuta la utilidad en /bin/sh y comprueba su salida.
-        let rc = ejecutar_sh("export PRUEBA_ENV=valor643; env > /tmp/u643.txt");
-        let salida = leer_texto("/tmp/u643.txt");
-        if rc == 0 && salida.contains("PRUEBA_ENV=valor643") {
-            println!("[TEST 643] env hereda variable exportada: salida real {:?} verified", salida.trim());
+        let rc = run_sh("export PRUEBA_ENV=valor643; env > /tmp/u643.txt");
+        let output = read_text_file("/tmp/u643.txt");
+        if rc == 0 && output.contains("PRUEBA_ENV=valor643") {
+            println!("[TEST 643] env hereda variable exportada: salida real {:?} verified", output.trim());
         } else {
-            println!("[TEST 643] env hereda variable exportada failed: rc={} salida={:?}", rc, salida);
+            println!("[TEST 643] env hereda variable exportada failed: rc={} salida={:?}", rc, output);
         }
     }
 
@@ -428,8 +428,8 @@ pub(crate) fn run(my_pid: u64) {
         let prio = (portix_rt::IOPRIO_CLASS_RT << 13) | 1;
         let ret = portix_rt::syscall::sys_ioprio_set(portix_rt::IOPRIO_WHO_PROCESS, 0, prio);
         let euid = portix_rt::geteuid();
-        let esperado = if euid == 0 { 0 } else { -1 };
-        if ret == esperado {
+        let expected_ret = if euid == 0 { 0 } else { -1 };
+        if ret == expected_ret {
             println!("[TEST 674] ioprio_set WHO_PROCESS class RT verified (euid={} ret={})", euid, ret);
         } else {
             println!("[TEST 674] ioprio_set RT failed: ret={} euid={}", ret, euid);
@@ -672,9 +672,9 @@ pub(crate) fn run(my_pid: u64) {
         }
         let mut t0 = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
         portix_rt::syscall::sys_clock_gettime(1, &mut t0); // CLOCK_MONOTONIC
-        let mut plazo = portix_rt::syscall::Timespec { tv_sec: t0.tv_sec, tv_nsec: t0.tv_nsec + 150_000_000 };
-        if plazo.tv_nsec >= 1_000_000_000 { plazo.tv_sec += 1; plazo.tv_nsec -= 1_000_000_000; }
-        let ret = portix_rt::syscall::sys_futex_waitv(waiters.as_ptr(), 4, 0, &plazo, 1);
+        let mut deadline = portix_rt::syscall::Timespec { tv_sec: t0.tv_sec, tv_nsec: t0.tv_nsec + 150_000_000 };
+        if deadline.tv_nsec >= 1_000_000_000 { deadline.tv_sec += 1; deadline.tv_nsec -= 1_000_000_000; }
+        let ret = portix_rt::syscall::sys_futex_waitv(waiters.as_ptr(), 4, 0, &deadline, 1);
         let mut t1 = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
         portix_rt::syscall::sys_clock_gettime(1, &mut t1);
         let ms = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1_000_000;
@@ -730,13 +730,13 @@ pub(crate) fn run(my_pid: u64) {
         let t_ok = portix_rt::syscall::sys_timer_create(0, core::ptr::null(), &mut timerid) == 0;
         // [2.2.0] Las dos cosas vivas a la vez: el temporizador armado sigue contando
         // mientras se registra y se consulta una cabeza robusta (que vuelve tal cual).
-        let armar = portix_rt::syscall::ITimerSpec {
+        let arm = portix_rt::syscall::ITimerSpec {
             it_interval: portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 },
             it_value: portix_rt::syscall::Timespec { tv_sec: 30, tv_nsec: 0 },
         };
-        let a_ok = t_ok && portix_rt::syscall::sys_timer_settime(timerid, 0, &armar, core::ptr::null_mut()) == 0;
-        let cabeza = [0usize; 3];
-        let cab_dir = cabeza.as_ptr() as usize;
+        let a_ok = t_ok && portix_rt::syscall::sys_timer_settime(timerid, 0, &arm, core::ptr::null_mut()) == 0;
+        let robust_head = [0usize; 3];
+        let cab_dir = robust_head.as_ptr() as usize;
         let (mut prev_head, mut prev_len) = (0usize, 0usize);
         let _ = portix_rt::syscall::sys_get_robust_list(0, &mut prev_head, &mut prev_len);
         let s_ok = portix_rt::syscall::sys_set_robust_list(cab_dir, 24) == 0;

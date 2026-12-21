@@ -45,19 +45,19 @@ pub(crate) fn run() {
         let mut ids = [0u64; 32];
         let n = portix_rt::syscall::sys_listmount(&lreq, ids.as_mut_ptr(), ids.len(), 0);
         let mut ret = -1i64;
-        let mut raices = 0;
-        let mut sm_raiz = portix_rt::Statmount::default();
+        let mut roots = 0;
+        let mut sm_root = portix_rt::Statmount::default();
         for &id in ids.iter().take(if n > 0 { n as usize } else { 0 }) {
             let req = portix_rt::MntIdReq { size: core::mem::size_of::<portix_rt::MntIdReq>() as u32, spare: 0, mnt_id: id, param: 0 };
             let mut sm = portix_rt::Statmount::default();
             ret = portix_rt::syscall::sys_statmount(&req, &mut sm, core::mem::size_of::<portix_rt::Statmount>(), 0);
             if ret != 0 { break; }
-            if sm.mnt_parent_id == id { raices += 1; sm_raiz = sm; }
+            if sm.mnt_parent_id == id { roots += 1; sm_root = sm; }
         }
-        if ret == 0 && raices == 1 && sm_raiz.mnt_id != 0 && sm_raiz.fs_type != 0 {
-            println!("[TEST 589] sys_statmount queried root mount attributes and filesystem type (id={} tipo={:#x})", sm_raiz.mnt_id, sm_raiz.fs_type);
+        if ret == 0 && roots == 1 && sm_root.mnt_id != 0 && sm_root.fs_type != 0 {
+            println!("[TEST 589] sys_statmount queried root mount attributes and filesystem type (id={} tipo={:#x})", sm_root.mnt_id, sm_root.fs_type);
         } else {
-            println!("[TEST 589] sys_statmount failed: ret={} n={} raices={} mnt_id={}", ret, n, raices, sm_raiz.mnt_id);
+            println!("[TEST 589] sys_statmount failed: ret={} n={} raices={} mnt_id={}", ret, n, roots, sm_root.mnt_id);
         }
     }
 
@@ -88,8 +88,8 @@ pub(crate) fn run() {
         let req = portix_rt::MntIdReq { size: core::mem::size_of::<portix_rt::MntIdReq>() as u32, spare: 0, mnt_id: 0, param: 0 };
         let mut ids = [0u64; 8];
         let n = portix_rt::syscall::sys_listmount(&req, ids.as_mut_ptr(), ids.len(), 0);
-        let crecientes = n >= 1 && ids[0] != 0 && (1..n as usize).all(|i| ids[i] > ids[i - 1]);
-        if n >= 1 && crecientes {
+        let increasing = n >= 1 && ids[0] != 0 && (1..n as usize).all(|i| ids[i] > ids[i - 1]);
+        if n >= 1 && increasing {
             println!("[TEST 592] sys_listmount listed active system mount IDs (count={})", n);
         } else {
             println!("[TEST 592] sys_listmount failed: n={} id0={}", n, ids[0]);
@@ -154,36 +154,36 @@ pub(crate) fn run() {
     // 597. Calendar math & leap year invariance (date utility engine)
     {
         // [CICLO 47-b] Prueba REAL: ejecuta la utilidad en /bin/sh y comprueba su salida.
-        let rc = ejecutar_sh("date +%Y-%m-%d > /tmp/u597.txt");
-        let salida = leer_texto("/tmp/u597.txt");
-        if rc == 0 && salida.trim().len() == 10 && salida.trim().as_bytes()[4] == b'-' && salida.trim()[..4].parse::<u32>().map(|a| a >= 2024).unwrap_or(false) {
-            println!("[TEST 597] date -d calendario real: salida real {:?} verified", salida.trim());
+        let rc = run_sh("date +%Y-%m-%d > /tmp/u597.txt");
+        let output = read_text_file("/tmp/u597.txt");
+        if rc == 0 && output.trim().len() == 10 && output.trim().as_bytes()[4] == b'-' && output.trim()[..4].parse::<u32>().map(|a| a >= 2024).unwrap_or(false) {
+            println!("[TEST 597] date -d calendario real: salida real {:?} verified", output.trim());
         } else {
-            println!("[TEST 597] date -d calendario real failed: rc={} salida={:?}", rc, salida);
+            println!("[TEST 597] date -d calendario real failed: rc={} salida={:?}", rc, output);
         }
     }
 
     // 598. head line truncation & newline boundary isolation
     {
         // [CICLO 47-b] Prueba REAL: ejecuta la utilidad en /bin/sh y comprueba su salida.
-        let rc = ejecutar_sh("seq 1 10 > /tmp/u598a.txt; head -n 3 /tmp/u598a.txt > /tmp/u598.txt");
-        let salida = leer_texto("/tmp/u598.txt");
-        if rc == 0 && salida == "1\n2\n3\n" {
-            println!("[TEST 598] head -n 3 sobre fichero de 10 lineas: salida real {:?} verified", salida.trim());
+        let rc = run_sh("seq 1 10 > /tmp/u598a.txt; head -n 3 /tmp/u598a.txt > /tmp/u598.txt");
+        let output = read_text_file("/tmp/u598.txt");
+        if rc == 0 && output == "1\n2\n3\n" {
+            println!("[TEST 598] head -n 3 sobre fichero de 10 lineas: salida real {:?} verified", output.trim());
         } else {
-            println!("[TEST 598] head -n 3 sobre fichero de 10 lineas failed: rc={} salida={:?}", rc, salida);
+            println!("[TEST 598] head -n 3 sobre fichero de 10 lineas failed: rc={} salida={:?}", rc, output);
         }
     }
 
     // 599. tail trailing line buffer & sliding window accounting
     {
         // [CICLO 47-b] Prueba REAL: ejecuta la utilidad en /bin/sh y comprueba su salida.
-        let rc = ejecutar_sh("seq 1 10 > /tmp/u599a.txt; tail -n 2 /tmp/u599a.txt > /tmp/u599.txt");
-        let salida = leer_texto("/tmp/u599.txt");
-        if rc == 0 && salida == "9\n10\n" {
-            println!("[TEST 599] tail -n 2 sobre fichero de 10 lineas: salida real {:?} verified", salida.trim());
+        let rc = run_sh("seq 1 10 > /tmp/u599a.txt; tail -n 2 /tmp/u599a.txt > /tmp/u599.txt");
+        let output = read_text_file("/tmp/u599.txt");
+        if rc == 0 && output == "9\n10\n" {
+            println!("[TEST 599] tail -n 2 sobre fichero de 10 lineas: salida real {:?} verified", output.trim());
         } else {
-            println!("[TEST 599] tail -n 2 sobre fichero de 10 lineas failed: rc={} salida={:?}", rc, salida);
+            println!("[TEST 599] tail -n 2 sobre fichero de 10 lineas failed: rc={} salida={:?}", rc, output);
         }
     }
 
@@ -722,36 +722,36 @@ pub(crate) fn run() {
     // 639. basename path resolution & trailing slash strip algorithm
     {
         // [CICLO 47-b] Prueba REAL: ejecuta la utilidad en /bin/sh y comprueba su salida.
-        let rc = ejecutar_sh("basename /usr/local/lib/ > /tmp/u639.txt; basename /tmp/fichero.txt >> /tmp/u639.txt");
-        let salida = leer_texto("/tmp/u639.txt");
-        if rc == 0 && salida == "lib\nfichero.txt\n" {
-            println!("[TEST 639] basename con barra final: salida real {:?} verified", salida.trim());
+        let rc = run_sh("basename /usr/local/lib/ > /tmp/u639.txt; basename /tmp/fichero.txt >> /tmp/u639.txt");
+        let output = read_text_file("/tmp/u639.txt");
+        if rc == 0 && output == "lib\nfichero.txt\n" {
+            println!("[TEST 639] basename con barra final: salida real {:?} verified", output.trim());
         } else {
-            println!("[TEST 639] basename con barra final failed: rc={} salida={:?}", rc, salida);
+            println!("[TEST 639] basename con barra final failed: rc={} salida={:?}", rc, output);
         }
     }
 
     // 640. dirname parent directory extraction & root preservation
     {
         // [CICLO 47-b] Prueba REAL: ejecuta la utilidad en /bin/sh y comprueba su salida.
-        let rc = ejecutar_sh("dirname /usr/local/lib > /tmp/u640.txt; dirname /fichero >> /tmp/u640.txt");
-        let salida = leer_texto("/tmp/u640.txt");
-        if rc == 0 && salida == "/usr/local\n/\n" {
-            println!("[TEST 640] dirname con raiz preservada: salida real {:?} verified", salida.trim());
+        let rc = run_sh("dirname /usr/local/lib > /tmp/u640.txt; dirname /fichero >> /tmp/u640.txt");
+        let output = read_text_file("/tmp/u640.txt");
+        if rc == 0 && output == "/usr/local\n/\n" {
+            println!("[TEST 640] dirname con raiz preservada: salida real {:?} verified", output.trim());
         } else {
-            println!("[TEST 640] dirname con raiz preservada failed: rc={} salida={:?}", rc, salida);
+            println!("[TEST 640] dirname con raiz preservada failed: rc={} salida={:?}", rc, output);
         }
     }
 
     // 641. seq numerical sequence generation & boundary verification
     {
         // [CICLO 47-b] Prueba REAL: ejecuta la utilidad en /bin/sh y comprueba su salida.
-        let rc = ejecutar_sh("seq 3 > /tmp/u641.txt; seq 2 2 8 >> /tmp/u641.txt");
-        let salida = leer_texto("/tmp/u641.txt");
-        if rc == 0 && salida == "1\n2\n3\n2\n4\n6\n8\n" {
-            println!("[TEST 641] seq con limites e incremento: salida real {:?} verified", salida.trim());
+        let rc = run_sh("seq 3 > /tmp/u641.txt; seq 2 2 8 >> /tmp/u641.txt");
+        let output = read_text_file("/tmp/u641.txt");
+        if rc == 0 && output == "1\n2\n3\n2\n4\n6\n8\n" {
+            println!("[TEST 641] seq con limites e incremento: salida real {:?} verified", output.trim());
         } else {
-            println!("[TEST 641] seq con limites e incremento failed: rc={} salida={:?}", rc, salida);
+            println!("[TEST 641] seq con limites e incremento failed: rc={} salida={:?}", rc, output);
         }
     }
 }

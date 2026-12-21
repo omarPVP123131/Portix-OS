@@ -61,19 +61,19 @@ pub(crate) fn run() {
     {
         // [CICLO 47] Prueba REAL que sustituye a la tautologica retirada en el ciclo 46.
         // Tras fork, la primera escritura del PADRE tambien debe copiar (ambos comparten solo lectura).
-        let mut dato: Vec<u32> = alloc::vec![7u32; 2048];
+        let mut datum: Vec<u32> = alloc::vec![7u32; 2048];
         let pid = fork();
         if pid == 0 {
             sleep(1);
-            exit(if dato[1000] == 7 { 0 } else { 1 }); // el hijo no debe ver la escritura del padre
+            exit(if datum[1000] == 7 { 0 } else { 1 }); // el hijo no debe ver la escritura del padre
         }
-        dato[1000] = 99;
+        datum[1000] = 99;
         let mut st = 0;
         waitpid(pid as i32, &mut st, 0);
-        if pid > 0 && dato[1000] == 99 && portix_rt::wexitstatus(st) == 0 {
+        if pid > 0 && datum[1000] == 99 && portix_rt::wexitstatus(st) == 0 {
             println!("[TEST 4007] PTE de solo lectura tras fork: la escritura del padre no se filtra al hijo verified");
         } else {
-            println!("[TEST 4007] ro-pte fork failed: padre={} st={}", dato[1000], st);
+            println!("[TEST 4007] ro-pte fork failed: padre={} st={}", datum[1000], st);
         }
     }
 
@@ -186,8 +186,8 @@ pub(crate) fn run() {
     // 4034. Tmpfs Inode Allocation & Immediate Unlink Deallocation
     {
         // [CICLO 47] Prueba REAL que sustituye a la tautologica retirada en el ciclo 46.
-        let ruta = "/tmp/inodo_efimero.bin";
-        let w = portix_rt::fs::write(ruta, &[1u8; 3000]);
+        let path = "/tmp/inodo_efimero.bin";
+        let w = portix_rt::fs::write(path, &[1u8; 3000]);
         let mut st = portix_rt::fs::Stat::default();
         let s1 = portix_rt::syscall::sys_fstatat(-100, b"/tmp/inodo_efimero.bin\0".as_ptr(), &mut st as *mut _, 0);
         let tam = st.st_size;
@@ -211,7 +211,7 @@ pub(crate) fn run() {
     // VBE (1024x768x24 en QEMU): un CRTC, un conector, dumb buffers XRGB8888
     // y SETCRTC/PAGE_FLIP con copia al LFB.
     // 4052. open de /dev/dri/card0
-    match t185_abrir_prueba() {
+    match t185_open_test() {
         Ok(r) => println!("[TEST 4052] /dev/dri/card0 se abre con O_CLOEXEC y O_NONBLOCK, cada open es una apertura propia y card1 da ENOENT ({})", r),
         Err(e) => println!("[TEST 4052] FAIL: {}", e),
     }
@@ -226,7 +226,7 @@ pub(crate) fn run() {
         Err(e) => println!("[TEST 4054] FAIL: {}", e),
     }
     // 4989. GETRESOURCES, conector, encoder y CRTC
-    match t185_recursos() {
+    match t185_resources() {
         Ok(r) => println!("[TEST 4989] MODE_GETRESOURCES da un CRTC, un conector y un encoder; el conector esta conectado con el modo de la pantalla ({})", r),
         Err(e) => println!("[TEST 4989] FAIL: {}", e),
     }
@@ -236,12 +236,12 @@ pub(crate) fn run() {
         Err(e) => println!("[TEST 4990] FAIL: {}", e),
     }
     // 4991. SETCRTC
-    match t185_setcrtc_prueba() {
+    match t185_setcrtc_test() {
         Ok(r) => println!("[TEST 4991] SETCRTC con un dumb buffer de la pantalla: GETCRTC lo da, los malos no lo cambian y RMFB lo apaga ({})", r),
         Err(e) => println!("[TEST 4991] FAIL: {}", e),
     }
     // 4992. cola de eventos por apertura
-    match t185_eventos() {
+    match t185_events() {
         Ok(r) => println!("[TEST 4992] PAGE_FLIP con evento: el DRM_EVENT_FLIP_COMPLETE llega solo a su apertura, el dup la comparte y la secuencia avanza ({})", r),
         Err(e) => println!("[TEST 4992] FAIL: {}", e),
     }
@@ -253,46 +253,46 @@ pub(crate) fn run() {
     // vigilante de 4 s. Cada hijo avisa justo antes de bloquearse; el padre le
     // manda la señal 5 ticks despues y le da 1 s. Si no termina, lo suelta por
     // la via de siempre (mensaje, Intro, FUTEX_WAKE) para no dejarlo colgado.
-    match t190_lanzar(t190_cuerpo_recv, 9) {
+    match t190_spawn(t190_body_recv, 9) {
         Ok((c, st, dt)) => match st {
             Some(st) if st & 0x7f == 9 => println!("[TEST 4993] SIGKILL a un proceso bloqueado en SYS_RECV lo termina al momento (WTERMSIG 9 en {} ticks)", dt),
-            _ => { let r = t190_soltar_recv(c); println!("[TEST 4993] FAIL: SIGKILL no saco al bloqueado en SYS_RECV en 1 s (estado={:?}; soltado con un mensaje: {:?})", st, r); }
+            _ => { let r = t190_release_recv(c); println!("[TEST 4993] FAIL: SIGKILL no saco al bloqueado en SYS_RECV en 1 s (estado={:?}; soltado con un mensaje: {:?})", st, r); }
         },
         Err(e) => println!("[TEST 4993] FAIL: montaje: {}", e),
     }
-    match t190_lanzar(t190_cuerpo_recv_manejador, 10) {
+    match t190_spawn(t190_body_recv_handler, 10) {
         Ok((c, st, dt)) => match st {
             Some(st) if st & 0x7f == 0 && (st >> 8) & 0xff == 10 => println!("[TEST 4994] una senal con manejador despierta a SYS_RECV: vuelve sin mensaje (0) con el manejador ya ejecutado ({} ticks)", dt),
-            _ => { let r = if st.is_none() { t190_soltar_recv(c) } else { st }; println!("[TEST 4994] FAIL: SIGUSR1 con manejador no saco a SYS_RECV como debe (estado={:?}, al soltarlo {:?}; salida 10 = 0 y manejador, 11 = mensaje, 12 = sin manejador)", st, r); }
+            _ => { let r = if st.is_none() { t190_release_recv(c) } else { st }; println!("[TEST 4994] FAIL: SIGUSR1 con manejador no saco a SYS_RECV como debe (estado={:?}, al soltarlo {:?}; salida 10 = 0 y manejador, 11 = mensaje, 12 = sin manejador)", st, r); }
         },
         Err(e) => println!("[TEST 4994] FAIL: montaje: {}", e),
     }
-    match t190_lanzar(t190_cuerpo_waitpid, 9) {
+    match t190_spawn(t190_body_waitpid, 9) {
         Ok((c, st, dt)) => { match st {
             Some(st) if st & 0x7f == 9 => println!("[TEST 4995] SIGKILL a un proceso bloqueado en waitpid lo termina al momento (WTERMSIG 9 en {} ticks)", dt),
             _ => { let mut s2 = 0i32; let _ = portix_rt::syscall::sys_waitpid(c as i32, &mut s2, 0); println!("[TEST 4995] FAIL: SIGKILL no saco al bloqueado en waitpid en 1 s (estado={:?}; murio al morir su hijo: {:#x})", st, s2); }
-        } t190_matar_grupo(c); }
+        } t190_kill_group(c); }
         Err(e) => println!("[TEST 4995] FAIL: montaje: {}", e),
     }
-    match t190_lanzar(t190_cuerpo_waitpid_manejador, 10) {
+    match t190_spawn(t190_body_waitpid_handler, 10) {
         Ok((c, st, dt)) => { match st {
             Some(st) if st & 0x7f == 0 && (st >> 8) & 0xff == 10 => println!("[TEST 4996] una senal con manejador interrumpe waitpid: EINTR con el manejador ya ejecutado ({} ticks)", dt),
             _ => { let mut s2 = 0i32; let _ = portix_rt::syscall::sys_waitpid(c as i32, &mut s2, 0); println!("[TEST 4996] FAIL: SIGUSR1 con manejador no interrumpio waitpid en 1 s (estado={:?}, al final {:#x}; salida 10 = EINTR y manejador, 11 = recogio al hijo)", st, s2); }
-        } t190_matar_grupo(c); }
+        } t190_kill_group(c); }
         Err(e) => println!("[TEST 4996] FAIL: montaje: {}", e),
     }
-    match t190_lanzar(t190_cuerpo_consola, 9) {
+    match t190_spawn(t190_body_console, 9) {
         Ok((c, st, dt)) => match st {
             Some(st) if st & 0x7f == 9 => println!("[TEST 4997] SIGKILL a un proceso que lee la consola sin datos lo termina al momento (WTERMSIG 9 en {} ticks)", dt),
-            _ => { let r = t190_soltar_consola(c); println!("[TEST 4997] FAIL: SIGKILL no saco al lector de /dev/tty en 1 s (estado={:?}; soltado con Intro: {:?}; salida 4 = sin /dev/tty, 5 = read con error)", st, r); }
+            _ => { let r = t190_release_console(c); println!("[TEST 4997] FAIL: SIGKILL no saco al lector de /dev/tty en 1 s (estado={:?}; soltado con Intro: {:?}; salida 4 = sin /dev/tty, 5 = read con error)", st, r); }
         },
         Err(e) => println!("[TEST 4997] FAIL: montaje: {}", e),
     }
-    match t190_futex_prueba() {
+    match t190_futex_test() {
         Ok(r) => println!("[TEST 4998] SIGKILL a un futex sin plazo lo termina al momento en FUTEX_WAIT, futex_waitv y FUTEX_LOCK_PI ({})", r),
         Err(e) => println!("[TEST 4998] FAIL: {}", e),
     }
-    match t190_huerfanos() {
+    match t190_orphans() {
         Ok(r) => println!("[TEST 4999] los huerfanos los recoge el pid 1: el nieto vivo pasa a ppid 1 y desaparece al salir, y el Zombie huerfano desaparece al morir su padre ({})", r),
         Err(e) => println!("[TEST 4999] FAIL: {}", e),
     }
@@ -301,11 +301,11 @@ pub(crate) fn run() {
         Ok(r) => println!("[TEST 5018] el pid 1 corre y recoge a los huerfanos: {}", r),
         Err(e) => println!("[TEST 5018] FAIL: {}", e),
     }
-    match t207_zombis() {
+    match t207_zombies() {
         Ok(r) => println!("[TEST 5000] los Zombie no retienen memoria: {}", r),
         Err(e) => println!("[TEST 5000] FAIL:{}", e),
     }
-    match t207_hilo_en_cr3() {
+    match t207_thread_in_cr3() {
         Ok(r) => println!("[TEST 5001] el espacio de un Zombie con un hilo en otra CPU se libera al soltarlo: {}", r),
         Err(e) => println!("[TEST 5001] FAIL:{}", e),
     }
@@ -317,7 +317,7 @@ pub(crate) fn run() {
         Ok(r) => println!("[TEST 5003] SIGKILL llega a un proceso que siempre cede la CPU en la syscall: {}", r),
         Err(e) => println!("[TEST 5003] FAIL:{}", e),
     }
-    match t211_manejador() {
+    match t211_handler() {
         Ok(r) => println!("[TEST 5004] un manejador corre aunque el proceso vuelva siempre por un cambio de contexto: {}", r),
         Err(e) => println!("[TEST 5004] FAIL:{}", e),
     }
@@ -325,7 +325,7 @@ pub(crate) fn run() {
         Ok(r) => println!("[TEST 5005] SIGTERM por defecto termina a un proceso que siempre cede la CPU en la syscall: {}", r),
         Err(e) => println!("[TEST 5005] FAIL:{}", e),
     }
-    match t211_parada() {
+    match t211_stop() {
         Ok(r) => println!("[TEST 5006] SIGSTOP detiene en el acto a un proceso que siempre cede la CPU y SIGCONT lo reanuda: {}", r),
         Err(e) => println!("[TEST 5006] FAIL:{}", e),
     }
@@ -339,19 +339,19 @@ pub(crate) fn run() {
     // lectura ninguno; de lectura/escritura, la lectura tambien; tras CLEAR, nada.
     // 4058: PTRACE_GETTRAPINFO lee el DR6 de la trampa: que ranura disparo y su direccion.
     {
-        let slot_failures = t165_en_hijo(watchpoint_slots_probe);
+        let slot_failures = t165_in_child(watchpoint_slots_probe);
         if slot_failures == 0 {
             println!("[TEST 4056] DR0-DR3: cuatro vigilancias en las ranuras 0 a 3, la quinta -ENOSPC, GETWATCHPOINTS lee las cuatro direcciones de los registros y CLEARWATCHPOINTS las quita");
         } else {
             println!("[TEST 4056] FAIL: fallos_sonda={:#x} (bits: 0 una ranura no fue la esperada, 1 la quinta no dio -ENOSPC, 2 GETWATCHPOINTS no dio 4, 3 direccion distinta, 4 longitud o acceso distintos, 5 CLEAR, 6 quedaron vigilancias; todo 1 = sin respuesta)", slot_failures);
         }
-        let arming_failures = t165_en_hijo(watchpoint_arming_probe);
+        let arming_failures = t165_in_child(watchpoint_arming_probe);
         if arming_failures == 0 {
             println!("[TEST 4057] DR7: cada escritura vigilada da un SIGTRAP y la lectura ninguno; vigilando lectura/escritura la lectura tambien; tras CLEARWATCHPOINTS ninguna");
         } else {
             println!("[TEST 4057] FAIL: fallos_sonda={:#x} (bits: 0 manejador, 1 SETWATCHPOINT, 2 la lectura disparo, 3 la escritura no dio 1, 4 la segunda no dio 2, 5 disparo otra variable, 6 disparo tras CLEAR, 7 la lectura no disparo con lectura/escritura; todo 1 = sin respuesta)", arming_failures);
         }
-        let status_failures = t165_en_hijo(watchpoint_status_probe);
+        let status_failures = t165_in_child(watchpoint_status_probe);
         if status_failures == 0 {
             println!("[TEST 4058] DR6: tras cada SIGTRAP, PTRACE_GETTRAPINFO da la ranura que disparo (1, luego 0 y otra vez 1), su bit en DR6 y la direccion vigilada");
         } else {

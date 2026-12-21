@@ -16,86 +16,86 @@ pub(crate) fn run() {
         fn fl(t: i16, ini: i64, len: i64) -> Flock { Flock { l_type: t, l_whence: 0, l_start: ini, l_len: len, l_pid: 0 } }
         fn setlk(fd: i32, cmd: i32, t: i16, ini: i64, len: i64) -> i64 { let mut f = fl(t, ini, len); portix_rt::syscall::sys_fcntl(fd, cmd, &mut f as *mut Flock as usize) }
         fn getlk(fd: i32, t: i16, ini: i64, len: i64) -> Flock { let mut f = fl(t, ini, len); if portix_rt::syscall::sys_fcntl(fd, 5, &mut f as *mut Flock as usize) != 0 { f.l_type = -1; } f }
-        fn dormir(m: i64) { let ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: m * 1_000_000 }; let _ = portix_rt::syscall::sys_nanosleep(&ts, core::ptr::null_mut()); }
-        fn esperar(h: i64) -> i32 { let mut st = -1; if h > 0 { portix_rt::waitpid(h as i32, &mut st, 0); } if portix_rt::wifexited(st) { portix_rt::wexitstatus(st) } else { 200 + (st & 0x7f) } }
-        let ruta = b"/tmp/cerrojo_4917\0";
-        let fd = sc::sys_open(ruta.as_ptr(), portix_rt::fs::O_RDWR | portix_rt::fs::O_CREAT) as i32;
-        let datos = [b'x'; 100];
-        if fd >= 0 { sc::sys_write(fd, datos.as_ptr(), 100); }
+        fn nap(m: i64) { let ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: m * 1_000_000 }; let _ = portix_rt::syscall::sys_nanosleep(&ts, core::ptr::null_mut()); }
+        fn wait(h: i64) -> i32 { let mut st = -1; if h > 0 { portix_rt::waitpid(h as i32, &mut st, 0); } if portix_rt::wifexited(st) { portix_rt::wexitstatus(st) } else { 200 + (st & 0x7f) } }
+        let path = b"/tmp/cerrojo_4917\0";
+        let fd = sc::sys_open(path.as_ptr(), portix_rt::fs::O_RDWR | portix_rt::fs::O_CREAT) as i32;
+        let data = [b'x'; 100];
+        if fd >= 0 { sc::sys_write(fd, data.as_ptr(), 100); }
         let yo = sc::sys_getpid() as i32;
-        let mut tubo = [-1i32; 2];
-        let _ = sc::sys_pipe(tubo.as_mut_ptr());
+        let mut pipe_fds = [-1i32; 2];
+        let _ = sc::sys_pipe(pipe_fds.as_mut_ptr());
         let mut b = [0u8; 1];
         // Fase 1: el padre retiene [0,50) en escritura y un flock exclusivo.
         let p_set = setlk(fd, F_SETLK, F_WRLCK, 0, 50);
         let p_flock = sc::sys_flock(fd, 2);
         let h1 = portix_rt::fork();
         if h1 == 0 {
-            let mut mal = 0i32;
+            let mut bad_list = 0i32;
             let g = getlk(fd, F_WRLCK, 0, 10);
-            if !(g.l_type == F_WRLCK && g.l_pid == yo && g.l_start == 0 && g.l_len == 50) { mal |= 1; }
-            if setlk(fd, F_SETLK, F_RDLCK, 10, 10) != -11 { mal |= 2; }
-            if setlk(fd, F_SETLK, F_WRLCK, 60, 10) != 0 { mal |= 4; }
-            let fd2 = sc::sys_open(ruta.as_ptr(), portix_rt::fs::O_RDWR) as i32;
-            if sc::sys_flock(fd2, 1 | 4) != -11 { mal |= 8; }
+            if !(g.l_type == F_WRLCK && g.l_pid == yo && g.l_start == 0 && g.l_len == 50) { bad_list |= 1; }
+            if setlk(fd, F_SETLK, F_RDLCK, 10, 10) != -11 { bad_list |= 2; }
+            if setlk(fd, F_SETLK, F_WRLCK, 60, 10) != 0 { bad_list |= 4; }
+            let fd2 = sc::sys_open(path.as_ptr(), portix_rt::fs::O_RDWR) as i32;
+            if sc::sys_flock(fd2, 1 | 4) != -11 { bad_list |= 8; }
             let _ = sc::sys_close(fd); // copia heredada: el flock del padre sigue (misma descripcion)
-            if sc::sys_flock(fd2, 1 | 4) != -11 { mal |= 16; }
+            if sc::sys_flock(fd2, 1 | 4) != -11 { bad_list |= 16; }
             let t0 = ms();
-            sc::sys_write(tubo[1], b"w".as_ptr(), 1);
+            sc::sys_write(pipe_fds[1], b"w".as_ptr(), 1);
             let r = setlk(fd2, F_SETLKW, F_WRLCK, 0, 10);
-            if !(r == 0 && ms() - t0 >= 80) { mal |= 32; }
-            if sc::sys_flock(fd2, 2 | 4) != 0 { mal |= 64; }
+            if !(r == 0 && ms() - t0 >= 80) { bad_list |= 32; }
+            if sc::sys_flock(fd2, 2 | 4) != 0 { bad_list |= 64; }
             let _ = setlk(fd2, F_SETLK, F_WRLCK, 60, 10);
-            portix_rt::exit(mal); // sin cerrar nada: la salida debe soltarlo todo
+            portix_rt::exit(bad_list); // sin cerrar nada: la salida debe soltarlo todo
         }
-        let _ = sc::sys_read(tubo[0], b.as_mut_ptr(), 1);
-        dormir(150);
+        let _ = sc::sys_read(pipe_fds[0], b.as_mut_ptr(), 1);
+        nap(150);
         let p_flun = sc::sys_flock(fd, 8);
         let p_un = setlk(fd, F_SETLK, F_UNLCK, 0, 50);
-        let e1 = esperar(h1);
+        let e1 = wait(h1);
         // Fase 2: la salida del hijo solto sus cerrojos POSIX y su flock.
-        let tras_salida = getlk(fd, F_WRLCK, 0, 0).l_type == F_UNLCK && sc::sys_flock(fd, 2 | 4) == 0;
+        let after_exit = getlk(fd, F_WRLCK, 0, 0).l_type == F_UNLCK && sc::sys_flock(fd, 2 | 4) == 0;
         let _ = sc::sys_flock(fd, 8);
         // Fase 3: RD [0,100) y luego WR [40,60) dejan RD [0,40), WR [40,60) y RD [60,100).
         let _ = setlk(fd, F_SETLK, F_RDLCK, 0, 100);
         let _ = setlk(fd, F_SETLK, F_WRLCK, 40, 20);
         let h2 = portix_rt::fork();
         if h2 == 0 {
-            let mut mal = 0;
-            if getlk(fd, F_RDLCK, 0, 10).l_type != F_UNLCK { mal |= 1; }
-            let a = getlk(fd, F_WRLCK, 0, 10); if !(a.l_type == F_RDLCK && a.l_start == 0 && a.l_len == 40) { mal |= 2; }
-            let m = getlk(fd, F_WRLCK, 45, 1); if !(m.l_type == F_WRLCK && m.l_start == 40 && m.l_len == 20) { mal |= 4; }
-            let z = getlk(fd, F_WRLCK, 70, 1); if !(z.l_type == F_RDLCK && z.l_start == 60 && z.l_len == 40) { mal |= 8; }
-            portix_rt::exit(mal);
+            let mut bad_list = 0;
+            if getlk(fd, F_RDLCK, 0, 10).l_type != F_UNLCK { bad_list |= 1; }
+            let a = getlk(fd, F_WRLCK, 0, 10); if !(a.l_type == F_RDLCK && a.l_start == 0 && a.l_len == 40) { bad_list |= 2; }
+            let m = getlk(fd, F_WRLCK, 45, 1); if !(m.l_type == F_WRLCK && m.l_start == 40 && m.l_len == 20) { bad_list |= 4; }
+            let z = getlk(fd, F_WRLCK, 70, 1); if !(z.l_type == F_RDLCK && z.l_start == 60 && z.l_len == 40) { bad_list |= 8; }
+            portix_rt::exit(bad_list);
         }
-        let e2 = esperar(h2);
+        let e2 = wait(h2);
         // Fase 4: cerrar OTRO fd del mismo fichero suelta todos los cerrojos POSIX del proceso.
-        let fd3 = sc::sys_open(ruta.as_ptr(), portix_rt::fs::O_RDWR) as i32;
+        let fd3 = sc::sys_open(path.as_ptr(), portix_rt::fs::O_RDWR) as i32;
         let _ = sc::sys_close(fd3);
         let h3 = portix_rt::fork();
         if h3 == 0 { portix_rt::exit(if getlk(fd, F_WRLCK, 0, 0).l_type == F_UNLCK { 0 } else { 1 }); }
-        let e3 = esperar(h3);
+        let e3 = wait(h3);
         // Fase 5: el padre retiene [0,10) y espera [20,30) del hijo; el hijo pide [0,10): -EDEADLK.
         let _ = setlk(fd, F_SETLK, F_WRLCK, 0, 10);
         let h4 = portix_rt::fork();
         if h4 == 0 {
             if setlk(fd, F_SETLK, F_WRLCK, 20, 10) != 0 { portix_rt::exit(1); }
-            sc::sys_write(tubo[1], b"r".as_ptr(), 1);
-            dormir(150); // el padre ya duerme esperando [20,30)
+            sc::sys_write(pipe_fds[1], b"r".as_ptr(), 1);
+            nap(150); // el padre ya duerme esperando [20,30)
             sc::sys_alarm(3); // red de seguridad: sin deteccion, SIGALRM mata al hijo y el padre sigue
             let r = setlk(fd, F_SETLKW, F_WRLCK, 0, 10);
             portix_rt::exit(if r == -35 { 0 } else { 2 });
         }
-        let _ = sc::sys_read(tubo[0], b.as_mut_ptr(), 1);
+        let _ = sc::sys_read(pipe_fds[0], b.as_mut_ptr(), 1);
         let p_w = setlk(fd, F_SETLKW, F_WRLCK, 20, 10); // vuelve cuando el hijo sale
-        let e4 = esperar(h4);
+        let e4 = wait(h4);
         let _ = setlk(fd, F_SETLK, F_UNLCK, 0, 0);
-        for f in [fd, tubo[0], tubo[1]] { let _ = sc::sys_close(f); }
-        let _ = sc::sys_unlink(ruta.as_ptr());
-        if fd >= 0 && p_set == 0 && p_flock == 0 && p_un == 0 && p_flun == 0 && e1 == 0 && tras_salida && e2 == 0 && e3 == 0 && p_w == 0 && e4 == 0 {
+        for f in [fd, pipe_fds[0], pipe_fds[1]] { let _ = sc::sys_close(f); }
+        let _ = sc::sys_unlink(path.as_ptr());
+        if fd >= 0 && p_set == 0 && p_flock == 0 && p_un == 0 && p_flun == 0 && e1 == 0 && after_exit && e2 == 0 && e3 == 0 && p_w == 0 && e4 == 0 {
             println!("[TEST 4917] cerrojos de ficheros reales entre procesos: F_GETLK da pid y rango del dueno, -EAGAIN por rango, flock por descripcion abierta, F_SETLKW espera, salir y cerrar otro fd los sueltan, rangos partidos y -EDEADLK");
         } else {
-            println!("[TEST 4917] cerrojos de ficheros fallidos: fd={} set={} flock={} un={} flun={} hijo1={} tras_salida={} hijo2={} hijo3={} padre_w={} hijo4={}", fd, p_set, p_flock, p_un, p_flun, e1, tras_salida, e2, e3, p_w, e4);
+            println!("[TEST 4917] cerrojos de ficheros fallidos: fd={} set={} flock={} un={} flun={} hijo1={} tras_salida={} hijo2={} hijo3={} padre_w={} hijo4={}", fd, p_set, p_flock, p_un, p_flun, e1, after_exit, e2, e3, p_w, e4);
         }
     }
 
@@ -110,10 +110,10 @@ pub(crate) fn run() {
         let mipid = s4918::sys_getpid() as i32;
         let io_set = s4918::sys_ioprio_set(1, 0, 3 << 13); // IDLE
         let io_get = s4918::sys_ioprio_get(1, mipid);
-        let io_grupo = s4918::sys_ioprio_set(2, 0, (2 << 13) | 7);
+        let io_group = s4918::sys_ioprio_set(2, 0, (2 << 13) | 7);
         let io_get2 = s4918::sys_ioprio_get(1, 0);
-        let io_nivel = s4918::sys_ioprio_set(1, 0, (2 << 13) | 8);
-        let io_nadie = s4918::sys_ioprio_set(1, 999_999, (2 << 13) | 1);
+        let io_level = s4918::sys_ioprio_set(1, 0, (2 << 13) | 8);
+        let io_nobody = s4918::sys_ioprio_set(1, 999_999, (2 << 13) | 1);
         let pid = portix_rt::process::fork();
         if pid == 0 {
             let ok = s4918::sys_personality(0xffff_ffff) == 0x0040000
@@ -122,7 +122,7 @@ pub(crate) fn run() {
         }
         let mut st = 0i32;
         let w = if pid > 0 { portix_rt::process::waitpid(pid as i32, &mut st, 0) } else { -1 };
-        let hijo_ok = w == pid && portix_rt::process::wifexited(st) && portix_rt::process::wexitstatus(st) == 0;
+        let child_ok = w == pid && portix_rt::process::wifexited(st) && portix_rt::process::wexitstatus(st) == 0;
         let p_rest = s4918::sys_personality(0);
         let io_rest = s4918::sys_ioprio_set(1, 0, 16388);
         // sync_file_range: fichero real 0; tuberia -ESPIPE; fd cerrado -EBADF; flags -EINVAL
@@ -142,26 +142,26 @@ pub(crate) fn run() {
         let base = if pag > 0 { pag as usize } else { 0 };
         let ml_ok = if base != 0 { s4918::sys_mlock(base, 3 * 4096) } else { -1 };
         let um = if base != 0 { s4918::sys_munmap(base + 4096, 4096) } else { -1 };
-        let ml_hueco = if base != 0 { s4918::sys_mlock(base, 3 * 4096) } else { -1 };
-        let mu_hueco = if base != 0 { s4918::sys_munlock(base + 100, 2 * 4096) } else { -1 };
+        let ml_hole = if base != 0 { s4918::sys_mlock(base, 3 * 4096) } else { -1 };
+        let mu_hole = if base != 0 { s4918::sys_munlock(base + 100, 2 * 4096) } else { -1 };
         let ml2_onfault = if base != 0 { s4918::sys_mlock2(base + 2 * 4096, 4096, 1) } else { -1 };
-        let ml_cero = s4918::sys_mlock(0x10, 0);
-        let mla_solo_onfault = s4918::sys_mlockall(4);
+        let ml_zero = s4918::sys_mlock(0x10, 0);
+        let mla_onfault_only = s4918::sys_mlockall(4);
         let mla_ok = s4918::sys_mlockall(1 | 4);
         let mua = s4918::sys_munlockall();
         if base != 0 { let _ = s4918::sys_munmap(base, 4096); let _ = s4918::sys_munmap(base + 2 * 4096, 4096); }
         let ok = q0 == 0 && p1 == 0 && q1 == 0x0040000 && p_rest == 0x0040000
-            && io_set == 0 && io_get == 3 << 13 && io_grupo == 0 && io_get2 == (2 << 13) | 7
-            && io_nivel == -22 && io_nadie == -3 && hijo_ok && io_rest == 0
+            && io_set == 0 && io_get == 3 << 13 && io_group == 0 && io_get2 == (2 << 13) | 7
+            && io_level == -22 && io_nobody == -3 && child_ok && io_rest == 0
             && wr == 7 && sf_ok == 0 && sf_flags == -22 && sf_pipe == -29 && sf_badf == -9
-            && ml_ok == 0 && um == 0 && ml_hueco == -12 && mu_hueco == -12 && ml2_onfault == 0
-            && ml_cero == 0 && mla_solo_onfault == -22 && mla_ok == 0 && mua == 0;
+            && ml_ok == 0 && um == 0 && ml_hole == -12 && mu_hole == -12 && ml2_onfault == 0
+            && ml_zero == 0 && mla_onfault_only == -22 && mla_ok == 0 && mua == 0;
         if ok {
             println!("[TEST 4918] personality, ioprio_*, sync_file_range y mlock* reales: estado por proceso, herencia en fork y huecos -ENOMEM");
         } else {
             println!("[TEST 4918] stubs reales failed: pers={},{},{},{} io={},{},{},{},{},{},{} hijo={} sf={},{},{},{},{} ml={},{},{},{},{},{},{},{},{}",
-                q0, p1, q1, p_rest, io_set, io_get, io_grupo, io_get2, io_nivel, io_nadie, io_rest, hijo_ok,
-                wr, sf_ok, sf_flags, sf_pipe, sf_badf, ml_ok, um, ml_hueco, mu_hueco, ml2_onfault, ml_cero, mla_solo_onfault, mla_ok, mua);
+                q0, p1, q1, p_rest, io_set, io_get, io_group, io_get2, io_level, io_nobody, io_rest, child_ok,
+                wr, sf_ok, sf_flags, sf_pipe, sf_badf, ml_ok, um, ml_hole, mu_hole, ml2_onfault, ml_zero, mla_onfault_only, mla_ok, mua);
         }
     }
 
@@ -173,18 +173,18 @@ pub(crate) fn run() {
             let _ = s4919::sys_clock_gettime(1, &mut t);
             t.tv_sec * 1000 + t.tv_nsec / 1_000_000
         }
-        fn dormir4919(ms: i64) {
+        fn sleep4919(ms: i64) {
             let req = s4919::Timespec { tv_sec: ms / 1000, tv_nsec: (ms % 1000) * 1_000_000 };
             let _ = s4919::sys_nanosleep(&req, core::ptr::null_mut());
         }
-        fn esperar4919(fd: i32) -> bool {
+        fn wait4919(fd: i32) -> bool {
             let mut b = [0u8; 1];
             s4919::sys_read(fd, b.as_mut_ptr(), 1) == 1
         }
-        fn avisar4919(fd: i32) {
+        fn notify4919(fd: i32) {
             let _ = s4919::sys_write(fd, b"x".as_ptr(), 1);
         }
-        fn esperar_hijo4919(pid: i64) -> i32 {
+        fn wait_child4919(pid: i64) -> i32 {
             let mut st = 0i32;
             let w = portix_rt::process::waitpid(pid as i32, &mut st, 0);
             if w == pid && portix_rt::process::wifexited(st) { portix_rt::process::wexitstatus(st) } else { -1 }
@@ -199,7 +199,7 @@ pub(crate) fn run() {
             let _ = portix_rt::sigaction(s4919::SIGUSR1, Some(&act), None);
             let req = s4919::Timespec { tv_sec: 1, tv_nsec: 0 };
             let mut rem = s4919::Timespec { tv_sec: -1, tv_nsec: -1 };
-            avisar4919(pa[1]);
+            notify4919(pa[1]);
             let r = s4919::sys_nanosleep(&req, &mut rem);
             let hits = SIG_HITS.load(Ordering::SeqCst);
             let mut code = 0;
@@ -208,10 +208,10 @@ pub(crate) fn run() {
             if !(rem.tv_sec == 0 && rem.tv_nsec > 300_000_000 && rem.tv_nsec < 1_000_000_000) { code |= 4; }
             portix_rt::process::exit(code);
         }
-        let a_ok = a > 0 && esperar4919(pa[0]);
-        dormir4919(40);
+        let a_ok = a > 0 && wait4919(pa[0]);
+        sleep4919(40);
         if a > 0 { let _ = portix_rt::process::kill(a as i32, s4919::SIGUSR1); }
-        let a_code = if a > 0 { esperar_hijo4919(a) } else { -1 };
+        let a_code = if a > 0 { wait_child4919(a) } else { -1 };
         s4919::sys_close(pa[0]); s4919::sys_close(pa[1]);
         // B) senal ignorada y luego bloqueada: el sueno no se acorta ni toca rem
         let mut pb = [0i32; 2];
@@ -225,32 +225,32 @@ pub(crate) fn run() {
             let _ = portix_rt::sigaction(s4919::SIGUSR1, Some(&act), None);
             let _ = portix_rt::sigprocmask(s4919::SIG_BLOCK, Some(1u64 << s4919::SIGUSR1), None);
             let mut code = 0;
-            for fase in 0..2 {
+            for phase in 0..2 {
                 let req = s4919::Timespec { tv_sec: 0, tv_nsec: 300_000_000 };
                 let mut rem = s4919::Timespec { tv_sec: 77, tv_nsec: 77 };
-                avisar4919(pb[1]);
+                notify4919(pb[1]);
                 let t0 = ms4919();
                 let r = s4919::sys_nanosleep(&req, &mut rem);
                 let dt = ms4919() - t0;
-                if r != 0 { code |= 1 << (fase * 3); }
-                if dt < 290 { code |= 2 << (fase * 3); }
-                if rem.tv_sec != 77 || rem.tv_nsec != 77 { code |= 4 << (fase * 3); }
+                if r != 0 { code |= 1 << (phase * 3); }
+                if dt < 290 { code |= 2 << (phase * 3); }
+                if rem.tv_sec != 77 || rem.tv_nsec != 77 { code |= 4 << (phase * 3); }
             }
             // la bloqueada sigue pendiente: al desbloquear corre el manejador
-            let antes = SIG_HITS.load(Ordering::SeqCst);
+            let before = SIG_HITS.load(Ordering::SeqCst);
             let _ = portix_rt::sigprocmask(s4919::SIG_UNBLOCK, Some(1u64 << s4919::SIGUSR1), None);
-            if antes != 0 || SIG_HITS.load(Ordering::SeqCst) != 1 { code |= 64; }
+            if before != 0 || SIG_HITS.load(Ordering::SeqCst) != 1 { code |= 64; }
             portix_rt::process::exit(code);
         }
         let mut b_ok = b > 0;
         for sig in [s4919::SIGUSR2, s4919::SIGUSR1] {
-            b_ok = b_ok && esperar4919(pb[0]);
-            dormir4919(40);
+            b_ok = b_ok && wait4919(pb[0]);
+            sleep4919(40);
             if b > 0 { let _ = portix_rt::process::kill(b as i32, sig); }
-            dormir4919(40);
+            sleep4919(40);
             if b > 0 { let _ = portix_rt::process::kill(b as i32, sig); }
         }
-        let b_code = if b > 0 { esperar_hijo4919(b) } else { -1 };
+        let b_code = if b > 0 { wait_child4919(b) } else { -1 };
         s4919::sys_close(pb[0]); s4919::sys_close(pb[1]);
         // C) SIGSTOP + SIGCONT: el sueno se reinicia hasta el mismo plazo y devuelve 0
         let mut pc = [0i32; 2];
@@ -258,7 +258,7 @@ pub(crate) fn run() {
         let c = portix_rt::process::fork();
         if c == 0 {
             let req = s4919::Timespec { tv_sec: 0, tv_nsec: 400_000_000 };
-            avisar4919(pc[1]);
+            notify4919(pc[1]);
             let t0 = ms4919();
             let r = s4919::sys_nanosleep(&req, core::ptr::null_mut());
             let dt = ms4919() - t0;
@@ -267,12 +267,12 @@ pub(crate) fn run() {
             if dt < 390 { code |= 2; }
             portix_rt::process::exit(code);
         }
-        let c_ok = c > 0 && esperar4919(pc[0]);
-        dormir4919(40);
+        let c_ok = c > 0 && wait4919(pc[0]);
+        sleep4919(40);
         if c > 0 { let _ = portix_rt::process::kill(c as i32, s4919::SIGSTOP); }
-        dormir4919(100);
+        sleep4919(100);
         if c > 0 { let _ = portix_rt::process::kill(c as i32, s4919::SIGCONT); }
-        let c_code = if c > 0 { esperar_hijo4919(c) } else { -1 };
+        let c_code = if c > 0 { wait_child4919(c) } else { -1 };
         s4919::sys_close(pc[0]); s4919::sys_close(pc[1]);
         if a_ok && a_code == 0 && b_ok && b_code == 0 && c_ok && c_code == 0 {
             println!("[TEST 4919] nanosleep ante senales: -EINTR y rem con manejador (que corre antes); sin acortar con senal ignorada, bloqueada o SIGSTOP/SIGCONT");
@@ -317,12 +317,12 @@ pub(crate) fn run() {
             let _ = s4920::sys_nanosleep(&req, core::ptr::null_mut());
         }
         // new_value NULL = desarmar (Linux); old_value trae el intervalo
-        let mut viejo = s4920::ITimerVal::default();
-        let r_null = s4920::sys_setitimer(0, core::ptr::null(), &mut viejo);
+        let mut old = s4920::ITimerVal::default();
+        let r_null = s4920::sys_setitimer(0, core::ptr::null(), &mut old);
         let alrm = ALRM4920.load(Ordering::SeqCst);
         let r_get2 = s4920::sys_getitimer(0, &mut g);
-        let desarmado = r_get2 == 0 && usec4920(&g.it_value) == 0 && usec4920(&g.it_interval) == 0;
-        let viejo_ok = usec4920(&viejo.it_interval) == 30_000;
+        let disarmed = r_get2 == 0 && usec4920(&g.it_value) == 0 && usec4920(&g.it_interval) == 0;
+        let old_ok = usec4920(&old.it_interval) == 30_000;
         // alarm() deja ITIMER_REAL sin intervalo
         let _ = s4920::sys_setitimer(0, &it4920(5000, 1000), core::ptr::null_mut());
         let _ = s4920::sys_alarm(7);
@@ -334,7 +334,7 @@ pub(crate) fn run() {
         let req = s4920::Timespec { tv_sec: 0, tv_nsec: 200_000_000 };
         let _ = s4920::sys_nanosleep(&req, core::ptr::null_mut());
         let _ = s4920::sys_getitimer(1, &mut g);
-        let quieto = usec4920(&g.it_value) >= 30_000 && VT4920.load(Ordering::SeqCst) == 0;
+        let still = usec4920(&g.it_value) >= 30_000 && VT4920.load(Ordering::SeqCst) == 0;
         // ... y dispara SIGVTALRM con CPU de usuario; ITIMER_PROF dispara SIGPROF
         let r_p = s4920::sys_setitimer(2, &it4920(50, 0), core::ptr::null_mut());
         let t1 = ms4920();
@@ -346,7 +346,7 @@ pub(crate) fn run() {
         let prof = PROF4920.load(Ordering::SeqCst);
         // un disparo: sin intervalo queda desarmado
         let _ = s4920::sys_getitimer(1, &mut g);
-        let v_fin = usec4920(&g.it_value) == 0;
+        let v_end = usec4920(&g.it_value) == 0;
         // fork no hereda; tiempos invalidos -EINVAL
         let _ = s4920::sys_setitimer(1, &it4920(10_000, 0), core::ptr::null_mut());
         let pid = portix_rt::process::fork();
@@ -357,23 +357,23 @@ pub(crate) fn run() {
         }
         let mut st = 0i32;
         let w = if pid > 0 { portix_rt::process::waitpid(pid as i32, &mut st, 0) } else { -1 };
-        let hijo_ok = w == pid && portix_rt::process::wifexited(st) && portix_rt::process::wexitstatus(st) == 0;
-        let mut malo = it4920(10, 0);
-        malo.it_interval.tv_usec = 1_000_000;
-        let r_inval = s4920::sys_setitimer(0, &malo, core::ptr::null_mut());
+        let child_ok = w == pid && portix_rt::process::wifexited(st) && portix_rt::process::wexitstatus(st) == 0;
+        let mut bad_conn = it4920(10, 0);
+        bad_conn.it_interval.tv_usec = 1_000_000;
+        let r_inval = s4920::sys_setitimer(0, &bad_conn, core::ptr::null_mut());
         let _ = s4920::sys_setitimer(1, core::ptr::null(), core::ptr::null_mut());
         let _ = s4920::sys_setitimer(2, core::ptr::null(), core::ptr::null_mut());
         for sig in [14, 26, 27] {
             let dfl = s4920::SigAction { sa_handler: s4920::SIG_DFL, sa_flags: 0, sa_mask: 0 };
             let _ = portix_rt::sigaction(sig, Some(&dfl), None);
         }
-        let ok = r_set == 0 && r_get == 0 && g_ok && alrm >= 4 && r_null == 0 && viejo_ok && desarmado
-            && alarm_ok && r_v == 0 && quieto && r_p == 0 && vt == 1 && prof >= 1 && v_fin && hijo_ok && r_inval == -22 && x != 0;
+        let ok = r_set == 0 && r_get == 0 && g_ok && alrm >= 4 && r_null == 0 && old_ok && disarmed
+            && alarm_ok && r_v == 0 && still && r_p == 0 && vt == 1 && prof >= 1 && v_end && child_ok && r_inval == -22 && x != 0;
         if ok {
             println!("[TEST 4920] setitimer/getitimer reales: intervalo de ITIMER_REAL ({} disparos), SIGVTALRM y SIGPROF por tiempo de CPU, alarm sin intervalo y fork sin herencia", alrm);
         } else {
             println!("[TEST 4920] setitimer failed: set={} get={} g_ok={} alrm={} null={} viejo={} desarm={} alarm={} v={} quieto={} p={} vt={} prof={} vfin={} hijo={} inval={}",
-                r_set, r_get, g_ok, alrm, r_null, viejo_ok, desarmado, alarm_ok, r_v, quieto, r_p, vt, prof, v_fin, hijo_ok, r_inval);
+                r_set, r_get, g_ok, alrm, r_null, old_ok, disarmed, alarm_ok, r_v, still, r_p, vt, prof, v_end, child_ok, r_inval);
         }
     }
 
@@ -384,63 +384,63 @@ pub(crate) fn run() {
         let n0 = 1u64;
         let n01 = 3u64;
         let n1 = 2u64;
-        let mut modo = -1i32;
+        let mut mode = -1i32;
         let mut mask = 0xffu64;
         // Guardar y leer: MPOL_BIND {0}
         let bind = s::sys_set_mempolicy(2, &n0, 64);
-        let g_bind = s::sys_get_mempolicy(&mut modo, &mut mask, 64, 0, 0);
-        let bind_ok = bind == 0 && g_bind == 0 && modo == 2 && mask == 1;
+        let g_bind = s::sys_get_mempolicy(&mut mode, &mut mask, 64, 0, 0);
+        let bind_ok = bind == 0 && g_bind == 0 && mode == 2 && mask == 1;
         // MPOL_INTERLEAVE|MPOL_F_STATIC_NODES con {0,1}: se informa la mascara del usuario
         let inter = s::sys_set_mempolicy(3 | 0x8000, &n01, 64);
-        let g_inter = s::sys_get_mempolicy(&mut modo, &mut mask, 64, 0, 0);
-        let inter_ok = inter == 0 && g_inter == 0 && modo == (3 | 0x8000) && mask == 3;
+        let g_inter = s::sys_get_mempolicy(&mut mode, &mut mask, 64, 0, 0);
+        let inter_ok = inter == 0 && g_inter == 0 && mode == (3 | 0x8000) && mask == 3;
         let mut sig = -1i32;
-        let nodo_sig = s::sys_get_mempolicy(&mut sig, core::ptr::null_mut(), 0, 0, 1); // MPOL_F_NODE
-        let sig_ok = nodo_sig == 0 && sig == 0;
+        let next_node = s::sys_get_mempolicy(&mut sig, core::ptr::null_mut(), 0, 0, 1); // MPOL_F_NODE
+        let sig_ok = next_node == 0 && sig == 0;
         // MPOL_PREFERRED sin nodos pasa a MPOL_LOCAL con la mascara vacia
         let pref = s::sys_set_mempolicy(1, core::ptr::null(), 0);
-        let g_pref = s::sys_get_mempolicy(&mut modo, &mut mask, 64, 0, 0);
-        let local_ok = pref == 0 && g_pref == 0 && modo == 4 && mask == 0;
+        let g_pref = s::sys_get_mempolicy(&mut mode, &mut mask, 64, 0, 0);
+        let local_ok = pref == 0 && g_pref == 0 && mode == 4 && mask == 0;
         // Rechazos (la politica no cambia): solo nodos sin memoria, DEFAULT con nodos,
         // BIND sin nodos, STATIC|RELATIVE juntos, NUMA_BALANCING fuera de BIND
         let r_n1 = s::sys_set_mempolicy(2, &n1, 64);
         let r_def = s::sys_set_mempolicy(0, &n0, 64);
-        let r_vacia = s::sys_set_mempolicy(2, core::ptr::null(), 0);
-        let r_ambas = s::sys_set_mempolicy(2 | 0x8000 | 0x4000, &n0, 64);
+        let r_empty = s::sys_set_mempolicy(2, core::ptr::null(), 0);
+        let r_both = s::sys_set_mempolicy(2 | 0x8000 | 0x4000, &n0, 64);
         let r_bal = s::sys_set_mempolicy(3 | 0x2000, &n0, 64);
         let r_maxnode = s::sys_set_mempolicy(2, &n0, 0);
-        let g_sigue = s::sys_get_mempolicy(&mut modo, &mut mask, 64, 0, 0);
-        let rechazos_ok = r_n1 == -22 && r_def == -22 && r_vacia == -22 && r_ambas == -22
-            && r_bal == -22 && r_maxnode == -22 && g_sigue == 0 && modo == 4;
+        let g_still = s::sys_get_mempolicy(&mut mode, &mut mask, 64, 0, 0);
+        let rejections_ok = r_n1 == -22 && r_def == -22 && r_empty == -22 && r_both == -22
+            && r_bal == -22 && r_maxnode == -22 && g_still == 0 && mode == 4;
         // Consultas: nodos permitidos, combinaciones invalidas, MPOL_F_NODE sin reparto,
         // direccion sin MPOL_F_ADDR y politica de una direccion
         let mut perm = 0u64;
-        let g_perm = s::sys_get_mempolicy(&mut modo, &mut perm, 64, 0, 4);
-        let g_perm_mal = s::sys_get_mempolicy(&mut modo, &mut perm, 64, 0, 4 | 1);
-        let g_nodo_local = s::sys_get_mempolicy(&mut modo, core::ptr::null_mut(), 0, 0, 1);
+        let g_perm = s::sys_get_mempolicy(&mut mode, &mut perm, 64, 0, 4);
+        let g_bad_perm = s::sys_get_mempolicy(&mut mode, &mut perm, 64, 0, 4 | 1);
+        let g_local_node = s::sys_get_mempolicy(&mut mode, core::ptr::null_mut(), 0, 0, 1);
         let local_var = 7u64;
         let dir = &local_var as *const u64 as usize;
-        let g_sin_addr = s::sys_get_mempolicy(&mut modo, core::ptr::null_mut(), 0, dir, 0);
-        let mut modo_dir = -1i32;
-        let g_dir = s::sys_get_mempolicy(&mut modo_dir, core::ptr::null_mut(), 0, dir, 2);
-        let mut nodo_dir = -1i32;
-        let g_dir_nodo = s::sys_get_mempolicy(&mut nodo_dir, core::ptr::null_mut(), 0, dir, 2 | 1);
-        let g_dir_mala = s::sys_get_mempolicy(&mut modo, core::ptr::null_mut(), 0, 8, 2);
-        let consultas_ok = g_perm == 0 && perm == 1 && g_perm_mal == -22 && g_nodo_local == -22
-            && g_sin_addr == -22 && g_dir == 0 && modo_dir == 0 && g_dir_nodo == 0 && nodo_dir == 0
-            && g_dir_mala == -14;
+        let g_no_addr = s::sys_get_mempolicy(&mut mode, core::ptr::null_mut(), 0, dir, 0);
+        let mut dir_mode = -1i32;
+        let g_dir = s::sys_get_mempolicy(&mut dir_mode, core::ptr::null_mut(), 0, dir, 2);
+        let mut dir_node = -1i32;
+        let g_addr_node = s::sys_get_mempolicy(&mut dir_node, core::ptr::null_mut(), 0, dir, 2 | 1);
+        let g_bad_addr = s::sys_get_mempolicy(&mut mode, core::ptr::null_mut(), 0, 8, 2);
+        let queries_ok = g_perm == 0 && perm == 1 && g_bad_perm == -22 && g_local_node == -22
+            && g_no_addr == -22 && g_dir == 0 && dir_mode == 0 && g_addr_node == 0 && dir_node == 0
+            && g_bad_addr == -14;
         // fork hereda la politica (MPOL_BIND {0})
         let _ = s::sys_set_mempolicy(2, &n0, 64);
-        let hijo = portix_rt::process::fork();
-        if hijo == 0 {
+        let child = portix_rt::process::fork();
+        if child == 0 {
             let mut m = -1i32;
             let mut k = 0u64;
             let r = s::sys_get_mempolicy(&mut m, &mut k, 64, 0, 0);
             portix_rt::process::exit(if r == 0 && k == 1 { m } else { 99 });
         }
         let mut st = 0i32;
-        let esperado = if hijo > 0 { portix_rt::process::waitpid(hijo as i32, &mut st, 0) } else { -1 };
-        let fork_ok = hijo > 0 && esperado == hijo && portix_rt::process::wifexited(st)
+        let expected = if child > 0 { portix_rt::process::waitpid(child as i32, &mut st, 0) } else { -1 };
+        let fork_ok = child > 0 && expected == child && portix_rt::process::wifexited(st)
             && portix_rt::process::wexitstatus(st) == 2;
         // home_node: solo el nodo 0
         let h_n1 = s::sys_set_mempolicy_home_node(0x20000000, 4096, 1, 0);
@@ -455,32 +455,32 @@ pub(crate) fn run() {
         let mut move_ok = false;
         let mut est = [77i32; 3];
         let mut est2 = [77i32; 1];
-        let (mut r_mp, mut r_dest, mut r_dest_mal, mut r_all) = (1i64, 1i64, 1i64, 1i64);
+        let (mut r_mp, mut r_dest, mut r_bad_dest, mut r_all) = (1i64, 1i64, 1i64, 1i64);
         if area > 0 {
             let a = area as usize;
             unsafe { core::ptr::write_volatile(a as *mut u8, 1); }
-            let pags = [a, a + 4096, 8usize];
-            r_mp = s::sys_move_pages(0, 3, pags.as_ptr(), core::ptr::null(), est.as_mut_ptr(), 0);
+            let pages = [a, a + 4096, 8usize];
+            r_mp = s::sys_move_pages(0, 3, pages.as_ptr(), core::ptr::null(), est.as_mut_ptr(), 0);
             let dest0 = [0i32];
-            r_dest = s::sys_move_pages(0, 1, pags.as_ptr(), dest0.as_ptr(), est2.as_mut_ptr(), 2);
+            r_dest = s::sys_move_pages(0, 1, pages.as_ptr(), dest0.as_ptr(), est2.as_mut_ptr(), 2);
             let dest1 = [1i32];
-            r_dest_mal = s::sys_move_pages(0, 1, pags.as_ptr(), dest1.as_ptr(), est2.as_mut_ptr(), 2);
-            r_all = s::sys_move_pages(0, 1, pags.as_ptr(), core::ptr::null(), est2.as_mut_ptr(), 4);
+            r_bad_dest = s::sys_move_pages(0, 1, pages.as_ptr(), dest1.as_ptr(), est2.as_mut_ptr(), 2);
+            r_all = s::sys_move_pages(0, 1, pages.as_ptr(), core::ptr::null(), est2.as_mut_ptr(), 4);
             move_ok = r_mp == 0 && est[0] == 0 && est[1] == -2 && est[2] == -14
-                && r_dest == 0 && r_dest_mal == -19 && r_all == -1;
+                && r_dest == 0 && r_bad_dest == -19 && r_all == -1;
             let _ = s::sys_munmap(a, 8192);
         }
         let reset = s::sys_set_mempolicy(0, core::ptr::null(), 0);
-        let g_reset = s::sys_get_mempolicy(&mut modo, &mut mask, 64, 0, 0);
-        let reset_ok = reset == 0 && g_reset == 0 && modo == 0 && mask == 0;
-        if bind_ok && inter_ok && sig_ok && local_ok && rechazos_ok && consultas_ok && fork_ok
+        let g_reset = s::sys_get_mempolicy(&mut mode, &mut mask, 64, 0, 0);
+        let reset_ok = reset == 0 && g_reset == 0 && mode == 0 && mask == 0;
+        if bind_ok && inter_ok && sig_ok && local_ok && rejections_ok && queries_ok && fork_ok
             && home_ok && migrate_ok && move_ok && reset_ok {
             println!("[TEST 4921] politica NUMA real por proceso: bind, interleave estatico, local, herencia en fork, home_node, migrate_pages y estado de move_pages");
         } else {
             println!("[TEST 4921] politica NUMA fallo: bind={} inter={} sig={} local={} rechazos={} [{} {} {} {} {} {}] consultas={} [{} {} {} {} {} {} {} {}] fork={} home={} migrate={} [{} {}] move={} [{} {:?} {} {} {}] reset={}",
-                bind_ok, inter_ok, sig_ok, local_ok, rechazos_ok, r_n1, r_def, r_vacia, r_ambas, r_bal, r_maxnode,
-                consultas_ok, g_perm, perm, g_perm_mal, g_nodo_local, g_sin_addr, g_dir, g_dir_nodo, g_dir_mala,
-                fork_ok, home_ok, migrate_ok, m_self, m_n1, move_ok, r_mp, est, r_dest, r_dest_mal, r_all, reset_ok);
+                bind_ok, inter_ok, sig_ok, local_ok, rejections_ok, r_n1, r_def, r_empty, r_both, r_bal, r_maxnode,
+                queries_ok, g_perm, perm, g_bad_perm, g_local_node, g_no_addr, g_dir, g_addr_node, g_bad_addr,
+                fork_ok, home_ok, migrate_ok, m_self, m_n1, move_ok, r_mp, est, r_dest, r_bad_dest, r_all, reset_ok);
         }
     }
     // 4922. [2.2.0] Lista robusta de futex al morir, como exit_robust_list de Linux:
@@ -490,13 +490,13 @@ pub(crate) fn run() {
         use portix_rt::syscall as s;
         const WAITERS: u32 = 0x8000_0000;
         const DIED: u32 = 0x4000_0000;
-        let pagina = s::sys_mmap(0, 4096, 3, 0x21); // MAP_SHARED | MAP_ANONYMOUS
+        let page = s::sys_mmap(0, 4096, 3, 0x21); // MAP_SHARED | MAP_ANONYMOUS
         let yo = s::sys_getpid() as u32;
         let mut r = [0u32; 12];
-        let mut ok_hijos = [false; 4];
+        let mut ok_children = [false; 4];
         let mut info = [0i64; 6];
-        if pagina > 0 {
-            let b = pagina as usize;
+        if page > 0 {
+            let b = page as usize;
             let w64 = |off: usize, v: u64| unsafe { core::ptr::write_volatile((b + off) as *mut u64, v) };
             let r32 = |off: usize| unsafe { core::ptr::read_volatile((b + off) as *const u32) };
             let w32 = |off: usize, v: u32| unsafe { core::ptr::write_volatile((b + off) as *mut u32, v) };
@@ -523,7 +523,7 @@ pub(crate) fn run() {
             }
             let mut st = 0i32;
             let e1 = if h1 > 0 { portix_rt::process::waitpid(h1 as i32, &mut st, 0) } else { -1 };
-            ok_hijos[0] = e1 == h1 && portix_rt::process::wifexited(st) && portix_rt::process::wexitstatus(st) == 7;
+            ok_children[0] = e1 == h1 && portix_rt::process::wifexited(st) && portix_rt::process::wexitstatus(st) == 7;
             r[0] = r32(64 + 16); r[1] = r32(128 + 16); r[2] = r32(192 + 16); r[3] = r32(256 + 16);
             r[4] = r32(320 + 16); r[5] = r32(4000);
             // Hijo 2: muere por SIGKILL con un mutex cogido (+1024, palabra en +1040).
@@ -539,13 +539,13 @@ pub(crate) fn run() {
                 loop { let _ = s::sys_nanosleep(&ts, core::ptr::null_mut()); }
             }
             if h2 > 0 {
-                let poco = s::Timespec { tv_sec: 0, tv_nsec: 10_000_000 };
+                let short_wait = s::Timespec { tv_sec: 0, tv_nsec: 10_000_000 };
                 let mut n = 0;
-                while r32(4004) != 1 && n < 500 { let _ = s::sys_nanosleep(&poco, core::ptr::null_mut()); n += 1; }
+                while r32(4004) != 1 && n < 500 { let _ = s::sys_nanosleep(&short_wait, core::ptr::null_mut()); n += 1; }
                 info[0] = s::sys_kill(h2 as i32, 9);
                 let mut st2 = 0i32;
                 let e2 = portix_rt::process::waitpid(h2 as i32, &mut st2, 0);
-                ok_hijos[1] = e2 == h2 && portix_rt::process::wifsignaled(st2) && portix_rt::process::wtermsig(st2) == 9;
+                ok_children[1] = e2 == h2 && portix_rt::process::wifsignaled(st2) && portix_rt::process::wtermsig(st2) == 9;
             }
             r[6] = r32(1088 + 16);
             // Hijo 3: lista circular (la entrada apunta a si misma): el recorrido se
@@ -560,7 +560,7 @@ pub(crate) fn run() {
             }
             let mut st3 = 0i32;
             let e3 = if h3 > 0 { portix_rt::process::waitpid(h3 as i32, &mut st3, 0) } else { -1 };
-            ok_hijos[2] = e3 == h3 && portix_rt::process::wifexited(st3) && portix_rt::process::wexitstatus(st3) == 5;
+            ok_children[2] = e3 == h3 && portix_rt::process::wifexited(st3) && portix_rt::process::wexitstatus(st3) == 5;
             r[7] = r32(2112 + 16);
             // Hijo 4: cabeza basura (sin mapear): se acepta y morir no hace nada.
             let h4 = portix_rt::process::fork();
@@ -570,7 +570,7 @@ pub(crate) fn run() {
             }
             let mut st4 = 0i32;
             let e4 = if h4 > 0 { portix_rt::process::waitpid(h4 as i32, &mut st4, 0) } else { -1 };
-            ok_hijos[3] = e4 == h4 && portix_rt::process::wifexited(st4) && portix_rt::process::wexitstatus(st4) == 6;
+            ok_children[3] = e4 == h4 && portix_rt::process::wifexited(st4) && portix_rt::process::wexitstatus(st4) == 6;
             let _ = s::sys_set_robust_list(0, 24);
             let _ = s::sys_munmap(b, 4096);
         }
@@ -580,14 +580,14 @@ pub(crate) fn run() {
         info[1] = s::sys_get_robust_list(-1, &mut cab, &mut lon) as i64;
         info[2] = s::sys_get_robust_list(99999, &mut cab, &mut lon) as i64;
         info[3] = s::sys_get_robust_list(0, &mut cab, &mut lon) as i64;
-        let consultas_ok = info[1] == -3 && info[2] == -3 && info[3] == 0 && cab == 0 && lon == 24;
-        let marcas_ok = r[0] == (WAITERS | DIED) && r[1] == yo && r[2] == 0 && r[3] == DIED
+        let queries_ok = info[1] == -3 && info[2] == -3 && info[3] == 0 && cab == 0 && lon == 24;
+        let marks_ok = r[0] == (WAITERS | DIED) && r[1] == yo && r[2] == 0 && r[3] == DIED
             && r[4] == DIED && r[5] == 1 && r[6] == DIED && r[7] == DIED;
-        if pagina > 0 && marcas_ok && ok_hijos == [true; 4] && info[0] == 0 && consultas_ok {
+        if page > 0 && marks_ok && ok_children == [true; 4] && info[0] == 0 && queries_ok {
             println!("[TEST 4922] lista robusta de futex al morir: FUTEX_OWNER_DIED por exit y por SIGKILL, pendiente, PI, ajenos intactos, lista circular acotada y cabeza basura inocua");
         } else {
             println!("[TEST 4922] lista robusta fallo: pagina={} marcas=[{:#x} {:#x} {:#x} {:#x} {:#x} fork={} kill={:#x} circ={:#x}] yo={:#x} hijos={:?} kill={} consultas={:?} cab={} lon={}",
-                pagina, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], yo, ok_hijos, info[0], &info[1..4], cab, lon);
+                page, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], yo, ok_children, info[0], &info[1..4], cab, lon);
         }
     }
 
@@ -597,24 +597,24 @@ pub(crate) fn run() {
     //       alterar el contenido ni la posicion del fichero
     {
         use portix_rt::syscall as s;
-        let ruta = b"/tmp/fadv_4923\0";
-        let mut datos = [0u8; 9000];
-        for (i, x) in datos.iter_mut().enumerate() { *x = (i % 251) as u8; }
+        let path = b"/tmp/fadv_4923\0";
+        let mut data = [0u8; 9000];
+        for (i, x) in data.iter_mut().enumerate() { *x = (i % 251) as u8; }
         let mut r = [0i64; 16];
-        let fd = s::sys_open(ruta.as_ptr(), 0x242) as i32; // O_RDWR|O_CREAT|O_TRUNC
+        let fd = s::sys_open(path.as_ptr(), 0x242) as i32; // O_RDWR|O_CREAT|O_TRUNC
         if fd >= 0 {
-            r[0] = s::sys_write(fd, datos.as_ptr(), datos.len());
+            r[0] = s::sys_write(fd, data.as_ptr(), data.len());
             r[1] = s::sys_fadvise64(fd, 0, 0, portix_rt::POSIX_FADV_WILLNEED);
             r[2] = s::sys_readahead(fd, 4096, 1 << 30);
             r[3] = s::sys_readahead(fd, 1 << 40, 10); // mas alla del final: 0
             r[4] = s::sys_fadvise64(fd, 0, -1, 0);
             let pos = s::sys_lseek(fd, 0, 1); // SEEK_CUR: sigue al final de lo escrito
-            let mut leido = [0u8; 9000];
-            let n = s::sys_pread64(fd, leido.as_mut_ptr(), leido.len(), 0);
-            r[5] = if pos == 9000 && n == 9000 && leido[..] == datos[..] { 1 } else { -pos * 100000 - n };
+            let mut got = [0u8; 9000];
+            let n = s::sys_pread64(fd, got.as_mut_ptr(), got.len(), 0);
+            r[5] = if pos == 9000 && n == 9000 && got[..] == data[..] { 1 } else { -pos * 100000 - n };
             s::sys_close(fd);
         }
-        let wfd = s::sys_open(ruta.as_ptr(), 1) as i32; // O_WRONLY
+        let wfd = s::sys_open(path.as_ptr(), 1) as i32; // O_WRONLY
         r[6] = if wfd >= 0 { s::sys_readahead(wfd, 0, 100) } else { wfd as i64 };
         r[7] = if wfd >= 0 { s::sys_fadvise64(wfd, 0, 100, portix_rt::POSIX_FADV_DONTNEED) } else { wfd as i64 };
         if wfd >= 0 { s::sys_close(wfd); }
@@ -634,12 +634,12 @@ pub(crate) fn run() {
         r[14] = if dfd >= 0 { s::sys_readahead(dfd, 0, 100) } else { dfd as i64 };
         r[15] = if dfd >= 0 { s::sys_fadvise64(dfd, 0, 0, portix_rt::POSIX_FADV_SEQUENTIAL) } else { dfd as i64 };
         if dfd >= 0 { s::sys_close(dfd); }
-        s::sys_unlink(ruta.as_ptr());
-        let esperado = [9000i64, 0, 0, 0, -22, 1, -9, 0, -29, -22, -9, -9, 0, -22, -22, 0];
-        if fd >= 0 && r == esperado {
+        s::sys_unlink(path.as_ptr());
+        let expected = [9000i64, 0, 0, 0, -22, 1, -9, 0, -29, -22, -9, -9, 0, -22, -22, 0];
+        if fd >= 0 && r == expected {
             println!("[TEST 4923] fadvise64 y readahead como Linux: EBADF primero, ESPIPE en tuberias, EINVAL fuera de ficheros regulares, sin lectura EBADF y precarga sin efectos visibles");
         } else {
-            println!("[TEST 4923] fadvise64/readahead: fd={} r={:?} esperado={:?}", fd, r, esperado);
+            println!("[TEST 4923] fadvise64/readahead: fd={} r={:?} esperado={:?}", fd, r, expected);
         }
     }
     // 4924. Futex compartidos entre procesos (clave fisica, como get_futex_key de Linux):
@@ -651,30 +651,30 @@ pub(crate) fn run() {
         const WAIT: i32 = 0;
         const WAKE: i32 = 1;
         const PRIV: i32 = 128;
-        fn dormir_ms(ms: i64) {
+        fn sleep_ms(ms: i64) {
             let ts = s::Timespec { tv_sec: 0, tv_nsec: ms * 1_000_000 };
             s::sys_nanosleep(&ts, core::ptr::null_mut());
         }
-        fn leer32(d: usize) -> u32 { unsafe { core::ptr::read_volatile(d as *const u32) } }
-        fn poner32(d: usize, v: u32) { unsafe { core::ptr::write_volatile(d as *mut u32, v) } }
-        fn poner64(d: usize, v: i64) { unsafe { core::ptr::write_volatile(d as *mut i64, v) } }
-        fn leer64(d: usize) -> i64 { unsafe { core::ptr::read_volatile(d as *const i64) } }
+        fn read32(d: usize) -> u32 { unsafe { core::ptr::read_volatile(d as *const u32) } }
+        fn put32(d: usize, v: u32) { unsafe { core::ptr::write_volatile(d as *mut u32, v) } }
+        fn put64(d: usize, v: i64) { unsafe { core::ptr::write_volatile(d as *mut i64, v) } }
+        fn read64(d: usize) -> i64 { unsafe { core::ptr::read_volatile(d as *const i64) } }
         // Espera a que el hijo avise de que va a dormir; despues reintenta el WAKE
         // hasta que despierte a alguien (o se rinde y mata al hijo).
-        fn despertar_hijo(hijo: i64, listo: usize, palabra: usize) -> i64 {
+        fn wake_child(child: i64, ready: usize, word: usize) -> i64 {
             let mut k = 0;
-            while leer32(listo) == 0 && k < 2000 { dormir_ms(1); k += 1; }
+            while read32(ready) == 0 && k < 2000 { sleep_ms(1); k += 1; }
             for _ in 0..300 {
-                let n = s::sys_futex(palabra as *mut u32, WAKE, 1, core::ptr::null(), core::ptr::null_mut(), 0);
+                let n = s::sys_futex(word as *mut u32, WAKE, 1, core::ptr::null(), core::ptr::null_mut(), 0);
                 if n != 0 { return n; }
-                dormir_ms(10);
+                sleep_ms(10);
             }
-            if hijo > 0 { s::sys_kill(hijo as i32, 9); }
+            if child > 0 { s::sys_kill(child as i32, 9); }
             0
         }
-        fn recoger(hijo: i64) -> i32 {
+        fn reap(child: i64) -> i32 {
             let mut st = 0i32;
-            if hijo <= 0 || portix_rt::process::waitpid(hijo as i32, &mut st, 0) != hijo { return -1; }
+            if child <= 0 || portix_rt::process::waitpid(child as i32, &mut st, 0) != child { return -1; }
             if portix_rt::process::wifexited(st) { portix_rt::process::wexitstatus(st) } else { 1000 + (st & 0x7f) }
         }
         let a = s::sys_mmap(0, 4096, 3, 0x21); // MAP_SHARED|MAP_ANONYMOUS
@@ -683,16 +683,16 @@ pub(crate) fn run() {
         if a > 0 {
             let a = a as usize;
             // A) FUTEX_WAIT / FUTEX_WAKE compartidos sobre MAP_SHARED anonimo.
-            let hijo = portix_rt::process::fork();
-            if hijo == 0 {
-                poner32(a + 128, 1);
+            let child = portix_rt::process::fork();
+            if child == 0 {
+                put32(a + 128, 1);
                 let ret = s::sys_futex(a as *mut u32, WAIT, 0, core::ptr::null(), core::ptr::null_mut(), 0);
-                poner64(a + 64, ret);
+                put64(a + 64, ret);
                 portix_rt::process::exit(3);
             }
-            r[0] = despertar_hijo(hijo, a + 128, a);
-            r[1] = recoger(hijo) as i64;
-            r[2] = leer64(a + 64);
+            r[0] = wake_child(child, a + 128, a);
+            r[1] = reap(child) as i64;
+            r[2] = read64(a + 64);
             // B) La misma pagina de un memfd mapeada en dos direcciones: el hijo espera
             //    en la primera y el padre despierta por la segunda.
             mfd = s::sys_memfd_create(b"fx4924\0".as_ptr(), 0);
@@ -700,15 +700,15 @@ pub(crate) fn run() {
                 (s::sys_mmap_off(0, 4096, 3, 0x01, mfd as i32, 0), s::sys_mmap_off(0, 4096, 3, 0x01, mfd as i32, 0))
             } else { (-1, -1) };
             if m1 > 0 && m2 > 0 && m1 != m2 {
-                let hijo = portix_rt::process::fork();
-                if hijo == 0 {
-                    poner32(a + 140, 1);
+                let child = portix_rt::process::fork();
+                if child == 0 {
+                    put32(a + 140, 1);
                     let ret = s::sys_futex(m1 as *mut u32, WAIT, 0, core::ptr::null(), core::ptr::null_mut(), 0);
-                    poner64(a + 88, ret);
+                    put64(a + 88, ret);
                     portix_rt::process::exit(3);
                 }
-                r[3] = despertar_hijo(hijo, a + 140, m2 as usize);
-                r[4] = recoger(hijo) as i64 * 100 + leer64(a + 88);
+                r[3] = wake_child(child, a + 140, m2 as usize);
+                r[4] = reap(child) as i64 * 100 + read64(a + 88);
                 s::sys_munmap(m1 as usize, 4096);
                 s::sys_munmap(m2 as usize, 4096);
             } else {
@@ -718,40 +718,40 @@ pub(crate) fn run() {
             if mfd >= 0 { s::sys_close(mfd as i32); }
             // C) Con FUTEX_PRIVATE_FLAG los procesos no comparten futex: ni el WAKE
             //    privado ni el compartido del padre despiertan al hijo, que agota su plazo.
-            let hijo = portix_rt::process::fork();
-            if hijo == 0 {
-                let plazo = s::Timespec { tv_sec: 0, tv_nsec: 600_000_000 };
-                poner32(a + 132, 1);
-                let ret = s::sys_futex((a + 4) as *mut u32, WAIT | PRIV, 0, &plazo, core::ptr::null_mut(), 0);
-                poner64(a + 72, ret);
+            let child = portix_rt::process::fork();
+            if child == 0 {
+                let deadline = s::Timespec { tv_sec: 0, tv_nsec: 600_000_000 };
+                put32(a + 132, 1);
+                let ret = s::sys_futex((a + 4) as *mut u32, WAIT | PRIV, 0, &deadline, core::ptr::null_mut(), 0);
+                put64(a + 72, ret);
                 portix_rt::process::exit(3);
             }
             let mut k = 0;
-            while leer32(a + 132) == 0 && k < 2000 { dormir_ms(1); k += 1; }
-            dormir_ms(150);
+            while read32(a + 132) == 0 && k < 2000 { sleep_ms(1); k += 1; }
+            sleep_ms(150);
             r[5] = s::sys_futex((a + 4) as *mut u32, WAKE | PRIV, 1, core::ptr::null(), core::ptr::null_mut(), 0);
             r[6] = s::sys_futex((a + 4) as *mut u32, WAKE, 1, core::ptr::null(), core::ptr::null_mut(), 0);
-            r[7] = recoger(hijo) as i64;
-            r[8] = leer64(a + 72);
+            r[7] = reap(child) as i64;
+            r[8] = read64(a + 72);
             // D) futex_waitv sin FUTEX2_PRIVATE: tambien clave fisica.
-            let hijo = portix_rt::process::fork();
-            if hijo == 0 {
+            let child = portix_rt::process::fork();
+            if child == 0 {
                 let w = s::FutexWaitv { val: 0, uaddr: a + 8, flags: 2, __reserved: 0 }; // FUTEX2_SIZE_U32
-                poner32(a + 136, 1);
+                put32(a + 136, 1);
                 let ret = s::sys_futex_waitv(&w, 1, 0, core::ptr::null(), 0);
-                poner64(a + 80, ret as i64);
+                put64(a + 80, ret as i64);
                 portix_rt::process::exit(3);
             }
-            r[9] = despertar_hijo(hijo, a + 136, a + 8);
-            r[10] = recoger(hijo) as i64;
-            r[11] = leer64(a + 80);
+            r[9] = wake_child(child, a + 136, a + 8);
+            r[10] = reap(child) as i64;
+            r[11] = read64(a + 80);
             s::sys_munmap(a, 4096);
         }
-        let esperado = [1i64, 3, 0, 1, 300, 0, 0, 3, -110, 1, 3, 0];
-        if a > 0 && r == esperado {
+        let expected = [1i64, 3, 0, 1, 300, 0, 0, 3, -110, 1, 3, 0];
+        if a > 0 && r == expected {
             println!("[TEST 4924] futex compartidos entre procesos: clave fisica sin FUTEX_PRIVATE_FLAG (MAP_SHARED, memfd en dos direcciones y futex_waitv) y aislamiento con la marca privada");
         } else {
-            println!("[TEST 4924] futex compartidos: a={} memfd={} r={:?} esperado={:?}", a, mfd, r, esperado);
+            println!("[TEST 4924] futex compartidos: a={} memfd={} r={:?} esperado={:?}", a, mfd, r, expected);
         }
     }
 }

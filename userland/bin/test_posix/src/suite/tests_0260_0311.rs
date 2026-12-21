@@ -598,15 +598,15 @@ pub(crate) fn run() {
         if let Ok(epfd) = portix_rt::epoll_create1(0) {
             let ev = portix_rt::syscall::EpollEvent { events: portix_rt::syscall::EPOLLOUT, data: 30 };
             let _ = portix_rt::epoll_ctl(epfd, portix_rt::syscall::EPOLL_CTL_ADD, 1, Some(&ev));
-            let del_res = portix_rt::epoll_ctl(epfd, portix_rt::syscall::EPOLL_CTL_DEL, 1, None);
+            let delete_res = portix_rt::epoll_ctl(epfd, portix_rt::syscall::EPOLL_CTL_DEL, 1, None);
             let mut events = [portix_rt::syscall::EpollEvent::default(); 4];
             let n = portix_rt::epoll_wait(epfd, &mut events, 0);
             let _ = portix_rt::syscall::sys_close(epfd);
 
-            if del_res.is_ok() && n == Ok(0) {
+            if delete_res.is_ok() && n == Ok(0) {
                 println!("[TEST 300] epoll_ctl(DEL) successfully removed watch, wait returned 0");
             } else {
-                println!("[TEST 300] epoll del failed: del={:?} n={:?}", del_res, n);
+                println!("[TEST 300] epoll del failed: del={:?} n={:?}", delete_res, n);
             }
         } else {
             println!("[TEST 300] epoll create failed");

@@ -61,72 +61,72 @@ pub(crate) fn run() {
     {
         use portix_rt::syscall as sc;
         const N: usize = 300_000;
-        let semilla_p = b"/usr/local/semilla.txt\0";
+        let seed_path = b"/usr/local/semilla.txt\0";
         let dir = b"/usr/local/t4912\0";
-        let datos = b"/usr/local/t4912/datos.bin\0";
-        let datos2 = b"/usr/local/t4912/datos2.bin\0";
-        let enlace = b"/usr/local/t4912/enlace\0";
-        let huella = b"/usr/local/pkg/huella-4912.txt\0";
+        let data = b"/usr/local/t4912/datos.bin\0";
+        let data2 = b"/usr/local/t4912/datos2.bin\0";
+        let link = b"/usr/local/t4912/enlace\0";
+        let fingerprint = b"/usr/local/pkg/huella-4912.txt\0";
         // limpieza de una ejecucion anterior (la particion persiste entre arranques)
-        let _ = sc::sys_unlink(datos.as_ptr()); let _ = sc::sys_unlink(datos2.as_ptr());
-        let _ = sc::sys_unlink(enlace.as_ptr()); let _ = sc::sys_rmdir(dir.as_ptr());
+        let _ = sc::sys_unlink(data.as_ptr()); let _ = sc::sys_unlink(data2.as_ptr());
+        let _ = sc::sys_unlink(link.as_ptr()); let _ = sc::sys_rmdir(dir.as_ptr());
         let mut st = portix_rt::fs::Stat::default();
         let r_st_dir = sc::sys_stat(b"/usr/local\0".as_ptr(), &mut st as *mut _ as *mut u8);
         let es_dir = r_st_dir == 0 && (st.st_mode & 0o170000) == 0o040000;
         let mut sem = [0u8; 64];
-        let fds = sc::sys_open(semilla_p.as_ptr(), 0) as i32;
+        let fds = sc::sys_open(seed_path.as_ptr(), 0) as i32;
         let n_sem = if fds >= 0 { let n = sc::sys_read(fds, sem.as_mut_ptr(), 64); let _ = sc::sys_close(fds); n } else { -1 };
-        let semilla_ok = n_sem == 25 && &sem[..25] == b"portix ext2 semilla 2026\n";
+        let seed_ok = n_sem == 25 && &sem[..25] == b"portix ext2 semilla 2026\n";
         let r_mk = sc::sys_mkdir(dir.as_ptr(), 0o755);
         let r_mk2 = sc::sys_mkdir(dir.as_ptr(), 0o755);
-        let fd = sc::sys_open(datos.as_ptr(), 0x40 | 0x02) as i32;
+        let fd = sc::sys_open(data.as_ptr(), 0x40 | 0x02) as i32;
         let mut buf = alloc::vec![0u8; N];
         for i in 0..N { buf[i] = ((i * 7 + 3) & 0xFF) as u8; }
-        let mut escrito = 0i64;
+        let mut written = 0i64;
         if fd >= 0 {
             let mut off = 0usize;
             while off < N {
                 let n = sc::sys_write(fd, buf[off..].as_ptr(), (N - off).min(65536));
                 if n <= 0 { break; }
-                off += n as usize; escrito += n;
+                off += n as usize; written += n;
             }
         }
         let mut st2 = portix_rt::fs::Stat::default();
         let r_fst = if fd >= 0 { sc::sys_fstat(fd, &mut st2 as *mut _ as *mut u8) } else { -1 };
         let tam_ok = r_fst == 0 && st2.st_size == N as i64;
-        let mut leido = alloc::vec![0u8; N];
-        let mut leido_n = 0usize;
+        let mut got = alloc::vec![0u8; N];
+        let mut read_n = 0usize;
         if fd >= 0 {
             let _ = sc::sys_lseek(fd, 0, 0);
-            while leido_n < N {
-                let n = sc::sys_read(fd, leido[leido_n..].as_mut_ptr(), (N - leido_n).min(65536));
+            while read_n < N {
+                let n = sc::sys_read(fd, got[read_n..].as_mut_ptr(), (N - read_n).min(65536));
                 if n <= 0 { break; }
-                leido_n += n as usize;
+                read_n += n as usize;
             }
         }
-        let releido_ok = leido_n == N && leido == buf;
+        let releido_ok = read_n == N && got == buf;
         let r_pw = if fd >= 0 { sc::sys_pwrite64(fd, b"XYZ".as_ptr(), 3, 5000) } else { -1 };
         let mut pr = [0u8; 3];
         let r_pr = if fd >= 0 { sc::sys_pread64(fd, pr.as_mut_ptr(), 3, 5000) } else { -1 };
         let pw_ok = r_pw == 3 && r_pr == 3 && &pr == b"XYZ";
         let r_tr = if fd >= 0 { sc::sys_ftruncate(fd, 1000) } else { -1 };
         let mut st3 = portix_rt::fs::Stat::default();
-        let r_st3 = sc::sys_stat(datos.as_ptr(), &mut st3 as *mut _ as *mut u8);
-        let mut cola = [0u8; 1100];
-        let n_cola = if fd >= 0 { let _ = sc::sys_lseek(fd, 0, 0); sc::sys_read(fd, cola.as_mut_ptr(), 1100) } else { -1 };
-        let tr_ok = r_tr == 0 && r_st3 == 0 && st3.st_size == 1000 && n_cola == 1000 && &cola[..1000] == &buf[..1000];
+        let r_st3 = sc::sys_stat(data.as_ptr(), &mut st3 as *mut _ as *mut u8);
+        let mut tail = [0u8; 1100];
+        let n_tail = if fd >= 0 { let _ = sc::sys_lseek(fd, 0, 0); sc::sys_read(fd, tail.as_mut_ptr(), 1100) } else { -1 };
+        let tr_ok = r_tr == 0 && r_st3 == 0 && st3.st_size == 1000 && n_tail == 1000 && &tail[..1000] == &buf[..1000];
         if fd >= 0 { let _ = sc::sys_close(fd); }
-        let r_sl = sc::sys_symlink(b"semilla.txt\0".as_ptr(), enlace.as_ptr());
+        let r_sl = sc::sys_symlink(b"semilla.txt\0".as_ptr(), link.as_ptr());
         let mut rl = [0u8; 32];
-        let n_rl = sc::sys_readlink(enlace.as_ptr(), rl.as_mut_ptr(), 32);
+        let n_rl = sc::sys_readlink(link.as_ptr(), rl.as_mut_ptr(), 32);
         let sl_ok = r_sl == 0 && n_rl == 11 && &rl[..11] == b"semilla.txt";
-        let r_rn = sc::sys_rename(datos.as_ptr(), datos2.as_ptr());
+        let r_rn = sc::sys_rename(data.as_ptr(), data2.as_ptr());
         let mut st4 = portix_rt::fs::Stat::default();
-        let r_st_old = sc::sys_stat(datos.as_ptr(), &mut st4 as *mut _ as *mut u8);
-        let r_st_new = sc::sys_stat(datos2.as_ptr(), &mut st4 as *mut _ as *mut u8);
+        let r_st_old = sc::sys_stat(data.as_ptr(), &mut st4 as *mut _ as *mut u8);
+        let r_st_new = sc::sys_stat(data2.as_ptr(), &mut st4 as *mut _ as *mut u8);
         let rn_ok = r_rn == 0 && r_st_old == -2 && r_st_new == 0 && st4.st_size == 1000;
         // getdents: exactamente datos2.bin y enlace
-        let mut entradas = 0i32; let mut vio_datos2 = false; let mut vio_enlace = false;
+        let mut entries = 0i32; let mut saw_data2 = false; let mut saw_link = false;
         let fdd = sc::sys_open(dir.as_ptr(), 0o200000) as i32; // O_DIRECTORY
         if fdd >= 0 {
             let mut db = [0u8; 2048];
@@ -136,36 +136,36 @@ pub(crate) fn run() {
                 let reclen = u16::from_le_bytes([db[o + 16], db[o + 17]]) as usize;
                 if reclen == 0 { break; }
                 let mut e = o + 19; while e < o + reclen && db[e] != 0 { e += 1; }
-                let nombre = &db[o + 19..e];
-                if nombre != b"." && nombre != b".." { entradas += 1; }
-                if nombre == b"datos2.bin" { vio_datos2 = true; }
-                if nombre == b"enlace" { vio_enlace = true; }
+                let name = &db[o + 19..e];
+                if name != b"." && name != b".." { entries += 1; }
+                if name == b"datos2.bin" { saw_data2 = true; }
+                if name == b"enlace" { saw_link = true; }
                 o += reclen;
             }
             let _ = sc::sys_close(fdd);
         }
-        let gd_ok = entradas == 2 && vio_datos2 && vio_enlace;
-        let r_rm_lleno = sc::sys_rmdir(dir.as_ptr());
-        let r_un1 = sc::sys_unlink(datos2.as_ptr());
-        let r_un2 = sc::sys_unlink(enlace.as_ptr());
+        let gd_ok = entries == 2 && saw_data2 && saw_link;
+        let r_rm_full = sc::sys_rmdir(dir.as_ptr());
+        let r_un1 = sc::sys_unlink(data2.as_ptr());
+        let r_un2 = sc::sys_unlink(link.as_ptr());
         let r_rm = sc::sys_rmdir(dir.as_ptr());
-        let r_st_fin = sc::sys_stat(dir.as_ptr(), &mut st4 as *mut _ as *mut u8);
-        let fin_ok = r_rm_lleno == -39 && r_un1 == 0 && r_un2 == 0 && r_rm == 0 && r_st_fin == -2;
+        let r_st_end = sc::sys_stat(dir.as_ptr(), &mut st4 as *mut _ as *mut u8);
+        let end_ok = r_rm_full == -39 && r_un1 == 0 && r_un2 == 0 && r_rm == 0 && r_st_end == -2;
         // huella persistente para el anfitrion
-        let fh = sc::sys_open(huella.as_ptr(), 0x40 | 0x200 | 0x02) as i32;
-        let mut huella_ok = false;
+        let fh = sc::sys_open(fingerprint.as_ptr(), 0x40 | 0x200 | 0x02) as i32;
+        let mut fingerprint_ok = false;
         if fh >= 0 {
             let msg = b"portix escribio esto en ext2\n";
-            huella_ok = sc::sys_write(fh, msg.as_ptr(), msg.len()) == msg.len() as i64;
+            fingerprint_ok = sc::sys_write(fh, msg.as_ptr(), msg.len()) == msg.len() as i64;
             let _ = sc::sys_fsync(fh);
             let _ = sc::sys_close(fh);
         }
-        if es_dir && semilla_ok && r_mk == 0 && r_mk2 == -17 && escrito == N as i64 && tam_ok && releido_ok
-            && pw_ok && tr_ok && sl_ok && rn_ok && gd_ok && fin_ok && huella_ok {
+        if es_dir && seed_ok && r_mk == 0 && r_mk2 == -17 && written == N as i64 && tam_ok && releido_ok
+            && pw_ok && tr_ok && sl_ok && rn_ok && gd_ok && end_ok && fingerprint_ok {
             println!("[TEST 4912] ext2 RW en /usr/local: semilla 25 B exacta, 300000 B escritos/releidos identicos (indirecto doble), pwrite/pread, ftruncate 1000, symlink/readlink, rename, getdents=2, ENOTEMPTY=-39, unlink/rmdir=0, huella escrita");
         } else {
             println!("[TEST 4912] ext2 fallido: dir={} semilla={} (n={}) mk={} mk2={} fd={} escrito={} tam={} releido={} (n={}) pw={} tr={} sl={} rn={} gd={} (e={} d2={} en={}) fin={} ({},{},{},{},{}) huella={}",
-                es_dir, semilla_ok, n_sem, r_mk, r_mk2, fd, escrito, tam_ok, releido_ok, leido_n, pw_ok, tr_ok, sl_ok, rn_ok, gd_ok, entradas, vio_datos2, vio_enlace, fin_ok, r_rm_lleno, r_un1, r_un2, r_rm, r_st_fin, huella_ok);
+                es_dir, seed_ok, n_sem, r_mk, r_mk2, fd, written, tam_ok, releido_ok, read_n, pw_ok, tr_ok, sl_ok, rn_ok, gd_ok, entries, saw_data2, saw_link, end_ok, r_rm_full, r_un1, r_un2, r_rm, r_st_end, fingerprint_ok);
         }
     }
 

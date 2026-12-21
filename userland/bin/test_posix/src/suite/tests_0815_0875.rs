@@ -415,12 +415,12 @@ pub(crate) fn run(my_pid: u64) {
     // 849. Base64 & Cksum algorithm encoding & checksum invariance
     {
         // [CICLO 47-b] Prueba REAL: ejecuta la utilidad en /bin/sh y comprueba su salida.
-        let rc = ejecutar_sh("echo hola > /tmp/u849a.txt; base64 /tmp/u849a.txt > /tmp/u849.txt; cksum /tmp/u849a.txt >> /tmp/u849.txt");
-        let salida = leer_texto("/tmp/u849.txt");
-        if rc == 0 && salida.starts_with("aG9sYQo=") && salida.contains(" 5 /tmp/u849a.txt") {
-            println!("[TEST 849] base64 y cksum de 'hola': salida real {:?} verified", salida.trim());
+        let rc = run_sh("echo hola > /tmp/u849a.txt; base64 /tmp/u849a.txt > /tmp/u849.txt; cksum /tmp/u849a.txt >> /tmp/u849.txt");
+        let output = read_text_file("/tmp/u849.txt");
+        if rc == 0 && output.starts_with("aG9sYQo=") && output.contains(" 5 /tmp/u849a.txt") {
+            println!("[TEST 849] base64 y cksum de 'hola': salida real {:?} verified", output.trim());
         } else {
-            println!("[TEST 849] base64 y cksum de 'hola' failed: rc={} salida={:?}", rc, salida);
+            println!("[TEST 849] base64 y cksum de 'hola' failed: rc={} salida={:?}", rc, output);
         }
     }
 

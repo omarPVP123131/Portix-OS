@@ -519,11 +519,11 @@ pub(crate) fn run() {
             got += r as usize;
         }
         let _ = portix_rt::syscall::sys_close(sock);
-        let linea = core::str::from_utf8(&resp[..got]).unwrap_or("");
-        if c_res == 0 && sent == req.len() as i64 && linea.starts_with("HTTP/1.") && linea.get(9..12) == Some("200") {
+        let line = core::str::from_utf8(&resp[..got]).unwrap_or("");
+        if c_res == 0 && sent == req.len() as i64 && line.starts_with("HTTP/1.") && line.get(9..12) == Some("200") {
             println!("[TEST 2668] GET real al servidor de pruebas 10.0.2.2:8000: respuesta HTTP 200 ({} bytes de peticion)", sent);
         } else {
-            println!("[TEST 2668] GET al servidor de pruebas failed: connect={} sent={} respuesta={:?}", c_res, sent, linea);
+            println!("[TEST 2668] GET al servidor de pruebas failed: connect={} sent={} respuesta={:?}", c_res, sent, line);
         }
     }
 
@@ -562,11 +562,11 @@ pub(crate) fn run() {
             got += r as usize;
         }
         let _ = portix_rt::syscall::sys_close(sock);
-        let linea = core::str::from_utf8(&resp[..got]).unwrap_or("");
-        if c_res == 0 && sent == req.len() as i64 && linea.starts_with("HTTP/1.") && linea.get(9..12) == Some("404") {
+        let line = core::str::from_utf8(&resp[..got]).unwrap_or("");
+        if c_res == 0 && sent == req.len() as i64 && line.starts_with("HTTP/1.") && line.get(9..12) == Some("404") {
             println!("[TEST 2671] GET real de un crate que el servidor de pruebas no tiene: respuesta HTTP 404 ({} bytes de peticion)", sent);
         } else {
-            println!("[TEST 2671] GET 404 al servidor de pruebas failed: connect={} sent={} respuesta={:?}", c_res, sent, linea);
+            println!("[TEST 2671] GET 404 al servidor de pruebas failed: connect={} sent={} respuesta={:?}", c_res, sent, line);
         }
     }
 
@@ -590,14 +590,14 @@ pub(crate) fn run() {
         // [CICLO 48] Prueba REAL: ejercita /bin/calc_rust eval con las cuatro
         // operaciones basicas y exige la salida numerica exacta; una regresion
         // del evaluador hace fallar la prueba.
-        let r1 = ejecutar_sh("/bin/calc_rust eval 2 + 3 > /tmp/u2673a.txt");
-        let s1 = leer_texto("/tmp/u2673a.txt");
-        let r2 = ejecutar_sh("/bin/calc_rust eval 10 - 4 > /tmp/u2673b.txt");
-        let s2 = leer_texto("/tmp/u2673b.txt");
-        let r3 = ejecutar_sh("/bin/calc_rust eval 6 * 7 > /tmp/u2673c.txt");
-        let s3 = leer_texto("/tmp/u2673c.txt");
-        let r4 = ejecutar_sh("/bin/calc_rust eval 81 / 9 > /tmp/u2673d.txt");
-        let s4 = leer_texto("/tmp/u2673d.txt");
+        let r1 = run_sh("/bin/calc_rust eval 2 + 3 > /tmp/u2673a.txt");
+        let s1 = read_text_file("/tmp/u2673a.txt");
+        let r2 = run_sh("/bin/calc_rust eval 10 - 4 > /tmp/u2673b.txt");
+        let s2 = read_text_file("/tmp/u2673b.txt");
+        let r3 = run_sh("/bin/calc_rust eval 6 * 7 > /tmp/u2673c.txt");
+        let s3 = read_text_file("/tmp/u2673c.txt");
+        let r4 = run_sh("/bin/calc_rust eval 81 / 9 > /tmp/u2673d.txt");
+        let s4 = read_text_file("/tmp/u2673d.txt");
         if r1 == 0 && s1.trim() == "5" && r2 == 0 && s2.trim() == "6" &&
            r3 == 0 && s3.trim() == "42" && r4 == 0 && s4.trim() == "9" {
             println!("[TEST 2673] native rust calculator basic arithmetic verified");
@@ -612,14 +612,14 @@ pub(crate) fn run() {
     {
         // [CICLO 48] Prueba REAL: potencia y modulo via eval, y los subcomandos
         // sqrt y fact, contra resultados exactos.
-        let r1 = ejecutar_sh("/bin/calc_rust eval 2 ^ 10 > /tmp/u2674a.txt");
-        let s1 = leer_texto("/tmp/u2674a.txt");
-        let r2 = ejecutar_sh("/bin/calc_rust eval 17 % 5 > /tmp/u2674b.txt");
-        let s2 = leer_texto("/tmp/u2674b.txt");
-        let r3 = ejecutar_sh("/bin/calc_rust sqrt 144 > /tmp/u2674c.txt");
-        let s3 = leer_texto("/tmp/u2674c.txt");
-        let r4 = ejecutar_sh("/bin/calc_rust fact 5 > /tmp/u2674d.txt");
-        let s4 = leer_texto("/tmp/u2674d.txt");
+        let r1 = run_sh("/bin/calc_rust eval 2 ^ 10 > /tmp/u2674a.txt");
+        let s1 = read_text_file("/tmp/u2674a.txt");
+        let r2 = run_sh("/bin/calc_rust eval 17 % 5 > /tmp/u2674b.txt");
+        let s2 = read_text_file("/tmp/u2674b.txt");
+        let r3 = run_sh("/bin/calc_rust sqrt 144 > /tmp/u2674c.txt");
+        let s3 = read_text_file("/tmp/u2674c.txt");
+        let r4 = run_sh("/bin/calc_rust fact 5 > /tmp/u2674d.txt");
+        let s4 = read_text_file("/tmp/u2674d.txt");
         if r1 == 0 && s1.trim() == "1024" && r2 == 0 && s2.trim() == "2" &&
            r3 == 0 && s3.trim() == "12" && r4 == 0 && s4.trim() == "120" {
             println!("[TEST 2674] native rust calculator advanced math verified");
@@ -634,14 +634,14 @@ pub(crate) fn run() {
     {
         // [CICLO 48] Prueba REAL: precedencia y asociatividad del evaluador
         // sobre expresiones compuestas, contra resultados exactos.
-        let r1 = ejecutar_sh("/bin/calc_rust eval 2 + 3 * 4 > /tmp/u2675a.txt");
-        let s1 = leer_texto("/tmp/u2675a.txt");
-        let r2 = ejecutar_sh("/bin/calc_rust eval 100 - 10 * 5 > /tmp/u2675b.txt");
-        let s2 = leer_texto("/tmp/u2675b.txt");
-        let r3 = ejecutar_sh("/bin/calc_rust eval 2 ^ 3 + 1 > /tmp/u2675c.txt");
-        let s3 = leer_texto("/tmp/u2675c.txt");
-        let r4 = ejecutar_sh("/bin/calc_rust eval 18 / 3 - 2 > /tmp/u2675d.txt");
-        let s4 = leer_texto("/tmp/u2675d.txt");
+        let r1 = run_sh("/bin/calc_rust eval 2 + 3 * 4 > /tmp/u2675a.txt");
+        let s1 = read_text_file("/tmp/u2675a.txt");
+        let r2 = run_sh("/bin/calc_rust eval 100 - 10 * 5 > /tmp/u2675b.txt");
+        let s2 = read_text_file("/tmp/u2675b.txt");
+        let r3 = run_sh("/bin/calc_rust eval 2 ^ 3 + 1 > /tmp/u2675c.txt");
+        let s3 = read_text_file("/tmp/u2675c.txt");
+        let r4 = run_sh("/bin/calc_rust eval 18 / 3 - 2 > /tmp/u2675d.txt");
+        let s4 = read_text_file("/tmp/u2675d.txt");
         if r1 == 0 && s1.trim() == "14" && r2 == 0 && s2.trim() == "50" &&
            r3 == 0 && s3.trim() == "9" && r4 == 0 && s4.trim() == "4" {
             println!("[TEST 2675] native rust calculator compound expression evaluation verified");

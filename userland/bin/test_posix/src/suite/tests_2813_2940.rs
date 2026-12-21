@@ -15,7 +15,7 @@ pub(crate) fn run() {
         // despues EINVAL; ruta inexistente -> ENOENT; fd no inotify -> EINVAL.
         let ifd = portix_rt::syscall::sys_inotify_init1(0x800);
         let mut buf = [0u8; 512];
-        let vacio = portix_rt::syscall::sys_read(ifd, buf.as_mut_ptr(), 512);
+        let empty = portix_rt::syscall::sys_read(ifd, buf.as_mut_ptr(), 512);
         let wd = portix_rt::syscall::sys_inotify_add_watch(ifd, b"/tmp\0".as_ptr(), 0x100 | 0x2 | 0x200);
         let noent = portix_rt::syscall::sys_inotify_add_watch(ifd, b"/tmp/no-existe-2813\0".as_ptr(), 0x100);
         let mut pfd = portix_rt::syscall::PollFd { fd: ifd, events: 1, revents: 0 };
@@ -35,13 +35,13 @@ pub(crate) fn run() {
         let e1 = portix_rt::syscall::sys_epoll_wait(epfd, evs.as_mut_ptr(), 4, 0);
         let n = portix_rt::syscall::sys_read(ifd, buf.as_mut_ptr(), 512);
         // Decodificar struct inotify_event {wd, mask, cookie, len, name[len]}
-        let mut masks = [0u32; 4]; let mut nombres_ok = true; let mut wds_ok = true; let mut cnt = 0usize; let mut off = 0usize;
+        let mut masks = [0u32; 4]; let mut names_ok = true; let mut wds_ok = true; let mut cnt = 0usize; let mut off = 0usize;
         while n > 0 && off + 16 <= n as usize && cnt < 4 {
             let ewd = i32::from_ne_bytes([buf[off], buf[off+1], buf[off+2], buf[off+3]]);
             let m = u32::from_ne_bytes([buf[off+4], buf[off+5], buf[off+6], buf[off+7]]);
             let l = u32::from_ne_bytes([buf[off+12], buf[off+13], buf[off+14], buf[off+15]]) as usize;
             if ewd != wd { wds_ok = false; }
-            if l < 8 || &buf[off+16..off+16+7] != b"ino2813" || buf[off+16+7] != 0 { nombres_ok = false; }
+            if l < 8 || &buf[off+16..off+16+7] != b"ino2813" || buf[off+16+7] != 0 { names_ok = false; }
             masks[cnt] = m; cnt += 1; off += 16 + l;
         }
         let rm = portix_rt::syscall::sys_inotify_rm_watch(ifd, wd);
@@ -49,13 +49,13 @@ pub(crate) fn run() {
         let m_ign = if n2 >= 16 { u32::from_ne_bytes([buf[4], buf[5], buf[6], buf[7]]) } else { 0 };
         let rm2 = portix_rt::syscall::sys_inotify_rm_watch(ifd, wd);
         portix_rt::syscall::sys_close(epfd); portix_rt::syscall::sys_close(ifd);
-        if ifd >= 0 && vacio == -11 && wd > 0 && noent == -2 && p0 == 0 && epfd >= 0 && ectl == 0 && e0 == 0 && noino == -22
+        if ifd >= 0 && empty == -11 && wd > 0 && noent == -2 && p0 == 0 && epfd >= 0 && ectl == 0 && e0 == 0 && noino == -22
             && f >= 0 && w == 1 && u == 0 && p1 == 1 && (pfd.revents & 1) != 0 && e1 == 1 && evs[0].data == 2813
-            && cnt == 3 && masks[0] == 0x100 && masks[1] == 0x2 && masks[2] == 0x200 && nombres_ok && wds_ok
+            && cnt == 3 && masks[0] == 0x100 && masks[1] == 0x2 && masks[2] == 0x200 && names_ok && wds_ok
             && rm == 0 && n2 == 16 && m_ign == 0x8000 && rm2 == -22 {
             println!("[TEST 2813] inotify real: vigilancia en /tmp, eventos IN_CREATE/IN_MODIFY/IN_DELETE con nombre ino2813 (wd={}), poll y epoll POLLIN solo con eventos, EAGAIN vacio, IN_IGNORED tras rm_watch, ENOENT/EINVAL verified", wd);
         } else {
-            println!("[TEST 2813] inotify failed: ifd={} vacio={} wd={} noent={} p0={} epfd={} ectl={} e0={} noino={} f={} w={} u={} p1={} rev={} e1={} data={} cnt={} masks={:x?} nombres={} wds={} rm={} n2={} ign={:#x} rm2={}", ifd, vacio, wd, noent, p0, epfd, ectl, e0, noino, f, w, u, p1, pfd.revents, e1, evs[0].data, cnt, masks, nombres_ok, wds_ok, rm, n2, m_ign, rm2);
+            println!("[TEST 2813] inotify failed: ifd={} vacio={} wd={} noent={} p0={} epfd={} ectl={} e0={} noino={} f={} w={} u={} p1={} rev={} e1={} data={} cnt={} masks={:x?} nombres={} wds={} rm={} n2={} ign={:#x} rm2={}", ifd, empty, wd, noent, p0, epfd, ectl, e0, noino, f, w, u, p1, pfd.revents, e1, evs[0].data, cnt, masks, names_ok, wds_ok, rm, n2, m_ign, rm2);
         }
     }
 
@@ -573,11 +573,11 @@ pub(crate) fn run() {
         // una función para que la escritura del hijo no genere un warning de
         // "asignación nunca leída" en la rama del padre.
         #[inline(never)]
-        fn escribir_99(x: &mut i32) { *x = 99; }
+        fn write_99(x: &mut i32) { *x = 99; }
         let mut x = 42;
         let pid = portix_rt::fork();
         if pid == 0 {
-            escribir_99(&mut x);
+            write_99(&mut x);
             portix_rt::exit(0);
         } else if pid > 0 {
             let mut st = 0;
@@ -597,12 +597,12 @@ pub(crate) fn run() {
     // en la zona nueva; el padre conserva su brk. [2.2.0, limpieza 2c] Antes solo
     // comprobaba que brk(0) fuera alto, sin ningun fork.
     {
-        let brk_padre = portix_rt::syscall::sys_brk(0);
+        let brk_parent = portix_rt::syscall::sys_brk(0);
         let h = fork();
         if h == 0 {
             let b = portix_rt::syscall::sys_brk(0);
             let mut cod = 0;
-            if b != brk_padre { cod = 1; }
+            if b != brk_parent { cod = 1; }
             else if (b as u64) & 0xFFF != 0 { cod = 2; }
             else {
                 let nb = portix_rt::syscall::sys_brk((b as u64 + 0x10000) as usize);
@@ -616,11 +616,11 @@ pub(crate) fn run() {
         }
         let mut st = -1;
         if h > 0 { waitpid(h as i32, &mut st, 0); }
-        let brk_despues = portix_rt::syscall::sys_brk(0);
-        if h > 0 && portix_rt::wifexited(st) && portix_rt::wexitstatus(st) == 0 && brk_despues == brk_padre {
+        let brk_after = portix_rt::syscall::sys_brk(0);
+        if h > 0 && portix_rt::wifexited(st) && portix_rt::wexitstatus(st) == 0 && brk_after == brk_parent {
             println!("[TEST 2921] brk heredado en fork (mismo valor, alineado a pagina); el hijo lo sube 64 KiB y escribe; el del padre no cambia");
         } else {
-            println!("[TEST 2921] brk en fork fallido: padre={:#x} despues={:#x} st={:#x} (1 distinto, 2 sin alinear, 3 brk no sube, 4 escritura)", brk_padre, brk_despues, st);
+            println!("[TEST 2921] brk en fork fallido: padre={:#x} despues={:#x} st={:#x} (1 distinto, 2 sin alinear, 3 brk no sube, 4 escritura)", brk_parent, brk_after, st);
         }
     }
 
@@ -629,8 +629,8 @@ pub(crate) fn run() {
     // ha bajado mas de 2 MiB respecto a la medida tras 10 ciclos de calentamiento.
     // [2.2.0, limpieza 2c] Antes hacia 10 ciclos y no miraba codigos ni memoria.
     {
-        let mut malos = 0u32;
-        let ciclo = |i: u32| -> bool {
+        let mut bad = 0u32;
+        let cycle = |i: u32| -> bool {
             let pid = portix_rt::fork();
             if pid == 0 { portix_rt::exit((i % 200) as i32); }
             if pid < 0 { return false; }
@@ -638,15 +638,15 @@ pub(crate) fn run() {
             portix_rt::waitpid(pid as i32, &mut st, 0);
             portix_rt::wifexited(st) && portix_rt::wexitstatus(st) == (i % 200) as i32
         };
-        for i in 0..10u32 { if !ciclo(i) { malos += 1; } }
-        let libre0 = portix_rt::process::sysinfo().map(|s| s.freeram as u64 * s.mem_unit.max(1) as u64).unwrap_or(0);
-        for i in 10..110u32 { if !ciclo(i) { malos += 1; } }
-        let libre1 = portix_rt::process::sysinfo().map(|s| s.freeram as u64 * s.mem_unit.max(1) as u64).unwrap_or(0);
-        let perdida = libre0.saturating_sub(libre1);
-        if malos == 0 && libre0 > 0 && perdida <= 2 * 1024 * 1024 {
-            println!("[TEST 2924] 100 ciclos fork/exit/waitpid con codigo de salida propio; memoria libre perdida {} KiB (limite 2048)", perdida / 1024);
+        for i in 0..10u32 { if !cycle(i) { bad += 1; } }
+        let free0 = portix_rt::process::sysinfo().map(|s| s.freeram as u64 * s.mem_unit.max(1) as u64).unwrap_or(0);
+        for i in 10..110u32 { if !cycle(i) { bad += 1; } }
+        let free1 = portix_rt::process::sysinfo().map(|s| s.freeram as u64 * s.mem_unit.max(1) as u64).unwrap_or(0);
+        let loss = free0.saturating_sub(free1);
+        if bad == 0 && free0 > 0 && loss <= 2 * 1024 * 1024 {
+            println!("[TEST 2924] 100 ciclos fork/exit/waitpid con codigo de salida propio; memoria libre perdida {} KiB (limite 2048)", loss / 1024);
         } else {
-            println!("[TEST 2924] fork-wait fallido: ciclos malos={} libre antes={} despues={} perdida={} B", malos, libre0, libre1, perdida);
+            println!("[TEST 2924] fork-wait fallido: ciclos malos={} libre antes={} despues={} perdida={} B", bad, free0, free1, loss);
         }
     }
 
@@ -664,12 +664,12 @@ pub(crate) fn run() {
         }
         let mut st = 0;
         waitpid(pid as i32, &mut st, 0);
-        let contenido = portix_rt::fs::read("/tmp/pipeline_2926.txt").unwrap_or_default();
-        let texto = core::str::from_utf8(&contenido).unwrap_or("");
-        if texto.trim() == "etapa-uno" {
-            println!("[TEST 2926] multi-stage pipe pipeline execution (cmd1 | cmd2 | cmd3): 'echo | cat | cat' produjo {} bytes verified", contenido.len());
+        let content = portix_rt::fs::read("/tmp/pipeline_2926.txt").unwrap_or_default();
+        let text = core::str::from_utf8(&content).unwrap_or("");
+        if text.trim() == "etapa-uno" {
+            println!("[TEST 2926] multi-stage pipe pipeline execution (cmd1 | cmd2 | cmd3): 'echo | cat | cat' produjo {} bytes verified", content.len());
         } else {
-            println!("[TEST 2926] pipeline failed: st={} contenido={:?}", st, texto);
+            println!("[TEST 2926] pipeline failed: st={} contenido={:?}", st, text);
         }
     }
 

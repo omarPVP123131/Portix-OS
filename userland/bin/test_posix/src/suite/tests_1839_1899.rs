@@ -382,12 +382,12 @@ pub(crate) fn run() {
     {
         let mut mode = -1i32;
         let mut nmask = 0xffu64;
-        let corto = portix_rt::syscall::sys_get_mempolicy(&mut mode, &mut nmask, 0, 0, 0);
+        let short_read = portix_rt::syscall::sys_get_mempolicy(&mut mode, &mut nmask, 0, 0, 0);
         let res = portix_rt::syscall::sys_get_mempolicy(&mut mode, &mut nmask, 64, 0, 0);
-        if corto == -22 && res == 0 && mode == 0 && nmask == 0 {
+        if short_read == -22 && res == 0 && mode == 0 && nmask == 0 {
             println!("[TEST 1864] sys_get_mempolicy default query verified");
         } else {
-            println!("[TEST 1864] unexpected: corto={}, res={}, mode={}, nmask={}", corto, res, mode, nmask);
+            println!("[TEST 1864] unexpected: corto={}, res={}, mode={}, nmask={}", short_read, res, mode, nmask);
         }
     }
 

@@ -594,11 +594,11 @@ pub(crate) fn run(my_pid: u64) {
         if addr > 0 {
             let mut vec = [0u8; 1];
             let r0 = portix_rt::syscall::sys_mincore(addr as usize, 4096, vec.as_mut_ptr());
-            let antes = vec[0];
+            let before = vec[0];
             unsafe { core::ptr::write_volatile(addr as *mut u8, 0x5A); }
             let res = portix_rt::syscall::sys_mincore(addr as usize, 4096, vec.as_mut_ptr());
             let _ = portix_rt::syscall::sys_munmap(addr as usize, 4096);
-            if r0 == 0 && antes == 0 && res == 0 && vec[0] == 1 {
+            if r0 == 0 && before == 0 && res == 0 && vec[0] == 1 {
                 println!("[TEST 459] sys_mincore verified mapped page residency in physical RAM");
             } else {
                 println!("[TEST 459] sys_mincore failed: res={} vec[0]={}", res, vec[0]);
@@ -710,13 +710,13 @@ pub(crate) fn run(my_pid: u64) {
     {
         let pag = portix_rt::syscall::sys_mmap(0, 8192, 3, 0x22);
         let base = if pag > 0 { pag as usize } else { 0 };
-        let dentro = if base != 0 { portix_rt::syscall::sys_mlock(base + 0x333, 4096) } else { -1 };
-        let fuera = portix_rt::syscall::sys_mlock(0x3333, 4096);
+        let inside = if base != 0 { portix_rt::syscall::sys_mlock(base + 0x333, 4096) } else { -1 };
+        let outside = portix_rt::syscall::sys_mlock(0x3333, 4096);
         if pag > 0 { let _ = portix_rt::syscall::sys_munmap(base, 8192); }
-        if dentro == 0 && fuera == -12 {
+        if inside == 0 && outside == -12 {
             println!("[TEST 467] sys_mlock unaligned address rounded down (0) and unmapped range rejected with -ENOMEM (-12)");
         } else {
-            println!("[TEST 467] sys_mlock unaligned failed: dentro={} fuera={}", dentro, fuera);
+            println!("[TEST 467] sys_mlock unaligned failed: dentro={} fuera={}", inside, outside);
         }
     }
 

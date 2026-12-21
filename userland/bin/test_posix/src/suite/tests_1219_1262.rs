@@ -142,14 +142,14 @@ pub(crate) fn run(my_pid: u64) {
         let _ = portix_rt::syscall::sys_pipe(p.as_mut_ptr());
         let ev = portix_rt::syscall::EpollEvent { events: 0x001, data: 1 };
         let _ = portix_rt::syscall::sys_epoll_ctl(epfd as i32, 1, p[0], &ev);
-        let del = portix_rt::syscall::sys_epoll_ctl(epfd as i32, 2, p[0], core::ptr::null()); // EPOLL_CTL_DEL = 2
+        let deleted = portix_rt::syscall::sys_epoll_ctl(epfd as i32, 2, p[0], core::ptr::null()); // EPOLL_CTL_DEL = 2
         let _ = portix_rt::syscall::sys_close(p[0]);
         let _ = portix_rt::syscall::sys_close(p[1]);
         let _ = portix_rt::syscall::sys_close(epfd as i32);
-        if del == 0 {
+        if deleted == 0 {
             println!("[TEST 1229] sys_epoll_ctl EPOLL_CTL_DEL descriptor deletion verified");
         } else {
-            println!("[TEST 1229] epoll del failed: del={}", del);
+            println!("[TEST 1229] epoll del failed: del={}", deleted);
         }
     }
 
@@ -158,14 +158,14 @@ pub(crate) fn run(my_pid: u64) {
         let epfd = portix_rt::syscall::sys_epoll_create1(0);
         let mut p = [0i32; 2];
         let _ = portix_rt::syscall::sys_pipe(p.as_mut_ptr());
-        let del = portix_rt::syscall::sys_epoll_ctl(epfd as i32, 2, p[0], core::ptr::null());
+        let deleted = portix_rt::syscall::sys_epoll_ctl(epfd as i32, 2, p[0], core::ptr::null());
         let _ = portix_rt::syscall::sys_close(p[0]);
         let _ = portix_rt::syscall::sys_close(p[1]);
         let _ = portix_rt::syscall::sys_close(epfd as i32);
-        if del == -2 {
+        if deleted == -2 {
             println!("[TEST 1230] sys_epoll_ctl deleting unwatched returns -ENOENT verified");
         } else {
-            println!("[TEST 1230] epoll del unwatched failed: del={}", del);
+            println!("[TEST 1230] epoll del unwatched failed: del={}", deleted);
         }
     }
 

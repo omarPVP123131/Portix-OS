@@ -190,19 +190,19 @@ pub(crate) fn run() {
     {
         let mut count = 0;
         let mut acc: u64 = 0x1234_5678_9ABC_DEF0;
-        let mut esperado: u64 = 0x1234_5678_9ABC_DEF0;
+        let mut expected: u64 = 0x1234_5678_9ABC_DEF0;
         for i in 0..5u64 {
             acc = core::hint::black_box(acc.rotate_left(7) ^ (i * 0x9E37_79B9));
             if portix_rt::sched_yield().is_ok() {
                 count += 1;
             }
             acc = core::hint::black_box(acc);
-            esperado = esperado.rotate_left(7) ^ (i * 0x9E37_79B9);
+            expected = expected.rotate_left(7) ^ (i * 0x9E37_79B9);
         }
-        if count == 5 && acc == esperado {
+        if count == 5 && acc == expected {
             println!("[TEST 222] 5 sched_yield seguidos devuelven 0 y el acumulador mantenido entre cesiones sigue intacto ({:#x})", acc);
         } else {
-            println!("[TEST 222] sched_yield loop failed: count={} acc={:#x} esperado={:#x}", count, acc, esperado);
+            println!("[TEST 222] sched_yield loop failed: count={} acc={:#x} esperado={:#x}", count, acc, expected);
         }
     }
 
@@ -581,15 +581,15 @@ pub(crate) fn run() {
         // [CICLO 50] 0x30000000 NO esta mapeado: mprotect debe devolver exactamente ENOMEM (-12),
         // y sobre una pagina realmente mapeada (mmap anonimo) debe devolver 0.
         let addr = 0x30000000 as *mut u8;
-        let sin_mapa = portix_rt::mprotect(addr, 4096, 3); // PROT_READ | PROT_WRITE
+        let unmapped = portix_rt::mprotect(addr, 4096, 3); // PROT_READ | PROT_WRITE
         let pag = portix_rt::syscall::sys_mmap(0, 4096, 3, 0x22) as usize;
-        let con_mapa = if pag != 0 && pag < 0x7FFF_FFFF_F000 {
+        let with_map = if pag != 0 && pag < 0x7FFF_FFFF_F000 {
             portix_rt::mprotect(pag as *mut u8, 4096, 1) // PROT_READ
         } else { Err(-99) };
-        if sin_mapa == Err(-12) && con_mapa == Ok(()) {
+        if unmapped == Err(-12) && with_map == Ok(()) {
             println!("[TEST 248] mprotect: unmapped 0x30000000 -> ENOMEM(-12), mapped page -> 0 (exact)");
         } else {
-            println!("[TEST 248] mprotect failed: unmapped={:?} mapped={:?}", sin_mapa, con_mapa);
+            println!("[TEST 248] mprotect failed: unmapped={:?} mapped={:?}", unmapped, with_map);
         }
     }
 

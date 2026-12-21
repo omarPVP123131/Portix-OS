@@ -114,9 +114,9 @@ pub(crate) fn run() {
             let _ = portix_rt::syscall::sys_timer_settime(timerid, 0, &its, core::ptr::null_mut());
             let g = portix_rt::syscall::sys_timer_gettime(timerid, &mut curr) == 0;
             let _ = portix_rt::syscall::sys_timer_delete(timerid);
-            let falta = curr.it_value.tv_sec * 1_000_000_000 + curr.it_value.tv_nsec;
+            let missing = curr.it_value.tv_sec * 1_000_000_000 + curr.it_value.tv_nsec;
             // Periodo redondeado a ticks de 10 ms (2 s + 500 ns -> 2,01 s); lo que falta: (0, 2,01 s].
-            g && curr.it_interval.tv_sec == 2 && falta > 0 && falta <= 2_010_000_000
+            g && curr.it_interval.tv_sec == 2 && missing > 0 && missing <= 2_010_000_000
         } else { false };
         if get_ok {
             println!("[TEST 1582] sys_timer_gettime inspect timer verified (devuelve lo que falta, no lo guardado)");
@@ -144,10 +144,10 @@ pub(crate) fn run() {
     {
         let mut timerid: i32 = -1;
         let _ = portix_rt::syscall::sys_timer_create(0, core::ptr::null(), &mut timerid);
-        let del_ok = if timerid >= 0 {
+        let delete_ok = if timerid >= 0 {
             portix_rt::syscall::sys_timer_delete(timerid) == 0
         } else { false };
-        if del_ok {
+        if delete_ok {
             println!("[TEST 1584] sys_timer_delete destruction verified");
         } else {
             println!("[TEST 1584] sys_timer_delete failed");
@@ -237,14 +237,14 @@ pub(crate) fn run() {
         let mask = 0u64;
         let res = portix_rt::syscall::sys_rt_sigsuspend(&mask as *const _ as usize, 8);
         let dt = portix_rt::syscall::sys_uptime().wrapping_sub(t0);
-        let mut despues = 0u64;
-        let _ = portix_rt::sigprocmask(portix_rt::syscall::SIG_BLOCK, None, Some(&mut despues));
+        let mut after = 0u64;
+        let _ = portix_rt::sigprocmask(portix_rt::syscall::SIG_BLOCK, None, Some(&mut after));
         let _ = portix_rt::sigprocmask(portix_rt::syscall::SIG_SETMASK, Some(0), None);
         let _ = portix_rt::sysaction_default(14);
-        if res == -4 && SIG_LAST.load(Ordering::SeqCst) == 14 && dt >= 50 && despues & (1u64 << 14) != 0 {
+        if res == -4 && SIG_LAST.load(Ordering::SeqCst) == 14 && dt >= 50 && after & (1u64 << 14) != 0 {
             println!("[TEST 1594] sys_rt_sigsuspend valid invocation returns -EINTR verified");
         } else {
-            println!("[TEST 1594] unexpected: {} (handler={} ticks={} mascara_despues=0x{:x})", res, SIG_LAST.load(Ordering::SeqCst), dt, despues);
+            println!("[TEST 1594] unexpected: {} (handler={} ticks={} mascara_despues=0x{:x})", res, SIG_LAST.load(Ordering::SeqCst), dt, after);
         }
         }
 
@@ -484,8 +484,8 @@ pub(crate) fn run() {
     }
     // 1614. sys_futex_waitv con plazo absoluto ya vencido devuelve -ETIMEDOUT
     {
-        let mut palabra: u32 = 7;
-        let waiter = portix_rt::syscall::FutexWaitv { val: 7, uaddr: &mut palabra as *mut u32 as usize, flags: 0x02, __reserved: 0 };
+        let mut word: u32 = 7;
+        let waiter = portix_rt::syscall::FutexWaitv { val: 7, uaddr: &mut word as *mut u32 as usize, flags: 0x02, __reserved: 0 };
         let ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
         let res = portix_rt::syscall::sys_futex_waitv(&waiter, 1, 0, &ts, 1);
         if res == -110 {
@@ -533,12 +533,12 @@ pub(crate) fn run() {
         let pag = portix_rt::syscall::sys_mmap(0, 8192, 3, 0x22);
         let base = if pag > 0 { pag as usize } else { 0 };
         let res = if base != 0 { portix_rt::syscall::sys_mlock2(base + 0x123, 4096, 0) } else { -1 };
-        let fuera = portix_rt::syscall::sys_mlock2(0x123, 4096, 0);
+        let outside = portix_rt::syscall::sys_mlock2(0x123, 4096, 0);
         if pag > 0 { let _ = portix_rt::syscall::sys_munmap(base, 8192); }
-        if res == 0 && fuera == -12 {
+        if res == 0 && outside == -12 {
             println!("[TEST 1618] sys_mlock2 unaligned address rounded and locked verified");
         } else {
-            println!("[TEST 1618] unexpected: {} fuera={}", res, fuera);
+            println!("[TEST 1618] unexpected: {} fuera={}", res, outside);
         }
     }
 

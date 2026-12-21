@@ -101,26 +101,26 @@ pub(crate) fn run() {
     // [T-159] Antes la prueba pedia 0 al reanudar el pid 1 (de root) desde uid
     // 1001. Ahora: CONT sobre el hijo enganchado con ATTACH da 0 y sobre el pid 1, EPERM.
     {
-        let mut tubo = [-1i32; 2];
-        let _ = portix_rt::syscall::sys_pipe(tubo.as_mut_ptr());
+        let mut pipe_fds = [-1i32; 2];
+        let _ = portix_rt::syscall::sys_pipe(pipe_fds.as_mut_ptr());
         let h = portix_rt::syscall::sys_fork();
         if h == 0 {
-            let _ = portix_rt::syscall::sys_close(tubo[1]);
+            let _ = portix_rt::syscall::sys_close(pipe_fds[1]);
             let mut b = [0u8; 1];
-            let _ = portix_rt::syscall::sys_read(tubo[0], b.as_mut_ptr(), 1);
+            let _ = portix_rt::syscall::sys_read(pipe_fds[0], b.as_mut_ptr(), 1);
             portix_rt::syscall::sys_exit(0);
         }
-        let _ = portix_rt::syscall::sys_close(tubo[0]);
+        let _ = portix_rt::syscall::sys_close(pipe_fds[0]);
         let at = portix_rt::syscall::sys_ptrace(portix_rt::syscall::PTRACE_ATTACH, h, 0, 0);
         let co = portix_rt::syscall::sys_ptrace(portix_rt::syscall::PTRACE_CONT, h, 0, 0);
-        let uno = portix_rt::syscall::sys_ptrace(portix_rt::syscall::PTRACE_CONT, 1, 0, 0);
-        let _ = portix_rt::syscall::sys_close(tubo[1]);
+        let one = portix_rt::syscall::sys_ptrace(portix_rt::syscall::PTRACE_CONT, 1, 0, 0);
+        let _ = portix_rt::syscall::sys_close(pipe_fds[1]);
         let mut st = -1i32;
         if h > 0 { let _ = portix_rt::syscall::sys_waitpid(h as i32, &mut st, 0); }
-        if at == 0 && co == 0 && uno == -1 && st == 0 {
+        if at == 0 && co == 0 && one == -1 && st == 0 {
             println!("[TEST 2973] ptrace_cont: el hijo enganchado sigue con 0; sobre el pid 1, EPERM");
         } else {
-            println!("[TEST 2973] FAIL: attach={} cont_hijo={} cont_pid1={} status={:#x}", at, co, uno, st);
+            println!("[TEST 2973] FAIL: attach={} cont_hijo={} cont_pid1={} status={:#x}", at, co, one, st);
         }
     }
 
@@ -300,9 +300,9 @@ pub(crate) fn run() {
         let mut st = [0u8; 144];
         let f = portix_rt::syscall::sys_fstat(s as i32, st.as_mut_ptr());
         let s2 = portix_rt::syscall::sys_socket(2, 1, 0);
-        let reutilizado = s2 == s;
+        let reused = s2 == s;
         if s2 >= 0 { portix_rt::syscall::sys_close(s2 as i32); }
-        if s >= 0 && c == 0 && w == -9 && f == -9 && reutilizado { // fd cerrado: -EBADF exacto
+        if s >= 0 && c == 0 && w == -9 && f == -9 && reused { // fd cerrado: -EBADF exacto
             println!("[TEST 3003] cierre de socket real: write/fstat sobre fd cerrado fallan ({}, {}) y el fd {} se reutiliza verified", w, f, s);
         } else {
             println!("[TEST 3003] teardown failed: s={} c={} w={} f={} s2={}", s, c, w, f, s2);
@@ -327,18 +327,18 @@ pub(crate) fn run() {
 
     // 3018. Las ioctl LOOP_* dan ENOTTY y no escriben en el buffer
     {
-        let peticiones: [u64; 5] = [0x4C00, 0x4C01, 0x4C04, 0x4C05, 0x4C82];
+        let requests: [u64; 5] = [0x4C00, 0x4C01, 0x4C04, 0x4C05, 0x4C82];
         let mut buf = [0xAAu8; 64];
         let mut enotty = 0;
-        for &p in peticiones.iter() {
+        for &p in requests.iter() {
             let r = portix_rt::syscall::sys_ioctl(0, p, buf.as_mut_ptr() as usize);
             if r == -25 { enotty += 1; } else { println!("[TEST 3018] ioctl 0x{:X} devolvio {}", p, r); }
         }
-        let intacto = buf.iter().all(|&b| b == 0xAA);
-        if enotty == 5 && intacto {
+        let intact = buf.iter().all(|&b| b == 0xAA);
+        if enotty == 5 && intact {
             println!("[TEST 3018] ioctl LOOP_* devuelven ENOTTY (5 de 5) y no tocan el buffer");
         } else {
-            println!("[TEST 3018] FAIL: ENOTTY en {} de 5, buffer intacto={}", enotty, intacto);
+            println!("[TEST 3018] FAIL: ENOTTY en {} de 5, buffer intacto={}", enotty, intact);
         }
     }
 
@@ -421,20 +421,20 @@ pub(crate) fn run() {
     // 3137. Tuberia: 64 KiB escritos por un hijo llegan completos y en orden (el anillo da muchas vueltas)
     {
         let mut fds = [0i32; 2];
-        let (mut total, mut malos, mut st) = (0usize, 0usize, -1i32);
+        let (mut total, mut bad, mut st) = (0usize, 0usize, -1i32);
         if portix_rt::syscall::sys_pipe(fds.as_mut_ptr()) == 0 {
             let h = portix_rt::fork();
             if h == 0 {
                 portix_rt::syscall::sys_close(fds[0]);
-                let mut trozo = [0u8; 4096];
+                let mut chunk = [0u8; 4096];
                 let mut ok = true;
                 for t in 0..16usize {
-                    for (i, b) in trozo.iter_mut().enumerate() { *b = (((t * 4096 + i) * 7) & 0xFF) as u8; }
-                    let mut hecho = 0usize;
-                    while hecho < 4096 {
-                        let w = portix_rt::syscall::sys_write(fds[1], trozo[hecho..].as_ptr(), 4096 - hecho);
+                    for (i, b) in chunk.iter_mut().enumerate() { *b = (((t * 4096 + i) * 7) & 0xFF) as u8; }
+                    let mut done = 0usize;
+                    while done < 4096 {
+                        let w = portix_rt::syscall::sys_write(fds[1], chunk[done..].as_ptr(), 4096 - done);
                         if w <= 0 { ok = false; break; }
-                        hecho += w as usize;
+                        done += w as usize;
                     }
                 }
                 portix_rt::exit(if ok { 0 } else { 1 });
@@ -444,16 +444,16 @@ pub(crate) fn run() {
             loop {
                 let n = portix_rt::syscall::sys_read(fds[0], buf.as_mut_ptr(), buf.len());
                 if n <= 0 { break; }
-                for i in 0..n as usize { if buf[i] != (((total + i) * 7) & 0xFF) as u8 { malos += 1; } }
+                for i in 0..n as usize { if buf[i] != (((total + i) * 7) & 0xFF) as u8 { bad += 1; } }
                 total += n as usize;
             }
             portix_rt::syscall::sys_close(fds[0]);
             if h > 0 { portix_rt::waitpid(h as i32, &mut st, 0); }
         }
-        if total == 65536 && malos == 0 && portix_rt::wifexited(st) && portix_rt::wexitstatus(st) == 0 {
+        if total == 65536 && bad == 0 && portix_rt::wifexited(st) && portix_rt::wexitstatus(st) == 0 {
             println!("[TEST 3137] tuberia: 65536 bytes de un hijo recibidos completos y en orden verified");
         } else {
-            println!("[TEST 3137] tuberia 64 KiB: recibidos={} distintos={} st={:#x}", total, malos, st);
+            println!("[TEST 3137] tuberia 64 KiB: recibidos={} distintos={} st={:#x}", total, bad, st);
         }
     }
 
@@ -493,20 +493,20 @@ pub(crate) fn run() {
         // connect del hijo, accept, eco ida y vuelta; EADDRINUSE y ENOENT comprobados.
         let mut sa = [0u8; 110];
         sa[0] = 1; // AF_UNIX
-        let ruta = b"/tmp/sock3141";
-        sa[2..2 + ruta.len()].copy_from_slice(ruta);
+        let path = b"/tmp/sock3141";
+        sa[2..2 + path.len()].copy_from_slice(path);
         let srv = portix_rt::syscall::sys_socket(1, 1, 0) as i32;
-        let rb = portix_rt::syscall::sys_bind(srv, sa.as_ptr(), 2 + ruta.len() as u32 + 1);
+        let rb = portix_rt::syscall::sys_bind(srv, sa.as_ptr(), 2 + path.len() as u32 + 1);
         let dup = portix_rt::syscall::sys_socket(1, 1, 0) as i32;
-        let rdup = portix_rt::syscall::sys_bind(dup, sa.as_ptr(), 2 + ruta.len() as u32 + 1);
+        let rdup = portix_rt::syscall::sys_bind(dup, sa.as_ptr(), 2 + path.len() as u32 + 1);
         portix_rt::syscall::sys_close(dup);
         let rl = portix_rt::syscall::sys_listen(srv, 4);
-        let mut sin = [0u8; 110]; sin[0] = 1; sin[2..12].copy_from_slice(b"/tmp/nadie");
+        let mut no_name = [0u8; 110]; no_name[0] = 1; no_name[2..12].copy_from_slice(b"/tmp/nadie");
         let pid = fork();
         if pid == 0 {
             let c = portix_rt::syscall::sys_socket(1, 1, 0) as i32;
-            let rn = portix_rt::syscall::sys_connect(c, sin.as_ptr(), 13);
-            let rc = portix_rt::syscall::sys_connect(c, sa.as_ptr(), 2 + ruta.len() as u32 + 1);
+            let rn = portix_rt::syscall::sys_connect(c, no_name.as_ptr(), 13);
+            let rc = portix_rt::syscall::sys_connect(c, sa.as_ptr(), 2 + path.len() as u32 + 1);
             let w = portix_rt::syscall::sys_write(c, b"hola-unix".as_ptr(), 9);
             let mut r = [0u8; 16];
             let n = portix_rt::syscall::sys_read(c, r.as_mut_ptr(), 16);
@@ -520,11 +520,11 @@ pub(crate) fn run() {
         let mut st = 0; waitpid(pid as i32, &mut st, 0);
         if a >= 0 { portix_rt::syscall::sys_close(a); }
         portix_rt::syscall::sys_close(srv);
-        let hijo = portix_rt::wexitstatus(st);
-        if srv >= 0 && rb == 0 && rdup == -98 && rl == 0 && a >= 0 && n == 9 && &buf[..9] == b"hola-unix" && w == 7 && hijo == 0 {
+        let child = portix_rt::wexitstatus(st);
+        if srv >= 0 && rb == 0 && rdup == -98 && rl == 0 && a >= 0 && n == 9 && &buf[..9] == b"hola-unix" && w == 7 && child == 0 {
             println!("[TEST 3141] AF_UNIX con nombre real: bind+listen en /tmp/sock3141, connect del hijo, accept y eco ida/vuelta (EADDRINUSE={}, ENOENT en el hijo) verified", rdup);
         } else {
-            println!("[TEST 3141] af_unix failed: srv={} bind={} dup={} listen={} accept={} n={} w={} hijo={}", srv, rb, rdup, rl, a, n, w, hijo);
+            println!("[TEST 3141] af_unix failed: srv={} bind={} dup={} listen={} accept={} n={} w={} hijo={}", srv, rb, rdup, rl, a, n, w, child);
         }
     }
 
@@ -545,8 +545,8 @@ pub(crate) fn run() {
             portix_rt::syscall::sys_pipe(pp.as_mut_ptr());
             portix_rt::syscall::sys_write(pp[1], b"fd-viajero".as_ptr(), 10);
             portix_rt::syscall::sys_close(pp[1]);
-            let datos = b"hola";
-            let iov = [datos.as_ptr() as usize, 4usize];
+            let data = b"hola";
+            let iov = [data.as_ptr() as usize, 4usize];
             let mut cmsg = [0u8; 24];
             cmsg[0..8].copy_from_slice(&20u64.to_ne_bytes()); // CMSG_LEN(4)
             cmsg[8..12].copy_from_slice(&1i32.to_ne_bytes());  // SOL_SOCKET
@@ -572,12 +572,12 @@ pub(crate) fn run() {
         let r1 = portix_rt::syscall::sys_recvmsg(sv[0], &mut rh as *mut _, 0);
         let clen = u64::from_ne_bytes([rc[0],rc[1],rc[2],rc[3],rc[4],rc[5],rc[6],rc[7]]);
         let lvl = i32::from_ne_bytes([rc[8],rc[9],rc[10],rc[11]]); let tp = i32::from_ne_bytes([rc[12],rc[13],rc[14],rc[15]]);
-        let nuevo = i32::from_ne_bytes([rc[16],rc[17],rc[18],rc[19]]);
+        let new = i32::from_ne_bytes([rc[16],rc[17],rc[18],rc[19]]);
         let mut stt = 0; waitpid(pid as i32, &mut stt, 0);
-        let mut viaje = [0u8; 16];
-        let nv = if r1 == 4 && nuevo > 2 { portix_rt::syscall::sys_read(nuevo, viaje.as_mut_ptr(), 16) } else { -1 };
-        let eof = if nv == 10 { portix_rt::syscall::sys_read(nuevo, viaje.as_mut_ptr(), 16) } else { -1 };
-        if nuevo > 2 { portix_rt::syscall::sys_close(nuevo); }
+        let mut trip = [0u8; 16];
+        let nv = if r1 == 4 && new > 2 { portix_rt::syscall::sys_read(new, trip.as_mut_ptr(), 16) } else { -1 };
+        let eof = if nv == 10 { portix_rt::syscall::sys_read(new, trip.as_mut_ptr(), 16) } else { -1 };
+        if new > 2 { portix_rt::syscall::sys_close(new); }
         // Mensaje 3 (sin fds) y mensaje 4 (fd que no recogemos: MSG_CTRUNC)
         let mut rh3 = portix_rt::syscall::MsgHdr { msg_name: 0, msg_namelen: 0, msg_iov: riov.as_ptr() as usize, msg_iovlen: 1, msg_control: rc.as_mut_ptr() as usize, msg_controllen: 32, msg_flags: 0 };
         let r3 = portix_rt::syscall::sys_recvmsg(sv[0], &mut rh3 as *mut _, 0);
@@ -586,12 +586,12 @@ pub(crate) fn run() {
         let ff = portix_rt::syscall::sys_open(b"/tmp\0".as_ptr(), 0) as i32;
         let notsock = portix_rt::syscall::sys_sendmsg(ff, &rh3 as *const _, 0);
         portix_rt::syscall::sys_close(ff); portix_rt::syscall::sys_close(sv[0]); portix_rt::syscall::sys_close(sv[1]);
-        let hijo = portix_rt::wexitstatus(stt);
-        if rsp == 0 && r1 == 4 && &rx == b"hola" && rh.msg_controllen == 24 && clen == 20 && lvl == 1 && tp == 1 && nuevo > 2 && nuevo != sv[0] && nuevo != sv[1]
-            && nv == 10 && &viaje[..10] == b"fd-viajero" && eof == 0 && r3 == 4 && rh3.msg_controllen == 0 && r4 == 4 && (rh4.msg_flags & 0x8) != 0 && notsock == -88 && hijo == 0 {
-            println!("[TEST 3142] SCM_RIGHTS real: el padre recibe por recvmsg un fd nuevo ({}) con el extremo de tuberia enviado por el hijo, lee 'fd-viajero' tras el cierre del original, EBADF/ENOTSOCK y MSG_CTRUNC sin buffer de control verified", nuevo);
+        let child = portix_rt::wexitstatus(stt);
+        if rsp == 0 && r1 == 4 && &rx == b"hola" && rh.msg_controllen == 24 && clen == 20 && lvl == 1 && tp == 1 && new > 2 && new != sv[0] && new != sv[1]
+            && nv == 10 && &trip[..10] == b"fd-viajero" && eof == 0 && r3 == 4 && rh3.msg_controllen == 0 && r4 == 4 && (rh4.msg_flags & 0x8) != 0 && notsock == -88 && child == 0 {
+            println!("[TEST 3142] SCM_RIGHTS real: el padre recibe por recvmsg un fd nuevo ({}) con el extremo de tuberia enviado por el hijo, lee 'fd-viajero' tras el cierre del original, EBADF/ENOTSOCK y MSG_CTRUNC sin buffer de control verified", new);
         } else {
-            println!("[TEST 3142] scm_rights failed: sp={} r1={} rx={:?} clen={} hdrlen={} lvl={} tp={} nuevo={} nv={} eof={} r3={} c3={} r4={} f4={:#x} notsock={} hijo={}", rsp, r1, rx, clen, rh.msg_controllen, lvl, tp, nuevo, nv, eof, r3, rh3.msg_controllen, r4, rh4.msg_flags, notsock, hijo);
+            println!("[TEST 3142] scm_rights failed: sp={} r1={} rx={:?} clen={} hdrlen={} lvl={} tp={} nuevo={} nv={} eof={} r3={} c3={} r4={} f4={:#x} notsock={} hijo={}", rsp, r1, rx, clen, rh.msg_controllen, lvl, tp, new, nv, eof, r3, rh3.msg_controllen, r4, rh4.msg_flags, notsock, child);
         }
     }
 
@@ -601,33 +601,33 @@ pub(crate) fn run() {
         // stat dice S_IFIFO; el hijo abre O_WRONLY y escribe; el padre abre
         // O_RDONLY, lee los mismos bytes y recibe EOF al cerrar el hijo.
         // Tambien: O_WRONLY|O_NONBLOCK sin lector -> ENXIO; mknod repetido -> EEXIST.
-        let ruta = b"/tmp/fifo3143\0";
-        let _ = portix_rt::syscall::sys_unlink(ruta.as_ptr());
-        let rm = portix_rt::syscall::sys_mknod(ruta.as_ptr(), 0o010000 | 0o644, 0);
-        let rdup = portix_rt::syscall::sys_mknod(ruta.as_ptr(), 0o010000 | 0o644, 0);
+        let path = b"/tmp/fifo3143\0";
+        let _ = portix_rt::syscall::sys_unlink(path.as_ptr());
+        let rm = portix_rt::syscall::sys_mknod(path.as_ptr(), 0o010000 | 0o644, 0);
+        let rdup = portix_rt::syscall::sys_mknod(path.as_ptr(), 0o010000 | 0o644, 0);
         let mut st = [0u8; 144];
-        let rs = portix_rt::syscall::sys_stat(ruta.as_ptr(), st.as_mut_ptr());
-        let modo = u32::from_le_bytes([st[24], st[25], st[26], st[27]]);
-        let enxio = portix_rt::syscall::sys_open(ruta.as_ptr(), 0x1 | 0x800);
+        let rs = portix_rt::syscall::sys_stat(path.as_ptr(), st.as_mut_ptr());
+        let mode = u32::from_le_bytes([st[24], st[25], st[26], st[27]]);
+        let enxio = portix_rt::syscall::sys_open(path.as_ptr(), 0x1 | 0x800);
         let pid = fork();
         if pid == 0 {
-            let w = portix_rt::syscall::sys_open(ruta.as_ptr(), 0x1) as i32;
+            let w = portix_rt::syscall::sys_open(path.as_ptr(), 0x1) as i32;
             let n = if w >= 0 { portix_rt::syscall::sys_write(w, b"fifo-3143".as_ptr(), 9) } else { -1 };
             if w >= 0 { portix_rt::syscall::sys_close(w); }
             exit(if n == 9 { 0 } else { 7 });
         }
-        let r = portix_rt::syscall::sys_open(ruta.as_ptr(), 0x0) as i32;
+        let r = portix_rt::syscall::sys_open(path.as_ptr(), 0x0) as i32;
         let mut buf = [0u8; 16];
         let n = if r >= 0 { portix_rt::syscall::sys_read(r, buf.as_mut_ptr(), 16) } else { -1 };
         let mut stt = 0; waitpid(pid as i32, &mut stt, 0);
         let eof = if r >= 0 { portix_rt::syscall::sys_read(r, buf.as_mut_ptr(), 16) } else { -1 };
         if r >= 0 { portix_rt::syscall::sys_close(r); }
-        let hijo = portix_rt::wexitstatus(stt);
-        let _ = portix_rt::syscall::sys_unlink(ruta.as_ptr());
-        if rm == 0 && rdup == -17 && rs == 0 && (modo & 0o170000) == 0o010000 && enxio == -6 && r >= 0 && n == 9 && &buf[..9] == b"fifo-3143" && eof == 0 && hijo == 0 {
-            println!("[TEST 3143] FIFO con nombre real: mknod S_IFIFO (stat modo=0{:o}), EEXIST, ENXIO sin lector, hijo escribe 9 bytes y padre los lee por la ruta con EOF al cerrar verified", modo);
+        let child = portix_rt::wexitstatus(stt);
+        let _ = portix_rt::syscall::sys_unlink(path.as_ptr());
+        if rm == 0 && rdup == -17 && rs == 0 && (mode & 0o170000) == 0o010000 && enxio == -6 && r >= 0 && n == 9 && &buf[..9] == b"fifo-3143" && eof == 0 && child == 0 {
+            println!("[TEST 3143] FIFO con nombre real: mknod S_IFIFO (stat modo=0{:o}), EEXIST, ENXIO sin lector, hijo escribe 9 bytes y padre los lee por la ruta con EOF al cerrar verified", mode);
         } else {
-            println!("[TEST 3143] fifo failed: mknod={} dup={} stat={} modo=0{:o} enxio={} r={} n={} eof={} hijo={}", rm, rdup, rs, modo, enxio, r, n, eof, hijo);
+            println!("[TEST 3143] fifo failed: mknod={} dup={} stat={} modo=0{:o} enxio={} r={} n={} eof={} hijo={}", rm, rdup, rs, mode, enxio, r, n, eof, child);
         }
     }
 
@@ -687,20 +687,20 @@ pub(crate) fn run() {
     // DONTNEED descartara nada.
     {
         let addr = portix_rt::syscall::sys_mmap(0, 4096, 3, 0x22);
-        let (mut r0, mut r3, mut r4, mut rbad, mut tras) = (-99i64, -99i64, -99i64, -99i64, 0xFFu8);
+        let (mut r0, mut r3, mut r4, mut rbad, mut then_buf) = (-99i64, -99i64, -99i64, -99i64, 0xFFu8);
         if addr > 0 {
             unsafe { core::ptr::write_volatile(addr as *mut u8, 0x5A); }
             r0 = portix_rt::syscall::sys_madvise(addr as usize, 4096, 0);
             r3 = portix_rt::syscall::sys_madvise(addr as usize, 4096, 3);
             r4 = portix_rt::syscall::sys_madvise(addr as usize, 4096, 4);
-            tras = unsafe { core::ptr::read_volatile(addr as *const u8) };
+            then_buf = unsafe { core::ptr::read_volatile(addr as *const u8) };
             rbad = portix_rt::syscall::sys_madvise(addr as usize, 4096, 9999);
             portix_rt::syscall::sys_munmap(addr as usize, 4096);
         }
-        if addr > 0 && r0 == 0 && r3 == 0 && r4 == 0 && tras == 0 && rbad == -22 {
+        if addr > 0 && r0 == 0 && r3 == 0 && r4 == 0 && then_buf == 0 && rbad == -22 {
             println!("[TEST 3148] sys_madvise: normal y willneed aceptados, dontneed descarta la pagina (relee 0), consejo invalido EINVAL");
         } else {
-            println!("[TEST 3148] madvise failed: {} {} {} tras_dontneed={:#x} {}", r0, r3, r4, tras, rbad);
+            println!("[TEST 3148] madvise failed: {} {} {} tras_dontneed={:#x} {}", r0, r3, r4, then_buf, rbad);
         }
     }
 
@@ -728,22 +728,22 @@ pub(crate) fn run() {
         if addr > 0 {
             let a = addr as usize;
             unsafe { core::ptr::write_volatile(a as *mut u64, 0x1234_5678_9ABC_DEF0); }
-            let hijo = portix_rt::process::fork();
-            if hijo == 0 {
-                let visto = unsafe { core::ptr::read_volatile(a as *const u64) };
+            let child = portix_rt::process::fork();
+            if child == 0 {
+                let seen = unsafe { core::ptr::read_volatile(a as *const u64) };
                 unsafe { core::ptr::write_volatile((a + 8) as *mut u64, 0x0FED_CBA9_8765_4321); }
-                portix_rt::process::exit(if visto == 0x1234_5678_9ABC_DEF0 { 3 } else { 4 });
+                portix_rt::process::exit(if seen == 0x1234_5678_9ABC_DEF0 { 3 } else { 4 });
             }
             let mut st = 0i32;
-            let esperado = if hijo > 0 { portix_rt::process::waitpid(hijo as i32, &mut st, 0) } else { -1 };
+            let expected = if child > 0 { portix_rt::process::waitpid(child as i32, &mut st, 0) } else { -1 };
             let val = unsafe { core::ptr::read_volatile(a as *const u64) };
-            let del_hijo = unsafe { core::ptr::read_volatile((a + 8) as *const u64) };
+            let from_child = unsafe { core::ptr::read_volatile((a + 8) as *const u64) };
             portix_rt::syscall::sys_munmap(a, 4096);
-            if val == 0x1234_5678_9ABC_DEF0 && esperado == hijo && portix_rt::process::wifexited(st)
-                && portix_rt::process::wexitstatus(st) == 3 && del_hijo == 0x0FED_CBA9_8765_4321 {
+            if val == 0x1234_5678_9ABC_DEF0 && expected == child && portix_rt::process::wifexited(st)
+                && portix_rt::process::wexitstatus(st) == 3 && from_child == 0x0FED_CBA9_8765_4321 {
                 println!("[TEST 3150] map_shared | map_anonymous shared memory allocation verified");
             } else {
-                println!("[TEST 3150] shared memory mismatch: val={:#x} del_hijo={:#x} hijo={} st={:#x}", val, del_hijo, hijo, st);
+                println!("[TEST 3150] shared memory mismatch: val={:#x} del_hijo={:#x} hijo={} st={:#x}", val, from_child, child, st);
             }
         } else {
             println!("[TEST 3150] map_shared | map_anonymous mmap failed: {}", addr);

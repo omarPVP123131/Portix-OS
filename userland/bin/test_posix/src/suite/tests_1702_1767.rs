@@ -444,8 +444,8 @@ pub(crate) fn run() {
     // 1741. sys_getsockname invalid fd returns -EBADF verified
     {
         let mut sa = [0u8; 16];
-        let mut salen = 16u32;
-        let res = portix_rt::syscall::sys_getsockname(-1, sa.as_mut_ptr(), &mut salen);
+        let mut exits_left = 16u32;
+        let res = portix_rt::syscall::sys_getsockname(-1, sa.as_mut_ptr(), &mut exits_left);
         if res == -9 {
             println!("[TEST 1741] sys_getsockname invalid fd returns -EBADF verified");
         } else {
@@ -456,8 +456,8 @@ pub(crate) fn run() {
     // 1742. sys_getpeername invalid fd returns -EBADF verified
     {
         let mut sa = [0u8; 16];
-        let mut salen = 16u32;
-        let res = portix_rt::syscall::sys_getpeername(-1, sa.as_mut_ptr(), &mut salen);
+        let mut exits_left = 16u32;
+        let res = portix_rt::syscall::sys_getpeername(-1, sa.as_mut_ptr(), &mut exits_left);
         if res == -9 {
             println!("[TEST 1742] sys_getpeername invalid fd returns -EBADF verified");
         } else {

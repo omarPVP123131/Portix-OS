@@ -39,12 +39,12 @@ pub(crate) fn run(my_pid: u64) {
         let mut cur: u64 = 0;
         let r2 = portix_rt::syscall::sys_sigprocmask(0, core::ptr::null(), &mut cur);
         let r3 = portix_rt::syscall::sys_sigprocmask(1 /*SIG_UNBLOCK*/, &set, core::ptr::null_mut());
-        let mut fin: u64 = 0;
-        let r4 = portix_rt::syscall::sys_sigprocmask(0, core::ptr::null(), &mut fin);
-        if r1 == 0 && r2 == 0 && r3 == 0 && r4 == 0 && (cur & set) == set && (fin & set) == 0 {
-            println!("[TEST 2757] sigprocmask de 64 bits: bits 40 y 63 bloqueados ({:#x}) y desbloqueados ({:#x}) verified", cur, fin);
+        let mut end: u64 = 0;
+        let r4 = portix_rt::syscall::sys_sigprocmask(0, core::ptr::null(), &mut end);
+        if r1 == 0 && r2 == 0 && r3 == 0 && r4 == 0 && (cur & set) == set && (end & set) == 0 {
+            println!("[TEST 2757] sigprocmask de 64 bits: bits 40 y 63 bloqueados ({:#x}) y desbloqueados ({:#x}) verified", cur, end);
         } else {
-            println!("[TEST 2757] sigset 64 failed: r={} {} {} {} cur={:#x} fin={:#x}", r1, r2, r3, r4, cur, fin);
+            println!("[TEST 2757] sigset 64 failed: r={} {} {} {} cur={:#x} fin={:#x}", r1, r2, r3, r4, cur, end);
         }
     }
 
@@ -55,21 +55,21 @@ pub(crate) fn run(my_pid: u64) {
         // [2.2.0] Configuracion de verdad: la accion vigente de 33 es SIG_DFL; SIGKILL,
         // SIGSTOP, 0 y 65 no se pueden configurar (-EINVAL); fijar SIG_IGN en 33 se lee
         // de vuelta y se restaura.
-        let mut vieja = portix_rt::syscall::SigAction { sa_handler: 7, sa_flags: 7, sa_mask: 7 };
-        let rq = portix_rt::syscall::sys_sigaction(sig, core::ptr::null(), &mut vieja);
+        let mut old_value = portix_rt::syscall::SigAction { sa_handler: 7, sa_flags: 7, sa_mask: 7 };
+        let rq = portix_rt::syscall::sys_sigaction(sig, core::ptr::null(), &mut old_value);
         let ign = portix_rt::syscall::SigAction { sa_handler: portix_rt::syscall::SIG_IGN, sa_flags: 0, sa_mask: 0 };
         let rk = portix_rt::syscall::sys_sigaction(9, &ign, core::ptr::null_mut());
         let rs = portix_rt::syscall::sys_sigaction(19, &ign, core::ptr::null_mut());
         let r0 = portix_rt::syscall::sys_sigaction(0, &ign, core::ptr::null_mut());
         let r65 = portix_rt::syscall::sys_sigaction(65, core::ptr::null(), core::ptr::null_mut());
         let ri = portix_rt::syscall::sys_sigaction(sig, &ign, core::ptr::null_mut());
-        let mut leida = portix_rt::syscall::SigAction { sa_handler: 7, sa_flags: 0, sa_mask: 0 };
-        let rl = portix_rt::syscall::sys_sigaction(sig, &vieja, &mut leida);
-        if ret == 0 && rq == 0 && vieja.sa_handler == portix_rt::syscall::SIG_DFL && rk == -22 && rs == -22
-            && r0 == -22 && r65 == -22 && ri == 0 && rl == 0 && leida.sa_handler == portix_rt::syscall::SIG_IGN {
+        let mut read_back = portix_rt::syscall::SigAction { sa_handler: 7, sa_flags: 0, sa_mask: 0 };
+        let rl = portix_rt::syscall::sys_sigaction(sig, &old_value, &mut read_back);
+        if ret == 0 && rq == 0 && old_value.sa_handler == portix_rt::syscall::SIG_DFL && rk == -22 && rs == -22
+            && r0 == -22 && r65 == -22 && ri == 0 && rl == 0 && read_back.sa_handler == portix_rt::syscall::SIG_IGN {
             println!("[TEST 2758] sigaction configuration for real-time signal handlers verified (signal={})", sig);
         } else {
-            println!("[TEST 2758] sigaction failed: ret={} rq={} vieja={} rk={} rs={} r0={} r65={} ri={} rl={} leida={}", ret, rq, vieja.sa_handler, rk, rs, r0, r65, ri, rl, leida.sa_handler);
+            println!("[TEST 2758] sigaction failed: ret={} rq={} vieja={} rk={} rs={} r0={} r65={} ri={} rl={} leida={}", ret, rq, old_value.sa_handler, rk, rs, r0, r65, ri, rl, read_back.sa_handler);
         }
     }
 
@@ -97,7 +97,7 @@ pub(crate) fn run(my_pid: u64) {
         let rq = portix_rt::syscall::sys_rt_sigqueueinfo(yo, sig, info.as_ptr() as usize);
         for _ in 0..50 { if SI_INFO_PTR.load(Ordering::SeqCst) != 0 { break; } portix_rt::syscall::sys_sched_yield(); }
         let p1 = SI_INFO_PTR.load(Ordering::SeqCst);
-        let (signo1, code1, pid1, val1, masc1) = (SI_SIGNO.load(Ordering::SeqCst), SI_CODE.load(Ordering::SeqCst) as i64, SI_PID.load(Ordering::SeqCst), SI_VALUE.load(Ordering::SeqCst), SI_MASCARA.load(Ordering::SeqCst));
+        let (signal_1, code1, pid1, val1, masc1) = (SEEN_SIGNAL.load(Ordering::SeqCst), SI_CODE.load(Ordering::SeqCst) as i64, SI_PID.load(Ordering::SeqCst), SI_VALUE.load(Ordering::SeqCst), SI_MASCARA.load(Ordering::SeqCst));
         // Segunda entrega por kill(2): si_code debe ser SI_USER (0) y si_value 0.
         SI_INFO_PTR.store(0, Ordering::SeqCst);
         let rk = portix_rt::syscall::sys_kill(yo, sig);
@@ -117,12 +117,12 @@ pub(crate) fn run(my_pid: u64) {
         let dfl = portix_rt::syscall::SigAction::default();
         let _ = portix_rt::sigaction(sig, Some(&dfl), None);
         let mascara_ok = (masc1 & (1u64 << 10)) != 0 && (masc1 & (1u64 << sig)) != 0 && (masc1 & (1u64 << 28)) == 0;
-        if r1.is_ok() && rq == 0 && p1 != 0 && signo1 == sig as u64 && code1 == -1 && pid1 == yo as u64 && val1 == 0xC0FFEE
+        if r1.is_ok() && rq == 0 && p1 != 0 && signal_1 == sig as u64 && code1 == -1 && pid1 == yo as u64 && val1 == 0xC0FFEE
             && rk == 0 && code2 == 0 && val2 == 0 && pid2 == yo as u64 && r2.is_ok() && rk2 == 0 && p3 == 0
             && old2.sa_mask == (1u64 << 10) && old2.sa_flags == (0x4 | 0x1000_0000) && rperm == -1 && mascara_ok {
-            println!("[TEST 2759] SA_SIGINFO real: siginfo_t con si_signo={} si_code=SI_QUEUE si_pid={} si_value=0xC0FFEE via rt_sigqueueinfo, SI_USER via kill, puntero nulo sin SA_SIGINFO, sa_mask aplicada (no sa_flags) y EPERM al falsificar si_code verified", signo1, pid1);
+            println!("[TEST 2759] SA_SIGINFO real: siginfo_t con si_signo={} si_code=SI_QUEUE si_pid={} si_value=0xC0FFEE via rt_sigqueueinfo, SI_USER via kill, puntero nulo sin SA_SIGINFO, sa_mask aplicada (no sa_flags) y EPERM al falsificar si_code verified", signal_1, pid1);
         } else {
-            println!("[TEST 2759] sa_siginfo failed: r1={} rq={} p1={:#x} signo={} code={} pid={} val={:#x} masc={:#x} rk={} code2={} val2={} r2={} p3={:#x} oldmask={:#x} oldflags={:#x} rperm={}", r1.is_ok(), rq, p1, signo1, code1, pid1, val1, masc1, rk, code2, val2, r2.is_ok(), p3, old2.sa_mask, old2.sa_flags, rperm);
+            println!("[TEST 2759] sa_siginfo failed: r1={} rq={} p1={:#x} signo={} code={} pid={} val={:#x} masc={:#x} rk={} code2={} val2={} r2={} p3={:#x} oldmask={:#x} oldflags={:#x} rperm={}", r1.is_ok(), rq, p1, signal_1, code1, pid1, val1, masc1, rk, code2, val2, r2.is_ok(), p3, old2.sa_mask, old2.sa_flags, rperm);
         }
     }
 
@@ -133,52 +133,52 @@ pub(crate) fn run(my_pid: u64) {
         // entregarse las CUATRO instancias (no una por senal) en orden POSIX:
         // primero la senal de menor numero (34), y las de 35 en orden FIFO.
         // Ademas la cola tiene capacidad finita: la instancia 33 devuelve EAGAIN.
-        let act = portix_rt::syscall::SigAction { sa_handler: rt_orden_handler as *const () as usize, sa_flags: 0x4, sa_mask: 0 };
+        let act = portix_rt::syscall::SigAction { sa_handler: rt_order_handler as *const () as usize, sa_flags: 0x4, sa_mask: 0 };
         let r34 = portix_rt::sigaction(34, Some(&act), None);
         let r35 = portix_rt::sigaction(35, Some(&act), None);
         let yo = portix_rt::getpid() as i32;
-        let bloque: u64 = (1u64 << 34) | (1u64 << 35);
-        let mut antes: u64 = 0;
-        let rb = portix_rt::syscall::sys_sigprocmask(0, &bloque as *const u64, &mut antes as *mut u64);
+        let block: u64 = (1u64 << 34) | (1u64 << 35);
+        let mut before: u64 = 0;
+        let rb = portix_rt::syscall::sys_sigprocmask(0, &block as *const u64, &mut before as *mut u64);
         RT_N.store(0, Ordering::SeqCst);
-        let enviar = |sig: i32, val: u64| -> i32 {
+        let send = |sig: i32, val: u64| -> i32 {
             let mut info = [0u8; 128];
             info[0..4].copy_from_slice(&sig.to_ne_bytes());
             info[8..12].copy_from_slice(&(-1i32).to_ne_bytes());
             info[24..32].copy_from_slice(&val.to_ne_bytes());
             portix_rt::syscall::sys_rt_sigqueueinfo(yo, sig, info.as_ptr() as usize)
         };
-        let e1 = enviar(35, 1); let e2 = enviar(35, 2); let e3 = enviar(34, 3); let e4 = enviar(35, 4);
-        let entregadas_bloqueadas = RT_N.load(Ordering::SeqCst);
+        let e1 = send(35, 1); let e2 = send(35, 2); let e3 = send(34, 3); let e4 = send(35, 4);
+        let delivered_blocked = RT_N.load(Ordering::SeqCst);
         // Saturar la cola: ya hay 4; caben 28 mas; la 33 debe fallar con EAGAIN.
-        let mut ok_extra = 0; let mut r_lleno = 0;
-        for i in 0..29 { let r = enviar(35, 100 + i); if i < 28 { if r == 0 { ok_extra += 1; } } else { r_lleno = r; } }
+        let mut ok_extra = 0; let mut r_full = 0;
+        for i in 0..29 { let r = send(35, 100 + i); if i < 28 { if r == 0 { ok_extra += 1; } } else { r_full = r; } }
         let mut pend: u64 = 0;
         let rp = portix_rt::syscall::sys_sigpending(&mut pend as *mut u64);
-        let ru = portix_rt::syscall::sys_sigprocmask(1, &bloque as *const u64, core::ptr::null_mut());
+        let ru = portix_rt::syscall::sys_sigprocmask(1, &block as *const u64, core::ptr::null_mut());
         for _ in 0..400 { if RT_N.load(Ordering::SeqCst) >= 32 { break; } portix_rt::syscall::sys_sched_yield(); }
         let n = RT_N.load(Ordering::SeqCst);
-        let o: [u64; 4] = [RT_ORDEN[0].load(Ordering::SeqCst), RT_ORDEN[1].load(Ordering::SeqCst), RT_ORDEN[2].load(Ordering::SeqCst), RT_ORDEN[3].load(Ordering::SeqCst)];
+        let o: [u64; 4] = [RT_ORDER[0].load(Ordering::SeqCst), RT_ORDER[1].load(Ordering::SeqCst), RT_ORDER[2].load(Ordering::SeqCst), RT_ORDER[3].load(Ordering::SeqCst)];
         // [CICLO 48, lote 8] sigtimedwait REAL sobre la cola: con 35 bloqueada se
         // encola 35:777 y se recoge sin manejador, con su si_value; vacio -> EAGAIN.
-        let rb2 = portix_rt::syscall::sys_sigprocmask(0, &bloque as *const u64, core::ptr::null_mut());
-        let e5 = enviar(35, 777);
+        let rb2 = portix_rt::syscall::sys_sigprocmask(0, &block as *const u64, core::ptr::null_mut());
+        let e5 = send(35, 777);
         let mut si = [0u8; 128];
         let ts0 = [0i64, 0i64];
-        let sw = portix_rt::syscall::sys_rt_sigtimedwait(&bloque as *const u64 as usize, si.as_mut_ptr() as usize, ts0.as_ptr() as usize, 8);
+        let sw = portix_rt::syscall::sys_rt_sigtimedwait(&block as *const u64 as usize, si.as_mut_ptr() as usize, ts0.as_ptr() as usize, 8);
         let sw_val = u64::from_ne_bytes([si[24],si[25],si[26],si[27],si[28],si[29],si[30],si[31]]);
         let sw_code = i32::from_ne_bytes([si[8],si[9],si[10],si[11]]);
-        let sw_vacio = portix_rt::syscall::sys_rt_sigtimedwait(&bloque as *const u64 as usize, 0, ts0.as_ptr() as usize, 8);
-        let ru2 = portix_rt::syscall::sys_sigprocmask(1, &bloque as *const u64, core::ptr::null_mut());
-        let sigtimedwait_ok = rb2 == 0 && e5 == 0 && sw == 35 && sw_val == 777 && sw_code == -1 && sw_vacio == -11 && ru2 == 0 && RT_N.load(Ordering::SeqCst) == 32;
+        let sw_empty = portix_rt::syscall::sys_rt_sigtimedwait(&block as *const u64 as usize, 0, ts0.as_ptr() as usize, 8);
+        let ru2 = portix_rt::syscall::sys_sigprocmask(1, &block as *const u64, core::ptr::null_mut());
+        let sigtimedwait_ok = rb2 == 0 && e5 == 0 && sw == 35 && sw_val == 777 && sw_code == -1 && sw_empty == -11 && ru2 == 0 && RT_N.load(Ordering::SeqCst) == 32;
         let dfl = portix_rt::syscall::SigAction::default();
         let _ = portix_rt::sigaction(34, Some(&dfl), None); let _ = portix_rt::sigaction(35, Some(&dfl), None);
-        let esperado = [(34u64 << 32) | 3, (35u64 << 32) | 1, (35u64 << 32) | 2, (35u64 << 32) | 4];
-        if r34.is_ok() && r35.is_ok() && rb == 0 && e1 == 0 && e2 == 0 && e3 == 0 && e4 == 0 && entregadas_bloqueadas == 0
-            && ok_extra == 28 && r_lleno == -11 && rp == 0 && (pend & bloque) == bloque && ru == 0 && n == 32 && o == esperado && sigtimedwait_ok {
+        let expected = [(34u64 << 32) | 3, (35u64 << 32) | 1, (35u64 << 32) | 2, (35u64 << 32) | 4];
+        if r34.is_ok() && r35.is_ok() && rb == 0 && e1 == 0 && e2 == 0 && e3 == 0 && e4 == 0 && delivered_blocked == 0
+            && ok_extra == 28 && r_full == -11 && rp == 0 && (pend & block) == block && ru == 0 && n == 32 && o == expected && sigtimedwait_ok {
             println!("[TEST 2760] Cola RT real: 4 instancias encoladas bloqueadas se entregan todas al desbloquear en orden POSIX (34:3, 35:1, 35:2, 35:4), 32 entregas en total, EAGAIN con la cola llena y sigtimedwait recoge 35:777 de la cola verified");
         } else {
-            println!("[TEST 2760] rt queue failed: r34={} r35={} rb={} e={} {} {} {} bloq={} extra={} lleno={} rp={} pend={:#x} ru={} n={} orden={:#x} {:#x} {:#x} {:#x} stw={} {} {} {} {}", r34.is_ok(), r35.is_ok(), rb, e1, e2, e3, e4, entregadas_bloqueadas, ok_extra, r_lleno, rp, pend, ru, n, o[0], o[1], o[2], o[3], sw, sw_val, sw_code, sw_vacio, rb2);
+            println!("[TEST 2760] rt queue failed: r34={} r35={} rb={} e={} {} {} {} bloq={} extra={} lleno={} rp={} pend={:#x} ru={} n={} orden={:#x} {:#x} {:#x} {:#x} stw={} {} {} {} {}", r34.is_ok(), r35.is_ok(), rb, e1, e2, e3, e4, delivered_blocked, ok_extra, r_full, rp, pend, ru, n, o[0], o[1], o[2], o[3], sw, sw_val, sw_code, sw_empty, rb2);
         }
     }
 
@@ -259,15 +259,15 @@ pub(crate) fn run(my_pid: u64) {
         // T-189 open(O_WRONLY|O_TRUNC) da EACCES, como en Linux. Un fichero
         // propio comprueba lo mismo (escribir y releer idéntico) sin depender
         // de quién pasó antes por /tmp.
-        let ruta = "/tmp/test_posix_2772.txt";
+        let file_path = "/tmp/test_posix_2772.txt";
         let test_content = b"// pvi persistent test content\nfn test() { return 42; }\n";
         // [T-233] El errno de cada llamada: «wr=false» solo no decía qué fallaba.
-        let wr = portix_rt::fs::write(ruta, test_content);
-        let rd = portix_rt::fs::read(ruta);
+        let wr = portix_rt::fs::write(file_path, test_content);
+        let rd = portix_rt::fs::read(file_path);
         let wr_ok = wr.is_ok();
         let rd_ok = rd.as_ref().map(|v| v.as_slice() == &test_content[..]).unwrap_or(false);
         if wr_ok && rd_ok {
-            println!("[TEST 2772] persistencia de un fichero del editor: escrito y releido identico en {}", ruta);
+            println!("[TEST 2772] persistencia de un fichero del editor: escrito y releido identico en {}", file_path);
         } else {
             let st = portix_rt::fs::stat("/tmp").map(|s| s.st_mode).unwrap_or(0);
             println!("[TEST 2772] editor persistence failed: wr={}, rd={} (write={:?}, read={:?}, /tmp modo={:o})",

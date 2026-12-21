@@ -11,42 +11,42 @@ pub(crate) fn run() {
         // [CICLO 47] Prueba REAL que sustituye a la tautologica retirada en el ciclo 46.
         // 64 paginas compartidas por COW: el hijo escribe en TODAS y el padre no ve ninguna.
         let n = 64 * 4096;
-        let mut zona: Vec<u8> = alloc::vec![0x11u8; n];
+        let mut region: Vec<u8> = alloc::vec![0x11u8; n];
         let pid = fork();
         if pid == 0 {
-            let mut i = 0; while i < n { zona[i] = 0xEE; i += 4096; }
-            let mut ok = true; let mut i = 0; while i < n { if zona[i] != 0xEE { ok = false; } i += 4096; }
+            let mut i = 0; while i < n { region[i] = 0xEE; i += 4096; }
+            let mut ok = true; let mut i = 0; while i < n { if region[i] != 0xEE { ok = false; } i += 4096; }
             exit(if ok { 0 } else { 1 });
         }
         let mut st = 0;
         waitpid(pid as i32, &mut st, 0);
-        let mut intactas = 0; let mut i = 0; while i < n { if zona[i] == 0x11 { intactas += 1; } i += 4096; }
-        if pid > 0 && intactas == 64 && portix_rt::wexitstatus(st) == 0 {
+        let mut intact_count = 0; let mut i = 0; while i < n { if region[i] == 0x11 { intact_count += 1; } i += 4096; }
+        if pid > 0 && intact_count == 64 && portix_rt::wexitstatus(st) == 0 {
             println!("[TEST 3151] COW stress: 64 paginas escritas por el hijo, 64/64 intactas en el padre verified");
         } else {
-            println!("[TEST 3151] COW stress failed: intactas={} st={}", intactas, st);
+            println!("[TEST 3151] COW stress failed: intactas={} st={}", intact_count, st);
         }
     }
 
     // 3152. sys_mremap Virtual Mapping Expansion (MREMAP_MAYMOVE)
     {
         let addr = portix_rt::syscall::sys_mmap(0, 4096, 3, 0x22);
-        let mut nuevo = -99i64; let mut leido = 0u8;
+        let mut new = -99i64; let mut got = 0u8;
         if addr > 0 {
             unsafe { *(addr as *mut u8) = 0xA5; }
-            nuevo = portix_rt::syscall::sys_mremap(addr as usize, 4096, 8192, 1, 0); // MREMAP_MAYMOVE
-            if nuevo > 0 {
-                leido = unsafe { *(nuevo as *const u8) };
-                unsafe { *((nuevo as usize + 4096) as *mut u8) = 1; } // la segunda pagina debe existir
-                portix_rt::syscall::sys_munmap(nuevo as usize, 8192);
+            new = portix_rt::syscall::sys_mremap(addr as usize, 4096, 8192, 1, 0); // MREMAP_MAYMOVE
+            if new > 0 {
+                got = unsafe { *(new as *const u8) };
+                unsafe { *((new as usize + 4096) as *mut u8) = 1; } // la segunda pagina debe existir
+                portix_rt::syscall::sys_munmap(new as usize, 8192);
             } else {
                 portix_rt::syscall::sys_munmap(addr as usize, 4096);
             }
         }
-        if addr > 0 && nuevo > 0 && leido == 0xA5 {
+        if addr > 0 && new > 0 && got == 0xA5 {
             println!("[TEST 3152] sys_mremap virtual mapping expansion (mremap_maymove) verified");
         } else {
-            println!("[TEST 3152] mremap failed: addr={} nuevo={} leido={:#x}", addr, nuevo, leido);
+            println!("[TEST 3152] mremap failed: addr={} nuevo={} leido={:#x}", addr, new, got);
         }
     }
 
@@ -69,23 +69,23 @@ pub(crate) fn run() {
 
     // 3154. 64 ciclos mmap 64 KiB + tocar las 16 paginas + munmap: la memoria libre vuelve (<= 256 KiB)
     {
-        let libre = || portix_rt::process::sysinfo().map(|s| s.freeram as u64 * s.mem_unit.max(1) as u64).unwrap_or(0);
-        let ciclo = || -> bool {
+        let free_ram = || portix_rt::process::sysinfo().map(|s| s.freeram as u64 * s.mem_unit.max(1) as u64).unwrap_or(0);
+        let cycle = || -> bool {
             let a = portix_rt::syscall::sys_mmap(0, 65536, 3, 0x22);
             if a <= 0 { return false; }
             for pg in 0..16usize { unsafe { core::ptr::write_volatile((a as usize + pg * 4096) as *mut u8, pg as u8 + 1); } }
             portix_rt::syscall::sys_munmap(a as usize, 65536) == 0
         };
-        let mut malos = 0u32;
-        for _ in 0..4 { if !ciclo() { malos += 1; } }
-        let l0 = libre();
-        for _ in 0..64 { if !ciclo() { malos += 1; } }
-        let l1 = libre();
-        let perdida = l0.saturating_sub(l1);
-        if malos == 0 && l0 > 0 && perdida <= 256 * 1024 {
-            println!("[TEST 3154] 64 ciclos mmap/tocar/munmap de 64 KiB (4 MiB en total): memoria libre perdida {} KiB (limite 256)", perdida / 1024);
+        let mut bad = 0u32;
+        for _ in 0..4 { if !cycle() { bad += 1; } }
+        let l0 = free_ram();
+        for _ in 0..64 { if !cycle() { bad += 1; } }
+        let l1 = free_ram();
+        let loss = l0.saturating_sub(l1);
+        if bad == 0 && l0 > 0 && loss <= 256 * 1024 {
+            println!("[TEST 3154] 64 ciclos mmap/tocar/munmap de 64 KiB (4 MiB en total): memoria libre perdida {} KiB (limite 256)", loss / 1024);
         } else {
-            println!("[TEST 3154] mmap/munmap: malos={} libre antes={} despues={} perdida={} B", malos, l0, l1, perdida);
+            println!("[TEST 3154] mmap/munmap: malos={} libre antes={} despues={} perdida={} B", bad, l0, l1, loss);
         }
     }
 
@@ -124,9 +124,9 @@ pub(crate) fn run() {
             rset2[(fds[0] / 64) as usize] |= 1u64 << (fds[0] % 64);
             tv = [0u64; 2];
             let s1 = portix_rt::syscall::sys_select(fds[0] + 1, rset2.as_mut_ptr() as usize, 0, 0, tv.as_mut_ptr() as usize);
-            let marcado = rset2[(fds[0] / 64) as usize] & (1u64 << (fds[0] % 64));
-            det = (r0, r1, pfd.revents, s0, s1, marcado);
-            ok = r0 == 0 && r1 == 1 && (pfd.revents & 1) != 0 && s0 == 0 && s1 == 1 && marcado != 0;
+            let marked = rset2[(fds[0] / 64) as usize] & (1u64 << (fds[0] % 64));
+            det = (r0, r1, pfd.revents, s0, s1, marked);
+            ok = r0 == 0 && r1 == 1 && (pfd.revents & 1) != 0 && s0 == 0 && s1 == 1 && marked != 0;
             portix_rt::syscall::sys_close(fds[0]); portix_rt::syscall::sys_close(fds[1]);
         }
         if ok {
@@ -140,14 +140,14 @@ pub(crate) fn run() {
     {
         // [CICLO 47-b] Prueba REAL: setsockopt acepta SO_REUSEADDR/SO_KEEPALIVE, rechaza nivel u opcion invalidos y ENOTSOCK en un pipe.
         let s = portix_rt::syscall::sys_socket(2, 1, 0) as i32;
-        let uno: i32 = 1;
-        let r1 = portix_rt::syscall::sys_setsockopt(s, 1, 2, &uno as *const i32 as *const u8, 4);
-        let r2 = portix_rt::syscall::sys_setsockopt(s, 1, 9, &uno as *const i32 as *const u8, 4);
-        let r3 = portix_rt::syscall::sys_setsockopt(s, 1, 9999, &uno as *const i32 as *const u8, 4);
-        let r4 = portix_rt::syscall::sys_setsockopt(s, 77, 2, &uno as *const i32 as *const u8, 4);
+        let one: i32 = 1;
+        let r1 = portix_rt::syscall::sys_setsockopt(s, 1, 2, &one as *const i32 as *const u8, 4);
+        let r2 = portix_rt::syscall::sys_setsockopt(s, 1, 9, &one as *const i32 as *const u8, 4);
+        let r3 = portix_rt::syscall::sys_setsockopt(s, 1, 9999, &one as *const i32 as *const u8, 4);
+        let r4 = portix_rt::syscall::sys_setsockopt(s, 77, 2, &one as *const i32 as *const u8, 4);
         let mut p = [0i32; 2];
         let _ = portix_rt::syscall::sys_pipe(p.as_mut_ptr());
-        let r5 = portix_rt::syscall::sys_setsockopt(p[0], 1, 2, &uno as *const i32 as *const u8, 4);
+        let r5 = portix_rt::syscall::sys_setsockopt(p[0], 1, 2, &one as *const i32 as *const u8, 4);
         portix_rt::syscall::sys_close(p[0]); portix_rt::syscall::sys_close(p[1]); portix_rt::syscall::sys_close(s);
         if s >= 0 && r1 == 0 && r2 == 0 && r3 == -22 && r4 == -92 && r5 == -88 {
             println!("[TEST 3173] setsockopt real: SO_REUSEADDR/SO_KEEPALIVE=0, opcion invalida=-22, nivel invalido=-92, pipe=-88 verified");
@@ -171,12 +171,12 @@ pub(crate) fn run() {
         // rename entre ramfs (/tmp) y FAT32 (/home) debe fallar con EXDEV (-18).
         let _ = portix_rt::fs::write("/tmp/exdev_src.txt", b"exdev");
         let r = portix_rt::syscall::sys_rename(b"/tmp/exdev_src.txt\0".as_ptr(), b"/home/user/exdev_dst.txt\0".as_ptr());
-        let sigue = portix_rt::fs::read("/tmp/exdev_src.txt").map(|d| d.len()).unwrap_or(0);
+        let remains = portix_rt::fs::read("/tmp/exdev_src.txt").map(|d| d.len()).unwrap_or(0);
         let _ = portix_rt::syscall::sys_unlink(b"/tmp/exdev_src.txt\0".as_ptr());
-        if r == -18 && sigue == 5 {
+        if r == -18 && remains == 5 {
             println!("[TEST 3264] rename /tmp -> /home rechazado con EXDEV (-18) y el origen sigue intacto verified");
         } else {
-            println!("[TEST 3264] exdev failed: r={} origen={}", r, sigue);
+            println!("[TEST 3264] exdev failed: r={} origen={}", r, remains);
         }
     }
 
@@ -194,14 +194,14 @@ pub(crate) fn run() {
     // 3362. posix file type mapping (regular, directory, symlink, block/char device) verified
     {
         // [CICLO 47] Prueba REAL que sustituye a la tautologica retirada en el ciclo 46.
-        let tipo = |ruta: &[u8]| -> u32 {
+        let kind = |path: &[u8]| -> u32 {
             let mut st = portix_rt::fs::Stat::default();
-            if portix_rt::syscall::sys_fstatat(-100, ruta.as_ptr(), &mut st as *mut _, 0) == 0 { st.st_mode & 0o170000 } else { 0 }
+            if portix_rt::syscall::sys_fstatat(-100, path.as_ptr(), &mut st as *mut _, 0) == 0 { st.st_mode & 0o170000 } else { 0 }
         };
         let _ = portix_rt::fs::write("/tmp/tipo_regular.txt", b"x");
-        let reg = tipo(b"/tmp/tipo_regular.txt\0");
-        let dir = tipo(b"/bin\0");
-        let chr = tipo(b"/dev/null\0");
+        let reg = kind(b"/tmp/tipo_regular.txt\0");
+        let dir = kind(b"/bin\0");
+        let chr = kind(b"/dev/null\0");
         let _ = portix_rt::syscall::sys_unlink(b"/tmp/tipo_regular.txt\0".as_ptr());
         if reg == 0o100000 && dir == 0o040000 && chr == 0o020000 {
             println!("[TEST 3362] st_mode: regular S_IFREG, /bin S_IFDIR, /dev/null S_IFCHR verified");
@@ -216,28 +216,28 @@ pub(crate) fn run() {
         // [T-209] Comprobacion real (era PENDIENTE desde el ciclo 46): los
         // tres discos del runner son nodos de bloque con su mayor (8 los
         // SATA/IDE, 259 el NVMe) y salen en /proc/diskstats.
-        let mut fallos = String::new();
-        let mut vistos = Vec::new();
-        for (nombre, mayor, menor) in [("sda", 8u64, 0u64), ("sdb", 8, 16), ("nvme0n1", 259, 0)] {
-            let ruta = alloc::format!("/dev/{}", nombre);
-            match portix_rt::fs::stat(&ruta) {
+        let mut failure_list = String::new();
+        let mut seen_count = Vec::new();
+        for (name, major, minor) in [("sda", 8u64, 0u64), ("sdb", 8, 16), ("nvme0n1", 259, 0)] {
+            let path = alloc::format!("/dev/{}", name);
+            match portix_rt::fs::stat(&path) {
                 Ok(st) => {
                     let (ma, me) = ((st.st_rdev >> 8) & 0xfff, (st.st_rdev & 0xff) | ((st.st_rdev >> 12) & !0xff));
-                    if st.st_mode & 0o170000 != 0o060000 || ma != mayor || me != menor {
-                        fallos.push_str(&alloc::format!(" {}: modo {:o} rdev {}:{} (se esperaba S_IFBLK {}:{});", ruta, st.st_mode, ma, me, mayor, menor));
+                    if st.st_mode & 0o170000 != 0o060000 || ma != major || me != minor {
+                        failure_list.push_str(&alloc::format!(" {}: modo {:o} rdev {}:{} (se esperaba S_IFBLK {}:{});", path, st.st_mode, ma, me, major, minor));
                     }
                 }
-                Err(e) => fallos.push_str(&alloc::format!(" stat({}) = {};", ruta, e)),
+                Err(e) => failure_list.push_str(&alloc::format!(" stat({}) = {};", path, e)),
             }
-            match t209_diskstats(nombre) {
-                Some((ma, me)) if ma == mayor && me == menor => vistos.push(alloc::format!("{} {}:{}", nombre, ma, me)),
-                otro => fallos.push_str(&alloc::format!(" /proc/diskstats {}: {:?};", nombre, otro)),
+            match t209_diskstats(name) {
+                Some((ma, me)) if ma == major && me == minor => seen_count.push(alloc::format!("{} {}:{}", name, ma, me)),
+                other => failure_list.push_str(&alloc::format!(" /proc/diskstats {}: {:?};", name, other)),
             }
         }
-        if fallos.is_empty() {
-            println!("[TEST 3367] automated storage device enumeration (/dev/sda, /dev/sdb, /dev/nvme0n1) verified: {}", vistos.join(", "));
+        if failure_list.is_empty() {
+            println!("[TEST 3367] automated storage device enumeration (/dev/sda, /dev/sdb, /dev/nvme0n1) verified: {}", seen_count.join(", "));
         } else {
-            println!("[TEST 3367] FAIL:{}", fallos);
+            println!("[TEST 3367] FAIL:{}", failure_list);
         }
     }
 
@@ -507,8 +507,8 @@ pub(crate) fn run() {
         // [CICLO 47] Prueba REAL que sustituye a la tautologica retirada en el ciclo 46.
         let mut orig: u64 = 0;
         let g0 = portix_rt::syscall::sys_sched_getaffinity(0, 8, &mut orig);
-        let quiero: u64 = 1; // solo CPU 0
-        let s0 = portix_rt::syscall::sys_sched_setaffinity(0, 8, &quiero);
+        let want: u64 = 1; // solo CPU 0
+        let s0 = portix_rt::syscall::sys_sched_setaffinity(0, 8, &want);
         let pid = fork();
         if pid == 0 {
             let mut m: u64 = 0;
@@ -634,7 +634,7 @@ pub(crate) fn run() {
     // 3957. process standard output descriptor redirection to pipe write end verified
     {
         // [CICLO 47] Prueba REAL que sustituye a la tautologia.
-        let mut texto = String::new();
+        let mut text = String::new();
         if let Ok((rd, wr)) = pipe() {
             let pid = fork();
             if pid == 0 {
@@ -646,17 +646,17 @@ pub(crate) fn run() {
             portix_rt::syscall::sys_close(wr);
             let mut buf = [0u8; 64];
             let n = portix_rt::syscall::sys_read(rd, buf.as_mut_ptr(), 64).max(0) as usize;
-            texto = String::from(core::str::from_utf8(&buf[..n]).unwrap_or(""));
+            text = String::from(core::str::from_utf8(&buf[..n]).unwrap_or(""));
             let mut st = 0; waitpid(pid as i32, &mut st, 0);
             portix_rt::syscall::sys_close(rd);
         }
-        if texto.trim() == "via-dup2-stdout" { println!("[TEST 3957] process standard output descriptor redirection to pipe write end: el hijo escribio por el extremo de escritura y el padre lo leyo verified"); } else { println!("[TEST 3957] stdout->pipe failed: texto={:?}", texto); }
+        if text.trim() == "via-dup2-stdout" { println!("[TEST 3957] process standard output descriptor redirection to pipe write end: el hijo escribio por el extremo de escritura y el padre lo leyo verified"); } else { println!("[TEST 3957] stdout->pipe failed: texto={:?}", text); }
     }
 
     // 3958. process standard input descriptor redirection from pipe read end verified
     {
         // [CICLO 47] Prueba REAL que sustituye a la tautologia: el hijo lee stdin desde el pipe.
-        let mut texto = String::new();
+        let mut text = String::new();
         if let (Ok((rd, wr)), Ok((rd2, wr2))) = (pipe(), pipe()) {
             let pid = fork();
             if pid == 0 {
@@ -672,11 +672,11 @@ pub(crate) fn run() {
             portix_rt::syscall::sys_close(wr);
             let mut buf = [0u8; 64];
             let n = portix_rt::syscall::sys_read(rd2, buf.as_mut_ptr(), 64).max(0) as usize;
-            texto = String::from(core::str::from_utf8(&buf[..n]).unwrap_or(""));
+            text = String::from(core::str::from_utf8(&buf[..n]).unwrap_or(""));
             let mut st = 0; waitpid(pid as i32, &mut st, 0);
             portix_rt::syscall::sys_close(rd2);
         }
-        if texto.trim() == "via-dup2-stdin" { println!("[TEST 3958] process standard input descriptor redirection from pipe read end: el hijo leyo su stdin (fd 0) desde el extremo de lectura del pipe verified"); } else { println!("[TEST 3958] stdin<-pipe failed: texto={:?}", texto); }
+        if text.trim() == "via-dup2-stdin" { println!("[TEST 3958] process standard input descriptor redirection from pipe read end: el hijo leyo su stdin (fd 0) desde el extremo de lectura del pipe verified"); } else { println!("[TEST 3958] stdin<-pipe failed: texto={:?}", text); }
     }
 
     // 3959. multi-stage pipeline command chaining (cmd1 | cmd2 | cmd3) verified
@@ -691,12 +691,12 @@ pub(crate) fn run() {
         }
         let mut st = 0;
         waitpid(pid as i32, &mut st, 0);
-        let contenido = portix_rt::fs::read("/tmp/pipeline_3959.txt").unwrap_or_default();
-        let texto = core::str::from_utf8(&contenido).unwrap_or("");
-        if texto.trim() == "etapa-uno" {
-            println!("[TEST 3959] multi-stage pipeline command chaining (cmd1 | cmd2 | cmd3): 'echo | cat | cat' produjo {} bytes verified", contenido.len());
+        let content = portix_rt::fs::read("/tmp/pipeline_3959.txt").unwrap_or_default();
+        let text = core::str::from_utf8(&content).unwrap_or("");
+        if text.trim() == "etapa-uno" {
+            println!("[TEST 3959] multi-stage pipeline command chaining (cmd1 | cmd2 | cmd3): 'echo | cat | cat' produjo {} bytes verified", content.len());
         } else {
-            println!("[TEST 3959] pipeline failed: st={} contenido={:?}", st, texto);
+            println!("[TEST 3959] pipeline failed: st={} contenido={:?}", st, text);
         }
     }
 
@@ -733,12 +733,12 @@ pub(crate) fn run() {
         }
         let mut st = 0;
         waitpid(pid as i32, &mut st, 0);
-        let contenido = portix_rt::fs::read("/tmp/redir_posix.txt").unwrap_or_default();
-        let texto = core::str::from_utf8(&contenido).unwrap_or("");
-        if texto.trim() == "redirigido-por-sh" {
-            println!("[TEST 3963] redireccion '>' real del shell: fichero con {} bytes verified", contenido.len());
+        let content = portix_rt::fs::read("/tmp/redir_posix.txt").unwrap_or_default();
+        let text = core::str::from_utf8(&content).unwrap_or("");
+        if text.trim() == "redirigido-por-sh" {
+            println!("[TEST 3963] redireccion '>' real del shell: fichero con {} bytes verified", content.len());
         } else {
-            println!("[TEST 3963] redireccion failed: st={} contenido={:?}", st, texto);
+            println!("[TEST 3963] redireccion failed: st={} contenido={:?}", st, text);
         }
     }
 

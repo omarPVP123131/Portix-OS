@@ -83,26 +83,26 @@ pub(crate) fn run(my_pid: u64) {
         // [2.2.0] Se agota de verdad: el tope es RLIMIT_NOFILE y el error, -EMFILE.
         let mut lim = portix_rt::syscall::Rlimit { rlim_cur: 0, rlim_max: 0 };
         let rl = portix_rt::syscall::sys_getrlimit(7, &mut lim); // RLIMIT_NOFILE
-        let mut ultimo = 0i64;
+        let mut last = 0i64;
         loop {
             let fd = portix_rt::syscall::sys_open(b"/dev/null\0".as_ptr(), 0);
-            if fd < 0 { ultimo = fd; break; }
+            if fd < 0 { last = fd; break; }
             fds.push(fd as i32);
             if fds.len() > 100_000 { break; }
         }
         let count = fds.len();
         let max_fd = fds.iter().copied().max().unwrap_or(-1) as u64;
-        let tope_ok = rl == 0 && ultimo == -24 && max_fd + 1 == lim.rlim_cur;
+        let cap_ok = rl == 0 && last == -24 && max_fd + 1 == lim.rlim_cur;
         for fd in fds {
             let _ = portix_rt::syscall::sys_close(fd);
         }
         let test_fd = portix_rt::syscall::sys_open(b"/dev/null\0".as_ptr(), 0);
         let recovered = test_fd >= 0;
         if recovered { let _ = portix_rt::syscall::sys_close(test_fd as i32); }
-        if count > 0 && recovered && tope_ok {
+        if count > 0 && recovered && cap_ok {
             println!("[TEST 1006] File descriptor saturation and full recovery verified");
         } else {
-            println!("[TEST 1006] FD saturation failed: count={} recovered={} rl={} ultimo={} max_fd={} lim={}", count, recovered, rl, ultimo, max_fd, lim.rlim_cur);
+            println!("[TEST 1006] FD saturation failed: count={} recovered={} rl={} ultimo={} max_fd={} lim={}", count, recovered, rl, last, max_fd, lim.rlim_cur);
         }
     }
 
@@ -199,10 +199,10 @@ pub(crate) fn run(my_pid: u64) {
     {
         // [T-104] Antes: `ppid > 0 || ppid == 0`, cierto siempre. test_posix lo lanza la consola del
         // nucleo (su ppid es 0, verdad), asi que se comprueba en un hijo: su getppid es el pid del padre.
-        let padre = portix_rt::getpid() as u64;
+        let parent = portix_rt::getpid() as u64;
         let pid = fork();
         if pid == 0 {
-            exit(if portix_rt::syscall::sys_getppid() == padre { 0 } else { 1 });
+            exit(if portix_rt::syscall::sys_getppid() == parent { 0 } else { 1 });
         }
         let mut st: i32 = 0;
         let w = if pid > 0 { waitpid(pid as i32, &mut st, 0) } else { -1 };
@@ -713,15 +713,15 @@ pub(crate) fn run(my_pid: u64) {
     {
         let fd1 = portix_rt::syscall::sys_open(b"/dev/null\0".as_ptr(), 0);
         let fd2 = 19;
-        let dret = portix_rt::syscall::sys_dup2(fd1 as i32, fd2);
+        let dup_ret = portix_rt::syscall::sys_dup2(fd1 as i32, fd2);
         let cl1 = portix_rt::syscall::sys_close(fd1 as i32);
         let mut buf = [0u8; 8];
         let rn = portix_rt::syscall::sys_read(fd2, buf.as_mut_ptr(), 8);
         let cl2 = portix_rt::syscall::sys_close(fd2);
-        if dret == fd2 as i64 && cl1 == 0 && rn == 0 && cl2 == 0 {
+        if dup_ret == fd2 as i64 && cl1 == 0 && rn == 0 && cl2 == 0 {
             println!("[TEST 1049] File descriptor dup2 redirection and cleanup verified");
         } else {
-            println!("[TEST 1049] dup2 failed: dret={} rn={}", dret, rn);
+            println!("[TEST 1049] dup2 failed: dret={} rn={}", dup_ret, rn);
         }
     }
 

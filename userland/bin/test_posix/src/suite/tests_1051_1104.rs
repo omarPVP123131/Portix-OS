@@ -335,7 +335,7 @@ pub(crate) fn run(my_pid: u64) {
     // leía sin haberlo puesto.
     {
         let s = portix_rt::syscall::sys_socket(2, 2, 0);
-        let mut vistos = [-1i32; 2];
+        let mut seen_count = [-1i32; 2];
         let mut rs = [-1i32; 2];
         let mut glen: u32 = 0;
         for (k, v) in [1i32, 0].iter().enumerate() {
@@ -345,13 +345,13 @@ pub(crate) fn run(my_pid: u64) {
             glen = 4;
             let r = portix_rt::syscall::sys_getsockopt(s as i32, 1, 2, &mut gval as *mut i32 as *mut u8, &mut glen);
             rs[k] = if w != 0 { w as i32 } else { r as i32 };
-            vistos[k] = gval;
+            seen_count[k] = gval;
         }
         let _ = portix_rt::syscall::sys_close(s as i32);
-        if rs == [0, 0] && vistos == [1, 0] && glen == 4 {
+        if rs == [0, 0] && seen_count == [1, 0] && glen == 4 {
             println!("[TEST 1076] sys_getsockopt SO_REUSEADDR ida y vuelta: puesto 1 se lee 1, puesto 0 se lee 0 verified");
         } else {
-            println!("[TEST 1076] sys_getsockopt roundtrip failed: r={:?} vistos={:?} glen={}", rs, vistos, glen);
+            println!("[TEST 1076] sys_getsockopt roundtrip failed: r={:?} vistos={:?} glen={}", rs, seen_count, glen);
         }
     }
 
@@ -427,11 +427,11 @@ pub(crate) fn run(my_pid: u64) {
         let mut vec_b = [0u8; 1];
         // [b191/T-014] perezosa: 0 sin tocar, 1 tras escribir
         let r0 = portix_rt::syscall::sys_mincore(page as usize, 4096, vec_b.as_mut_ptr());
-        let antes = vec_b[0];
+        let before = vec_b[0];
         unsafe { core::ptr::write_volatile(page as *mut u8, 0x5A); }
         let r = portix_rt::syscall::sys_mincore(page as usize, 4096, vec_b.as_mut_ptr());
         let _ = portix_rt::syscall::sys_munmap(page as usize, 4096);
-        if r0 == 0 && antes == 0 && r == 0 && vec_b[0] == 1 {
+        if r0 == 0 && before == 0 && r == 0 && vec_b[0] == 1 {
             println!("[TEST 1083] sys_mincore page residency query verified");
         } else {
             println!("[TEST 1083] sys_mincore failed: r={} vec={}", r, vec_b[0]);
@@ -560,11 +560,11 @@ pub(crate) fn run(my_pid: u64) {
         portix_rt::syscall::sys_clock_gettime(1, &mut t0);
         let r = portix_rt::syscall::sys_clock_nanosleep(0, 0, &req, &mut rem);
         portix_rt::syscall::sys_clock_gettime(1, &mut t1);
-        let rapido = t1.tv_sec - t0.tv_sec < 1 || (t1.tv_sec - t0.tv_sec == 1 && t1.tv_nsec < t0.tv_nsec);
-        if r == 0 && rem.tv_sec == 7 && rem.tv_nsec == 7 && rapido {
+        let fast = t1.tv_sec - t0.tv_sec < 1 || (t1.tv_sec - t0.tv_sec == 1 && t1.tv_nsec < t0.tv_nsec);
+        if r == 0 && rem.tv_sec == 7 && rem.tv_nsec == 7 && fast {
             println!("[TEST 1094] sys_clock_nanosleep zero duration returns 0 verified");
         } else {
-            println!("[TEST 1094] sys_clock_nanosleep zero duration failed: r={} rem={}.{} rapido={}", r, rem.tv_sec, rem.tv_nsec, rapido);
+            println!("[TEST 1094] sys_clock_nanosleep zero duration failed: r={} rem={}.{} rapido={}", r, rem.tv_sec, rem.tv_nsec, fast);
         }
     }
 

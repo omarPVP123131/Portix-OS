@@ -505,11 +505,11 @@ pub(crate) fn run(my_pid: u64) {
     {
         let msgs: [&[u8]; 2] = [b"CROSS_A_1346", b"CROSS_B_1346"];
         let mut ida = [[0i32; 2]; 2];
-        let mut vuelta = [[0i32; 2]; 2];
-        let mut hijos = [-1i64; 2];
+        let mut back = [[0i32; 2]; 2];
+        let mut children = [-1i64; 2];
         let mut ok = true;
         for k in 0..2 {
-            if portix_rt::syscall::sys_pipe(ida[k].as_mut_ptr()) != 0 || portix_rt::syscall::sys_pipe(vuelta[k].as_mut_ptr()) != 0 { ok = false; }
+            if portix_rt::syscall::sys_pipe(ida[k].as_mut_ptr()) != 0 || portix_rt::syscall::sys_pipe(back[k].as_mut_ptr()) != 0 { ok = false; }
         }
         if ok {
             for k in 0..2 {
@@ -519,30 +519,30 @@ pub(crate) fn run(my_pid: u64) {
                     let n = portix_rt::syscall::sys_read(ida[k][0], b.as_mut_ptr(), 32);
                     if n <= 0 { portix_rt::exit(1); }
                     b[..n as usize].reverse();
-                    portix_rt::syscall::sys_write(vuelta[k][1], b.as_ptr(), n as usize);
+                    portix_rt::syscall::sys_write(back[k][1], b.as_ptr(), n as usize);
                     portix_rt::exit(0);
                 }
-                hijos[k] = h;
+                children[k] = h;
             }
             // Se escribe en orden inverso para que el cruce no dependa del orden de creacion.
             for k in [1usize, 0] { portix_rt::syscall::sys_write(ida[k][1], msgs[k].as_ptr(), msgs[k].len()); }
             for k in 0..2 {
                 let mut b = [0u8; 32];
-                let n = portix_rt::syscall::sys_read(vuelta[k][0], b.as_mut_ptr(), 32);
-                let mut esperado = [0u8; 32];
-                esperado[..msgs[k].len()].copy_from_slice(msgs[k]);
-                esperado[..msgs[k].len()].reverse();
-                if n != msgs[k].len() as i64 || b[..msgs[k].len()] != esperado[..msgs[k].len()] { ok = false; }
+                let n = portix_rt::syscall::sys_read(back[k][0], b.as_mut_ptr(), 32);
+                let mut expected = [0u8; 32];
+                expected[..msgs[k].len()].copy_from_slice(msgs[k]);
+                expected[..msgs[k].len()].reverse();
+                if n != msgs[k].len() as i64 || b[..msgs[k].len()] != expected[..msgs[k].len()] { ok = false; }
                 let mut st = -1;
-                if hijos[k] > 0 { portix_rt::waitpid(hijos[k] as i32, &mut st, 0); }
+                if children[k] > 0 { portix_rt::waitpid(children[k] as i32, &mut st, 0); }
                 if !(portix_rt::wifexited(st) && portix_rt::wexitstatus(st) == 0) { ok = false; }
             }
         }
-        for k in 0..2 { for fd in [ida[k][0], ida[k][1], vuelta[k][0], vuelta[k][1]] { let _ = portix_rt::syscall::sys_close(fd); } }
-        if ok && hijos[0] > 0 && hijos[1] > 0 {
+        for k in 0..2 { for fd in [ida[k][0], ida[k][1], back[k][0], back[k][1]] { let _ = portix_rt::syscall::sys_close(fd); } }
+        if ok && children[0] > 0 && children[1] > 0 {
             println!("[TEST 1346] cruce entre 2 procesos hijos por 4 tuberias: cada uno devolvio su mensaje invertido verified");
         } else {
-            println!("[TEST 1346] cross pipe failed: hijos={:?}", hijos);
+            println!("[TEST 1346] cross pipe failed: hijos={:?}", children);
         }
     }
 
@@ -584,34 +584,34 @@ pub(crate) fn run(my_pid: u64) {
     // 1348. sys_sync flush after heavy filesystem burst returns 0
     {
         // [2.2.0] Con rafaga de verdad: 16 ficheros de 4 KiB, sync, y se releen intactos.
-        let mut escritos = 0;
-        let mut pagina = [0u8; 4096];
+        let mut written_count = 0;
+        let mut page = [0u8; 4096];
         for k in 0..16u8 {
-            let ruta = [b'/', b't', b'm', b'p', b'/', b's', b'1', b'3', b'4', b'8', b'_', b'a' + k, 0];
-            for (i, x) in pagina.iter_mut().enumerate() { *x = (i as u8) ^ k; }
-            let f = portix_rt::syscall::sys_open(ruta.as_ptr(), 0x241) as i32; // O_WRONLY|O_CREAT|O_TRUNC
+            let path_buf = [b'/', b't', b'm', b'p', b'/', b's', b'1', b'3', b'4', b'8', b'_', b'a' + k, 0];
+            for (i, x) in page.iter_mut().enumerate() { *x = (i as u8) ^ k; }
+            let f = portix_rt::syscall::sys_open(path_buf.as_ptr(), 0x241) as i32; // O_WRONLY|O_CREAT|O_TRUNC
             if f >= 0 {
-                if portix_rt::syscall::sys_write(f, pagina.as_ptr(), 4096) == 4096 { escritos += 1; }
+                if portix_rt::syscall::sys_write(f, page.as_ptr(), 4096) == 4096 { written_count += 1; }
                 portix_rt::syscall::sys_close(f);
             }
         }
         let r = portix_rt::syscall::sys_sync();
-        let mut intactos = 0;
+        let mut untouched = 0;
         for k in 0..16u8 {
-            let ruta = [b'/', b't', b'm', b'p', b'/', b's', b'1', b'3', b'4', b'8', b'_', b'a' + k, 0];
-            let f = portix_rt::syscall::sys_open(ruta.as_ptr(), 0) as i32;
+            let path_buf = [b'/', b't', b'm', b'p', b'/', b's', b'1', b'3', b'4', b'8', b'_', b'a' + k, 0];
+            let f = portix_rt::syscall::sys_open(path_buf.as_ptr(), 0) as i32;
             if f >= 0 {
-                let mut leido = [0u8; 4096];
-                if portix_rt::syscall::sys_read(f, leido.as_mut_ptr(), 4096) == 4096
-                    && leido.iter().enumerate().all(|(i, &x)| x == (i as u8) ^ k) { intactos += 1; }
+                let mut got = [0u8; 4096];
+                if portix_rt::syscall::sys_read(f, got.as_mut_ptr(), 4096) == 4096
+                    && got.iter().enumerate().all(|(i, &x)| x == (i as u8) ^ k) { untouched += 1; }
                 portix_rt::syscall::sys_close(f);
             }
-            portix_rt::syscall::sys_unlink(ruta.as_ptr());
+            portix_rt::syscall::sys_unlink(path_buf.as_ptr());
         }
-        if r == 0 && escritos == 16 && intactos == 16 {
+        if r == 0 && written_count == 16 && untouched == 16 {
             println!("[TEST 1348] sys_sync flush after heavy filesystem burst verified");
         } else {
-            println!("[TEST 1348] sync burst failed: r={} escritos={} intactos={}", r, escritos, intactos);
+            println!("[TEST 1348] sync burst failed: r={} escritos={} intactos={}", r, written_count, untouched);
         }
     }
 

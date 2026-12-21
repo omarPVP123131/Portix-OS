@@ -156,14 +156,14 @@ pub(crate) fn run() {
     // devuelven a 1001 al terminar, como un programa setuid (uid 1001 lo
     // comprueba la TEST 4966).
     {
-        let subir = portix_rt::setresuid(u32::MAX, 0, u32::MAX).is_ok();
+        let raise = portix_rt::setresuid(u32::MAX, 0, u32::MAX).is_ok();
         let mut ev = portix_rt::syscall::MouseEvent { x: 0, y: 0, buttons: 0, scroll_delta: 0 };
         let res = portix_rt::syscall::sys_get_mouse(&mut ev);
-        let bajar = portix_rt::setresuid(u32::MAX, 1001, u32::MAX).is_ok();
-        if subir && bajar && res == 0 {
+        let lower = portix_rt::setresuid(u32::MAX, 1001, u32::MAX).is_ok();
+        if raise && lower && res == 0 {
             println!("[TEST 2295] sys_get_mouse query state verified");
         } else {
-            println!("[TEST 2295] sys_get_mouse failed: {} (subir={} bajar={})", res, subir, bajar);
+            println!("[TEST 2295] sys_get_mouse failed: {} (subir={} bajar={})", res, raise, lower);
         }
     }
 
@@ -172,28 +172,28 @@ pub(crate) fn run() {
         // Drena las teclas pendientes (la consola serie puede dejar el '\n' de la
         // propia orden): cada valor debe ser un byte valido y, al vaciarse, el
         // centinela documentado -1. Cualquier otro valor es fallo.
-        let subir = portix_rt::setresuid(u32::MAX, 0, u32::MAX).is_ok();
-        let mut res = -1i64; let mut valido = true; let mut vaciado = false;
+        let raise = portix_rt::setresuid(u32::MAX, 0, u32::MAX).is_ok();
+        let mut res = -1i64; let mut valid = true; let mut flushed = false;
         for _ in 0..64 {
             res = portix_rt::syscall::sys_poll_key();
-            if res == -1 { vaciado = true; break; }
-            if res < 0 || res > 255 { valido = false; break; }
+            if res == -1 { flushed = true; break; }
+            if res < 0 || res > 255 { valid = false; break; }
         }
-        let bajar = portix_rt::setresuid(u32::MAX, 1001, u32::MAX).is_ok();
-        if subir && bajar && valido && vaciado {
+        let lower = portix_rt::setresuid(u32::MAX, 1001, u32::MAX).is_ok();
+        if raise && lower && valid && flushed {
             println!("[TEST 2296] sys_poll_key query verified");
         } else {
-            println!("[TEST 2296] sys_poll_key failed: {} (subir={} bajar={})", res, subir, bajar);
+            println!("[TEST 2296] sys_poll_key failed: {} (subir={} bajar={})", res, raise, lower);
         }
     }
 
     // 2297. sys_yield voluntary execution
     {
         // Prueba REAL: sched_yield devuelve 0 y el proceso sigue vivo con el mismo pid.
-        let pid_antes = portix_rt::getpid();
+        let pid_before = portix_rt::getpid();
         let r = portix_rt::syscall::sys_sched_yield();
         portix_rt::syscall::sys_yield();
-        if r == 0 && portix_rt::getpid() == pid_antes {
+        if r == 0 && portix_rt::getpid() == pid_before {
             println!("[TEST 2297] sys_yield voluntary execution verified");
         } else {
             println!("[TEST 2297] yield failed: r={}", r);
@@ -711,13 +711,13 @@ pub(crate) fn run() {
         // Prueba REAL: getppid del padre es estable y distinto del propio pid; el hijo ve al padre.
         let yo = portix_rt::getpid() as u64;
         let ppid = portix_rt::syscall::sys_getppid();
-        let hijo = portix_rt::fork();
-        if hijo == 0 { portix_rt::exit(if portix_rt::syscall::sys_getppid() == yo { 7 } else { 1 }); }
-        let mut st = 0; portix_rt::waitpid(hijo as i32, &mut st, 0);
-        if hijo > 0 && ((st >> 8) & 0xff) == 7 && ppid != yo && ppid == portix_rt::syscall::sys_getppid() {
+        let child = portix_rt::fork();
+        if child == 0 { portix_rt::exit(if portix_rt::syscall::sys_getppid() == yo { 7 } else { 1 }); }
+        let mut st = 0; portix_rt::waitpid(child as i32, &mut st, 0);
+        if child > 0 && ((st >> 8) & 0xff) == 7 && ppid != yo && ppid == portix_rt::syscall::sys_getppid() {
             println!("[TEST 2346] sys_getppid query parent verified (ppid={})", ppid);
         } else {
-            println!("[TEST 2346] getppid failed: ppid={} hijo={} st={}", ppid, hijo, st);
+            println!("[TEST 2346] getppid failed: ppid={} hijo={} st={}", ppid, child, st);
         }
     }
 

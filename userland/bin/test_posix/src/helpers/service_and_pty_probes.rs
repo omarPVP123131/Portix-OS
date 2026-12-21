@@ -106,7 +106,7 @@ pub(crate) fn t208_child_subreaper() -> Result<String, String> {
 pub(crate) fn t177_pkg_reports_database_failure() -> Result<String, String> {
     use portix_rt::syscall as sc;
     const DATABASE: &str = "/var/pkg/apk/installed";
-    let _ = ejecutar_sh("mkdir -p /var/pkg/apk/files");
+    let _ = run_sh("mkdir -p /var/pkg/apk/files");
     if portix_rt::fs::write("/tmp/t177_payload", b"x").is_err()
         || portix_rt::fs::write("/var/pkg/apk/files/t177-probe", b"/tmp/t177_payload").is_err() {
         return Err("montaje: paquete falso".into());
@@ -116,8 +116,8 @@ pub(crate) fn t177_pkg_reports_database_failure() -> Result<String, String> {
         return Err("montaje: no se pudo apartar la base de datos".into());
     }
     let made_dir = sc::sys_mkdir(b"/var/pkg/apk/installed\0".as_ptr(), 0o755);
-    let rc = ejecutar_sh("/bin/pkg del t177-probe > /tmp/t177_out.txt");
-    let output = leer_texto("/tmp/t177_out.txt");
+    let rc = run_sh("/bin/pkg del t177-probe > /tmp/t177_out.txt");
+    let output = read_text_file("/tmp/t177_out.txt");
     let _ = sc::sys_rmdir(b"/var/pkg/apk/installed\0".as_ptr());
     if had_database { let _ = sc::sys_rename(b"/var/pkg/apk/installed.t177\0".as_ptr(), b"/var/pkg/apk/installed\0".as_ptr()); }
     let restored = !had_database || portix_rt::fs::read(DATABASE).is_ok();
@@ -171,7 +171,7 @@ fn t257_lstat(path: &[u8]) -> Result<portix_rt::fs::Stat, i64> {
 }
 
 /// TEST 5025. En /tmp (ramfs): `t257_f` (7 bytes, 0640) y enlaces a el. Cada
-/// bit de `fallos` es un caso: 0 stat del enlace relativo no da el modo,
+/// bit de `failures` es un caso: 0 stat del enlace relativo no da el modo,
 /// tamano e inodo de `t257_f`; 1 lstat no da el enlace (S_IFLNK, 6 bytes,
 /// otro inodo); 2 cadena absoluta -> relativo; 3 a /etc/passwd (ext2) no da
 /// su inodo; 4 a un directorio no da S_IFDIR; 5 "../tmp/t257_f"; 6 roto no da
@@ -207,29 +207,29 @@ pub(crate) fn t257_stat_follows_ramfs_links() -> Result<String, String> {
     }
     let f = match t257_stat(b"/tmp/t257_f\0") { Ok(st) => st, Err(e) => { t257_cleanup(); return Err(alloc::format!("stat /tmp/t257_f: {}", e)); } };
     let es_f = |r: &Result<portix_rt::fs::Stat, i64>| matches!(r, Ok(st) if st.st_mode == 0o100640 && st.st_size == 7 && st.st_ino == f.st_ino);
-    let mut fallos = 0u32;
-    if !es_f(&t257_stat(b"/tmp/t257_l\0")) { fallos |= 1 << 0; }
+    let mut failures = 0u32;
+    if !es_f(&t257_stat(b"/tmp/t257_l\0")) { failures |= 1 << 0; }
     match t257_lstat(b"/tmp/t257_l\0") {
         Ok(st) if st.st_mode & S_IFMT == 0o120000 && st.st_size == 6 && st.st_ino != f.st_ino => {}
-        _ => fallos |= 1 << 1,
+        _ => failures |= 1 << 1,
     }
-    if !es_f(&t257_stat(b"/tmp/t257_c\0")) { fallos |= 1 << 2; }
+    if !es_f(&t257_stat(b"/tmp/t257_c\0")) { failures |= 1 << 2; }
     match (t257_stat(b"/tmp/t257_x\0"), t257_stat(b"/etc/passwd\0")) {
         (Ok(a), Ok(b)) if a.st_ino == b.st_ino && a.st_dev == b.st_dev && a.st_mode & S_IFMT == 0o100000 => {}
-        _ => fallos |= 1 << 3,
+        _ => failures |= 1 << 3,
     }
-    if !matches!(t257_stat(b"/tmp/t257_dl\0"), Ok(st) if st.st_mode & S_IFMT == 0o040000) { fallos |= 1 << 4; }
-    if !es_f(&t257_stat(b"/tmp/t257_up\0")) { fallos |= 1 << 5; }
-    if t257_stat(b"/tmp/t257_r\0").err() != Some(-2) { fallos |= 1 << 6; }
-    if !matches!(t257_lstat(b"/tmp/t257_r\0"), Ok(st) if st.st_mode & S_IFMT == 0o120000) { fallos |= 1 << 7; }
-    if t257_stat(b"/tmp/t257_a\0").err() != Some(-40) { fallos |= 1 << 8; }
+    if !matches!(t257_stat(b"/tmp/t257_dl\0"), Ok(st) if st.st_mode & S_IFMT == 0o040000) { failures |= 1 << 4; }
+    if !es_f(&t257_stat(b"/tmp/t257_up\0")) { failures |= 1 << 5; }
+    if t257_stat(b"/tmp/t257_r\0").err() != Some(-2) { failures |= 1 << 6; }
+    if !matches!(t257_lstat(b"/tmp/t257_r\0"), Ok(st) if st.st_mode & S_IFMT == 0o120000) { failures |= 1 << 7; }
+    if t257_stat(b"/tmp/t257_a\0").err() != Some(-40) { failures |= 1 << 8; }
     let mut buf = [0u8; 16];
     let n = sc::sys_getxattr(b"/tmp/t257_l\0".as_ptr(), b"user.t257\0".as_ptr(), buf.as_mut_ptr(), buf.len());
-    if n != 7 || &buf[..7] != b"destino" { fallos |= 1 << 9; }
+    if n != 7 || &buf[..7] != b"destino" { failures |= 1 << 9; }
     let stat_l = t257_stat(b"/tmp/t257_l\0").map(|st| (st.st_mode, st.st_size));
     t257_cleanup();
-    if fallos != 0 {
-        return Err(alloc::format!("fallos={:#x} (stat del enlace: {:?}, getxattr: {})", fallos, stat_l, n));
+    if failures != 0 {
+        return Err(alloc::format!("fallos={:#x} (stat del enlace: {:?}, getxattr: {})", failures, stat_l, n));
     }
     Ok(String::from("relativo, absoluto en cadena, a ext2, a un directorio y con .. dan el destino; roto ENOENT, bucle ELOOP; lstat ve el enlace; getxattr lee el destino"))
 }
@@ -237,17 +237,17 @@ pub(crate) fn t257_stat_follows_ramfs_links() -> Result<String, String> {
 // ── [T-258] TEST 5026: /api/uptime de httpd da el tiempo encendido ─────────
 /// Primer campo de /proc/uptime en centesimas.
 fn t258_proc_uptime() -> Option<u64> {
-    t258_centesimas(leer_texto("/proc/uptime").split_whitespace().next()?)
+    t258_centesimas(read_text_file("/proc/uptime").split_whitespace().next()?)
 }
 
 /// «123.45» -> 12345 (con 0, 1 o 2 decimales).
 fn t258_centesimas(t: &str) -> Option<u64> {
     let (e, d) = t.split_once('.').unwrap_or((t, ""));
     if d.len() > 2 { return None; }
-    let entera: u64 = e.parse().ok()?;
+    let integer: u64 = e.parse().ok()?;
     let mut dec: u64 = if d.is_empty() { 0 } else { d.parse().ok()? };
     if d.len() == 1 { dec *= 10; }
-    Some(entera * 100 + dec)
+    Some(integer * 100 + dec)
 }
 
 /// Monotonico en centesimas.
@@ -259,20 +259,20 @@ fn t258_monotonico() -> u64 {
 
 /// Una peticion: (/proc/uptime antes, uptime_seconds, /proc/uptime despues,
 /// monotonico antes, monotonico despues), todo en centesimas.
-fn t258_peticion(salida: &str) -> Result<(u64, u64, u64, u64, u64), String> {
+fn t258_request(output: &str) -> Result<(u64, u64, u64, u64, u64), String> {
     let m0 = t258_monotonico();
     let p0 = t258_proc_uptime().ok_or("no se lee /proc/uptime")?;
-    let rc = ejecutar_sh(&alloc::format!("/bin/httpd --get /api/uptime > {}", salida));
+    let rc = run_sh(&alloc::format!("/bin/httpd --get /api/uptime > {}", output));
     let p1 = t258_proc_uptime().ok_or("no se lee /proc/uptime")?;
     let m1 = t258_monotonico();
-    let json = leer_texto(salida);
-    let _ = portix_rt::syscall::sys_unlink(alloc::format!("{}\0", salida).as_ptr());
+    let json = read_text_file(output);
+    let _ = portix_rt::syscall::sys_unlink(alloc::format!("{}\0", output).as_ptr());
     if rc != 0 { return Err(alloc::format!("httpd --get /api/uptime salio con {}: {}", rc, json.trim())); }
-    let valor = json.split("\"uptime_seconds\":").nth(1)
+    let value = json.split("\"uptime_seconds\":").nth(1)
         .and_then(|r| r.split(|c| c == ',' || c == '}').next())
         .and_then(t258_centesimas)
         .ok_or_else(|| alloc::format!("sin uptime_seconds en {}", json.trim()))?;
-    Ok((p0, valor, p1, m0, m1))
+    Ok((p0, value, p1, m0, m1))
 }
 
 /// TEST 5026. Dos peticiones a /api/uptime con 2 s de espera entre ellas.
@@ -280,22 +280,22 @@ fn t258_peticion(salida: &str) -> Result<(u64, u64, u64, u64, u64), String> {
 /// (bits 0 y 1); la diferencia entre los dos cae entre lo minimo y lo maximo
 /// que midio el reloj monotonico, con una centesima de redondeo (bit 2).
 pub(crate) fn t258_httpd_uptime() -> Result<String, String> {
-    let a = t258_peticion("/tmp/t258_a.json")?;
-    let espera = portix_rt::syscall::Timespec { tv_sec: 2, tv_nsec: 0 };
-    let _ = portix_rt::syscall::sys_nanosleep(&espera, core::ptr::null_mut());
-    let b = t258_peticion("/tmp/t258_b.json")?;
-    let mut fallos = 0u32;
-    if a.1 + 1 < a.0 || a.1 > a.2 + 1 { fallos |= 1 << 0; }
-    if b.1 + 1 < b.0 || b.1 > b.2 + 1 { fallos |= 1 << 1; }
-    let diferencia = b.1 as i64 - a.1 as i64;
-    let minima = b.3 as i64 - a.4 as i64;
-    let maxima = b.4 as i64 - a.3 as i64;
-    if diferencia + 2 < minima || diferencia > maxima + 2 { fallos |= 1 << 2; }
-    if fallos != 0 {
+    let a = t258_request("/tmp/t258_a.json")?;
+    let wait_ts = portix_rt::syscall::Timespec { tv_sec: 2, tv_nsec: 0 };
+    let _ = portix_rt::syscall::sys_nanosleep(&wait_ts, core::ptr::null_mut());
+    let b = t258_request("/tmp/t258_b.json")?;
+    let mut failures = 0u32;
+    if a.1 + 1 < a.0 || a.1 > a.2 + 1 { failures |= 1 << 0; }
+    if b.1 + 1 < b.0 || b.1 > b.2 + 1 { failures |= 1 << 1; }
+    let difference = b.1 as i64 - a.1 as i64;
+    let minimum = b.3 as i64 - a.4 as i64;
+    let maximum = b.4 as i64 - a.3 as i64;
+    if difference + 2 < minimum || difference > maximum + 2 { failures |= 1 << 2; }
+    if failures != 0 {
         return Err(alloc::format!("fallos={:#x} (en centesimas: primera {} entre {} y {}, segunda {} entre {} y {}; diferencia {}, medida entre {} y {})",
-            fallos, a.1, a.0, a.2, b.1, b.0, b.2, diferencia, minima, maxima));
+            failures, a.1, a.0, a.2, b.1, b.0, b.2, difference, minimum, maximum));
     }
-    Ok(alloc::format!("{}.{:02} s y {}.{:02} s, {} centesimas de diferencia con {}..{} medidas", a.1 / 100, a.1 % 100, b.1 / 100, b.1 % 100, diferencia, minima, maxima))
+    Ok(alloc::format!("{}.{:02} s y {}.{:02} s, {} centesimas de diferencia con {}..{} medidas", a.1 / 100, a.1 % 100, b.1 / 100, b.1 % 100, difference, minimum, maximum))
 }
 
 // ── [T-249] TEST 5027: un cliente Wayland parado no frena el bucle del WM ──
@@ -307,18 +307,18 @@ fn t249_ms() -> i64 {
 }
 
 /// Conexion a /tmp/wayland-0; el servidor recien lanzado tarda en escuchar.
-fn t249_conectar() -> Result<i32, String> {
+fn t249_connect() -> Result<i32, String> {
     use portix_rt::syscall as sc;
     for _ in 0..500 {
         let s = sc::sys_socket(1, 1, 0);
         if s < 0 { return Err(alloc::format!("socket={}", s)); }
         let mut addr = [0u8; 110];
         addr[0] = 1;
-        let ruta = b"/tmp/wayland-0";
-        addr[2..2 + ruta.len()].copy_from_slice(ruta);
-        if sc::sys_connect(s as i32, addr.as_ptr(), (2 + ruta.len() + 1) as u32) == 0 { return Ok(s as i32); }
+        let path = b"/tmp/wayland-0";
+        addr[2..2 + path.len()].copy_from_slice(path);
+        if sc::sys_connect(s as i32, addr.as_ptr(), (2 + path.len() + 1) as u32) == 0 { return Ok(s as i32); }
         let _ = sc::sys_close(s as i32);
-        t181_dormir_ms(10);
+        t181_sleep_ms(10);
     }
     Err(String::from("portix-wl no escucha en /tmp/wayland-0 en 5 s"))
 }
@@ -326,7 +326,7 @@ fn t249_conectar() -> Result<i32, String> {
 /// Ventana del cliente que despues se para: registro, wl_seat con wl_pointer,
 /// ventana xdg y un frame no uniforme. Desde ese frame el bucle del WM le
 /// manda el puntero en cada vuelta.
-fn t249_ventana(fd: i32) -> Result<(), String> {
+fn t249_window(fd: i32) -> Result<(), String> {
     use portix_rt::syscall as sc;
     use alloc::format;
     const W: usize = 64;
@@ -336,20 +336,20 @@ fn t249_ventana(fd: i32) -> Result<(), String> {
     let mut out = Vec::new();
     t181_msg(&mut out, 1, 1, &[2]);
     t181_msg(&mut out, 1, 0, &[3]);
-    t181_enviar(fd, &out)?;
-    let ev = t181_leer_hasta(fd, 3)?;
-    let mut globales: Vec<(u32, String, u32)> = Vec::new();
+    t181_send(fd, &out)?;
+    let ev = t181_read_until(fd, 3)?;
+    let mut globals: Vec<(u32, String, u32)> = Vec::new();
     for (o, op, a) in ev.iter() {
         if *o != 2 || *op != 0 { continue; }
         let len = t181_u32(a, 4) as usize;
         if len == 0 || a.len() < 8 + len + 4 { continue; }
         let iface: String = core::str::from_utf8(&a[8..8 + len - 1]).unwrap_or("").into();
-        globales.push((t181_u32(a, 0), iface, t181_u32(a, 8 + ((len + 3) & !3))));
+        globals.push((t181_u32(a, 0), iface, t181_u32(a, 8 + ((len + 3) & !3))));
     }
-    let buscar = |n: &str| globales.iter().find(|(_, i, _)| i == n).map(|(nm, _, v)| (*nm, *v));
+    let find = |n: &str| globals.iter().find(|(_, i, _)| i == n).map(|(nm, _, v)| (*nm, *v));
     let (Some(comp), Some(shm), Some(wm), Some(seat)) =
-        (buscar("wl_compositor"), buscar("wl_shm"), buscar("xdg_wm_base"), buscar("wl_seat")) else {
-        return Err(format!("faltan globales ({} anunciados)", globales.len()));
+        (find("wl_compositor"), find("wl_shm"), find("xdg_wm_base"), find("wl_seat")) else {
+        return Err(format!("faltan globales ({} anunciados)", globals.len()));
     };
     let mut out = Vec::new();
     t181_bind(&mut out, comp.0, "wl_compositor", comp.1.min(4), 4);
@@ -362,12 +362,12 @@ fn t249_ventana(fd: i32) -> Result<(), String> {
     t181_msg(&mut out, 11, 1, &[12]);   // get_toplevel -> 12
     t181_msg(&mut out, 10, 6, &[]);     // commit
     t181_msg(&mut out, 1, 0, &[13]);
-    t181_enviar(fd, &out)?;
-    let ev = t181_leer_hasta(fd, 13)?;
+    t181_send(fd, &out)?;
+    let ev = t181_read_until(fd, 13)?;
     let Some(ix) = t5023_pos(&ev, 11, 0) else {
         return Err(format!("sin xdg_surface.configure ({} eventos)", ev.len()));
     };
-    let serie = t181_u32(&ev[ix].2, 0);
+    let serial = t181_u32(&ev[ix].2, 0);
     let mfd = sc::sys_memfd_create(b"t249\0".as_ptr(), 0) as i32;
     if mfd < 0 { return Err(format!("memfd_create={}", mfd)); }
     if sc::sys_ftruncate(mfd, POOL as i64) != 0 { let _ = sc::sys_close(mfd); return Err(String::from("ftruncate del memfd")); }
@@ -384,9 +384,9 @@ fn t249_ventana(fd: i32) -> Result<(), String> {
     }
     let _ = sc::sys_munmap(p as usize, POOL);
     let mut out = Vec::new();
-    t181_msg(&mut out, 11, 4, &[serie]);            // ack_configure
+    t181_msg(&mut out, 11, 4, &[serial]);            // ack_configure
     t181_msg(&mut out, 5, 0, &[14, POOL as u32]);   // create_pool(14, fd, size)
-    let r = t5023_enviar_con_fd(fd, &out, mfd);
+    let r = t5023_send_with_fd(fd, &out, mfd);
     let _ = sc::sys_close(mfd);
     r?;
     let mut out = Vec::new();
@@ -395,8 +395,8 @@ fn t249_ventana(fd: i32) -> Result<(), String> {
     t181_msg(&mut out, 10, 2, &[0, 0, W as u32, H as u32]); // damage
     t181_msg(&mut out, 10, 3, &[16]);                       // frame -> 16
     t181_msg(&mut out, 10, 6, &[]);                         // commit
-    t181_enviar(fd, &out)?;
-    t181_leer_hasta(fd, 16)?;
+    t181_send(fd, &out)?;
+    t181_read_until(fd, 16)?;
     Ok(())
 }
 
@@ -408,12 +408,12 @@ fn t249_ventana(fd: i32) -> Result<(), String> {
 /// a A (cola de salida llena): este proceso guarda una copia del socket de A
 /// y ve el POLLHUP sin leer. Tras el corte, B sigue 20 viajes mas, y A, con
 /// SIGCONT, lee lo que quedaba y llega al fin de la conexion.
-pub(crate) fn t249_cliente_parado() -> Result<String, String> {
+pub(crate) fn t249_stopped_client() -> Result<String, String> {
     use portix_rt::syscall as sc;
     use alloc::format;
     release_wayland_socket();
-    let servidor = sc::sys_fork();
-    if servidor == 0 {
+    let server = sc::sys_fork();
+    if server == 0 {
         let a0 = b"/bin/portix-wl\0";
         let a1 = b"--serve\0";
         let a2 = b"--simular-wm\0";
@@ -421,85 +421,85 @@ pub(crate) fn t249_cliente_parado() -> Result<String, String> {
         let r = sc::sys_execve(a0.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
         sc::sys_exit((100 - r) as i32);
     }
-    if servidor < 0 { return Err(format!("fork del servidor={}", servidor)); }
-    let servidor = servidor as i32;
+    if server < 0 { return Err(format!("fork del servidor={}", server)); }
+    let server = server as i32;
     let mut fd_a = -1i32;
     let mut fd_b = -1i32;
     let mut pid_a = -1i32;
     let r = (|| -> Result<String, String> {
-        fd_a = t249_conectar()?;
-        let hijo = sc::sys_fork();
-        if hijo == 0 {
-            if let Err(e) = t249_ventana(fd_a) {
+        fd_a = t249_connect()?;
+        let child = sc::sys_fork();
+        if child == 0 {
+            if let Err(e) = t249_window(fd_a) {
                 println!("[T249-A] {}", e);
                 sc::sys_exit(2);
             }
             let _ = sc::sys_kill(sc::sys_getpid() as i32, 19); // SIGSTOP
             // Con SIGCONT: lo que quedaba en el socket y despues el fin.
-            let mut leidos = 0usize;
+            let mut nread = 0usize;
             for _ in 0..1000 {
                 let mut p = sc::PollFd { fd: fd_a, events: sc::POLLIN, revents: 0 };
                 let _ = sc::sys_poll(&mut p, 1, 10);
                 let mut tmp = [0u8; 4096];
                 let n = sc::sys_read(fd_a, tmp.as_mut_ptr(), tmp.len());
-                if n == 0 { println!("[T249-A] fin de la conexion tras {} bytes", leidos); sc::sys_exit(0); }
-                if n > 0 { leidos += n as usize; continue; }
-                if n != -11 && n != -4 { println!("[T249-A] read={} tras {} bytes", n, leidos); sc::sys_exit(0); }
+                if n == 0 { println!("[T249-A] fin de la conexion tras {} bytes", nread); sc::sys_exit(0); }
+                if n > 0 { nread += n as usize; continue; }
+                if n != -11 && n != -4 { println!("[T249-A] read={} tras {} bytes", n, nread); sc::sys_exit(0); }
             }
-            println!("[T249-A] la conexion sigue abierta tras 10 s ({} bytes)", leidos);
+            println!("[T249-A] la conexion sigue abierta tras 10 s ({} bytes)", nread);
             sc::sys_exit(3);
         }
-        if hijo < 0 { return Err(format!("fork del cliente A={}", hijo)); }
-        pid_a = hijo as i32;
+        if child < 0 { return Err(format!("fork del cliente A={}", child)); }
+        pid_a = child as i32;
         let mut st = 0i32;
         let wp = sc::sys_waitpid(pid_a, &mut st, 2); // WUNTRACED
         if wp != pid_a as i64 || st & 0xff != 0x7f || (st >> 8) & 0xff != 19 {
             pid_a = -1;
             return Err(format!("el cliente A no llego a pararse (waitpid={}, estado={:#x})", wp, st));
         }
-        fd_b = t249_conectar()?;
-        let inicio = t249_ms();
+        fd_b = t249_connect()?;
+        let start = t249_ms();
         let mut id = 2u32;
-        let mut viajes = 0u32;
-        let mut tras_corte = 0u32;
-        let mut peor = 0i64;
-        let mut corte: Option<i64> = None;
-        while tras_corte < 20 {
+        let mut trips = 0u32;
+        let mut after_cut = 0u32;
+        let mut worst = 0i64;
+        let mut cut: Option<i64> = None;
+        while after_cut < 20 {
             let t0 = t249_ms();
-            if t0 - inicio > 20_000 { break; }
+            if t0 - start > 20_000 { break; }
             let mut out = Vec::new();
             t181_msg(&mut out, 1, 0, &[id]); // wl_display.sync
-            t181_enviar(fd_b, &out)?;
-            t181_leer_hasta(fd_b, id).map_err(|e| format!("cliente B, viaje {}: {}", viajes + 1, e))?;
+            t181_send(fd_b, &out)?;
+            t181_read_until(fd_b, id).map_err(|e| format!("cliente B, viaje {}: {}", trips + 1, e))?;
             let lat = t249_ms() - t0;
-            if lat > peor { peor = lat; }
-            viajes += 1;
+            if lat > worst { worst = lat; }
+            trips += 1;
             id += 1;
-            if corte.is_some() { tras_corte += 1; continue; }
+            if cut.is_some() { after_cut += 1; continue; }
             let mut p = sc::PollFd { fd: fd_a, events: 0, revents: 0 };
             let _ = sc::sys_poll(&mut p, 1, 0);
-            if p.revents & (sc::POLLHUP | sc::POLLERR) != 0 { corte = Some(t249_ms() - inicio); }
+            if p.revents & (sc::POLLHUP | sc::POLLERR) != 0 { cut = Some(t249_ms() - start); }
         }
         let _ = sc::sys_kill(pid_a, 18); // SIGCONT
-        let mut salio = false;
+        let mut exited = false;
         for _ in 0..1200 {
-            if sc::sys_waitpid(pid_a, &mut st, 1) == pid_a as i64 { salio = true; break; }
-            t181_dormir_ms(10);
+            if sc::sys_waitpid(pid_a, &mut st, 1) == pid_a as i64 { exited = true; break; }
+            t181_sleep_ms(10);
         }
-        if !salio {
+        if !exited {
             let _ = sc::sys_kill(pid_a, 9);
             let _ = sc::sys_waitpid(pid_a, &mut st, 0);
         }
         pid_a = -1;
-        let mut fallos = 0u32;
-        if corte.is_none() { fallos |= 1; }
-        if peor >= 500 { fallos |= 2; }
-        if tras_corte < 20 { fallos |= 4; }
-        if !salio || st & 0x7f != 0 || (st >> 8) & 0xff != 0 { fallos |= 8; }
-        let detalle = format!("{} viajes de B, el peor {} ms; A cortado {}; {} viajes tras el corte; A sale con estado {:#x}",
-            viajes, peor, match corte { Some(ms) => format!("a los {} ms", ms), None => String::from("nunca") }, tras_corte, st);
-        if fallos != 0 { return Err(format!("fallos={:#x} ({})", fallos, detalle)); }
-        Ok(detalle)
+        let mut failures = 0u32;
+        if cut.is_none() { failures |= 1; }
+        if worst >= 500 { failures |= 2; }
+        if after_cut < 20 { failures |= 4; }
+        if !exited || st & 0x7f != 0 || (st >> 8) & 0xff != 0 { failures |= 8; }
+        let detail = format!("{} viajes de B, el peor {} ms; A cortado {}; {} viajes tras el corte; A sale con estado {:#x}",
+            trips, worst, match cut { Some(ms) => format!("a los {} ms", ms), None => String::from("nunca") }, after_cut, st);
+        if failures != 0 { return Err(format!("fallos={:#x} ({})", failures, detail)); }
+        Ok(detail)
     })();
     if pid_a > 0 {
         let _ = sc::sys_kill(pid_a, 9);
@@ -509,171 +509,171 @@ pub(crate) fn t249_cliente_parado() -> Result<String, String> {
     if fd_a >= 0 { let _ = sc::sys_close(fd_a); }
     if fd_b >= 0 { let _ = sc::sys_close(fd_b); }
     let mut st = 0i32;
-    let mut salio = false;
+    let mut exited = false;
     for _ in 0..500 {
-        if sc::sys_waitpid(servidor, &mut st, 1) == servidor as i64 { salio = true; break; }
-        t181_dormir_ms(10);
+        if sc::sys_waitpid(server, &mut st, 1) == server as i64 { exited = true; break; }
+        t181_sleep_ms(10);
     }
-    if !salio {
-        let _ = sc::sys_kill(servidor, 9);
-        let _ = sc::sys_waitpid(servidor, &mut st, 0);
+    if !exited {
+        let _ = sc::sys_kill(server, 9);
+        let _ = sc::sys_waitpid(server, &mut st, 0);
     }
-    let detalle = r?;
-    if !salio || st & 0x7f != 0 || (st >> 8) & 0xff != 0 {
-        return Err(alloc::format!("portix-wl --simular-wm no termino con 0 (salio={}, estado={:#x}; {})", salio, st, detalle));
+    let detail = r?;
+    if !exited || st & 0x7f != 0 || (st >> 8) & 0xff != 0 {
+        return Err(alloc::format!("portix-wl --simular-wm no termino con 0 (salio={}, estado={:#x}; {})", exited, st, detail));
     }
-    Ok(detalle)
+    Ok(detail)
 }
 
 // ── [T-111 L2] pty: tamaño de ventana por pty y salida con OPOST|ONLCR ──────────
 
 /// Abre un pty: (maestro, esclavo, ruta del esclavo sin el NUL).
-fn t111_abrir_pty() -> Result<(i32, i32, alloc::vec::Vec<u8>), String> {
+fn t111_open_pty() -> Result<(i32, i32, alloc::vec::Vec<u8>), String> {
     use portix_rt::syscall as sc;
     let m = sc::sys_posix_openpt(2) as i32;
     if m < 0 { return Err(alloc::format!("posix_openpt rc={}", m)); }
-    let mut cero: i32 = 0;
-    let _ = sc::sys_ioctl(m, 0x40045431, &mut cero as *mut i32 as usize); // TIOCSPTLCK
-    let mut ruta = [0u8; 32];
-    let r = sc::sys_ptsname_r(m, ruta.as_mut_ptr(), ruta.len());
+    let mut zero: i32 = 0;
+    let _ = sc::sys_ioctl(m, 0x40045431, &mut zero as *mut i32 as usize); // TIOCSPTLCK
+    let mut path = [0u8; 32];
+    let r = sc::sys_ptsname_r(m, path.as_mut_ptr(), path.len());
     if r != 0 { let _ = sc::sys_close(m); return Err(alloc::format!("ptsname_r rc={}", r)); }
-    let n = ruta.iter().position(|&b| b == 0).unwrap_or(ruta.len() - 1);
-    let s = sc::sys_open(ruta.as_ptr(), 2) as i32;
+    let n = path.iter().position(|&b| b == 0).unwrap_or(path.len() - 1);
+    let s = sc::sys_open(path.as_ptr(), 2) as i32;
     if s < 0 { let _ = sc::sys_close(m); return Err(alloc::format!("open esclavo rc={}", s)); }
-    Ok((m, s, ruta[..n].to_vec()))
+    Ok((m, s, path[..n].to_vec()))
 }
 
-fn t111_leer_tamano(fd: i32) -> Result<(u16, u16, u16, u16), String> {
+fn t111_read_size(fd: i32) -> Result<(u16, u16, u16, u16), String> {
     let mut ws = portix_rt::syscall::WinSize::default();
     let r = portix_rt::syscall::sys_ioctl(fd, portix_rt::syscall::TIOCGWINSZ, &mut ws as *mut _ as usize);
     if r != 0 { return Err(alloc::format!("TIOCGWINSZ(fd {}) rc={}", fd, r)); }
     Ok((ws.ws_row, ws.ws_col, ws.ws_xpixel, ws.ws_ypixel))
 }
 
-fn t111_poner_tamano(fd: i32, filas: u16, cols: u16, xp: u16, yp: u16) -> Result<(), String> {
-    let ws = portix_rt::syscall::WinSize { ws_row: filas, ws_col: cols, ws_xpixel: xp, ws_ypixel: yp };
+fn t111_set_size(fd: i32, rows: u16, cols: u16, xp: u16, yp: u16) -> Result<(), String> {
+    let ws = portix_rt::syscall::WinSize { ws_row: rows, ws_col: cols, ws_xpixel: xp, ws_ypixel: yp };
     let r = portix_rt::syscall::sys_ioctl(fd, portix_rt::syscall::TIOCSWINSZ, &ws as *const _ as usize);
     if r != 0 { return Err(alloc::format!("TIOCSWINSZ(fd {}) rc={}", fd, r)); }
     Ok(())
 }
 
 /// Lee del maestro lo que haya (no bloquea) durante `ms` como mucho.
-fn t111_leer_maestro(m: i32, esperado: usize, ms: i64) -> alloc::vec::Vec<u8> {
+fn t111_read_master(m: i32, expected: usize, ms: i64) -> alloc::vec::Vec<u8> {
     let mut acc = alloc::vec::Vec::new();
     let mut buf = [0u8; 128];
     let mut t = 0;
     while t <= ms {
         let n = portix_rt::syscall::sys_read(m, buf.as_mut_ptr(), buf.len());
-        if n > 0 { acc.extend_from_slice(&buf[..n as usize]); if acc.len() >= esperado { break; } continue; }
-        t181_dormir_ms(10);
+        if n > 0 { acc.extend_from_slice(&buf[..n as usize]); if acc.len() >= expected { break; } continue; }
+        t181_sleep_ms(10);
         t += 10;
     }
     acc
 }
 
-pub(crate) fn t111_tamano_por_pty() -> Result<String, String> {
+pub(crate) fn t111_size_via_pty() -> Result<String, String> {
     use portix_rt::syscall as sc;
     use alloc::format;
-    let (m, s, ruta) = t111_abrir_pty()?;
-    let (m2, s2, _) = match t111_abrir_pty() { Ok(p) => p, Err(e) => { let _ = sc::sys_close(s); let _ = sc::sys_close(m); return Err(e); } };
-    let cerrar = |a: &[i32]| for &fd in a { let _ = sc::sys_close(fd); };
+    let (m, s, path) = t111_open_pty()?;
+    let (m2, s2, _) = match t111_open_pty() { Ok(p) => p, Err(e) => { let _ = sc::sys_close(s); let _ = sc::sys_close(m); return Err(e); } };
+    let close = |a: &[i32]| for &fd in a { let _ = sc::sys_close(fd); };
     let r = (|| -> Result<String, String> {
-        let otro_antes = t111_leer_tamano(s2)?;
-        t111_poner_tamano(m, 37, 101, 808, 444)?;
-        let (f, c, xp, yp) = t111_leer_tamano(s)?;
+        let other_before = t111_read_size(s2)?;
+        t111_set_size(m, 37, 101, 808, 444)?;
+        let (f, c, xp, yp) = t111_read_size(s)?;
         if (f, c, xp, yp) != (37, 101, 808, 444) {
             return Err(format!("el esclavo lee {}x{} ({}x{} px) tras TIOCSWINSZ 37x101 (808x444 px) en el maestro", f, c, xp, yp));
         }
-        let en_maestro = t111_leer_tamano(m)?;
-        if (en_maestro.0, en_maestro.1) != (37, 101) {
-            return Err(format!("el maestro lee {}x{}", en_maestro.0, en_maestro.1));
+        let on_master = t111_read_size(m)?;
+        if (on_master.0, on_master.1) != (37, 101) {
+            return Err(format!("el maestro lee {}x{}", on_master.0, on_master.1));
         }
-        let otro = t111_leer_tamano(s2)?;
-        if otro != otro_antes {
-            return Err(format!("el otro pty cambio de {}x{} a {}x{}", otro_antes.0, otro_antes.1, otro.0, otro.1));
+        let other = t111_read_size(s2)?;
+        if other != other_before {
+            return Err(format!("el otro pty cambio de {}x{} a {}x{}", other_before.0, other_before.1, other.0, other.1));
         }
         // SIGWINCH: un hijo líder de sesión con este pty como terminal de control.
-        let mut ruta_nt = ruta.clone();
-        ruta_nt.push(0);
-        let hijo = sc::sys_fork();
-        if hijo == 0 {
+        let mut path_nt = path.clone();
+        path_nt.push(0);
+        let child = sc::sys_fork();
+        if child == 0 {
             let _ = sc::sys_setsid();
-            let fd = sc::sys_open(ruta_nt.as_ptr(), 2) as i32;
+            let fd = sc::sys_open(path_nt.as_ptr(), 2) as i32;
             if fd < 0 { sc::sys_exit(10); }
             if sc::sys_ioctl(fd, 0x540E, 0) != 0 { sc::sys_exit(11); } // TIOCSCTTY
             // portix-rt: bit = número de señal (como TEST 160 con 1 << 15), no el n-1 de Linux.
             let _ = portix_rt::sigprocmask(portix_rt::syscall::SIG_BLOCK, Some(1u64 << 28), None); // SIGWINCH
-            let listo = b"L";
-            let _ = sc::sys_write(fd, listo.as_ptr(), 1);
+            let ready = b"L";
+            let _ = sc::sys_write(fd, ready.as_ptr(), 1);
             for _ in 0..300 {
                 if let Ok(p) = portix_rt::sigpending() { if p & (1u64 << 28) != 0 { sc::sys_exit(0); } }
-                t181_dormir_ms(10);
+                t181_sleep_ms(10);
             }
             sc::sys_exit(3);
         }
-        if hijo < 0 { return Err(format!("fork rc={}", hijo)); }
-        let visto = t111_leer_maestro(m, 1, 3000);
+        if child < 0 { return Err(format!("fork rc={}", child)); }
+        let seen = t111_read_master(m, 1, 3000);
         let mut st = 0i32;
-        if visto != b"L" {
-            let _ = sc::sys_kill(hijo as i32, 9);
-            let _ = sc::sys_waitpid(hijo as i32, &mut st, 0);
-            return Err(format!("el hijo no se preparo (leido {:?})", visto));
+        if seen != b"L" {
+            let _ = sc::sys_kill(child as i32, 9);
+            let _ = sc::sys_waitpid(child as i32, &mut st, 0);
+            return Err(format!("el hijo no se preparo (leido {:?})", seen));
         }
-        t111_poner_tamano(m, 40, 90, 720, 480)?;
-        let _ = sc::sys_waitpid(hijo as i32, &mut st, 0);
+        t111_set_size(m, 40, 90, 720, 480)?;
+        let _ = sc::sys_waitpid(child as i32, &mut st, 0);
         let rc = (st >> 8) & 0xff;
         if st & 0x7f != 0 || rc != 0 {
             return Err(format!("el grupo en primer plano no recibio SIGWINCH al cambiar a 40x90 (hijo rc={}, estado={:#x})", rc, st));
         }
         Ok(format!("37x101 (808x444 px) puesto en el maestro y leido en el esclavo; el otro pty sigue en {}x{}; SIGWINCH al grupo en primer plano al pasar a 40x90",
-                   otro_antes.0, otro_antes.1))
+                   other_before.0, other_before.1))
     })();
-    cerrar(&[s2, m2, s, m]);
+    close(&[s2, m2, s, m]);
     r
 }
 
 pub(crate) fn t111_onlcr() -> Result<String, String> {
     use portix_rt::syscall as sc;
     use alloc::format;
-    let (m, s, _) = t111_abrir_pty()?;
+    let (m, s, _) = t111_open_pty()?;
     let r = (|| -> Result<String, String> {
         let mut t = [0u8; 36];
         if sc::sys_ioctl(s, sc::TCGETS, t.as_mut_ptr() as usize) != 0 { return Err(format!("TCGETS")); }
-        let poner = |t: &mut [u8; 36], off: usize, v: u32| t[off..off + 4].copy_from_slice(&v.to_le_bytes());
+        let put = |t: &mut [u8; 36], off: usize, v: u32| t[off..off + 4].copy_from_slice(&v.to_le_bytes());
         // 1. OPOST|ONLCR: "\n" sale como "\r\n".
-        poner(&mut t, 4, 0x1 | 0x4);
-        poner(&mut t, 12, 0);
+        put(&mut t, 4, 0x1 | 0x4);
+        put(&mut t, 12, 0);
         if sc::sys_ioctl(s, sc::TCSETS, t.as_ptr() as usize) != 0 { return Err(format!("TCSETS")); }
-        let texto = b"uno\ndos\n";
-        let w = sc::sys_write(s, texto.as_ptr(), texto.len());
-        let visto = t111_leer_maestro(m, 10, 500);
-        if w != texto.len() as i64 || visto != b"uno\r\ndos\r\n" {
-            return Err(format!("con OPOST|ONLCR el terminal recibe {:?} (write rc={})", alloc::string::String::from_utf8_lossy(&visto), w));
+        let text = b"uno\ndos\n";
+        let w = sc::sys_write(s, text.as_ptr(), text.len());
+        let seen = t111_read_master(m, 10, 500);
+        if w != text.len() as i64 || seen != b"uno\r\ndos\r\n" {
+            return Err(format!("con OPOST|ONLCR el terminal recibe {:?} (write rc={})", alloc::string::String::from_utf8_lossy(&seen), w));
         }
         // 2. Sin OPOST (como cfmakeraw, lo que hace nano): pasa tal cual.
-        poner(&mut t, 4, 0);
+        put(&mut t, 4, 0);
         if sc::sys_ioctl(s, sc::TCSETS, t.as_ptr() as usize) != 0 { return Err(format!("TCSETS crudo")); }
-        let crudo = b"a\nb";
-        let _ = sc::sys_write(s, crudo.as_ptr(), crudo.len());
-        let visto = t111_leer_maestro(m, 3, 500);
-        if visto != b"a\nb" {
-            return Err(format!("sin OPOST el terminal recibe {:?}", alloc::string::String::from_utf8_lossy(&visto)));
+        let raw = b"a\nb";
+        let _ = sc::sys_write(s, raw.as_ptr(), raw.len());
+        let seen = t111_read_master(m, 3, 500);
+        if seen != b"a\nb" {
+            return Err(format!("sin OPOST el terminal recibe {:?}", alloc::string::String::from_utf8_lossy(&seen)));
         }
         // 3. Eco del modo canónico con ICRNL: se teclea "y\r"; el programa lee
         //    "y\n" y el terminal ve el eco "y\r\n".
-        poner(&mut t, 0, 0o400);              // ICRNL
-        poner(&mut t, 4, 0x1 | 0x4);           // OPOST|ONLCR
-        poner(&mut t, 12, 0o2 | 0o10);         // ICANON|ECHO
+        put(&mut t, 0, 0o400);              // ICRNL
+        put(&mut t, 4, 0x1 | 0x4);           // OPOST|ONLCR
+        put(&mut t, 12, 0o2 | 0o10);         // ICANON|ECHO
         if sc::sys_ioctl(s, sc::TCSETS, t.as_ptr() as usize) != 0 { return Err(format!("TCSETS canonico")); }
-        let tecleo = b"y\r";
-        let _ = sc::sys_write(m, tecleo.as_ptr(), tecleo.len());
-        let eco = t111_leer_maestro(m, 3, 500);
-        let mut leido = [0u8; 8];
-        let n = sc::sys_read(s, leido.as_mut_ptr(), leido.len());
-        if eco != b"y\r\n" || n != 2 || &leido[..2] != b"y\n" {
+        let keystrokes = b"y\r";
+        let _ = sc::sys_write(m, keystrokes.as_ptr(), keystrokes.len());
+        let eco = t111_read_master(m, 3, 500);
+        let mut got = [0u8; 8];
+        let n = sc::sys_read(s, got.as_mut_ptr(), got.len());
+        if eco != b"y\r\n" || n != 2 || &got[..2] != b"y\n" {
             return Err(format!("eco {:?}, el programa lee {:?}",
                                alloc::string::String::from_utf8_lossy(&eco),
-                               alloc::string::String::from_utf8_lossy(&leido[..n.max(0) as usize])));
+                               alloc::string::String::from_utf8_lossy(&got[..n.max(0) as usize])));
         }
         Ok(format!("\"uno\\ndos\\n\" llega como \"uno\\r\\ndos\\r\\n\"; sin OPOST \"a\\nb\" pasa igual; el eco de \"y\\r\" es \"y\\r\\n\" y el programa lee \"y\\n\""))
     })();
@@ -684,17 +684,17 @@ pub(crate) fn t111_onlcr() -> Result<String, String> {
 
 // ── [T-111 L3] /dev/recuperacion ────────────────────────────────────────────
 
-pub(crate) const T111_RECUPERACION: &[u8] = b"/dev/recuperacion\0";
+pub(crate) const T111_RECOVERY: &[u8] = b"/dev/recuperacion\0";
 
 /// Escribe `orden` en `fd` y lee la salida hasta que no queda nada.
-fn t111_orden(fd: i32, orden: &str) -> Result<String, String> {
+fn t111_command(fd: i32, order: &str) -> Result<String, String> {
     use portix_rt::syscall as sc;
-    let w = sc::sys_write(fd, orden.as_ptr(), orden.len());
-    if w != orden.len() as i64 { return Err(alloc::format!("write('{}') rc={}", orden, w)); }
-    Ok(t111_vaciar(fd))
+    let w = sc::sys_write(fd, order.as_ptr(), order.len());
+    if w != order.len() as i64 { return Err(alloc::format!("write('{}') rc={}", order, w)); }
+    Ok(t111_drain(fd))
 }
 
-fn t111_vaciar(fd: i32) -> String {
+fn t111_drain(fd: i32) -> String {
     let mut acc = alloc::vec::Vec::new();
     let mut buf = [0u8; 1024];
     loop {
@@ -705,73 +705,73 @@ fn t111_vaciar(fd: i32) -> String {
     String::from_utf8_lossy(&acc).into_owned()
 }
 
-pub(crate) fn t111_recuperacion_ordenes() -> Result<String, String> {
+pub(crate) fn t111_recovery_commands() -> Result<String, String> {
     use portix_rt::syscall as sc;
     use alloc::format;
-    let fd = sc::sys_open(T111_RECUPERACION.as_ptr(), 2) as i32;
+    let fd = sc::sys_open(T111_RECOVERY.as_ptr(), 2) as i32;
     if fd < 0 { return Err(format!("open /dev/recuperacion como root rc={}", fd)); }
     let r = (|| -> Result<String, String> {
-        let p = t111_orden(fd, "persistencia")?;
+        let p = t111_command(fd, "persistencia")?;
         if !p.contains("Discos:") || !(p.contains("persisten") || p.contains("ersistencia")) {
             return Err(format!("persistencia devolvio {:?}", &p[..p.len().min(200)]));
         }
-        let lineas_p = p.lines().count();
+        let lines_p = p.lines().count();
         let mut b = [0u8; 16];
-        let otra = sc::sys_read(fd, b.as_mut_ptr(), b.len());
-        if otra != 0 { return Err(format!("leer otra vez tras vaciarla dio {} (esperado 0, sin bloquear)", otra)); }
-        let d = t111_orden(fd, "dmesg 3")?;
+        let another = sc::sys_read(fd, b.as_mut_ptr(), b.len());
+        if another != 0 { return Err(format!("leer otra vez tras vaciarla dio {} (esperado 0, sin bloquear)", another)); }
+        let d = t111_command(fd, "dmesg 3")?;
         if d.lines().count() == 0 { return Err(String::from("dmesg 3 no devolvio lineas")); }
-        let a = t111_orden(fd, "ayuda")?;
+        let a = t111_command(fd, "ayuda")?;
         if !a.contains("install") || !a.contains("depuracion") { return Err(format!("ayuda devolvio {:?}", a)); }
-        let x = t111_orden(fd, "nadadeesto")?;
+        let x = t111_command(fd, "nadadeesto")?;
         if !x.starts_with("Orden desconocida: nadadeesto") { return Err(format!("una orden desconocida devolvio {:?}", x)); }
         // install con confirmar en un disco que no existe: se niega sin tocar nada.
-        let i = t111_orden(fd, "install 99 confirmar")?;
+        let i = t111_command(fd, "install 99 confirmar")?;
         if !i.contains("install: no existe el dispositivo 99") {
             return Err(format!("install 99 confirmar devolvio {:?}", i));
         }
         // La salida es del sistema: la lee otra apertura (echo > ...; cat ...).
         let w = sc::sys_write(fd, "ayuda".as_ptr(), 5);
         if w != 5 { return Err(format!("write ayuda rc={}", w)); }
-        let fd2 = sc::sys_open(T111_RECUPERACION.as_ptr(), 0) as i32;
+        let fd2 = sc::sys_open(T111_RECOVERY.as_ptr(), 0) as i32;
         if fd2 < 0 { return Err(format!("segunda apertura rc={}", fd2)); }
-        let por_otra = t111_vaciar(fd2);
+        let via_other = t111_drain(fd2);
         let _ = sc::sys_close(fd2);
-        if por_otra != a { return Err(format!("otra apertura leyo {:?}", por_otra)); }
+        if via_other != a { return Err(format!("otra apertura leyo {:?}", via_other)); }
         Ok(format!("persistencia ({} lineas, con Discos:), dmesg 3 ({} lineas), ayuda, orden desconocida e \"install 99 confirmar\" -> \"no existe el dispositivo 99\"; leer vacio da 0 sin bloquear; otra apertura lee la salida",
-                   lineas_p, d.lines().count()))
+                   lines_p, d.lines().count()))
     })();
     let _ = sc::sys_close(fd);
     r
 }
 
-pub(crate) fn t111_recuperacion_solo_root() -> Result<String, String> {
+pub(crate) fn t111_recovery_root_only() -> Result<String, String> {
     use portix_rt::syscall as sc;
     use alloc::format;
     let mut st = portix_rt::fs::Stat::default();
-    let r = sc::sys_stat(T111_RECUPERACION.as_ptr(), &mut st as *mut _ as *mut u8);
+    let r = sc::sys_stat(T111_RECOVERY.as_ptr(), &mut st as *mut _ as *mut u8);
     if r != 0 { return Err(format!("stat rc={}", r)); }
     if st.st_mode != 0o020600 || st.st_uid != 0 {
         return Err(format!("stat da modo {:o} uid {} (esperado 20600 de root)", st.st_mode, st.st_uid));
     }
-    let hijo = sc::sys_fork();
-    if hijo == 0 {
-        let fd = sc::sys_open(T111_RECUPERACION.as_ptr(), 2) as i32;
+    let child = sc::sys_fork();
+    if child == 0 {
+        let fd = sc::sys_open(T111_RECOVERY.as_ptr(), 2) as i32;
         if fd < 0 { sc::sys_exit(10); }
         let mut fst = portix_rt::fs::Stat::default();
         if sc::sys_fstat(fd, &mut fst as *mut _ as *mut u8) != 0 || fst.st_mode != 0o020600 { sc::sys_exit(11); }
         if sc::sys_setresuid(1001, 1001, 1001) != 0 { sc::sys_exit(12); }
-        if sc::sys_open(T111_RECUPERACION.as_ptr(), 2) != -13 { sc::sys_exit(13); }
+        if sc::sys_open(T111_RECOVERY.as_ptr(), 2) != -13 { sc::sys_exit(13); }
         if sc::sys_write(fd, "ayuda".as_ptr(), 5) != -1 { sc::sys_exit(14); }
         let mut b = [0u8; 8];
         if sc::sys_read(fd, b.as_mut_ptr(), b.len()) != -1 { sc::sys_exit(15); }
         sc::sys_exit(0);
     }
-    if hijo < 0 { return Err(format!("fork rc={}", hijo)); }
+    if child < 0 { return Err(format!("fork rc={}", child)); }
     let mut est = 0i32;
-    let _ = sc::sys_waitpid(hijo as i32, &mut est, 0);
+    let _ = sc::sys_waitpid(child as i32, &mut est, 0);
     let rc = (est >> 8) & 0xff;
-    let paso = match rc {
+    let step = match rc {
         0 => return Ok(String::from("stat y fstat crw------- de root; como uid 1001 open da EACCES y el descriptor heredado de root da EPERM al escribir y al leer")),
         10 => "root no lo abre",
         11 => "fstat no da crw-------",
@@ -781,5 +781,5 @@ pub(crate) fn t111_recuperacion_solo_root() -> Result<String, String> {
         15 => "uid 1001 lee por el descriptor heredado",
         _ => "el hijo murio",
     };
-    Err(format!("{} (rc={}, estado={:#x})", paso, rc, est))
+    Err(format!("{} (rc={}, estado={:#x})", step, rc, est))
 }

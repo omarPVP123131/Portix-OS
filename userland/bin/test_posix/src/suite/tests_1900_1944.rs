@@ -126,8 +126,8 @@ pub(crate) fn run() {
 
     // 1909. sys_vmsplice non-pipe fd returns -EINVAL
     {
-        let mut dato = [7u8; 8];
-        let iov = portix_rt::syscall::IoVec { iov_base: dato.as_mut_ptr(), iov_len: dato.len() };
+        let mut datum = [7u8; 8];
+        let iov = portix_rt::syscall::IoVec { iov_base: datum.as_mut_ptr(), iov_len: datum.len() };
         let fd = portix_rt::syscall::sys_open(b"/etc/hostname\0".as_ptr(), 0);
         let res = portix_rt::syscall::sys_vmsplice(fd as i32, &iov as *const _, 1, 0);
         if fd >= 0 { let _ = portix_rt::syscall::sys_close(fd as i32); }
@@ -753,13 +753,13 @@ pub(crate) fn run() {
         let _ = portix_rt::syscall::sys_nanosleep(&portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 30_000_000 }, core::ptr::null_mut());
         let r3 = portix_rt::syscall::sys_clock_gettime(1, &mut m2);
         let ns = |t: &portix_rt::syscall::Timespec| t.tv_sec as i128 * 1_000_000_000 + t.tv_nsec as i128;
-        let avance_ms = (ns(&m2) - ns(&m1)) / 1_000_000;
-        let fecha_ok = ts_real.tv_sec > 1_700_000_000 && ts_real.tv_nsec >= 0 && ts_real.tv_nsec < 1_000_000_000;
-        let mono_ok = m1.tv_sec >= 0 && m1.tv_sec < ts_real.tv_sec && avance_ms >= 20;
-        if r1 == 0 && r2 == 0 && r3 == 0 && fecha_ok && mono_ok {
-            println!("[TEST 1944] clock_gettime: realtime={} s (fecha plausible), monotonic avanzo {} ms tras dormir 30 ms verified", ts_real.tv_sec, avance_ms);
+        let advance_ms = (ns(&m2) - ns(&m1)) / 1_000_000;
+        let date_ok = ts_real.tv_sec > 1_700_000_000 && ts_real.tv_nsec >= 0 && ts_real.tv_nsec < 1_000_000_000;
+        let mono_ok = m1.tv_sec >= 0 && m1.tv_sec < ts_real.tv_sec && advance_ms >= 20;
+        if r1 == 0 && r2 == 0 && r3 == 0 && date_ok && mono_ok {
+            println!("[TEST 1944] clock_gettime: realtime={} s (fecha plausible), monotonic avanzo {} ms tras dormir 30 ms verified", ts_real.tv_sec, advance_ms);
         } else {
-            println!("[TEST 1944] clock_gettime failed: r={} {} {} real={} mono={}->{} avance={} ms", r1, r2, r3, ts_real.tv_sec, m1.tv_sec, m2.tv_sec, avance_ms);
+            println!("[TEST 1944] clock_gettime failed: r={} {} {} real={} mono={}->{} avance={} ms", r1, r2, r3, ts_real.tv_sec, m1.tv_sec, m2.tv_sec, advance_ms);
         }
     }
 }

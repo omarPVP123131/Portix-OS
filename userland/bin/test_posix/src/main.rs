@@ -48,7 +48,7 @@ extern "C" fn chld_handler(sig: u64) {
 /// Manejador que restaura el contexto mediante la syscall EXPLÍCITA
 /// rt_sigreturn en lugar del trampolín.
 static SI_INFO_PTR: AtomicU64 = AtomicU64::new(0);
-static SI_SIGNO: AtomicU64 = AtomicU64::new(0);
+static SEEN_SIGNAL: AtomicU64 = AtomicU64::new(0);
 static SI_CODE: AtomicU64 = AtomicU64::new(0);
 static SI_PID: AtomicU64 = AtomicU64::new(0);
 static SI_VALUE: AtomicU64 = AtomicU64::new(0);
@@ -62,7 +62,7 @@ extern "C" fn siginfo_handler(sig: u64, info: *const u8, _ctx: u64) {
     SIG_LAST.store(sig, Ordering::SeqCst);
     if !info.is_null() {
         unsafe {
-            SI_SIGNO.store(core::ptr::read_unaligned(info as *const i32) as u64, Ordering::SeqCst);
+            SEEN_SIGNAL.store(core::ptr::read_unaligned(info as *const i32) as u64, Ordering::SeqCst);
             SI_CODE.store(core::ptr::read_unaligned(info.add(8) as *const i32) as i64 as u64, Ordering::SeqCst);
             SI_PID.store(core::ptr::read_unaligned(info.add(16) as *const u32) as u64, Ordering::SeqCst);
             SI_VALUE.store(core::ptr::read_unaligned(info.add(24) as *const u64), Ordering::SeqCst);
@@ -73,15 +73,15 @@ extern "C" fn siginfo_handler(sig: u64, info: *const u8, _ctx: u64) {
     SI_MASCARA.store(m, Ordering::SeqCst);
 }
 
-static RT_ORDEN: [AtomicU64; 8] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+static RT_ORDER: [AtomicU64; 8] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 static RT_N: AtomicU64 = AtomicU64::new(0);
 
 /// [CICLO 48] Manejador SA_SIGINFO que anota (senal << 32 | si_value) en
 /// orden de llegada para verificar la cola FIFO de senales de tiempo real.
-extern "C" fn rt_orden_handler(sig: u64, info: *const u8, _ctx: u64) {
+extern "C" fn rt_order_handler(sig: u64, info: *const u8, _ctx: u64) {
     let v = if info.is_null() { 0 } else { unsafe { core::ptr::read_unaligned(info.add(24) as *const u64) } };
     let i = RT_N.fetch_add(1, Ordering::SeqCst) as usize;
-    if i < 8 { RT_ORDEN[i].store((sig << 32) | (v & 0xFFFF_FFFF), Ordering::SeqCst); }
+    if i < 8 { RT_ORDER[i].store((sig << 32) | (v & 0xFFFF_FFFF), Ordering::SeqCst); }
 }
 
 extern "C" fn explicit_rt_handler(_sig: u64) {
@@ -93,8 +93,8 @@ extern "C" fn explicit_rt_handler(_sig: u64) {
 
 // [CICLO 47-b] Utilidades para pruebas reales de utilidades de texto: ejecutan
 // una orden en /bin/sh (fork+execve+waitpid) y leen el resultado desde /tmp.
-fn ejecutar_sh(orden: &str) -> i32 {
-    let mut c: Vec<u8> = Vec::from(orden.as_bytes()); c.push(0);
+fn run_sh(order: &str) -> i32 {
+    let mut c: Vec<u8> = Vec::from(order.as_bytes()); c.push(0);
     let pid = fork();
     if pid == 0 {
         let argv: [*const u8; 4] = [b"/bin/sh\0".as_ptr(), b"-c\0".as_ptr(), c.as_ptr(), core::ptr::null()];
@@ -104,8 +104,8 @@ fn ejecutar_sh(orden: &str) -> i32 {
     let mut st = 0; waitpid(pid as i32, &mut st, 0);
     portix_rt::wexitstatus(st)
 }
-fn leer_texto(ruta: &str) -> String {
-    let d = portix_rt::fs::read(ruta).unwrap_or_default();
+fn read_text_file(path: &str) -> String {
+    let d = portix_rt::fs::read(path).unwrap_or_default();
     String::from(core::str::from_utf8(&d).unwrap_or(""))
 }
 
@@ -116,7 +116,7 @@ fn root_mount_source() -> String {
 
 /// Origen del montaje cuyo punto es `target` en /proc/mounts, o `None` si no es un punto de montaje.
 fn mount_source_of(target: &str) -> Option<String> {
-    leer_texto("/proc/mounts").lines()
+    read_text_file("/proc/mounts").lines()
         .find(|line| line.split(' ').nth(1) == Some(target))
         .and_then(|line| line.split(' ').next().map(String::from))
 }

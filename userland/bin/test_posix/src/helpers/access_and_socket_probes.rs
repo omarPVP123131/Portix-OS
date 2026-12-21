@@ -5,29 +5,29 @@
 use crate::*;
 
 /// TEST 5014, como root.
-pub(crate) fn t223_raiz() -> Result<alloc::string::String, alloc::string::String> {
+pub(crate) fn t223_root() -> Result<alloc::string::String, alloc::string::String> {
     use portix_rt::syscall as sc;
-    let limpiar = || {
+    let clear = || {
         for r in [&b"/tmp/t223_ocupado\0"[..], b"/tmp/t223_s\0", b"/tmp/t223_r/rel.sock\0", b"/tmp/t223_m1\0", b"/tmp/t223_m2\0", b"/tmp/t223_b\0"] {
             let _ = sc::sys_unlink(r.as_ptr());
         }
         let _ = sc::sys_rmdir(b"/tmp/t223_r\0".as_ptr());
     };
-    limpiar();
+    clear();
     // (1) Un fichero ya ocupa la ruta: EADDRINUSE, y el fichero no se toca.
     let fd = sc::sys_open(b"/tmp/t223_ocupado\0".as_ptr(), 0x42);
-    t223_cerrar(fd as i32);
-    let (r_fichero, s) = t223_bind(b"/tmp/t223_ocupado");
-    t223_cerrar(s);
-    let fichero_sigue = t223_stat(b"/tmp/t223_ocupado\0").map(|(m, _)| m & 0o170000 == 0o100000).unwrap_or(false);
+    t223_close(fd as i32);
+    let (r_file, s) = t223_bind(b"/tmp/t223_ocupado");
+    t223_close(s);
+    let file_remains = t223_stat(b"/tmp/t223_ocupado\0").map(|(m, _)| m & 0o170000 == 0o100000).unwrap_or(false);
     // (2) El nodo de un socket cerrado se queda: otro bind da EADDRINUSE; tras unlink, vale.
     let (r_a, s) = t223_bind(b"/tmp/t223_s");
-    t223_cerrar(s);
+    t223_close(s);
     let (r_b, s) = t223_bind(b"/tmp/t223_s");
-    t223_cerrar(s);
+    t223_close(s);
     let _ = sc::sys_unlink(b"/tmp/t223_s\0".as_ptr());
     let (r_c, s) = t223_bind(b"/tmp/t223_s");
-    t223_cerrar(s);
+    t223_close(s);
     let _ = sc::sys_unlink(b"/tmp/t223_s\0".as_ptr());
     // (3) Ruta relativa al directorio actual: el nodo queda en él y connect lo
     // encuentra por la ruta absoluta y por la relativa.
@@ -37,31 +37,31 @@ pub(crate) fn t223_raiz() -> Result<alloc::string::String, alloc::string::String
     let r_cd = sc::sys_chdir(b"/tmp/t223_r\0".as_ptr());
     let (r_rel, srv) = t223_bind(b"rel.sock");
     let r_listen = sc::sys_listen(srv, 4);
-    let nodo_rel = t223_es_socket(b"/tmp/t223_r/rel.sock\0");
-    let mut conecta = [0i64; 2];
-    for (k, ruta) in [&b"/tmp/t223_r/rel.sock"[..], b"rel.sock"].iter().enumerate() {
+    let rel_node = t223_es_socket(b"/tmp/t223_r/rel.sock\0");
+    let mut connect_pipe = [0i64; 2];
+    for (k, path) in [&b"/tmp/t223_r/rel.sock"[..], b"rel.sock"].iter().enumerate() {
         let c = sc::sys_socket(1, 1, 0) as i32;
-        let (sa, l) = t223_sa(ruta);
-        conecta[k] = sc::sys_connect(c, sa.as_ptr(), l) as i64;
-        if conecta[k] == 0 {
+        let (sa, l) = t223_sa(path);
+        connect_pipe[k] = sc::sys_connect(c, sa.as_ptr(), l) as i64;
+        if connect_pipe[k] == 0 {
             let a = sc::sys_accept(srv, core::ptr::null_mut(), core::ptr::null_mut());
-            if a < 0 { conecta[k] = 1000 + a as i64; } else { t223_cerrar(a as i32); }
+            if a < 0 { connect_pipe[k] = 1000 + a as i64; } else { t223_close(a as i32); }
         }
-        t223_cerrar(c);
+        t223_close(c);
     }
-    t223_cerrar(srv);
+    t223_close(srv);
     if n_cwd > 0 {
-        let fin = cwd.iter().position(|&b| b == 0).unwrap_or(0);
-        if fin > 0 && fin < cwd.len() { let _ = sc::sys_chdir(cwd.as_ptr()); } else { let _ = sc::sys_chdir(b"/\0".as_ptr()); }
+        let end = cwd.iter().position(|&b| b == 0).unwrap_or(0);
+        if end > 0 && end < cwd.len() { let _ = sc::sys_chdir(cwd.as_ptr()); } else { let _ = sc::sys_chdir(b"/\0".as_ptr()); }
     } else { let _ = sc::sys_chdir(b"/\0".as_ptr()); }
     // (4) El modo del nodo es 0777 & ~umask.
-    let antes = sc::sys_umask(0o022);
+    let before = sc::sys_umask(0o022);
     let (r_m1, s) = t223_bind(b"/tmp/t223_m1");
-    t223_cerrar(s);
+    t223_close(s);
     let _ = sc::sys_umask(0o077);
     let (r_m2, s) = t223_bind(b"/tmp/t223_m2");
-    t223_cerrar(s);
-    let _ = sc::sys_umask(antes as u32);
+    t223_close(s);
+    let _ = sc::sys_umask(before as u32);
     let m1 = t223_stat(b"/tmp/t223_m1\0").map(|(m, _)| m & 0o170777).unwrap_or(0);
     let m2 = t223_stat(b"/tmp/t223_m2\0").map(|(m, _)| m & 0o170777).unwrap_or(0);
     // (5) Si el nodo no se crea, bind falla y el socket sigue sin ligar: sin el
@@ -69,7 +69,7 @@ pub(crate) fn t223_raiz() -> Result<alloc::string::String, alloc::string::String
     // mismo socket se liga a otra ruta, y connect a la primera da ENOENT.
     let s = sc::sys_socket(1, 1, 0) as i32;
     let (sa, l) = t223_sa(b"/tmp/t223_no/x");
-    let r_sin_dir = sc::sys_bind(s, sa.as_ptr(), l);
+    let r_no_dir = sc::sys_bind(s, sa.as_ptr(), l);
     // [T-245] En la ISO /boot es un directorio de la raíz en RAM y bind sí crea el nodo:
     // se hace con otro socket para que `s` siga sin ligar, como en el disco.
     let from_iso = booted_from_iso();
@@ -77,50 +77,50 @@ pub(crate) fn t223_raiz() -> Result<alloc::string::String, alloc::string::String
     let r_boot = if from_iso {
         let s_boot = sc::sys_socket(1, 1, 0) as i32;
         let r = sc::sys_bind(s_boot, sa.as_ptr(), l);
-        t223_cerrar(s_boot);
+        t223_close(s_boot);
         r
     } else {
         sc::sys_bind(s, sa.as_ptr(), l)
     };
     let (sa, l) = t223_sa(b"/tmp/t223_b");
-    let r_despues = sc::sys_bind(s, sa.as_ptr(), l);
+    let r_after = sc::sys_bind(s, sa.as_ptr(), l);
     let _ = sc::sys_listen(s, 1);
     let c = sc::sys_socket(1, 1, 0) as i32;
     let (sa, l) = t223_sa(b"/tmp/t223_no/x");
-    let r_con_fallido = sc::sys_connect(c, sa.as_ptr(), l);
-    t223_cerrar(c);
-    t223_cerrar(s);
-    let boot_sin_nodo = t223_stat(b"/boot/t223.sock\0").is_none();
+    let r_with_failed = sc::sys_connect(c, sa.as_ptr(), l);
+    t223_close(c);
+    t223_close(s);
+    let boot_without_node = t223_stat(b"/boot/t223.sock\0").is_none();
     let boot_ok = if from_iso {
-        let created = r_boot == 0 && !boot_sin_nodo && iso_boot_dir_is_plain();
+        let created = r_boot == 0 && !boot_without_node && iso_boot_dir_is_plain();
         let _ = sc::sys_unlink(b"/boot/t223.sock\0".as_ptr());
         created
     } else {
-        r_boot == -30 && boot_sin_nodo
+        r_boot == -30 && boot_without_node
     };
-    limpiar();
-    let ok = r_fichero == -98 && fichero_sigue && r_a == 0 && r_b == -98 && r_c == 0
-        && r_cd == 0 && r_rel == 0 && r_listen == 0 && nodo_rel && conecta == [0, 0]
+    clear();
+    let ok = r_file == -98 && file_remains && r_a == 0 && r_b == -98 && r_c == 0
+        && r_cd == 0 && r_rel == 0 && r_listen == 0 && rel_node && connect_pipe == [0, 0]
         && r_m1 == 0 && r_m2 == 0 && m1 == 0o140755 && m2 == 0o140700
-        && r_sin_dir == -2 && boot_ok && r_despues == 0 && r_con_fallido == -2;
-    let detalle = alloc::format!("fichero ocupado {} (sigue fichero {}), socket cerrado {} y {} y tras unlink {}, relativa cd={} bind={} listen={} nodo={} connect abs/rel={:?}, umask 022 {:#o} ({}) y 077 {:#o} ({}), sin directorio {}, /boot {} (sin nodo {}, iso {}), despues {}, connect a la fallida {}",
-        r_fichero, fichero_sigue, r_a, r_b, r_c, r_cd, r_rel, r_listen, nodo_rel, conecta, m1, r_m1, m2, r_m2, r_sin_dir, r_boot, boot_sin_nodo, from_iso, r_despues, r_con_fallido);
-    if ok { Ok(detalle) } else { Err(detalle) }
+        && r_no_dir == -2 && boot_ok && r_after == 0 && r_with_failed == -2;
+    let detail = alloc::format!("fichero ocupado {} (sigue fichero {}), socket cerrado {} y {} y tras unlink {}, relativa cd={} bind={} listen={} nodo={} connect abs/rel={:?}, umask 022 {:#o} ({}) y 077 {:#o} ({}), sin directorio {}, /boot {} (sin nodo {}, iso {}), despues {}, connect a la fallida {}",
+        r_file, file_remains, r_a, r_b, r_c, r_cd, r_rel, r_listen, rel_node, connect_pipe, m1, r_m1, m2, r_m2, r_no_dir, r_boot, boot_without_node, from_iso, r_after, r_with_failed);
+    if ok { Ok(detail) } else { Err(detail) }
 }
 
 /// Lo que la TEST 5015 encuentra hecho por root: un directorio suyo 0755 con
 /// un fichero suyo dentro.
-pub(crate) fn t223_preparar_1001() {
+pub(crate) fn t223_setup_1001() {
     use portix_rt::syscall as sc;
-    t223_limpiar_1001();
+    t223_cleanup_1001();
     let _ = sc::sys_mkdir(b"/tmp/t223_d\0".as_ptr(), 0o755);
     let _ = sc::sys_chmod(b"/tmp/t223_d\0".as_ptr(), 0o755);
     let fd = sc::sys_open(b"/tmp/t223_d/f\0".as_ptr(), 0x42);
-    t223_cerrar(fd as i32);
+    t223_close(fd as i32);
     let _ = sc::sys_chmod(b"/tmp/t223_d/f\0".as_ptr(), 0o644);
 }
 
-pub(crate) fn t223_limpiar_1001() {
+pub(crate) fn t223_cleanup_1001() {
     use portix_rt::syscall as sc;
     for r in [&b"/tmp/t223_d/s\0"[..], b"/tmp/t223_u\0", b"/tmp/t223_urel\0", b"/tmp/t223_d/f\0"] {
         let _ = sc::sys_unlink(r.as_ptr());
@@ -132,40 +132,40 @@ pub(crate) fn t223_limpiar_1001() {
 /// 1 nodo de /tmp sin el dueño o el modo, 2 sin EADDRINUSE sobre el fichero de
 /// root en el directorio sin escritura (Linux mira que la ruta exista antes
 /// que el permiso de crear), 3 ruta relativa.
-pub(crate) fn t223_sonda_1001() -> u32 {
+pub(crate) fn t223_probe_1001() -> u32 {
     use portix_rt::syscall as sc;
     let _ = sc::sys_umask(0o022);
     let mut f = 0u32;
     let (r, s) = t223_bind(b"/tmp/t223_d/s");
-    t223_cerrar(s);
+    t223_close(s);
     if r != -13 || t223_stat(b"/tmp/t223_d/s\0").is_some() { f |= 1; }
     let (r, s) = t223_bind(b"/tmp/t223_u");
-    t223_cerrar(s);
+    t223_close(s);
     if r != 0 || t223_stat(b"/tmp/t223_u\0") != Some((0o140755, 1001)) { f |= 2; }
     let (r, s) = t223_bind(b"/tmp/t223_d/f");
-    t223_cerrar(s);
+    t223_close(s);
     if r != -98 { f |= 4; }
     let _ = sc::sys_chdir(b"/tmp\0".as_ptr());
     let (r, s) = t223_bind(b"t223_urel");
-    t223_cerrar(s);
+    t223_close(s);
     if r != 0 || !t223_es_socket(b"/tmp/t223_urel\0") { f |= 8; }
     println!("[T5015-SONDA] uid 1001: bits {:#x}", f);
     f
 }
 
 /// Socket AF_INET del tipo dado, con SO_REUSEADDR si `reusar`.
-fn t188_socket(tipo: i32, reusar: bool) -> i32 {
+fn t188_socket(kind: i32, reuse: bool) -> i32 {
     use portix_rt::syscall as sc;
-    let s = sc::sys_socket(2, tipo, 0) as i32;
-    if s >= 0 && reusar {
-        let uno = 1i32.to_ne_bytes();
-        let _ = sc::sys_setsockopt(s, 1, 2, uno.as_ptr(), 4); // SOL_SOCKET, SO_REUSEADDR
+    let s = sc::sys_socket(2, kind, 0) as i32;
+    if s >= 0 && reuse {
+        let one = 1i32.to_ne_bytes();
+        let _ = sc::sys_setsockopt(s, 1, 2, one.as_ptr(), 4); // SOL_SOCKET, SO_REUSEADDR
     }
     s
 }
 
-fn t188_bind(s: i32, puerto: u16) -> i64 {
-    let sa = t163_sockaddr(2, puerto);
+fn t188_bind(s: i32, port: u16) -> i64 {
+    let sa = t163_sockaddr(2, port);
     portix_rt::syscall::sys_bind(s, sa.as_ptr(), 16)
 }
 
@@ -181,49 +181,49 @@ fn t188_reuse(s: i32) -> i32 {
 /// vuelve a valer al cerrar el primero; con SO_REUSEADDR en los dos, UDP
 /// comparte y TCP también salvo que el primero escuche; getsockopt devuelve lo
 /// puesto.
-pub(crate) fn t188_puertos() -> Result<alloc::string::String, alloc::string::String> {
+pub(crate) fn t188_ports() -> Result<alloc::string::String, alloc::string::String> {
     use portix_rt::syscall as sc;
     let mut r = [0i64; 12];
     // TCP y UDP sin SO_REUSEADDR.
-    for (k, (tipo, puerto)) in [(1i32, 8095u16), (2, 8096)].iter().enumerate() {
-        let a = t188_socket(*tipo, false);
-        let b = t188_socket(*tipo, false);
-        r[k * 3] = t188_bind(a, *puerto);
-        r[k * 3 + 1] = t188_bind(b, *puerto);
-        t223_cerrar(a);
-        r[k * 3 + 2] = t188_bind(b, *puerto);
-        t223_cerrar(b);
+    for (k, (kind, port)) in [(1i32, 8095u16), (2, 8096)].iter().enumerate() {
+        let a = t188_socket(*kind, false);
+        let b = t188_socket(*kind, false);
+        r[k * 3] = t188_bind(a, *port);
+        r[k * 3 + 1] = t188_bind(b, *port);
+        t223_close(a);
+        r[k * 3 + 2] = t188_bind(b, *port);
+        t223_close(b);
     }
     // UDP con SO_REUSEADDR en los dos: comparten.
     let a = t188_socket(2, true);
     let b = t188_socket(2, true);
     r[6] = t188_bind(a, 8097);
     r[7] = t188_bind(b, 8097);
-    t223_cerrar(a); t223_cerrar(b);
+    t223_close(a); t223_close(b);
     // TCP con SO_REUSEADDR en los dos: el primero escucha, el segundo no puede.
     let a = t188_socket(1, true);
     r[8] = t188_bind(a, 8098);
     let _ = sc::sys_listen(a, 1);
     let b = t188_socket(1, true);
     r[9] = t188_bind(b, 8098);
-    t223_cerrar(b); t223_cerrar(a);
+    t223_close(b); t223_close(a);
     // TCP con SO_REUSEADDR en los dos y ninguno escuchando: comparten.
     let a = t188_socket(1, true);
     let b = t188_socket(1, true);
     r[10] = t188_bind(a, 8099);
     r[11] = t188_bind(b, 8099);
-    t223_cerrar(a); t223_cerrar(b);
+    t223_close(a); t223_close(b);
     // getsockopt de SO_REUSEADDR.
     let x = t188_socket(1, false);
-    let antes = t188_reuse(x);
-    let uno = 1i32.to_ne_bytes();
-    let _ = sc::sys_setsockopt(x, 1, 2, uno.as_ptr(), 4);
-    let despues = t188_reuse(x);
-    t223_cerrar(x);
-    let esperado = [0i64, -98, 0, 0, -98, 0, 0, 0, 0, -98, 0, 0];
-    let detalle = alloc::format!("TCP {} {} y tras cerrar {}, UDP {} {} y tras cerrar {}, UDP con SO_REUSEADDR {} {}, TCP con SO_REUSEADDR y el primero escuchando {} {}, sin escuchar {} {}, getsockopt SO_REUSEADDR {} y {}",
-        r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], antes, despues);
-    if r == esperado && antes == 0 && despues == 1 { Ok(detalle) } else { Err(detalle) }
+    let before = t188_reuse(x);
+    let one = 1i32.to_ne_bytes();
+    let _ = sc::sys_setsockopt(x, 1, 2, one.as_ptr(), 4);
+    let after = t188_reuse(x);
+    t223_close(x);
+    let expected = [0i64, -98, 0, 0, -98, 0, 0, 0, 0, -98, 0, 0];
+    let detail = alloc::format!("TCP {} {} y tras cerrar {}, UDP {} {} y tras cerrar {}, UDP con SO_REUSEADDR {} {}, TCP con SO_REUSEADDR y el primero escuchando {} {}, sin escuchar {} {}, getsockopt SO_REUSEADDR {} y {}",
+        r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], before, after);
+    if r == expected && before == 0 && after == 1 { Ok(detail) } else { Err(detail) }
 }
 
 // ── T-180: el errno de chdir y de la ruta vacía (TEST 5017) ────────────────
@@ -238,12 +238,12 @@ pub(crate) fn t180_errno() -> Result<alloc::string::String, alloc::string::Strin
     let fd = sc::sys_open(b"/tmp/t180_f\0".as_ptr(), 0x42); // O_CREAT | O_RDWR
     if fd < 0 { return Err(alloc::format!("no se pudo crear /tmp/t180_f: {}", fd)); }
     let _ = sc::sys_close(fd as i32);
-    let mut antes = [0u8; 128];
-    let n_antes = sc::sys_getcwd(antes.as_mut_ptr(), antes.len());
+    let mut before = [0u8; 128];
+    let n_before = sc::sys_getcwd(before.as_mut_ptr(), before.len());
     let mut st = [0u8; 144];
     let mut fst = portix_rt::fs::Stat::default();
     let mut lst = portix_rt::fs::Stat::default();
-    let casos: [(&str, i64, i64); 19] = [
+    let cases: [(&str, i64, i64); 19] = [
         ("chdir(/tmp/t180_nx)", sc::sys_chdir(b"/tmp/t180_nx\0".as_ptr()), -2),
         ("chdir(/tmp/t180_nx/sub)", sc::sys_chdir(b"/tmp/t180_nx/sub\0".as_ptr()), -2),
         ("chdir(/tmp/t180_f)", sc::sys_chdir(b"/tmp/t180_f\0".as_ptr()), -20),
@@ -264,78 +264,78 @@ pub(crate) fn t180_errno() -> Result<alloc::string::String, alloc::string::Strin
         ("chmod('')", sc::sys_chmod(b"\0".as_ptr(), 0o644), -2),
         ("readlink('')", sc::sys_readlink(b"\0".as_ptr(), st.as_mut_ptr(), 16), -2),
     ];
-    let mut despues = [0u8; 128];
-    let n_despues = sc::sys_getcwd(despues.as_mut_ptr(), despues.len());
+    let mut after = [0u8; 128];
+    let n_after = sc::sys_getcwd(after.as_mut_ptr(), after.len());
     let _ = sc::sys_unlink(b"/tmp/t180_f\0".as_ptr());
-    let mut mal = alloc::string::String::new();
-    for (nombre, obtenido, esperado) in casos.iter() {
-        if obtenido != esperado {
-            mal.push_str(&alloc::format!(" {} da {} (Linux: {});", nombre, obtenido, esperado));
+    let mut bad_list = alloc::string::String::new();
+    for (name, obtained, expected) in cases.iter() {
+        if obtained != expected {
+            bad_list.push_str(&alloc::format!(" {} da {} (Linux: {});", name, obtained, expected));
         }
     }
-    if n_antes != n_despues || antes != despues {
-        mal.push_str(" un chdir que falla cambio el directorio actual;");
+    if n_before != n_after || before != after {
+        bad_list.push_str(" un chdir que falla cambio el directorio actual;");
     }
     // Una ruta de 72 bytes entra entera en el cwd y getcwd la devuelve igual;
     // antes el cwd medía 64 bytes y chdir la cortaba en silencio a 63 (el
     // proceso quedaba en otro directorio).
-    let larga = b"/tmp/t180_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\0";
-    let n_larga = larga.len() - 1;
-    let _ = sc::sys_rmdir(larga.as_ptr());
-    let r_mk = sc::sys_mkdir(larga.as_ptr(), 0o755);
-    let r_larga = sc::sys_chdir(larga.as_ptr());
-    let mut tras = [0u8; 128];
-    let n_tras = sc::sys_getcwd(tras.as_mut_ptr(), tras.len());
-    let _ = sc::sys_chdir(antes.as_ptr());
-    let _ = sc::sys_rmdir(larga.as_ptr());
-    if r_mk != 0 { mal.push_str(&alloc::format!(" mkdir de la ruta larga da {};", r_mk)); }
-    else if r_larga != 0 || n_tras != (n_larga + 1) as i64 || &tras[..n_larga] != &larga[..n_larga] {
-        let visto = core::str::from_utf8(&tras[..tras.iter().position(|&c| c == 0).unwrap_or(0)]).unwrap_or("?");
-        mal.push_str(&alloc::format!(" chdir a una ruta de {} bytes da {} y getcwd {} '{}';", n_larga, r_larga, n_tras, visto));
+    let long_path = b"/tmp/t180_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\0";
+    let n_long = long_path.len() - 1;
+    let _ = sc::sys_rmdir(long_path.as_ptr());
+    let r_mk = sc::sys_mkdir(long_path.as_ptr(), 0o755);
+    let r_long = sc::sys_chdir(long_path.as_ptr());
+    let mut then_buf = [0u8; 128];
+    let n_then = sc::sys_getcwd(then_buf.as_mut_ptr(), then_buf.len());
+    let _ = sc::sys_chdir(before.as_ptr());
+    let _ = sc::sys_rmdir(long_path.as_ptr());
+    if r_mk != 0 { bad_list.push_str(&alloc::format!(" mkdir de la ruta larga da {};", r_mk)); }
+    else if r_long != 0 || n_then != (n_long + 1) as i64 || &then_buf[..n_long] != &long_path[..n_long] {
+        let seen = core::str::from_utf8(&then_buf[..then_buf.iter().position(|&c| c == 0).unwrap_or(0)]).unwrap_or("?");
+        bad_list.push_str(&alloc::format!(" chdir a una ruta de {} bytes da {} y getcwd {} '{}';", n_long, r_long, n_then, seen));
     }
     // Y el caso bueno: chdir(/tmp) da 0 y getcwd dice /tmp.
     let r_tmp = sc::sys_chdir(b"/tmp\0".as_ptr());
     let mut en_tmp = [0u8; 128];
     let n_tmp = sc::sys_getcwd(en_tmp.as_mut_ptr(), en_tmp.len());
-    let _ = sc::sys_chdir(antes.as_ptr());
+    let _ = sc::sys_chdir(before.as_ptr());
     if r_tmp != 0 || n_tmp != 5 || &en_tmp[..5] != b"/tmp\0" {
-        mal.push_str(&alloc::format!(" chdir(/tmp) da {} y getcwd {};", r_tmp, n_tmp));
+        bad_list.push_str(&alloc::format!(" chdir(/tmp) da {} y getcwd {};", r_tmp, n_tmp));
     }
-    if !mal.is_empty() { return Err(mal); }
+    if !bad_list.is_empty() { return Err(bad_list); }
     Ok(alloc::string::String::from("ENOENT sin la ruta, ENOTDIR con un fichero en el camino, cwd de 72 bytes entero, ENOENT con la ruta vacia en las 15 llamadas que buscan una ruta"))
 }
 
 // ── T-187: access mira el modo (TEST 4980) ───────────────────────────────────
 
-const T187_RUTAS: [&[u8]; 10] = [
+const T187_PATHS: [&[u8]; 10] = [
     b"/tmp/t187_a\0", b"/tmp/t187_b\0", b"/tmp/t187_c\0", b"/tmp/t187_g\0", b"/tmp/t187_s\0",
     b"/tmp/t187_o\0", b"/tmp/t187_x\0", b"/tmp/t187_n\0", b"/t187_e.dat\0", b"/tmp/t187_d\0",
 ];
 
-fn t187_acc(ruta: &[u8], modo: i32) -> i64 { portix_rt::syscall::sys_access(ruta.as_ptr(), modo) }
+fn t187_acc(path: &[u8], mode: i32) -> i64 { portix_rt::syscall::sys_access(path.as_ptr(), mode) }
 
 /// Crea `ruta` (fichero, o directorio si `dir`) con dueno, grupo y modo; true si quedo asi.
-fn t187_preparar(ruta: &[u8], dir: bool, uid: u32, gid: u32, modo: u32) -> bool {
+fn t187_setup(path: &[u8], dir: bool, uid: u32, gid: u32, mode: u32) -> bool {
     use portix_rt::syscall as sc;
     if dir {
-        if sc::sys_mkdir(ruta.as_ptr(), 0o755) != 0 { return false; }
+        if sc::sys_mkdir(path.as_ptr(), 0o755) != 0 { return false; }
     } else {
-        let fd = sc::sys_open(ruta.as_ptr(), 0x42);
+        let fd = sc::sys_open(path.as_ptr(), 0x42);
         if fd < 0 { return false; }
         let _ = sc::sys_close(fd as i32);
     }
-    sc::sys_chown(ruta.as_ptr(), uid, gid) == 0 && sc::sys_chmod(ruta.as_ptr(), modo) == 0
+    sc::sys_chown(path.as_ptr(), uid, gid) == 0 && sc::sys_chmod(path.as_ptr(), mode) == 0
 }
 
-fn t187_limpiar() {
+fn t187_cleanup() {
     use portix_rt::syscall as sc;
-    for r in &T187_RUTAS[..9] { let _ = sc::sys_unlink(r.as_ptr()); }
-    let _ = sc::sys_rmdir(T187_RUTAS[9].as_ptr());
+    for r in &T187_PATHS[..9] { let _ = sc::sys_unlink(r.as_ptr()); }
+    let _ = sc::sys_rmdir(T187_PATHS[9].as_ptr());
 }
 
 /// Hijo con uid real `ruid`, efectivo y guardado `euid`, gid 1002 y grupo
 /// suplementario 1003; devuelve lo que diga `sonda` o u32::MAX si no informa.
-pub(crate) fn t187_como(ruid: u32, euid: u32, sonda: fn() -> u32) -> u32 {
+pub(crate) fn t187_as(ruid: u32, euid: u32, probe: fn() -> u32) -> u32 {
     use portix_rt::syscall as sc;
     let mut pr = [0i32; 2];
     if sc::sys_pipe(pr.as_mut_ptr()) != 0 { return u32::MAX; }
@@ -346,7 +346,7 @@ pub(crate) fn t187_como(ruid: u32, euid: u32, sonda: fn() -> u32) -> u32 {
         let ok = sc::sys_setgroups(1, sup.as_ptr()) == 0
             && sc::sys_setresgid(1002, 1002, 1002) == 0
             && sc::sys_setresuid(ruid, euid, euid) == 0;
-        let f = if ok { sonda() } else { u32::MAX - 1 };
+        let f = if ok { probe() } else { u32::MAX - 1 };
         let _ = sc::sys_write(pr[1], f.to_le_bytes().as_ptr(), 4);
         sc::sys_exit(0);
     }
@@ -364,7 +364,7 @@ pub(crate) fn t187_como(ruid: u32, euid: u32, sonda: fn() -> u32) -> u32 {
 }
 
 /// Como uid 1001 (real y efectivo), gid 1002, suplementario 1003.
-fn t187_sonda_1001() -> u32 {
+fn t187_probe_1001() -> u32 {
     use portix_rt::syscall as sc;
     let (r, w, x) = (4, 2, 1);
     let mut f = 0u32;
@@ -385,7 +385,7 @@ fn t187_sonda_1001() -> u32 {
 }
 
 /// uid real 1001 y efectivo 0: access usa el real, AT_EACCESS el efectivo.
-fn t187_sonda_real_1001() -> u32 {
+fn t187_probe_real_1001() -> u32 {
     let mut f = 0u32;
     if t187_acc(b"/tmp/t187_a\0", 4) != -13 { f |= 1; }
     if portix_rt::syscall::sys_faccessat2(-100, b"/tmp/t187_a\0".as_ptr(), 4, 0x200) != 0 { f |= 2; }
@@ -393,7 +393,7 @@ fn t187_sonda_real_1001() -> u32 {
 }
 
 /// uid real 0 y efectivo 1001: al reves.
-fn t187_sonda_real_0() -> u32 {
+fn t187_probe_real_0() -> u32 {
     let mut f = 0u32;
     if t187_acc(b"/tmp/t187_a\0", 4) != 0 { f |= 1; }
     if portix_rt::syscall::sys_faccessat2(-100, b"/tmp/t187_a\0".as_ptr(), 4, 0x200) != -13 { f |= 2; }
@@ -401,20 +401,20 @@ fn t187_sonda_real_0() -> u32 {
 }
 
 pub(crate) fn t187_access() -> u32 {
-    t187_limpiar();
-    let montado = t187_preparar(b"/tmp/t187_a\0", false, 0, 0, 0o600)
-        && t187_preparar(b"/tmp/t187_b\0", false, 0, 0, 0o644)
-        && t187_preparar(b"/tmp/t187_c\0", false, 0, 0, 0o755)
-        && t187_preparar(b"/tmp/t187_g\0", false, 0, 1002, 0o640)
-        && t187_preparar(b"/tmp/t187_s\0", false, 0, 1003, 0o040)
-        && t187_preparar(b"/tmp/t187_o\0", false, 1001, 0, 0o407)
-        && t187_preparar(b"/tmp/t187_x\0", false, 0, 0, 0o100)
-        && t187_preparar(b"/tmp/t187_n\0", false, 0, 0, 0o600)
-        && t187_preparar(b"/t187_e.dat\0", false, 0, 0, 0o600)
-        && t187_preparar(b"/tmp/t187_d\0", true, 0, 0, 0o700);
+    t187_cleanup();
+    let mounted = t187_setup(b"/tmp/t187_a\0", false, 0, 0, 0o600)
+        && t187_setup(b"/tmp/t187_b\0", false, 0, 0, 0o644)
+        && t187_setup(b"/tmp/t187_c\0", false, 0, 0, 0o755)
+        && t187_setup(b"/tmp/t187_g\0", false, 0, 1002, 0o640)
+        && t187_setup(b"/tmp/t187_s\0", false, 0, 1003, 0o040)
+        && t187_setup(b"/tmp/t187_o\0", false, 1001, 0, 0o407)
+        && t187_setup(b"/tmp/t187_x\0", false, 0, 0, 0o100)
+        && t187_setup(b"/tmp/t187_n\0", false, 0, 0, 0o600)
+        && t187_setup(b"/t187_e.dat\0", false, 0, 0, 0o600)
+        && t187_setup(b"/tmp/t187_d\0", true, 0, 0, 0o700);
     let mut f = 0u32;
-    if !montado {
-        t187_limpiar();
+    if !mounted {
+        t187_cleanup();
         return 1 << 5;
     }
     let (r, w, x) = (4, 2, 1);
@@ -429,37 +429,37 @@ pub(crate) fn t187_access() -> u32 {
     };
     if !boot_ok { f |= 1 << 3; }
     if t187_acc(b"/dev/null\0", r | w) != 0 { f |= 1 << 4; }
-    let a = t187_como(1001, 1001, t187_sonda_1001);
-    let b = t187_como(1001, 0, t187_sonda_real_1001);
-    let c = t187_como(0, 1001, t187_sonda_real_0);
+    let a = t187_as(1001, 1001, t187_probe_1001);
+    let b = t187_as(1001, 0, t187_probe_real_1001);
+    let c = t187_as(0, 1001, t187_probe_real_0);
     if a >= u32::MAX - 1 || b >= u32::MAX - 1 || c >= u32::MAX - 1 { f |= 1 << 30; }
     else { f |= (a << 8) | ((b & 3) << 20) | ((c & 3) << 22); }
     println!("[T4980-SONDA] root={:#x} uid1001={:#x} real1001_ef0={:#x} real0_ef1001={:#x}", f & 0xff, a, b, c);
-    t187_limpiar();
+    t187_cleanup();
     f
 }
 
 // ── T-189: permisos de ficheros con la regla de Linux (TEST 4981) ────────────
 
-fn t189_abrir(ruta: &[u8], flags: u32) -> i64 {
-    let fd = portix_rt::syscall::sys_open(ruta.as_ptr(), flags);
+fn t189_open(path: &[u8], flags: u32) -> i64 {
+    let fd = portix_rt::syscall::sys_open(path.as_ptr(), flags);
     if fd >= 0 { let _ = portix_rt::syscall::sys_close(fd as i32); }
     fd
 }
 
 /// Permisos (sin el tipo) y dueno de `ruta`, o None.
-fn t189_modo(ruta: &str) -> Option<(u32, u32)> {
-    portix_rt::stat(ruta).ok().map(|st| (st.st_mode & 0o7777, st.st_uid))
+fn t189_mode(path: &str) -> Option<(u32, u32)> {
+    portix_rt::stat(path).ok().map(|st| (st.st_mode & 0o7777, st.st_uid))
 }
 
 /// Estado de salida de `ruta` ejecutada en un hijo: el codigo de salida, o
 /// 100 + errno si execve volvio; u32::MAX si no se supo.
-fn t189_ejecutar(ruta: &[u8]) -> u32 {
+fn t189_run(path: &[u8]) -> u32 {
     use portix_rt::syscall as sc;
     let p = sc::sys_fork();
     if p == 0 {
-        let argv: [*const u8; 2] = [ruta.as_ptr(), core::ptr::null()];
-        let r = sc::sys_execve(ruta.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
+        let argv: [*const u8; 2] = [path.as_ptr(), core::ptr::null()];
+        let r = sc::sys_execve(path.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
         sc::sys_exit((100 - r) as i32);
     }
     if p < 0 { return u32::MAX; }
@@ -468,7 +468,7 @@ fn t189_ejecutar(ruta: &[u8]) -> u32 {
     ((st >> 8) & 0xff) as u32
 }
 
-fn t189_limpiar() {
+fn t189_cleanup() {
     use portix_rt::syscall as sc;
     for r in [&b"/tmp/t189_d/f\0"[..], b"/tmp/t189_d/p\0", b"/tmp/t189_d/n\0", b"/tmp/t189_d/l\0",
               b"/tmp/t189_d/s\0", b"/tmp/t189_d/o\0", b"/tmp/t189_d/rr\0", b"/tmp/t189_y\0",
@@ -483,45 +483,45 @@ fn t189_limpiar() {
 }
 
 /// Fichero `ruta` de root con `modo` y `datos`.
-fn t189_fichero(ruta: &[u8], modo: u32, datos: &[u8]) -> bool {
+fn t189_file(path: &[u8], mode: u32, data: &[u8]) -> bool {
     use portix_rt::syscall as sc;
-    let fd = sc::sys_open(ruta.as_ptr(), 0x241);
+    let fd = sc::sys_open(path.as_ptr(), 0x241);
     if fd < 0 { return false; }
-    let ok = datos.is_empty() || sc::sys_write(fd as i32, datos.as_ptr(), datos.len()) == datos.len() as i64;
+    let ok = data.is_empty() || sc::sys_write(fd as i32, data.as_ptr(), data.len()) == data.len() as i64;
     let _ = sc::sys_close(fd as i32);
-    ok && sc::sys_chown(ruta.as_ptr(), 0, 0) == 0 && sc::sys_chmod(ruta.as_ptr(), modo) == 0
+    ok && sc::sys_chown(path.as_ptr(), 0, 0) == 0 && sc::sys_chmod(path.as_ptr(), mode) == 0
 }
 
-fn t189_dir(ruta: &[u8], modo: u32) -> bool {
+fn t189_dir(path: &[u8], mode: u32) -> bool {
     use portix_rt::syscall as sc;
-    sc::sys_mkdir(ruta.as_ptr(), 0o755) == 0 && sc::sys_chown(ruta.as_ptr(), 0, 0) == 0
-        && sc::sys_chmod(ruta.as_ptr(), modo) == 0
+    sc::sys_mkdir(path.as_ptr(), 0o755) == 0 && sc::sys_chown(path.as_ptr(), 0, 0) == 0
+        && sc::sys_chmod(path.as_ptr(), mode) == 0
 }
 
 /// Como uid 1001 (gid 1002, suplementario 1003).
-fn t189_sonda_1001() -> u32 {
+fn t189_probe_1001() -> u32 {
     use portix_rt::syscall as sc;
     let _ = sc::sys_umask(0o022);
     let mut f = 0u32;
-    if t189_abrir(b"/tmp/t189_d/p\0", 0) != -13 { f |= 1 << 0; }
-    if t189_abrir(b"/tmp/t189_d/f\0", 1) != -13 || t189_abrir(b"/tmp/t189_d/f\0", 0) < 0 { f |= 1 << 1; }
-    if t189_abrir(b"/tmp/t189_d/f\0", 2) != -13 || t189_abrir(b"/tmp/t189_d/f\0", 0x200) != -13 { f |= 1 << 2; }
-    if t189_abrir(b"/tmp/t189_d/n\0", 0x41) != -13 || sc::sys_mkdir(b"/tmp/t189_d/m\0".as_ptr(), 0o755) != -13 { f |= 1 << 3; }
+    if t189_open(b"/tmp/t189_d/p\0", 0) != -13 { f |= 1 << 0; }
+    if t189_open(b"/tmp/t189_d/f\0", 1) != -13 || t189_open(b"/tmp/t189_d/f\0", 0) < 0 { f |= 1 << 1; }
+    if t189_open(b"/tmp/t189_d/f\0", 2) != -13 || t189_open(b"/tmp/t189_d/f\0", 0x200) != -13 { f |= 1 << 2; }
+    if t189_open(b"/tmp/t189_d/n\0", 0x41) != -13 || sc::sys_mkdir(b"/tmp/t189_d/m\0".as_ptr(), 0o755) != -13 { f |= 1 << 3; }
     if sc::sys_unlink(b"/tmp/t189_d/f\0".as_ptr()) != -13
         || sc::sys_rename(b"/tmp/t189_d/f\0".as_ptr(), b"/tmp/t189_y\0".as_ptr()) != -13 { f |= 1 << 4; }
     if sc::sys_rmdir(b"/tmp/t189_d/sd\0".as_ptr()) != -13
         || sc::sys_link(b"/tmp/t189_d/f\0".as_ptr(), b"/tmp/t189_d/l\0".as_ptr()) != -13
         || sc::sys_symlink(b"f\0".as_ptr(), b"/tmp/t189_d/s\0".as_ptr()) != -13
         || sc::sys_mknod(b"/tmp/t189_d/o\0".as_ptr(), 0o010644, 0) != -13 { f |= 1 << 5; }
-    if t189_abrir(b"/tmp/t189_nx/f\0", 0) != -13 || sc::sys_chdir(b"/tmp/t189_nx\0".as_ptr()) != -13 { f |= 1 << 6; }
-    if t189_ejecutar(b"/tmp/t189_sx\0") != 113 { f |= 1 << 7; }
-    if t189_ejecutar(b"/bin/false\0") != 1 { f |= 1 << 8; }
+    if t189_open(b"/tmp/t189_nx/f\0", 0) != -13 || sc::sys_chdir(b"/tmp/t189_nx\0".as_ptr()) != -13 { f |= 1 << 6; }
+    if t189_run(b"/tmp/t189_sx\0") != 113 { f |= 1 << 7; }
+    if t189_run(b"/bin/false\0") != 1 { f |= 1 << 8; }
     if sc::sys_unlink(b"/tmp/t189_r\0".as_ptr()) != -1
         || sc::sys_rename(b"/tmp/t189_r\0".as_ptr(), b"/tmp/t189_r2\0".as_ptr()) != -1 { f |= 1 << 9; }
     let fd = sc::sys_open_mode(b"/tmp/t189_m\0".as_ptr(), 0xC1, 0o600);
     if fd >= 0 { let _ = sc::sys_close(fd as i32); }
-    if fd < 0 || t189_modo("/tmp/t189_m") != Some((0o600, 1001)) || sc::sys_unlink(b"/tmp/t189_m\0".as_ptr()) != 0 { f |= 1 << 10; }
-    if sc::sys_mkdir(b"/tmp/t189_md\0".as_ptr(), 0o700) != 0 || t189_modo("/tmp/t189_md") != Some((0o700, 1001))
+    if fd < 0 || t189_mode("/tmp/t189_m") != Some((0o600, 1001)) || sc::sys_unlink(b"/tmp/t189_m\0".as_ptr()) != 0 { f |= 1 << 10; }
+    if sc::sys_mkdir(b"/tmp/t189_md\0".as_ptr(), 0o700) != 0 || t189_mode("/tmp/t189_md") != Some((0o700, 1001))
         || sc::sys_rmdir(b"/tmp/t189_md\0".as_ptr()) != 0 { f |= 1 << 11; }
     if sc::sys_truncate(b"/tmp/t189_d/f\0".as_ptr(), 0) != -13 { f |= 1 << 12; }
     if sc::sys_access(b"/tmp/t189_nx/f\0".as_ptr(), 0) != -13 { f |= 1 << 13; }
@@ -530,39 +530,39 @@ fn t189_sonda_1001() -> u32 {
 
 pub(crate) fn t189_dac() -> u32 {
     use portix_rt::syscall as sc;
-    t189_limpiar();
-    let montado = t189_dir(b"/tmp/t189_d\0", 0o755)
-        && t189_fichero(b"/tmp/t189_d/f\0", 0o644, b"datos")
-        && t189_fichero(b"/tmp/t189_d/p\0", 0o600, b"")
+    t189_cleanup();
+    let mounted = t189_dir(b"/tmp/t189_d\0", 0o755)
+        && t189_file(b"/tmp/t189_d/f\0", 0o644, b"datos")
+        && t189_file(b"/tmp/t189_d/p\0", 0o600, b"")
         && t189_dir(b"/tmp/t189_d/sd\0", 0o755)
         && t189_dir(b"/tmp/t189_nx\0", 0o700)
-        && t189_fichero(b"/tmp/t189_nx/f\0", 0o644, b"")
-        && t189_fichero(b"/tmp/t189_sx\0", 0o644, b"#!/bin/sh\nexit 0\n")
-        && t189_fichero(b"/tmp/t189_r\0", 0o666, b"");
-    if !montado {
-        t189_limpiar();
+        && t189_file(b"/tmp/t189_nx/f\0", 0o644, b"")
+        && t189_file(b"/tmp/t189_sx\0", 0o644, b"#!/bin/sh\nexit 0\n")
+        && t189_file(b"/tmp/t189_r\0", 0o666, b"");
+    if !mounted {
+        t189_cleanup();
         return 1 << 29;
     }
     let mut f = 0u32;
-    if t189_ejecutar(b"/tmp/t189_sx\0") != 113 { f |= 1 << 16; }
-    if t189_modo("/tmp") != Some((0o1777, 0)) { f |= 1 << 17; }
-    if t189_abrir(b"/tmp/t189_d/rr\0", 0x41) < 0 || sc::sys_unlink(b"/tmp/t189_d/rr\0".as_ptr()) != 0 { f |= 1 << 18; }
-    let viejo = sc::sys_umask(0o022);
-    let mut modos = true;
+    if t189_run(b"/tmp/t189_sx\0") != 113 { f |= 1 << 16; }
+    if t189_mode("/tmp") != Some((0o1777, 0)) { f |= 1 << 17; }
+    if t189_open(b"/tmp/t189_d/rr\0", 0x41) < 0 || sc::sys_unlink(b"/tmp/t189_d/rr\0".as_ptr()) != 0 { f |= 1 << 18; }
+    let old = sc::sys_umask(0o022);
+    let mut modes = true;
     for (fich, dir) in [("/tmp/t189_c", "/tmp/t189_cd"), ("/t189_c.dat", "/t189_cd")] {
         let mut fz = alloc::vec::Vec::from(fich.as_bytes()); fz.push(0);
         let mut dz = alloc::vec::Vec::from(dir.as_bytes()); dz.push(0);
         let fd = sc::sys_open_mode(fz.as_ptr(), 0x241, 0o750);
         if fd >= 0 { let _ = sc::sys_close(fd as i32); }
         let _ = sc::sys_mkdir(dz.as_ptr(), 0o710);
-        if fd < 0 || t189_modo(fich) != Some((0o750, 0)) || t189_modo(dir) != Some((0o710, 0)) { modos = false; }
+        if fd < 0 || t189_mode(fich) != Some((0o750, 0)) || t189_mode(dir) != Some((0o710, 0)) { modes = false; }
     }
-    let _ = sc::sys_umask(viejo);
-    if !modos { f |= 1 << 19; }
-    let a = t187_como(1001, 1001, t189_sonda_1001);
+    let _ = sc::sys_umask(old);
+    if !modes { f |= 1 << 19; }
+    let a = t187_as(1001, 1001, t189_probe_1001);
     if a >= u32::MAX - 1 { f |= 1 << 30; } else { f |= a; }
-    println!("[T4981-SONDA] root={:#x} uid1001={:#x} tmp={:?}", f & 0xff_0000, a, t189_modo("/tmp"));
-    t189_limpiar();
+    println!("[T4981-SONDA] root={:#x} uid1001={:#x} tmp={:?}", f & 0xff_0000, a, t189_mode("/tmp"));
+    t189_cleanup();
     f
 }
 
@@ -586,18 +586,18 @@ pub(crate) fn t181_msg(out: &mut Vec<u8>, obj: u32, op: u16, args: &[u32]) {
 
 /// wl_registry.bind(name, interface, version, new_id): new_id sin tipo.
 pub(crate) fn t181_bind(out: &mut Vec<u8>, name: u32, iface: &str, version: u32, id: u32) {
-    let mut cuerpo: Vec<u8> = Vec::new();
-    cuerpo.extend_from_slice(&name.to_le_bytes());
-    cuerpo.extend_from_slice(&(iface.len() as u32 + 1).to_le_bytes());
-    cuerpo.extend_from_slice(iface.as_bytes());
-    cuerpo.push(0);
-    while cuerpo.len() % 4 != 0 { cuerpo.push(0); }
-    cuerpo.extend_from_slice(&version.to_le_bytes());
-    cuerpo.extend_from_slice(&id.to_le_bytes());
-    let size = 8 + cuerpo.len() as u32;
+    let mut body: Vec<u8> = Vec::new();
+    body.extend_from_slice(&name.to_le_bytes());
+    body.extend_from_slice(&(iface.len() as u32 + 1).to_le_bytes());
+    body.extend_from_slice(iface.as_bytes());
+    body.push(0);
+    while body.len() % 4 != 0 { body.push(0); }
+    body.extend_from_slice(&version.to_le_bytes());
+    body.extend_from_slice(&id.to_le_bytes());
+    let size = 8 + body.len() as u32;
     out.extend_from_slice(&2u32.to_le_bytes()); // wl_registry = 2
     out.extend_from_slice(&(size << 16).to_le_bytes()); // opcode 0
-    out.extend_from_slice(&cuerpo);
+    out.extend_from_slice(&body);
 }
 
 pub(crate) fn t181_u32(b: &[u8], i: usize) -> u32 {
@@ -605,27 +605,27 @@ pub(crate) fn t181_u32(b: &[u8], i: usize) -> u32 {
     u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
 }
 
-pub(crate) fn t181_dormir_ms(ms: i64) {
+pub(crate) fn t181_sleep_ms(ms: i64) {
     let ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: ms * 1_000_000 };
     let _ = portix_rt::syscall::sys_nanosleep(&ts, core::ptr::null_mut());
 }
 
-pub(crate) fn t181_enviar(fd: i32, datos: &[u8]) -> Result<(), alloc::string::String> {
-    let mut hecho = 0usize;
-    while hecho < datos.len() {
-        let n = portix_rt::syscall::sys_write(fd, datos[hecho..].as_ptr(), datos.len() - hecho);
+pub(crate) fn t181_send(fd: i32, data: &[u8]) -> Result<(), alloc::string::String> {
+    let mut done = 0usize;
+    while done < data.len() {
+        let n = portix_rt::syscall::sys_write(fd, data[done..].as_ptr(), data.len() - done);
         if n <= 0 { return Err(alloc::format!("write={}", n)); }
-        hecho += n as usize;
+        done += n as usize;
     }
     Ok(())
 }
 
 /// Eventos (objeto, opcode, argumentos) hasta el wl_callback.done de `cb`.
 /// Un wl_display.error o el cierre del servidor son error.
-pub(crate) fn t181_leer_hasta(fd: i32, cb: u32) -> Result<Vec<(u32, u16, Vec<u8>)>, alloc::string::String> {
+pub(crate) fn t181_read_until(fd: i32, cb: u32) -> Result<Vec<(u32, u16, Vec<u8>)>, alloc::string::String> {
     use portix_rt::syscall as sc;
     let mut buf: Vec<u8> = Vec::new();
-    let mut eventos: Vec<(u32, u16, Vec<u8>)> = Vec::new();
+    let mut events: Vec<(u32, u16, Vec<u8>)> = Vec::new();
     for _ in 0..50 {
         let mut p = sc::PollFd { fd, events: sc::POLLIN, revents: 0 };
         if sc::sys_poll(&mut p, 1, 100) <= 0 { continue; }
@@ -647,9 +647,9 @@ pub(crate) fn t181_leer_hasta(fd: i32, cb: u32) -> Result<Vec<(u32, u16, Vec<u8>
             if obj == 1 && op == 0 {
                 return Err(alloc::format!("wl_display.error objeto={} codigo={}", t181_u32(&args, 0), t181_u32(&args, 4)));
             }
-            let fin = obj == cb && op == 0;
-            eventos.push((obj, op, args));
-            if fin { return Ok(eventos); }
+            let end = obj == cb && op == 0;
+            events.push((obj, op, args));
+            if end { return Ok(events); }
         }
     }
     Err(alloc::format!("sin wl_callback.done de {} en 5 s", cb))
@@ -657,14 +657,14 @@ pub(crate) fn t181_leer_hasta(fd: i32, cb: u32) -> Result<Vec<(u32, u16, Vec<u8>
 
 /// (modo de la decoracion, serial del xdg_surface.configure posterior) de una
 /// tanda de eventos; exige el orden decoracion -> xdg_surface.
-fn t181_par(ev: &[(u32, u16, Vec<u8>)], deco: u32, xdg: u32) -> Option<(u32, u32)> {
+fn t181_pair(ev: &[(u32, u16, Vec<u8>)], deco: u32, xdg: u32) -> Option<(u32, u32)> {
     let i = ev.iter().position(|(o, op, _)| *o == deco && *op == 0)?;
     let j = ev.iter().position(|(o, op, _)| *o == xdg && *op == 0)?;
     if j < i { return None; }
     Some((t181_u32(&ev[i].2, 0), t181_u32(&ev[j].2, 0)))
 }
 
-pub(crate) fn t181_cliente() -> Result<alloc::string::String, alloc::string::String> {
+pub(crate) fn t181_client() -> Result<alloc::string::String, alloc::string::String> {
     use portix_rt::syscall as sc;
     use alloc::format;
     // El servidor recien lanzado tarda en escuchar: reintentos durante 5 s.
@@ -674,11 +674,11 @@ pub(crate) fn t181_cliente() -> Result<alloc::string::String, alloc::string::Str
         if s < 0 { return Err(format!("socket={}", s)); }
         let mut addr = [0u8; 110];
         addr[0] = 1;
-        let ruta = b"/tmp/wayland-0";
-        addr[2..2 + ruta.len()].copy_from_slice(ruta);
-        if sc::sys_connect(s as i32, addr.as_ptr(), (2 + ruta.len() + 1) as u32) == 0 { fd = s as i32; break; }
+        let path = b"/tmp/wayland-0";
+        addr[2..2 + path.len()].copy_from_slice(path);
+        if sc::sys_connect(s as i32, addr.as_ptr(), (2 + path.len() + 1) as u32) == 0 { fd = s as i32; break; }
         let _ = sc::sys_close(s as i32);
-        t181_dormir_ms(10);
+        t181_sleep_ms(10);
     }
     if fd < 0 { return Err(alloc::string::String::from("portix-wl no escucha en /tmp/wayland-0 en 5 s")); }
     let r = (|| -> Result<alloc::string::String, alloc::string::String> {
@@ -686,9 +686,9 @@ pub(crate) fn t181_cliente() -> Result<alloc::string::String, alloc::string::Str
         let mut out = Vec::new();
         t181_msg(&mut out, 1, 1, &[2]); // wl_display.get_registry -> 2
         t181_msg(&mut out, 1, 0, &[3]); // wl_display.sync -> 3
-        t181_enviar(fd, &out)?;
-        let ev = t181_leer_hasta(fd, 3)?;
-        let mut globales: Vec<(u32, alloc::string::String, u32)> = Vec::new();
+        t181_send(fd, &out)?;
+        let ev = t181_read_until(fd, 3)?;
+        let mut globals: Vec<(u32, alloc::string::String, u32)> = Vec::new();
         for (o, op, a) in ev.iter() {
             if *o != 2 || *op != 0 { continue; }
             let name = t181_u32(a, 0);
@@ -696,15 +696,15 @@ pub(crate) fn t181_cliente() -> Result<alloc::string::String, alloc::string::Str
             if len == 0 || a.len() < 8 + len + 4 { continue; }
             let iface = core::str::from_utf8(&a[8..8 + len - 1]).unwrap_or("").into();
             let off = 8 + ((len + 3) & !3);
-            globales.push((name, iface, t181_u32(a, off)));
+            globals.push((name, iface, t181_u32(a, off)));
         }
-        let buscar = |n: &str| globales.iter().find(|(_, i, _)| i == n).map(|(nm, _, v)| (*nm, *v));
-        let (Some(comp), Some(wm)) = (buscar("wl_compositor"), buscar("xdg_wm_base")) else {
-            return Err(format!("faltan wl_compositor o xdg_wm_base ({} globales)", globales.len()));
+        let find = |n: &str| globals.iter().find(|(_, i, _)| i == n).map(|(nm, _, v)| (*nm, *v));
+        let (Some(comp), Some(wm)) = (find("wl_compositor"), find("xdg_wm_base")) else {
+            return Err(format!("faltan wl_compositor o xdg_wm_base ({} globales)", globals.len()));
         };
-        let Some(deco_mgr) = buscar("zxdg_decoration_manager_v1") else {
-            let nombres: Vec<&str> = globales.iter().map(|(_, i, _)| i.as_str()).collect();
-            return Err(format!("zxdg_decoration_manager_v1 no anunciado; globales: {}", nombres.join(",")));
+        let Some(deco_mgr) = find("zxdg_decoration_manager_v1") else {
+            let names: Vec<&str> = globals.iter().map(|(_, i, _)| i.as_str()).collect();
+            return Err(format!("zxdg_decoration_manager_v1 no anunciado; globales: {}", names.join(",")));
         };
         // 2. Ventana con decoracion pedida en el servidor, y primer commit.
         let mut out = Vec::new();
@@ -718,43 +718,43 @@ pub(crate) fn t181_cliente() -> Result<alloc::string::String, alloc::string::Str
         t181_msg(&mut out, 10, 1, &[2]);     // set_mode(server_side)
         t181_msg(&mut out, 7, 6, &[]);       // wl_surface.commit
         t181_msg(&mut out, 1, 0, &[11]);     // sync -> 11
-        t181_enviar(fd, &out)?;
-        let ev = t181_leer_hasta(fd, 11)?;
-        let Some((modo1, serie1)) = t181_par(&ev, 10, 8) else {
+        t181_send(fd, &out)?;
+        let ev = t181_read_until(fd, 11)?;
+        let Some((mode1, serial1)) = t181_pair(&ev, 10, 8) else {
             return Err(format!("sin configure de la decoracion antes del xdg_surface.configure tras el primer commit ({} eventos)", ev.len()));
         };
-        if modo1 != 2 { return Err(format!("modo tras set_mode(server_side) = {}", modo1)); }
+        if mode1 != 2 { return Err(format!("modo tras set_mode(server_side) = {}", mode1)); }
         // 3. ack_configure; set_mode(client_side): el servidor sigue en server_side.
         let mut out = Vec::new();
-        t181_msg(&mut out, 8, 4, &[serie1]); // ack_configure
+        t181_msg(&mut out, 8, 4, &[serial1]); // ack_configure
         t181_msg(&mut out, 10, 1, &[1]);     // set_mode(client_side)
         t181_msg(&mut out, 1, 0, &[12]);
-        t181_enviar(fd, &out)?;
-        let ev = t181_leer_hasta(fd, 12)?;
-        let Some((modo2, serie2)) = t181_par(&ev, 10, 8) else {
+        t181_send(fd, &out)?;
+        let ev = t181_read_until(fd, 12)?;
+        let Some((mode2, serial2)) = t181_pair(&ev, 10, 8) else {
             return Err(alloc::string::String::from("set_mode(client_side) sin configure de la decoracion y del xdg_surface"));
         };
         // 4. unset_mode: el servidor elige, server_side.
         let mut out = Vec::new();
-        t181_msg(&mut out, 8, 4, &[serie2]);
+        t181_msg(&mut out, 8, 4, &[serial2]);
         t181_msg(&mut out, 10, 2, &[]);      // unset_mode
         t181_msg(&mut out, 1, 0, &[13]);
-        t181_enviar(fd, &out)?;
-        let ev = t181_leer_hasta(fd, 13)?;
-        let Some((modo3, serie3)) = t181_par(&ev, 10, 8) else {
+        t181_send(fd, &out)?;
+        let ev = t181_read_until(fd, 13)?;
+        let Some((mode3, serial3)) = t181_pair(&ev, 10, 8) else {
             return Err(alloc::string::String::from("unset_mode sin configure de la decoracion y del xdg_surface"));
         };
-        if modo2 != 2 || modo3 != 2 || serie2 == serie1 || serie3 == serie2 {
-            return Err(format!("modos {}/{}/{} series {}/{}/{}", modo1, modo2, modo3, serie1, serie2, serie3));
+        if mode2 != 2 || mode3 != 2 || serial2 == serial1 || serial3 == serial2 {
+            return Err(format!("modos {}/{}/{} series {}/{}/{}", mode1, mode2, mode3, serial1, serial2, serial3));
         }
         // 5. Se destruye la decoracion y se cierra.
         let mut out = Vec::new();
-        t181_msg(&mut out, 8, 4, &[serie3]);
+        t181_msg(&mut out, 8, 4, &[serial3]);
         t181_msg(&mut out, 10, 0, &[]);
         t181_msg(&mut out, 1, 0, &[14]);
-        t181_enviar(fd, &out)?;
-        let _ = t181_leer_hasta(fd, 14)?;
-        Ok(format!("modos {}/{}/{}, series {}/{}/{}", modo1, modo2, modo3, serie1, serie2, serie3))
+        t181_send(fd, &out)?;
+        let _ = t181_read_until(fd, 14)?;
+        Ok(format!("modos {}/{}/{}, series {}/{}/{}", mode1, mode2, mode3, serial1, serial2, serial3))
     })();
     let _ = sc::sys_close(fd);
     r

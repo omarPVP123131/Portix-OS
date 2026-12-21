@@ -65,10 +65,10 @@ pub(crate) fn run(my_pid: u64) {
             let set = portix_rt::syscall::sys_timer_settime(timerid, 0, &new_val, &mut old_val);
             let mut curr_val = portix_rt::syscall::ITimerSpec::default();
             let get = portix_rt::syscall::sys_timer_gettime(timerid, &mut curr_val);
-            let del = portix_rt::syscall::sys_timer_delete(timerid);
+            let deleted = portix_rt::syscall::sys_timer_delete(timerid);
             // Temporizador real: gettime devuelve lo que FALTA, en (1 s, 2 s] justo tras armarlo.
-            let falta = curr_val.it_value.tv_sec * 1_000_000_000 + curr_val.it_value.tv_nsec;
-            if set == 0 && get == 0 && del == 0 && falta > 1_000_000_000 && falta <= 2_000_000_000 && curr_val.it_interval.tv_sec == 1 {
+            let missing = curr_val.it_value.tv_sec * 1_000_000_000 + curr_val.it_value.tv_nsec;
+            if set == 0 && get == 0 && deleted == 0 && missing > 1_000_000_000 && missing <= 2_000_000_000 && curr_val.it_interval.tv_sec == 1 {
                 t_ok = true;
             }
         }
@@ -95,12 +95,12 @@ pub(crate) fn run(my_pid: u64) {
         let base = if pag > 0 { pag as usize } else { 0 };
         let r_bad = if base != 0 { portix_rt::syscall::sys_mlock2(base + 1, 4096, 0) } else { -1 };
         let r_ok = if base != 0 { portix_rt::syscall::sys_mlock2(base, 8192, 0) } else { -1 };
-        let r_fuera = portix_rt::syscall::sys_mlock2(0x4400_0000, 4096, 0);
+        let r_outside = portix_rt::syscall::sys_mlock2(0x4400_0000, 4096, 0);
         if pag > 0 { let _ = portix_rt::syscall::sys_munmap(base, 8192); }
-        if r_bad == 0 && r_ok == 0 && r_fuera == -12 {
+        if r_bad == 0 && r_ok == 0 && r_outside == -12 {
             println!("[TEST 1109] sys_mlock2 alignment check & success verified");
         } else {
-            println!("[TEST 1109] sys_mlock2 failed: bad={} ok={} fuera={}", r_bad, r_ok, r_fuera);
+            println!("[TEST 1109] sys_mlock2 failed: bad={} ok={} fuera={}", r_bad, r_ok, r_outside);
         }
     }
 

@@ -422,14 +422,14 @@ pub(crate) fn run(my_pid: u64) {
     {
         // Prueba REAL: un hijo debe ver como getppid() exactamente el pid del padre.
         let yo = portix_rt::getpid() as u64;
-        let hijo = portix_rt::fork();
-        if hijo == 0 { portix_rt::exit(if portix_rt::syscall::sys_getppid() == yo { 42 } else { 1 }); }
-        let mut st = 0; portix_rt::waitpid(hijo as i32, &mut st, 0);
-        let codigo = (st >> 8) & 0xff;
-        if hijo > 0 && codigo == 42 {
+        let child = portix_rt::fork();
+        if child == 0 { portix_rt::exit(if portix_rt::syscall::sys_getppid() == yo { 42 } else { 1 }); }
+        let mut st = 0; portix_rt::waitpid(child as i32, &mut st, 0);
+        let code = (st >> 8) & 0xff;
+        if child > 0 && code == 42 {
             println!("[TEST 1291] sys_getppid parent PID query verified (ppid={})", yo);
         } else {
-            println!("[TEST 1291] getppid failed: hijo={} codigo={}", hijo, codigo);
+            println!("[TEST 1291] getppid failed: hijo={} codigo={}", child, code);
         }
     }
 
@@ -470,8 +470,8 @@ pub(crate) fn run(my_pid: u64) {
         // Un lider de grupo recibe -EPERM (-1) por POSIX; en ese caso se exige
         // que de verdad seamos lider (getpgid(0) == getpid). Si no, debe ser una sesion nueva.
         let yo_1295 = portix_rt::getpid() as i64;
-        let lider_1295 = portix_rt::syscall::sys_getpgid(0) == yo_1295;
-        if (r == yo_1295) || (r == -1 && lider_1295) {
+        let leader_1295 = portix_rt::syscall::sys_getpgid(0) == yo_1295;
+        if (r == yo_1295) || (r == -1 && leader_1295) {
             println!("[TEST 1295] sys_setsid session leadership semantics verified");
         } else {
             println!("[TEST 1295] setsid failed: r={}", r);

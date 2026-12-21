@@ -354,13 +354,13 @@ pub(crate) fn run() {
 
     // 1974. sys_futex_waitv rechaza entradas que no son FUTEX2_SIZE_U32, con __reserved o desalineadas
     {
-        let mut palabras = [0u32; 2];
-        let base = palabras.as_mut_ptr() as usize;
-        let sin_tamano = portix_rt::syscall::FutexWaitv { val: 0, uaddr: base, flags: 0, __reserved: 0 };
-        let reservado = portix_rt::syscall::FutexWaitv { val: 0, uaddr: base, flags: 0x02, __reserved: 1 };
+        let mut words = [0u32; 2];
+        let base = words.as_mut_ptr() as usize;
+        let no_size = portix_rt::syscall::FutexWaitv { val: 0, uaddr: base, flags: 0, __reserved: 0 };
+        let reserved = portix_rt::syscall::FutexWaitv { val: 0, uaddr: base, flags: 0x02, __reserved: 1 };
         let desalineada = portix_rt::syscall::FutexWaitv { val: 0, uaddr: base + 1, flags: 0x02, __reserved: 0 };
-        let r1 = portix_rt::syscall::sys_futex_waitv(&sin_tamano, 1, 0, core::ptr::null(), 0);
-        let r2 = portix_rt::syscall::sys_futex_waitv(&reservado, 1, 0, core::ptr::null(), 0);
+        let r1 = portix_rt::syscall::sys_futex_waitv(&no_size, 1, 0, core::ptr::null(), 0);
+        let r2 = portix_rt::syscall::sys_futex_waitv(&reserved, 1, 0, core::ptr::null(), 0);
         let r3 = portix_rt::syscall::sys_futex_waitv(&desalineada, 1, 0, core::ptr::null(), 0);
         if r1 == -22 && r2 == -22 && r3 == -22 {
             println!("[TEST 1974] sys_futex_waitv rechaza entradas sin FUTEX2_SIZE_U32, con __reserved o desalineadas (-EINVAL) verified");

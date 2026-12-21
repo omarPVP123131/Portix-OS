@@ -30,19 +30,19 @@ pub(crate) fn run() {
             }
             ret
         };
-        let despiertos = futex_linux(1 | 128, 1, 0); // FUTEX_WAKE_PRIVATE
-        let distinto = futex_linux(0 | 128, 41, 0);  // FUTEX_WAIT_PRIVATE con valor distinto
-        let plazo = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 100_000_000 };
+        let woken = futex_linux(1 | 128, 1, 0); // FUTEX_WAKE_PRIVATE
+        let different = futex_linux(0 | 128, 41, 0);  // FUTEX_WAIT_PRIVATE con valor distinto
+        let deadline = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 100_000_000 };
         let mut t0 = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
         let mut t1 = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
         portix_rt::syscall::sys_clock_gettime(1, &mut t0);
-        let vencido = futex_linux(0 | 128, 42, &plazo as *const _ as u64); // relativo: 100 ms
+        let timed_out = futex_linux(0 | 128, 42, &deadline as *const _ as u64); // relativo: 100 ms
         portix_rt::syscall::sys_clock_gettime(1, &mut t1);
         let ms = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1_000_000;
-        if despiertos == 0 && distinto == -11 && vencido == -110 && ms >= 80 {
+        if woken == 0 && different == -11 && timed_out == -110 && ms >= 80 {
             println!("[TEST 2680] linux abi sys_futex: WAKE sin esperadores 0, WAIT distinto -EAGAIN, WAIT durmio {} ms hasta -ETIMEDOUT verified", ms);
         } else {
-            println!("[TEST 2680] linux abi sys_futex: wake={} distinto={} vencido={} ms={}", despiertos, distinto, vencido, ms);
+            println!("[TEST 2680] linux abi sys_futex: wake={} distinto={} vencido={} ms={}", woken, different, timed_out, ms);
         }
     }
 
@@ -127,11 +127,11 @@ pub(crate) fn run() {
     // 2697. Firma RSA real: cada raíz autofirmada verifica su propia firma; AEAD ChaCha20-Poly1305 (RFC 8439 §2.8.2)
     {
         let roots = portix_rt::tls13::x509::load_system_roots();
-        let mut firmas_ok = 0; let mut firmas_total = 0;
+        let mut signatures_ok = 0; let mut signatures_total = 0;
         for r in roots.iter() {
             if r.subject == r.issuer && matches!(r.sig_alg, portix_rt::tls13::x509::SigAlg::RsaPkcs1(_)) {
-                firmas_total += 1;
-                if portix_rt::tls13::x509::verify_signature(r, r).is_ok() { firmas_ok += 1; }
+                signatures_total += 1;
+                if portix_rt::tls13::x509::verify_signature(r, r).is_ok() { signatures_ok += 1; }
             }
         }
         let mut key = [0u8; 32]; for i in 0..32 { key[i] = 0x80 + i as u8; }
@@ -142,12 +142,12 @@ pub(crate) fn run() {
         let tag_exp: [u8; 16] = [0x1a,0xe1,0x0b,0x59,0x4f,0x09,0xe2,0x6a,0x7e,0x90,0x2e,0xcb,0xd0,0x60,0x06,0x91];
         let aead_ok = ct.len() == pt.len() + 16 && ct[pt.len()..] == tag_exp && ct[0] == 0xd3 && ct[1] == 0x1a
             && portix_rt::tls13::crypto::aead_open(&key, &nonce, &aad, &ct).as_deref() == Some(&pt[..]);
-        let mut ct_mal = ct.clone(); ct_mal[5] ^= 1;
-        let rechaza = portix_rt::tls13::crypto::aead_open(&key, &nonce, &aad, &ct_mal).is_none();
-        if firmas_total > 0 && firmas_ok == firmas_total && aead_ok && rechaza {
-            println!("[TEST 2697] firmas rsa de las raices autofirmadas verificadas ({}/{}) y chacha20-poly1305 rfc 8439 (sellar, abrir, rechazar alterado) verified", firmas_ok, firmas_total);
+        let mut ct_bad = ct.clone(); ct_bad[5] ^= 1;
+        let rejects = portix_rt::tls13::crypto::aead_open(&key, &nonce, &aad, &ct_bad).is_none();
+        if signatures_total > 0 && signatures_ok == signatures_total && aead_ok && rejects {
+            println!("[TEST 2697] firmas rsa de las raices autofirmadas verificadas ({}/{}) y chacha20-poly1305 rfc 8439 (sellar, abrir, rechazar alterado) verified", signatures_ok, signatures_total);
         } else {
-            println!("[TEST 2697] x509 verification failed (rsa_selfsig={}/{} aead_ok={} rechaza={})", firmas_ok, firmas_total, aead_ok, rechaza);
+            println!("[TEST 2697] x509 verification failed (rsa_selfsig={}/{} aead_ok={} rechaza={})", signatures_ok, signatures_total, aead_ok, rejects);
         }
     }
 
@@ -199,15 +199,15 @@ pub(crate) fn run() {
                 match file.read(&mut buf[n..]) { Ok(0) | Err(_) => break, Ok(k) => n += k }
             }
             let text = core::str::from_utf8(&buf[..n]).unwrap_or("");
-            let mut afinidad: u64 = 0;
-            let ra = portix_rt::syscall::sys_sched_getaffinity(1, 8, &mut afinidad);
-            let entradas = text.lines().filter(|l| l.starts_with("processor")).count() as u32;
-            let cuenta_ok = ra == 8 && entradas >= 1 && entradas == afinidad.count_ones();
+            let mut affinity: u64 = 0;
+            let ra = portix_rt::syscall::sys_sched_getaffinity(1, 8, &mut affinity);
+            let entries = text.lines().filter(|l| l.starts_with("processor")).count() as u32;
+            let count_ok = ra == 8 && entries >= 1 && entries == affinity.count_ones();
             // [2.1.1] El fabricante es el del CPUID (antes un "GenuinePortix" inventado).
-            if cuenta_ok && text.contains("processor") && text.contains("apicid") && (text.contains("GenuineIntel") || text.contains("AuthenticAMD") || text.contains("HygonGenuine") || text.contains("CentaurHauls") || text.contains("TCGTCGTCGTCG") || text.contains("KVMKVMKVM")) {
+            if count_ok && text.contains("processor") && text.contains("apicid") && (text.contains("GenuineIntel") || text.contains("AuthenticAMD") || text.contains("HygonGenuine") || text.contains("CentaurHauls") || text.contains("TCGTCGTCGTCG") || text.contains("KVMKVMKVM")) {
                 println!("[TEST 2704] acpi madt multiprocessor topology & local apic core discovery verified (/proc/cpuinfo)");
             } else {
-                println!("[TEST 2704] /proc/cpuinfo content unexpected: len={} entradas={} afinidad={:#x} ra={}", n, entradas, afinidad, ra);
+                println!("[TEST 2704] /proc/cpuinfo content unexpected: len={} entradas={} afinidad={:#x} ra={}", n, entries, affinity, ra);
             }
         } else {
             println!("[TEST 2704] /proc/cpuinfo open failed");
@@ -234,19 +234,19 @@ pub(crate) fn run() {
         // [E3d] `getaffinity` devuelve la afinidad ACTUAL (una prueba anterior pudo dejarla en
         // {0}); el conjunto en línea se obtiene pidiendo todas las CPU: Linux recorta la
         // máscara a las existentes y la lectura posterior es exactamente ese conjunto.
-        let mut en_linea: u64 = 0;
-        let todas: u64 = u64::MAX;
-        let _ = portix_rt::syscall::sys_sched_setaffinity(0, 8, &todas as *const u64);
-        let _ = portix_rt::syscall::sys_sched_getaffinity(0, 8, &mut en_linea as *mut u64);
+        let mut online: u64 = 0;
+        let all: u64 = u64::MAX;
+        let _ = portix_rt::syscall::sys_sched_setaffinity(0, 8, &all as *const u64);
+        let _ = portix_rt::syscall::sys_sched_getaffinity(0, 8, &mut online as *mut u64);
         let new_mask: u64 = 0x03; // Cores 0 and 1
-        let esperada = new_mask & en_linea;
+        let expected_mask = new_mask & online;
         let set_res = portix_rt::syscall::sys_sched_setaffinity(0, 8, &new_mask as *const u64);
         let mut readback_mask: u64 = 0;
         let get_res = portix_rt::syscall::sys_sched_getaffinity(0, 8, &mut readback_mask as *mut u64);
-        if set_res == 0 && get_res == 8 && esperada != 0 && readback_mask == esperada {
-            println!("[TEST 2707] multiprocessor cpu affinity modification & retrieval verified (mask={:#x} de {:#x} en linea)", readback_mask, en_linea);
+        if set_res == 0 && get_res == 8 && expected_mask != 0 && readback_mask == expected_mask {
+            println!("[TEST 2707] multiprocessor cpu affinity modification & retrieval verified (mask={:#x} de {:#x} en linea)", readback_mask, online);
         } else {
-            println!("[TEST 2707] setaffinity failed: set={}, get={}, mask={:#x} esperada={:#x}", set_res, get_res, readback_mask, esperada);
+            println!("[TEST 2707] setaffinity failed: set={}, get={}, mask={:#x} esperada={:#x}", set_res, get_res, readback_mask, expected_mask);
         }
     }
 
@@ -309,16 +309,16 @@ pub(crate) fn run() {
                 let sync_res = portix_rt::syscall::sys_msync(mmap_addr as usize, 4096, 4); // MS_SYNC = 4
                 // [2.2.0] Que llegue de verdad al fichero (por otro descriptor) y que
                 // el resto de la pagina mapeada no lo alargue (37 bytes, como Linux).
-                let otro = portix_rt::syscall::sys_open(b"/tmp/test_mmap_shared.dat\0".as_ptr(), 0) as i32;
-                let mut visto = [0u8; 36];
-                let leidos = if otro >= 0 { portix_rt::syscall::sys_pread64(otro, visto.as_mut_ptr(), 36, 0) } else { -1 };
+                let other = portix_rt::syscall::sys_open(b"/tmp/test_mmap_shared.dat\0".as_ptr(), 0) as i32;
+                let mut seen = [0u8; 36];
+                let nread = if other >= 0 { portix_rt::syscall::sys_pread64(other, seen.as_mut_ptr(), 36, 0) } else { -1 };
                 let unmap_res = portix_rt::syscall::sys_munmap(mmap_addr as usize, 4096);
-                let tam = if otro >= 0 { portix_rt::syscall::sys_lseek(otro, 0, 2) } else { -1 };
-                if otro >= 0 { portix_rt::syscall::sys_close(otro); }
-                if sync_res == 0 && unmap_res == 0 && leidos == 36 && &visto[..] == &new_data[..] && tam == 37 {
+                let tam = if other >= 0 { portix_rt::syscall::sys_lseek(other, 0, 2) } else { -1 };
+                if other >= 0 { portix_rt::syscall::sys_close(other); }
+                if sync_res == 0 && unmap_res == 0 && nread == 36 && &seen[..] == &new_data[..] && tam == 37 {
                     println!("[TEST 2710] shared memory in-place modification and msync verified (MS_SYNC dirty flush)");
                 } else {
-                    println!("[TEST 2710] msync or munmap failed: sync={}, unmap={} leidos={} tam={}", sync_res, unmap_res, leidos, tam);
+                    println!("[TEST 2710] msync or munmap failed: sync={}, unmap={} leidos={} tam={}", sync_res, unmap_res, nread, tam);
                 }
             } else {
                 println!("[TEST 2710] sys_mmap_file failed: {}", mmap_addr);
@@ -403,14 +403,14 @@ pub(crate) fn run() {
         if n == 0 {
             println!("[TEST 2718] PENDIENTE: glibc no instalada en esta imagen (/lib64/ld-linux-x86-64.so.2 ausente); se verifica tras `pkg deb-add libc6`");
         } else {
-            let magia = n >= 64 && &cab[0..4] == b"\x7fELF" && cab[4] == 2 && cab[5] == 1;
+            let magic = n >= 64 && &cab[0..4] == b"\x7fELF" && cab[4] == 2 && cab[5] == 1;
             let et_dyn = u16::from_le_bytes([cab[16], cab[17]]) == 3;
             let x86_64 = u16::from_le_bytes([cab[18], cab[19]]) == 62;
             let libc = portix_rt::File::open("/usr/lib/x86_64-linux-gnu/libc.so.6", portix_rt::O_RDONLY).is_ok();
-            if magia && et_dyn && x86_64 && libc {
+            if magic && et_dyn && x86_64 && libc {
                 println!("[TEST 2718] pt_interp dynamic linker resolution and standard shared objects verified (ld-linux-x86-64.so.2 ELF64 ET_DYN x86-64 real + libc.so.6 de glibc)");
             } else {
-                println!("[TEST 2718] shared objects invalid: magia={} et_dyn={} x86_64={} libc={}", magia, et_dyn, x86_64, libc);
+                println!("[TEST 2718] shared objects invalid: magia={} et_dyn={} x86_64={} libc={}", magic, et_dyn, x86_64, libc);
             }
         }
     }
@@ -561,12 +561,12 @@ pub(crate) fn run() {
         let lo = portix_rt::net::gethostbyname("localhost");
         let px = portix_rt::net::gethostbyname("portix");
         let lit = portix_rt::net::gethostbyname("10.1.2.3");
-        let fuera = portix_rt::net::lookup_hosts("crates.io");
-        let nada = portix_rt::net::gethostbyname("no-existe.invalid");
-        if lo == Some([127, 0, 0, 1]) && px == Some([127, 0, 0, 1]) && lit == Some([10, 1, 2, 3]) && fuera.is_none() && nada.is_none() {
+        let outside = portix_rt::net::lookup_hosts("crates.io");
+        let nothing = portix_rt::net::gethostbyname("no-existe.invalid");
+        if lo == Some([127, 0, 0, 1]) && px == Some([127, 0, 0, 1]) && lit == Some([10, 1, 2, 3]) && outside.is_none() && nothing.is_none() {
             println!("[TEST 2732] gethostbyname real: /etc/hosts (localhost y portix -> 127.0.0.1), literal, y un nombre inexistente da None");
         } else {
-            println!("[TEST 2732] gethostbyname fallido: localhost={:?} portix={:?} literal={:?} hosts(crates.io)={:?} invalid={:?}", lo, px, lit, fuera, nada);
+            println!("[TEST 2732] gethostbyname fallido: localhost={:?} portix={:?} literal={:?} hosts(crates.io)={:?} invalid={:?}", lo, px, lit, outside, nothing);
         }
     }
 
@@ -629,12 +629,12 @@ pub(crate) fn run() {
         let old_addr = mremap_region;
         unsafe { core::ptr::write_volatile(old_addr as *mut u64, 0xC0DE_CAFE_F00D_BEEFu64); }
         let ret_remap = portix_rt::syscall::sys_mremap(old_addr, 4096, 8192, 1, 0);
-        let conserva = ret_remap > 0 && unsafe { core::ptr::read_volatile(ret_remap as usize as *const u64) } == 0xC0DE_CAFE_F00D_BEEFu64;
-        if old_addr >= 0x3000_0000_0000 && conserva {
+        let keeps = ret_remap > 0 && unsafe { core::ptr::read_volatile(ret_remap as usize as *const u64) } == 0xC0DE_CAFE_F00D_BEEFu64;
+        if old_addr >= 0x3000_0000_0000 && keeps {
             mremap_moved = ret_remap as usize;
             println!("[TEST 2739] syscall sys_mremap page expansion and memory remapping (MREMAP_MAYMOVE) verified");
         } else {
-            println!("[TEST 2739] mremap expand failed: region={:#x} ret={} datos_conservados={}", old_addr, ret_remap, conserva);
+            println!("[TEST 2739] mremap expand failed: region={:#x} ret={} datos_conservados={}", old_addr, ret_remap, keeps);
         }
     }
 
@@ -653,19 +653,19 @@ pub(crate) fn run() {
     // 2741. Copy-On-Write Memory Cloning on Fork
     {
         // [CICLO 47] Prueba REAL que sustituye a la tautologica retirada en el ciclo 46.
-        let mut pagina: Vec<u8> = alloc::vec![0x5Au8; 8192];
-        let antes = pagina[4096];
+        let mut page: Vec<u8> = alloc::vec![0x5Au8; 8192];
+        let before = page[4096];
         let pid = fork();
         if pid == 0 {
-            pagina[4096] = 0xA5; // escribe el hijo: debe copiarse la pagina (COW)
-            exit(if pagina[4096] == 0xA5 { 0 } else { 1 });
+            page[4096] = 0xA5; // escribe el hijo: debe copiarse la pagina (COW)
+            exit(if page[4096] == 0xA5 { 0 } else { 1 });
         }
         let mut st = 0;
         waitpid(pid as i32, &mut st, 0);
-        if pid > 0 && antes == 0x5A && pagina[4096] == 0x5A && portix_rt::wexitstatus(st) == 0 {
+        if pid > 0 && before == 0x5A && page[4096] == 0x5A && portix_rt::wexitstatus(st) == 0 {
             println!("[TEST 2741] COW en fork: el hijo escribio 0xA5 y el padre conserva 0x5A verified");
         } else {
-            println!("[TEST 2741] COW fork failed: pid={} padre={:#x} st={}", pid, pagina[4096], st);
+            println!("[TEST 2741] COW fork failed: pid={} padre={:#x} st={}", pid, page[4096], st);
         }
     }
 
@@ -736,16 +736,16 @@ pub(crate) fn run() {
     // runner de la suite atiende NTP en el anfitrión (127.0.0.1:10123, que la red
     // de usuario de QEMU publica como 10.0.2.2:10123; el 123 exige root en el
     // anfitrión). Antes ntp_query devolvía una marca fija si nadie contestaba.
-    let ntp_consulta = portix_rt::net::ntp_query_port([10, 0, 2, 2], 10123);
+    let ntp_query = portix_rt::net::ntp_query_port([10, 0, 2, 2], 10123);
     // 2754. Kernel Clock Synchronization via NTP
     {
-        let mut reloj = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
-        let local = if portix_rt::clock_gettime(0, &mut reloj).is_ok() { reloj.tv_sec } else { -1 };
-        if let Some(ts) = ntp_consulta {
+        let mut clock = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
+        let local = if portix_rt::clock_gettime(0, &mut clock).is_ok() { clock.tv_sec } else { -1 };
+        if let Some(ts) = ntp_query {
             // La hora del servidor y la del reloj de Portix (RTC) deben coincidir.
-            let diferencia = (ts as i64 - local).abs();
-            if ts > 1700000000 && local > 0 && diferencia <= 300 {
-                println!("[TEST 2754] kernel clock synchronization via ntp verified (timestamp={}s, reloj local={}s, diferencia={}s)", ts, local, diferencia);
+            let difference = (ts as i64 - local).abs();
+            if ts > 1700000000 && local > 0 && difference <= 300 {
+                println!("[TEST 2754] kernel clock synchronization via ntp verified (timestamp={}s, reloj local={}s, diferencia={}s)", ts, local, difference);
             } else {
                 println!("[TEST 2754] ntp timestamp does not match the kernel clock: ntp={} local={}", ts, local);
             }
@@ -758,7 +758,7 @@ pub(crate) fn run() {
     {
         let sock_ok = portix_rt::net::UdpSocket::bind([0, 0, 0, 0], 8090).is_ok();
         let resolv_ok = portix_rt::File::open("/etc/resolv.conf", portix_rt::O_RDONLY).is_ok();
-        let ntp_ok = ntp_consulta.is_some();
+        let ntp_ok = ntp_query.is_some();
         if sock_ok && resolv_ok && ntp_ok {
             println!("[TEST 2755] comprobado con llamadas reales: UdpSocket::bind, ntp_query");
         } else {

@@ -590,24 +590,24 @@ pub(crate) fn run(my_pid: u64) {
     // 747. Field extraction parsing logic
     {
         // [CICLO 47-b] Prueba REAL: ejecuta la utilidad en /bin/sh y comprueba su salida.
-        let rc = ejecutar_sh("echo a:b:c > /tmp/u747a.txt; cut -d: -f2 /tmp/u747a.txt > /tmp/u747.txt");
-        let salida = leer_texto("/tmp/u747.txt");
-        if rc == 0 && salida.trim() == "b" {
-            println!("[TEST 747] cut -d: -f2 extrae el campo: salida real {:?} verified", salida.trim());
+        let rc = run_sh("echo a:b:c > /tmp/u747a.txt; cut -d: -f2 /tmp/u747a.txt > /tmp/u747.txt");
+        let output = read_text_file("/tmp/u747.txt");
+        if rc == 0 && output.trim() == "b" {
+            println!("[TEST 747] cut -d: -f2 extrae el campo: salida real {:?} verified", output.trim());
         } else {
-            println!("[TEST 747] cut -d: -f2 extrae el campo failed: rc={} salida={:?}", rc, salida);
+            println!("[TEST 747] cut -d: -f2 extrae el campo failed: rc={} salida={:?}", rc, output);
         }
     }
 
     // 748. Side-by-side stream tab merging logic
     {
         // [CICLO 47-b] Prueba REAL: ejecuta la utilidad en /bin/sh y comprueba su salida.
-        let rc = ejecutar_sh("echo x > /tmp/u748a.txt; echo y >> /tmp/u748a.txt; echo 1 > /tmp/u748b.txt; echo 2 >> /tmp/u748b.txt; paste /tmp/u748a.txt /tmp/u748b.txt > /tmp/u748.txt");
-        let salida = leer_texto("/tmp/u748.txt");
-        if rc == 0 && salida == "x\t1\ny\t2\n" {
-            println!("[TEST 748] paste fusiona dos ficheros con tabulador: salida real {:?} verified", salida.trim());
+        let rc = run_sh("echo x > /tmp/u748a.txt; echo y >> /tmp/u748a.txt; echo 1 > /tmp/u748b.txt; echo 2 >> /tmp/u748b.txt; paste /tmp/u748a.txt /tmp/u748b.txt > /tmp/u748.txt");
+        let output = read_text_file("/tmp/u748.txt");
+        if rc == 0 && output == "x\t1\ny\t2\n" {
+            println!("[TEST 748] paste fusiona dos ficheros con tabulador: salida real {:?} verified", output.trim());
         } else {
-            println!("[TEST 748] paste fusiona dos ficheros con tabulador failed: rc={} salida={:?}", rc, salida);
+            println!("[TEST 748] paste fusiona dos ficheros con tabulador failed: rc={} salida={:?}", rc, output);
         }
     }
 

@@ -165,32 +165,32 @@ pub(crate) fn run(my_pid: u64) {
     // espacio; lo prueba la TEST 4975). Antes devolvia la suma de longitudes
     // (4096) sin mirar nada y la prueba lo daba por bueno.
     {
-        let mut orden = [0i32; 2];
-        let _ = portix_rt::syscall::sys_pipe(orden.as_mut_ptr());
+        let mut order = [0i32; 2];
+        let _ = portix_rt::syscall::sys_pipe(order.as_mut_ptr());
         let child_pid = fork();
         if child_pid == 0 {
-            let _ = portix_rt::syscall::sys_close(orden[1]);
+            let _ = portix_rt::syscall::sys_close(order[1]);
             let mut b = [0u8; 1];
-            let _ = portix_rt::syscall::sys_read(orden[0], b.as_mut_ptr(), 1);
+            let _ = portix_rt::syscall::sys_read(order[0], b.as_mut_ptr(), 1);
             portix_rt::exit(0);
         } else if child_pid > 0 {
-            let _ = portix_rt::syscall::sys_close(orden[0]);
+            let _ = portix_rt::syscall::sys_close(order[0]);
             let pfd = portix_rt::syscall::sys_pidfd_open(child_pid as i32, 0);
             let res = if pfd >= 0 {
                 let iovs = [portix_rt::IoVec { iov_base: 0x20000000 as *mut u8, iov_len: 4096 }];
                 portix_rt::syscall::sys_process_madvise(pfd as i32, iovs.as_ptr(), 1, portix_rt::MADV_WILLNEED, 0)
             } else { -999 };
-            let _ = portix_rt::syscall::sys_write(orden[1], b"g".as_ptr(), 1);
-            let _ = portix_rt::syscall::sys_close(orden[1]);
+            let _ = portix_rt::syscall::sys_write(order[1], b"g".as_ptr(), 1);
+            let _ = portix_rt::syscall::sys_close(order[1]);
             let mut status = 0i32;
             let _ = waitpid(child_pid as i32, &mut status, 0);
             if pfd >= 0 { let _ = portix_rt::syscall::sys_close(pfd as i32); }
             let es_root = portix_rt::getresuid().map(|(_, e, _)| e == 0).unwrap_or(false);
-            let esperado = if es_root { -22 } else { -1 };
-            if res == esperado {
+            let expected = if es_root { -22 } else { -1 };
+            if res == expected {
                 println!("[TEST 480] sys_process_madvise sobre un hijo propio con la regla de Linux: sin root EPERM (el hijo guarda el suid 0), con root EINVAL (no se aplica el consejo)");
             } else {
-                println!("[TEST 480] sys_process_madvise sobre un hijo: esperado {}, obtenido {} (pidfd={})", esperado, res, pfd);
+                println!("[TEST 480] sys_process_madvise sobre un hijo: esperado {}, obtenido {} (pidfd={})", expected, res, pfd);
             }
         } else {
             println!("[TEST 480] fork failed");

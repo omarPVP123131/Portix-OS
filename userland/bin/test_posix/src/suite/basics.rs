@@ -12,11 +12,11 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
     // al fallar ("getcwd() failed" contaba como PASS). Cada una comprueba ahora
     // su resultado y solo imprime la frase de exito si se cumple.
     {
-        let otra = getpid();
-        if my_pid > 0 && otra == my_pid {
+        let another = getpid();
+        if my_pid > 0 && another == my_pid {
             println!("[TEST 1] getpid() devuelve un pid positivo y estable: {}", my_pid);
         } else {
-            println!("[TEST 1] FALLO getpid: {} y {}", my_pid, otra);
+            println!("[TEST 1] FALLO getpid: {} y {}", my_pid, another);
         }
     }
 
@@ -127,18 +127,18 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
     }
 
     {
-        let directo = portix_rt::fs::read("/etc/hostname").unwrap_or_default();
+        let direct = portix_rt::fs::read("/etc/hostname").unwrap_or_default();
         match File::open("/etc/hostname", O_RDONLY) {
             Ok(file) => {
                 let dup_fd = dup2(file.fd, 10);
                 let mut host_buf = [0u8; 64];
                 let n = if dup_fd == 10 { portix_rt::syscall::sys_read(10, host_buf.as_mut_ptr(), host_buf.len()) } else { -1 };
                 if dup_fd == 10 { portix_rt::syscall::sys_close(10); }
-                let largo = directo.len().min(host_buf.len());
-                if dup_fd == 10 && n > 0 && n as usize == largo && &host_buf[..largo] == &directo[..largo] {
+                let long = direct.len().min(host_buf.len());
+                if dup_fd == 10 && n > 0 && n as usize == long && &host_buf[..long] == &direct[..long] {
                     println!("[TEST 12] dup2(fd, 10): el fd 10 lee el mismo /etc/hostname que el original");
                 } else {
-                    println!("[TEST 12] FALLO dup2: ret={} leidos={} esperados={}", dup_fd, n, directo.len());
+                    println!("[TEST 12] FALLO dup2: ret={} leidos={} esperados={}", dup_fd, n, direct.len());
                 }
             }
             Err(e) => println!("[TEST 12] FALLO open(/etc/hostname): {:?}", e),
@@ -181,11 +181,11 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
         if let Ok(f) = File::open("/tmp/test_append.txt", O_WRONLY | O_APPEND) {
             let _ = f.write(b"APPENDED_DATA;");
         }
-        let leido = portix_rt::fs::read("/tmp/test_append.txt").unwrap_or_default();
-        if &leido[..] == b"INIT_DATA;APPENDED_DATA;" {
+        let got = portix_rt::fs::read("/tmp/test_append.txt").unwrap_or_default();
+        if &got[..] == b"INIT_DATA;APPENDED_DATA;" {
             println!("[TEST 15] O_TRUNC y O_APPEND: el fichero contiene exactamente INIT_DATA;APPENDED_DATA;");
         } else {
-            println!("[TEST 15] FALLO O_TRUNC/O_APPEND: {:?}", core::str::from_utf8(&leido));
+            println!("[TEST 15] FALLO O_TRUNC/O_APPEND: {:?}", core::str::from_utf8(&got));
         }
     }
 
@@ -196,9 +196,9 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
     // asi que la prueba escribe marcas propias con write(1) y las busca.
     {
         use portix_rt::syscall as sc;
-        fn tiene(h: &[u8], a: &[u8]) -> bool { h.windows(a.len()).any(|w| w == a) }
-        fn marca(t: &[u8]) { let _ = portix_rt::syscall::sys_write(1, t.as_ptr(), t.len()); }
-        fn forma(t: &[u8]) -> bool {
+        fn has_bytes(h: &[u8], a: &[u8]) -> bool { h.windows(a.len()).any(|w| w == a) }
+        fn mark(t: &[u8]) { let _ = portix_rt::syscall::sys_write(1, t.as_ptr(), t.len()); }
+        fn well_formed(t: &[u8]) -> bool {
             !t.is_empty() && t[t.len() - 1] == b'\n'
                 && t.split(|&c| c == b'\n').filter(|l| !l.is_empty())
                     .all(|l| l.len() >= 3 && l[0] == b'<' && l[1].is_ascii_digit() && l[2] == b'>')
@@ -208,7 +208,7 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
         let mut buf = alloc::vec![0u8; TAM];
         let bp = buf.as_mut_ptr() as usize;
         // Contrato basico: tamano, OPEN/CLOSE y los errores de Linux con privilegio.
-        let basico = [
+        let basic = [
             sc::sys_syslog(10, 0, 0) as i64,      // 131072
             sc::sys_syslog(1, 0, 0) as i64,       // 0
             sc::sys_syslog(0, 0, 0) as i64,       // 0
@@ -223,54 +223,54 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
             sc::sys_syslog(6, 0, 0) as i64,       // 0 CONSOLE_OFF
             sc::sys_syslog(7, 0, 0) as i64,       // 0 CONSOLE_ON
         ];
-        let basico_ok = basico == [131072, 0, 0, -22, -22, 0, -22, -14, -22, -22, 0, 0, 0];
+        let basic_ok = basic == [131072, 0, 0, -22, -22, 0, -22, -14, -22, -22, 0, 0, 0];
 
         // READ_ALL: la marca aparece y todo son registros <N>texto completos.
-        marca(b"[SYSLOG-4927] marca uno\n");
+        mark(b"[SYSLOG-4927] marca uno\n");
         let n1 = sc::sys_syslog(3, bp, TAM as i32);
         let t1 = if n1 > 0 { &buf[..n1 as usize] } else { &buf[..0] };
-        let leer_ok = n1 > 0 && (n1 as usize) <= TAM && tiene(t1, b"[SYSLOG-4927] marca uno\n") && forma(t1);
+        let first_read_ok = n1 > 0 && (n1 as usize) <= TAM && has_bytes(t1, b"[SYSLOG-4927] marca uno\n") && well_formed(t1);
         // Con un bufer justo: sólo el registro mas nuevo, entero (27 bytes); con uno
         // menos, nada (un registro que no cabe no se corta, como en Linux).
-        marca(b"[SYSLOG-4927] marca dos\n");
+        mark(b"[SYSLOG-4927] marca dos\n");
         let n2 = sc::sys_syslog(3, bp, 27);
-        let cola_exacta = n2 == 27 && &buf[..27] == b"<6>[SYSLOG-4927] marca dos\n";
+        let tail_exact = n2 == 27 && &buf[..27] == b"<6>[SYSLOG-4927] marca dos\n";
         let n2b = sc::sys_syslog(3, bp, 26);
-        let cola_ok = cola_exacta && n2b == 0;
+        let tail_ok = tail_exact && n2b == 0;
 
         // CLEAR: READ_ALL deja de ver lo anterior.
         let r_clear = sc::sys_syslog(5, 0, 0);
-        marca(b"[SYSLOG-4927] marca tres\n");
+        mark(b"[SYSLOG-4927] marca tres\n");
         let n3 = sc::sys_syslog(3, bp, TAM as i32);
         let t3 = if n3 > 0 { &buf[..n3 as usize] } else { &buf[..0] };
-        let clear_ok = r_clear == 0 && n3 > 0 && tiene(t3, b"[SYSLOG-4927] marca tres\n")
-            && !tiene(t3, b"marca uno") && !tiene(t3, b"marca dos");
+        let clear_ok = r_clear == 0 && n3 > 0 && has_bytes(t3, b"[SYSLOG-4927] marca tres\n")
+            && !has_bytes(t3, b"marca uno") && !has_bytes(t3, b"marca dos");
 
         // READ_CLEAR: entrega y borra.
-        marca(b"[SYSLOG-4927] marca cuatro\n");
+        mark(b"[SYSLOG-4927] marca cuatro\n");
         let n4 = sc::sys_syslog(4, bp, TAM as i32);
-        let t4_ok = n4 > 0 && tiene(&buf[..n4 as usize], b"marca tres") && tiene(&buf[..n4 as usize], b"marca cuatro");
+        let t4_ok = n4 > 0 && has_bytes(&buf[..n4 as usize], b"marca tres") && has_bytes(&buf[..n4 as usize], b"marca cuatro");
         let n5 = sc::sys_syslog(3, bp, TAM as i32);
-        let rc_ok = t4_ok && n5 >= 0 && !tiene(&buf[..n5.max(0) as usize], b"marca cuatro");
+        let rc_ok = t4_ok && n5 >= 0 && !has_bytes(&buf[..n5.max(0) as usize], b"marca cuatro");
 
         // READ destructivo: se vacia lo no leido (el arranque) y una marca nueva
         // se lee a trozos: 5 bytes y el resto, sin perder ni repetir nada.
-        let mut vueltas = 0;
-        while sc::sys_syslog(9, 0, 0) > 0 && vueltas < 64 {
+        let mut laps = 0;
+        while sc::sys_syslog(9, 0, 0) > 0 && laps < 64 {
             if sc::sys_syslog(2, bp, 16384) <= 0 { break; }
-            vueltas += 1;
+            laps += 1;
         }
-        marca(b"[SYSLOG-4927] marca cinco\n");
+        mark(b"[SYSLOG-4927] marca cinco\n");
         let u1 = sc::sys_syslog(9, 0, 0);
         let ra = sc::sys_syslog(2, bp, 5);
-        let mut junto: Vec<u8> = Vec::new();
-        if ra > 0 { junto.extend_from_slice(&buf[..ra as usize]); }
+        let mut joined: Vec<u8> = Vec::new();
+        if ra > 0 { joined.extend_from_slice(&buf[..ra as usize]); }
         let rb = sc::sys_syslog(2, bp, 16384);
-        if rb > 0 { junto.extend_from_slice(&buf[..rb as usize]); }
+        if rb > 0 { joined.extend_from_slice(&buf[..rb as usize]); }
         let n6 = sc::sys_syslog(3, bp, TAM as i32);
-        let sigue_en_todo = n6 > 0 && tiene(&buf[..n6 as usize], b"marca cinco");
-        let read_ok = u1 >= 29 && ra == 5 && rb > 0 && forma(&junto) && tiene(&junto, b"[SYSLOG-4927] marca cinco\n")
-            && sigue_en_todo;
+        let still_in_all = n6 > 0 && has_bytes(&buf[..n6 as usize], b"marca cinco");
+        let read_ok = u1 >= 29 && ra == 5 && rb > 0 && well_formed(&joined) && has_bytes(&joined, b"[SYSLOG-4927] marca cinco\n")
+            && still_in_all;
 
         // Sin privilegio (hijo con uid 1001): solo READ_ALL y SIZE_BUFFER.
         let pid = fork();
@@ -278,25 +278,25 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
             let _ = sc::sys_setresuid(1001, 1001, 1001);
             let mut b2 = [0u8; 512];
             let p2 = b2.as_mut_ptr() as usize;
-            let mut fallos = 0i32;
-            if sc::sys_syslog(1, 0, 0) != -1 { fallos |= 1; }
-            if sc::sys_syslog(2, p2, 512) != -1 { fallos |= 2; }
-            if sc::sys_syslog(5, 0, 0) != -1 { fallos |= 4; }
-            if sc::sys_syslog(8, 0, 7) != -1 { fallos |= 8; }
-            if sc::sys_syslog(99, 0, 0) != -1 { fallos |= 16; }
-            if sc::sys_syslog(3, p2, 512) <= 0 { fallos |= 32; }
-            if sc::sys_syslog(10, 0, 0) != 131072 { fallos |= 64; }
-            exit(fallos);
+            let mut failures = 0i32;
+            if sc::sys_syslog(1, 0, 0) != -1 { failures |= 1; }
+            if sc::sys_syslog(2, p2, 512) != -1 { failures |= 2; }
+            if sc::sys_syslog(5, 0, 0) != -1 { failures |= 4; }
+            if sc::sys_syslog(8, 0, 7) != -1 { failures |= 8; }
+            if sc::sys_syslog(99, 0, 0) != -1 { failures |= 16; }
+            if sc::sys_syslog(3, p2, 512) <= 0 { failures |= 32; }
+            if sc::sys_syslog(10, 0, 0) != 131072 { failures |= 64; }
+            exit(failures);
         }
         let mut st: i32 = 0;
         let rw = if pid > 0 { waitpid(pid as i32, &mut st, 0) } else { -1 };
-        let hijo = if rw == pid && pid > 0 { portix_rt::wexitstatus(st) } else { -1000 };
+        let child = if rw == pid && pid > 0 { portix_rt::wexitstatus(st) } else { -1000 };
 
-        if euid == 0 && basico_ok && leer_ok && cola_ok && clear_ok && rc_ok && read_ok && hijo == 0 {
+        if euid == 0 && basic_ok && first_read_ok && tail_ok && clear_ok && rc_ok && read_ok && child == 0 {
             println!("[TEST 4927] syslog real sobre el registro del nucleo: SIZE_BUFFER 131072, READ_ALL con los registros mas nuevos que caben, CLEAR, READ_CLEAR, READ destructivo a trozos, nivel de consola 1..8, EINVAL/EFAULT y -EPERM sin privilegio");
         } else {
             println!("[TEST 4927] syslog fallido: euid={} basico={:?} leer={} (n={}) cola={} (n={} n26={}) clear={} (r={} n={}) rc={} (n4={} n5={}) read={} (u1={} ra={} rb={} todo={}) hijo={}",
-                euid, basico, leer_ok, n1, cola_ok, n2, n2b, clear_ok, r_clear, n3, rc_ok, n4, n5, read_ok, u1, ra, rb, sigue_en_todo, hijo);
+                euid, basic, first_read_ok, n1, tail_ok, n2, n2b, clear_ok, r_clear, n3, rc_ok, n4, n5, read_ok, u1, ra, rb, still_in_all, child);
         }
     }
 
@@ -534,8 +534,8 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
         let mut waits = 0u32;
         let mut w3 = disk_writes();
         while waits < 200 && w3.unwrap_or(0) <= w2.unwrap_or(u64::MAX) {
-            let diez = sc::Timespec { tv_sec: 0, tv_nsec: 10_000_000 };
-            let _ = sc::sys_nanosleep(&diez, core::ptr::null_mut());
+            let ten_ms = sc::Timespec { tv_sec: 0, tv_nsec: 10_000_000 };
+            let _ = sc::sys_nanosleep(&ten_ms, core::ptr::null_mut());
             waits += 1;
             w3 = disk_writes();
         }
@@ -574,15 +574,15 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
     // que deben (meminfo con MemTotal, version con la de Portix).
     {
         use portix_rt::syscall as sc;
-        let inventados: [&[u8]; 3] = [b"/proc/ebpf\0", b"/proc/portix_dfs\0", b"/proc/release\0"];
+        let invented_paths: [&[u8]; 3] = [b"/proc/ebpf\0", b"/proc/portix_dfs\0", b"/proc/release\0"];
         let mut enoent = 0;
-        for r in inventados.iter() {
+        for r in invented_paths.iter() {
             let fd = sc::sys_open(r.as_ptr(), 0);
             if fd == -2 { enoent += 1; } else if fd >= 0 { let _ = sc::sys_close(fd as i32); }
         }
         let mut buf = alloc::vec![0u8; 16 * 1024];
         let n = sc::sys_getdents(b"/proc\0".as_ptr(), buf.as_mut_ptr(), buf.len());
-        let (mut listados, mut fantasmas, mut inventado_listado) = (0usize, 0usize, false);
+        let (mut listed, mut ghosts, mut invented_listed) = (0usize, 0usize, false);
         if n > 0 {
             let n = n as usize;
             let mut pos = 0usize;
@@ -591,12 +591,12 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
                 if rl == 0 || pos + rl > n { break; }
                 let nb = &buf[pos + 19..pos + rl];
                 let l = nb.iter().position(|&b| b == 0).unwrap_or(nb.len());
-                if let Ok(nombre) = core::str::from_utf8(&nb[..l]) {
-                    if !nombre.is_empty() && nombre != "." && nombre != ".." {
-                        listados += 1;
-                        if nombre == "ebpf" || nombre == "portix_dfs" || nombre == "release" { inventado_listado = true; }
-                        let ruta = alloc::format!("/proc/{}", nombre);
-                        if portix_rt::fs::stat(&ruta).is_err() { fantasmas += 1; }
+                if let Ok(name) = core::str::from_utf8(&nb[..l]) {
+                    if !name.is_empty() && name != "." && name != ".." {
+                        listed += 1;
+                        if name == "ebpf" || name == "portix_dfs" || name == "release" { invented_listed = true; }
+                        let proc_path = alloc::format!("/proc/{}", name);
+                        if portix_rt::fs::stat(&proc_path).is_err() { ghosts += 1; }
                     }
                 }
                 pos += rl;
@@ -604,12 +604,12 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
         }
         let meminfo = portix_rt::fs::read_to_string("/proc/meminfo").unwrap_or_default();
         let version = portix_rt::fs::read_to_string("/proc/version").unwrap_or_default();
-        let reales = meminfo.starts_with("MemTotal:") && version.starts_with("Portix version ");
-        if enoent == 3 && listados > 20 && fantasmas == 0 && !inventado_listado && reales {
-            println!("[TEST 4942] /proc sin nodos inventados: ebpf, portix_dfs y release dan ENOENT; los {} que lista existen", listados);
+        let real_files = meminfo.starts_with("MemTotal:") && version.starts_with("Portix version ");
+        if enoent == 3 && listed > 20 && ghosts == 0 && !invented_listed && real_files {
+            println!("[TEST 4942] /proc sin nodos inventados: ebpf, portix_dfs y release dan ENOENT; los {} que lista existen", listed);
         } else {
             println!("[TEST 4942] FAIL: enoent={} listados={} fantasmas={} inventado_listado={} reales={}",
-                enoent, listados, fantasmas, inventado_listado, reales);
+                enoent, listed, ghosts, invented_listed, real_files);
         }
     }
 
@@ -637,23 +637,23 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
                 let mmio = portix_rt::syscall!(21u64, 0xFD00_0000u64, 4096u64) as i64;
                 (blk, irq, port, inb, outb, mmio)
             };
-            let firma = sector[510] == 0x55 && sector[511] == 0xAA;
+            let signature = sector[510] == 0x55 && sector[511] == 0xAA;
             println!("[T4943-HIJO] uid=1001: block_read={} (firma MBR leida={}) reg_irq={} ioport={} ioread={} iowrite={} mmap_device={}",
-                blk, firma, irq, port, inb, outb, mmio);
-            let mut fallos = 0i32;
-            if blk != -38 { fallos |= 1; }
-            if irq != -1 { fallos |= 2; }
-            if port != -1 { fallos |= 4; }
-            if inb != -1 { fallos |= 8; }
-            if outb != -1 { fallos |= 16; }
-            if mmio != -1 { fallos |= 32; }
-            sc::sys_exit(fallos);
+                blk, signature, irq, port, inb, outb, mmio);
+            let mut failures = 0i32;
+            if blk != -38 { failures |= 1; }
+            if irq != -1 { failures |= 2; }
+            if port != -1 { failures |= 4; }
+            if inb != -1 { failures |= 8; }
+            if outb != -1 { failures |= 16; }
+            if mmio != -1 { failures |= 32; }
+            sc::sys_exit(failures);
         }
         let mut st = -1i32;
         if h > 0 { let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
-        let fallos = if h > 0 && st >= 0 { (st >> 8) & 0xff } else { -1 };
+        let failures = if h > 0 && st >= 0 { (st >> 8) & 0xff } else { -1 };
         let euid = portix_rt::geteuid();
-        let (root_alta, root_baja, root_blk) = unsafe {
+        let (root_high, root_low, root_blk) = unsafe {
             let a = portix_rt::syscall!(18u64, 0x80u64, 1u64) as i64;
             let b = portix_rt::syscall!(18u64, 0x80u64, 0u64) as i64;
             let mut sector = [0u8; 512];
@@ -665,11 +665,11 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
                          portix_rt::syscall::sys_mmap_device(0x1000, 0),
                          portix_rt::syscall::sys_mmap_device(0x1000, 0x200_0000)];
         let args_ok = root_args.iter().all(|&r| r == -22);
-        if euid == 0 && fallos == 0 && root_alta == 0 && root_baja == 0 && root_blk == -38 && args_ok {
+        if euid == 0 && failures == 0 && root_high == 0 && root_low == 0 && root_blk == -38 && args_ok {
             println!("[TEST 4943] llamadas de hardware cerradas: sin root EPERM en REG_IRQ, IOPORT, IOREAD, IOWRITE y MMAP_DEVICE; BLOCK_READ retirada (ENOSYS); root registra un puerto");
         } else {
             println!("[TEST 4943] FAIL: llamadas de hardware abiertas: euid={} fallos_hijo=0x{:x} (1 block_read, 2 reg_irq, 4 ioport, 8 ioread, 16 iowrite, 32 mmap_device) root: ioport alta={} baja={} block_read={} mmap_device con argumentos malos={:?}",
-                euid, fallos, root_alta, root_baja, root_blk, root_args);
+                euid, failures, root_high, root_low, root_blk, root_args);
         }
     }
 
@@ -687,26 +687,26 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
             let mut a = sc::Timespec::default();
             let mut b = sc::Timespec::default();
             let _ = sc::sys_clock_gettime(0, &mut a);
-            let lejos = sc::Timespec { tv_sec: a.tv_sec + 86_400, tv_nsec: 0 };
-            let c1 = sc::sys_clock_settime(0, &lejos);
+            let far = sc::Timespec { tv_sec: a.tv_sec + 86_400, tv_nsec: 0 };
+            let c1 = sc::sys_clock_settime(0, &far);
             let tv = sc::TimeVal { tv_sec: a.tv_sec + 86_400, tv_usec: 0 };
             let c2 = sc::sys_settimeofday(&tv as *const sc::TimeVal, core::ptr::null());
             let _ = sc::sys_clock_gettime(0, &mut b);
-            let mut fallos = 0i32;
-            if c1 != -1 { fallos |= 1; }
-            if c2 != -1 { fallos |= 2; }
-            if b.tv_sec - a.tv_sec > 2 { fallos |= 4; }
-            sc::sys_exit(fallos);
+            let mut failures = 0i32;
+            if c1 != -1 { failures |= 1; }
+            if c2 != -1 { failures |= 2; }
+            if b.tv_sec - a.tv_sec > 2 { failures |= 4; }
+            sc::sys_exit(failures);
         }
         let mut st = -1i32;
         if h > 0 { let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
-        let fallos = if h > 0 && st >= 0 { (st >> 8) & 0xff } else { -1 };
+        let failures = if h > 0 && st >= 0 { (st >> 8) & 0xff } else { -1 };
         let tz = sc::TimeZone { tz_minuteswest: 60, tz_dsttime: 0 };
         let r_tz = sc::sys_settimeofday(core::ptr::null(), &tz as *const sc::TimeZone);
         let tz0 = sc::TimeZone { tz_minuteswest: 0, tz_dsttime: 0 };
         let r_tz0 = sc::sys_settimeofday(core::ptr::null(), &tz0 as *const sc::TimeZone);
-        let cero = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
-        let r_antes = sc::sys_clock_settime(0, &cero);
+        let zero = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
+        let r_before = sc::sys_clock_settime(0, &zero);
         // Root: +3600,25 s con clock_settime, medido, y vuelta atras con settimeofday.
         let ns = |t: &sc::Timespec| t.tv_sec as i128 * 1_000_000_000 + t.tv_nsec as i128;
         let (mut t0, mut t1, mut t2) = (sc::Timespec::default(), sc::Timespec::default(), sc::Timespec::default());
@@ -714,23 +714,23 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
         let delta: i128 = 3_600_250_000_000;
         let obj = ns(&t0) + delta;
         let ts = sc::Timespec { tv_sec: (obj / 1_000_000_000) as i64, tv_nsec: (obj % 1_000_000_000) as i64 };
-        let r_mover = sc::sys_clock_settime(0, &ts);
+        let r_move = sc::sys_clock_settime(0, &ts);
         let _ = sc::sys_clock_gettime(0, &mut t1);
-        let movido = ns(&t1) - ns(&t0);
-        let atras = ns(&t1) - delta;
-        let tv_atras = sc::TimeVal { tv_sec: (atras / 1_000_000_000) as i64, tv_usec: ((atras % 1_000_000_000) / 1000) as i64 };
-        let r_volver = sc::sys_settimeofday(&tv_atras as *const sc::TimeVal, core::ptr::null());
+        let moved = ns(&t1) - ns(&t0);
+        let back_ns = ns(&t1) - delta;
+        let tv_back = sc::TimeVal { tv_sec: (back_ns / 1_000_000_000) as i64, tv_usec: ((back_ns % 1_000_000_000) / 1000) as i64 };
+        let r_restore = sc::sys_settimeofday(&tv_back as *const sc::TimeVal, core::ptr::null());
         let _ = sc::sys_clock_gettime(0, &mut t2);
         // settimeofday tiene resolucion de us: al volver se pierden hasta 999 ns
         // (atras % 1000). Con KVM las llamadas tardan menos que eso, asi que el
         // reloj puede quedar esos ns por detras de t0 sin que nada vaya mal.
-        let perdido = atras % 1000;
-        let resto = ns(&t2) - ns(&t0);
-        let root_ok = r_mover == 0 && r_volver == 0 && movido >= delta && movido < delta + 2_000_000_000 && resto + perdido >= 0 && resto < 2_000_000_000;
-        if fallos == 0 && r_tz == -22 && r_tz0 == 0 && r_antes == -22 && root_ok {
+        let lost = back_ns % 1000;
+        let rest = ns(&t2) - ns(&t0);
+        let root_ok = r_move == 0 && r_restore == 0 && moved >= delta && moved < delta + 2_000_000_000 && rest + lost >= 0 && rest < 2_000_000_000;
+        if failures == 0 && r_tz == -22 && r_tz0 == 0 && r_before == -22 && root_ok {
             println!("[TEST 4944] cambiar la hora es de root: root la mueve +3600.25 s y la deshace; uid 1001 recibe EPERM y la hora no se mueve; zona horaria y hora anterior al monotono dan EINVAL");
         } else {
-            println!("[TEST 4944] FAIL: fallos_hijo=0x{:x} (1 clock_settime, 2 settimeofday, 4 la hora se movio) tz={} tz0={} antes_del_monotono={} root: mover={} volver={} movido_ns={} resto_ns={}", fallos, r_tz, r_tz0, r_antes, r_mover, r_volver, movido, resto);
+            println!("[TEST 4944] FAIL: fallos_hijo=0x{:x} (1 clock_settime, 2 settimeofday, 4 la hora se movio) tz={} tz0={} antes_del_monotono={} root: mover={} volver={} movido_ns={} resto_ns={}", failures, r_tz, r_tz0, r_before, r_move, r_restore, moved, rest);
         }
     }
     (my_pid, cwd_buf)

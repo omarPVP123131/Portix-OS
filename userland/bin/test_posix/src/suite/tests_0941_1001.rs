@@ -674,15 +674,15 @@ pub(crate) fn run(my_pid: u64) {
         let ret = portix_rt::syscall::sys_pipe(fds.as_mut_ptr());
         if ret == 0 {
             let dup_target = 25;
-            let dret = portix_rt::syscall::sys_dup3(fds[0], dup_target, 0x80000); // O_CLOEXEC
+            let dup_ret = portix_rt::syscall::sys_dup3(fds[0], dup_target, 0x80000); // O_CLOEXEC
             let flags = portix_rt::syscall::sys_fcntl(dup_target, 1, 0); // F_GETFD
             let _ = portix_rt::syscall::sys_close(fds[0]);
             let _ = portix_rt::syscall::sys_close(fds[1]);
             let _ = portix_rt::syscall::sys_close(dup_target);
-            if dret == dup_target as i64 && (flags & 1) != 0 {
+            if dup_ret == dup_target as i64 && (flags & 1) != 0 {
                 println!("[TEST 998] VFS dup3 O_CLOEXEC flag inheritance verified");
             } else {
-                println!("[TEST 998] VFS dup3 failed: dret={} flags={}", dret, flags);
+                println!("[TEST 998] VFS dup3 failed: dret={} flags={}", dup_ret, flags);
             }
         } else {
             println!("[TEST 998] sys_pipe failed: {}", ret);

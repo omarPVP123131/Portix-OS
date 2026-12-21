@@ -550,17 +550,17 @@ pub(crate) fn run() {
 
     // 2261. sys_setitimer with NULL new_value disarms (Linux treats it as zero) and returns the old value
     {
-        let mut armado = portix_rt::syscall::ITimerVal::default();
-        armado.it_value.tv_sec = 30;
-        let a = portix_rt::syscall::sys_setitimer(0, &armado, core::ptr::null_mut());
+        let mut armed = portix_rt::syscall::ITimerVal::default();
+        armed.it_value.tv_sec = 30;
+        let a = portix_rt::syscall::sys_setitimer(0, &armed, core::ptr::null_mut());
         let mut old_it = portix_rt::syscall::ITimerVal::default();
         let res = portix_rt::syscall::sys_setitimer(0, core::ptr::null(), &mut old_it);
-        let mut ahora = portix_rt::syscall::ITimerVal::default();
-        let g = portix_rt::syscall::sys_getitimer(0, &mut ahora);
-        if a == 0 && res == 0 && old_it.it_value.tv_sec >= 29 && g == 0 && ahora.it_value.tv_sec == 0 && ahora.it_value.tv_usec == 0 {
+        let mut now = portix_rt::syscall::ITimerVal::default();
+        let g = portix_rt::syscall::sys_getitimer(0, &mut now);
+        if a == 0 && res == 0 && old_it.it_value.tv_sec >= 29 && g == 0 && now.it_value.tv_sec == 0 && now.it_value.tv_usec == 0 {
             println!("[TEST 2261] sys_setitimer NULL new_value disarms and returns the old value verified");
         } else {
-            println!("[TEST 2261] sys_setitimer null pointer failed: a={} res={} old={} g={} ahora={}", a, res, old_it.it_value.tv_sec, g, ahora.it_value.tv_sec);
+            println!("[TEST 2261] sys_setitimer null pointer failed: a={} res={} old={} g={} ahora={}", a, res, old_it.it_value.tv_sec, g, now.it_value.tv_sec);
         }
     }
 

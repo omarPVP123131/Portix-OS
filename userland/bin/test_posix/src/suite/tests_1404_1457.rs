@@ -52,8 +52,8 @@ pub(crate) fn run() {
             let mut curr = portix_rt::ITimerSpec::default();
             let r = portix_rt::syscall::sys_timer_gettime(tid, &mut curr as *mut _);
             // Lo que FALTA (10 s + 1 us redondeado a ticks de 10 ms -> como mucho 10,01 s), no lo guardado.
-            let falta = curr.it_value.tv_sec * 1_000_000_000 + curr.it_value.tv_nsec;
-            if r == 0 && curr.it_interval.tv_sec == 5 && falta > 9_000_000_000 && falta <= 10_010_000_000 {
+            let missing = curr.it_value.tv_sec * 1_000_000_000 + curr.it_value.tv_nsec;
+            if r == 0 && curr.it_interval.tv_sec == 5 && missing > 9_000_000_000 && missing <= 10_010_000_000 {
                 ok = true;
             }
             let _ = portix_rt::syscall::sys_timer_delete(tid);

@@ -47,8 +47,8 @@ pub(crate) fn run() {
     {
         let mut val = 0i32;
         let mut len = 4u32;
-        let uno = 1i32.to_ne_bytes();
-        let w = portix_rt::syscall::sys_setsockopt(sock_fd, 1, 2, uno.as_ptr(), 4);
+        let one = 1i32.to_ne_bytes();
+        let w = portix_rt::syscall::sys_setsockopt(sock_fd, 1, 2, one.as_ptr(), 4);
         let res = portix_rt::syscall::sys_getsockopt(sock_fd, 1, 2, &mut val as *mut i32 as *mut u8, &mut len);
         if w == 0 && res == 0 && val == 1 {
             println!("[TEST 2076] sys_getsockopt SO_REUSEADDR query verified: val={}", val);
@@ -329,10 +329,10 @@ pub(crate) fn run() {
     // 2103. sys_readahead stdout verified
     {
         // [2.2.0] Como Linux: sin modo de lectura -EBADF; con el, -EINVAL (no es regular).
-        let modo = portix_rt::syscall::sys_fcntl(1, 3, 0);
-        let esperado = if modo >= 0 && modo & 3 == 1 { -9 } else { -22 };
+        let mode = portix_rt::syscall::sys_fcntl(1, 3, 0);
+        let expected = if mode >= 0 && mode & 3 == 1 { -9 } else { -22 };
         let res = portix_rt::syscall::sys_readahead(1, 0, 4096);
-        if modo >= 0 && res == esperado {
+        if mode >= 0 && res == expected {
             println!("[TEST 2103] sys_readahead sobre stdout devuelve -EBADF o -EINVAL segun su modo");
         } else {
             println!("[TEST 2103] sys_readahead failed: {}", res);
@@ -512,12 +512,12 @@ pub(crate) fn run() {
         let sres = portix_rt::syscall::sys_symlink(target.as_ptr(), linkpath.as_ptr());
         let mut rdbuf = [0u8; 32];
         let rres = portix_rt::syscall::sys_readlink(linkpath.as_ptr(), rdbuf.as_mut_ptr(), rdbuf.len());
-        let ures = portix_rt::syscall::sys_unlink(linkpath.as_ptr());
+        let unlink_res = portix_rt::syscall::sys_unlink(linkpath.as_ptr());
 
-        if sres == 0 && rres == 11 && &rdbuf[..11] == b"/etc/passwd" && ures == 0 {
+        if sres == 0 && rres == 11 && &rdbuf[..11] == b"/etc/passwd" && unlink_res == 0 {
             println!("[TEST 2120] sys_symlink and sys_readlink in RamFS lifecycle verified");
         } else {
-            println!("[TEST 2120] sys_symlink lifecycle failed: sres={}, rres={}, ures={}", sres, rres, ures);
+            println!("[TEST 2120] sys_symlink lifecycle failed: sres={}, rres={}, ures={}", sres, rres, unlink_res);
         }
     }
 

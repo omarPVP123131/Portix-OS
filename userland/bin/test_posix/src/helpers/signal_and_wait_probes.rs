@@ -5,19 +5,19 @@
 use crate::*;
 
 /// 4993: SYS_RECV en bucle, sin plazo.
-pub(crate) fn t190_cuerpo_recv(aviso: i32) {
+pub(crate) fn t190_body_recv(notice: i32) {
     use portix_rt::syscall as sc;
-    let _ = sc::sys_write(aviso, b"l".as_ptr(), 1);
+    let _ = sc::sys_write(notice, b"l".as_ptr(), 1);
     let mut b = [0u8; 64];
     loop { let _ = sc::sys_recv(b.as_mut_ptr(), 64, 0); }
 }
 
 /// 4994: un solo SYS_RECV con manejador de SIGUSR1. Sale con 10 si vuelve sin
 /// mensaje (0) y el manejador ya corrio; 11 con mensaje; 12 sin manejador; 13 otro.
-pub(crate) fn t190_cuerpo_recv_manejador(aviso: i32) {
+pub(crate) fn t190_body_recv_handler(notice: i32) {
     use portix_rt::syscall as sc;
-    t190_manejador_usr1();
-    let _ = sc::sys_write(aviso, b"l".as_ptr(), 1);
+    t190_usr1_handler();
+    let _ = sc::sys_write(notice, b"l".as_ptr(), 1);
     let mut b = [0u8; 64];
     let r = sc::sys_recv(b.as_mut_ptr(), 64, 0);
     let h = SIG_LAST.load(Ordering::SeqCst);
@@ -26,7 +26,7 @@ pub(crate) fn t190_cuerpo_recv_manejador(aviso: i32) {
 
 /// Suelta a un hijo bloqueado en SYS_RECV con un mensaje (SYS_SEND lo
 /// despierta) y lo recoge. Devuelve su estado.
-pub(crate) fn t190_soltar_recv(c: i64) -> Option<i32> {
+pub(crate) fn t190_release_recv(c: i64) -> Option<i32> {
     use portix_rt::syscall as sc;
     let d = [0x90u8, 0x41, 0, 0];
     let _ = sc::sys_send(c as u64, 0x4993, d.as_ptr(), 4);
@@ -41,12 +41,12 @@ pub(crate) fn t190_soltar_recv(c: i64) -> Option<i32> {
 
 /// Nieto que duerme 2 s: el hijo lo espera con waitpid. El hijo hace antes
 /// `setpgid(0, 0)`, asi que el nieto queda en el grupo del hijo y el padre lo
-/// mata con `kill(-hijo, 9)` al acabar (`t190_matar_grupo`) para no esperar
+/// mata con `kill(-hijo, 9)` al acabar (`t190_kill_group`) para no esperar
 /// esos 2 s: un nieto vivo comparte paginas COW con test_posix y la TEST 4904
 /// mide que el padre es el ultimo dueno. Al morir, al nieto huerfano lo recoge
 /// el pid 1 (TEST 4999); antes de T-190 se quedaba Zombie para siempre con sus
 /// paginas.
-fn t190_nieto() -> i64 {
+fn t190_grandchild() -> i64 {
     use portix_rt::syscall as sc;
     let _ = sc::sys_setpgid(0, 0);
     let g = sc::sys_fork();
@@ -56,16 +56,16 @@ fn t190_nieto() -> i64 {
 
 /// Mata el grupo del hijo de la TEST 4995/4996 (el nieto que quede) y le da
 /// unos ticks para salir.
-pub(crate) fn t190_matar_grupo(c: i64) {
+pub(crate) fn t190_kill_group(c: i64) {
     if c > 0 { let _ = portix_rt::syscall::sys_kill(-(c as i32), 9); portix_rt::syscall::sys_sleep(5); }
 }
 
 /// 4995: waitpid sin WNOHANG de un nieto que tarda 2 s.
-pub(crate) fn t190_cuerpo_waitpid(aviso: i32) {
+pub(crate) fn t190_body_waitpid(notice: i32) {
     use portix_rt::syscall as sc;
-    let g = t190_nieto();
+    let g = t190_grandchild();
     if g <= 0 { sc::sys_exit(6); }
-    let _ = sc::sys_write(aviso, b"l".as_ptr(), 1);
+    let _ = sc::sys_write(notice, b"l".as_ptr(), 1);
     let mut st = 0i32;
     let r = sc::sys_waitpid(g as i32, &mut st, 0);
     sc::sys_exit(if r == g { 0 } else { 7 });
@@ -73,12 +73,12 @@ pub(crate) fn t190_cuerpo_waitpid(aviso: i32) {
 
 /// 4996: lo mismo con manejador de SIGUSR1. Sale con 10 si waitpid dio EINTR
 /// con el manejador ya ejecutado; 11 si recogio al nieto; 12 otro.
-pub(crate) fn t190_cuerpo_waitpid_manejador(aviso: i32) {
+pub(crate) fn t190_body_waitpid_handler(notice: i32) {
     use portix_rt::syscall as sc;
-    t190_manejador_usr1();
-    let g = t190_nieto();
+    t190_usr1_handler();
+    let g = t190_grandchild();
     if g <= 0 { sc::sys_exit(6); }
-    let _ = sc::sys_write(aviso, b"l".as_ptr(), 1);
+    let _ = sc::sys_write(notice, b"l".as_ptr(), 1);
     let mut st = 0i32;
     let r = sc::sys_waitpid(g as i32, &mut st, 0);
     let h = SIG_LAST.load(Ordering::SeqCst);
@@ -88,11 +88,11 @@ pub(crate) fn t190_cuerpo_waitpid_manejador(aviso: i32) {
 }
 
 /// 4997: read de /dev/tty en bucle sin teclas.
-pub(crate) fn t190_cuerpo_consola(aviso: i32) {
+pub(crate) fn t190_body_console(notice: i32) {
     use portix_rt::syscall as sc;
     let fd = sc::sys_open(b"/dev/tty\0".as_ptr(), 0);
     if fd < 0 { sc::sys_exit(4); }
-    let _ = sc::sys_write(aviso, b"l".as_ptr(), 1);
+    let _ = sc::sys_write(notice, b"l".as_ptr(), 1);
     let mut b = [0u8; 16];
     loop {
         let r = sc::sys_read(fd as i32, b.as_mut_ptr(), b.len());
@@ -101,46 +101,46 @@ pub(crate) fn t190_cuerpo_consola(aviso: i32) {
 }
 
 /// Suelta al lector de /dev/tty con Intro por el i8042 (como la TEST 4985).
-pub(crate) fn t190_soltar_consola(c: i64) -> Option<i32> {
+pub(crate) fn t190_release_console(c: i64) -> Option<i32> {
     use portix_rt::syscall as sc;
     let mut st = 0i32;
-    let alta = t186_alta(0x60, 1) == 0 && t186_alta(0x64, 1) == 0;
+    let register = t186_register(0x60, 1) == 0 && t186_register(0x64, 1) == 0;
     for _ in 0..32 {
-        if alta { t186_vaciar_8042(); let _ = t191_inyectar(0x1C); }
+        if register { t186_drain_8042(); let _ = t191_inject(0x1C); }
         sc::sys_sleep(5);
         if sc::sys_waitpid(c as i32, &mut st, 1) == c {
-            if alta { t186_vaciar_8042(); let _ = (t186_alta(0x60, 0), t186_alta(0x64, 0)); }
+            if register { t186_drain_8042(); let _ = (t186_register(0x60, 0), t186_register(0x64, 0)); }
             return Some(st);
         }
     }
-    if alta { let _ = (t186_alta(0x60, 0), t186_alta(0x64, 0)); }
+    if register { let _ = (t186_register(0x60, 0), t186_register(0x64, 0)); }
     None
 }
 
-fn t190_palabra() -> *mut u32 { T190_PAG.load(Ordering::SeqCst) as *mut u32 }
+fn t190_word() -> *mut u32 { T190_PAG.load(Ordering::SeqCst) as *mut u32 }
 
 /// 4998 (a): FUTEX_WAIT compartido sin plazo, en bucle.
-fn t190_cuerpo_futex_wait(aviso: i32) {
+fn t190_body_futex_wait(notice: i32) {
     use portix_rt::syscall as sc;
-    let _ = sc::sys_write(aviso, b"l".as_ptr(), 1);
-    loop { let _ = sc::sys_futex(t190_palabra(), 0, 0, core::ptr::null(), core::ptr::null_mut(), 0); }
+    let _ = sc::sys_write(notice, b"l".as_ptr(), 1);
+    loop { let _ = sc::sys_futex(t190_word(), 0, 0, core::ptr::null(), core::ptr::null_mut(), 0); }
 }
 
 /// 4998 (b): futex_waitv de una palabra compartida sin plazo, en bucle.
-fn t190_cuerpo_futex_waitv(aviso: i32) {
+fn t190_body_futex_waitv(notice: i32) {
     use portix_rt::syscall as sc;
-    let w = sc::FutexWaitv { val: 0, uaddr: t190_palabra() as usize, flags: 2, __reserved: 0 }; // FUTEX2_SIZE_U32
-    let _ = sc::sys_write(aviso, b"l".as_ptr(), 1);
+    let w = sc::FutexWaitv { val: 0, uaddr: t190_word() as usize, flags: 2, __reserved: 0 }; // FUTEX2_SIZE_U32
+    let _ = sc::sys_write(notice, b"l".as_ptr(), 1);
     loop { let _ = sc::sys_futex_waitv(&w, 1, 0, core::ptr::null(), 1); }
 }
 
 /// 4998 (c): FUTEX_LOCK_PI de un mutex cuyo dueño es el padre.
-fn t190_cuerpo_futex_pi(aviso: i32) {
+fn t190_body_futex_pi(notice: i32) {
     use portix_rt::syscall as sc;
-    let _ = sc::sys_write(aviso, b"l".as_ptr(), 1);
+    let _ = sc::sys_write(notice, b"l".as_ptr(), 1);
     loop {
-        if sc::sys_futex(t190_palabra(), 6, 0, core::ptr::null(), core::ptr::null_mut(), 0) == 0 {
-            let _ = sc::sys_futex(t190_palabra(), 7, 0, core::ptr::null(), core::ptr::null_mut(), 0);
+        if sc::sys_futex(t190_word(), 6, 0, core::ptr::null(), core::ptr::null_mut(), 0) == 0 {
+            let _ = sc::sys_futex(t190_word(), 7, 0, core::ptr::null(), core::ptr::null_mut(), 0);
         }
     }
 }
@@ -148,44 +148,44 @@ fn t190_cuerpo_futex_pi(aviso: i32) {
 /// TEST 4998: las tres esperas de futex sin plazo, cada una en su hijo, con
 /// SIGKILL. Antes las sacaba el vigilante de 4 s y volvían a dormir (la
 /// llamada repetida se reinscribia con SIGKILL pendiente).
-pub(crate) fn t190_futex_prueba() -> Result<String, String> {
+pub(crate) fn t190_futex_test() -> Result<String, String> {
     use portix_rt::syscall as sc;
     let pag = sc::sys_mmap(0, 4096, 3, 0x21); // MAP_SHARED | MAP_ANONYMOUS
     if pag <= 0 { return Err(alloc::format!("mmap={}", pag)); }
     T190_PAG.store(pag as usize, Ordering::SeqCst);
     let yo = portix_rt::getpid() as u32;
-    let casos: [(&str, fn(i32), u32); 3] = [
-        ("FUTEX_WAIT", t190_cuerpo_futex_wait, 0),
-        ("futex_waitv", t190_cuerpo_futex_waitv, 0),
-        ("FUTEX_LOCK_PI", t190_cuerpo_futex_pi, yo),
+    let cases: [(&str, fn(i32), u32); 3] = [
+        ("FUTEX_WAIT", t190_body_futex_wait, 0),
+        ("futex_waitv", t190_body_futex_waitv, 0),
+        ("FUTEX_LOCK_PI", t190_body_futex_pi, yo),
     ];
-    let mut informe = String::new();
-    let mut fallos = String::new();
-    for &(nombre, cuerpo, valor) in casos.iter() {
-        unsafe { core::ptr::write_volatile(t190_palabra(), valor); }
-        match t190_lanzar(cuerpo, 9) {
+    let mut report = String::new();
+    let mut failures = String::new();
+    for &(name, body, value) in cases.iter() {
+        unsafe { core::ptr::write_volatile(t190_word(), value); }
+        match t190_spawn(body, 9) {
             Ok((c, st, dt)) => match st {
-                Some(st) if st & 0x7f == 9 => informe.push_str(&alloc::format!("{} {} ticks; ", nombre, dt)),
+                Some(st) if st & 0x7f == 9 => report.push_str(&alloc::format!("{} {} ticks; ", name, dt)),
                 _ => {
                     // Soltarlo: FUTEX_WAKE (WAIT, waitv) o UNLOCK_PI (traspasa el mutex).
                     let mut s2 = 0i32;
-                    let mut recogido = false;
+                    let mut reaped = false;
                     for _ in 0..100 {
-                        if valor == 0 { let _ = sc::sys_futex(t190_palabra(), 1, 1, core::ptr::null(), core::ptr::null_mut(), 0); }
-                        else if unsafe { core::ptr::read_volatile(t190_palabra()) } & 0x3FFF_FFFF == yo {
-                            let _ = sc::sys_futex(t190_palabra(), 7, 0, core::ptr::null(), core::ptr::null_mut(), 0);
+                        if value == 0 { let _ = sc::sys_futex(t190_word(), 1, 1, core::ptr::null(), core::ptr::null_mut(), 0); }
+                        else if unsafe { core::ptr::read_volatile(t190_word()) } & 0x3FFF_FFFF == yo {
+                            let _ = sc::sys_futex(t190_word(), 7, 0, core::ptr::null(), core::ptr::null_mut(), 0);
                         }
-                        if sc::sys_waitpid(c as i32, &mut s2, 1) == c { recogido = true; break; }
+                        if sc::sys_waitpid(c as i32, &mut s2, 1) == c { reaped = true; break; }
                         sc::sys_sleep(2);
                     }
-                    fallos.push_str(&alloc::format!("{}: SIGKILL no lo saco en 1 s (estado={:?}; soltado={} {:#x}); ", nombre, st, recogido, s2));
+                    failures.push_str(&alloc::format!("{}: SIGKILL no lo saco en 1 s (estado={:?}; soltado={} {:#x}); ", name, st, reaped, s2));
                 }
             },
-            Err(e) => fallos.push_str(&alloc::format!("{}: montaje: {}; ", nombre, e)),
+            Err(e) => failures.push_str(&alloc::format!("{}: montaje: {}; ", name, e)),
         }
     }
     let _ = sc::sys_munmap(pag as usize, 4096);
-    if fallos.is_empty() { Ok(informe.trim_end_matches("; ").into()) } else { Err(fallos) }
+    if failures.is_empty() { Ok(report.trim_end_matches("; ").into()) } else { Err(failures) }
 }
 
 /// [T-190, T-166, RFC-0025] TEST 4999: los huerfanos. (a) El hijo crea un
@@ -196,9 +196,9 @@ pub(crate) fn t190_futex_prueba() -> Result<String, String> {
 /// muere 10 ticks despues sin recogerlo: al morir el hijo, el Zombie huerfano
 /// pasa al pid 1 y debe desaparecer. Antes de T-190, en los dos casos, el
 /// nieto seguia Zombie con todo su espacio de direcciones.
-pub(crate) fn t190_huerfanos() -> Result<String, String> {
+pub(crate) fn t190_orphans() -> Result<String, String> {
     use portix_rt::syscall as sc;
-    fn leer_u64(fd: i32) -> Option<u64> {
+    fn read_u64(fd: i32) -> Option<u64> {
         let mut b = [0u8; 8];
         let mut n = 0usize;
         while n < 8 {
@@ -209,7 +209,7 @@ pub(crate) fn t190_huerfanos() -> Result<String, String> {
         Some(u64::from_le_bytes(b))
     }
     // Espera hasta 1 s a que el pid deje de existir; devuelve los ticks o None.
-    fn desaparece(g: i64) -> Option<u64> {
+    fn disappears(g: i64) -> Option<u64> {
         let t0 = portix_rt::syscall::sys_uptime();
         for _ in 0..50 {
             if portix_rt::syscall::sys_kill(g as i32, 0) == -3 { return Some(portix_rt::syscall::sys_uptime().wrapping_sub(t0)); }
@@ -218,7 +218,7 @@ pub(crate) fn t190_huerfanos() -> Result<String, String> {
         None
     }
     let mut out = alloc::string::String::new();
-    for caso in 0..2 {
+    for case in 0..2 {
         let mut p = [-1i32; 2];
         if sc::sys_pipe(p.as_mut_ptr()) != 0 { return Err("pipe".into()); }
         let c = sc::sys_fork();
@@ -226,7 +226,7 @@ pub(crate) fn t190_huerfanos() -> Result<String, String> {
             let _ = sc::sys_close(p[0]);
             let g = sc::sys_fork();
             if g == 0 {
-                if caso == 0 {
+                if case == 0 {
                     sc::sys_sleep(10);
                     let pp = sc::sys_getppid() as u64;
                     let _ = sc::sys_write(p[1], pp.to_le_bytes().as_ptr(), 8);
@@ -234,26 +234,26 @@ pub(crate) fn t190_huerfanos() -> Result<String, String> {
                 sc::sys_exit(0);
             }
             let _ = sc::sys_write(p[1], (g as u64).to_le_bytes().as_ptr(), 8);
-            if caso == 1 { sc::sys_sleep(10); }
+            if case == 1 { sc::sys_sleep(10); }
             sc::sys_exit(if g > 0 { 0 } else { 6 });
         }
         let _ = sc::sys_close(p[1]);
         if c <= 0 { let _ = sc::sys_close(p[0]); return Err(alloc::format!("fork={}", c)); }
         let mut st = 0i32;
         let _ = sc::sys_waitpid(c as i32, &mut st, 0);
-        let g = leer_u64(p[0]);
-        let pp = if caso == 0 { leer_u64(p[0]) } else { Some(0) };
+        let g = read_u64(p[0]);
+        let pp = if case == 0 { read_u64(p[0]) } else { Some(0) };
         let _ = sc::sys_close(p[0]);
-        let g = match g { Some(g) if g > 0 && st == 0 => g as i64, _ => return Err(alloc::format!("caso {}: montaje (hijo {:#x}, nieto {:?})", caso, st, g)) };
-        let fin = desaparece(g);
-        if caso == 0 {
+        let g = match g { Some(g) if g > 0 && st == 0 => g as i64, _ => return Err(alloc::format!("caso {}: montaje (hijo {:#x}, nieto {:?})", case, st, g)) };
+        let end = disappears(g);
+        if case == 0 {
             let pp = pp.unwrap_or(u64::MAX);
-            match fin {
+            match end {
                 Some(t) if pp == 1 => out.push_str(&alloc::format!("nieto vivo: getppid 1, recogido en {} ticks", t)),
-                _ => { let _ = sc::sys_kill(g as i32, 9); return Err(alloc::format!("nieto vivo huerfano: getppid={} (debe ser 1, el pid 1 lo adopta; el hijo era {}), kill(nieto,0) tras 1 s: {}", pp as i64, c, if fin.is_some() { "ESRCH" } else { "sigue existiendo (Zombie sin recoger)" })); }
+                _ => { let _ = sc::sys_kill(g as i32, 9); return Err(alloc::format!("nieto vivo huerfano: getppid={} (debe ser 1, el pid 1 lo adopta; el hijo era {}), kill(nieto,0) tras 1 s: {}", pp as i64, c, if end.is_some() { "ESRCH" } else { "sigue existiendo (Zombie sin recoger)" })); }
             }
         } else {
-            match fin {
+            match end {
                 Some(t) => out.push_str(&alloc::format!("; Zombie huerfano recogido en {} ticks", t)),
                 None => return Err(alloc::format!("{}; Zombie huerfano: sigue existiendo 1 s despues de morir su padre {} (nadie lo recoge)", out, c)),
             }
@@ -344,52 +344,52 @@ pub(crate) fn t166_init_reaps_orphans() -> Result<String, String> {
 // tablas y pila; queda solo la ficha (pid, estado de espera, tiempos,
 // rusage y la ficha de memoria de /proc/<pid>/status).
 #[repr(C, align(16))]
-struct T207Pila([u8; 16384]);
-static mut T207_PILA: T207Pila = T207Pila([0; 16384]);
-static T207_DATO: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0x7207_7207);
+struct T207Stack([u8; 16384]);
+static mut T207_STACK: T207Stack = T207Stack([0; 16384]);
+static T207_DATUM: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0x7207_7207);
 /// Paginas libres segun /proc/meminfo (MemFree, el contador `marcos_libres`).
-pub(crate) fn t207_libres() -> i64 {
-    let t = leer_texto("/proc/meminfo");
-    t207_campo(&t, "MemFree:").map(|kb| kb / 4).unwrap_or(-1)
+pub(crate) fn t207_free_frames() -> i64 {
+    let t = read_text_file("/proc/meminfo");
+    t207_field(&t, "MemFree:").map(|kb| kb / 4).unwrap_or(-1)
 }
 /// Primer numero tras `clave` en `txt`.
-pub(crate) fn t207_campo(txt: &str, clave: &str) -> Option<i64> {
-    let pos = txt.find(clave)? + clave.len();
+pub(crate) fn t207_field(txt: &str, key: &str) -> Option<i64> {
+    let pos = txt.find(key)? + key.len();
     let mut v = 0i64;
-    let mut visto = false;
+    let mut seen = false;
     for c in txt[pos..].bytes() {
-        if c.is_ascii_digit() { v = v * 10 + (c - b'0') as i64; visto = true; } else if visto { break; }
+        if c.is_ascii_digit() { v = v * 10 + (c - b'0') as i64; seen = true; } else if seen { break; }
     }
-    if visto { Some(v) } else { None }
+    if seen { Some(v) } else { None }
 }
 /// Letra de estado de /proc/<pid>/stat (b'?' si no existe).
-fn t207_estado(pid: i64) -> u8 {
-    let t = leer_texto(&alloc::format!("/proc/{}/stat", pid));
+fn t207_state(pid: i64) -> u8 {
+    let t = read_text_file(&alloc::format!("/proc/{}/stat", pid));
     match t.rfind(") ") { Some(p) => t.as_bytes().get(p + 2).copied().unwrap_or(b'?'), None => b'?' }
 }
 /// Espera hasta 2 s a que todos sean Zombie.
-pub(crate) fn t207_esperar_zombis(pids: &[i64]) -> bool {
+pub(crate) fn t207_wait_zombies(pids: &[i64]) -> bool {
     for _ in 0..100 {
-        if pids.iter().all(|&p| t207_estado(p) == b'Z') { return true; }
+        if pids.iter().all(|&p| t207_state(p) == b'Z') { return true; }
         portix_rt::syscall::sys_sleep(2);
     }
     false
 }
-/// Hijo: toca 2 MiB anonimos y sale con `codigo`. Con `hilo`, antes deja un
+/// Hijo: toca 2 MiB anonimos y sale con `code`. Con `thread`, antes deja un
 /// hilo girando sin syscalls (en la otra CPU si la hay) y sale con exit_group
-/// (con `por_rt`, el de portix-rt):
+/// (con `via_rt`, el de portix-rt):
 /// el hilo sigue sobre su CR3 cuando el lider pasa a Zombie.
-pub(crate) fn t207_hijo(codigo: i32, hilo: bool, por_rt: bool) -> ! {
+pub(crate) fn t207_child(code: i32, thread: bool, via_rt: bool) -> ! {
     use portix_rt::syscall as sc;
     let m = sc::sys_mmap(0, 2 << 20, 3, 0x22);
     if m <= 0 { sc::sys_exit(90); }
     for i in 0..512usize { unsafe { core::ptr::write_volatile((m as usize + i * 4096) as *mut u8, 1); } }
-    if hilo {
-        extern "C" fn girar() -> ! {
+    if thread {
+        extern "C" fn spin() -> ! {
             loop { core::hint::spin_loop(); }
         }
         let flags: u64 = 0x100 | 0x200 | 0x400 | 0x800 | 0x10000 | 0x40000;
-        let cima = unsafe { core::ptr::addr_of_mut!(T207_PILA) as u64 + 16384 };
+        let top = unsafe { core::ptr::addr_of_mut!(T207_STACK) as u64 + 16384 };
         let tid: i64;
         unsafe {
             core::arch::asm!(
@@ -399,9 +399,9 @@ pub(crate) fn t207_hijo(codigo: i32, hilo: bool, por_rt: bool) -> ! {
                 "call {f}",
                 "ud2",
                 "2:",
-                f = sym girar,
+                f = sym spin,
                 inout("rax") 56i64 => tid,
-                in("rdi") flags, in("rsi") cima, in("rdx") 0u64,
+                in("rdi") flags, in("rsi") top, in("rdx") 0u64,
                 in("r10") 0u64, in("r8") 0u64,
                 lateout("rcx") _, lateout("r11") _,
             );
@@ -410,11 +410,11 @@ pub(crate) fn t207_hijo(codigo: i32, hilo: bool, por_rt: bool) -> ! {
         // Que el hilo llegue a ejecutarse (con dos CPU, en la otra).
         let t0 = sc::sys_uptime();
         while sc::sys_uptime().wrapping_sub(t0) < 5 { core::hint::spin_loop(); }
-        if por_rt { sc::sys_exit_group(codigo); }
+        if via_rt { sc::sys_exit_group(code); }
         // exit_group de Linux (231 por `syscall`; el 231 de int 0x80 es otra cosa).
-        unsafe { core::arch::asm!("syscall", in("rax") 231u64, in("rdi") codigo as u64, options(noreturn)); }
+        unsafe { core::arch::asm!("syscall", in("rax") 231u64, in("rdi") code as u64, options(noreturn)); }
     }
-    sc::sys_exit(codigo)
+    sc::sys_exit(code)
 }
 /// Recoge `pid` con wait4 y devuelve (pid devuelto, estado, ru_maxrss en KiB).
 pub(crate) fn t207_wait4(pid: i64) -> (i64, i32, i64) {
@@ -429,63 +429,63 @@ pub(crate) fn t207_wait4(pid: i64) -> (i64, i32, i64) {
     (w, st, ru.ru_maxrss)
 }
 /// TEST 5000: N hijos muertos sin recoger no retienen marcos; la ficha queda.
-pub(crate) fn t207_zombis() -> Result<String, String> {
+pub(crate) fn t207_zombies() -> Result<String, String> {
     use portix_rt::syscall as sc;
     const N: usize = 6;
-    const PAGS: i64 = 512;
-    let l0 = t207_libres();
+    const PAGES: i64 = 512;
+    let l0 = t207_free_frames();
     if l0 <= 0 { return Err("sin MemFree en /proc/meminfo".into()); }
-    let mut hijos = [0i64; N];
+    let mut children = [0i64; N];
     for i in 0..N {
         let c = sc::sys_fork();
-        if c == 0 { t207_hijo(40 + i as i32, false, false); }
+        if c == 0 { t207_child(40 + i as i32, false, false); }
         if c <= 0 {
-            for &h in hijos.iter().take(i) { let _ = t207_wait4(h); }
+            for &h in children.iter().take(i) { let _ = t207_wait4(h); }
             return Err(alloc::format!("fork {} = {}", i, c));
         }
-        hijos[i] = c;
+        children[i] = c;
     }
-    let todos_z = t207_esperar_zombis(&hijos);
-    let l1 = t207_libres();
-    let retenidas = l0 - l1;
-    let ficha = leer_texto(&alloc::format!("/proc/{}/status", hijos[0]));
-    let hwm = t207_campo(&ficha, "VmHWM:");
-    let liberado = t207_campo(&ficha, "Liberado:");
-    let mut dato = 0u64;
-    let peek = sc::sys_ptrace(2, hijos[0], T207_DATO.as_ptr() as usize, &mut dato as *mut u64 as usize);
-    let mut malos = alloc::string::String::new();
+    let all_z = t207_wait_zombies(&children);
+    let l1 = t207_free_frames();
+    let retained = l0 - l1;
+    let status_text = read_text_file(&alloc::format!("/proc/{}/status", children[0]));
+    let hwm = t207_field(&status_text, "VmHWM:");
+    let released = t207_field(&status_text, "Liberado:");
+    let mut datum = 0u64;
+    let peek = sc::sys_ptrace(2, children[0], T207_DATUM.as_ptr() as usize, &mut datum as *mut u64 as usize);
+    let mut bad = alloc::string::String::new();
     let mut maxrss_min = i64::MAX;
-    for (i, &h) in hijos.iter().enumerate() {
+    for (i, &h) in children.iter().enumerate() {
         let (w, st, rss) = t207_wait4(h);
         if w != h || st & 0x7f != 0 || (st >> 8) & 0xff != 40 + i as i32 {
-            malos.push_str(&alloc::format!(" hijo {}: wait4={} estado={:#x};", h, w, st));
+            bad.push_str(&alloc::format!(" hijo {}: wait4={} estado={:#x};", h, w, st));
         }
         maxrss_min = maxrss_min.min(rss);
     }
-    let l2 = t207_libres();
-    let mut fallos = alloc::string::String::new();
-    if !todos_z { fallos.push_str(" no todos llegaron a Zombie en 2 s;"); }
-    if retenidas * 4 >= N as i64 * PAGS {
-        fallos.push_str(&alloc::format!(" {} Zombie retienen {} paginas (tocaron {}; deben retener menos de un cuarto);", N, retenidas, N as i64 * PAGS));
+    let l2 = t207_free_frames();
+    let mut failures = alloc::string::String::new();
+    if !all_z { failures.push_str(" no todos llegaron a Zombie en 2 s;"); }
+    if retained * 4 >= N as i64 * PAGES {
+        failures.push_str(&alloc::format!(" {} Zombie retienen {} paginas (tocaron {}; deben retener menos de un cuarto);", N, retained, N as i64 * PAGES));
     }
-    match (hwm, liberado) {
-        (Some(h), Some(l)) if h >= PAGS * 4 && l >= PAGS => {}
-        _ => fallos.push_str(&alloc::format!(" ficha del Zombie: VmHWM={:?} kB, Liberado={:?} marcos (deben ser >= {} kB y >= {});", hwm, liberado, PAGS * 4, PAGS)),
+    match (hwm, released) {
+        (Some(h), Some(l)) if h >= PAGES * 4 && l >= PAGES => {}
+        _ => failures.push_str(&alloc::format!(" ficha del Zombie: VmHWM={:?} kB, Liberado={:?} marcos (deben ser >= {} kB y >= {});", hwm, released, PAGES * 4, PAGES)),
     }
-    if peek != -3 { fallos.push_str(&alloc::format!(" ptrace PEEKDATA de un Zombie = {} (debe ser ESRCH, -3);", peek)); }
-    if !malos.is_empty() { fallos.push_str(&malos); }
-    if maxrss_min < PAGS * 4 { fallos.push_str(&alloc::format!(" wait4 ru_maxrss = {} KiB (debe ser >= {});", maxrss_min, PAGS * 4)); }
-    if l2 < l0 - 128 { fallos.push_str(&alloc::format!(" tras recoger faltan {} paginas;", l0 - l2)); }
-    if !fallos.is_empty() { return Err(fallos); }
+    if peek != -3 { failures.push_str(&alloc::format!(" ptrace PEEKDATA de un Zombie = {} (debe ser ESRCH, -3);", peek)); }
+    if !bad.is_empty() { failures.push_str(&bad); }
+    if maxrss_min < PAGES * 4 { failures.push_str(&alloc::format!(" wait4 ru_maxrss = {} KiB (debe ser >= {});", maxrss_min, PAGES * 4)); }
+    if l2 < l0 - 128 { failures.push_str(&alloc::format!(" tras recoger faltan {} paginas;", l0 - l2)); }
+    if !failures.is_empty() { return Err(failures); }
     Ok(alloc::format!("{} Zombie retienen {} paginas de {} tocadas; ficha VmHWM {} kB, Liberado {} marcos; PEEKDATA ESRCH; wait4 ru_maxrss >= {} KiB",
-        N, retenidas.max(0), N as i64 * PAGS, hwm.unwrap_or(0), liberado.unwrap_or(0), maxrss_min))
+        N, retained.max(0), N as i64 * PAGES, hwm.unwrap_or(0), released.unwrap_or(0), maxrss_min))
 }
 /// TEST 5002: `sys_exit_group` de portix-rt sale con su codigo y se lleva el
 /// hilo (antes iba por int 0x80, donde el 231 es SHMAT, y moria con SIGSEGV).
 pub(crate) fn t207_exit_group_rt() -> Result<String, String> {
     use portix_rt::syscall as sc;
     let c = sc::sys_fork();
-    if c == 0 { t207_hijo(53, true, true); }
+    if c == 0 { t207_child(53, true, true); }
     if c <= 0 { return Err(alloc::format!("fork = {}", c)); }
     let (w, st, _) = t207_wait4(c);
     if w == c && st & 0x7f == 0 && (st >> 8) & 0xff == 53 {
@@ -525,16 +525,16 @@ pub(crate) fn t210_sigkill_conmutando() -> Result<String, String> {
     let dt = sc::sys_uptime().wrapping_sub(t1);
     let _ = sc::sys_kill(w as i32, 9);
     let (ww, stw, _) = t207_wait4(w);
-    let mut fallos = alloc::string::String::new();
-    if k != 0 { fallos.push_str(&alloc::format!(" kill(V, 9) = {};", k)); }
-    if wv != v { fallos.push_str(&alloc::format!(" wait4(V) = {};", wv)); }
+    let mut failures = alloc::string::String::new();
+    if k != 0 { failures.push_str(&alloc::format!(" kill(V, 9) = {};", k)); }
+    if wv != v { failures.push_str(&alloc::format!(" wait4(V) = {};", wv)); }
     else if stv & 0x7f != 9 {
-        fallos.push_str(&alloc::format!(" el SIGKILL no llego: V salio sola con estado {:#x} {} ticks despues del kill;", stv, dt));
+        failures.push_str(&alloc::format!(" el SIGKILL no llego: V salio sola con estado {:#x} {} ticks despues del kill;", stv, dt));
     } else if dt > 50 {
-        fallos.push_str(&alloc::format!(" V murio por SIGKILL pero {} ticks despues del kill (limite 50);", dt));
+        failures.push_str(&alloc::format!(" V murio por SIGKILL pero {} ticks despues del kill (limite 50);", dt));
     }
-    if ww != w || stw & 0x7f != 9 { fallos.push_str(&alloc::format!(" W: wait4={} estado={:#x};", ww, stw)); }
-    if !fallos.is_empty() { return Err(fallos); }
+    if ww != w || stw & 0x7f != 9 { failures.push_str(&alloc::format!(" W: wait4={} estado={:#x};", ww, stw)); }
+    if !failures.is_empty() { return Err(failures); }
     Ok(alloc::format!("V muere por SIGKILL {} ticks despues del kill (WTERMSIG 9) aunque cada sleep conmuta a W", dt))
 }
 /// [T-211] W: cede la CPU en bucle fijado a la CPU 0 (como en la TEST 5003).
@@ -549,7 +549,7 @@ fn t211_w(t0: u64) -> i64 {
     w
 }
 /// [T-211] SYS_SLEEP nativo con el valor que deja en RAX (portix-rt lo descarta).
-fn t211_dormir_rax(ticks: u64) -> i64 {
+fn t211_sleep_rax(ticks: u64) -> i64 {
     let r: i64;
     unsafe {
         core::arch::asm!("int 0x80", inout("rax") portix_rt::syscall::SYS_SLEEP as i64 => r, in("rdi") ticks,
@@ -569,7 +569,7 @@ extern "C" fn t211_usr1(sig: u64) {
 /// (0 del sleep) llega intacto tras el manejador. V sale con 40 si el
 /// manejador vio la senal 10, con 51 si el sleep devolvio otra cosa, y con 7
 /// si en 300 vueltas el manejador no corrio (lo que pasaba antes).
-pub(crate) fn t211_manejador() -> Result<String, String> {
+pub(crate) fn t211_handler() -> Result<String, String> {
     use portix_rt::syscall as sc;
     let cpu0: u64 = 1;
     let t0 = sc::sys_uptime();
@@ -582,7 +582,7 @@ pub(crate) fn t211_manejador() -> Result<String, String> {
         let _ = portix_rt::sigaction(10, Some(&act), None);
         let mut n = 0u32;
         loop {
-            let r = t211_dormir_rax(1);
+            let r = t211_sleep_rax(1);
             if r != 0 { sc::sys_exit(51); }
             if T211_HITS.load(Ordering::SeqCst) > 0 { sc::sys_exit(if T211_SIG.load(Ordering::SeqCst) == 10 { 40 } else { 41 }); }
             n += 1; if n >= 300 { sc::sys_exit(7); }
@@ -596,17 +596,17 @@ pub(crate) fn t211_manejador() -> Result<String, String> {
     let dt = sc::sys_uptime().wrapping_sub(t1);
     let _ = sc::sys_kill(w as i32, 9);
     let (ww, stw, _) = t207_wait4(w);
-    let mut fallos = alloc::string::String::new();
-    if k != 0 { fallos.push_str(&alloc::format!(" kill(V, 10) = {};", k)); }
+    let mut failures = alloc::string::String::new();
+    if k != 0 { failures.push_str(&alloc::format!(" kill(V, 10) = {};", k)); }
     let cod = (stv >> 8) & 0xff;
-    if wv != v { fallos.push_str(&alloc::format!(" wait4(V) = {};", wv)); }
-    else if stv & 0x7f != 0 { fallos.push_str(&alloc::format!(" V murio por la senal {} (estado {:#x});", stv & 0x7f, stv)); }
-    else if cod == 7 { fallos.push_str(&alloc::format!(" el manejador de SIGUSR1 no corrio: V salio sola (codigo 7) {} ticks despues del kill;", dt)); }
-    else if cod == 51 { fallos.push_str(" el sleep devolvio un valor distinto de 0 tras el manejador (RAX alterado);"); }
-    else if cod != 40 { fallos.push_str(&alloc::format!(" V salio con {} (41 = el manejador vio otra senal);", cod)); }
-    else if dt > 50 { fallos.push_str(&alloc::format!(" el manejador corrio {} ticks despues del kill (limite 50);", dt)); }
-    if ww != w || stw & 0x7f != 9 { fallos.push_str(&alloc::format!(" W: wait4={} estado={:#x};", ww, stw)); }
-    if !fallos.is_empty() { return Err(fallos); }
+    if wv != v { failures.push_str(&alloc::format!(" wait4(V) = {};", wv)); }
+    else if stv & 0x7f != 0 { failures.push_str(&alloc::format!(" V murio por la senal {} (estado {:#x});", stv & 0x7f, stv)); }
+    else if cod == 7 { failures.push_str(&alloc::format!(" el manejador de SIGUSR1 no corrio: V salio sola (codigo 7) {} ticks despues del kill;", dt)); }
+    else if cod == 51 { failures.push_str(" el sleep devolvio un valor distinto de 0 tras el manejador (RAX alterado);"); }
+    else if cod != 40 { failures.push_str(&alloc::format!(" V salio con {} (41 = el manejador vio otra senal);", cod)); }
+    else if dt > 50 { failures.push_str(&alloc::format!(" el manejador corrio {} ticks despues del kill (limite 50);", dt)); }
+    if ww != w || stw & 0x7f != 9 { failures.push_str(&alloc::format!(" W: wait4={} estado={:#x};", ww, stw)); }
+    if !failures.is_empty() { return Err(failures); }
     Ok(alloc::format!("el manejador de SIGUSR1 corre {} ticks despues del kill y el sleep sigue devolviendo 0", dt))
 }
 /// TEST 5005 (T-211): SIGTERM sin manejador termina a V (WTERMSIG 15) aunque
@@ -631,13 +631,13 @@ pub(crate) fn t211_sigterm() -> Result<String, String> {
     let dt = sc::sys_uptime().wrapping_sub(t1);
     let _ = sc::sys_kill(w as i32, 9);
     let (ww, stw, _) = t207_wait4(w);
-    let mut fallos = alloc::string::String::new();
-    if k != 0 { fallos.push_str(&alloc::format!(" kill(V, 15) = {};", k)); }
-    if wv != v { fallos.push_str(&alloc::format!(" wait4(V) = {};", wv)); }
-    else if stv & 0x7f != 15 { fallos.push_str(&alloc::format!(" el SIGTERM no llego: V acabo con estado {:#x} {} ticks despues del kill;", stv, dt)); }
-    else if dt > 50 { fallos.push_str(&alloc::format!(" V murio por SIGTERM pero {} ticks despues del kill (limite 50);", dt)); }
-    if ww != w || stw & 0x7f != 9 { fallos.push_str(&alloc::format!(" W: wait4={} estado={:#x};", ww, stw)); }
-    if !fallos.is_empty() { return Err(fallos); }
+    let mut failures = alloc::string::String::new();
+    if k != 0 { failures.push_str(&alloc::format!(" kill(V, 15) = {};", k)); }
+    if wv != v { failures.push_str(&alloc::format!(" wait4(V) = {};", wv)); }
+    else if stv & 0x7f != 15 { failures.push_str(&alloc::format!(" el SIGTERM no llego: V acabo con estado {:#x} {} ticks despues del kill;", stv, dt)); }
+    else if dt > 50 { failures.push_str(&alloc::format!(" V murio por SIGTERM pero {} ticks despues del kill (limite 50);", dt)); }
+    if ww != w || stw & 0x7f != 9 { failures.push_str(&alloc::format!(" W: wait4={} estado={:#x};", ww, stw)); }
+    if !failures.is_empty() { return Err(failures); }
     Ok(alloc::format!("V muere por SIGTERM {} ticks despues del kill (WTERMSIG 15)", dt))
 }
 /// TEST 5006 (T-211): SIGSTOP detiene en el acto a un proceso que vuelve
@@ -648,14 +648,14 @@ pub(crate) fn t211_sigterm() -> Result<String, String> {
 /// bucle ya la entregaría y la prueba no distinguiría nada). waitpid(WUNTRACED) debe verlo
 /// detenido; mientras lo está el contador no se mueve (no vuelve a Ring 3) y
 /// con SIGCONT sigue. Antes la parada no llegaba y V salía sola con 7.
-pub(crate) fn t211_parada() -> Result<String, String> {
+pub(crate) fn t211_stop() -> Result<String, String> {
     use portix_rt::syscall as sc;
     use core::sync::atomic::AtomicU64 as A64;
     let cpu0: u64 = 1;
     let pag = sc::sys_mmap(0, 4096, 3, 0x21); // MAP_SHARED | MAP_ANONYMOUS
     if pag <= 0 { return Err(alloc::format!(" mmap compartido = {}", pag)); }
-    let vueltas: &'static A64 = unsafe { &*(pag as usize as *const A64) };
-    vueltas.store(0, Ordering::SeqCst);
+    let laps: &'static A64 = unsafe { &*(pag as usize as *const A64) };
+    laps.store(0, Ordering::SeqCst);
     let t0 = sc::sys_uptime();
     let w = t211_w(t0);
     if w <= 0 { let _ = sc::sys_munmap(pag as usize, 4096); return Err(alloc::format!(" fork de W = {}", w)); }
@@ -665,7 +665,7 @@ pub(crate) fn t211_parada() -> Result<String, String> {
         let mut n = 0u32;
         loop {
             sc::sys_sleep(1);
-            vueltas.fetch_add(1, Ordering::SeqCst);
+            laps.fetch_add(1, Ordering::SeqCst);
             n += 1; if n >= 300 { sc::sys_exit(7); }
         }
     }
@@ -676,45 +676,45 @@ pub(crate) fn t211_parada() -> Result<String, String> {
     let mut st = 0i32;
     let wp = sc::sys_waitpid(v as i32, &mut st, 2); // WUNTRACED
     let dt = sc::sys_uptime().wrapping_sub(t1);
-    let mut fallos = alloc::string::String::new();
-    if k != 0 { fallos.push_str(&alloc::format!(" kill(V, 19) = {};", k)); }
-    let detenido = wp == v && st & 0xff == 0x7f && (st >> 8) & 0xff == 19;
+    let mut failures = alloc::string::String::new();
+    if k != 0 { failures.push_str(&alloc::format!(" kill(V, 19) = {};", k)); }
+    let stopped = wp == v && st & 0xff == 0x7f && (st >> 8) & 0xff == 19;
     let (mut a, mut b, mut c) = (0u64, 0u64, 0u64);
-    if !detenido {
+    if !stopped {
         if wp == v && st & 0x7f == 0 && (st >> 8) & 0xff == 7 {
-            fallos.push_str(&alloc::format!(" el SIGSTOP no llego: V salio sola (codigo 7, {} vueltas) {} ticks despues del kill;", vueltas.load(Ordering::SeqCst), dt));
+            failures.push_str(&alloc::format!(" el SIGSTOP no llego: V salio sola (codigo 7, {} vueltas) {} ticks despues del kill;", laps.load(Ordering::SeqCst), dt));
         } else {
-            fallos.push_str(&alloc::format!(" waitpid(WUNTRACED) = {} estado {:#x} (se esperaba detenido por 19);", wp, st));
+            failures.push_str(&alloc::format!(" waitpid(WUNTRACED) = {} estado {:#x} (se esperaba detenido por 19);", wp, st));
         }
     } else {
-        if dt > 50 { fallos.push_str(&alloc::format!(" V se detuvo {} ticks despues del kill (limite 50);", dt)); }
-        a = vueltas.load(Ordering::SeqCst);
+        if dt > 50 { failures.push_str(&alloc::format!(" V se detuvo {} ticks despues del kill (limite 50);", dt)); }
+        a = laps.load(Ordering::SeqCst);
         sc::sys_sleep(30);
-        b = vueltas.load(Ordering::SeqCst);
-        if b != a { fallos.push_str(&alloc::format!(" detenido, V siguio en Ring 3: {} -> {} vueltas;", a, b)); }
+        b = laps.load(Ordering::SeqCst);
+        if b != a { failures.push_str(&alloc::format!(" detenido, V siguio en Ring 3: {} -> {} vueltas;", a, b)); }
         let kc = sc::sys_kill(v as i32, 18);
         sc::sys_sleep(30);
-        c = vueltas.load(Ordering::SeqCst);
-        if kc != 0 || c <= b { fallos.push_str(&alloc::format!(" tras SIGCONT (kill = {}) V no avanzo: {} -> {} vueltas;", kc, b, c)); }
+        c = laps.load(Ordering::SeqCst);
+        if kc != 0 || c <= b { failures.push_str(&alloc::format!(" tras SIGCONT (kill = {}) V no avanzo: {} -> {} vueltas;", kc, b, c)); }
     }
     let _ = sc::sys_kill(v as i32, 9);
     let (wv, stv, _) = t207_wait4(v);
     let _ = sc::sys_kill(w as i32, 9);
     let (ww, stw, _) = t207_wait4(w);
     let _ = sc::sys_munmap(pag as usize, 4096);
-    if detenido && (wv != v || stv & 0x7f != 9) { fallos.push_str(&alloc::format!(" V: wait4={} estado={:#x};", wv, stv)); }
-    if ww != w || stw & 0x7f != 9 { fallos.push_str(&alloc::format!(" W: wait4={} estado={:#x};", ww, stw)); }
-    if !fallos.is_empty() { return Err(fallos); }
+    if stopped && (wv != v || stv & 0x7f != 9) { failures.push_str(&alloc::format!(" V: wait4={} estado={:#x};", wv, stv)); }
+    if ww != w || stw & 0x7f != 9 { failures.push_str(&alloc::format!(" W: wait4={} estado={:#x};", ww, stw)); }
+    if !failures.is_empty() { return Err(failures); }
     Ok(alloc::format!("V se detiene {} ticks despues del kill (WIFSTOPPED 19), no da ninguna vuelta en 30 ticks ({} = {}) y con SIGCONT sigue ({} vueltas)", dt, a, b, c))
 }
 /// [T-090] Utilidades de las TEST 5007-5011: el disco de prueba del runner
 /// (puerto 1 del AHCI, MBR con p1 ext2 PORTIX_T090, p2 ext4, p3 ext2 con
 /// huge_file) se busca por la etiqueta de su p1, sin fijar la letra.
-pub(crate) const T090_PUNTO: &str = "/mnt/t090";
-pub(crate) const T090_PUNTO_B: &str = "/mnt/t090b";
+pub(crate) const T090_POINT: &str = "/mnt/t090";
+pub(crate) const T090_POINT_B: &str = "/mnt/t090b";
 pub(crate) const T090_UUID: &str = "0f9a3c1e-5b7d-4e21-9c4a-7d2e1b6f8a90";
-pub(crate) const T090_HOLA: &str = "hola desde la ext2 de T-090\n";
-pub(crate) const T090_MARCA: &str = "T-090 escribe en la ext2 de sdX1 y sobrevive al umount";
+pub(crate) const T090_HELLO: &str = "hola desde la ext2 de T-090\n";
+pub(crate) const T090_MARK: &str = "T-090 escribe en la ext2 de sdX1 y sobrevive al umount";
 
 pub(crate) fn t090_cstr(s: &str) -> Vec<u8> { let mut v = Vec::from(s.as_bytes()); v.push(0); v }
 /// [T-245] ¿Es `path` un nodo de bloque (S_IFBLK)?
@@ -725,42 +725,42 @@ pub(crate) fn t090_is_block_node(path: &str) -> bool {
 }
 
 /// Lee hasta `n` bytes del principio de un nodo de /dev.
-pub(crate) fn t090_leer_nodo(ruta: &str, n: usize) -> Result<Vec<u8>, i64> {
+pub(crate) fn t090_read_node(path: &str, n: usize) -> Result<Vec<u8>, i64> {
     use portix_rt::syscall as sc;
-    let fd = sc::sys_open(t090_cstr(ruta).as_ptr(), 0);
+    let fd = sc::sys_open(t090_cstr(path).as_ptr(), 0);
     if fd < 0 { return Err(fd); }
     let mut v = alloc::vec![0u8; n];
-    let mut hecho = 0usize;
-    while hecho < n {
-        let r = sc::sys_read(fd as i32, unsafe { v.as_mut_ptr().add(hecho) }, n - hecho);
+    let mut done = 0usize;
+    while done < n {
+        let r = sc::sys_read(fd as i32, unsafe { v.as_mut_ptr().add(done) }, n - done);
         if r <= 0 { break; }
-        hecho += r as usize;
+        done += r as usize;
     }
     let _ = sc::sys_close(fd as i32);
-    v.truncate(hecho);
+    v.truncate(done);
     Ok(v)
 }
 
 /// ¿Está `aguja` en los bytes crudos del nodo? Se lee a trozos de 64 KiB
 /// con un búfer fijo (un Vec de megas dejaría el brk arriba y la TEST 17,
 /// que mide su crecimiento, fallaría). Devuelve también los bytes leídos.
-pub(crate) fn t090_buscar_en_nodo(ruta: &str, aguja: &[u8]) -> (bool, usize) {
+pub(crate) fn t090_find_in_node(path: &str, needle: &[u8]) -> (bool, usize) {
     use portix_rt::syscall as sc;
-    let fd = sc::sys_open(t090_cstr(ruta).as_ptr(), 0);
+    let fd = sc::sys_open(t090_cstr(path).as_ptr(), 0);
     if fd < 0 { return (false, 0); }
     let mut buf = [0u8; 4096 + 128];
-    let mut guardado = 0usize; // bytes del trozo anterior al principio de buf
+    let mut saved = 0usize; // bytes del trozo anterior al principio de buf
     let mut total = 0usize;
-    let mut hallado = false;
+    let mut located = false;
     loop {
-        let r = sc::sys_read(fd as i32, unsafe { buf.as_mut_ptr().add(guardado) }, 4096);
+        let r = sc::sys_read(fd as i32, unsafe { buf.as_mut_ptr().add(saved) }, 4096);
         if r <= 0 { break; }
         total += r as usize;
-        let n = guardado + r as usize;
-        if buf[..n].windows(aguja.len()).any(|w| w == aguja) { hallado = true; break; }
-        guardado = (aguja.len() - 1).min(n);
-        buf.copy_within(n - guardado..n, 0);
+        let n = saved + r as usize;
+        if buf[..n].windows(needle.len()).any(|w| w == needle) { located = true; break; }
+        saved = (needle.len() - 1).min(n);
+        buf.copy_within(n - saved..n, 0);
     }
     let _ = sc::sys_close(fd as i32);
-    (hallado, total)
+    (located, total)
 }

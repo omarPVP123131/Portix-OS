@@ -272,41 +272,41 @@ pub(crate) fn run() {
         #[allow(dead_code)]
         struct CowPage([u8; 4096]);
         static mut COW_DATA: CowPage = CowPage([0x5A; 4096]);
-        fn campo(txt: &str, clave: &str) -> u64 {
-            if let Some(i) = txt.find(clave) {
-                let resto = &txt[i + clave.len()..];
-                let num: String = resto.chars().take_while(|c| c.is_ascii_digit()).collect();
+        fn field(txt: &str, key: &str) -> u64 {
+            if let Some(i) = txt.find(key) {
+                let rest = &txt[i + key.len()..];
+                let num: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
                 return num.parse::<u64>().unwrap_or(0);
             }
             0
         }
-        let leer = || portix_rt::fs::read_to_string("/proc/frames").unwrap_or_default();
-        let t0 = leer();
-        let (ev0, re0, li0) = (campo(&t0, "copias evitadas (ultimo dueno)="), campo(&t0, "copias realizadas="), campo(&t0, "liberados al llegar a 0="));
+        let read = || portix_rt::fs::read_to_string("/proc/frames").unwrap_or_default();
+        let t0 = read();
+        let (ev0, re0, li0) = (field(&t0, "copias evitadas (ultimo dueno)="), field(&t0, "copias realizadas="), field(&t0, "liberados al llegar a 0="));
         let pid = fork();
         if pid == 0 {
             unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(COW_DATA.0[0]), 0x11); }
-            let t = leer();
-            let re = campo(&t, "copias realizadas=");
+            let t = read();
+            let re = field(&t, "copias realizadas=");
             portix_rt::exit(if re > re0 { 7 } else { 1 });
         } else if pid > 0 {
             let mut st: i32 = 0;
             let r = waitpid(pid as i32, &mut st, 0);
-            let t1 = leer();
-            let (ev1, re1, li1) = (campo(&t1, "copias evitadas (ultimo dueno)="), campo(&t1, "copias realizadas="), campo(&t1, "liberados al llegar a 0="));
+            let t1 = read();
+            let (ev1, re1, li1) = (field(&t1, "copias evitadas (ultimo dueno)="), field(&t1, "copias realizadas="), field(&t1, "liberados al llegar a 0="));
             unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(COW_DATA.0[0]), 0x22); }
-            let t2 = leer();
-            let (ev2, re2) = (campo(&t2, "copias evitadas (ultimo dueno)="), campo(&t2, "copias realizadas="));
-            let valor = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(COW_DATA.0[0])) };
-            let hijo_copio = r == pid && portix_rt::wexitstatus(st) == 7 && re1 > re0;
-            let hijo_libero = li1 > li0;
-            let padre_evito = ev2 > ev1 && re2 == re1 && valor == 0x22;
-            if hijo_copio && hijo_libero && padre_evito {
+            let t2 = read();
+            let (ev2, re2) = (field(&t2, "copias evitadas (ultimo dueno)="), field(&t2, "copias realizadas="));
+            let value = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(COW_DATA.0[0])) };
+            let child_copied = r == pid && portix_rt::wexitstatus(st) == 7 && re1 > re0;
+            let child_freed = li1 > li0;
+            let parent_avoided = ev2 > ev1 && re2 == re1 && value == 0x22;
+            if child_copied && child_freed && parent_avoided {
                 println!("[TEST 4904] Refcount COW verificado: el hijo copio ({}->{}), al salir libero {} marco(s), y el padre, ultimo dueno, escribio sin copiar (evitadas {}->{})",
                          re0, re1, li1 - li0, ev1, ev2);
             } else {
                 println!("[TEST 4904] Refcount COW fallido: r={} st={} realizadas {}->{}->{} evitadas {}->{}->{} liberados {}->{} valor={:#x}",
-                         r, st, re0, re1, re2, ev0, ev1, ev2, li0, li1, valor);
+                         r, st, re0, re1, re2, ev0, ev1, ev2, li0, li1, value);
             }
         } else {
             println!("[TEST 4904] fork para refcount COW fallido: {}", pid);
@@ -321,10 +321,10 @@ pub(crate) fn run() {
         for (i, b) in img.iter_mut().enumerate() { *b = (i % 251) as u8; }
         img[4096..4096 + 8].copy_from_slice(b"PAGINA-2");
         img[8192..8192 + 8].copy_from_slice(b"PAGINA-3");
-        let ok_escrito = if let Ok(f) = portix_rt::File::open(path, portix_rt::O_CREAT | portix_rt::O_RDWR | portix_rt::O_TRUNC) {
+        let ok_written = if let Ok(f) = portix_rt::File::open(path, portix_rt::O_CREAT | portix_rt::O_RDWR | portix_rt::O_TRUNC) {
             f.write(&img).map(|n| n == img.len()).unwrap_or(false)
         } else { false };
-        if !ok_escrito {
+        if !ok_written {
             println!("[TEST 4905] mmap offset: no se pudo preparar el fichero de 8256 bytes");
         } else if let Ok(f) = portix_rt::File::open(path, portix_rt::O_RDONLY) {
             let a = portix_rt::syscall::sys_mmap_off(0, 4096, 1, 0x02, f.fd, 4096); // PROT_READ, MAP_PRIVATE
@@ -332,11 +332,11 @@ pub(crate) fn run() {
             if a > 0 && b > 0 {
                 let pa = unsafe { core::slice::from_raw_parts(a as *const u8, 4096) };
                 let pb = unsafe { core::slice::from_raw_parts(b as *const u8, 4096) };
-                let cola_cero = pb[64..].iter().all(|&x| x == 0);
-                if &pa[..8] == b"PAGINA-2" && pa[8..] == img[4096 + 8..8192] && &pb[..8] == b"PAGINA-3" && cola_cero {
+                let tail_zero = pb[64..].iter().all(|&x| x == 0);
+                if &pa[..8] == b"PAGINA-2" && pa[8..] == img[4096 + 8..8192] && &pb[..8] == b"PAGINA-3" && tail_zero {
                     println!("[TEST 4905] mmap con offset verificado: off=4096 -> 'PAGINA-2' (4088 bytes iguales), off=8192 -> 'PAGINA-3' y cola a cero");
                 } else {
-                    println!("[TEST 4905] mmap con offset fallido: pa={:?} pb={:?} cola_cero={}", &pa[..8], &pb[..8], cola_cero);
+                    println!("[TEST 4905] mmap con offset fallido: pa={:?} pb={:?} cola_cero={}", &pa[..8], &pb[..8], tail_zero);
                 }
                 let _ = portix_rt::syscall::sys_munmap(a as usize, 4096);
                 let _ = portix_rt::syscall::sys_munmap(b as usize, 4096);
@@ -376,12 +376,12 @@ pub(crate) fn run() {
             let fixed = portix_rt::syscall::sys_mmap(base as usize + 4096, 4096, 3, 0x32); // MAP_PRIVATE|MAP_FIXED|MAP_ANONYMOUS
             let p0 = unsafe { core::ptr::read_volatile(base as *const u8) };
             let p1 = unsafe { core::ptr::read_volatile((base as usize + 4096) as *const u8) };
-            let p1_cero = unsafe { core::slice::from_raw_parts((base as usize + 4096) as *const u8, 4096) }.iter().all(|&x| x == 0);
-            let mal = portix_rt::syscall::sys_mmap(base as usize + 4096 + 8, 4096, 3, 0x32);
-            if fixed == base + 4096 && p0 == 0xA5 && p1 == 0 && p1_cero && mal == -22 {
+            let p1_zero = unsafe { core::slice::from_raw_parts((base as usize + 4096) as *const u8, 4096) }.iter().all(|&x| x == 0);
+            let bad_list = portix_rt::syscall::sys_mmap(base as usize + 4096 + 8, 4096, 3, 0x32);
+            if fixed == base + 4096 && p0 == 0xA5 && p1 == 0 && p1_zero && bad_list == -22 {
                 println!("[TEST 4907] MAP_FIXED verificado: sustituye la pagina ({:#x}) a cero, conserva la vecina (0xA5) y rechaza direccion no alineada (EINVAL)", fixed);
             } else {
-                println!("[TEST 4907] MAP_FIXED fallido: fixed={:#x} base={:#x} p0={:#x} p1={:#x} cero={} mal={}", fixed, base, p0, p1, p1_cero, mal);
+                println!("[TEST 4907] MAP_FIXED fallido: fixed={:#x} base={:#x} p0={:#x} p1={:#x} cero={} mal={}", fixed, base, p0, p1, p1_zero, bad_list);
             }
             let _ = portix_rt::syscall::sys_munmap(base as usize, 8192);
         } else {
@@ -394,13 +394,13 @@ pub(crate) fn run() {
         let base = portix_rt::syscall::sys_mmap(0, 4096, 3, 0x22);
         if base > 0 {
             unsafe { core::ptr::write_volatile(base as *mut u32, 0xC0FFEE); }
-            let otro = portix_rt::syscall::sys_mmap(base as usize, 4096, 3, 0x22);
-            let intacto = unsafe { core::ptr::read_volatile(base as *const u32) } == 0xC0FFEE;
-            if otro > 0 && otro != base && intacto {
-                println!("[TEST 4908] pista mmap sobre region ocupada verificada: {:#x} -> {:#x}, contenido intacto", base, otro);
-                let _ = portix_rt::syscall::sys_munmap(otro as usize, 4096);
+            let other = portix_rt::syscall::sys_mmap(base as usize, 4096, 3, 0x22);
+            let intact = unsafe { core::ptr::read_volatile(base as *const u32) } == 0xC0FFEE;
+            if other > 0 && other != base && intact {
+                println!("[TEST 4908] pista mmap sobre region ocupada verificada: {:#x} -> {:#x}, contenido intacto", base, other);
+                let _ = portix_rt::syscall::sys_munmap(other as usize, 4096);
             } else {
-                println!("[TEST 4908] pista mmap fallida: base={:#x} otro={} intacto={}", base, otro, intacto);
+                println!("[TEST 4908] pista mmap fallida: base={:#x} otro={} intacto={}", base, other, intact);
             }
             let _ = portix_rt::syscall::sys_munmap(base as usize, 4096);
         } else {
@@ -413,40 +413,40 @@ pub(crate) fn run() {
     //       misma pagina SI ejecuta (devuelve 0x5A); ejecutar desde la pila -> SIGSEGV (99).
     {
         // mov eax, 0x5A ; ret
-        const CODIGO: [u8; 6] = [0xB8, 0x5A, 0x00, 0x00, 0x00, 0xC3];
-        fn hijo_ejecuta(dir: usize) -> ! {
+        const CODE: [u8; 6] = [0xB8, 0x5A, 0x00, 0x00, 0x00, 0xC3];
+        fn child_runs(dir: usize) -> ! {
             let _ = portix_rt::install_handler(portix_rt::syscall::SIGSEGV, segv_handler);
             let f: extern "C" fn() -> u32 = unsafe { core::mem::transmute(dir) };
             let v = f();
             portix_rt::exit(if v == 0x5A { 42 } else { 41 });
         }
-        fn espera(pid: i64) -> i32 {
+        fn wait_child(pid: i64) -> i32 {
             let mut st: i32 = 0;
             let r = waitpid(pid as i32, &mut st, 0);
             if r == pid { portix_rt::wexitstatus(st) } else { -1 }
         }
         let pag = portix_rt::syscall::sys_mmap(0, 4096, 3, 0x22); // RW anonimo
-        let mut rw_segv = -1; let mut rx_ok = -1; let mut pila_segv = -1; let mut mp = -99i64;
+        let mut rw_segv = -1; let mut rx_ok = -1; let mut stack_segv = -1; let mut mp = -99i64;
         if pag > 0 {
-            unsafe { core::ptr::copy_nonoverlapping(CODIGO.as_ptr(), pag as *mut u8, CODIGO.len()); }
+            unsafe { core::ptr::copy_nonoverlapping(CODE.as_ptr(), pag as *mut u8, CODE.len()); }
             let h1 = fork();
-            if h1 == 0 { hijo_ejecuta(pag as usize); }
-            rw_segv = espera(h1);
+            if h1 == 0 { child_runs(pag as usize); }
+            rw_segv = wait_child(h1);
             mp = match portix_rt::mprotect(pag as *mut u8, 4096, 1 | 4) { Ok(()) => 0, Err(e) => e }; // PROT_READ|PROT_EXEC
             let h2 = fork();
-            if h2 == 0 { hijo_ejecuta(pag as usize); }
-            rx_ok = espera(h2);
-            let mut pila = [0u8; 16];
-            pila[..6].copy_from_slice(&CODIGO);
+            if h2 == 0 { child_runs(pag as usize); }
+            rx_ok = wait_child(h2);
+            let mut stack = [0u8; 16];
+            stack[..6].copy_from_slice(&CODE);
             let h3 = fork();
-            if h3 == 0 { hijo_ejecuta(pila.as_ptr() as usize); }
-            pila_segv = espera(h3);
+            if h3 == 0 { child_runs(stack.as_ptr() as usize); }
+            stack_segv = wait_child(h3);
             let _ = portix_rt::syscall::sys_munmap(pag as usize, 4096);
         }
-        if rw_segv == 99 && mp == 0 && rx_ok == 42 && pila_segv == 99 {
+        if rw_segv == 99 && mp == 0 && rx_ok == 42 && stack_segv == 99 {
             println!("[TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)");
         } else {
-            println!("[TEST 4909] W^X fallido: rw={} mprotect={} rx={} pila={} pag={}", rw_segv, mp, rx_ok, pila_segv, pag);
+            println!("[TEST 4909] W^X fallido: rw={} mprotect={} rx={} pila={} pag={}", rw_segv, mp, rx_ok, stack_segv, pag);
         }
     }
 
@@ -457,16 +457,16 @@ pub(crate) fn run() {
     {
         const DIR: usize = 0x0200_0000;
         let base = portix_rt::syscall::sys_mmap(DIR, 8192, 3, 0x32); // PRIVATE|ANON|FIXED
-        let mut tuberia_ok = false; let mut cow_ok = false; let mut un = -1i32;
+        let mut pipe_ok = false; let mut cow_ok = false; let mut un = -1i32;
         if base == DIR as i64 {
             let buf = unsafe { core::slice::from_raw_parts_mut(DIR as *mut u8, 8192) };
             for (i, b) in buf.iter_mut().enumerate() { *b = (i as u8) ^ 0x5A; }
             let mut fds = [0i32; 2];
             if portix_rt::syscall::sys_pipe(fds.as_mut_ptr()) == 0 {
                 let w = portix_rt::syscall::sys_write(fds[1], DIR as *const u8, 4096);
-                let mut leido = [0u8; 4096];
-                let r = portix_rt::syscall::sys_read(fds[0], leido.as_mut_ptr(), 4096);
-                tuberia_ok = w == 4096 && r == 4096 && leido.iter().enumerate().all(|(i, b)| *b == (i as u8) ^ 0x5A);
+                let mut got = [0u8; 4096];
+                let r = portix_rt::syscall::sys_read(fds[0], got.as_mut_ptr(), 4096);
+                pipe_ok = w == 4096 && r == 4096 && got.iter().enumerate().all(|(i, b)| *b == (i as u8) ^ 0x5A);
                 let _ = portix_rt::syscall::sys_close(fds[0]); let _ = portix_rt::syscall::sys_close(fds[1]);
             }
             let h = fork();
@@ -477,15 +477,15 @@ pub(crate) fn run() {
             }
             let mut st = 0i32;
             let hw = waitpid(h as i32, &mut st, 0);
-            let padre = unsafe { core::ptr::read_volatile((DIR + 4096) as *const u32) };
-            let esperado = u32::from_le_bytes([0x00 ^ 0x5A, 0x01 ^ 0x5A, 0x02 ^ 0x5A, 0x03 ^ 0x5A]);
-            cow_ok = hw == h && portix_rt::wexitstatus(st) == 7 && padre == esperado;
+            let parent = unsafe { core::ptr::read_volatile((DIR + 4096) as *const u32) };
+            let expected = u32::from_le_bytes([0x00 ^ 0x5A, 0x01 ^ 0x5A, 0x02 ^ 0x5A, 0x03 ^ 0x5A]);
+            cow_ok = hw == h && portix_rt::wexitstatus(st) == 7 && parent == expected;
             un = portix_rt::syscall::sys_munmap(DIR, 8192);
         }
-        if base == DIR as i64 && tuberia_ok && cow_ok && un == 0 {
+        if base == DIR as i64 && pipe_ok && cow_ok && un == 0 {
             println!("[TEST 4910] rango 0x1000000-0x5000000 concedido al usuario (B.4): MAP_FIXED 0x2000000, pipe 4096/4096, COW tras fork, munmap=0");
         } else {
-            println!("[TEST 4910] B.4 fallido: mmap={:#x} tuberia={} cow={} munmap={}", base, tuberia_ok, cow_ok, un);
+            println!("[TEST 4910] B.4 fallido: mmap={:#x} tuberia={} cow={} munmap={}", base, pipe_ok, cow_ok, un);
         }
     }
 
@@ -494,38 +494,38 @@ pub(crate) fn run() {
     {
         use portix_rt::syscall as sc;
         let d = b"/tmp/l1_vfs_dir\0";
-        let hijo = b"/tmp/l1_vfs_dir/hijo.txt\0";
+        let child = b"/tmp/l1_vfs_dir/hijo.txt\0";
         let fich = b"/tmp/l1_vfs_fich.txt\0";
-        let bajo_fich = b"/tmp/l1_vfs_fich.txt/x\0";
-        let _ = sc::sys_unlink(hijo.as_ptr());
+        let under_file = b"/tmp/l1_vfs_fich.txt/x\0";
+        let _ = sc::sys_unlink(child.as_ptr());
         let _ = sc::sys_rmdir(d.as_ptr());
         let _ = sc::sys_unlink(fich.as_ptr());
         let r_mk1 = sc::sys_mkdir(d.as_ptr(), 0o755);
         let r_mk2 = sc::sys_mkdir(d.as_ptr(), 0o755);                 // EEXIST -17
-        let fd = sc::sys_open(hijo.as_ptr(), 0x40 | 0x02) as i32;      // O_CREAT|O_RDWR
+        let fd = sc::sys_open(child.as_ptr(), 0x40 | 0x02) as i32;      // O_CREAT|O_RDWR
         if fd >= 0 { let _ = sc::sys_write(fd, b"l1".as_ptr(), 2); let _ = sc::sys_close(fd); }
-        let r_rm_lleno = sc::sys_rmdir(d.as_ptr());                   // ENOTEMPTY -39
-        let r_rm_fich = sc::sys_rmdir(hijo.as_ptr());                 // ENOTDIR -20
+        let r_rm_full = sc::sys_rmdir(d.as_ptr());                   // ENOTEMPTY -39
+        let r_rm_fich = sc::sys_rmdir(child.as_ptr());                 // ENOTDIR -20
         let r_un_dir = sc::sys_unlink(d.as_ptr());                    // EISDIR -21
         let mut buf = [0u8; 16];
-        let r_rl = sc::sys_readlink(hijo.as_ptr(), buf.as_mut_ptr(), 16); // EINVAL -22
+        let r_rl = sc::sys_readlink(child.as_ptr(), buf.as_mut_ptr(), 16); // EINVAL -22
         let fd2 = sc::sys_open(fich.as_ptr(), 0x40 | 0x02) as i32;
         if fd2 >= 0 { let _ = sc::sys_close(fd2); }
-        let r_mk_bajo = sc::sys_mkdir(bajo_fich.as_ptr(), 0o755);     // ENOTDIR -20
-        let r_un1 = sc::sys_unlink(hijo.as_ptr());                    // 0
-        let r_un2 = sc::sys_unlink(hijo.as_ptr());                    // ENOENT -2
+        let r_mk_under = sc::sys_mkdir(under_file.as_ptr(), 0o755);     // ENOTDIR -20
+        let r_un1 = sc::sys_unlink(child.as_ptr());                    // 0
+        let r_un2 = sc::sys_unlink(child.as_ptr());                    // ENOENT -2
         let r_rm_ok = sc::sys_rmdir(d.as_ptr());                      // 0
         let r_rm2 = sc::sys_rmdir(d.as_ptr());                        // ENOENT -2
         let r_rn = sc::sys_rename(fich.as_ptr(), b"/dev/l1_vfs\0".as_ptr()); // EXDEV -18
         let _ = sc::sys_unlink(fich.as_ptr());
-        let ok = r_mk1 == 0 && r_mk2 == -17 && fd >= 0 && r_rm_lleno == -39 && r_rm_fich == -20
-            && r_un_dir == -21 && r_rl == -22 && r_mk_bajo == -20 && r_un1 == 0 && r_un2 == -2
+        let ok = r_mk1 == 0 && r_mk2 == -17 && fd >= 0 && r_rm_full == -39 && r_rm_fich == -20
+            && r_un_dir == -21 && r_rl == -22 && r_mk_under == -20 && r_un1 == 0 && r_un2 == -2
             && r_rm_ok == 0 && r_rm2 == -2 && r_rn == -18;
         if ok {
             println!("[TEST 4911] VFS por contrato (L1): mkdir EEXIST=-17, rmdir ENOTEMPTY=-39, rmdir/mkdir ENOTDIR=-20, unlink EISDIR=-21, readlink EINVAL=-22, ENOENT=-2, rename EXDEV=-18");
         } else {
             println!("[TEST 4911] L1 fallido: mk1={} mk2={} fd={} rm_lleno={} rm_fich={} un_dir={} rl={} mk_bajo={} un1={} un2={} rm_ok={} rm2={} rn={}",
-                r_mk1, r_mk2, fd, r_rm_lleno, r_rm_fich, r_un_dir, r_rl, r_mk_bajo, r_un1, r_un2, r_rm_ok, r_rm2, r_rn);
+                r_mk1, r_mk2, fd, r_rm_full, r_rm_fich, r_un_dir, r_rl, r_mk_under, r_un1, r_un2, r_rm_ok, r_rm2, r_rn);
         }
     }
 
@@ -551,21 +551,21 @@ pub(crate) fn run() {
         let r_st = sc::sys_stat(b"/boot/kernel.bin\0".as_ptr(), &mut st as *mut _ as *mut u8);
         let kernel_ok = r_st == 0 && (st.st_mode & 0o170000) == 0o100000 && st.st_size > 0;
         let fdb = sc::sys_open(b"/boot/boot.bin\0".as_ptr(), 0) as i32;
-        let mut firma = [0u8; 2];
-        let r_pr = if fdb >= 0 { sc::sys_pread64(fdb, firma.as_mut_ptr(), 2, 510) } else { -1 };
+        let mut signature = [0u8; 2];
+        let r_pr = if fdb >= 0 { sc::sys_pread64(fdb, signature.as_mut_ptr(), 2, 510) } else { -1 };
         if fdb >= 0 { let _ = sc::sys_close(fdb); }
-        let firma_ok = r_pr == 2 && firma == [0x55, 0xAA];
+        let signature_ok = r_pr == 2 && signature == [0x55, 0xAA];
         let r_creat = sc::sys_open(b"/boot/nuevo-4913.txt\0".as_ptr(), 0o101);   // O_WRONLY|O_CREAT -> EROFS
         let r_mk = sc::sys_mkdir(b"/boot/d4913\0".as_ptr(), 0o755);               // EROFS
         let r_un = sc::sys_unlink(b"/boot/portix-boot.txt\0".as_ptr());           // EROFS
         let fdw = sc::sys_open(b"/boot/portix-boot.txt\0".as_ptr(), 1) as i32;    // O_WRONLY
         let r_w = if fdw >= 0 { sc::sys_write(fdw, b"x".as_ptr(), 1) } else { fdw as i64 };
         if fdw >= 0 { let _ = sc::sys_close(fdw); }
-        if kernel_ok && firma_ok && r_creat == -30 && r_mk == -30 && r_un == -30 && r_w == -30 {
+        if kernel_ok && signature_ok && r_creat == -30 && r_mk == -30 && r_un == -30 && r_w == -30 {
             println!("[TEST 4913] /boot FAT32 de arranque solo lectura (L3c): kernel.bin regular {} B, firma 0x55AA en boot.bin[510..512], open(O_CREAT)/mkdir/unlink/write = EROFS -30", st.st_size);
         } else {
             println!("[TEST 4913] L3c fallido: st={} modo={:o} tam={} fdb={} pr={} firma={:02x}{:02x} creat={} mk={} un={} fdw={} w={}",
-                r_st, st.st_mode, st.st_size, fdb, r_pr, firma[0], firma[1], r_creat, r_mk, r_un, fdw, r_w);
+                r_st, st.st_mode, st.st_size, fdb, r_pr, signature[0], signature[1], r_creat, r_mk, r_un, fdw, r_w);
         }
     }
 
@@ -576,20 +576,20 @@ pub(crate) fn run() {
     // -ENOSYS en todas. Si alguna se implementa de verdad, sale de esta lista con su
     // propia prueba real.
     {
-        let sin_implementar: [u64; 40] = [194, 195, 208, 215, 216, 217, 209, 218, 315, 219, 220, 221, 222, 254, 255, 259, 260, 261, 262, 265, 266, 267, 268, 269, 270, 280, 281, 282, 283, 285, 308, 311, 312, 318, 317, 319, 336, 340, 343, 344];
-        let mut malas = 0u32;
-        let mut primera_mala: (u64, i64) = (0, 0);
-        for &nr in sin_implementar.iter() {
+        let unimplemented: [u64; 40] = [194, 195, 208, 215, 216, 217, 209, 218, 315, 219, 220, 221, 222, 254, 255, 259, 260, 261, 262, 265, 266, 267, 268, 269, 270, 280, 281, 282, 283, 285, 308, 311, 312, 318, 317, 319, 336, 340, 343, 344];
+        let mut bad_count = 0u32;
+        let mut first_bad: (u64, i64) = (0, 0);
+        for &nr in unimplemented.iter() {
             let r = unsafe { portix_rt::syscall!(nr, 0u64, 0u64, 0u64) } as i64;
             if r != -38 {
-                if malas == 0 { primera_mala = (nr, r); }
-                malas += 1;
+                if bad_count == 0 { first_bad = (nr, r); }
+                bad_count += 1;
             }
         }
-        if malas == 0 {
+        if bad_count == 0 {
             println!("[TEST 4914] syscalls sin implementar devuelven -ENOSYS: 40 de 40 (sin exitos fingidos)");
         } else {
-            println!("[TEST 4914] ENOSYS fallido: {} de 40 no devuelven -38; primera nr={} r={}", malas, primera_mala.0, primera_mala.1);
+            println!("[TEST 4914] ENOSYS fallido: {} de 40 no devuelven -38; primera nr={} r={}", bad_count, first_bad.0, first_bad.1);
         }
     }
 
@@ -599,19 +599,19 @@ pub(crate) fn run() {
     // Ahora -ENOSYS, como Linux sin CONFIG_SYSVIPC, hasta implementarla de verdad.
     {
         let sysv: [u64; 12] = [230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 339];
-        let mut malas = 0u32;
-        let mut primera_mala: (u64, i64) = (0, 0);
+        let mut bad_count = 0u32;
+        let mut first_bad: (u64, i64) = (0, 0);
         for &nr in sysv.iter() {
             let r = unsafe { portix_rt::syscall!(nr, 0x5150u64, 4096u64, 0o1000u64) } as i64;
             if r != -38 {
-                if malas == 0 { primera_mala = (nr, r); }
-                malas += 1;
+                if bad_count == 0 { first_bad = (nr, r); }
+                bad_count += 1;
             }
         }
-        if malas == 0 {
+        if bad_count == 0 {
             println!("[TEST 4915] ipc system v sin implementar: las 12 llamadas devuelven -ENOSYS (antes una maqueta sin memoria compartida real)");
         } else {
-            println!("[TEST 4915] ENOSYS de IPC System V fallido: {} de 12; primera nr={} r={}", malas, primera_mala.0, primera_mala.1);
+            println!("[TEST 4915] ENOSYS de IPC System V fallido: {} de 12; primera nr={} r={}", bad_count, first_bad.0, first_bad.1);
         }
     }
 
@@ -623,55 +623,55 @@ pub(crate) fn run() {
         use portix_rt::syscall::{ITimerSpec, Timespec};
         let sig: i32 = 40;
         let mascara: u64 = 1u64 << sig;
-        let mut vieja: u64 = 0;
-        portix_rt::syscall::sys_sigprocmask(0, &mascara, &mut vieja); // SIG_BLOCK
+        let mut old_value: u64 = 0;
+        portix_rt::syscall::sys_sigprocmask(0, &mascara, &mut old_value); // SIG_BLOCK
         let mut ev = [0u8; 64];
         ev[0..8].copy_from_slice(&0x5EEDu64.to_ne_bytes());
         ev[8..12].copy_from_slice(&sig.to_ne_bytes());
         ev[12..16].copy_from_slice(&0i32.to_ne_bytes()); // SIGEV_SIGNAL
         let mut id: i32 = -1;
         let rc = portix_rt::syscall::sys_timer_create(1, ev.as_ptr(), &mut id);
-        let periodo = Timespec { tv_sec: 0, tv_nsec: 20_000_000 };
-        let spec = ITimerSpec { it_interval: periodo, it_value: periodo };
+        let period = Timespec { tv_sec: 0, tv_nsec: 20_000_000 };
+        let spec = ITimerSpec { it_interval: period, it_value: period };
         let rs = portix_rt::syscall::sys_timer_settime(id, 0, &spec, core::ptr::null_mut());
         let _ = portix_rt::syscall::sys_nanosleep(&Timespec { tv_sec: 0, tv_nsec: 110_000_000 }, core::ptr::null_mut());
         let mut cur = ITimerSpec::default();
         let rg = portix_rt::syscall::sys_timer_gettime(id, &mut cur);
         let mut si = [0u8; 128];
-        let cero = [0u64; 2];
-        let w = portix_rt::syscall::sys_rt_sigtimedwait(&mascara as *const u64 as usize, si.as_mut_ptr() as usize, cero.as_ptr() as usize, 8);
+        let zero = [0u64; 2];
+        let w = portix_rt::syscall::sys_rt_sigtimedwait(&mascara as *const u64 as usize, si.as_mut_ptr() as usize, zero.as_ptr() as usize, 8);
         let code = i32::from_ne_bytes([si[8], si[9], si[10], si[11]]);
         let val = u64::from_ne_bytes([si[24], si[25], si[26], si[27], si[28], si[29], si[30], si[31]]);
         let rebase = portix_rt::syscall::sys_timer_getoverrun(id);
         let rd = portix_rt::syscall::sys_timer_delete(id);
-        let tras_borrar = portix_rt::syscall::sys_timer_gettime(id, &mut ITimerSpec::default());
+        let after_delete = portix_rt::syscall::sys_timer_gettime(id, &mut ITimerSpec::default());
         // Vaciar instancias que llegaran a encolarse antes del delete (la mascara se restaura despues).
         for _ in 0..8 {
-            if portix_rt::syscall::sys_rt_sigtimedwait(&mascara as *const u64 as usize, 0, cero.as_ptr() as usize, 8) != sig { break; }
+            if portix_rt::syscall::sys_rt_sigtimedwait(&mascara as *const u64 as usize, 0, zero.as_ptr() as usize, 8) != sig { break; }
         }
         // SIGEV_NONE de un disparo a 1 s: gettime baja de 1 s y no hay senal.
         let mut ev2 = [0u8; 64];
         ev2[12..16].copy_from_slice(&1i32.to_ne_bytes()); // SIGEV_NONE
         let mut id2: i32 = -1;
         let rc2 = portix_rt::syscall::sys_timer_create(1, ev2.as_ptr(), &mut id2);
-        let uno = ITimerSpec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: Timespec { tv_sec: 1, tv_nsec: 0 } };
-        let rs2 = portix_rt::syscall::sys_timer_settime(id2, 0, &uno, core::ptr::null_mut());
+        let one = ITimerSpec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: Timespec { tv_sec: 1, tv_nsec: 0 } };
+        let rs2 = portix_rt::syscall::sys_timer_settime(id2, 0, &one, core::ptr::null_mut());
         let _ = portix_rt::syscall::sys_nanosleep(&Timespec { tv_sec: 0, tv_nsec: 50_000_000 }, core::ptr::null_mut());
         let mut cur2 = ITimerSpec::default();
         let rg2 = portix_rt::syscall::sys_timer_gettime(id2, &mut cur2);
         let _ = portix_rt::syscall::sys_timer_delete(id2);
-        portix_rt::syscall::sys_sigprocmask(2, &vieja, core::ptr::null_mut()); // SIG_SETMASK
-        let falta_ns = cur.it_value.tv_sec * 1_000_000_000 + cur.it_value.tv_nsec;
-        let falta2_ms = cur2.it_value.tv_sec * 1000 + cur2.it_value.tv_nsec / 1_000_000;
-        let periodico_ok = rc == 0 && rs == 0 && rg == 0 && cur.it_interval.tv_sec == 0 && cur.it_interval.tv_nsec == 20_000_000
-            && falta_ns > 0 && falta_ns <= 20_000_000;
-        let senal_ok = w == sig && code == -2 && val == 0x5EED && rebase >= 2;
-        let none_ok = rc2 == 0 && rs2 == 0 && rg2 == 0 && falta2_ms > 0 && falta2_ms < 1000 && cur2.it_interval.tv_sec == 0;
-        if periodico_ok && senal_ok && none_ok && rd == 0 && tras_borrar == -22 {
-            println!("[TEST 4916] temporizadores posix reales: senal {} con SI_TIMER y sigev_value 0x5eed, rebase {} con la senal pendiente, gettime devuelve lo que falta ({} ns de 20 ms), SIGEV_NONE a 1 s queda en {} ms, delete invalida el id", w, rebase, falta_ns, falta2_ms);
+        portix_rt::syscall::sys_sigprocmask(2, &old_value, core::ptr::null_mut()); // SIG_SETMASK
+        let left_ns = cur.it_value.tv_sec * 1_000_000_000 + cur.it_value.tv_nsec;
+        let left2_ms = cur2.it_value.tv_sec * 1000 + cur2.it_value.tv_nsec / 1_000_000;
+        let periodic_ok = rc == 0 && rs == 0 && rg == 0 && cur.it_interval.tv_sec == 0 && cur.it_interval.tv_nsec == 20_000_000
+            && left_ns > 0 && left_ns <= 20_000_000;
+        let signal_ok = w == sig && code == -2 && val == 0x5EED && rebase >= 2;
+        let none_ok = rc2 == 0 && rs2 == 0 && rg2 == 0 && left2_ms > 0 && left2_ms < 1000 && cur2.it_interval.tv_sec == 0;
+        if periodic_ok && signal_ok && none_ok && rd == 0 && after_delete == -22 {
+            println!("[TEST 4916] temporizadores posix reales: senal {} con SI_TIMER y sigev_value 0x5eed, rebase {} con la senal pendiente, gettime devuelve lo que falta ({} ns de 20 ms), SIGEV_NONE a 1 s queda en {} ms, delete invalida el id", w, rebase, left_ns, left2_ms);
         } else {
             println!("[TEST 4916] temporizadores posix fallidos: rc={} rs={} rg={} falta={} ns int={} w={} code={} val={:#x} rebase={} rd={} borrado={} | none rc={} rs={} rg={} falta={} ms",
-                     rc, rs, rg, falta_ns, cur.it_interval.tv_nsec, w, code, val, rebase, rd, tras_borrar, rc2, rs2, rg2, falta2_ms);
+                     rc, rs, rg, left_ns, cur.it_interval.tv_nsec, w, code, val, rebase, rd, after_delete, rc2, rs2, rg2, left2_ms);
         }
     }
 }

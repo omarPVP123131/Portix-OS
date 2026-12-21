@@ -92,3 +92,4 @@ deuda de nombres de cada `main.rs` entre sus submódulos.
 - La deuda de tamaño baja de 8 a 4 ficheros. La de nombres pasa de 6 757 nombres en 252 ficheros a
   6 742 en 269: cada submódulo hereda los nombres de su `main.rs` que usa, y los nombres que ya están
   congelados en otro fichero se quitan de la lista de la zona. Ninguno se añade.
+- Suite completa en la CI: **3305/3305/0**, run 50738290257, `2a138d0`, con todos los jobs al primer intento.

@@ -113,3 +113,5 @@ En total, 4 808 fichas en 66 ficheros de 36 programas. Muestra de la tabla (la c
 - En la zona solo quedan en la deuda los tres símbolos de arriba. Ningún nombre de fichero en español
   salvo los dos programas.
 - La deuda de nombres baja de 6 742 a 5 810, y la de nombres de fichero, de 195 a 192.
+- La parte 1 quedó certificada con la suite completa en la CI: **3305/3305/0**, run 50738290257, `2a138d0`.
+- Suite completa en la CI: **3305/3305/0**, run 50740752130, `d458014`, con todos los jobs al primer intento. T-269 queda hecho.

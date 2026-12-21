@@ -28,7 +28,7 @@ class Stage2Kernel(unittest.TestCase):
     def assert_no_tmp(self):
         self.assertEqual(list(self.dir.glob(".stage2-*.tmp")), [])
 
-    def test_una_pasada(self):
+    def test_pass(self):
         self.stage2.write_bytes(b"actual")
         with mock.patch.object(build, "build_kernel", return_value=6628) as kernel, \
              mock.patch.object(build, "assemble_stage2") as assembler:
@@ -36,46 +36,46 @@ class Stage2Kernel(unittest.TestCase):
         kernel.assert_called_once_with()
         assembler.assert_called_once_with(6628)
 
-    def test_sin_stage2_no_compila(self):
+    def test_without_stage2_no_compiles(self):
         with mock.patch.object(build, "build_kernel") as kernel:
             with self.assertRaisesRegex(RuntimeError, "Falta stage2"):
                 build.build_kernel_y_stage2()
         kernel.assert_not_called()
 
-    def test_ensamblado_identico_conserva_mtime(self):
-        contenido = b"x" * (build.STAGE2_SECTORS * 512)
-        self.stage2.write_bytes(contenido)
-        marca = 1_600_000_000_000_000_000
-        os.utime(self.stage2, ns=(marca, marca))
+    def test_assembled_identical_keeps_mtime(self):
+        content = b"x" * (build.STAGE2_SECTORS * 512)
+        self.stage2.write_bytes(content)
+        mark = 1_600_000_000_000_000_000
+        os.utime(self.stage2, ns=(mark, mark))
         def produce(cmd):
             self.assertIn("-DKERNEL_SECTORS=6628", cmd)
-            Path(cmd[-1]).write_bytes(contenido)
+            Path(cmd[-1]).write_bytes(content)
         with mock.patch.object(build, "run", side_effect=produce):
             build.assemble_stage2(6628)
-        self.assertEqual(self.stage2.read_bytes(), contenido)
-        self.assertEqual(self.stage2.stat().st_mtime_ns, marca)
+        self.assertEqual(self.stage2.read_bytes(), content)
+        self.assertEqual(self.stage2.stat().st_mtime_ns, mark)
         self.assert_no_tmp()
 
-    def test_ensamblado_nuevo_reemplaza(self):
+    def test_assembled_new_replaces(self):
         self.stage2.write_bytes(b"anterior")
-        contenido = b"y" * (build.STAGE2_SECTORS * 512)
-        with mock.patch.object(build, "run", side_effect=lambda cmd: Path(cmd[-1]).write_bytes(contenido)):
+        content = b"y" * (build.STAGE2_SECTORS * 512)
+        with mock.patch.object(build, "run", side_effect=lambda cmd: Path(cmd[-1]).write_bytes(content)):
             build.assemble_stage2(12)
-        self.assertEqual(self.stage2.read_bytes(), contenido)
+        self.assertEqual(self.stage2.read_bytes(), content)
         self.assert_no_tmp()
 
-    def test_error_nasm_preserva_anterior_y_limpia_temporal(self):
+    def test_error_nasm_preserves_previous_and_clean_temp(self):
         self.stage2.write_bytes(b"anterior")
-        def falla(cmd):
+        def fails(cmd):
             Path(cmd[-1]).write_bytes(b"incompleto")
             raise SystemExit(7)
-        with mock.patch.object(build, "run", side_effect=falla):
+        with mock.patch.object(build, "run", side_effect=fails):
             with self.assertRaises(SystemExit):
                 build.assemble_stage2(12)
         self.assertEqual(self.stage2.read_bytes(), b"anterior")
         self.assert_no_tmp()
 
-    def test_tamano_incorrecto_preserva_anterior_y_limpia_temporal(self):
+    def test_size_wrong_preserves_previous_and_clean_temp(self):
         self.stage2.write_bytes(b"anterior")
         with mock.patch.object(build, "run", side_effect=lambda cmd: Path(cmd[-1]).write_bytes(b"incompleto")):
             with self.assertRaisesRegex(RuntimeError, "esperado"):

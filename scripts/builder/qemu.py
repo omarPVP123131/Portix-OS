@@ -4,7 +4,7 @@ Parte de scripts/build.py (T-271); el código de cada función es el de antes.
 """
 import subprocess
 from pathlib import Path
-from .config import DEBUG_LOG, DISCOS_SILICIO, DISK_IMG, ISO_IMG, PERSISTENT_DISK, ROOT, crear_disco_patron
+from .config import DEBUG_LOG, DISKS_SILICON, DISK_IMG, ISO_IMG, PERSISTENT_DISK, ROOT, create_disk_pattern
 from .common import arg, arg_val, find_ovmf, log, step
 from . import state
 
@@ -29,10 +29,10 @@ def run_qemu():
     # y hace ensayos de ida y vuelta sobre bloques de verdad.
     silicon_args = []
     if not arg("--no-silicon") and arg_val("--no-silicon") is None:
-        for qid, ruta, mib, firma in DISCOS_SILICIO:
-            if crear_disco_patron(ruta, mib, firma):
-                log(f"  Disco de silicio creado: {ruta} ({mib} MiB)")
-            silicon_args += ["-drive", f"file={ruta},format=raw,if=none,id=drive-{qid}"]
+        for qid, path, mib, signature in DISKS_SILICON:
+            if create_disk_pattern(path, mib, signature):
+                log(f"  Disco de silicio creado: {path} ({mib} MiB)")
+            silicon_args += ["-drive", f"file={path},format=raw,if=none,id=drive-{qid}"]
         silicon_args += [
             "-device", "nvme,serial=PORTIXNVME01,drive=drive-nvme0",
             "-device", "ich9-ahci,id=ahci",

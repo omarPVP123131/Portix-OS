@@ -3,7 +3,7 @@
 Parte de scripts/build.py (T-271); el código de cada función es el de antes.
 """
 import math, shutil, struct, sys
-from .config import (BOOTBIN, BOOT_PART_IMG, COLA_AB_SECTORES, DATA_PART_MB, DISK_IMG, DISK_MIN_MB,
+from .config import (BOOTBIN, BOOT_PART_IMG, QUEUE_AB_SECTORS, DATA_PART_MB, DISK_IMG, DISK_MIN_MB,
                      EXT2_PART_IMG, EXT2_PART_MB, EXT2_STAGING, KERNELBIN, KERNEL_LBA_START, KERNEL_MARGIN,
                      RAW_COPY, STAGE2BIN, VDI_IMG, VMDK_IMG, boot_zone)
 from .common import find_tool, human, log, run_safe, step
@@ -116,7 +116,7 @@ def create_raw(ks):
     # los ultimos sectores del disco y antes caia DENTRO de la raiz ext2. El
     # nucleo no escribe el registro si alguna particion llega a esa zona.
     with open(DISK_IMG, "r+b") as f:
-        f.truncate((ext2_lba + ext2_sectors + COLA_AB_SECTORES) * 512)
+        f.truncate((ext2_lba + ext2_sectors + QUEUE_AB_SECTORS) * 512)
     _inject_pt(DISK_IMG, kernel_end_lba, part_sectors, ext2_lba, ext2_sectors)
     with open(DISK_IMG, "rb") as f:
         _write_boot_zone_for_install(f.read(ext2_lba * 512), kernel_end_lba * 512)

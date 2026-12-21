@@ -21,8 +21,8 @@ class PosixSuiteMixin:
         posix_finished, posix_log = self.wait_for_pattern("ALL POSIX TESTS COMPLETED SUCCESSFULLY", start_idx=idx_posix, timeout=float(os.environ.get("PORTIX_POSIX_TIMEOUT", "420")))
         with open("build/posix_log.txt", "w") as f:
             f.write(posix_log)
-        print(f"  [NTP] servidor de la suite (10.0.2.2:{ntp_suite.PUERTO}): {ntp_suite.consultas()} consultas atendidas")
-        print(f"  [DNS] servidor de la suite (10.0.2.2:{dns_suite.PUERTO}): {dns_suite.consultas()} consultas atendidas")
+        print(f"  [NTP] servidor de la suite (10.0.2.2:{ntp_suite.PORT}): {ntp_suite.queries()} consultas atendidas")
+        print(f"  [DNS] servidor de la suite (10.0.2.2:{dns_suite.PORT}): {dns_suite.queries()} consultas atendidas")
 
         # [CICLO 50 / Fase B.4] Tras toda la suite POSIX (miles de fork/exec/mmap) ningun
         # marco de usuario ha tenido que salir del monticulo: el asignador fisico los sirvio todos.

@@ -30,27 +30,27 @@ MAX_YIELD_CYCLES = 500_000
 YIELD_COST_LABEL = "Ring 3: sched_yield < 500000 ciclos de media sin nadie mas listo (T-255)"
 
 if __package__.startswith("scripts."):
-    from ..checks_b203 import (verificar_libstdcpp, paginas_desde_fichero,
-                                      verificar_delta, verificar_mapeos_java)
-    from ..image_paths import (DISCOS_SILICIO, copia_privada, conservar_exclusivo,
-                                 crear_disco_patron, crear_disco_t090, crear_disco_t209,
-                                 create_t105_gpt_disk, dentro_de_dist)
-    from ..checks_t029 import ejecutar_busybox, registrar_paquete_busybox
-    from ..safe_qmp import consultar_qmp
+    from ..checks_b203 import (verify_libstdcpp, pages_from_file,
+                                      verify_delta, verify_mappings_java)
+    from ..image_paths import (DISKS_SILICON, private_copy, keep_exclusive,
+                                 create_disk_pattern, create_disk_t090, create_disk_t209,
+                                 create_t105_gpt_disk, inside_dist)
+    from ..checks_t029 import run_busybox, register_package_busybox
+    from ..safe_qmp import query_qmp
     from .. import ntp_suite
     from .. import dns_suite
-    from ..repo_c import AVISOS as AVISOS_C
+    from ..repo_c import WARNINGS as WARNINGS_C
 else:
-    from checks_b203 import (verificar_libstdcpp, paginas_desde_fichero,
-                                     verificar_delta, verificar_mapeos_java)
-    from image_paths import (DISCOS_SILICIO, copia_privada, conservar_exclusivo,
-                               crear_disco_patron, crear_disco_t090, crear_disco_t209,
-                               create_t105_gpt_disk, dentro_de_dist)
-    from checks_t029 import ejecutar_busybox, registrar_paquete_busybox
-    from safe_qmp import consultar_qmp
+    from checks_b203 import (verify_libstdcpp, pages_from_file,
+                                     verify_delta, verify_mappings_java)
+    from image_paths import (DISKS_SILICON, private_copy, keep_exclusive,
+                               create_disk_pattern, create_disk_t090, create_disk_t209,
+                               create_t105_gpt_disk, inside_dist)
+    from checks_t029 import run_busybox, register_package_busybox
+    from safe_qmp import query_qmp
     import ntp_suite
     import dns_suite
-    from repo_c import AVISOS as AVISOS_C  # [T-216] -Wall -Wextra -Werror
+    from repo_c import WARNINGS as WARNINGS_C  # [T-216] -Wall -Wextra -Werror
 
 RESET = "\033[0m"
 BOLD = "\033[1m"
@@ -132,7 +132,7 @@ POSIX_NEED_TOOLCHAIN = set()
 
 def image_inside_dist(path):
     """Rechaza rutas externas, '..' y enlaces que salgan de build/dist/."""
-    return dentro_de_dist(path)
+    return inside_dist(path)
 
 
 class KernelHalted(Exception):

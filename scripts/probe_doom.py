@@ -32,11 +32,11 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from headless_runner import PortixHeadlessRunner  # noqa: E402
-from image_paths import dentro_de_dist  # noqa: E402
+from image_paths import inside_dist  # noqa: E402
 from probe_t006_wayland import hmp, mouse_move_to  # noqa: E402
-from probe_compile_gui_linux import capturar_png, click_wm, esperar_deb_add, limpiar_ruido  # noqa: E402
-from probe_gui_linux_ecosystem import cerrar_sesion_wm, geometria_slot, run_espera, sha256_de  # noqa: E402
-from capture_png import MIN_COLORES, colores_distintos, pixeles_distintos  # noqa: E402
+from probe_compile_gui_linux import capture_png, click_wm, wait_deb_add, clean_noise  # noqa: E402
+from probe_gui_linux_ecosystem import close_session_wm, geometry_slot, run_wait, sha256_of  # noqa: E402
+from capture_png import MIN_COLORS, different_colors, different_pixels  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,17 +53,17 @@ IWAD = "/usr/share/games/doom/freedoom1.wad"
 # timedemo, que reproduce DEMO1 a toda velocidad y sale con el resultado.
 ARGS_TIMEDEMO = f"-iwad {IWAD} -window -geometry 640x480 -nosound -nogui -nograbmouse -timedemo demo1"
 # Centro del sexto icono del escritorio (draw_desktop_icons: x=24, y=32+i*68, 48x44).
-ICONO_DOOM = (48, 32 + 5 * 68 + 22)
+ICON_DOOM = (48, 32 + 5 * 68 + 22)
 # Dos capturas de la demo con 3 s de diferencia: en 640x480 cambian decenas de miles de píxeles;
 # una ventana congelada, ninguno (el cursor queda fuera de la caja).
-MIN_PIXELES_CAMBIADOS = 2000
+MIN_CHANGED_PIXELS = 2000
 RE_TIMEDEMO = re.compile(r"timed (\d+) gametics in (\d+) realtics(?: \(([\d.]+) fps\))?")
 
 
-def fps_de(texto: str) -> tuple[int, int, float] | None:
+def fps_of(text: str) -> tuple[int, int, float] | None:
     """(gametics, realtics, fps) del final de un timedemo; fps = 35 * gametics / realtics."""
     m = None
-    for m in RE_TIMEDEMO.finditer(texto):
+    for m in RE_TIMEDEMO.finditer(text):
         pass
     if m is None:
         return None
@@ -72,9 +72,9 @@ def fps_de(texto: str) -> tuple[int, int, float] | None:
     return game, real, fps
 
 
-def slot_de_frame(texto: str) -> int | None:
+def slot_of_frame(text: str) -> int | None:
     """Ranura Wayland del primer frame compuesto ([T006-WM-PASS] ... slot=N)."""
-    m = re.search(r"\[T006-WM-PASS\] frame wl_shm real compuesto en ventana de portix-wm slot=(\d+)", texto)
+    m = re.search(r"\[T006-WM-PASS\] frame wl_shm real compuesto en ventana de portix-wm slot=(\d+)", text)
     return int(m[1]) if m else None
 
 
@@ -88,11 +88,11 @@ def main() -> int:
     ap.add_argument("--timeout-timedemo", type=float, default=900.0)
     args = ap.parse_args()
 
-    imagen = args.img.resolve()
-    if not dentro_de_dist(imagen) or not imagen.is_file():
+    image = args.img.resolve()
+    if not inside_dist(image) or not image.is_file():
         print("[FAIL] --img debe apuntar a un archivo existente en build/dist", flush=True)
         return 1
-    print(f"[IMG-SHA256] {imagen} {sha256_de(imagen)}", flush=True)
+    print(f"[IMG-SHA256] {image} {sha256_of(image)}", flush=True)
     os.environ.pop("PORTIX_KEEP_IMG", None)
     evid = args.evidence.resolve()
     evid.mkdir(parents=True, exist_ok=True)
@@ -101,7 +101,7 @@ def main() -> int:
     r = None
     v: dict[str, bool] = {}
     try:
-        r = PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, keep=True)
+        r = PortixHeadlessRunner(str(image), verbose=False, silicon=True, keep=True)
         r.start_https_server(port=8443)
         r.start_http_server(port=8000)
         r.start_qemu()
@@ -127,12 +127,12 @@ def main() -> int:
         r.send_command("run portix-wm")
         r.wait_for_pattern("[PORTIX-WM] Menu de inicio:", start_idx=idx, timeout=60)
         time.sleep(1.0)
-        click_wm(r, *ICONO_DOOM)
-        aviso, _ = r.wait_for_pattern("[WM-DOOM] no instalado", start_idx=idx, timeout=30)
-        cerrar_sesion_wm(r, idx)
+        click_wm(r, *ICON_DOOM)
+        warning, _ = r.wait_for_pattern("[WM-DOOM] no instalado", start_idx=idx, timeout=30)
+        close_session_wm(r, idx)
         with r.log_lock:
-            t1 = limpiar_ruido(r.log[idx:])
-        v["1_icono_sin_doom"] = (bool(aviso) and DOOM_BIN in t1 and PKGS_DOOM in t1
+            t1 = clean_noise(r.log[idx:])
+        v["1_icono_sin_doom"] = (bool(warning) and DOOM_BIN in t1 and PKGS_DOOM in t1
                                  and PKGS_DOOM_GL in t1)
         print(f"[MEDICION 1] icono_sin_doom={v['1_icono_sin_doom']}", flush=True)
         if not v["1_icono_sin_doom"]:
@@ -140,12 +140,12 @@ def main() -> int:
 
         # ── 2. pkg deb-add chocolate-doom freedoom ───────────────────────────
         t0 = time.monotonic()
-        inst = esperar_deb_add(r, f"run pkg deb-add {PKGS_DOOM}", "chocolate-doom + Freedoom",
+        inst = wait_deb_add(r, f"run pkg deb-add {PKGS_DOOM}", "chocolate-doom + Freedoom",
                                args.install_timeout)
-        inst_gl = inst and esperar_deb_add(r, f"run pkg deb-add {PKGS_DOOM_GL}", "EGL/GLES2 de Mesa",
+        inst_gl = inst and wait_deb_add(r, f"run pkg deb-add {PKGS_DOOM_GL}", "EGL/GLES2 de Mesa",
                                            args.install_timeout)
         dt_inst = time.monotonic() - t0
-        t_ls = run_espera(r, f"run /bin/busybox ls -l {DOOM_BIN} /usr/share/games/doom/ {' '.join(LIBS_GL)}", 30)
+        t_ls = run_wait(r, f"run /bin/busybox ls -l {DOOM_BIN} /usr/share/games/doom/ {' '.join(LIBS_GL)}", 30)
         v["2_instalado_dentro"] = (inst and inst_gl and DOOM_BIN in t_ls and "freedoom1.wad" in t_ls
                                    and "freedoom2.wad" in t_ls and all(l in t_ls for l in LIBS_GL)
                                    and "No such file" not in t_ls)
@@ -161,20 +161,20 @@ def main() -> int:
         snap = False
         if frame:
             time.sleep(3.0)  # en plena demo, no en la pantalla de carga
-            snap = capturar_png(r, evid / "DOOM-TIMEDEMO.png")
-        fin_demo, _ = r.wait_for_pattern("realtics", start_idx=idx, timeout=args.timeout_timedemo)
+            snap = capture_png(r, evid / "DOOM-TIMEDEMO.png")
+        end_demo, _ = r.wait_for_pattern("realtics", start_idx=idx, timeout=args.timeout_timedemo)
         time.sleep(1.0)
-        cerrar_sesion_wm(r, idx, timeout=60)
+        close_session_wm(r, idx, timeout=60)
         with r.log_lock:
             t3_raw = r.log[idx:]
-        t3 = limpiar_ruido(t3_raw)
-        res = fps_de(t3_raw)
+        t3 = clean_noise(t3_raw)
+        res = fps_of(t3_raw)
         for line in t3.splitlines():
             if any(k in line for k in ("I_InitGraphics", "W_Init", "IWAD", "timed ", "Error", "[T006-CLIENT")):
                 print("  " + line.strip()[:200], flush=True)
-        v["3_timedemo"] = bool(frame) and snap and bool(fin_demo) and res is not None and res[0] > 0
-        detalle = f"gametics={res[0]} realtics={res[1]} fps={res[2]:.1f}" if res else "sin resultado"
-        print(f"[MEDICION 3] timedemo={v['3_timedemo']} frame={bool(frame)} captura={snap} {detalle}",
+        v["3_timedemo"] = bool(frame) and snap and bool(end_demo) and res is not None and res[0] > 0
+        detail = f"gametics={res[0]} realtics={res[1]} fps={res[2]:.1f}" if res else "sin resultado"
+        print(f"[MEDICION 3] timedemo={v['3_timedemo']} frame={bool(frame)} captura={snap} {detail}",
               flush=True)
         if not v["3_timedemo"]:
             print("[DIAG TIMEDEMO]\n" + t3[-4000:], flush=True)
@@ -185,66 +185,66 @@ def main() -> int:
         r.send_command("run portix-wm")
         r.wait_for_pattern("[PORTIX-WM] Menu de inicio:", start_idx=idx, timeout=60)
         time.sleep(1.0)
-        click_wm(r, *ICONO_DOOM)
-        lanzado, _ = r.wait_for_pattern("[WM-DOOM] lanzado", start_idx=idx, timeout=30)
-        frame4, bruto = (r.wait_for_pattern("[T006-WM-PASS]", start_idx=idx, timeout=300)
-                         if lanzado else (False, ""))
-        caja, pintando, colores, cambios = None, False, None, None
+        click_wm(r, *ICON_DOOM)
+        launched, _ = r.wait_for_pattern("[WM-DOOM] lanzado", start_idx=idx, timeout=30)
+        frame4, raw = (r.wait_for_pattern("[T006-WM-PASS]", start_idx=idx, timeout=300)
+                         if launched else (False, ""))
+        box, painting, colors, changes = None, False, None, None
         if frame4:
             time.sleep(6.0)  # la pantalla de título ya dio paso a la demo
             with r.log_lock:
-                t4a = limpiar_ruido(r.log[idx:])
-            slot = slot_de_frame(t4a)
-            geo = geometria_slot(t4a, slot) if slot is not None else None
+                t4a = clean_noise(r.log[idx:])
+            slot = slot_of_frame(t4a)
+            geo = geometry_slot(t4a, slot) if slot is not None else None
             if geo:
                 x, y, w, h = geo
-                caja = (x + 2, y + 30, max(1, w - 4), max(1, h - 32))  # superficie, sin marco
+                box = (x + 2, y + 30, max(1, w - 4), max(1, h - 32))  # superficie, sin marco
             a, b = evid / "DOOM-ESCRITORIO.png", evid / "DOOM-ESCRITORIO-2.png"
-            snap_a = capturar_png(r, a)
+            snap_a = capture_png(r, a)
             time.sleep(3.0)
-            snap_b = capturar_png(r, b)
-            if caja and snap_a and snap_b:
-                colores = colores_distintos(a, caja=caja)
-                cambios = pixeles_distintos(a, b, caja)
-                pintando = (colores or 0) >= MIN_COLORES and (cambios or 0) >= MIN_PIXELES_CAMBIADOS
-        print(f"[INFO] ventana DOOM caja={caja} colores={colores} pixeles_cambiados={cambios}", flush=True)
+            snap_b = capture_png(r, b)
+            if box and snap_a and snap_b:
+                colors = different_colors(a, box=box)
+                changes = different_pixels(a, b, box)
+                painting = (colors or 0) >= MIN_COLORS and (changes or 0) >= MIN_CHANGED_PIXELS
+        print(f"[INFO] ventana DOOM caja={box} colores={colors} pixeles_cambiados={changes}", flush=True)
 
-        terminado, estado = False, None
-        if frame4 and caja:
+        finished, state = False, None
+        if frame4 and box:
             # Teclas, como un usuario: el clic en la superficie la enfoca (y en la demo abre el
             # menú); «q» abre el menú o salta a «Quit Game» si ya estaba abierto; la segunda
             # «q» deja el cursor en «Quit Game» en los dos casos; Enter pide confirmación; «y».
-            x, y, w, h = caja
+            x, y, w, h = box
             idx_k = r.get_log_len()
             click_wm(r, x + w // 2, y + h // 2)
-            for tecla, pausa in (("q", 1.0), ("q", 1.0), ("ret", 1.5), ("y", 0.5)):
-                hmp(r, f"sendkey {tecla}")
-                time.sleep(pausa)
-            terminado, bruto_t = r.wait_for_pattern("[WM-DOOM] terminado", start_idx=idx_k, timeout=90)
+            for key, pause in (("q", 1.0), ("q", 1.0), ("ret", 1.5), ("y", 0.5)):
+                hmp(r, f"sendkey {key}")
+                time.sleep(pause)
+            finished, raw_t = r.wait_for_pattern("[WM-DOOM] terminado", start_idx=idx_k, timeout=90)
             with r.log_lock:
-                t_k = limpiar_ruido(r.log[idx_k:])
+                t_k = clean_noise(r.log[idx_k:])
             m = re.search(r"\[WM-DOOM\] terminado pid=\d+ status=(-?\d+)", t_k)
-            estado = int(m[1]) if m else None
-            teclas = len(re.findall(r"\[T006-KEY\] fd=", t_k))
-            descartadas = len(re.findall(r"\[T006-KEY-DROP\]", t_k))
-            print(f"[INFO] teclas entregadas a DOOM={teclas} descartadas={descartadas} "
-                  f"terminado={bool(terminado)} status={estado}", flush=True)
-        cerrar_sesion_wm(r, idx, timeout=60)
+            state = int(m[1]) if m else None
+            keys = len(re.findall(r"\[T006-KEY\] fd=", t_k))
+            discarded = len(re.findall(r"\[T006-KEY-DROP\]", t_k))
+            print(f"[INFO] teclas entregadas a DOOM={keys} descartadas={discarded} "
+                  f"terminado={bool(finished)} status={state}", flush=True)
+        close_session_wm(r, idx, timeout=60)
         with r.log_lock:
-            t4 = limpiar_ruido(r.log[idx:])
-        v["4a_icono_lanza_y_pinta"] = bool(lanzado) and bool(frame4) and pintando
-        v["4b_teclas_y_salida_limpia"] = bool(terminado) and estado == 0
+            t4 = clean_noise(r.log[idx:])
+        v["4a_icono_lanza_y_pinta"] = bool(launched) and bool(frame4) and painting
+        v["4b_teclas_y_salida_limpia"] = bool(finished) and state == 0
         print(f"[MEDICION 4a] icono_lanza_y_pinta={v['4a_icono_lanza_y_pinta']} frame={bool(frame4)} "
-              f"colores={colores} pixeles_cambiados={cambios}", flush=True)
-        print(f"[MEDICION 4b] teclas_y_salida_limpia={v['4b_teclas_y_salida_limpia']} status={estado}",
+              f"colores={colors} pixeles_cambiados={changes}", flush=True)
+        print(f"[MEDICION 4b] teclas_y_salida_limpia={v['4b_teclas_y_salida_limpia']} status={state}",
               flush=True)
         if not (v["4a_icono_lanza_y_pinta"] and v["4b_teclas_y_salida_limpia"]):
             print("[DIAG ICONO CON DOOM]\n" + t4[-3500:], flush=True)
 
         with r.log_lock:
             serial_path.write_text(r.log, encoding="utf-8", errors="replace")
-        resumen = " ".join(f"{k}={val}" for k, val in v.items())
-        print(f"[RESUMEN DOOM] {resumen}" + (f" fps={res[2]:.1f}" if res else ""), flush=True)
+        summary = " ".join(f"{k}={val}" for k, val in v.items())
+        print(f"[RESUMEN DOOM] {summary}" + (f" fps={res[2]:.1f}" if res else ""), flush=True)
         return 0 if all(v.values()) else 3
     finally:
         if r is not None:

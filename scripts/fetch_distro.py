@@ -12,7 +12,7 @@ Uso: fetch_distro.py <directorio_destino>   -> escribe <destino>/busybox.static
 import hashlib, io, sys, tarfile, urllib.request
 from pathlib import Path
 
-BINARIOS = {
+BINARIES = {
     "busybox.static": {
         "distro": "Alpine Linux v3.20 (main/x86_64)",
         "url": "https://dl-cdn.alpinelinux.org/alpine/v3.20/main/x86_64/busybox-static-1.36.1-r31.apk",
@@ -45,42 +45,42 @@ BINARIOS = {
 def sha256(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
-def obtener(nombre: str, destino: Path, log=print) -> Path | None:
-    meta = BINARIOS[nombre]
-    salida = destino / nombre
-    if salida.exists() and sha256(salida.read_bytes()) == meta["sha256_bin"]:
-        log(f"    [DISTRO] {nombre}: ya presente y verificado (SHA-256 {meta['sha256_bin'][:16]}…)")
-        return salida
+def get(name: str, destination: Path, log=print) -> Path | None:
+    meta = BINARIES[name]
+    output = destination / name
+    if output.exists() and sha256(output.read_bytes()) == meta["sha256_bin"]:
+        log(f"    [DISTRO] {name}: ya presente y verificado (SHA-256 {meta['sha256_bin'][:16]}…)")
+        return output
     try:
         log(f"    [DISTRO] descargando {meta['url']}")
         with urllib.request.urlopen(meta["url"], timeout=60) as r:
             apk = r.read()
     except Exception as e:  # sin red: se informa y la prueba T1 fallará (no se finge)
-        log(f"    [DISTRO] SIN RED: no se pudo descargar {nombre} ({e}); la prueba T1 fallará")
+        log(f"    [DISTRO] SIN RED: no se pudo descargar {name} ({e}); la prueba T1 fallará")
         return None
     if sha256(apk) != meta["sha256_apk"]:
         log(f"    [DISTRO] SHA-256 del paquete NO coincide: {sha256(apk)} != {meta['sha256_apk']}; se descarta")
         return None
     # Un .apk es un tar.gz (concatenación de varios; tarfile lee el que contiene los ficheros)
     with tarfile.open(fileobj=io.BytesIO(apk), mode="r:gz") as t:
-        datos = None
+        data = None
         for m in t:
             if m.name.lstrip("./") == meta["miembro"]:
-                datos = t.extractfile(m).read()
+                data = t.extractfile(m).read()
                 break
-    if datos is None or sha256(datos) != meta["sha256_bin"] or len(datos) != meta["tamano"]:
+    if data is None or sha256(data) != meta["sha256_bin"] or len(data) != meta["tamano"]:
         log(f"    [DISTRO] binario {meta['miembro']} ausente o con SHA-256 inesperado; se descarta")
         return None
-    destino.mkdir(parents=True, exist_ok=True)
-    salida.write_bytes(datos)
-    log(f"    [DISTRO] {nombre}: {len(datos)} B de {meta['distro']}, SHA-256 verificado")
-    return salida
+    destination.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(data)
+    log(f"    [DISTRO] {name}: {len(data)} B de {meta['distro']}, SHA-256 verificado")
+    return output
 
 # ── [CICLO 50 / T1c] Paquetes de distro con VARIOS ficheros (tcc + musl-dev) ──
 # Cada entrada: .apk oficial (SHA-256 fijado) y los miembros que se instalan en
 # Portix con su ruta original. El contenido no se modifica. `copias` duplica un
 # fichero bajo otra ruta cuando la distro usa un enlace simbólico (FAT no tiene).
-PAQUETES = {
+PACKAGES = {
     "tcc": {
         "distro": "Alpine Linux v3.22 (community/x86_64) tcc 0.9.27_git20250106-r0",
         "apks": [
@@ -110,18 +110,18 @@ PAQUETES = {
     },
 }
 
-def obtener_paquete(nombre: str, destino: Path, log=print):
-    """Devuelve [(ruta_portix, bytes)] con los miembros del paquete, o None si
+def get_package(name: str, destination: Path, log=print):
+    """Devuelve [(path_portix, bytes)] con los miembros del paquete, o None si
     no hay red o algún SHA-256 no coincide (la prueba correspondiente fallará)."""
-    meta = PAQUETES[nombre]
-    entradas = []
+    meta = PACKAGES[name]
+    entries = []
     for url, sha_apk in meta["apks"]:
         try:
             log(f"    [DISTRO] descargando {url}")
             with urllib.request.urlopen(url, timeout=60) as r:
                 apk = r.read()
         except Exception as e:
-            log(f"    [DISTRO] SIN RED: no se pudo descargar {nombre} ({e})")
+            log(f"    [DISTRO] SIN RED: no se pudo descargar {name} ({e})")
             return None
         if sha256(apk) != sha_apk:
             log(f"    [DISTRO] SHA-256 de {url} NO coincide: {sha256(apk)}; se descarta")
@@ -132,19 +132,19 @@ def obtener_paquete(nombre: str, destino: Path, log=print):
                     continue
                 nom = m.name.lstrip("./")
                 if any(nom == p or (p.endswith("/") and nom.startswith(p)) for p in meta["prefijos"]):
-                    entradas.append(("/" + nom, t.extractfile(m).read()))
-    for ruta_portix, fich in meta["copias"]:
-        origen = destino / fich
-        if origen.exists():
-            entradas.append(("/" + ruta_portix, origen.read_bytes()))
-    if not entradas:
-        log(f"    [DISTRO] {nombre}: sin miembros; se descarta")
+                    entries.append(("/" + nom, t.extractfile(m).read()))
+    for path_portix, fich in meta["copias"]:
+        origin = destination / fich
+        if origin.exists():
+            entries.append(("/" + path_portix, origin.read_bytes()))
+    if not entries:
+        log(f"    [DISTRO] {name}: sin miembros; se descarta")
         return None
-    total = sum(len(d) for _, d in entradas)
-    log(f"    [DISTRO] {nombre}: {len(entradas)} ficheros, {total} B de {meta['distro']}, SHA-256 verificado")
-    return entradas
+    total = sum(len(d) for _, d in entries)
+    log(f"    [DISTRO] {name}: {len(entries)} ficheros, {total} B de {meta['distro']}, SHA-256 verificado")
+    return entries
 
 if __name__ == "__main__":
     dest = Path(sys.argv[1] if len(sys.argv) > 1 else "build/packages")
-    ok = all(obtener(n, dest) is not None for n in BINARIOS)
+    ok = all(get(n, dest) is not None for n in BINARIES)
     sys.exit(0 if ok else 1)

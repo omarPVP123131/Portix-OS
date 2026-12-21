@@ -4,7 +4,7 @@ T-003) (T-272).
 import os
 import time
 
-from .common import GREEN, RED, RESET, VERSION, ejecutar_busybox, registrar_paquete_busybox
+from .common import GREEN, RED, RESET, VERSION, run_busybox, register_package_busybox
 
 
 class PackageSuiteMixin:
@@ -108,9 +108,9 @@ class PackageSuiteMixin:
         print("\n[*] Validating T-029 (BusyBox de Alpine descargado y ejecutado sin modificar):")
         idx_t029_package = self.get_log_len()
         self.execute_and_verify("run pkg install busybox-static", "[+] SHA-256 verificado: ", "T1: busybox-static de Alpine descargado por HTTPS y verificado por SHA-256", timeout=60.0)
-        registrar_paquete_busybox(self, idx_t029_package, "T-029: descarga HTTPS, SHA-256 completo e instalación de BusyBox Alpine")
-        ejecutar_busybox(self, self.send_command, "run /bin/busybox echo HOLA-MUNDO-ALPINE", "HOLA-MUNDO-ALPINE", "T-029: ELF C externo imprime saludo y sale 0")
-        ejecutar_busybox(self, self.send_command, "run /bin/busybox expr 45 + 55", "100", "T-029: ELF C externo calcula 45 + 55 = 100 y sale 0")
+        register_package_busybox(self, idx_t029_package, "T-029: descarga HTTPS, SHA-256 completo e instalación de BusyBox Alpine")
+        run_busybox(self, self.send_command, "run /bin/busybox echo HOLA-MUNDO-ALPINE", "HOLA-MUNDO-ALPINE", "T-029: ELF C externo imprime saludo y sale 0")
+        run_busybox(self, self.send_command, "run /bin/busybox expr 45 + 55", "100", "T-029: ELF C externo calcula 45 + 55 = 100 y sale 0")
 
     def _validate_t1_alpine_ext2(self):
         """Sección «T1 y T-001 (compatibilidad Alpine y ext2)» de la suite."""

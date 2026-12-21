@@ -12,13 +12,13 @@ import re
 import sys
 import unittest
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-NUCLEO = os.path.join(RAIZ, "kernel", "src")
-sys.path.insert(0, os.path.join(RAIZ, "scripts"))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+KERNEL = os.path.join(ROOT, "kernel", "src")
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import posix_suite_sources  # noqa: E402  [T-270] test_posix partido en módulos
 
 # Se usan sin nombrar el módulo desde fuera: por un rasgo o desde su directorio.
-SIN_REFERENCIA_PERMITIDOS = {
+WITHOUT_ALLOWED_REFERENCE = {
     "fs/ramfs_adapter.rs",            # impl FileSystem (vfs lo usa por el rasgo)
     "graphics/driver/mod.rs",         # vacío; el módulo vive en sus hijos
     "graphics/render/mod.rs",
@@ -39,74 +39,74 @@ SIN_REFERENCIA_PERMITIDOS = {
 }
 
 
-def _fuentes():
-    fuentes = {}
-    for d, _, fs in os.walk(NUCLEO):
+def _sources():
+    sources = {}
+    for d, _, fs in os.walk(KERNEL):
         for f in fs:
             if f.endswith(".rs"):
-                ruta = os.path.join(d, f)
-                with open(ruta, encoding="utf-8", errors="replace") as h:
-                    fuentes[ruta] = h.read()
-    return fuentes
+                path = os.path.join(d, f)
+                with open(path, encoding="utf-8", errors="replace") as h:
+                    sources[path] = h.read()
+    return sources
 
 
-class ModulosVivos(unittest.TestCase):
-    def test_cada_modulo_tiene_quien_lo_use(self):
-        fuentes = _fuentes()
-        huerfanos = []
-        for ruta in sorted(fuentes):
-            rel = os.path.relpath(ruta, NUCLEO).replace(os.sep, "/")
-            if rel == "main.rs" or rel in SIN_REFERENCIA_PERMITIDOS:
+class AliveModules(unittest.TestCase):
+    def test_each_module_has_who_use(self):
+        sources = _sources()
+        orphans = []
+        for path in sorted(sources):
+            rel = os.path.relpath(path, KERNEL).replace(os.sep, "/")
+            if rel == "main.rs" or rel in WITHOUT_ALLOWED_REFERENCE:
                 continue
-            base = os.path.basename(ruta)[:-3]
-            modulo = os.path.basename(os.path.dirname(ruta)) if base == "mod" else base
-            alcance = os.path.dirname(ruta) + os.sep if base == "mod" else ruta
-            patron = re.compile(r"\b%s::|use [^;]*\b%s\b" % (re.escape(modulo), re.escape(modulo)))
-            usado = any(patron.search(s) for r, s in fuentes.items()
-                        if not (r == alcance or r.startswith(alcance)))
-            if not usado:
-                huerfanos.append(rel)
-        self.assertEqual(huerfanos, [], "módulos que se compilan y no usa nadie (T-151): %s" % huerfanos)
+            base = os.path.basename(path)[:-3]
+            module = os.path.basename(os.path.dirname(path)) if base == "mod" else base
+            scope = os.path.dirname(path) + os.sep if base == "mod" else path
+            patron = re.compile(r"\b%s::|use [^;]*\b%s\b" % (re.escape(module), re.escape(module)))
+            used = any(patron.search(s) for r, s in sources.items()
+                        if not (r == scope or r.startswith(scope)))
+            if not used:
+                orphans.append(rel)
+        self.assertEqual(orphans, [], "módulos que se compilan y no usa nadie (T-151): %s" % orphans)
 
-    def test_ninguna_cabecera_promete_la_pila_gpu_que_no_existe(self):
-        with open(os.path.join(NUCLEO, "drivers", "gpu", "mod.rs"), encoding="utf-8") as h:
+    def test_none_header_promises_stack_gpu_that_no_exists(self):
+        with open(os.path.join(KERNEL, "drivers", "gpu", "mod.rs"), encoding="utf-8") as h:
             cab = h.read()
-        for promesa in ("TTM", "GEM", "Anillos DMA", "Vallas"):
-            self.assertNotIn(promesa, cab)
+        for promise in ("TTM", "GEM", "Anillos DMA", "Vallas"):
+            self.assertNotIn(promise, cab)
 
 
-class AudioHonesto(unittest.TestCase):
+class HonestAudio(unittest.TestCase):
     def setUp(self):
         self.tp = posix_suite_sources.text()
-        with open(os.path.join(NUCLEO, "drivers", "audio", "mod.rs"), encoding="utf-8") as h:
+        with open(os.path.join(KERNEL, "drivers", "audio", "mod.rs"), encoding="utf-8") as h:
             self.audio = h.read()
 
-    def _bloque(self, n):
+    def _block(self, n):
         i = self.tp.index("// %d. " % n)
-        fin = re.compile(r"\n\s*// \d+\. ").search(self.tp, i + 1)
-        return self.tp[i:fin.start() if fin else len(self.tp)]
+        end = re.compile(r"\n\s*// \d+\. ").search(self.tp, i + 1)
+        return self.tp[i:end.start() if end else len(self.tp)]
 
     @staticmethod
-    def _impreso(codigo):
+    def _printed(code):
         """Solo lo que se imprime: los comentarios pueden citar el texto viejo."""
-        return "\n".join(re.findall(r'(?:println!|write_str)\(\s*"([^"]*)"', codigo))
+        return "\n".join(re.findall(r'(?:println!|write_str)\(\s*"([^"]*)"', code))
 
-    def test_las_pruebas_de_dsp_no_dicen_dma(self):
+    def test_tests_of_dsp_no_say_dma(self):
         for n in (2692, 2693, 2723):
-            b = self._impreso(self._bloque(n)).lower()
+            b = self._printed(self._block(n)).lower()
             self.assertNotIn("dma", b, "TEST %d" % n)
             self.assertNotIn("44.1khz", b, "TEST %d" % n)
 
-    def test_2723_no_aprueba_si_dsp_falla(self):
-        b = self._bloque(2723)
+    def test_2723_no_approves_if_dsp_fails(self):
+        b = self._block(2723)
         self.assertNotIn("unwrap_or(128)", b)
         self.assertNotRegex(b, r"else\s*\{\s*128\s*\}")
 
-    def test_el_arranque_no_anuncia_lo_que_no_existe(self):
-        impreso = self._impreso(self.audio)
-        self.assertIn("[AUDIO]", impreso)
-        self.assertNotIn("pcmC0D0p", impreso)
-        self.assertNotIn("sintetizador", impreso.lower())
+    def test_boot_no_announces_that_no_exists(self):
+        printed = self._printed(self.audio)
+        self.assertIn("[AUDIO]", printed)
+        self.assertNotIn("pcmC0D0p", printed)
+        self.assertNotIn("sintetizador", printed.lower())
 
 
 if __name__ == "__main__":

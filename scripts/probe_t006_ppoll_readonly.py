@@ -6,13 +6,13 @@ import re
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from headless_runner import PortixHeadlessRunner
-from image_paths import dentro_de_dist
+from image_paths import inside_dist
 ROOT=Path(__file__).resolve().parents[1]
 BIN=ROOT/'build/packages/t006-ppoll-readonly';NAME='/usr/local/t006-pollro'
 OK={'time':'[T006-PPOLL-RO-TIME-PASS]','eintr':'[T006-PPOLL-RO-EINTR-PASS]','all':'[T006-PPOLL-RO-PASS]'}
 OLD={'time':('[T006-PPOLL-RO-TIME-OLD] copia fallida reemplazo retorno',85),
      'eintr':('[T006-PPOLL-RO-EINTR-OLD] copia fallida impidio EINTR y handler',86)}
-def evaluar(case,text,console,control):
+def evaluate(case,text,console,control):
     if case not in OK or (control and case=='all'):return False,'caso inválido'
     marker,code=OLD[case] if control else (OK[case],0)
     required=[marker]+([OK['time'],OK['eintr']] if case=='all' else [])
@@ -26,7 +26,7 @@ def evaluar(case,text,console,control):
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--img',type=Path,required=True);ap.add_argument('--serial',type=Path)
     ap.add_argument('--control-v51b',action='store_true');args=ap.parse_args();img=args.img.resolve()
-    if not dentro_de_dist(img) or not img.is_file() or not BIN.is_file():return 1
+    if not inside_dist(img) or not img.is_file() or not BIN.is_file():return 1
     r=None;first=0
     try:
         r=PortixHeadlessRunner(str(img),verbose=False,silicon=True,keep=True);r.start_http_server(port=8000);r.start_qemu()
@@ -40,7 +40,7 @@ def main():
             with r.log_lock:text=r.log[idx:]
             for line in text.splitlines():
                 if 'T006-PPOLL-RO' in line or 'PROC: exit' in line:print(line,flush=True)
-            good,detail=evaluar(c,text,console,args.control_v51b)
+            good,detail=evaluate(c,text,console,args.control_v51b)
             print(f"[{'PASS' if good else 'FAIL'}] {c}: {detail}",flush=True)
             if not good:print(text[-5000:],flush=True);return 2
         print(f"[PASS] timespec solo lectura {'control con fallos esperados' if args.control_v51b else 'candidato'}",flush=True);return 0

@@ -6,10 +6,10 @@ import math, os, shutil
 from .config import (BOOTBIN, BOOT_PART_IMG, BOOT_PART_MB, BUILD, DATA_PART_IMG, DATA_PART_MB, EFIBIN,
                      EXT2_STAGING, KERNELBIN, ROOT, STAGE2BIN)
 from .common import log
-from .reproducible import (_config_openssl, _fat_fecha_fija, _fechas_x509, _ruta_openssl, _source_date_epoch,
-                           _volumen_id_estable)
+from .reproducible import (_config_openssl, _fat_fixed_date, _dates_x509, _path_openssl, _source_date_epoch,
+                           _volume_stable_id)
 from .fat import _check_contiguous_in_fat, _check_pyfatfs, _fat_copy, _fat_mkdir
-from .pki import _clave_fija, _d_de_semilla, _refirmar_certificado_pem
+from .pki import _fixed_key, _d_of_seed, _resign_certified_pem
 from .userland import _compile_rust_modules, _compile_userland_rust
 
 
@@ -21,13 +21,13 @@ def _build_data_part(ks):
     Retorna el numero de sectores de la particion.
     """
     PyFat, PyFatFS = _check_pyfatfs()
-    _restaurar_fecha = _fat_fecha_fija()  # [T-010] fecha FAT constante
+    _restore_date = _fat_fixed_date()  # [T-010] fecha FAT constante
     part_size = DATA_PART_MB * 1024 * 1024
     with open(DATA_PART_IMG, "wb") as f:
         f.truncate(part_size)
     fat = PyFat()
     fat.mkfs(str(DATA_PART_IMG), fat_type=PyFat.FAT_TYPE_FAT32,
-             size=part_size, label="PORTIX_DATA", volume_id=_volumen_id_estable("PORTIX_DATA"))
+             size=part_size, label="PORTIX_DATA", volume_id=_volume_stable_id("PORTIX_DATA"))
     fat.close()
 
     fs = PyFatFS(str(DATA_PART_IMG), encoding="utf-8")
@@ -63,15 +63,15 @@ def _build_data_part(ks):
             ext.write_text("subjectAltName=DNS:repo.portix.local,DNS:localhost,IP:10.0.2.2,IP:127.0.0.1,IP:::1,IP:fec0::2\nbasicConstraints=CA:FALSE\n")
             # [T-010] clave derivada de semilla fija y serial fijo: sin esto la CA
             # cambiaba en cada construccion (clave nueva y serial aleatorio).
-            _clave_fija(ca_key, "ca-rsa")
-            _clave_fija(srv_key, "srv-rsa")
-            _nb, _na = _fechas_x509(_source_date_epoch(), 3650)
+            _fixed_key(ca_key, "ca-rsa")
+            _fixed_key(srv_key, "srv-rsa")
+            _nb, _na = _dates_x509(_source_date_epoch(), 3650)
             cmds = [
-                [_ruta_openssl(), "req", "-x509", "-new", "-key", str(ca_key), "-nodes", "-sha256",
+                [_path_openssl(), "req", "-x509", "-new", "-key", str(ca_key), "-nodes", "-sha256",
                  "-set_serial", "0x1001", "-not_before", _nb, "-not_after", _na,
                  "-subj", "/CN=Portix Repo CA/O=Portix OS", "-out", str(ca_crt),
                  "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=keyCertSign,cRLSign"],
-                [_ruta_openssl(), "req", "-new", "-key", str(srv_key), "-nodes",
+                [_path_openssl(), "req", "-new", "-key", str(srv_key), "-nodes",
                  "-subj", "/CN=repo.portix.local/O=Portix OS", "-out", str(tls_dir / "server.csr")],
                 ["openssl", "x509", "-req", "-sha256", "-not_before", _nb, "-not_after", _na, "-in", str(tls_dir / "server.csr"),
                  "-CA", str(ca_crt), "-CAkey", str(ca_key), "-set_serial", "0x1337", "-out", str(srv_crt), "-extfile", str(ext)],
@@ -87,13 +87,13 @@ def _build_data_part(ks):
         ec_ca_key, ec_ca_crt = tls_dir / "ec-ca.key", tls_dir / "ec-ca.crt"
         ec_key, ec_crt = tls_dir / "ec-server.key", tls_dir / "ec-server.crt"
         if not (ec_ca_crt.exists() and ec_crt.exists()):
-            _clave_fija(ec_ca_key, "ca-ec", curva=True)     # [T-010] no aleatorias
-            _clave_fija(ec_key, "srv-ec", curva=True)
+            _fixed_key(ec_ca_key, "ca-ec", curve=True)     # [T-010] no aleatorias
+            _fixed_key(ec_key, "srv-ec", curve=True)
             ext = tls_dir / "san.cnf"
             if not ext.exists():
                 ext.write_text("subjectAltName=DNS:repo.portix.local,DNS:localhost,IP:10.0.2.2,IP:127.0.0.1,IP:::1,IP:fec0::2\nbasicConstraints=CA:FALSE\n")
             cmds = [
-                [_ruta_openssl(), "req", "-x509", "-new", "-key", str(ec_ca_key), "-sha256",
+                [_path_openssl(), "req", "-x509", "-new", "-key", str(ec_ca_key), "-sha256",
                  "-config", str(_config_openssl()), "-set_serial", "0x1002",
                  "-not_before", _nb, "-not_after", _na,
                  "-subj", "/CN=Portix EC CA/O=Portix OS", "-out", str(ec_ca_crt),
@@ -114,7 +114,7 @@ def _build_data_part(ks):
         # [mTLS] certificado de CLIENTE firmado por 'Portix EC CA'
         cl_key, cl_crt = tls_dir / "client.key", tls_dir / "client.crt"
         if not cl_crt.exists():
-            _clave_fija(cl_key, "cl-ec", curva=True)
+            _fixed_key(cl_key, "cl-ec", curve=True)
             cl_ext = tls_dir / "client.cnf"
             cl_ext.write_text("extendedKeyUsage=clientAuth\nbasicConstraints=CA:FALSE\n")
             cmds = [
@@ -130,10 +130,10 @@ def _build_data_part(ks):
         # [HTTPD-TLS] identidad de SERVIDOR Ed25519 (hoja con SAN) firmada por 'Portix EC CA'
         ed_key, ed_crt = tls_dir / "ed-server.key", tls_dir / "ed-server.crt"
         if not ed_crt.exists():
-            _clave_fija(ed_key, "ed25519-server")           # [T-010] nombre = tipo de clave
+            _fixed_key(ed_key, "ed25519-server")           # [T-010] nombre = tipo de clave
             cmds = [
                 ["openssl", "req", "-new", "-key", str(ed_key), "-subj", "/CN=ed.portix.local/O=Portix OS", "-out", str(tls_dir / "ed-server.csr")],
-                [_ruta_openssl(), "x509", "-req", "-sha256", "-not_before", _nb, "-not_after", _na,
+                [_path_openssl(), "x509", "-req", "-sha256", "-not_before", _nb, "-not_after", _na,
                  "-in", str(tls_dir / "ed-server.csr"),
                  "-CA", str(ec_ca_crt), "-CAkey", str(ec_ca_key), "-set_serial", "0x1337", "-out", str(ed_crt), "-extfile", str(tls_dir / "san.cnf")],
             ]
@@ -144,34 +144,34 @@ def _build_data_part(ks):
             log("    [PKI] certificado de servidor 'ed.portix.local' (Ed25519) generado y firmado por 'Portix EC CA'")
         # [mTLS] identidades de cliente RSA 2048 y Ed25519, firmadas por la misma 'Portix EC CA'
         extra_ids = []
-        for nombre in ("client-rsa", "client-ed25519"):
-            k, c = tls_dir / f"{nombre}.key", tls_dir / f"{nombre}.crt"
+        for name in ("client-rsa", "client-ed25519"):
+            k, c = tls_dir / f"{name}.key", tls_dir / f"{name}.crt"
             if not c.exists():
-                _clave_fija(k, nombre, curva=False)  # [T-010] RSA o Ed25519 segun la semilla
+                _fixed_key(k, name, curve=False)  # [T-010] RSA o Ed25519 segun la semilla
                 cl_ext = tls_dir / "client.cnf"
                 if not cl_ext.exists(): cl_ext.write_text("extendedKeyUsage=clientAuth\nbasicConstraints=CA:FALSE\n")
                 cmds = [
-                    ["openssl", "req", "-new", "-key", str(k), "-subj", f"/CN=portix-{nombre}/O=Portix OS", "-out", str(tls_dir / f"{nombre}.csr")],
-                    ["openssl", "x509", "-req", "-sha256", "-not_before", _nb, "-not_after", _na, "-in", str(tls_dir / f"{nombre}.csr"),
+                    ["openssl", "req", "-new", "-key", str(k), "-subj", f"/CN=portix-{name}/O=Portix OS", "-out", str(tls_dir / f"{name}.csr")],
+                    ["openssl", "x509", "-req", "-sha256", "-not_before", _nb, "-not_after", _na, "-in", str(tls_dir / f"{name}.csr"),
                      "-CA", str(ec_ca_crt), "-CAkey", str(ec_ca_key), "-set_serial", "0x1337", "-out", str(c), "-extfile", str(cl_ext)],
                 ]
                 for cmd in cmds:
                     r = _sp.run(cmd, capture_output=True, text=True)
                     if r.returncode != 0:
                         raise SystemExit(f"[PKI] openssl fallo: {' '.join(cmd[:3])}\n{r.stderr}")
-                log(f"    [PKI] certificado de cliente '{nombre}' (mTLS) generado y firmado por 'Portix EC CA'")
-            extra_ids.append((nombre, k, c))
+                log(f"    [PKI] certificado de cliente '{name}' (mTLS) generado y firmado por 'Portix EC CA'")
+            extra_ids.append((name, k, c))
         # [T-010] `openssl x509 -req` firma ECDSA con nonce aleatorio: la firma (y su
         # longitud) cambia en cada construccion. Se recalcula con RFC 6979 conservando
         # el TBS que redacto openssl. Solo la CA EC y sus hojas son ECDSA; los
         # certificados Ed25519 y RSA ya son deterministas por construccion.
-        _refirmar_certificado_pem(ec_ca_crt, _d_de_semilla("ca-ec"))
+        _resign_certified_pem(ec_ca_crt, _d_of_seed("ca-ec"))
         # Las hojas las firma la CLAVE DE LA CA (no la suya): con la clave de la hoja
         # el certificado seria ilegible para la cadena (openssl: signature failure).
         for _crt in (ec_crt, cl_crt, ed_crt,
                      tls_dir / "client-rsa.crt", tls_dir / "client-ed25519.crt"):
             if _crt.exists():
-                _refirmar_certificado_pem(_crt, _d_de_semilla("ca-ec"))
+                _resign_certified_pem(_crt, _d_of_seed("ca-ec"))
         roots_dir = ROOT / "userland" / "etc" / "ssl" / "roots"
         ca_certs_pem = b""
         for pem in sorted(roots_dir.glob("*.pem")):
@@ -210,10 +210,10 @@ def _build_data_part(ks):
         with fs.openbin("/etc/ssl/certs/client.crt", "w") as f: f.write(cl_crt.read_bytes())
         with fs.openbin("/etc/ssl/private/client.key", "w") as f: f.write(cl_key.read_bytes())
         log("  FAT create /etc/ssl/certs/client.crt + /etc/ssl/private/client.key (identidad mTLS 'portix-client')")
-        for nombre, k, c in extra_ids:
-            with fs.openbin(f"/etc/ssl/certs/{nombre}.crt", "w") as f: f.write(c.read_bytes())
-            with fs.openbin(f"/etc/ssl/private/{nombre}.key", "w") as f: f.write(k.read_bytes())
-            log(f"  FAT create /etc/ssl/certs/{nombre}.crt + /etc/ssl/private/{nombre}.key (identidad mTLS)")
+        for name, k, c in extra_ids:
+            with fs.openbin(f"/etc/ssl/certs/{name}.crt", "w") as f: f.write(c.read_bytes())
+            with fs.openbin(f"/etc/ssl/private/{name}.key", "w") as f: f.write(k.read_bytes())
+            log(f"  FAT create /etc/ssl/certs/{name}.crt + /etc/ssl/private/{name}.key (identidad mTLS)")
         log("  FAT create /etc/ssl/certs/server.crt + /etc/ssl/private/server.key (reales)")
 
         # Identidad de maquina + bus IBus: SDL2 (backends wayland) lee
@@ -510,37 +510,37 @@ fn main() {
         _compile_rust_modules(fs)
         # [CICLO 51 / L3] El MISMO arbol se exporta a un directorio del anfitrion
         # para construir con el la raiz ext2 (`mke2fs -d`).
-        _exportar_arbol_fat(fs, EXT2_STAGING)
+        _export_tree_fat(fs, EXT2_STAGING)
     finally:
         fs.close()
-        _restaurar_fecha()  # [T-010] restaurar DosDateTime
+        _restore_date()  # [T-010] restaurar DosDateTime
 
     part_sectors = DATA_PART_IMG.stat().st_size // 512
     log(f"[OK]    Particion FAT32: {DATA_PART_MB} MB ({part_sectors} sectores)")
     return part_sectors
 
-def _exportar_arbol_fat(fatfs, destino):
+def _export_tree_fat(fatfs, destination):
     """Copia recursivamente el contenido de la FAT recien poblada a `destino`
     (directorio del anfitrion), conservando la jerarquia. Los ejecutables de
     /bin y /lib quedan 0755; el resto 0644."""
-    if destino.exists():
-        shutil.rmtree(destino)
-    destino.mkdir(parents=True)
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
     n = 0
-    for ruta, dirs, ficheros in fatfs.walk("/"):
-        d = destino / ruta.lstrip("/")
+    for path, dirs, files in fatfs.walk("/"):
+        d = destination / path.lstrip("/")
         d.mkdir(parents=True, exist_ok=True)
         for sub in dirs:
             (d / sub.name).mkdir(parents=True, exist_ok=True)
-        for f in ficheros:
-            origen = (ruta.rstrip("/") + "/" + f.name)
-            datos = fatfs.readbytes(origen)
+        for f in files:
+            origin = (path.rstrip("/") + "/" + f.name)
+            data = fatfs.readbytes(origin)
             dst = d / f.name
-            dst.write_bytes(datos)
-            ejecutable = ruta.startswith("/bin") or ruta.startswith("/lib") or ruta.startswith("/usr/bin") or ruta.startswith("/sbin") or datos[:4] == b"\x7fELF"
-            os.chmod(dst, 0o755 if ejecutable else 0o644)
+            dst.write_bytes(data)
+            executable = path.startswith("/bin") or path.startswith("/lib") or path.startswith("/usr/bin") or path.startswith("/sbin") or data[:4] == b"\x7fELF"
+            os.chmod(dst, 0o755 if executable else 0o644)
             n += 1
-    log(f"  arbol exportado para la raiz ext2: {n} ficheros -> {destino}")
+    log(f"  arbol exportado para la raiz ext2: {n} ficheros -> {destination}")
 
 def _build_boot_part():
     """[CICLO 51 / L3c] FAT32 de arranque montada por el nucleo en /boot (solo
@@ -549,14 +549,14 @@ def _build_boot_part():
     UEFI lo lee por clusteres), de modo que portix.img arranca en BIOS y en UEFI.
     El sistema de ficheros raiz es la particion ext2."""
     PyFat, PyFatFS = _check_pyfatfs()
-    _restaurar_fecha = _fat_fecha_fija()  # [T-010] fecha FAT constante
-    necesario = 2 * KERNELBIN.stat().st_size + (EFIBIN.stat().st_size if EFIBIN.exists() else 0)
-    size = max(BOOT_PART_MB, math.ceil(necesario / 1048576) + 8) * 1024 * 1024
+    _restore_date = _fat_fixed_date()  # [T-010] fecha FAT constante
+    needed = 2 * KERNELBIN.stat().st_size + (EFIBIN.stat().st_size if EFIBIN.exists() else 0)
+    size = max(BOOT_PART_MB, math.ceil(needed / 1048576) + 8) * 1024 * 1024
     with open(BOOT_PART_IMG, "wb") as f:
         f.truncate(size)
     fat = PyFat()
     fat.mkfs(str(BOOT_PART_IMG), fat_type=PyFat.FAT_TYPE_FAT32, size=size, label="PORTIX_BOOT",
-             volume_id=_volumen_id_estable("PORTIX_BOOT"))
+             volume_id=_volume_stable_id("PORTIX_BOOT"))
     fat.close()
     fs = PyFatFS(str(BOOT_PART_IMG), encoding="utf-8")
     try:
@@ -578,7 +578,7 @@ def _build_boot_part():
                     b"El sistema de ficheros raiz es la particion ext2 (portix-root).\n")
     finally:
         fs.close()
-        _restaurar_fecha()  # [T-010] restaurar DosDateTime
+        _restore_date()  # [T-010] restaurar DosDateTime
     if EFIBIN.exists():
         _check_contiguous_in_fat(BOOT_PART_IMG, b"PORTIX     ", b"KERNEL  BIN")
     n = BOOT_PART_IMG.stat().st_size // 512

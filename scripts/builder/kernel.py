@@ -17,27 +17,27 @@ from . import state
 # Compilación
 # ─────────────────────────────────────────────────────────────────────────────
 
-def fecha_de_la_fuente(generado, *fuentes):
+def source_date(generated, *sources):
     """[2.2.0] El fichero generado toma la fecha de su fuente más reciente.
 
     cargo decide por fechas: `smp_trampoline.bin` (include_bytes! de smp.rs)
     reensamblado con fecha de ahora recompilaba el núcleo entero en cada build,
     y en la CI siempre (build/ empieza vacío). Con la fecha de la fuente, sólo
     un cambio real en el .asm lo invalida (ver scripts/ci_source_cache.py)."""
-    t = max(Path(f).stat().st_mtime for f in fuentes)
-    os.utime(generado, (t, t))
+    t = max(Path(f).stat().st_mtime for f in sources)
+    os.utime(generated, (t, t))
 
 
-def enlazar_si_cambia_lo_que_cargo_no_ve(elf):
+def link_if_changed_behind_cargo(elf):
     """[2.2.0] isr.o y linker.ld entran al enlace por `link-arg`/`-T`, que cargo
     no vigila: si alguno es más nuevo que el núcleo enlazado, se marca main.rs
     para que cargo lo vuelva a compilar y enlazar. (Antes lo tapaba que el
     núcleo se recompilaba siempre.)"""
     if not elf.exists():
         return
-    hecho = elf.stat().st_mtime
+    done = elf.stat().st_mtime
     for f in (ISROBJ, KERNEL_DIR/"linker.ld", TARGET_JSON_PATH):
-        if Path(f).exists() and Path(f).stat().st_mtime > hecho:
+        if Path(f).exists() and Path(f).stat().st_mtime > done:
             log(f"  {Path(f).name} cambió: se vuelve a enlazar el núcleo")
             os.utime(KERNEL_DIR/"src"/"main.rs")
             return
@@ -50,11 +50,11 @@ def assemble_boot():
     if sz != 512: log(f"[ERROR] boot.bin={sz}B (esperado 512)"); sys.exit(1)
     log("[OK]    boot.bin — 512 bytes")
     run(["nasm","-f","elf64", f"-i{KERNEL_DIR}/src/arch/", KERNEL_DIR/"src"/"arch"/"isr.asm","-o",ISROBJ])
-    fecha_de_la_fuente(ISROBJ, *(KERNEL_DIR/"src"/"arch"/f for f in ("isr.asm", "isr_macros.inc")))  # T-262
+    source_date(ISROBJ, *(KERNEL_DIR/"src"/"arch"/f for f in ("isr.asm", "isr_macros.inc")))  # T-262
     log(f"[OK]    isr.o — {ISROBJ.stat().st_size} bytes")
     # T-025: trampolín de arranque de los AP (binario plano, lo embebe smp.rs)
     run(["nasm","-f","bin", KERNEL_DIR/"src"/"arch"/"smp_trampoline.asm","-o",TRAMPOLINBIN])
-    fecha_de_la_fuente(TRAMPOLINBIN, KERNEL_DIR/"src"/"arch"/"smp_trampoline.asm")
+    source_date(TRAMPOLINBIN, KERNEL_DIR/"src"/"arch"/"smp_trampoline.asm")
     tsz = TRAMPOLINBIN.stat().st_size
     if tsz != 4096: log(f"[ERROR] smp_trampoline.bin={tsz}B (esperado 4096)"); sys.exit(1)
     log(f"[OK]    smp_trampoline.bin — {tsz} bytes")
@@ -65,7 +65,7 @@ def assemble_boot():
              BOOT_DIR/"stage2.asm","-o",STAGE2BIN])
         log(f"[OK]    pre-stage2.bin — {STAGE2BIN.stat().st_size} bytes")
 
-def preparar_hello_kernel():
+def prepare_hello_kernel():
     """Genera el ELF mínimo embebido sin depender del hello del userland.
 
     Sólo reemplaza el destino si los bytes cambiaron: así una build incremental
@@ -74,26 +74,26 @@ def preparar_hello_kernel():
     """
     BUILD.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(prefix=".hello-kernel-", suffix=".tmp",
-                                     dir=BUILD, delete=False) as archivo:
-        temporal = Path(archivo.name)
+                                     dir=BUILD, delete=False) as file:
+        temporal = Path(file.name)
     try:
         run([sys.executable, ROOT / "scripts" / "mkhello.py", temporal])
-        contenido = temporal.read_bytes()
-        if len(contenido) < 64 or not contenido.startswith(b"\x7fELF"):
+        content = temporal.read_bytes()
+        if len(content) < 64 or not content.startswith(b"\x7fELF"):
             raise RuntimeError("El generador del fallback del kernel no produjo una cabecera ELF mínima")
-        if not HELLO_KERNEL_ELF.is_file() or HELLO_KERNEL_ELF.read_bytes() != contenido:
+        if not HELLO_KERNEL_ELF.is_file() or HELLO_KERNEL_ELF.read_bytes() != content:
             os.replace(temporal, HELLO_KERNEL_ELF)
             # Sólo depende de mkhello.py: en la CI (build/ vacío) no invalida el núcleo.
-            fecha_de_la_fuente(HELLO_KERNEL_ELF, ROOT / "scripts" / "mkhello.py")
-            log(f"[OK]    fallback del kernel actualizado — {len(contenido)} bytes")
+            source_date(HELLO_KERNEL_ELF, ROOT / "scripts" / "mkhello.py")
+            log(f"[OK]    fallback del kernel actualizado — {len(content)} bytes")
         else:
-            log(f"[OK]    fallback del kernel sin cambios — {len(contenido)} bytes")
+            log(f"[OK]    fallback del kernel sin cambios — {len(content)} bytes")
     finally:
         temporal.unlink(missing_ok=True)
 
 
 def build_kernel():
-    preparar_hello_kernel()
+    prepare_hello_kernel()
     step("COMPILANDO KERNEL RUST")
     if not TARGET_JSON_PATH.exists():
         TARGET_JSON_PATH.write_text(TARGET_JSON_CONTENT)
@@ -106,7 +106,7 @@ def build_kernel():
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(
         encoded_flags + extra_flags + ["-C", f"link-arg={ISROBJ}"]
     )
-    enlazar_si_cambia_lo_que_cargo_no_ve(KERNEL_DIR/"target"/TARGET_JSON_NAME/"release"/"kernel")
+    link_if_changed_behind_cargo(KERNEL_DIR/"target"/TARGET_JSON_NAME/"release"/"kernel")
     run(["cargo",TOOLCHAIN,"build","--release",
          "-Z","build-std=core,alloc","-Z","json-target-spec",
          "--target",str(TARGET_JSON_PATH)], cwd=str(KERNEL_DIR), env=env)
@@ -133,9 +133,9 @@ def build_kernel():
         m = _re.search(r"^([0-9a-f]+) B __bss_end", nm_out, _re.M)
         # [2.2.0] El fin real de la imagen en memoria es la pila de arranque
         # (`.stack`, 512 KiB NOLOAD tras el .bss): también la toca el núcleo.
-        m_pila = _re.search(r"^([0-9a-f]+) [A-Za-z] __stack_top", nm_out, _re.M)
-        if m_pila:
-            m = m_pila
+        m_stack = _re.search(r"^([0-9a-f]+) [A-Za-z] __stack_top", nm_out, _re.M)
+        if m_stack:
+            m = m_stack
         if m:
             bss_end_phys = int(m.group(1),16) - 0xFFFFFFFF80000000
             BOOTINFO_PHYS = 0xE00000
@@ -180,23 +180,23 @@ def assemble_stage2(ks):
     # No invalidar include_bytes! por un mtime nuevo con bytes idénticos, y no
     # destruir el stage2 anterior si falla NASM o produce un tamaño incorrecto.
     with tempfile.NamedTemporaryFile(prefix=".stage2-", suffix=".tmp",
-                                     dir=BUILD, delete=False) as archivo:
-        temporal = Path(archivo.name)
+                                     dir=BUILD, delete=False) as file:
+        temporal = Path(file.name)
     try:
         run(["nasm","-f","bin","-w-implicit-abs-deprecated", f"-i{BOOT_DIR}/",  # T-262: boot/stage2/*.inc
              f"-DKERNEL_SECTORS={ks}", f"-DKERNEL_LBA={KERNEL_LBA_START}",
              BOOT_DIR/"stage2.asm","-o",temporal])
-        contenido = temporal.read_bytes()
-        sz = len(contenido)
+        content = temporal.read_bytes()
+        sz = len(content)
         exp = STAGE2_SECTORS*512
         if sz != exp:
             raise RuntimeError(f"stage2={sz}B (esperado {exp})")
-        if not STAGE2BIN.is_file() or STAGE2BIN.read_bytes() != contenido:
+        if not STAGE2BIN.is_file() or STAGE2BIN.read_bytes() != content:
             os.replace(temporal, STAGE2BIN)
-            cambio = "actualizado"
+            change = "actualizado"
         else:
-            cambio = "sin cambios"
-        log(f"[OK]    stage2.bin {cambio} — {sz}B ({STAGE2_SECTORS} sectores)")
+            change = "sin cambios"
+        log(f"[OK]    stage2.bin {change} — {sz}B ({STAGE2_SECTORS} sectores)")
     finally:
         temporal.unlink(missing_ok=True)
 
@@ -210,7 +210,7 @@ def build_kernel_y_stage2():
     """
     if not STAGE2BIN.is_file():
         raise RuntimeError("Falta stage2 inicial; ejecutar assemble_boot primero")
-    sectores = build_kernel()
-    assemble_stage2(sectores)
-    log(f"[OK]    kernel {sectores} sectores; stage2 ensamblado para ese tamano")
-    return sectores
+    sectors = build_kernel()
+    assemble_stage2(sectors)
+    log(f"[OK]    kernel {sectors} sectores; stage2 ensamblado para ese tamano")
+    return sectors

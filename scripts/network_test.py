@@ -16,27 +16,27 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from headless_runner import PortixHeadlessRunner, DIST_IMAGES  # noqa: E402
 
-MARCA = {"e1000": "e1000 initialized", "pcnet": "PCnet inicializada", "virtio-net-pci": "virtio-net inicializada"}
+MARK = {"e1000": "e1000 initialized", "pcnet": "PCnet inicializada", "virtio-net-pci": "virtio-net inicializada"}
 
 
-def probar(nic: str) -> bool:
+def try_it(nic: str) -> bool:
     os.environ["PORTIX_NIC"] = nic
     r = PortixHeadlessRunner(os.path.join(DIST_IMAGES, "portix.img"), silicon=False)
     try:
         r.start_http_server(port=8000)
         r.start_qemu()
         res = {"pid1": r.wait_for_pattern("init process PID=1 registered", timeout=180)[0]}
-        res["tarjeta"] = r.wait_for_pattern(MARCA[nic], timeout=5)[0]
+        res["tarjeta"] = r.wait_for_pattern(MARK[nic], timeout=5)[0]
         res["dhcp"] = r.wait_for_pattern("Lease Bound", timeout=60)[0]
         res["resolv.conf"] = r.wait_for_pattern("/etc/resolv.conf actualizado", timeout=30)[0]
-        for orden, patron, clave in [
+        for command, patron, key in [
             ("run curl http://10.0.2.2:8000/index.txt", "HTTP/1.0 200 OK", "http_anfitrion"),
             ("run curl http://deb.debian.org/debian/", "registro A recibido", "dns_real"),
             ("ifconfig", "RX packets", "ifconfig"),
         ]:
             i = r.get_log_len()
-            r.send_command(orden)
-            res[clave] = r.wait_for_pattern(patron, start_idx=i, timeout=60)[0]
+            r.send_command(command)
+            res[key] = r.wait_for_pattern(patron, start_idx=i, timeout=60)[0]
             time.sleep(2)
     finally:
         r.close()
@@ -46,9 +46,9 @@ def probar(nic: str) -> bool:
 
 
 def main() -> int:
-    nics = sys.argv[1:] or list(MARCA)
-    resultados = [probar(n) for n in nics]
-    return 0 if all(resultados) else 1
+    nics = sys.argv[1:] or list(MARK)
+    results = [try_it(n) for n in nics]
+    return 0 if all(results) else 1
 
 
 if __name__ == "__main__":

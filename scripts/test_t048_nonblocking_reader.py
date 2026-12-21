@@ -14,7 +14,7 @@ bloqueado dentro de `os.read` también está "vivo". Se escribe un dato DESPUÉS
 y se exige que llegue a `self.log`.
 
 Control negativo verificado a mano: con `os.set_blocking(fd, False)` sustituido por
-`pass`, `test_borde_64k_no_bloquea` y `test_borde_seguido_de_mas_datos` fallan, y el
+`pass`, `test_edge_64k_no_blocks` y `test_edge_followed_of_more_data` fallan, y el
 proceso se queda colgado en `os.read` si no se pone plazo.
 """
 import os
@@ -29,22 +29,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import headless_runner as hr
 
 
-class _ProcFalso:
+class _FakeProc:
     """Lo mínimo que `_reader` consulta de `self.proc`.
 
     `poll()` refleja el estado real del hijo: cuando se le mata, `_reader` sale por
     su condición de bucle igual que con el QEMU auténtico.
     """
 
-    def __init__(self, hijo):
-        self.hijo = hijo
-        self.stdout = hijo.stdout
+    def __init__(self, child):
+        self.child = child
+        self.stdout = child.stdout
 
     def poll(self):
-        return self.hijo.poll()
+        return self.child.poll()
 
 
-def _runner_minimo(proc):
+def _runner_minimum(proc):
     """Instancia real de la clase, sin lanzar QEMU ni abrir puertos."""
     r = object.__new__(hr.PortixHeadlessRunner)
     r.proc = proc
@@ -58,84 +58,84 @@ def _runner_minimo(proc):
     return r
 
 
-def _hijo(codigo):
-    return subprocess.Popen([sys.executable, "-c", codigo],
+def _child(code):
+    return subprocess.Popen([sys.executable, "-c", code],
                             stdout=subprocess.PIPE,
                             stdin=subprocess.PIPE, bufsize=0)
 
 
-class T048LectorSinBloqueo(unittest.TestCase):
+class T048NonBlockingReader(unittest.TestCase):
     def setUp(self):
-        self.hijos = []
+        self.children = []
 
     def tearDown(self):
-        for p in self.hijos:
+        for p in self.children:
             try:
                 p.kill()
                 p.wait(timeout=5)
             except Exception:
                 pass
 
-    def _arrancar(self, hijo):
-        self.hijos.append(hijo)
-        r = _runner_minimo(_ProcFalso(hijo))
+    def _boot(self, child):
+        self.children.append(child)
+        r = _runner_minimum(_FakeProc(child))
         h = threading.Thread(target=r._reader, daemon=True)
         h.start()
         return r, h
 
-    def _esperar(self, cond, plazo=5.0):
-        fin = time.monotonic() + plazo
-        while time.monotonic() < fin:
+    def _wait(self, cond, deadline=5.0):
+        end = time.monotonic() + deadline
+        while time.monotonic() < end:
             if cond():
                 return True
             time.sleep(0.02)
         return cond()
 
-    def test_borde_64k_no_bloquea(self):
+    def test_edge_64k_no_blocks(self):
         """El caso exacto del defecto: ráfaga de 65536 bytes, luego un dato más."""
-        hijo = _hijo(
+        child = _child(
             "import os,sys,time\n"
             "os.write(1, b'A' * (1 << 16))\n"      # borde exacto
             "time.sleep(0.5)\n"
             "os.write(1, b'PROGRESO-TRAS-BORDE')\n"
             "time.sleep(3600)\n")
-        r, h = self._arrancar(hijo)
-        self.assertTrue(self._esperar(lambda: r._reader_bytes >= (1 << 16)),
+        r, h = self._boot(child)
+        self.assertTrue(self._wait(lambda: r._reader_bytes >= (1 << 16)),
                         "el lector no capturó los 65536 bytes")
         self.assertTrue(
-            self._esperar(lambda: "PROGRESO-TRAS-BORDE" in r.log, plazo=6.0),
+            self._wait(lambda: "PROGRESO-TRAS-BORDE" in r.log, deadline=6.0),
             "el lector no progresó tras el borde de 64 KiB (bloqueado en os.read)")
 
-    def test_borde_seguido_de_mas_datos(self):
+    def test_edge_followed_of_more_data(self):
         """Tras varias ráfagas exactas, los datos posteriores siguen llegando."""
-        hijo = _hijo(
+        child = _child(
             "import os,sys,time\n"
             "for _ in range(3):\n"
             "    os.write(1, b'A' * (1 << 16))\n"
             "time.sleep(0.4)\n"
             "os.write(1, b'COLA-FINAL')\n"
             "time.sleep(3600)\n")
-        r, h = self._arrancar(hijo)
-        self.assertTrue(self._esperar(lambda: r._reader_bytes >= (3 << 16), plazo=10.0),
+        r, h = self._boot(child)
+        self.assertTrue(self._wait(lambda: r._reader_bytes >= (3 << 16), deadline=10.0),
                         f"capturado {r._reader_bytes} de {3 << 16}")
-        self.assertTrue(self._esperar(lambda: "COLA-FINAL" in r.log, plazo=6.0),
+        self.assertTrue(self._wait(lambda: "COLA-FINAL" in r.log, deadline=6.0),
                         "la cola posterior a las ráfagas nunca llegó")
 
-    def test_multiples_rafagas_de_64k(self):
+    def test_multiple_bursts_of_64k(self):
         """Cuatro ráfagas exactas seguidas: todas quedan capturadas."""
-        hijo = _hijo(
+        child = _child(
             "import os,sys,time\n"
             "for _ in range(4):\n"
             "    os.write(1, b'B' * (1 << 16))\n"
             "time.sleep(3600)\n")
-        r, h = self._arrancar(hijo)
+        r, h = self._boot(child)
         total = 4 << 16
-        self.assertTrue(self._esperar(lambda: r._reader_bytes >= total, plazo=10.0),
+        self.assertTrue(self._wait(lambda: r._reader_bytes >= total, deadline=10.0),
                         f"capturado {r._reader_bytes} de {total}")
 
-    def test_no_pierde_bytes_al_cerrar(self):
+    def test_no_loses_bytes_to_close(self):
         """Al terminar el hijo, el lector sale limpio y sin perder el último tramo."""
-        hijo = _hijo(
+        child = _child(
             "import os,sys,time\n"
             "os.write(1, b'X' * 1000)\n"
             # El hijo NO muere de inmediato: si el pipe se cierra antes de que el
@@ -143,8 +143,8 @@ class T048LectorSinBloqueo(unittest.TestCase):
             # llegar a drenar y la prueba mediría una carrera del propio test,
             # no el comportamiento del lector.
             "time.sleep(0.4)\n")
-        r, h = self._arrancar(hijo)
-        self.assertTrue(self._esperar(lambda: r._reader_bytes >= 1000, plazo=5.0))
+        r, h = self._boot(child)
+        self.assertTrue(self._wait(lambda: r._reader_bytes >= 1000, deadline=5.0))
         h.join(timeout=5.0)
         self.assertFalse(h.is_alive(), "el lector no terminó tras cerrarse el pipe")
         self.assertIn("X" * 1000, r.log)

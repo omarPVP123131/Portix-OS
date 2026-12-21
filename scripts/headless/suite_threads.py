@@ -5,7 +5,7 @@ import os
 import subprocess
 import time
 
-from .common import AVISOS_C, GREEN, RED, RESET, SCRIPTS_DIR
+from .common import WARNINGS_C, GREEN, RED, RESET, SCRIPTS_DIR
 
 
 class ThreadSuiteMixin:
@@ -24,7 +24,7 @@ class ThreadSuiteMixin:
         _t005_src = os.path.join(os.path.dirname(SCRIPTS_DIR), "scripts", "guest_probes", "t005_threads.c")
         _t005_bin = os.path.join(os.path.dirname(SCRIPTS_DIR), "build", "packages", "t005_threads")
         try:
-            _cc = subprocess.run(["gcc", "-O1", "-static", "-pthread", *AVISOS_C, "-o", _t005_bin, _t005_src], capture_output=True, text=True, timeout=120)
+            _cc = subprocess.run(["gcc", "-O1", "-static", "-pthread", *WARNINGS_C, "-o", _t005_bin, _t005_src], capture_output=True, text=True, timeout=120)
             _ok_cc = _cc.returncode == 0 and os.path.isfile(_t005_bin)
         except Exception:
             _ok_cc = False
@@ -59,7 +59,7 @@ class ThreadSuiteMixin:
         _t017_src = os.path.join(os.path.dirname(SCRIPTS_DIR), "scripts", "guest_probes", "t017_exec_thread.c")
         _t017_bin = os.path.join(os.path.dirname(SCRIPTS_DIR), "build", "packages", "t017_exec_thread")
         try:
-            _cc = subprocess.run(["gcc", "-O1", "-static", "-pthread", *AVISOS_C, "-o", _t017_bin, _t017_src], capture_output=True, text=True, timeout=120)
+            _cc = subprocess.run(["gcc", "-O1", "-static", "-pthread", *WARNINGS_C, "-o", _t017_bin, _t017_src], capture_output=True, text=True, timeout=120)
             _ok_cc = _cc.returncode == 0 and os.path.isfile(_t017_bin)
         except Exception:
             _ok_cc = False
@@ -225,7 +225,7 @@ class ThreadSuiteMixin:
         _t018_src = os.path.join(os.path.dirname(SCRIPTS_DIR), "scripts", "guest_probes", "t018_futex_pi.c")
         _t018_bin = os.path.join(os.path.dirname(SCRIPTS_DIR), "build", "packages", "t018_futex_pi")
         try:
-            _cc = subprocess.run(["gcc", "-O1", "-static", "-pthread", *AVISOS_C, "-o", _t018_bin, _t018_src], capture_output=True, text=True, timeout=120)
+            _cc = subprocess.run(["gcc", "-O1", "-static", "-pthread", *WARNINGS_C, "-o", _t018_bin, _t018_src], capture_output=True, text=True, timeout=120)
             _ok_cc = _cc.returncode == 0 and os.path.isfile(_t018_bin)
         except Exception:
             _ok_cc = False

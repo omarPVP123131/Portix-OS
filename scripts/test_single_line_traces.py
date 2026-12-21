@@ -18,30 +18,30 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from headless.source import suite_source  # noqa: E402  [T-272] el runner es un paquete
 
-RAIZ = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 
 
-def trazas_partidas_que_la_suite_busca():
+def traces_split_that_suite_searches():
     runner = suite_source()
-    literales = {m.group(1) for m in re.finditer(r'"((?:[^"\\]|\\.){6,})"', runner)}
-    literales |= {m.group(1) for m in re.finditer(r"'((?:[^'\\]|\\.){6,})'", runner)}
-    malas = []
-    for f in sorted((RAIZ / "kernel/src").rglob("*.rs")):
-        for i, linea in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            m = re.search(r'serial::write_str\("(\[[A-Z][A-Z0-9_\-]{1,30}\][^"]*)"\)', linea)
+    literals = {m.group(1) for m in re.finditer(r'"((?:[^"\\]|\\.){6,})"', runner)}
+    literals |= {m.group(1) for m in re.finditer(r"'((?:[^'\\]|\\.){6,})'", runner)}
+    bad = []
+    for f in sorted((ROOT / "kernel/src").rglob("*.rs")):
+        for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            m = re.search(r'serial::write_str\("(\[[A-Z][A-Z0-9_\-]{1,30}\][^"]*)"\)', line)
             if not m or m.group(1).endswith("\\n"):
                 continue
-            trozo = m.group(1)
-            if any(x.startswith(trozo) and len(x) > len(trozo) for x in literales):
-                malas.append(f"{f.relative_to(RAIZ)}:{i}: {trozo}")
-    return malas
+            chunk = m.group(1)
+            if any(x.startswith(chunk) and len(x) > len(chunk) for x in literals):
+                bad.append(f"{f.relative_to(ROOT)}:{i}: {chunk}")
+    return bad
 
 
-class TrazasDeUnaLinea(unittest.TestCase):
-    def test_trazas_buscadas_enteras_van_con_serial_linea(self):
-        malas = trazas_partidas_que_la_suite_busca()
-        self.assertEqual(malas, [], "trazas en varios trozos que la suite busca enteras "
-                         "(usar serial::line):\n" + "\n".join(malas))
+class TracesOfLine(unittest.TestCase):
+    def test_traces_searched_whole_go_with_serial_line(self):
+        bad = traces_split_that_suite_searches()
+        self.assertEqual(bad, [], "trazas en varios trozos que la suite busca enteras "
+                         "(usar serial::line):\n" + "\n".join(bad))
 
 
 if __name__ == "__main__":

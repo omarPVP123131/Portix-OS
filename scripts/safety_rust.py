@@ -22,98 +22,98 @@ LINT = "clippy::undocumented_unsafe_blocks"
 
 
 @dataclass(frozen=True)
-class Bloque:
-    fichero: str      # relativo a la raíz del repo, con '/'
-    linea: int        # 1-based, la del `unsafe`
-    clase: str        # "bloque" | "impl"
-    huella: str       # sha256 del texto normalizado, 16 hex
-    resumen: str      # primera línea, recortada, para el humano
-    documentado: bool
+class Block:
+    file: str      # relativo a la raíz del repo, con '/'
+    line: int        # 1-based, la del `unsafe`
+    klass: str        # "bloque" | "impl"
+    fingerprint: str       # sha256 del texto normalizado, 16 hex
+    summary: str      # primera línea, recortada, para el humano
+    documented: bool
 
 
-_INTERES = re.compile(r"//|/\*|(?<![A-Za-z0-9_])(?:b|c)?r(#*)\"|\"|'")
+_INTEREST = re.compile(r"//|/\*|(?<![A-Za-z0-9_])(?:b|c)?r(#*)\"|\"|'")
 
 
-def blanquear(texto: str) -> str:
+def blank_out(text: str) -> str:
     """El código con cadenas, caracteres y comentarios cambiados por espacios; los saltos de
     línea se conservan, así que las posiciones y los números de línea no cambian."""
-    n = len(texto)
-    trozos: list[str] = []
+    n = len(text)
+    chunks: list[str] = []
     i = 0                                   # todo lo anterior a i ya está en trozos
 
-    def blanco(a: int, b: int) -> str:
-        return re.sub(r"[^\n]", " ", texto[a:b])
+    def blank(a: int, b: int) -> str:
+        return re.sub(r"[^\n]", " ", text[a:b])
 
     pos = 0
     while True:
-        m = _INTERES.search(texto, pos)
+        m = _INTEREST.search(text, pos)
         if not m:
             break
         a, tok = m.start(), m.group(0)
         if tok == "//":
-            b = texto.find("\n", a)
+            b = text.find("\n", a)
             b = n if b < 0 else b
         elif tok == "/*":
             prof, b = 1, a + 2
             while b < n and prof:
-                if texto.startswith("/*", b):
+                if text.startswith("/*", b):
                     prof, b = prof + 1, b + 2
-                elif texto.startswith("*/", b):
+                elif text.startswith("*/", b):
                     prof, b = prof - 1, b + 2
                 else:
                     b += 1
         elif tok.endswith('"') and tok != '"':          # cadena cruda r"…", r#"…"#, br"…"
-            cierre = '"' + m.group(1)
-            b = texto.find(cierre, m.end())
-            b = n if b < 0 else b + len(cierre)
+            closing = '"' + m.group(1)
+            b = text.find(closing, m.end())
+            b = n if b < 0 else b + len(closing)
         elif tok == '"':
             b = a + 1
-            while b < n and texto[b] != '"':
-                b += 2 if texto[b] == "\\" else 1
+            while b < n and text[b] != '"':
+                b += 2 if text[b] == "\\" else 1
             b += 1
         else:                                           # ' : carácter, o lifetime/etiqueta
-            sig = texto[a + 1] if a + 1 < n else ""
+            sig = text[a + 1] if a + 1 < n else ""
             b = -1
             if sig == "\\":
-                c = texto.find("'", a + 3)
+                c = text.find("'", a + 3)
                 if 0 < c - a <= 12:
                     b = c + 1
-            elif a + 2 < n and texto[a + 2] == "'" and sig != "\n":
+            elif a + 2 < n and text[a + 2] == "'" and sig != "\n":
                 b = a + 3
             if b < 0:
                 pos = a + 1
                 continue
-        trozos.append(texto[i:a])
-        trozos.append(blanco(a, b))
+        chunks.append(text[i:a])
+        chunks.append(blank(a, b))
         i = pos = min(b, n)
-    trozos.append(texto[i:])
-    return "".join(trozos)
+    chunks.append(text[i:])
+    return "".join(chunks)
 
 
-def _cierre(codigo: str, abre: int) -> int:
+def _closing(code: str, opens: int) -> int:
     prof = 0
-    for k in range(abre, len(codigo)):
-        if codigo[k] == "{":
+    for k in range(opens, len(code)):
+        if code[k] == "{":
             prof += 1
-        elif codigo[k] == "}":
+        elif code[k] == "}":
             prof -= 1
             if prof == 0:
                 return k + 1
-    return len(codigo)
+    return len(code)
 
 
-def _documentado(lineas: list[str], codigo_lineas: list[str], idx: int) -> bool:
+def _documented(lines: list[str], code_lines: list[str], idx: int) -> bool:
     """idx: índice 0-based de la línea del `unsafe`. Sube por el grupo de comentarios y
     atributos pegado encima."""
     k = idx - 1
     while k >= 0:
-        txt = lineas[k].strip()
-        cod = codigo_lineas[k].strip()
-        es_comentario = txt and not cod          # la línea entera es comentario
-        es_atributo = cod.startswith("#[") or cod.startswith("#![")
-        if not (es_comentario or es_atributo):
+        txt = lines[k].strip()
+        cod = code_lines[k].strip()
+        is_comment = txt and not cod          # la línea entera es comentario
+        is_attribute = cod.startswith("#[") or cod.startswith("#![")
+        if not (is_comment or is_attribute):
             return False
-        if es_comentario and "SAFETY:" in txt:
+        if is_comment and "SAFETY:" in txt:
             return True
         k -= 1
     return False
@@ -122,67 +122,67 @@ def _documentado(lineas: list[str], codigo_lineas: list[str], idx: int) -> bool:
 _UNSAFE = re.compile(r"\bunsafe\b")
 
 
-def bloques_de(texto: str, fichero: str) -> list[Bloque]:
-    codigo = blanquear(texto)
-    lineas = texto.split("\n")
-    codigo_lineas = codigo.split("\n")
+def blocks_of(text: str, file: str) -> list[Block]:
+    code = blank_out(text)
+    lines = text.split("\n")
+    code_lines = code.split("\n")
     res = []
-    for m in _UNSAFE.finditer(codigo):
+    for m in _UNSAFE.finditer(code):
         j = m.end()
-        while j < len(codigo) and codigo[j] in " \t\r\n":
+        while j < len(code) and code[j] in " \t\r\n":
             j += 1
-        if codigo.startswith("{", j):
-            clase, fin = "bloque", _cierre(codigo, j)
-        elif re.match(r"impl\b", codigo[j:j + 5]):
-            clase = "impl"
-            a, b = codigo.find("{", j), codigo.find(";", j)
-            fin = min(x for x in (a, b, len(codigo)) if x >= 0)
+        if code.startswith("{", j):
+            klass, end = "bloque", _closing(code, j)
+        elif re.match(r"impl\b", code[j:j + 5]):
+            klass = "impl"
+            a, b = code.find("{", j), code.find(";", j)
+            end = min(x for x in (a, b, len(code)) if x >= 0)
         else:
             continue                      # unsafe fn / trait / extern: no son bloques
-        trozo = " ".join(texto[m.start():fin].split())
-        linea = codigo.count("\n", 0, m.start())
-        res.append(Bloque(
-            fichero=fichero,
-            linea=linea + 1,
-            clase=clase,
-            huella=hashlib.sha256(trozo.encode()).hexdigest()[:16],
-            resumen=lineas[linea].strip()[:90],
-            documentado=_documentado(lineas, codigo_lineas, linea),
+        chunk = " ".join(text[m.start():end].split())
+        line = code.count("\n", 0, m.start())
+        res.append(Block(
+            file=file,
+            line=line + 1,
+            klass=klass,
+            fingerprint=hashlib.sha256(chunk.encode()).hexdigest()[:16],
+            summary=lines[line].strip()[:90],
+            documented=_documented(lines, code_lines, line),
         ))
     return res
 
 
-def bloques_del_arbol(raiz: Path, src: Path) -> list[Bloque]:
+def tree_blocks(root: Path, src: Path) -> list[Block]:
     res = []
-    for f in sorted((raiz / src).rglob("*.rs")):
-        rel = f.relative_to(raiz).as_posix()
-        res += bloques_de(f.read_text(encoding="utf-8"), rel)
+    for f in sorted((root / src).rglob("*.rs")):
+        rel = f.relative_to(root).as_posix()
+        res += blocks_of(f.read_text(encoding="utf-8"), rel)
     return res
 
 
 # ── Nivel del lint por módulo ────────────────────────────────────────────────────────────
 
-_NIVEL = re.compile(r"^#!\[(deny|forbid|warn|allow)\(([^)]*)\)\]")
+_LEVEL = re.compile(r"^#!\[(deny|forbid|warn|allow)\(([^)]*)\)\]")
 
 
-def nivel_propio(texto: str) -> str | None:
+def own_level(text: str) -> str | None:
     """Nivel de `clippy::undocumented_unsafe_blocks` que el fichero pone a su módulo con un
     atributo interior (`#![deny(...)]`), o None."""
-    codigo = blanquear(texto)
-    nivel = None
-    for linea in codigo.split("\n"):
-        s = linea.strip()
+    code = blank_out(text)
+    level = None
+    for line in code.split("\n"):
+        s = line.strip()
         if not s:
             continue
         if not s.startswith("#!["):
             break
-        m = _NIVEL.match(s)
+        m = _LEVEL.match(s)
         if m and LINT in [x.strip() for x in m.group(2).split(",")]:
-            nivel = "deny" if m.group(1) in ("deny", "forbid") else m.group(1)
-    return nivel
+            level = "deny" if m.group(1) in ("deny", "forbid") else m.group(1)
+    return level
 
 
-def modulo_padre(src: Path, rel: Path) -> Path | None:
+def module_parent(src: Path, rel: Path) -> Path | None:
     """Fichero del módulo padre de `rel` (relativo a `src`), por la regla de Rust 2018:
     `a/b.rs` y `a/b/mod.rs` cuelgan de `a.rs` o `a/mod.rs`; los de primer nivel, de `main.rs`."""
     if rel == Path("main.rs"):
@@ -198,22 +198,22 @@ def modulo_padre(src: Path, rel: Path) -> Path | None:
     return Path("main.rs")
 
 
-def niveles_efectivos(raiz: Path, src: Path) -> dict[str, str]:
+def effective_levels(root: Path, src: Path) -> dict[str, str]:
     """Nivel efectivo del lint en cada fichero: el suyo o el heredado del padre; por defecto
     `allow` (es un lint de la familia restriction)."""
-    base = raiz / src
-    propios = {f.relative_to(base): nivel_propio(f.read_text(encoding="utf-8"))
+    base = root / src
+    own = {f.relative_to(base): own_level(f.read_text(encoding="utf-8"))
                for f in base.rglob("*.rs")}
     memo: dict[Path, str] = {}
 
-    def efectivo(rel: Path) -> str:
+    def effective(rel: Path) -> str:
         if rel in memo:
             return memo[rel]
-        if propios.get(rel):
-            memo[rel] = propios[rel]
+        if own.get(rel):
+            memo[rel] = own[rel]
         else:
-            p = modulo_padre(base, rel)
-            memo[rel] = efectivo(p) if p is not None and p in propios else "allow"
+            p = module_parent(base, rel)
+            memo[rel] = effective(p) if p is not None and p in own else "allow"
         return memo[rel]
 
-    return {(src / r).as_posix(): efectivo(r) for r in propios}
+    return {(src / r).as_posix(): effective(r) for r in own}

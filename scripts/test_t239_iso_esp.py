@@ -54,7 +54,7 @@ class Fat16IsoEspTest(unittest.TestCase):
         for rootfs_size in (12_312_576, 40 * MIB + 4096):
             rootfs = _sample_file(folder / f"rootfs-{rootfs_size}.pxr", rootfs_size, b"raiz")
             image = folder / f"esp-{rootfs_size}.img"
-            build._build_esp_fat32(image, raiz_ram=rootfs)
+            build._build_esp_fat32(image, root_ram=rootfs)
             cls.images[rootfs_size] = (image, rootfs)
 
     @classmethod
@@ -94,8 +94,8 @@ class Fat16IsoEspTest(unittest.TestCase):
     def test_t235_margin_still_holds(self):
         for image, _rootfs in self.images.values():
             cluster_size, _clusters, free = build._fat_usage(image)
-            self.assertGreaterEqual(free * cluster_size, build.ESP_ISO_MARGEN, image.name)
-            self.assertLessEqual(free * cluster_size, build.ESP_ISO_MARGEN_MAX, image.name)
+            self.assertGreaterEqual(free * cluster_size, build.ESP_ISO_MARGIN, image.name)
+            self.assertLessEqual(free * cluster_size, build.ESP_ISO_MARGIN_MAX, image.name)
 
     def test_disk_esp_stays_fat32(self):
         image = Path(self.tmp.name) / "esp-disk.img"

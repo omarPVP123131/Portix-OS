@@ -62,9 +62,9 @@ for f in DOOM-TIMEDEMO.png DOOM-ESCRITORIO.png DOOM-ESCRITORIO-2.png; do
   python3 - "$salida/$f" <<'PY' || rc_cap=1
 import sys
 sys.path.insert(0, "scripts")
-from capture_png import captura_valida, MIN_COLORES
-ok, colores = captura_valida(sys.argv[1])
-print(f"[CAPTURA] {sys.argv[1]} {'OK' if ok else 'FALLO'} colores={colores} (minimo {MIN_COLORES})")
+from capture_png import valid_capture, MIN_COLORS
+ok, colores = valid_capture(sys.argv[1])
+print(f"[CAPTURA] {sys.argv[1]} {'OK' if ok else 'FALLO'} colores={colores} (minimo {MIN_COLORS})")
 sys.exit(0 if ok else 1)
 PY
 done

@@ -55,29 +55,29 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
-CACHE = Path(os.environ.get("PORTIX_CACHE_BASE", RAIZ / "build" / "cache-base"))
-CLAVES = RAIZ / "userland" / "etc" / "deb-keys"
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = Path(os.environ.get("PORTIX_CACHE_BASE", ROOT / "build" / "cache-base"))
+KEYS = ROOT / "userland" / "etc" / "deb-keys"
 
-ESPEJO = os.environ.get("PORTIX_DEBIAN_MIRROR", "https://deb.debian.org/debian")
+MIRROR = os.environ.get("PORTIX_DEBIAN_MIRROR", "https://deb.debian.org/debian")
 SUITE = "trixie"
-COMPONENTE = "main"
+COMPONENT = "main"
 ARCH = "amd64"
 
 # Lo que pide el usuario final. Las dependencias se resuelven solas.
-PAQUETES = ["bash", "nano", "ncurses-base",
+PACKAGES = ["bash", "nano", "ncurses-base",
             # 2.1.0: sin cp/mv/rm/od la terminal bash no servía para trabajar.
             "coreutils", "grep", "sed", "findutils", "diffutils", "less"]
 
 # Dependencias declaradas que no hacen falta para EJECUTAR bash/nano en
 # Portix y que pisarían ficheros propios del sistema (os-release, which...).
-EXCLUIDOS = {"base-files", "debianutils", "libc-bin", "dpkg", "install-info",
+EXCLUDED = {"base-files", "debianutils", "libc-bin", "dpkg", "install-info",
              "tzdata", "sensible-utils", "perl-base"}
 
 # Árboles que no aportan nada en la imagen y sólo ocupan sitio. Excepción:
 # `usr/share/doc/<paquete>/copyright` se conserva siempre (licencias GPL/LGPL
 # de bash, nano, glibc y ncurses: deben viajar con los binarios).
-PODAR = ("usr/share/doc/", "usr/share/man/", "usr/share/info/",
+PRUNE = ("usr/share/doc/", "usr/share/man/", "usr/share/info/",
          "usr/share/locale/", "usr/share/lintian/", "usr/share/bug/",
          "usr/share/menu/")
 
@@ -208,174 +208,174 @@ def log(msg: str) -> None:
 
 # ── Descargas ────────────────────────────────────────────────────────────────
 
-def descargar(url: str, intentos: int = 4) -> bytes:
-    ultimo = None
-    for i in range(intentos):
+def download(url: str, attempts: int = 4) -> bytes:
+    last = None
+    for i in range(attempts):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "portix-build/1"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 return r.read()
         except Exception as e:  # red inestable en CI: reintentar con espera
-            ultimo = e
+            last = e
             time.sleep(2 * (i + 1))
-    raise RuntimeError(f"no se pudo descargar {url}: {ultimo}")
+    raise RuntimeError(f"no se pudo descargar {url}: {last}")
 
 
-def sha256(datos: bytes) -> str:
-    return hashlib.sha256(datos).hexdigest()
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
 # ── Firma del InRelease ──────────────────────────────────────────────────────
 
-def _desarmar(asc: str) -> bytes:
+def _disarm(asc: str) -> bytes:
     """Bloque OpenPGP ASCII-armored -> binario (lo que entiende gpgv)."""
-    salida = b""
-    for bloque in asc.split("-----BEGIN PGP PUBLIC KEY BLOCK-----")[1:]:
-        cuerpo = bloque.split("-----END PGP PUBLIC KEY BLOCK-----")[0]
-        lineas = cuerpo.strip().splitlines()
+    output = b""
+    for block in asc.split("-----BEGIN PGP PUBLIC KEY BLOCK-----")[1:]:
+        body = block.split("-----END PGP PUBLIC KEY BLOCK-----")[0]
+        lines = body.strip().splitlines()
         # cabeceras opcionales hasta la primera línea vacía
-        if "" in [l.strip() for l in lineas]:
-            idx = [l.strip() for l in lineas].index("")
-            if any(":" in l for l in lineas[:idx]):
-                lineas = lineas[idx + 1:]
-        datos = "".join(l.strip() for l in lineas if l.strip() and not l.startswith("="))
-        salida += base64.b64decode(datos)
-    return salida
+        if "" in [l.strip() for l in lines]:
+            idx = [l.strip() for l in lines].index("")
+            if any(":" in l for l in lines[:idx]):
+                lines = lines[idx + 1:]
+        data = "".join(l.strip() for l in lines if l.strip() and not l.startswith("="))
+        output += base64.b64decode(data)
+    return output
 
 
-def verificar_inrelease(inrelease: bytes) -> None:
-    exigir = os.environ.get("PORTIX_REQUIRE_SIGNATURE") == "1"
+def verify_inrelease(inrelease: bytes) -> None:
+    require = os.environ.get("PORTIX_REQUIRE_SIGNATURE") == "1"
     gpgv = shutil.which("gpgv")
-    claves = sorted(CLAVES.glob("*.asc"))
-    if not gpgv or not claves:
+    keys = sorted(KEYS.glob("*.asc"))
+    if not gpgv or not keys:
         msg = "gpgv o claves ausentes: InRelease SIN verificar (sólo SHA-256 por paquete)"
-        if exigir:
+        if require:
             raise SystemExit(f"[BASE] ERROR: {msg} y PORTIX_REQUIRE_SIGNATURE=1")
         log(f"AVISO: {msg}")
         return
     with tempfile.TemporaryDirectory(prefix="portix-gpgv-") as tmp:
-        anillo = Path(tmp) / "debian.gpg"
-        anillo.write_bytes(b"".join(_desarmar(c.read_text()) for c in claves))
+        ring = Path(tmp) / "debian.gpg"
+        ring.write_bytes(b"".join(_disarm(c.read_text()) for c in keys))
         rel = Path(tmp) / "InRelease"
         rel.write_bytes(inrelease)
-        r = subprocess.run([gpgv, "--status-fd", "1", "--keyring", str(anillo), str(rel)],
+        r = subprocess.run([gpgv, "--status-fd", "1", "--keyring", str(ring), str(rel)],
                            capture_output=True, text=True)
     # InRelease lleva varias firmas (claves de trixie y de otras ramas). gpgv
     # devuelve != 0 si falta CUALQUIERA de las públicas; basta con que una
     # firma de una clave confiada sea válida y ninguna sea mala.
-    estado = r.stdout.splitlines()
-    buenas = [l.split()[2] for l in estado if l.startswith("[GNUPG:] VALIDSIG")]
-    malas = [l for l in estado if l.startswith(("[GNUPG:] BADSIG", "[GNUPG:] ERRSIG")) and "NO_PUBKEY" not in l]
-    malas = [l for l in malas if not l.startswith("[GNUPG:] ERRSIG") or not l.rstrip().endswith(" 9")]
-    if not buenas or any(l.startswith("[GNUPG:] BADSIG") for l in malas):
+    state = r.stdout.splitlines()
+    good = [l.split()[2] for l in state if l.startswith("[GNUPG:] VALIDSIG")]
+    bad = [l for l in state if l.startswith(("[GNUPG:] BADSIG", "[GNUPG:] ERRSIG")) and "NO_PUBKEY" not in l]
+    bad = [l for l in bad if not l.startswith("[GNUPG:] ERRSIG") or not l.rstrip().endswith(" 9")]
+    if not good or any(l.startswith("[GNUPG:] BADSIG") for l in bad):
         raise SystemExit(f"[BASE] ERROR: firma de InRelease RECHAZADA por gpgv:\n{r.stderr[-1500:]}")
-    log(f"InRelease de {SUITE}: firma OpenPGP válida de {buenas[0]} (gpgv)")
+    log(f"InRelease de {SUITE}: firma OpenPGP válida de {good[0]} (gpgv)")
 
 
-def sha_de_release(texto: str, ruta: str) -> tuple[str, int]:
+def sha_of_release(text: str, path: str) -> tuple[str, int]:
     en_sha = False
-    for linea in texto.splitlines():
-        if linea.startswith("SHA256:"):
+    for line in text.splitlines():
+        if line.startswith("SHA256:"):
             en_sha = True
             continue
         if en_sha:
-            if not linea.startswith(" "):
+            if not line.startswith(" "):
                 break
-            partes = linea.split()
-            if len(partes) == 3 and partes[2] == ruta:
-                return partes[0], int(partes[1])
-    raise SystemExit(f"[BASE] ERROR: InRelease no lista {ruta}")
+            parts = line.split()
+            if len(parts) == 3 and parts[2] == path:
+                return parts[0], int(parts[1])
+    raise SystemExit(f"[BASE] ERROR: InRelease no lista {path}")
 
 
 # ── Índice y dependencias ────────────────────────────────────────────────────
 
-def leer_indice() -> dict[str, dict]:
+def read_index() -> dict[str, dict]:
     CACHE.mkdir(parents=True, exist_ok=True)
-    inrelease = descargar(f"{ESPEJO}/dists/{SUITE}/InRelease")
-    verificar_inrelease(inrelease)
-    texto = inrelease.decode("utf-8", "replace")
-    ruta = f"{COMPONENTE}/binary-{ARCH}/Packages.xz"
-    esperado, tam = sha_de_release(texto, ruta)
-    comprimido = descargar(f"{ESPEJO}/dists/{SUITE}/{ruta}")
-    if len(comprimido) != tam or sha256(comprimido) != esperado:
+    inrelease = download(f"{MIRROR}/dists/{SUITE}/InRelease")
+    verify_inrelease(inrelease)
+    text = inrelease.decode("utf-8", "replace")
+    path = f"{COMPONENT}/binary-{ARCH}/Packages.xz"
+    expected, tam = sha_of_release(text, path)
+    compressed = download(f"{MIRROR}/dists/{SUITE}/{path}")
+    if len(compressed) != tam or sha256(compressed) != expected:
         raise SystemExit("[BASE] ERROR: Packages.xz no coincide con el InRelease firmado")
-    log(f"índice {SUITE}/{COMPONENTE}/{ARCH}: {tam} bytes, SHA-256 verificado")
-    paquetes: dict[str, dict] = {}
-    proveedores: dict[str, list[str]] = {}
-    for estrofa in lzma.decompress(comprimido).decode("utf-8", "replace").split("\n\n"):
-        campos: dict[str, str] = {}
-        clave = None
-        for linea in estrofa.splitlines():
-            if linea.startswith((" ", "\t")) and clave:
-                campos[clave] += "\n" + linea.strip()
-            elif ":" in linea:
-                clave, valor = linea.split(":", 1)
-                campos[clave] = valor.strip()
-        nombre = campos.get("Package")
-        if not nombre:
+    log(f"índice {SUITE}/{COMPONENT}/{ARCH}: {tam} bytes, SHA-256 verificado")
+    packages: dict[str, dict] = {}
+    providers: dict[str, list[str]] = {}
+    for stanza in lzma.decompress(compressed).decode("utf-8", "replace").split("\n\n"):
+        fields: dict[str, str] = {}
+        key = None
+        for line in stanza.splitlines():
+            if line.startswith((" ", "\t")) and key:
+                fields[key] += "\n" + line.strip()
+            elif ":" in line:
+                key, value = line.split(":", 1)
+                fields[key] = value.strip()
+        name = fields.get("Package")
+        if not name:
             continue
-        paquetes[nombre] = campos
-        for prov in campos.get("Provides", "").split(","):
+        packages[name] = fields
+        for prov in fields.get("Provides", "").split(","):
             prov = prov.split("(")[0].strip()
             if prov:
-                proveedores.setdefault(prov, []).append(nombre)
-    paquetes["__proveedores__"] = proveedores  # type: ignore[assignment]
-    return paquetes
+                providers.setdefault(prov, []).append(name)
+    packages["__proveedores__"] = providers  # type: ignore[assignment]
+    return packages
 
 
-def _deps(campos: dict) -> list[str]:
-    salida = []
-    for campo in ("Pre-Depends", "Depends"):
-        for clausula in campos.get(campo, "").split(","):
-            clausula = clausula.strip()
-            if not clausula:
+def _deps(fields: dict) -> list[str]:
+    output = []
+    for field in ("Pre-Depends", "Depends"):
+        for clause in fields.get(field, "").split(","):
+            clause = clause.strip()
+            if not clause:
                 continue
-            alternativa = clausula.split("|")[0]
-            nombre = alternativa.split("(")[0].split(":")[0].strip()
-            if nombre:
-                salida.append(nombre)
-    return salida
+            alternative = clause.split("|")[0]
+            name = alternative.split("(")[0].split(":")[0].strip()
+            if name:
+                output.append(name)
+    return output
 
 
-def resolver(indice: dict, pedidos: list[str]) -> list[dict]:
-    proveedores = indice["__proveedores__"]
-    vistos: set[str] = set()
-    orden: list[dict] = []
-    pendientes = list(pedidos)
-    while pendientes:
-        nombre = pendientes.pop(0)
-        if nombre in vistos or nombre in EXCLUIDOS:
+def resolve(index: dict, requested: list[str]) -> list[dict]:
+    providers = index["__proveedores__"]
+    seen: set[str] = set()
+    command: list[dict] = []
+    pending = list(requested)
+    while pending:
+        name = pending.pop(0)
+        if name in seen or name in EXCLUDED:
             continue
-        vistos.add(nombre)
-        campos = indice.get(nombre)
-        if campos is None:
-            alternativas = proveedores.get(nombre, [])
-            if not alternativas:
-                raise SystemExit(f"[BASE] ERROR: '{nombre}' no está en {SUITE}")
-            pendientes.insert(0, alternativas[0])
+        seen.add(name)
+        fields = index.get(name)
+        if fields is None:
+            alternatives = providers.get(name, [])
+            if not alternatives:
+                raise SystemExit(f"[BASE] ERROR: '{name}' no está en {SUITE}")
+            pending.insert(0, alternatives[0])
             continue
-        orden.append(campos)
-        pendientes.extend(d for d in _deps(campos) if d not in vistos)
-    return orden
+        command.append(fields)
+        pending.extend(d for d in _deps(fields) if d not in seen)
+    return command
 
 
 # ── Extracción de .deb (ar + tar) ────────────────────────────────────────────
 
-def miembros_ar(datos: bytes):
-    if not datos.startswith(b"!<arch>\n"):
+def members_ar(data: bytes):
+    if not data.startswith(b"!<arch>\n"):
         raise ValueError("no es un archivo ar")
     pos = 8
-    while pos + 60 <= len(datos):
-        cab = datos[pos:pos + 60]
-        nombre = cab[:16].decode().strip().rstrip("/")
+    while pos + 60 <= len(data):
+        cab = data[pos:pos + 60]
+        name = cab[:16].decode().strip().rstrip("/")
         tam = int(cab[48:58].decode().strip())
         pos += 60
-        yield nombre, datos[pos:pos + tam]
+        yield name, data[pos:pos + tam]
         pos += tam + (tam & 1)
 
 
-def abrir_data_tar(nombre: str, blob: bytes) -> tarfile.TarFile:
-    if nombre.endswith(".zst"):
+def open_data_tar(name: str, blob: bytes) -> tarfile.TarFile:
+    if name.endswith(".zst"):
         zstd = shutil.which("zstd")
         if not zstd:
             raise SystemExit("[BASE] ERROR: paquete con data.tar.zst y sin `zstd` en el anfitrión")
@@ -384,21 +384,21 @@ def abrir_data_tar(nombre: str, blob: bytes) -> tarfile.TarFile:
     return tarfile.open(fileobj=io.BytesIO(blob), mode="r:*")
 
 
-def extraer_deb(deb: bytes, destino: Path) -> int:
+def extract_deb(deb: bytes, destination: Path) -> int:
     n = 0
-    for nombre, blob in miembros_ar(deb):
-        if not nombre.startswith("data.tar"):
+    for name, blob in members_ar(deb):
+        if not name.startswith("data.tar"):
             continue
-        with abrir_data_tar(nombre, blob) as tar:
+        with open_data_tar(name, blob) as tar:
             for m in tar.getmembers():
-                ruta = m.name.lstrip("./")
-                licencia = ruta.startswith("usr/share/doc/") and ruta.endswith("/copyright")
-                if not ruta or (ruta.startswith(PODAR) and not licencia) or ".." in Path(ruta).parts:
+                path = m.name.lstrip("./")
+                license_text = path.startswith("usr/share/doc/") and path.endswith("/copyright")
+                if not path or (path.startswith(PRUNE) and not license_text) or ".." in Path(path).parts:
                     continue
-                final = destino / ruta
+                final = destination / path
                 # `/bin` y `/sbin` de Portix son directorios reales con las
                 # herramientas propias: un .deb nunca las sustituye.
-                if ruta.split("/", 1)[0] in ("bin", "sbin") and not m.isdir() \
+                if path.split("/", 1)[0] in ("bin", "sbin") and not m.isdir() \
                         and (final.exists() or final.is_symlink()):
                     continue
                 if m.isdir():
@@ -414,9 +414,9 @@ def extraer_deb(deb: bytes, destino: Path) -> int:
                 if m.issym():
                     os.symlink(m.linkname, final)
                 elif m.islnk():
-                    origen = destino / m.linkname.lstrip("./")
-                    if origen.exists():
-                        shutil.copy2(origen, final)
+                    origin = destination / m.linkname.lstrip("./")
+                    if origin.exists():
+                        shutil.copy2(origin, final)
                 elif m.isfile():
                     with tar.extractfile(m) as f:  # type: ignore[union-attr]
                         final.write_bytes(f.read())
@@ -429,88 +429,88 @@ def extraer_deb(deb: bytes, destino: Path) -> int:
 
 # ── Integración con la raíz ext2 ─────────────────────────────────────────────
 
-def puentes_usr_merged(destino: Path) -> None:
+def bridges_usr_merged(destination: Path) -> None:
     """Mismo contrato que `pkg deb-add`."""
-    for ruta, objetivo in (("lib64", "usr/lib64"),
+    for path, target in (("lib64", "usr/lib64"),
                            ("lib/x86_64-linux-gnu", "../usr/lib/x86_64-linux-gnu")):
-        p = destino / ruta
+        p = destination / path
         p.parent.mkdir(parents=True, exist_ok=True)
         if p.is_symlink():
             continue
         if p.is_dir():
             if any(p.iterdir()):
-                log(f"aviso: {ruta} es un directorio con contenido; no se convierte en puente")
+                log(f"aviso: {path} es un directorio con contenido; no se convierte en puente")
                 continue
             p.rmdir()
-        os.symlink(objetivo, p)
-    (destino / "usr" / "lib64").mkdir(parents=True, exist_ok=True)
-    (destino / "usr" / "lib" / "x86_64-linux-gnu").mkdir(parents=True, exist_ok=True)
+        os.symlink(target, p)
+    (destination / "usr" / "lib64").mkdir(parents=True, exist_ok=True)
+    (destination / "usr" / "lib" / "x86_64-linux-gnu").mkdir(parents=True, exist_ok=True)
 
 
-def enlaces_bin(destino: Path) -> None:
+def links_bin(destination: Path) -> None:
     """`/bin` de Portix es un directorio real: se enlazan sólo los binarios nuevos."""
-    for binario in ("bash", "nano", "rbash"):
-        real = destino / "usr" / "bin" / binario
-        enlace = destino / "bin" / binario
-        if real.exists() and not enlace.exists() and not enlace.is_symlink():
-            enlace.parent.mkdir(parents=True, exist_ok=True)
-            os.symlink(f"/usr/bin/{binario}", enlace)
+    for binary in ("bash", "nano", "rbash"):
+        real = destination / "usr" / "bin" / binary
+        link = destination / "bin" / binary
+        if real.exists() and not link.exists() and not link.is_symlink():
+            link.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(f"/usr/bin/{binary}", link)
 
 
-def configurar(destino: Path) -> None:
-    etc = destino / "etc"
+def configure(destination: Path) -> None:
+    etc = destination / "etc"
     etc.mkdir(parents=True, exist_ok=True)
     (etc / "bash.bashrc").write_text(BASHRC_PORTIX)
     (etc / "profile").write_text(PROFILE_PORTIX)
     shells = etc / "shells"
-    actuales = shells.read_text().split() if shells.exists() else ["/bin/sh"]
+    current = shells.read_text().split() if shells.exists() else ["/bin/sh"]
     for s in ("/bin/sh", "/bin/bash", "/usr/bin/bash"):
-        if s not in actuales:
-            actuales.append(s)
-    shells.write_text("\n".join(actuales) + "\n")
+        if s not in current:
+            current.append(s)
+    shells.write_text("\n".join(current) + "\n")
     passwd = etc / "passwd"
     if passwd.exists():
-        lineas = []
+        lines = []
         for l in passwd.read_text().splitlines():
-            campos = l.split(":")
-            if len(campos) == 7 and campos[0] in ("root", "user"):
-                campos[6] = "/bin/bash"
-            lineas.append(":".join(campos))
-        passwd.write_text("\n".join(lineas) + "\n")
-    for home in (destino / "root", destino / "home" / "user"):
+            fields = l.split(":")
+            if len(fields) == 7 and fields[0] in ("root", "user"):
+                fields[6] = "/bin/bash"
+            lines.append(":".join(fields))
+        passwd.write_text("\n".join(lines) + "\n")
+    for home in (destination / "root", destination / "home" / "user"):
         home.mkdir(parents=True, exist_ok=True)
 
 
-def inyectar(destino: Path, paquetes: list[str] | None = None) -> list[str]:
-    destino = Path(destino)
-    indice = leer_indice()
-    plan = resolver(indice, paquetes or PAQUETES)
+def inject(destination: Path, packages: list[str] | None = None) -> list[str]:
+    destination = Path(destination)
+    index = read_index()
+    plan = resolve(index, packages or PACKAGES)
     log(f"plan ({len(plan)} paquetes): " + " ".join(f"{p['Package']}_{p['Version']}" for p in plan))
-    puentes_usr_merged(destino)
-    hechos = []
-    for campos in plan:
-        fichero = campos["Filename"]
-        local = CACHE / Path(fichero).name
-        esperado = campos["SHA256"]
-        datos = local.read_bytes() if local.exists() else b""
-        if sha256(datos) != esperado:
-            datos = descargar(f"{ESPEJO}/{fichero}")
-            if sha256(datos) != esperado:
-                raise SystemExit(f"[BASE] ERROR: SHA-256 de {fichero} no coincide con el índice")
-            local.write_bytes(datos)
-        n = extraer_deb(datos, destino)
-        hechos.append(f"{campos['Package']}_{campos['Version']}")
-        log(f"{campos['Package']} {campos['Version']}: {n} entradas")
-    enlaces_bin(destino)
-    configurar(destino)
-    gconv = prune_gconv(destino)
+    bridges_usr_merged(destination)
+    facts = []
+    for fields in plan:
+        file = fields["Filename"]
+        local = CACHE / Path(file).name
+        expected = fields["SHA256"]
+        data = local.read_bytes() if local.exists() else b""
+        if sha256(data) != expected:
+            data = download(f"{MIRROR}/{file}")
+            if sha256(data) != expected:
+                raise SystemExit(f"[BASE] ERROR: SHA-256 de {file} no coincide con el índice")
+            local.write_bytes(data)
+        n = extract_deb(data, destination)
+        facts.append(f"{fields['Package']}_{fields['Version']}")
+        log(f"{fields['Package']} {fields['Version']}: {n} entradas")
+    links_bin(destination)
+    configure(destination)
+    gconv = prune_gconv(destination)
     log(f"gconv: quedan {len(gconv.kept_modules)} módulos ({' '.join(gconv.kept_modules)}), "
         f"{gconv.kept_bytes} bytes; quitados {gconv.removed_bytes} bytes")
-    for imprescindible in ("bash", "nano", "cp", "mv", "rm", "od", "grep", "sed"):
-        if not (destino / "usr" / "bin" / imprescindible).exists():
-            raise SystemExit(f"[BASE] ERROR: tras la extracción no existe usr/bin/{imprescindible}")
-    log(f"[BASE-OK] {' '.join(hechos)}")
-    return hechos
+    for essential in ("bash", "nano", "cp", "mv", "rm", "od", "grep", "sed"):
+        if not (destination / "usr" / "bin" / essential).exists():
+            raise SystemExit(f"[BASE] ERROR: tras la extracción no existe usr/bin/{essential}")
+    log(f"[BASE-OK] {' '.join(facts)}")
+    return facts
 
 
 def main() -> int:
@@ -518,7 +518,7 @@ def main() -> int:
     ap.add_argument("--dest", required=True, help="árbol de la raíz ext2 (build/rootfs-ext2)")
     ap.add_argument("--package", action="append", help="paquete extra (repetible)")
     a = ap.parse_args()
-    inyectar(Path(a.dest), PAQUETES + (a.package or []))
+    inject(Path(a.dest), PACKAGES + (a.package or []))
     return 0
 
 

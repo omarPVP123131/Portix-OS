@@ -9,110 +9,110 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "build" / "dist"
 RUN = DIST / "pruebas" / "run"
-DISCOS_SILICIO = (
+DISKS_SILICON = (
     ("nvme0", DIST / "pruebas" / "nvme.img", 64, b"PORTIX-NVME-SILICIO-LBA0"),
     ("sata0", DIST / "pruebas" / "sata.img", 64, b"PORTIX-AHCI-SATA-LBA0"),
     ("usb0", DIST / "pruebas" / "usb.img", 16, b"PORTIX-XHCI-USB-LBA0"),
 )
 
 
-def dentro_de_dist(ruta):
+def inside_dist(path):
     """Sólo rutas reales bajo dist; rechaza escapes por '..' o enlaces."""
     try:
         # Si build o dist redirigen fuera del proyecto, no se crean imágenes allí.
         if DIST.resolve() != DIST:
             return False
-        Path(ruta).expanduser().resolve().relative_to(DIST)
+        Path(path).expanduser().resolve().relative_to(DIST)
         return True
     except (ValueError, OSError, RuntimeError):
         return False
 
 
-def copiar_dispersa(origen, destino, trozo=1 << 20):
+def copy_sparse(origin, destination, chunk=1 << 20):
     """[2.1.1] Copia byte a byte equivalente, pero sin escribir los trozos de
     ceros: quedan como huecos del sistema de archivos, que al leerse devuelven
     ceros. portix.img mide 2,1 GB y sólo ~60 MB no son ceros; la copia de cada
     pasada de la suite baja de ~7 s a ~3 s y el fsync posterior casi desaparece."""
-    cero = bytes(trozo)
-    with open(origen, "rb") as f, open(destino, "wb") as g:
+    zero = bytes(chunk)
+    with open(origin, "rb") as f, open(destination, "wb") as g:
         while True:
-            b = f.read(trozo)
+            b = f.read(chunk)
             if not b:
                 break
-            if b == cero[:len(b)]:
+            if b == zero[:len(b)]:
                 g.seek(len(b), os.SEEK_CUR)
             else:
                 g.write(b)
         g.truncate()  # fija el tamaño aunque la imagen acabe en ceros
 
 
-def copia_privada(origen):
+def private_copy(origin):
     """Copia aislada única en dist; si falla, elimina sólo el archivo creado."""
-    origen = Path(origen)
-    if not origen.is_file():
-        raise FileNotFoundError(f"no existe la imagen de origen: {origen}")
-    if not dentro_de_dist(RUN):
+    origin = Path(origin)
+    if not origin.is_file():
+        raise FileNotFoundError(f"no existe la imagen de origen: {origin}")
+    if not inside_dist(RUN):
         raise ValueError("el directorio de copia escapa de build/dist")
     RUN.mkdir(parents=True, exist_ok=True)
-    fd, nombre = tempfile.mkstemp(prefix=f"portix-run-{os.getpid()}-", suffix=".img", dir=RUN)
+    fd, name = tempfile.mkstemp(prefix=f"portix-run-{os.getpid()}-", suffix=".img", dir=RUN)
     os.close(fd)
     try:
-        copiar_dispersa(origen, nombre)
-        return Path(nombre)
+        copy_sparse(origin, name)
+        return Path(name)
     except BaseException:
         try:
-            os.unlink(nombre)
+            os.unlink(name)
         except OSError:
             pass
         raise
 
 
-def conservar_exclusivo(origen, destino):
+def keep_exclusive(origin, destination):
     """Conserva una imagen sin sobrescribir un destino ya existente."""
-    if not dentro_de_dist(destino):
+    if not inside_dist(destination):
         raise ValueError("el destino debe estar dentro de build/dist")
-    destino = Path(destino).expanduser().resolve()
-    creado = False
+    destination = Path(destination).expanduser().resolve()
+    created = False
     try:
-        with open(origen, "rb") as fuente, open(destino, "xb") as salida:
-            creado = True
-            shutil.copyfileobj(fuente, salida, 8 * 1024 * 1024)
+        with open(origin, "rb") as source, open(destination, "xb") as output:
+            created = True
+            shutil.copyfileobj(source, output, 8 * 1024 * 1024)
     except BaseException:
-        if creado:
+        if created:
             try:
-                destino.unlink()
+                destination.unlink()
             except OSError:
                 pass
         raise
 
 
-def crear_disco_patron(ruta, mib, firma):
+def create_disk_pattern(path, mib, signature):
     """Crea el periférico sólo si no existe; nunca pisa datos desconocidos."""
-    ruta = Path(ruta)
-    if not dentro_de_dist(ruta) or ruta.is_symlink():
-        raise ValueError(f"disco fuera de build/dist o enlace: {ruta}")
-    tamano = mib * 1024 * 1024
-    if ruta.exists():
-        if ruta.is_file() and ruta.stat().st_size == tamano:
-            with ruta.open("rb") as f:
-                if f.read(len(firma)) == firma:
+    path = Path(path)
+    if not inside_dist(path) or path.is_symlink():
+        raise ValueError(f"disco fuera de build/dist o enlace: {path}")
+    size = mib * 1024 * 1024
+    if path.exists():
+        if path.is_file() and path.stat().st_size == size:
+            with path.open("rb") as f:
+                if f.read(len(signature)) == signature:
                     return False
-        raise FileExistsError(f"disco existente con contenido inesperado; no se sobrescribe: {ruta}")
-    ruta.parent.mkdir(parents=True, exist_ok=True)
+        raise FileExistsError(f"disco existente con contenido inesperado; no se sobrescribe: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
     sector = bytearray(512)
-    sector[:len(firma)] = firma
+    sector[:len(signature)] = signature
     for i in range(64, 512):
         sector[i] = (i * 7 + 3) & 0xFF
-    creado = False
+    created = False
     try:
-        with ruta.open("xb") as f:
-            creado = True
+        with path.open("xb") as f:
+            created = True
             f.write(sector)
-            f.truncate(tamano)
+            f.truncate(size)
     except BaseException:
-        if creado:
+        if created:
             try:
-                ruta.unlink()
+                path.unlink()
             except OSError:
                 pass
         raise
@@ -124,8 +124,8 @@ def crear_disco_patron(ruta, mib, firma):
 # arbol/hola.txt), p2 ext4 (extents: EINVAL), p3 ext2 con huge_file, una
 # ro_compat que el ext2 de Portix no mantiene (solo lectura automático).
 T090_UUID = "0f9a3c1e-5b7d-4e21-9c4a-7d2e1b6f8a90"
-T090_HOLA = "hola desde la ext2 de T-090\n"
-T090_PARTICIONES = (
+T090_HELLO = "hola desde la ext2 de T-090\n"
+T090_PARTITIONS = (
     # (lba, sectores, opciones de mke2fs)
     (2048, 16384, ["-t", "ext2", "-O", "none,sparse_super,large_file,filetype",
                    "-L", "PORTIX_T090", "-U", T090_UUID]),
@@ -141,83 +141,83 @@ T090_MIB = 20
 # de bloques de 1 KiB, que Linux no monta en ese disco y Portix sí (el driver
 # traduce a sectores de 512). Nuevo en cada pasada: las pruebas escriben.
 T209_UUID = "2d09a7c4-1e3b-4f5a-8c6d-9b0e7f1a2c34"
-T209_HOLA = "hola desde la ext2 de 1 KiB en un NVMe de 4 KiB (T-209)\n"
+T209_HELLO = "hola desde la ext2 de 1 KiB en un NVMe de 4 KiB (T-209)\n"
 T209_MIB = 16
-T209_BLOQUE = 4096
-T209_PARTICION = (256, 3840)  # (primer bloque de 4096, bloques): 1 MiB … 16 MiB
+T209_BLOCK = 4096
+T209_PARTITION = (256, 3840)  # (primer bloque de 4096, bloques): 1 MiB … 16 MiB
 
-def buscar_mke2fs():
+def search_mke2fs():
     return shutil.which("mke2fs") or next(
         (p for p in ("/sbin/mke2fs", "/usr/sbin/mke2fs") if os.path.exists(p)), None)
 
 
-def crear_disco_t090(directorio=None):
+def create_disk_t090(directory=None):
     """Crea un disco nuevo (copia privada de cada pasada, en build/dist) y
     devuelve su ruta; None si no hay mke2fs. Las pruebas escriben en p1: cada
     pasada empieza del mismo estado."""
     import struct
     import subprocess
-    mke2fs = buscar_mke2fs()
+    mke2fs = search_mke2fs()
     if not mke2fs:
         return None
-    directorio = Path(directorio or RUN)
-    if not dentro_de_dist(directorio):
+    directory = Path(directory or RUN)
+    if not inside_dist(directory):
         raise ValueError("el disco de T-090 debe quedar dentro de build/dist")
-    directorio.mkdir(parents=True, exist_ok=True)
-    fd, nombre = tempfile.mkstemp(prefix=f"t090-{os.getpid()}-", suffix=".img", dir=directorio)
+    directory.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=f"t090-{os.getpid()}-", suffix=".img", dir=directory)
     os.close(fd)
-    ruta = Path(nombre)
+    path = Path(name)
     try:
-        with open(ruta, "r+b") as f:
+        with open(path, "r+b") as f:
             f.truncate(T090_MIB * 1024 * 1024)
             mbr = bytearray(512)
             mbr[:16] = b"PORTIX-T090-MBR\0"
             mbr[440:444] = b"T090"
-            for i, (lba, n, _) in enumerate(T090_PARTICIONES):
+            for i, (lba, n, _) in enumerate(T090_PARTITIONS):
                 o = 0x1BE + 16 * i
                 mbr[o + 4] = 0x83
                 mbr[o + 8:o + 16] = struct.pack("<II", lba, n)
             mbr[510:512] = b"\x55\xaa"
             f.seek(0)
             f.write(mbr)
-        with tempfile.TemporaryDirectory(prefix="t090-arbol-") as arbol:
-            os.makedirs(os.path.join(arbol, "arbol"))
-            with open(os.path.join(arbol, "arbol", "hola.txt"), "w", encoding="utf-8") as h:
-                h.write(T090_HOLA)
-            for i, (lba, n, opciones) in enumerate(T090_PARTICIONES):
-                extra = ["-d", arbol] if i == 0 else []
-                cmd = [mke2fs, "-q", "-F", "-b", "1024", "-I", "256", *opciones, *extra,
-                       "-E", f"offset={lba * 512},root_owner=0:0", str(ruta), str(n // 2)]
+        with tempfile.TemporaryDirectory(prefix="t090-arbol-") as tree:
+            os.makedirs(os.path.join(tree, "arbol"))
+            with open(os.path.join(tree, "arbol", "hola.txt"), "w", encoding="utf-8") as h:
+                h.write(T090_HELLO)
+            for i, (lba, n, options) in enumerate(T090_PARTITIONS):
+                extra = ["-d", tree] if i == 0 else []
+                cmd = [mke2fs, "-q", "-F", "-b", "1024", "-I", "256", *options, *extra,
+                       "-E", f"offset={lba * 512},root_owner=0:0", str(path), str(n // 2)]
                 r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
                 if r.returncode != 0:
                     raise RuntimeError(f"mke2fs de la particion {i + 1} fallo: {r.stderr.strip()[:300]}")
-        return ruta
+        return path
     except BaseException:
         try:
-            ruta.unlink()
+            path.unlink()
         except OSError:
             pass
         raise
 
 
-def crear_disco_t209(directorio=None):
+def create_disk_t209(directory=None):
     """Crea el disco del namespace de 4 KiB (copia privada en build/dist) y
     devuelve su ruta; None si no hay mke2fs."""
     import struct
     import subprocess
-    mke2fs = buscar_mke2fs()
+    mke2fs = search_mke2fs()
     if not mke2fs:
         return None
-    directorio = Path(directorio or RUN)
-    if not dentro_de_dist(directorio):
+    directory = Path(directory or RUN)
+    if not inside_dist(directory):
         raise ValueError("el disco de T-209 debe quedar dentro de build/dist")
-    directorio.mkdir(parents=True, exist_ok=True)
-    fd, nombre = tempfile.mkstemp(prefix=f"t209-{os.getpid()}-", suffix=".img", dir=directorio)
+    directory.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=f"t209-{os.getpid()}-", suffix=".img", dir=directory)
     os.close(fd)
-    ruta = Path(nombre)
-    ini, n = T209_PARTICION
+    path = Path(name)
+    ini, n = T209_PARTITION
     try:
-        with open(ruta, "r+b") as f:
+        with open(path, "r+b") as f:
             f.truncate(T209_MIB * 1024 * 1024)
             mbr = bytearray(512)
             mbr[:16] = b"PORTIX-T209-4KN\0"
@@ -227,21 +227,21 @@ def crear_disco_t209(directorio=None):
             mbr[510:512] = b"\x55\xaa"
             f.seek(0)
             f.write(mbr)
-        with tempfile.TemporaryDirectory(prefix="t209-arbol-") as arbol:
-            os.makedirs(os.path.join(arbol, "arbol"))
-            with open(os.path.join(arbol, "arbol", "hola.txt"), "w", encoding="utf-8") as h:
-                h.write(T209_HOLA)
-            kib = n * T209_BLOQUE // 1024
+        with tempfile.TemporaryDirectory(prefix="t209-arbol-") as tree:
+            os.makedirs(os.path.join(tree, "arbol"))
+            with open(os.path.join(tree, "arbol", "hola.txt"), "w", encoding="utf-8") as h:
+                h.write(T209_HELLO)
+            kib = n * T209_BLOCK // 1024
             cmd = [mke2fs, "-q", "-F", "-t", "ext2", "-b", "1024", "-I", "256",
                    "-O", "none,sparse_super,large_file,filetype", "-L", "PORTIX_T209", "-U", T209_UUID,
-                   "-d", arbol, "-E", f"offset={ini * T209_BLOQUE},root_owner=0:0", str(ruta), str(kib)]
+                   "-d", tree, "-E", f"offset={ini * T209_BLOCK},root_owner=0:0", str(path), str(kib)]
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
             if r.returncode != 0:
                 raise RuntimeError(f"mke2fs del disco de T-209 fallo: {r.stderr.strip()[:300]}")
-        return ruta
+        return path
     except BaseException:
         try:
-            ruta.unlink()
+            path.unlink()
         except OSError:
             pass
         raise
@@ -328,7 +328,7 @@ def create_t105_gpt_disk(directory=None):
     """Escribe el disco GPT de prueba (copia privada de la pasada, en build/dist)
     y devuelve su ruta."""
     directory = Path(directory or RUN)
-    if not dentro_de_dist(directory):
+    if not inside_dist(directory):
         raise ValueError("el disco GPT de T-105 debe quedar dentro de build/dist")
     directory.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix=f"t105-gpt-{os.getpid()}-", suffix=".img", dir=directory)

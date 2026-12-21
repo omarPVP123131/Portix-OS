@@ -11,77 +11,77 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import merge_chunks as ag  # noqa: E402
 
 
-class AgregarTrozos(unittest.TestCase):
+class AggregateChunks(unittest.TestCase):
     def setUp(self):
-        self.trozos = ag.cargar_trozos()
+        self.chunks = ag.load_chunks()
         self.dir = tempfile.TemporaryDirectory()
 
     def tearDown(self):
         self.dir.cleanup()
 
-    def _json(self, trozo, comprobaciones, modo="trozo"):
-        ruta = os.path.join(self.dir.name, f"{trozo}.json")
-        with open(ruta, "w", encoding="utf-8") as f:
-            json.dump({"modo": modo, "trozo": trozo, "total": len(comprobaciones),
-                       "pasan": sum(ok for _, ok in comprobaciones), "omitidas": 0,
-                       "comprobaciones": [{"nombre": n, "ok": ok, "seccion": ""} for n, ok in comprobaciones]}, f)
-        return ruta
+    def _json(self, chunk, checks, mode="trozo"):
+        path = os.path.join(self.dir.name, f"{chunk}.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"modo": mode, "trozo": chunk, "total": len(checks),
+                       "pasan": sum(ok for _, ok in checks), "omitidas": 0,
+                       "comprobaciones": [{"nombre": n, "ok": ok, "seccion": ""} for n, ok in checks]}, f)
+        return path
 
-    def _todos(self, extra=None):
+    def _all(self, extra=None):
         """Un JSON por trozo: cada uno con su comprobación propia y el cierre común."""
-        rutas = []
-        for t in sorted(self.trozos):
+        paths = []
+        for t in sorted(self.chunks):
             comp = [(f"propia de {t}", True), ("cierre común", True)]
             comp += (extra or {}).get(t, [])
-            rutas.append(self._json(t, comp))
-        return rutas
+            paths.append(self._json(t, comp))
+        return paths
 
-    def _agregar(self, rutas, esperadas):
-        with redirect_stdout(io.StringIO()) as salida:
-            ok = ag.agregar(rutas, esperadas, self.trozos)
-        return ok, salida.getvalue()
+    def _aggregate(self, paths, expected):
+        with redirect_stdout(io.StringIO()) as output:
+            ok = ag.aggregate(paths, expected, self.chunks)
+        return ok, output.getvalue()
 
-    def test_rapida_del_runner(self):
+    def test_quick_of_runner(self):
         with redirect_stdout(io.StringIO()):
-            self.assertTrue(ag.comprobar_rapida())
+            self.assertTrue(ag.check_quick())
 
-    def test_reparto_del_runner(self):
+    def test_split_of_runner(self):
         with redirect_stdout(io.StringIO()):
-            self.assertTrue(ag.comprobar_reparto(self.trozos))
+            self.assertTrue(ag.check_split(self.chunks))
 
-    def test_certifica_con_todos_y_el_total_exacto(self):
-        ok, out = self._agregar(self._todos(), len(self.trozos) + 1)
+    def test_certifies_with_all_and_total_exact(self):
+        ok, out = self._aggregate(self._all(), len(self.chunks) + 1)
         self.assertTrue(ok, out)
         self.assertIn("CERTIFICA", out)
 
-    def test_total_distinto_no_certifica(self):
-        ok, out = self._agregar(self._todos(), len(self.trozos) + 2)
+    def test_total_different_no_certifies(self):
+        ok, out = self._aggregate(self._all(), len(self.chunks) + 2)
         self.assertFalse(ok)
         self.assertIn("NO CERTIFICA", out)
 
-    def test_falta_un_trozo(self):
-        rutas = self._todos()[1:]
-        ok, out = self._agregar(rutas, len(self.trozos))
+    def test_missing_chunk(self):
+        paths = self._all()[1:]
+        ok, out = self._aggregate(paths, len(self.chunks))
         self.assertFalse(ok)
         self.assertIn("faltan trozos", out)
 
-    def test_comun_que_falla_en_un_solo_trozo(self):
-        uno = sorted(self.trozos)[0]
-        rutas = self._todos()
-        rutas[0] = self._json(uno, [(f"propia de {uno}", True), ("cierre común", False)])
-        ok, out = self._agregar(rutas, len(self.trozos) + 1)
+    def test_common_that_fails_in_only_chunk(self):
+        one = sorted(self.chunks)[0]
+        paths = self._all()
+        paths[0] = self._json(one, [(f"propia de {one}", True), ("cierre común", False)])
+        ok, out = self._aggregate(paths, len(self.chunks) + 1)
         self.assertFalse(ok)
         self.assertIn("cierre común", out)
 
-    def test_trozo_repetido_o_de_otro_modo(self):
-        rutas = self._todos()
-        rutas.append(rutas[0])
-        ok, out = self._agregar(rutas, len(self.trozos) + 1)
+    def test_chunk_repeated_or_of_other_mode(self):
+        paths = self._all()
+        paths.append(paths[0])
+        ok, out = self._aggregate(paths, len(self.chunks) + 1)
         self.assertFalse(ok)
         self.assertIn("ya venía", out)
-        rutas = self._todos()
-        rutas[0] = self._json(sorted(self.trozos)[0], [("x", True)], modo="completa")
-        ok, out = self._agregar(rutas, len(self.trozos) + 1)
+        paths = self._all()
+        paths[0] = self._json(sorted(self.chunks)[0], [("x", True)], mode="completa")
+        ok, out = self._aggregate(paths, len(self.chunks) + 1)
         self.assertFalse(ok)
         self.assertIn("no es un trozo válido", out)
 

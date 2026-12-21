@@ -21,7 +21,7 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
 |---|---|---|---|
 | Núcleo sin crates externas: solo `core` y `alloc` | `CODING_STANDARDS.md` §1.1, `ARCHITECTURE.md` §1 | **sí** | `kernel/Cargo.toml`: `[dependencies]` vacío |
 | Núcleo `no_std` | `CONTRIBUTING.md` | **sí** | `scripts/builder/kernel.py:111`: `-Z build-std=core,alloc` |
-| Un cambio está hecho cuando compila y pasa la suite | `CODING_STANDARDS.md` §4.1–4.2 | **sí** | criterio de los tickets (RFC-0001); job `certificacion` de la CI con `ESPERADAS` de `scripts/merge_chunks.py` |
+| Un cambio está hecho cuando compila y pasa la suite | `CODING_STANDARDS.md` §4.1–4.2 | **sí** | criterio de los tickets (RFC-0001); job `certificacion` de la CI con `EXPECTED` de `scripts/merge_chunks.py` |
 | Todo cambio queda en el `CHANGELOG.md`, y en su RFC si cambia una decisión | `CODING_STANDARDS.md` §4.3 | **sí** | `CHANGELOG.md` [Sin publicar]; regla 5 de `rfc/README.md` |
 | Arranque, `linker.ld`, `arch/`, `mem/` y el cargador UEFI no se tocan sin preguntar | `CONTRIBUTING.md`, «qué NO tocar» | **sí** | RFC-0001 lo amplía: toda decisión de diseño se pregunta |
 | Depurar midiendo: `forensics.py` primero, dos intentos sin mover la métrica y se para, anclas que no se reescriben | `METODOLOGIA_DEPURACION.md` | **sí** | `scripts/forensics.py`; método usado en T-024 y T-033 |

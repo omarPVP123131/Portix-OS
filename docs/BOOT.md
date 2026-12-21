@@ -75,7 +75,7 @@ firmware UEFI arranca desde la partición MBR de tipo 0xEF.
 ## Raíz de la ISO (`rootfs.pxr`)
 
 La ext2 de la raíz mide 2 GiB, pero sólo unos 9800 bloques de 4 KiB tienen datos. `build.py`
-(`_empaquetar_raiz_ram`) guarda esos bloques en un blob `PXRDISK1` que los dos cargadores dejan
+(`_package_root_ram`) guarda esos bloques en un blob `PXRDISK1` que los dos cargadores dejan
 en RAM sin interpretarlo: sólo comprueban la firma y el tamaño total (byte `0x20`). Lo abre el
 núcleo (`kernel/src/drivers/storage/ramdisk.rs`) como disco de la raíz.
 

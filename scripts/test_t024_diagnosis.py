@@ -15,56 +15,56 @@ else:
     from headless_runner import PortixHeadlessRunner
 
 
-class DiagnosticoTransporteT024(unittest.TestCase):
-    def test_pila_presente_y_pipe_no_consumido(self):
-        lector, escritor = os.pipe()
+class DiagnosisTransportT024(unittest.TestCase):
+    def test_stack_present_and_pipe_no_consumed(self):
+        reader, writer = os.pipe()
         try:
-            os.write(escritor, b"X")
+            os.write(writer, b"X")
             runner = PortixHeadlessRunner.__new__(PortixHeadlessRunner)
             runner.log_lock = threading.Lock()
             runner._reader_reads = 7
             runner._reader_bytes = 123
             runner._reader_last = time.monotonic()
             runner.reader_thread = threading.current_thread()
-            runner.proc = SimpleNamespace(stdout=SimpleNamespace(fileno=lambda: lector))
-            salida = io.StringIO()
-            with contextlib.redirect_stdout(salida):
+            runner.proc = SimpleNamespace(stdout=SimpleNamespace(fileno=lambda: reader))
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
                 runner._transport_diagnosis()
-            texto = salida.getvalue()
-            self.assertIn("pipe_con_datos=si", texto)
-            self.assertIn("[DEBUG LECTOR PILA]:", texto)
-            self.assertNotIn("no disponible", texto)
-            self.assertEqual(os.read(lector, 1), b"X")
+            text = output.getvalue()
+            self.assertIn("pipe_con_datos=si", text)
+            self.assertIn("[DEBUG LECTOR PILA]:", text)
+            self.assertNotIn("no disponible", text)
+            self.assertEqual(os.read(reader, 1), b"X")
         finally:
-            os.close(lector)
-            os.close(escritor)
+            os.close(reader)
+            os.close(writer)
 
-    def test_telemetria_pass_mide_pared_y_deltas_del_lector(self):
+    def test_telemetry_pass_measures_wall_and_deltas_of_reader(self):
         runner = PortixHeadlessRunner.__new__(PortixHeadlessRunner)
         runner.log_lock = threading.Lock()
         runner._reader_reads = 15
         runner._reader_bytes = 150
         runner._reader_last = 94.5
-        salida = io.StringIO()
-        with mock.patch("time.monotonic", return_value=95.0), contextlib.redirect_stdout(salida):
-            pared = runner._telemetria_t024_accept(0, 90.0, "abc", (10, 100))
-        self.assertEqual(pared, 5.0)
-        texto = salida.getvalue()
-        self.assertIn("pared=5.000s", texto)
-        self.assertIn("bytes_orden=3", texto)
-        self.assertIn("lector_lecturas=+5", texto)
-        self.assertIn("lector_bytes=+50", texto)
-        self.assertIn("lector_edad=0.500s", texto)
+        output = io.StringIO()
+        with mock.patch("time.monotonic", return_value=95.0), contextlib.redirect_stdout(output):
+            wall = runner._telemetria_t024_accept(0, 90.0, "abc", (10, 100))
+        self.assertEqual(wall, 5.0)
+        text = output.getvalue()
+        self.assertIn("pared=5.000s", text)
+        self.assertIn("bytes_orden=3", text)
+        self.assertIn("lector_lecturas=+5", text)
+        self.assertIn("lector_bytes=+50", text)
+        self.assertIn("lector_edad=0.500s", text)
 
-    def test_telemetria_epoch_usa_el_ultimo_valor_de_esta_orden(self):
+    def test_telemetry_epoch_uses_last_value_of_this_command(self):
         runner = PortixHeadlessRunner.__new__(PortixHeadlessRunner)
         runner.log_lock = threading.Lock()
         runner.log = "epoch=100)\n[CURL] epoch=102)\n"
-        salida = io.StringIO()
-        with contextlib.redirect_stdout(salida):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
             runner._telemetria_t024_epoch(0, 1.25)
-        self.assertIn("epoch=102", salida.getvalue())
-        self.assertIn("accept_pared=1.250s", salida.getvalue())
+        self.assertIn("epoch=102", output.getvalue())
+        self.assertIn("accept_pared=1.250s", output.getvalue())
 
 
 if __name__ == "__main__":

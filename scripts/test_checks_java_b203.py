@@ -6,19 +6,19 @@ import unittest
 from pathlib import Path
 
 if __package__:
-    from .checks_java_b203 import NOMBRE, MARCADOR, resultado_java
-    from .probe_java_reuse_b203 import ordenes_java, resumen_progreso_java, cpu_qemu_segundos
+    from .checks_java_b203 import NAME, MARKER, result_java
+    from .probe_java_reuse_b203 import commands_java, summary_progress_java, cpu_qemu_seconds
 else:
-    from checks_java_b203 import NOMBRE, MARCADOR, resultado_java
-    from probe_java_reuse_b203 import ordenes_java, resumen_progreso_java, cpu_qemu_segundos
+    from checks_java_b203 import NAME, MARKER, result_java
+    from probe_java_reuse_b203 import commands_java, summary_progress_java, cpu_qemu_seconds
 
 
-def entrada(pid="7"):
-    return f"[R3] enter PID={pid} name='{NOMBRE}' entry=0x1\n"
+def entry(pid="7"):
+    return f"[R3] enter PID={pid} name='{NAME}' entry=0x1\n"
 
 
-def salida(pid="7", code="0"):
-    return f"PROC: exit PID={pid} name='{NOMBRE}' code={code} marcos_libres=1\n"
+def output(pid="7", code="0"):
+    return f"PROC: exit PID={pid} name='{NAME}' code={code} marcos_libres=1\n"
 
 
 def version():
@@ -27,80 +27,80 @@ def version():
             'OpenJDK 64-Bit Server VM (build 21.0.12.1, mixed mode)\n')
 
 
-def clase():
-    return "".join(f"T010-{i}: ok detalle\n" for i in range(1, 9)) + MARCADOR + "\n"
+def klass():
+    return "".join(f"T010-{i}: ok detalle\n" for i in range(1, 9)) + MARKER + "\n"
 
 
 class Java(unittest.TestCase):
-    def test_progreso_cuenta_actividad_sin_inferir_exito(self):
-        texto = ("[R3] enter PID=1\r\n[T-005] hilo tid=2\n[SYS] MMAP perezoso x\n"
+    def test_progress_count_activity_without_infer_success(self):
+        text = ("[R3] enter PID=1\r\n[T-005] hilo tid=2\n[SYS] MMAP perezoso x\n"
                  "SCHED[0]: cambio\nSCHED: wake PID 2\n[RAMFS] OPEN -> fd=4\n")
-        resumen = resumen_progreso_java(texto)
-        for esperado in ("lineas=6", "hilos=1", "mmap=1", "cambios_sched=2", "ultima=[RAMFS] OPEN"):
-            self.assertIn(esperado, resumen)
-        self.assertNotIn("PASS", resumen)
+        summary = summary_progress_java(text)
+        for expected in ("lineas=6", "hilos=1", "mmap=1", "cambios_sched=2", "ultima=[RAMFS] OPEN"):
+            self.assertIn(expected, summary)
+        self.assertNotIn("PASS", summary)
 
-    def test_progreso_sin_actividad(self):
-        self.assertIn("sin actividad registrada", resumen_progreso_java("eco\n"))
+    def test_progress_without_activity(self):
+        self.assertIn("sin actividad registrada", summary_progress_java("eco\n"))
 
-    def test_cpu_de_pid_inexistente_no_inventa_cero(self):
-        self.assertIsNone(cpu_qemu_segundos(-1))
+    def test_cpu_of_pid_nonexistent_no_invents_zero(self):
+        self.assertIsNone(cpu_qemu_seconds(-1))
 
-    def test_ordenes_conservan_ambas_pruebas_y_limites(self):
-        normal = ordenes_java()
-        primero = ordenes_java(True)
+    def test_commands_keep_both_tests_and_limits(self):
+        normal = commands_java()
+        first = commands_java(True)
         self.assertEqual([(x[1], x[2]) for x in normal], [("version", 120), ("clase", 180)])
-        self.assertEqual(primero, tuple(reversed(normal)))
+        self.assertEqual(first, tuple(reversed(normal)))
 
     def test_version_real(self):
-        self.assertTrue(resultado_java(entrada() + version() + salida(), "version")[0])
+        self.assertTrue(result_java(entry() + version() + output(), "version")[0])
 
-    def test_clase_completa(self):
-        self.assertTrue(resultado_java(entrada() + clase() + salida(), "clase")[0])
+    def test_class_full(self):
+        self.assertTrue(result_java(entry() + klass() + output(), "clase")[0])
 
-    def test_solo_eco_no_cuenta(self):
-        self.assertFalse(resultado_java("run java -version\n" + version(), "version")[0])
+    def test_only_eco_no_count(self):
+        self.assertFalse(result_java("run java -version\n" + version(), "version")[0])
 
-    def test_salida_de_otro_pid_no_cuenta(self):
-        self.assertFalse(resultado_java(entrada() + version() + salida(pid="8"), "version")[0])
+    def test_output_of_other_pid_no_count(self):
+        self.assertFalse(result_java(entry() + version() + output(pid="8"), "version")[0])
 
-    def test_codigo_no_cero_falla(self):
-        self.assertFalse(resultado_java(entrada() + clase() + salida(code="1"), "clase")[0])
+    def test_code_no_zero_fails(self):
+        self.assertFalse(result_java(entry() + klass() + output(code="1"), "clase")[0])
 
-    def test_falta_un_subtest(self):
-        self.assertFalse(resultado_java(entrada() + clase().replace("T010-7: ok detalle\n", "") + salida(), "clase")[0])
+    def test_missing_subtest(self):
+        self.assertFalse(result_java(entry() + klass().replace("T010-7: ok detalle\n", "") + output(), "clase")[0])
 
-    def test_falta_marcador(self):
-        self.assertFalse(resultado_java(entrada() + clase().replace(MARCADOR, "otra línea") + salida(), "clase")[0])
+    def test_missing_marker(self):
+        self.assertFalse(result_java(entry() + klass().replace(MARKER, "otra línea") + output(), "clase")[0])
 
-    def test_marcador_antes_de_pruebas_falla(self):
-        self.assertFalse(resultado_java(entrada() + MARCADOR + "\n" + clase().replace(MARCADOR, "") + salida(), "clase")[0])
+    def test_marker_before_of_tests_fails(self):
+        self.assertFalse(result_java(entry() + MARKER + "\n" + klass().replace(MARKER, "") + output(), "clase")[0])
 
-    def test_error_explicito_falla(self):
-        self.assertFalse(resultado_java(entrada() + clase() + "[T010-FAIL] 1\n" + salida(), "clase")[0])
+    def test_error_explicit_fails(self):
+        self.assertFalse(result_java(entry() + klass() + "[T010-FAIL] 1\n" + output(), "clase")[0])
 
-    def test_linea_fuera_del_proceso_falla(self):
-        self.assertFalse(resultado_java(version() + entrada() + salida(), "version")[0])
+    def test_line_outside_of_process_fails(self):
+        self.assertFalse(result_java(version() + entry() + output(), "version")[0])
 
-    def test_duplicado_ambiguo_falla(self):
-        self.assertFalse(resultado_java(entrada() + clase() + clase() + salida(), "clase")[0])
+    def test_duplicate_ambiguous_fails(self):
+        self.assertFalse(result_java(entry() + klass() + klass() + output(), "clase")[0])
 
-    def test_modo_invalido_falla(self):
+    def test_mode_invalid_fails(self):
         with self.assertRaises(ValueError):
-            resultado_java("", "otro")
+            result_java("", "otro")
 
-    def test_serie_real_suite_113e(self):
-        ruta = Path(__file__).resolve().parents[1] / "docs/evidencias/b203/serie_suite113e.log.gz"
-        if not ruta.is_file():
-            self.skipTest(f"evidencia retirada: {ruta.name}")
-        with gzip.open(ruta, "rt", encoding="utf8", errors="replace") as f:
-            serie = f.read().replace("\r", "")
-        for pid, modo in (("937", "version"), ("950", "clase")):
-            principio = serie.index(f"[R3] enter PID={pid} name='{NOMBRE}'")
-            fin = re.search(rf"(?m)^PROC: exit PID={pid} name='{re.escape(NOMBRE)}' code=0[^\n]*$", serie[principio:])
-            self.assertIsNotNone(fin)
-            ventana = serie[principio:principio + fin.end()]
-            self.assertTrue(resultado_java(ventana, modo)[0], modo)
+    def test_serial_real_suite_113e(self):
+        path = Path(__file__).resolve().parents[1] / "docs/evidencias/b203/serie_suite113e.log.gz"
+        if not path.is_file():
+            self.skipTest(f"evidencia retirada: {path.name}")
+        with gzip.open(path, "rt", encoding="utf8", errors="replace") as f:
+            serial = f.read().replace("\r", "")
+        for pid, mode in (("937", "version"), ("950", "clase")):
+            beginning = serial.index(f"[R3] enter PID={pid} name='{NAME}'")
+            end = re.search(rf"(?m)^PROC: exit PID={pid} name='{re.escape(NAME)}' code=0[^\n]*$", serial[beginning:])
+            self.assertIsNotNone(end)
+            window = serial[beginning:beginning + end.end()]
+            self.assertTrue(result_java(window, mode)[0], mode)
 
 
 if __name__ == "__main__":

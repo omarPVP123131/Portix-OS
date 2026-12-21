@@ -12,7 +12,7 @@
 # Suite: en cada push a master y PR, la RÁPIDA (minutos, no certifica); con un
 # tag v*, a mano, cada noche o con «[suite completa]» en el commit, la COMPLETA
 # repartida en 6 trozos paralelos (job `suite`, cada uno con su VM y KVM) que el
-# job `certificacion` junta: todas las comprobaciones esperadas (ESPERADAS en
+# job `certificacion` junta: todas las comprobaciones esperadas (EXPECTED en
 # scripts/merge_chunks.py) y 0 fallos, o no hay release. Un push nuevo cancela
 # el run anterior de master.
 # [T-225] Con la completa corre además el fuzzer de syscalls (job `fuzz`: 60 min

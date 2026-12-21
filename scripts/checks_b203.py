@@ -7,78 +7,78 @@ prueba en QEMU. Los controles de `pkg` deben proceder de la misma ejecución.
 
 import re
 
-_PAQUETE = "libstdc++6_14.2.0-19"
-_VERIFICADO = re.compile(
+_PACKAGE = "libstdc++6_14.2.0-19"
+_VERIFIED = re.compile(
     r"(?m)^\[DEB\] libstdc\+\+6_14\.2\.0-19_amd64\.deb: Size OK, "
     r"SHA256 ([0-9a-f]{16}) OK, control: libstdc\+\+6 14\.2\.0-19[ \t]*$"
 )
-_INSTALADO = re.compile(
+_INSTALLED = re.compile(
     r"(?m)^\[DEB\] libstdc\+\+6 14\.2\.0-19 instalado \((\d+) entradas\)[ \t]*$"
 )
-_PLAN_COMPLETADO = re.compile(r"(?m)^\[DEB-OK\] instalados: ([^\n]+)$")
-_CONTADOR = re.compile(
+_COMPLETED_PLAN = re.compile(r"(?m)^\[DEB-OK\] instalados: ([^\n]+)$")
+_COUNTER = re.compile(
     r"(?m)^mmap_fichero_perezoso: tramos_vivos (\d+) registrados (\d+) "
     # [T-179] Desde f6dfa29 la línea sigue con los dos contadores de rellenos.
     r"paginas_desde_fichero (\d+) bytes (\d+)"
     r"(?: rellenos_fallidos \d+ rellenos_aplazados \d+)?[ \t]*$"
 )
-_PEREZOSO = re.compile(r"\[SYS\] MMAP perezoso addr=0x[0-9A-Fa-f]+ pages=(\d+) prot=\d+ fd=\d+")
-_ANSIOSO = re.compile(r"\[SYS\] MMAP addr=0x[0-9A-Fa-f]+ pages=(\d+) fd=\d+")
+_LAZY = re.compile(r"\[SYS\] MMAP perezoso addr=0x[0-9A-Fa-f]+ pages=(\d+) prot=\d+ fd=\d+")
+_EAGER = re.compile(r"\[SYS\] MMAP addr=0x[0-9A-Fa-f]+ pages=(\d+) fd=\d+")
 _IRQ = re.compile(r"(?m)^irq0_perdidos: (\d+) irq0_peor_hueco_us: (\d+) irq0_sitio: pid (\d+) syscall (\d+) rip (0x[0-9a-fA-F]+)[ \t]*$")
 
 
-def verificar_libstdcpp(serie):
+def verify_libstdcpp(serial):
     """Exige verificación, instalación no vacía y plan completado, en orden.
 
     La dependencia puede instalarse con rustc o con Java. El prefijo de hash
     se usa sólo para reconocer el informe de pkg: la comparación íntegra de
     SHA-256 se hace dentro de pkg, contra el índice de la distribución.
     """
-    serie = serie.replace("\r", "")
-    verificaciones = list(_VERIFICADO.finditer(serie))
-    if not verificaciones:
+    serial = serial.replace("\r", "")
+    verifications = list(_VERIFIED.finditer(serial))
+    if not verifications:
         return False, "falta la verificacion completa informada por pkg"
-    instalaciones = [m for m in _INSTALADO.finditer(serie) if int(m.group(1)) > 0]
-    if not instalaciones:
+    installs = [m for m in _INSTALLED.finditer(serial) if int(m.group(1)) > 0]
+    if not installs:
         return False, "falta la instalacion individual con entradas"
-    planes = list(_PLAN_COMPLETADO.finditer(serie))
-    for verificado in verificaciones:
-        for instalado in instalaciones:
-            if instalado.start() <= verificado.end():
+    planes = list(_COMPLETED_PLAN.finditer(serial))
+    for verified in verifications:
+        for installed in installs:
+            if installed.start() <= verified.end():
                 continue
             for plan in planes:
-                if plan.start() > instalado.end() and _PAQUETE in plan.group(1).split():
-                    return True, f"pkg informo Size y SHA256 OK ({verificado.group(1)}); instalacion y plan completos"
+                if plan.start() > installed.end() and _PACKAGE in plan.group(1).split():
+                    return True, f"pkg informo Size y SHA256 OK ({verified.group(1)}); instalacion y plan completos"
     return False, "faltan instalacion o plan completos posteriores a la verificacion"
 
 
-def paginas_desde_fichero(texto):
+def pages_from_file(text):
     """Lee exactamente una línea completa de /proc/smp; None si falta o es ambigua."""
-    coincidencias = list(_CONTADOR.finditer(texto.replace("\r", "")))
-    return int(coincidencias[0].group(3)) if len(coincidencias) == 1 else None
+    matches = list(_COUNTER.finditer(text.replace("\r", "")))
+    return int(matches[0].group(3)) if len(matches) == 1 else None
 
 
-def verificar_delta(antes, despues):
+def verify_delta(before, after):
     """Exige dos lecturas y un delta en [1000, 34389); nunca inventa cero."""
-    if antes is None or despues is None:
+    if before is None or after is None:
         return False, None
-    delta = despues - antes
+    delta = after - before
     return 1000 <= delta < 34389, delta
 
 
-def verificar_irq_java(texto):
+def verify_irq_java(text):
     """Dos límites de T-026; una línea real e inequívoca, sin inventar ceros."""
-    halladas = list(_IRQ.finditer(texto.replace("\r", "")))
-    if len(halladas) != 1:
+    found = list(_IRQ.finditer(text.replace("\r", "")))
+    if len(found) != 1:
         return False, None, None
-    perdidos, hueco = map(int, halladas[0].groups()[:2])
-    return perdidos < 600 and hueco < 300000, perdidos, hueco
+    lost, gap = map(int, found[0].groups()[:2])
+    return lost < 600 and gap < 300000, lost, gap
 
 
-def verificar_mapeos_java(texto):
+def verify_mappings_java(text):
     """El llamador entrega SOLO la ventana de Java, sin las pruebas anteriores."""
-    perezosos = [int(x) for x in _PEREZOSO.findall(texto)]
-    ansiosos = [int(x) for x in _ANSIOSO.findall(texto)]
-    max_perezoso = max(perezosos, default=0)
-    max_ansioso = max(ansiosos, default=0)
-    return max_perezoso >= 30000 and max_ansioso < 30000, max_perezoso, max_ansioso
+    lazy = [int(x) for x in _LAZY.findall(text)]
+    eager = [int(x) for x in _EAGER.findall(text)]
+    lazy_max = max(lazy, default=0)
+    eager_max = max(eager, default=0)
+    return lazy_max >= 30000 and eager_max < 30000, lazy_max, eager_max

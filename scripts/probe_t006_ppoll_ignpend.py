@@ -7,7 +7,7 @@ import re
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from headless_runner import PortixHeadlessRunner
-from image_paths import dentro_de_dist
+from image_paths import inside_dist
 ROOT=Path(__file__).resolve().parents[1]
 BIN=ROOT/'build/packages/t006-ppoll-ignpend'
 NAME='/usr/local/t006-polligp'
@@ -15,7 +15,7 @@ OK={'multi':'[T006-PPOLL-IGM-PASS]', 'rtqueue':'[T006-PPOLL-IGRT-PASS]', 'all':'
 OLD={'multi':('[T006-PPOLL-IGM-OLD] dos ignoradas interrumpieron antes de SIGALRM',61),
      'rtqueue':('[T006-PPOLL-IGRT-OLD] instancias ignoradas ocuparon cola',62)}
 
-def evaluar(case:str,text:str,console:bool,profile:str)->tuple[bool,str]:
+def evaluate(case:str,text:str,console:bool,profile:str)->tuple[bool,str]:
     if case not in OK or profile not in ('v51a','current') or (case=='all' and profile!='current'):
         return False,'caso/perfil inválido'
     old=case in OLD and (profile=='v51a' and case=='rtqueue')
@@ -34,7 +34,7 @@ def main()->int:
     ap=argparse.ArgumentParser(); ap.add_argument('--img',type=Path,required=True); ap.add_argument('--serial',type=Path)
     ap.add_argument('--profile',choices=('v51a','current'),default='current'); ap.add_argument('--cases')
     args=ap.parse_args(); img=args.img.resolve()
-    if not dentro_de_dist(img) or not img.is_file() or not BIN.is_file(): return 1
+    if not inside_dist(img) or not img.is_file() or not BIN.is_file(): return 1
     cases=args.cases.split(',') if args.cases else (['multi','rtqueue','all'] if args.profile=='current' else ['multi','rtqueue'])
     if len(cases)!=len(set(cases)) or any(x not in OK or (x=='all' and args.profile!='current') for x in cases): return 1
     r=None; first=0
@@ -50,7 +50,7 @@ def main()->int:
             with r.log_lock: text=r.log[idx:]
             for line in text.splitlines():
                 if 'T006-PPOLL-IG' in line or 'PROC: exit' in line: print(line,flush=True)
-            ok,detail=evaluar(case,text,console,args.profile)
+            ok,detail=evaluate(case,text,console,args.profile)
             if not ok: print(f'[FAIL] {case}: {detail}\n'+text[-5000:],flush=True); return 2
             print(f'[PASS] {case}: {detail}',flush=True)
         print(f'[PASS] ignoradas pendientes perfil={args.profile}',flush=True); return 0

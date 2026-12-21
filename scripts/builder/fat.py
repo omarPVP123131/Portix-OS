@@ -4,34 +4,34 @@ Parte de scripts/build.py (T-271); el código de cada función es el de antes.
 """
 import os, shutil, struct, subprocess, sys, glob, importlib
 from pathlib import Path
-from .config import (EFIBIN, ESP_ISO_MARGEN, ESP_ISO_MARGEN_MAX, ESP_SIZE_MB, EXT2_PART_IMG,
-                     FAT16_MIN_SECTORES, HELLO_ELF, KERNELBIN, ROOTFS_PADDING_FAT_PATH, ROOTFS_PXR,
+from .config import (EFIBIN, ESP_ISO_MARGIN, ESP_ISO_MARGIN_MAX, ESP_SIZE_MB, EXT2_PART_IMG,
+                     FAT16_MIN_SECTORS, HELLO_ELF, KERNELBIN, ROOTFS_PADDING_FAT_PATH, ROOTFS_PXR,
                      iso_rootfs, rootfs_pack)
 from .common import human, log
-from .reproducible import _fat_fecha_fija, _volumen_id_estable
+from .reproducible import _fat_fixed_date, _volume_stable_id
 
 
-def _tramos_con_datos(f, tam):
+def _spans_with_data(f, tam):
     """Tramos [ini, fin) del fichero que no son huecos (SEEK_DATA/SEEK_HOLE)."""
     fd = f.fileno()
     if not hasattr(os, "SEEK_DATA"):
         return [(0, tam)]
-    tramos, pos = [], 0
+    spans, pos = [], 0
     try:
         while pos < tam:
             try:
                 ini = os.lseek(fd, pos, os.SEEK_DATA)
             except OSError:
                 break                       # ENXIO: no quedan datos
-            fin = os.lseek(fd, ini, os.SEEK_HOLE)
-            tramos.append((ini, min(fin, tam)))
-            pos = fin
+            end = os.lseek(fd, ini, os.SEEK_HOLE)
+            spans.append((ini, min(end, tam)))
+            pos = end
     except OSError:
         return [(0, tam)]
-    return tramos
+    return spans
 
 
-def _empaquetar_raiz_ram():
+def _package_root_ram():
     """[ISO-RAIZ] Empaqueta la raiz ext2 final (con bash/nano) para las ISO.
 
     Al arrancar desde CD no hay disco con la raiz: sin esto la ISO arrancaba
@@ -48,21 +48,21 @@ def _empaquetar_raiz_ram():
         ROOTFS_PXR.unlink(missing_ok=True)
         return None
     BS = 4096
-    cero = bytes(BS)
+    zero = bytes(BS)
     tam = EXT2_PART_IMG.stat().st_size
-    logicos = tam // BS
-    indice, bloques = [], []
+    logical = tam // BS
+    index, blocks = [], []
     with open(EXT2_PART_IMG, "rb") as f:
-        for ini, fin in _tramos_con_datos(f, tam):
-            b0, b1 = ini // BS, min((fin + BS - 1) // BS, logicos)
+        for ini, end in _spans_with_data(f, tam):
+            b0, b1 = ini // BS, min((end + BS - 1) // BS, logical)
             f.seek(b0 * BS)
             for b in range(b0, b1):
                 blk = f.read(BS)
-                if len(blk) == BS and blk != cero:
-                    indice.append(b)
-                    bloques.append(blk)
-    n = len(indice)
-    blob = rootfs_pack.pack(logicos, indice, bloques)
+                if len(blk) == BS and blk != zero:
+                    index.append(b)
+                    blocks.append(blk)
+    n = len(index)
+    blob = rootfs_pack.pack(logical, index, blocks)
     ROOTFS_PXR.write_bytes(blob)
     log(f"[OK]    rootfs.pxr — raiz ext2 para las ISO: {tam // 1048576} MiB logicos, "
         f"{n} bloques con datos ({n * BS // 1048576} MiB), zstd {rootfs_pack.ZSTD_LEVEL} en trozos "
@@ -277,7 +277,7 @@ def _mkfs_esp(PyFat, out_img, size_bytes, fat16=False):
     with open(out_img, "wb") as f: f.truncate(size_bytes)
     fat = PyFat()
     fat.mkfs(str(out_img), fat_type=PyFat.FAT_TYPE_FAT16 if fat16 else PyFat.FAT_TYPE_FAT32, size=size_bytes,
-             label="EFI", volume_id=_volumen_id_estable("EFI"))
+             label="EFI", volume_id=_volume_stable_id("EFI"))
     fat.close()
     if fat16:
         _align_fat16_data(out_img)
@@ -313,24 +313,24 @@ def _align_fat16_data(img):
         raise RuntimeError("[T-239] no se pudo alinear la región de datos de la FAT16 a un sector de CD")
 
 
-def _tam_esp_iso(PyFat, out_img, tamanos):
+def _tam_esp_iso(PyFat, out_img, sizes):
     """[T-235] Tamaño de la FAT de la ISO: el menor número de MiB en el que caben los ficheros
-    (cada uno redondeado a clusters, más los directorios) con ESP_ISO_MARGEN libre, y al menos
+    (cada uno redondeado a clusters, más los directorios) con ESP_ISO_MARGIN libre, y al menos
     lo que FAT32 exige. Se formatea de prueba (solo escribe el BPB y las FAT) y se mide; no se
     estima a partir de la fórmula de la biblioteca."""
     mib = 1 << 20
-    minimo = FAT16_MIN_SECTORES * 512
-    size = max(minimo, -(-(sum(tamanos) + ESP_ISO_MARGEN) // mib) * mib)
+    minimum = FAT16_MIN_SECTORS * 512
+    size = max(minimum, -(-(sum(sizes) + ESP_ISO_MARGIN) // mib) * mib)
     for _ in range(16):
         _mkfs_esp(PyFat, out_img, size, fat16=True)
-        csize, clusters, _libres = _fat_usage(out_img)
+        csize, clusters, _free = _fat_usage(out_img)
         # 4 directorios (raíz, EFI, EFI/BOOT, PORTIX) de 2 clusters como mucho cada uno
-        necesarios = sum(-(-t // csize) for t in tamanos) + 8
-        libre = (clusters - necesarios) * csize
-        if libre < ESP_ISO_MARGEN:
-            size += -(-(ESP_ISO_MARGEN - libre) // mib) * mib
-        elif libre >= ESP_ISO_MARGEN + mib and size - mib >= minimo:
-            size -= ((libre - ESP_ISO_MARGEN) // mib) * mib
+        needed = sum(-(-t // csize) for t in sizes) + 8
+        free = (clusters - needed) * csize
+        if free < ESP_ISO_MARGIN:
+            size += -(-(ESP_ISO_MARGIN - free) // mib) * mib
+        elif free >= ESP_ISO_MARGIN + mib and size - mib >= minimum:
+            size -= ((free - ESP_ISO_MARGIN) // mib) * mib
         else:
             return size
     raise RuntimeError("[T-235] no se encontró un tamaño estable para la FAT de la ISO")
@@ -344,20 +344,20 @@ def _rootfs_offset_in_esp(esp_img):
 ROOTFS_ALIGNMENT_ATTEMPTS = 4
 
 
-def _build_esp_fat32(out_img, raiz_ram=None):
-    """ESP FAT32 con BOOTX64.EFI y el kernel. Con `raiz_ram` (solo las ISO)
+def _build_esp_fat32(out_img, root_ram=None):
+    """ESP FAT32 con BOOTX64.EFI y el kernel. Con `root_ram` (solo las ISO)
     lleva tambien \\PORTIX\\ROOTFS.PXR, la raiz ext2 que carga el cargador UEFI.
 
     [T-236] ROOTFS.PXR tiene que empezar en un sector de CD (2048 B) de efi.img:
     el arranque BIOS de la ISO la lee de ahí con INT 13h. Los clusters son de
     512 B, así que si cae a mitad de sector se rehace la FAT con un fichero de
     relleno (`ROOTFS_PADDING_FAT_PATH`) delante, del tamaño que falta."""
-    if raiz_ram is None:
+    if root_ram is None:
         _write_esp_fat32(out_img, None, 0)
         return
     padding = 0
     for _attempt in range(ROOTFS_ALIGNMENT_ATTEMPTS):
-        _write_esp_fat32(out_img, raiz_ram, padding)
+        _write_esp_fat32(out_img, root_ram, padding)
         misalignment = _rootfs_offset_in_esp(out_img) % iso_rootfs.CD_SECTOR
         if misalignment == 0:
             log(f"  [T-236] ROOTFS.PXR empieza en un sector de CD de efi.img (relleno: {padding} bytes)")
@@ -368,18 +368,18 @@ def _build_esp_fat32(out_img, raiz_ram=None):
     raise RuntimeError("[T-236] no se pudo alinear ROOTFS.PXR a un sector de CD en efi.img")
 
 
-def _write_esp_fat32(out_img, raiz_ram, rootfs_padding):
+def _write_esp_fat32(out_img, root_ram, rootfs_padding):
     PyFat, PyFatFS = _check_pyfatfs()
-    _restaurar_fecha = _fat_fecha_fija()  # [T-010] fecha FAT constante
+    _restore_date = _fat_fixed_date()  # [T-010] fecha FAT constante
     size_bytes = ESP_SIZE_MB * 1024 * 1024
-    if raiz_ram is not None:
-        tamanos = [EFIBIN.stat().st_size, KERNELBIN.stat().st_size, raiz_ram.stat().st_size,
+    if root_ram is not None:
+        sizes = [EFIBIN.stat().st_size, KERNELBIN.stat().st_size, root_ram.stat().st_size,
                    len(b"\\EFI\\BOOT\\BOOTX64.EFI\r\n")] + [HELLO_ELF.stat().st_size] * 4
         if rootfs_padding:
-            tamanos.append(rootfs_padding)
-        size_bytes = _tam_esp_iso(PyFat, out_img, tamanos)
-    _mkfs_esp(PyFat, out_img, size_bytes, fat16=raiz_ram is not None)
-    log(f"  FAT{16 if raiz_ram is not None else 32} formateada (label=EFI, {size_bytes / 1048576:.0f} MB)")
+            sizes.append(rootfs_padding)
+        size_bytes = _tam_esp_iso(PyFat, out_img, sizes)
+    _mkfs_esp(PyFat, out_img, size_bytes, fat16=root_ram is not None)
+    log(f"  FAT{16 if root_ram is not None else 32} formateada (label=EFI, {size_bytes / 1048576:.0f} MB)")
     fs = PyFatFS(str(out_img), encoding="utf-8")
     try:
         _fat_mkdir(fs, "/EFI")
@@ -394,18 +394,18 @@ def _write_esp_fat32(out_img, raiz_ram, rootfs_padding):
         if rootfs_padding:
             with fs.openbin(ROOTFS_PADDING_FAT_PATH, "w") as f:
                 f.write(b"\0" * rootfs_padding)
-        if raiz_ram is not None:
-            _fat_copy(fs, raiz_ram, "/PORTIX/ROOTFS.PXR")
+        if root_ram is not None:
+            _fat_copy(fs, root_ram, "/PORTIX/ROOTFS.PXR")
     finally:
         fs.close()
-        _restaurar_fecha()  # [T-010] devuelve DosDateTime a la libreria original
+        _restore_date()  # [T-010] devuelve DosDateTime a la libreria original
     _check_contiguous_in_fat(out_img, b"PORTIX     ", b"KERNEL  BIN")
-    if raiz_ram is not None:
+    if root_ram is not None:
         _check_contiguous_in_fat(out_img, b"PORTIX     ", b"ROOTFS  PXR")
         log("  ESP: KERNEL.BIN y ROOTFS.PXR contiguos (verificado en la FAT)")
-        csize, _clusters, libres = _fat_usage(out_img)
-        libre = libres * csize
-        if not ESP_ISO_MARGEN <= libre <= ESP_ISO_MARGEN_MAX:
-            raise RuntimeError(f"[T-235] la FAT de la ISO deja {libre} bytes libres; tienen que ser "
-                               f"entre {ESP_ISO_MARGEN} y {ESP_ISO_MARGEN_MAX}")
-        log(f"  ESP de la ISO: {size_bytes} bytes, {libre} libres (margen de T-235)")
+        csize, _clusters, free_clusters = _fat_usage(out_img)
+        free = free_clusters * csize
+        if not ESP_ISO_MARGIN <= free <= ESP_ISO_MARGIN_MAX:
+            raise RuntimeError(f"[T-235] la FAT de la ISO deja {free} bytes libres; tienen que ser "
+                               f"entre {ESP_ISO_MARGIN} y {ESP_ISO_MARGIN_MAX}")
+        log(f"  ESP de la ISO: {size_bytes} bytes, {free} libres (margen de T-235)")

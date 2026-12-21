@@ -7,7 +7,7 @@ import time
 
 from .common import (
     GREEN, KERNEL_HALT_SILENCE_S, KernelHalted, RED, RESET, YELLOW, _similar_lines,
-    kernel_halted_from_samples, parse_cpu_states, verificar_libstdcpp)
+    kernel_halted_from_samples, parse_cpu_states, verify_libstdcpp)
 
 
 class SerialMixin:
@@ -401,7 +401,7 @@ class SerialMixin:
             return True
         label = "Java: libstdc++6 de Debian verificada e instalada en esta pasada (por rustc o Java)"
         with self.log_lock:
-            ok, detail = verificar_libstdcpp(self.log)
+            ok, detail = verify_libstdcpp(self.log)
         self._spans.append((0, label))
         self.results[label] = ok
         color, symbol, state = (GREEN, "✓", "PASS") if ok else (RED, "✗", "FAIL")

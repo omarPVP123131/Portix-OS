@@ -16,8 +16,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from headless_runner import PortixHeadlessRunner  # noqa: E402
-from image_paths import dentro_de_dist  # noqa: E402
-from probe_t006_drm import leer_png  # noqa: E402
+from image_paths import inside_dist  # noqa: E402
+from probe_t006_drm import read_png  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT = ROOT / "build/packages/kmscube"
@@ -25,7 +25,7 @@ CLIENT_SHA = "62fefff785138c95d54affbfeca03feb7eb9682e2ad98046d41e38c8473e15df"
 MARKER = "[DRM] PAGE_FLIP copia software completada"
 
 
-def lider_vivo_tras_copia(text: str):
+def leader_alive_after_copy(text: str):
     """PID sólo si la primera copia es del intervalo de un cliente aún vivo."""
     match = re.search(r"PROC: create PID=(\d+) name='/usr/bin/kmscube'", text)
     copy_at = text.find(MARKER)
@@ -37,15 +37,15 @@ def lider_vivo_tras_copia(text: str):
     return leader
 
 
-def cierre_aceptable(text: str, leader: str) -> bool:
+def acceptable_closing(text: str, leader: str) -> bool:
     return (bool(re.search(r"PROC: exit PID=" + re.escape(leader) +
                            r" name='/usr/bin/kmscube' code=0(?:\s|$)", text))
             and "Rendered 1 frames" in text and "user interrupted!" not in text
             and "[RUN] de vuelta en la consola" in text)
 
 
-def conservacion_fallida(r, destino: Path) -> bool:
-    return (not destino.is_file() or
+def failed_retention(r, destination: Path) -> bool:
+    return (not destination.is_file() or
             r.results.get("T-030: imagen conservada correctamente") is False)
 
 
@@ -57,7 +57,7 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def instalar(r) -> bool:
+def install(r) -> bool:
     idx = r.get_log_len()
     # libgl1-mesa-dri se pide explícitamente: el objetivo incluye el
     # rasterizador Mesa real, no sólo las bibliotecas de dispatcheo GLVND.
@@ -76,8 +76,8 @@ def instalar(r) -> bool:
     return False
 
 
-def verificar_captura(path: Path) -> None:
-    width, height, rows, channels = leer_png(path)
+def verify_capture(path: Path) -> None:
+    width, height, rows, channels = read_png(path)
     colors = set()
     step_y = max(1, height // 64)
     step_x = max(1, width // 64)
@@ -100,11 +100,11 @@ def main() -> int:
     ap.add_argument("--capture", type=Path, required=True)
     args = ap.parse_args()
     image = args.img.resolve()
-    if not dentro_de_dist(image) or not image.is_file() or not CLIENT.is_file() or sha256(CLIENT) != CLIENT_SHA:
+    if not inside_dist(image) or not image.is_file() or not CLIENT.is_file() or sha256(CLIENT) != CLIENT_SHA:
         return 1
     if args.preserve:
         dest = args.preserve.resolve()
-        if not dentro_de_dist(dest) or dest.exists():
+        if not inside_dist(dest) or dest.exists():
             return 1
         os.environ["PORTIX_KEEP_IMG"] = str(dest)
     else:
@@ -117,7 +117,7 @@ def main() -> int:
         r.start_qemu()
         if not r.wait_for_pattern("init process PID=1 registered", timeout=90)[0]:
             return 1
-        if (not args.reuse or args.refresh_packages) and not instalar(r):
+        if (not args.reuse or args.refresh_packages) and not install(r):
             return 2
         if not r.execute_and_verify("run /usr/bin/sha256sum /usr/bin/kmscube", CLIENT_SHA,
                                     "T-006: kmscube oficial íntegro", timeout=45):
@@ -142,7 +142,7 @@ def main() -> int:
                     time.sleep(0.05)  # drenar mensajes seriales previos al stop
                     with r.log_lock:
                         stopped_text = r.log[idx:]
-                    leader = lider_vivo_tras_copia(stopped_text)
+                    leader = leader_alive_after_copy(stopped_text)
                     if leader is None:
                         print("[FAIL] sin copia acreditada con el cliente vivo al congelar", flush=True)
                         return 5
@@ -154,7 +154,7 @@ def main() -> int:
                     response = r.qmp("screendump", {"filename": str(args.capture.resolve()), "format": "png"})
                     print(f"[INFO] screendump con cliente vivo={response!r}", flush=True)
                     if b'"return"' not in response or not args.capture.is_file(): return 5
-                    verificar_captura(args.capture)
+                    verify_capture(args.capture)
                     captured = True
                 finally:
                     print(f"[INFO] QMP cont={r.qmp('cont')!r}", flush=True)
@@ -176,7 +176,7 @@ def main() -> int:
         exit0 = re.search(r"PROC: exit PID=" + leader + r" name='/usr/bin/kmscube' code=0(?:\s|$)", text)
         required = ("Rendered 1 frames",)
         missing = [item for item in required if item not in text]
-        if not ok or not cierre_aceptable(text, leader):
+        if not ok or not acceptable_closing(text, leader):
             print(f"[FAIL] kmscube: consola={ok} exit0={bool(exit0)} faltan={missing}\n" + text[-9000:], flush=True)
             return 4
         print("[PASS] kmscube oficial --count=2 informó Rendered 1 frames y completó page-flips", flush=True)
@@ -188,7 +188,7 @@ def main() -> int:
                 with r.log_lock:
                     args.serial.write_text(r.log[idx:] if idx else r.log, encoding="utf-8")
             r.close()
-            if args.preserve and conservacion_fallida(r, args.preserve.resolve()):
+            if args.preserve and failed_retention(r, args.preserve.resolve()):
                 print("[FAIL] La imagen solicitada no se conservó; el disco privado se mantiene si existe", flush=True)
                 return 6
 

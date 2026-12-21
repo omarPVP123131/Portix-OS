@@ -22,10 +22,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host_rust  # noqa: E402
 
-RAIZ = Path(__file__).resolve().parents[1]
-CHACHA = RAIZ / "kernel/src/util/chacha20.rs"
+ROOT = Path(__file__).resolve().parents[1]
+CHACHA = ROOT / "kernel/src/util/chacha20.rs"
 
-PRUEBAS = r'''
+TESTS = r'''
 fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{:02x}", x)).collect() }
 
 #[test]
@@ -106,22 +106,22 @@ fn proporcion_de_unos() {
 }
 '''
 
-PRUEBAS_RUST = ["vector_rfc8439_2_3_2", "vector_rfc8439_a1_clave_cero", "borra_la_clave_y_no_repite",
+TESTS_RUST = ["vector_rfc8439_2_3_2", "vector_rfc8439_a1_clave_cero", "borra_la_clave_y_no_repite",
                 "resiembra_mezcla", "proporcion_de_unos"]
 
 
-def arnes() -> str:
-    ruta = str(CHACHA.resolve()).replace("\\", "/")
-    return f'#![allow(dead_code)]\n#[path = "{ruta}"]\nmod chacha20;\nuse chacha20::*;\n' + PRUEBAS
+def harness() -> str:
+    path = str(CHACHA.resolve()).replace("\\", "/")
+    return f'#![allow(dead_code)]\n#[path = "{path}"]\nmod chacha20;\nuse chacha20::*;\n' + TESTS
 
 
 class KernelChaCha20(unittest.TestCase):
-    def test_cada_prueba_esta_en_la_lista(self):
-        self.assertEqual(sorted(re.findall(r"#\[test\]\nfn (\w+)", PRUEBAS)), sorted(PRUEBAS_RUST))
+    def test_each_test_this_in_list(self):
+        self.assertEqual(sorted(re.findall(r"#\[test\]\nfn (\w+)", TESTS)), sorted(TESTS_RUST))
 
     def test_kernel_chacha20(self):
-        salida = host_rust.correr(self, "t059_chacha20_host", arnes())
-        self.assertIn(f"test result: ok. {len(PRUEBAS_RUST)} passed", salida)
+        output = host_rust.run(self, "t059_chacha20_host", harness())
+        self.assertIn(f"test result: ok. {len(TESTS_RUST)} passed", output)
 
 
 class SuiteChecks(unittest.TestCase):

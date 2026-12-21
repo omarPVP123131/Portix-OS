@@ -10,7 +10,7 @@ import rust_source  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
-def arnes() -> str:
+def harness() -> str:
     """El arnés de Rust: el código real del núcleo con sus dobles y las pruebas."""
     # T-076: `syscall/mod.rs` está partido en submódulos; se lee el módulo entero.
     text = rust_source.read_module(ROOT / 'kernel/src/syscall/mod.rs')
@@ -49,9 +49,9 @@ fn reset() { LOG.lock().unwrap().clear(); ACTIVE.store(0, Ordering::SeqCst); }
     return stubs + actual + tests
 
 
-class RetrocesoDelExec(unittest.TestCase):
-    def test_drop_de_execcandidato(self):
-        host_rust.correr(self, "t033_exec_rollback_host", arnes(), args=("--test-threads=1",))
+class ExecFallback(unittest.TestCase):
+    def test_drop_of_exec_candidate(self):
+        host_rust.run(self, "t033_exec_rollback_host", harness(), args=("--test-threads=1",))
 
 
 if __name__ == '__main__':

@@ -4,10 +4,10 @@ Parte de scripts/build.py (T-271); el código de cada función es el de antes.
 """
 import shutil, struct, sys
 from pathlib import Path
-from .config import (DISK_IMG, EFIBIN, IMAGENES_TRABAJO, ISO_IMG, KERNELBIN, KERNEL_LBA_START, ROOTFS_PXR,
+from .config import (DISK_IMG, EFIBIN, IMAGES_JOB, ISO_IMG, KERNELBIN, KERNEL_LBA_START, ROOTFS_PXR,
                      iso_rootfs)
 from .common import find_tool, human, log, run_safe, sectors_of, step, win_to_msys2
-from .fat import _build_esp_fat32, _empaquetar_raiz_ram
+from .fat import _build_esp_fat32, _package_root_ram
 from . import state
 
 
@@ -37,10 +37,10 @@ def _make_boot_cd_img(include_rootfs=True):
     if include_rootfs and ROOTFS_PXR.exists():
         # El kernel se lee en sectores de CD de 2048 B: el blob empieza en el
         # siguiente sector de CD completo tras el kernel.
-        alineado = (KERNEL_LBA_START + (ks + 3) // 4 * 4) * 512
-        raw.extend(b"\0" * (alineado - len(raw)))
+        aligned = (KERNEL_LBA_START + (ks + 3) // 4 * 4) * 512
+        raw.extend(b"\0" * (aligned - len(raw)))
         raw.extend(ROOTFS_PXR.read_bytes())
-        log(f"  Boot CD img: raiz ext2 PXRDISK1 en el byte {alineado} ({human(ROOTFS_PXR)})")
+        log(f"  Boot CD img: raiz ext2 PXRDISK1 en el byte {aligned} ({human(ROOTFS_PXR)})")
     log(f"  Boot CD img: {len(raw)}B (kernel en LBA {KERNEL_LBA_START}-{total_sectors-1})")
     return bytes(raw), total_sectors
 
@@ -73,8 +73,8 @@ def _parchear_bit(iso, boot_len):
         img = bytearray(f.read(boot_len))
         if len(img) < 64:
             raise RuntimeError("boot image truncado en la ISO")
-        cola = img[64:] + b"\0" * (-len(img[64:]) % 4)
-        csum = sum(struct.unpack_from(f"<{len(cola) // 4}I", cola)) & 0xFFFFFFFF
+        queue = img[64:] + b"\0" * (-len(img[64:]) % 4)
+        csum = sum(struct.unpack_from(f"<{len(queue) // 4}I", queue)) & 0xFFFFFFFF
         f.seek(boot_lba * 2048 + 8)
         f.write(struct.pack("<IIII", 16, boot_lba, boot_len, csum))
     log(f"  Boot Information Table: boot image en LBA {boot_lba} ({boot_len} B), csum={csum:#010x}")
@@ -115,17 +115,17 @@ def _try_xorriso_dual():
         return _try_xorriso_bios_only()
 
     log("  [ISO-DUAL] xorriso ISO dual BIOS+UEFI...")
-    tree = IMAGENES_TRABAJO / "_isotree_dual"
+    tree = IMAGES_JOB / "_isotree_dual"
     if tree.exists(): shutil.rmtree(tree)
     (tree / "boot").mkdir(parents=True, exist_ok=True)
 
     bc = tree / "boot" / "boot_cd.img"
-    rootfs = _raiz_iso()
+    rootfs = _root_iso()
     ib, boot_sectors = _make_boot_cd_img(include_rootfs=rootfs is None)
     bc.write_bytes(ib)
 
-    esp_tmp = IMAGENES_TRABAJO / "portix-iso-dual-esp.img"
-    _build_esp_fat32(esp_tmp, raiz_ram=rootfs)
+    esp_tmp = IMAGES_JOB / "portix-iso-dual-esp.img"
+    _build_esp_fat32(esp_tmp, root_ram=rootfs)
     efi_in_tree = tree / "efi.img"
     shutil.copy2(esp_tmp, efi_in_tree)
 
@@ -161,7 +161,7 @@ def _try_xorriso_bios_only():
     t = _xorriso_path()
     if not t: return False
     log("  [ISO-BIOS] xorriso BIOS-only...")
-    tree = IMAGENES_TRABAJO / "_isotree_bios"
+    tree = IMAGES_JOB / "_isotree_bios"
     if tree.exists(): shutil.rmtree(tree)
     (tree / "boot").mkdir(parents=True, exist_ok=True)
     bc = tree / "boot" / "boot_cd.img"
@@ -189,15 +189,15 @@ def _try_genisoimage_dual():
     if not EFIBIN.exists(): return False
     tn = Path(t).name
     log(f"  [ISO-DUAL] {tn} ISO dual...")
-    tree = IMAGENES_TRABAJO / "_isotree_dual"
+    tree = IMAGES_JOB / "_isotree_dual"
     if tree.exists(): shutil.rmtree(tree)
     (tree / "boot").mkdir(parents=True, exist_ok=True)
     bc = tree / "boot" / "boot_cd.img"
-    rootfs = _raiz_iso()
+    rootfs = _root_iso()
     ib, boot_sectors = _make_boot_cd_img(include_rootfs=rootfs is None)
     bc.write_bytes(ib)
-    esp_tmp = IMAGENES_TRABAJO / "portix-iso-dual-esp.img"
-    _build_esp_fat32(esp_tmp, raiz_ram=rootfs)
+    esp_tmp = IMAGES_JOB / "portix-iso-dual-esp.img"
+    _build_esp_fat32(esp_tmp, root_ram=rootfs)
     efi_in_tree = tree / "efi.img"
     shutil.copy2(esp_tmp, efi_in_tree)
     ok = run_safe([t,
@@ -230,13 +230,13 @@ def _iso_fallback(out, label):
     log(f"[ERROR] no se pudo crear {out.name} (xorriso/genisoimage fallaron; ver el log)")
     sys.exit(1)
 
-def _raiz_iso():
+def _root_iso():
     return ROOTFS_PXR if ROOTFS_PXR.exists() else None
 
 def create_all_isos():
     step("CREANDO ISO DUAL BIOS+UEFI")
     # [ISO-RAIZ] La ISO arranca con la misma raiz ext2 que portix.img.
-    _empaquetar_raiz_ram()
+    _package_root_ram()
     made_dual = (
         _try_xorriso_dual() or
         _try_genisoimage_dual()

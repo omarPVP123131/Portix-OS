@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from image_paths import copia_privada
+from image_paths import private_copy
 
 def find_ovmf():
     for c in ("/usr/share/ovmf/OVMF.fd", "/usr/share/OVMF/OVMF.fd", "/usr/share/qemu/OVMF.fd",
@@ -25,7 +25,7 @@ def find_ovmf():
 def main():
     img = ROOT / "build" / "dist" / "portix.img"
     ovmf = find_ovmf()
-    comprobaciones = [
+    checks = [
         ("EFI:entry", "cargador portix-efi-loader (BOOTX64.EFI) toma el control"),
         ("[HH] nucleo en mitad superior: rip=0xFFFFFFFF80", "nucleo en la mitad superior arrancado por UEFI"),
         ("present done", "escritorio presentado (arranque UEFI completo)"),
@@ -40,24 +40,24 @@ def main():
         print("\nSONDA UEFI: 0/4 comprobaciones PASS")
         return 1
     try:
-        copia = copia_privada(img)
+        copy = private_copy(img)
     except (OSError, ValueError) as e:
         print(f"  [FALLO] No se pudo aislar el disco UEFI: {e}")
         print("\nSONDA UEFI: 0/4 comprobaciones PASS")
         return 1
     cmd = ["qemu-system-x86_64", "-bios", ovmf, "-m", "512M", "-smp", "2",
-           "-drive", f"file={copia},format=raw,if=ide,index=0,media=disk",
+           "-drive", f"file={copy},format=raw,if=ide,index=0,media=disk",
            "-display", "none", "-serial", "stdio", "-no-reboot",
            "-netdev", "user,id=u1", "-device", "e1000,netdev=u1"]
     print("  $ " + " ".join(cmd[:4]) + " ...")
-    inicio = time.time()
+    start = time.time()
     buf = b""
     p = None
-    terminado = True
+    finished = True
     try:
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
         os.set_blocking(p.stdout.fileno(), False)
-        while time.time() - inicio < 120:
+        while time.time() - start < 120:
             try:
                 chunk = p.stdout.read(65536)
             except (BlockingIOError, TypeError):
@@ -79,23 +79,23 @@ def main():
                     p.kill()
                 p.wait(timeout=3)
             except Exception as e:
-                terminado = False
-                print(f"  [FALLO] QEMU sigue activo; copia conservada en {copia}: {e}")
-        if terminado:
+                finished = False
+                print(f"  [FALLO] QEMU sigue activo; copia conservada en {copy}: {e}")
+        if finished:
             try:
-                copia.unlink()
+                copy.unlink()
             except OSError as e:
-                terminado = False
+                finished = False
                 print(f"  [FALLO] No se pudo retirar la copia UEFI: {e}")
-    texto = buf.decode("utf-8", "replace")
-    (ROOT / "build" / ".uefi_probe.log").write_text(texto)
+    text = buf.decode("utf-8", "replace")
+    (ROOT / "build" / ".uefi_probe.log").write_text(text)
     passes = 0
-    for patron, etiqueta in comprobaciones:
-        ok = patron in texto
+    for patron, label in checks:
+        ok = patron in text
         passes += 1 if ok else 0
-        print(f"  [{'PASS' if ok else 'FALLO'}] {etiqueta}")
-    print(f"\nSONDA UEFI: {passes}/{len(comprobaciones)} comprobaciones PASS")
-    return 0 if passes == len(comprobaciones) and terminado else 1
+        print(f"  [{'PASS' if ok else 'FALLO'}] {label}")
+    print(f"\nSONDA UEFI: {passes}/{len(checks)} comprobaciones PASS")
+    return 0 if passes == len(checks) and finished else 1
 
 if __name__ == "__main__":
     sys.exit(main())

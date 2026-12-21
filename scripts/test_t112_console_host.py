@@ -24,11 +24,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host_rust  # noqa: E402
 
-RAIZ = Path(__file__).resolve().parents[1]
-VT = RAIZ / "kernel/src/ui/vt.rs"
-PANTALLA = RAIZ / "kernel/src/ui/vt_screen.rs"
+ROOT = Path(__file__).resolve().parents[1]
+VT = ROOT / "kernel/src/ui/vt.rs"
+SCREEN = ROOT / "kernel/src/ui/vt_screen.rs"
 
-PRUEBAS = r'''
+TESTS = r'''
 fn text(vt: &Vt, y: usize) -> String { String::from_utf8(vt.row_text(y)).unwrap() }
 
 // ── 4021 · Colores SGR 30-37 y 40-47 ─────────────────────────────────────────
@@ -211,12 +211,12 @@ fn un_cambio_de_tamano_repinta_entera() {
 }
 '''
 
-PRUEBAS_RUST = re.findall(r"#\[test\]\nfn (\w+)\(\)", PRUEBAS)
+TESTS_RUST = re.findall(r"#\[test\]\nfn (\w+)\(\)", TESTS)
 
 # Los 4 títulos que T-105 L6 borró porque nombraban la consola de texto sin probarla (T-112).
 # Vuelven con su número y las pruebas de arriba que los respaldan: la suite (headless_runner,
 # sección de la consola de texto) los cuenta y cada uno pasa solo si pasan todas las suyas.
-TITULOS = [
+TITLES = [
     ("TEST 3181: la consola de texto pasa a graficos y vuelve repintandose entera (anfitrion)",
      ["t3181_paso_limpio_entre_graficos_y_texto", "un_cambio_de_tamano_repinta_entera"]),
     ("TEST 4021: la consola de texto pinta los colores SGR 30-37 y 40-47 (anfitrion)",
@@ -228,65 +228,65 @@ TITULOS = [
 ]
 
 
-def arnes() -> str:
+def harness() -> str:
     vt = str(VT.resolve()).replace("\\", "/")
-    pantalla = str(PANTALLA.resolve()).replace("\\", "/")
+    screen = str(SCREEN.resolve()).replace("\\", "/")
     return (f'#![allow(dead_code)]\nextern crate alloc;\n#[path = "{vt}"]\nmod vt;\n'
-            f'#[path = "{pantalla}"]\nmod vt_screen;\nuse vt::*;\nuse vt_screen::*;\n' + PRUEBAS)
+            f'#[path = "{screen}"]\nmod vt_screen;\nuse vt::*;\nuse vt_screen::*;\n' + TESTS)
 
 
-def resultados() -> tuple[dict[str, bool] | None, str]:
+def results() -> tuple[dict[str, bool] | None, str]:
     """Compila y corre el arnés. Devuelve ({prueba: pasó}, salida); None si no hay rustc o no compila."""
     import subprocess
     import tempfile
     import toolchain
-    compilador = host_rust.rustc()
-    if not compilador:
+    compiler = host_rust.rustc()
+    if not compiler:
         return None, "sin rustc en el anfitrion"
     with tempfile.TemporaryDirectory() as tmp:
-        fuente = Path(tmp) / "t112_consola_host.rs"
-        binario = Path(tmp) / "t112_consola_host"
-        fuente.write_text(arnes(), encoding="utf-8")
-        r = subprocess.run([compilador, toolchain.mas(RAIZ), "--edition=2021", "--test", str(fuente),
-                            "-o", str(binario)], cwd=RAIZ, capture_output=True, text=True, timeout=300)
+        source = Path(tmp) / "t112_consola_host.rs"
+        binary = Path(tmp) / "t112_consola_host"
+        source.write_text(harness(), encoding="utf-8")
+        r = subprocess.run([compiler, toolchain.more(ROOT), "--edition=2021", "--test", str(source),
+                            "-o", str(binary)], cwd=ROOT, capture_output=True, text=True, timeout=300)
         if r.returncode:
             return None, "no compila\n" + r.stderr[-3000:]
-        r = subprocess.run([str(binario), "--test-threads=1"], capture_output=True, text=True, timeout=120)
-    salida = r.stdout + r.stderr
-    estado = {n: e == "ok" for n, e in re.findall(r"^test (\w+) \.\.\. (ok|FAILED)$", r.stdout, re.M)}
-    return estado, salida
+        r = subprocess.run([str(binary), "--test-threads=1"], capture_output=True, text=True, timeout=120)
+    output = r.stdout + r.stderr
+    state = {n: e == "ok" for n, e in re.findall(r"^test (\w+) \.\.\. (ok|FAILED)$", r.stdout, re.M)}
+    return state, output
 
 
-def por_titulo(estado: dict[str, bool] | None) -> list[tuple[str, bool, str]]:
+def by_title(state: dict[str, bool] | None) -> list[tuple[str, bool, str]]:
     """(título, pasó, detalle) para los 4 títulos; una prueba que no corrió cuenta como fallo."""
-    filas = []
-    for titulo, pruebas in TITULOS:
-        if estado is None:
-            filas.append((titulo, False, "el arnes no corrio"))
+    rows = []
+    for title, tests in TITLES:
+        if state is None:
+            rows.append((title, False, "el arnes no corrio"))
             continue
-        malas = [p for p in pruebas if not estado.get(p, False)]
-        filas.append((titulo, not malas, ("fallan: " + ", ".join(malas)) if malas else ", ".join(pruebas)))
-    return filas
+        bad = [p for p in tests if not state.get(p, False)]
+        rows.append((title, not bad, ("fallan: " + ", ".join(bad)) if bad else ", ".join(tests)))
+    return rows
 
 
-class ConsolaDeTexto(unittest.TestCase):
-    def test_cada_titulo_tiene_sus_pruebas(self):
-        respaldadas = [p for _, ps in TITULOS for p in ps]
-        self.assertEqual([t.split(":")[0] for t, _ in TITULOS],
+class TextConsole(unittest.TestCase):
+    def test_each_title_has_its_tests(self):
+        backed = [p for _, ps in TITLES for p in ps]
+        self.assertEqual([t.split(":")[0] for t, _ in TITLES],
                          ["TEST 3181", "TEST 4021", "TEST 4023", "TEST 4024"], "los cuatro que borró T-105 L6")
-        self.assertEqual(sorted(respaldadas), sorted(PRUEBAS_RUST),
+        self.assertEqual(sorted(backed), sorted(TESTS_RUST),
                          "cada prueba respalda un título y cada título nombra pruebas que existen")
 
-    def test_un_fallo_tumba_su_titulo(self):
-        estado = {p: True for p in PRUEBAS_RUST}
-        estado["t4024_borrado_csi_2j_y_csi_k"] = False
-        filas = por_titulo(estado)
-        self.assertEqual([b for _, b, _ in filas], [True, True, True, False])
-        self.assertEqual([b for _, b, _ in por_titulo(None)], [False] * 4)
+    def test_failure_kills_its_title(self):
+        state = {p: True for p in TESTS_RUST}
+        state["t4024_borrado_csi_2j_y_csi_k"] = False
+        rows = by_title(state)
+        self.assertEqual([b for _, b, _ in rows], [True, True, True, False])
+        self.assertEqual([b for _, b, _ in by_title(None)], [False] * 4)
 
-    def test_consola_del_nucleo(self):
-        salida = host_rust.correr(self, "t112_consola_host", arnes())
-        self.assertIn(f"test result: ok. {len(PRUEBAS_RUST)} passed", salida)
+    def test_console_of_kernel(self):
+        output = host_rust.run(self, "t112_consola_host", harness())
+        self.assertIn(f"test result: ok. {len(TESTS_RUST)} passed", output)
 
 
 if __name__ == "__main__":

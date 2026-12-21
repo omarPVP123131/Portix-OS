@@ -127,7 +127,7 @@ def freetype_glyph(ch: str, px: int) -> tuple[float, float, float]:
 class Truetype(unittest.TestCase):
     def run_harness(self, *args: str) -> str:
         source = HARNESS.replace("MODULE", str(MODULE)).replace("FONT", str(FONT))
-        return host_rust.correr(self, "t227_fuente", fuente=source, args=args)
+        return host_rust.run(self, "t227_fuente", source=source, args=args)
 
     def test_reader_and_raster(self):
         out = self.run_harness("--test-threads=1")

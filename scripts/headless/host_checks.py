@@ -325,10 +325,10 @@ class HostChecksMixin:
             return
         sys.path.insert(0, SCRIPTS_DIR)
         import test_t111_windows_host as _t111
-        state, output = _t111.resultados()
+        state, output = _t111.results()
         if state is None:
             print(f"  {RED}[T-111] el arnes de ventanas no corrio: {output[-600:]}{RESET}")
-        for title, passed, detail in _t111.por_titulo(state):
+        for title, passed, detail in _t111.by_title(state):
             mark = f"{GREEN}✓{RESET}" if passed else f"{RED}✗{RESET}"
             print(f"  {mark} {title:42} [{'PASS' if passed else 'FAIL'}]  ({detail})")
             self.results[title] = passed
@@ -341,10 +341,10 @@ class HostChecksMixin:
             return
         sys.path.insert(0, SCRIPTS_DIR)
         import test_t112_console_host as _t112
-        state, output = _t112.resultados()
+        state, output = _t112.results()
         if state is None:
             print(f"  {RED}[T-112] el arnes de la consola no corrio: {output[-600:]}{RESET}")
-        for title, passed, detail in _t112.por_titulo(state):
+        for title, passed, detail in _t112.by_title(state):
             mark = f"{GREEN}✓{RESET}" if passed else f"{RED}✗{RESET}"
             print(f"  {mark} {title:42} [{'PASS' if passed else 'FAIL'}]  ({detail})")
             self.results[title] = passed

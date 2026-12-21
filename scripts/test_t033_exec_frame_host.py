@@ -11,7 +11,7 @@ import rust_source  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
-def arnes() -> str:
+def harness() -> str:
     """El arnés de Rust: el código real del núcleo con sus dobles y las pruebas."""
     # T-076: `syscall/mod.rs` está partido en submódulos; se lee el módulo entero.
     text = rust_source.read_module(ROOT / 'kernel/src/syscall/mod.rs')
@@ -39,9 +39,9 @@ def arnes() -> str:
     return header + body + tests
 
 
-class MarcoDelExec(unittest.TestCase):
-    def test_predicado_del_marco(self):
-        host_rust.correr(self, "t033_exec_frame_host", arnes(), args=("--nocapture",))
+class ExecFrame(unittest.TestCase):
+    def test_predicate_of_frame(self):
+        host_rust.run(self, "t033_exec_frame_host", harness(), args=("--nocapture",))
 
 
 if __name__ == '__main__':

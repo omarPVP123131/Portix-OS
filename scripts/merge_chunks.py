@@ -29,10 +29,10 @@ if __package__:
 else:
     from headless.source import suite_source
 
-AQUI = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__))
 # [T-272] Las tablas de reparto están en scripts/headless/common.py; los títulos, en todo el paquete.
-TABLES_FILE = os.path.join(AQUI, "headless", "common.py")
-ESPERADAS = 3305  # comprobaciones de la suite completa (la release exige todas).
+TABLES_FILE = os.path.join(HERE, "headless", "common.py")
+EXPECTED = 3305  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -209,100 +209,100 @@ ESPERADAS = 3305  # comprobaciones de la suite completa (la release exige todas)
 #   ENOEXEC, cada cruce deja su aviso en dmesg y /proc/abi los cuenta (+3).
 
 
-def cargar_tablas():
+def load_tables():
     """Tablas de reparto del runner sin importarlo (no arrastra QEMU)."""
     with open(TABLES_FILE, encoding="utf-8") as f:
-        fuente = f.read()
+        source = f.read()
     ns = {}
-    for nombre in ("QUICK_SECTIONS", "RING3_SECTIONS", "CHUNKS", "QUICK_CHUNKS"):
-        m = re.search(rf"^{nombre} = ([\[{{].*?^[\]}}])", fuente, re.S | re.M)
+    for name in ("QUICK_SECTIONS", "RING3_SECTIONS", "CHUNKS", "QUICK_CHUNKS"):
+        m = re.search(rf"^{name} = ([\[{{].*?^[\]}}])", source, re.S | re.M)
         if not m:
-            raise SystemExit(f"no encuentro {nombre} en {TABLES_FILE}")
-        exec(f"{nombre} = {m.group(1)}", ns)
+            raise SystemExit(f"no encuentro {name} en {TABLES_FILE}")
+        exec(f"{name} = {m.group(1)}", ns)
     return ns
 
 
-def cargar_trozos():
+def load_chunks():
     """CHUNKS del runner sin importarlo (no arrastra QEMU ni sus dependencias)."""
-    return cargar_tablas()["CHUNKS"]
+    return load_tables()["CHUNKS"]
 
 
-def comprobar_rapida():
+def check_quick():
     """[2.2.0] Los trozos de la rápida, unidos, son QUICK_SECTIONS sin repetir."""
-    t = cargar_tablas()
+    t = load_tables()
     union = [p for secc in t["QUICK_CHUNKS"].values() for p in secc]
-    faltan = sorted(set(t["QUICK_SECTIONS"]) - set(union))
-    sobran = sorted(set(union) - set(t["QUICK_SECTIONS"]))
-    repetidas = sorted({p for p in union if union.count(p) > 1})
-    for p in faltan:
+    missing = sorted(set(t["QUICK_SECTIONS"]) - set(union))
+    extra = sorted(set(union) - set(t["QUICK_SECTIONS"]))
+    repeated = sorted({p for p in union if union.count(p) > 1})
+    for p in missing:
         print(f"[FALTA] la rápida no ejecuta {p!r} en ningún trozo")
-    for p in sobran:
+    for p in extra:
         print(f"[FALTA] {p!r} está en un trozo de la rápida pero no en QUICK_SECTIONS")
-    for p in repetidas:
+    for p in repeated:
         print(f"[FALTA] {p!r} está en varios trozos de la rápida")
-    ok = not (faltan or sobran or repetidas)
+    ok = not (missing or extra or repeated)
     print(f"[{'PASS' if ok else 'FAIL'}] rápida: {len(union)} secciones en {len(t['QUICK_CHUNKS'])} trozos")
     return ok
 
 
-def secciones_del_runner():
-    fuente = suite_source()
-    return sorted(set(re.findall(r'print\(f?"\\n\[\*\] Validating ([^"]+)"', fuente)))
+def runner_sections():
+    source = suite_source()
+    return sorted(set(re.findall(r'print\(f?"\\n\[\*\] Validating ([^"]+)"', source)))
 
 
-def comprobar_reparto(trozos):
-    huerfanas = [t for t in secciones_del_runner()
-                 if not any(p in t.lower() for tr in trozos.values() for p in tr["secciones"])]
-    for t in huerfanas:
+def check_split(chunks):
+    orphan = [t for t in runner_sections()
+                 if not any(p in t.lower() for tr in chunks.values() for p in tr["secciones"])]
+    for t in orphan:
         print(f"[FALTA] sección sin trozo: {t}")
     # Un patrón que no casa con ninguna sección es una errata en CHUNKS.
-    titulos = [t.lower() for t in secciones_del_runner()]
-    sueltos = [(n, p) for n, tr in trozos.items() for p in tr["secciones"] if not any(p in t for t in titulos)]
-    for n, p in sueltos:
+    titles = [t.lower() for t in runner_sections()]
+    loose = [(n, p) for n, tr in chunks.items() for p in tr["secciones"] if not any(p in t for t in titles)]
+    for n, p in loose:
         print(f"[FALTA] el patrón {p!r} del trozo {n} no casa con ninguna sección")
-    dep = [n for n, tr in trozos.items() if tr["dependientes"]]
+    dep = [n for n, tr in chunks.items() if tr["dependientes"]]
     if len(dep) != 1:
         print(f"[FALTA] debe haber exactamente un trozo con dependientes (hay {dep})")
-    ok = not huerfanas and not sueltos and len(dep) == 1
-    print(f"[{'PASS' if ok else 'FAIL'}] reparto: {len(titulos)} secciones en {len(trozos)} trozos")
+    ok = not orphan and not loose and len(dep) == 1
+    print(f"[{'PASS' if ok else 'FAIL'}] reparto: {len(titles)} secciones en {len(chunks)} trozos")
     return ok
 
 
-def agregar(rutas, esperadas, trozos):
-    vistos = {}
-    resultado = {}  # nombre -> (ok en todos, trozos donde aparece)
-    errores = []
-    for ruta in rutas:
+def aggregate(paths, expected, chunks):
+    seen = {}
+    result = {}  # nombre -> (ok en todos, trozos donde aparece)
+    errors = []
+    for path in paths:
         try:
-            d = json.load(open(ruta, encoding="utf-8"))
+            d = json.load(open(path, encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            errores.append(f"{ruta}: ilegible ({exc})")
+            errors.append(f"{path}: ilegible ({exc})")
             continue
-        if d.get("modo") != "trozo" or d.get("trozo") not in trozos:
-            errores.append(f"{ruta}: no es un trozo válido (modo={d.get('modo')!r}, trozo={d.get('trozo')!r})")
+        if d.get("modo") != "trozo" or d.get("trozo") not in chunks:
+            errors.append(f"{path}: no es un trozo válido (modo={d.get('modo')!r}, trozo={d.get('trozo')!r})")
             continue
-        if d["trozo"] in vistos:
-            errores.append(f"{ruta}: el trozo {d['trozo']} ya venía en {vistos[d['trozo']]}")
+        if d["trozo"] in seen:
+            errors.append(f"{path}: el trozo {d['trozo']} ya venía en {seen[d['trozo']]}")
             continue
-        vistos[d["trozo"]] = ruta
+        seen[d["trozo"]] = path
         for c in d.get("comprobaciones", []):
-            ok_prev, donde = resultado.get(c["nombre"], (True, []))
-            resultado[c["nombre"]] = (ok_prev and bool(c["ok"]), donde + [d["trozo"]])
+            ok_prev, where = result.get(c["nombre"], (True, []))
+            result[c["nombre"]] = (ok_prev and bool(c["ok"]), where + [d["trozo"]])
         print(f"  trozo {d['trozo']:<11} {d.get('pasan')}/{d.get('total')} ({d.get('omitidas')} omitidas)")
-    faltan = sorted(set(trozos) - set(vistos))
-    if faltan:
-        errores.append(f"faltan trozos: {', '.join(faltan)}")
-    fallos = sorted(n for n, (ok, _) in resultado.items() if not ok)
-    total = len(resultado)
-    pasan = total - len(fallos)
-    for n in fallos[:40]:
-        print(f"  ✗ {n}  [{', '.join(resultado[n][1])}]")
-    for e in errores:
+    missing = sorted(set(chunks) - set(seen))
+    if missing:
+        errors.append(f"faltan trozos: {', '.join(missing)}")
+    failures = sorted(n for n, (ok, _) in result.items() if not ok)
+    total = len(result)
+    passing = total - len(failures)
+    for n in failures[:40]:
+        print(f"  ✗ {n}  [{', '.join(result[n][1])}]")
+    for e in errors:
         print(f"[ERROR] {e}")
-    print(f"  TOTAL: {total} | PASSED: {pasan} | FAILED: {len(fallos)}  (esperadas: {esperadas})")
-    ok = not errores and not fallos and total == esperadas
-    if total != esperadas and not errores:
-        print(f"[ERROR] {total} comprobaciones distintas; la completa tiene {esperadas}"
+    print(f"  TOTAL: {total} | PASSED: {passing} | FAILED: {len(failures)}  (esperadas: {expected})")
+    ok = not errors and not failures and total == expected
+    if total != expected and not errors:
+        print(f"[ERROR] {total} comprobaciones distintas; la completa tiene {expected}"
               " (¿una sección sin trozo o un trozo que no llegó al final?)")
     print("CERTIFICA: la unión de los trozos equivale a la suite completa" if ok else "NO CERTIFICA")
     return ok
@@ -310,14 +310,14 @@ def agregar(rutas, esperadas, trozos):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("resultados", nargs="*", help="build/resultados.json de cada trozo")
-    ap.add_argument("--expected", type=int, default=ESPERADAS)
+    ap.add_argument("results", nargs="*", help="build/resultados.json de cada trozo")
+    ap.add_argument("--expected", type=int, default=EXPECTED)
     ap.add_argument("--coverage", action="store_true", help="sólo comprobar que cada sección tiene trozo")
     a = ap.parse_args()
-    trozos = cargar_trozos()
-    ok = comprobar_reparto(trozos) and comprobar_rapida()
+    chunks = load_chunks()
+    ok = check_split(chunks) and check_quick()
     if not a.coverage:
-        ok = agregar(a.resultados, a.expected, trozos) and ok
+        ok = aggregate(a.results, a.expected, chunks) and ok
     sys.exit(0 if ok else 1)
 
 

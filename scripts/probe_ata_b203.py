@@ -9,146 +9,146 @@ from pathlib import Path
 
 if __package__:
     from .headless_runner import PortixHeadlessRunner
-    from .image_paths import dentro_de_dist
+    from .image_paths import inside_dist
 else:
     from headless_runner import PortixHeadlessRunner
-    from image_paths import dentro_de_dist
+    from image_paths import inside_dist
 
 ROOT = Path(__file__).resolve().parents[1]
-EVIDENCIA = ROOT / "docs/evidencias/b203"
+EVIDENCE = ROOT / "docs/evidencias/b203"
 
 
-def clasificar_arranque(serie):
+def classify_boot(serial):
     """Sólo aprueba disco real, raíz ext2 e init; un modo degradado es fallo."""
-    texto = serie.replace("\r", "")
-    if "[MODO DEGRADADO]" in texto:
+    text = serial.replace("\r", "")
+    if "[MODO DEGRADADO]" in text:
         return False, True, "el núcleo entró en modo degradado"
-    if "[R3] init process PID=1 registered" not in texto:
+    if "[R3] init process PID=1 registered" not in text:
         return False, False, "init aún no aparece"
-    pruebas = (
+    tests = (
         (r"(?m)^ATA \[pri/master\] ATA\s+LBA(?:28|48)\s+[1-9]\d* MiB\s+\S.*$", "ATA primario ausente o inválido"),
         (r"(?m)^\[FS\] dev0_kind=1$", "device 0 no es ATA"),
         (r"(?m)^\[EXT2\] montado en / \(raiz\): .*", "no se confirmó raíz ext2"),
         (r"(?m)^\[R3\] init process PID=1 registered$", "init no es una línea exacta"),
     )
-    for patron, detalle in pruebas:
-        if not re.search(patron, texto):
-            return False, True, detalle
+    for patron, detail in tests:
+        if not re.search(patron, text):
+            return False, True, detail
     return True, True, "ATA primario, raíz ext2 e init presentes"
 
 
-def sha256(ruta):
+def sha256(path):
     h = hashlib.sha256()
-    with ruta.open("rb") as f:
-        for trozo in iter(lambda: f.read(8 * 1024 * 1024), b""):
-            h.update(trozo)
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(8 * 1024 * 1024), b""):
+            h.update(chunk)
     return h.hexdigest()
 
 
-def argumentos_traza(ruta):
+def arguments_trace(path):
     # Sin eventos por palabra de datos. El estado alternativo se habilita por
     # QMP sólo durante la ventana del segundo scan para limitar su volumen.
-    eventos = ("ide_ctrl_write", "ide_reset", "ide_bus_exec_cmd", "ide_ioport_read", "ide_ioport_write")
-    return [x for evento in eventos for x in ("-trace", f"enable={evento}")] + ["-trace", f"file={ruta}"]
+    events = ("ide_ctrl_write", "ide_reset", "ide_bus_exec_cmd", "ide_ioport_read", "ide_ioport_write")
+    return [x for event in events for x in ("-trace", f"enable={event}")] + ["-trace", f"file={path}"]
 
 
-def conmutar_estado_alternativo(r, activo):
-    respuesta = r.qmp("trace-event-set-state", {"name": "ide_status_read", "enable": activo})
+def switch_alternative_state(r, active):
+    response = r.qmp("trace-event-set-state", {"name": "ide_status_read", "enable": active})
     try:
-        return "return" in json.loads(respuesta.decode("utf8"))
+        return "return" in json.loads(response.decode("utf8"))
     except (ValueError, UnicodeError, AttributeError):
         return False
 
 
-def traza_incluye_reset_primario(ruta):
+def trace_includes_primary_reset(path):
     """Exige lecturas alternativas durante el SRST primario del segundo scan."""
     en_reset = False
-    with ruta.open("r", encoding="ascii", errors="replace") as f:
-        for linea in f:
-            if linea.startswith("ide_ctrl_write") and "@ 0x3f6 " in linea:
-                if "val 0x06;" in linea:
+    with path.open("r", encoding="ascii", errors="replace") as f:
+        for line in f:
+            if line.startswith("ide_ctrl_write") and "@ 0x3f6 " in line:
+                if "val 0x06;" in line:
                     en_reset = True
-                elif "val 0x02;" in linea:
+                elif "val 0x02;" in line:
                     en_reset = False
-            elif en_reset and linea.startswith("ide_status_read") and "@ 0x3f6 " in linea:
+            elif en_reset and line.startswith("ide_status_read") and "@ 0x3f6 " in line:
                 return True
     return False
 
 
-def pasada(imagen, salida, plazo, traza=None):
-    inicio = time.monotonic()
+def pass_no(image, output, deadline, trace=None):
+    start = time.monotonic()
     r = None
-    serie = ""
+    serial = ""
     cmd = "no iniciado"
     ok = False
-    detalle = "sin resultado"
-    traza_activa = False
-    traza_activada = False
-    traza_desactivada = False
+    detail = "sin resultado"
+    active_trace = False
+    enabled_trace = False
+    disabled_trace = False
     try:
         # El runner crea una copia privada única bajo build/dist y la retira
         # sólo después de detener SU QEMU. No toca la imagen suministrada.
-        r = PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, keep=False)
-        r.start_qemu(qemu_args=argumentos_traza(traza) if traza else ())
+        r = PortixHeadlessRunner(str(image), verbose=False, silicon=True, keep=False)
+        r.start_qemu(qemu_args=arguments_trace(trace) if trace else ())
         cmd = repr(r.proc.args)
         t0 = time.monotonic()
-        while time.monotonic() - t0 < plazo:
+        while time.monotonic() - t0 < deadline:
             with r.log_lock:
-                serie = r.log
-            if traza is not None and traza.exists() and traza.stat().st_size > 128 * 1024 * 1024:
-                detalle = "traza IDE superó 128 MiB: arranque interrumpido por seguridad"
+                serial = r.log
+            if trace is not None and trace.exists() and trace.stat().st_size > 128 * 1024 * 1024:
+                detail = "traza IDE superó 128 MiB: arranque interrumpido por seguridad"
                 break
             # AtaBus::scan ocurre antes de HardwareInfo y demasiado pronto
             # para habilitar QMP al recibir PIT. Activar tras el marcador de CPU,
             # antes de que arranque la inicialización del hardware.
-            if traza is not None and not traza_activada and "[CPU] CR4=" in serie:
-                traza_activada = conmutar_estado_alternativo(r, True)
-                traza_activa = traza_activada
-                if not traza_activada:
-                    detalle = "QMP no activó la traza de estado alternativo"
+            if trace is not None and not enabled_trace and "[CPU] CR4=" in serial:
+                enabled_trace = switch_alternative_state(r, True)
+                active_trace = enabled_trace
+                if not enabled_trace:
+                    detail = "QMP no activó la traza de estado alternativo"
                     break
-            if traza_activa and ("[FS] dev0_kind=" in serie or "[MODO DEGRADADO]" in serie):
-                traza_desactivada = conmutar_estado_alternativo(r, False)
-                traza_activa = False
-                if not traza_desactivada:
-                    detalle = "QMP no desactivó la traza de estado alternativo"
+            if active_trace and ("[FS] dev0_kind=" in serial or "[MODO DEGRADADO]" in serial):
+                disabled_trace = switch_alternative_state(r, False)
+                active_trace = False
+                if not disabled_trace:
+                    detail = "QMP no desactivó la traza de estado alternativo"
                     break
-            ok, concluido, detalle = clasificar_arranque(serie)
-            if concluido:
+            ok, concluded, detail = classify_boot(serial)
+            if concluded:
                 break
             if r.proc.poll() is not None:
-                detalle = "QEMU terminó antes de llegar a init"
+                detail = "QEMU terminó antes de llegar a init"
                 break
-            time.sleep(0.001 if traza is not None else 0.05)
+            time.sleep(0.001 if trace is not None else 0.05)
         else:
-            detalle = f"plazo de {plazo:g} s agotado: {detalle}"
+            detail = f"plazo de {deadline:g} s agotado: {detail}"
     except Exception as exc:
-        detalle = f"excepción del ejecutor: {type(exc).__name__}: {exc}"
+        detail = f"excepción del ejecutor: {type(exc).__name__}: {exc}"
     finally:
         if r is not None:
             try:
                 r.close()
             except Exception as exc:
                 ok = False
-                detalle += f"; excepción al cerrar recursos: {type(exc).__name__}: {exc}"
+                detail += f"; excepción al cerrar recursos: {type(exc).__name__}: {exc}"
             if any(v is False for v in r.results.values()):
                 ok = False
-                detalle += "; error al cerrar recursos propios"
-        if traza is not None:
-            if not traza.is_file() or traza.stat().st_size == 0:
+                detail += "; error al cerrar recursos propios"
+        if trace is not None:
+            if not trace.is_file() or trace.stat().st_size == 0:
                 ok = False
-                detalle += "; traza IDE de QEMU ausente o vacía"
-            elif not traza_activada or not traza_desactivada or not traza_incluye_reset_primario(traza):
+                detail += "; traza IDE de QEMU ausente o vacía"
+            elif not enabled_trace or not disabled_trace or not trace_includes_primary_reset(trace):
                 ok = False
-                detalle += "; traza alternativa no cubrió el reset primario"
-        duracion = time.monotonic() - inicio
-        cabecera = (f"imagen={imagen}\nqemu={cmd}\nplazo_vm_s={plazo:g}\n"
-                    f"traza_alternativa_activada={traza_activada} desactivada={traza_desactivada}\n"
-                    f"duracion_total_s={duracion:.2f}\nresultado={'PASS' if ok else 'FAIL'}\n"
-                    f"detalle={detalle}\n--- SERIE ---\n")
-        with salida.open("x", encoding="utf8") as f:
-            f.write(cabecera + serie)
-    return ok, detalle, duracion
+                detail += "; traza alternativa no cubrió el reset primario"
+        duration = time.monotonic() - start
+        header = (f"imagen={image}\nqemu={cmd}\nplazo_vm_s={deadline:g}\n"
+                    f"traza_alternativa_activada={enabled_trace} desactivada={disabled_trace}\n"
+                    f"duracion_total_s={duration:.2f}\nresultado={'PASS' if ok else 'FAIL'}\n"
+                    f"detalle={detail}\n--- SERIE ---\n")
+        with output.open("x", encoding="utf8") as f:
+            f.write(header + serial)
+    return ok, detail, duration
 
 
 def main():
@@ -161,36 +161,36 @@ def main():
     ap.add_argument("--ata-trace", action="store_true", help="guardar eventos IDE seleccionados de QEMU")
     args = ap.parse_args()
     img = args.img.resolve()
-    if not dentro_de_dist(img) or not img.is_file() or not 5 <= args.timeout <= 45:
+    if not inside_dist(img) or not img.is_file() or not 5 <= args.timeout <= 45:
         print("[FAIL] Imagen o plazo inválidos; la imagen debe estar en build/dist", flush=True)
         return 1
     if not re.fullmatch(r"[a-z0-9-]{1,40}", args.label) or not re.fullmatch(r"[0-9a-f]{64}", args.sha256):
         print("[FAIL] Etiqueta o SHA-256 inválidos", flush=True)
         return 1
-    salidas = [EVIDENCIA / f"t032-{args.label}-{n:02}.log" for n in range(1, args.repetitions + 1)]
-    trazas = [p.with_name(p.stem + "-ide.log") for p in salidas] if args.ata_trace else [None] * len(salidas)
-    if any(p.exists() for p in salidas + [p for p in trazas if p is not None]):
+    outputs = [EVIDENCE / f"t032-{args.label}-{n:02}.log" for n in range(1, args.repetitions + 1)]
+    traces = [p.with_name(p.stem + "-ide.log") for p in outputs] if args.ata_trace else [None] * len(outputs)
+    if any(p.exists() for p in outputs + [p for p in traces if p is not None]):
         print("[FAIL] Ya existen registros para esa etiqueta; no se sobrescriben", flush=True)
         return 1
-    EVIDENCIA.mkdir(parents=True, exist_ok=True)
-    antes = sha256(img)
-    if antes != args.sha256:
-        print(f"[FAIL] SHA-256 de la imagen no coincide: {antes}", flush=True)
+    EVIDENCE.mkdir(parents=True, exist_ok=True)
+    before = sha256(img)
+    if before != args.sha256:
+        print(f"[FAIL] SHA-256 de la imagen no coincide: {before}", flush=True)
         return 1
-    print(f"[INFO] Imagen verificada: {antes}; {len(salidas)} arranques en serie; límite VM {args.timeout:g} s", flush=True)
-    fallos_arranque = 0
-    for n, (salida, traza) in enumerate(zip(salidas, trazas), 1):
-        ok, detalle, duracion = pasada(img, salida, args.timeout, traza)
-        fallos_arranque += not ok
-        print(f"[{'PASS' if ok else 'FAIL'}] T-032 arranque {n}/{len(salidas)}: {detalle}; {duracion:.1f} s; {salida.name}", flush=True)
-    despues = sha256(img)
-    integridad = despues == antes
-    if not integridad:
-        print(f"[FAIL] La imagen de entrada cambió: {antes} -> {despues}", flush=True)
+    print(f"[INFO] Imagen verificada: {before}; {len(outputs)} arranques en serie; límite VM {args.timeout:g} s", flush=True)
+    failures_boot = 0
+    for n, (output, trace) in enumerate(zip(outputs, traces), 1):
+        ok, detail, duration = pass_no(img, output, args.timeout, trace)
+        failures_boot += not ok
+        print(f"[{'PASS' if ok else 'FAIL'}] T-032 arranque {n}/{len(outputs)}: {detail}; {duration:.1f} s; {output.name}", flush=True)
+    after = sha256(img)
+    integrity = after == before
+    if not integrity:
+        print(f"[FAIL] La imagen de entrada cambió: {before} -> {after}", flush=True)
     else:
-        print(f"[PASS] Imagen de entrada intacta: {despues}", flush=True)
-    print(f"T-032 RESULTADO: {len(salidas)-fallos_arranque}/{len(salidas)} arranques; integridad={'PASS' if integridad else 'FAIL'}; no certifica b203.", flush=True)
-    return 1 if fallos_arranque or not integridad else 0
+        print(f"[PASS] Imagen de entrada intacta: {after}", flush=True)
+    print(f"T-032 RESULTADO: {len(outputs)-failures_boot}/{len(outputs)} arranques; integridad={'PASS' if integrity else 'FAIL'}; no certifica b203.", flush=True)
+    return 1 if failures_boot or not integrity else 0
 
 
 if __name__ == "__main__":

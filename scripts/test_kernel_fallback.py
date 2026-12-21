@@ -30,71 +30,71 @@ class FallbackKernel(unittest.TestCase):
         self.run = self.stack.enter_context(mock.patch.object(
             build, "run", side_effect=lambda cmd: subprocess.run(cmd, check=True, capture_output=True)))
 
-    def assert_sin_temporales(self):
+    def assert_without_temporary(self):
         self.assertEqual(list(self.dir.glob(".hello-kernel-*.tmp")), [])
 
-    def test_elf_minimo_no_depende_del_hello_de_userland(self):
+    def test_elf_minimum_no_depends_of_hello_of_userland(self):
         self.userland.write_bytes(b"hello de userland, reemplazado despues del kernel")
-        build.preparar_hello_kernel()
-        primera = self.fallback.read_bytes()
-        self.assertEqual(len(primera), 336)  # [T-058] con PT_NOTE y la nota Portix
-        self.assertEqual(hashlib.sha256(primera).hexdigest(),
+        build.prepare_hello_kernel()
+        first = self.fallback.read_bytes()
+        self.assertEqual(len(first), 336)  # [T-058] con PT_NOTE y la nota Portix
+        self.assertEqual(hashlib.sha256(first).hexdigest(),
                          "ba1eb2fe5caf48df9fc76d5d3887392850105cd6c6deaa832ce5d69f62971c14")
         self.assertEqual(self.userland.read_bytes(), b"hello de userland, reemplazado despues del kernel")
         # Cambiar el hello posterior no debe alterar el fallback ni su mtime.
         self.userland.write_bytes(b"otro hello de userland")
-        marca = 1_600_000_000_000_000_000
-        os.utime(self.fallback, ns=(marca, marca))
-        build.preparar_hello_kernel()
-        self.assertEqual(self.fallback.read_bytes(), primera)
-        self.assertEqual(self.fallback.stat().st_mtime_ns, marca)
+        mark = 1_600_000_000_000_000_000
+        os.utime(self.fallback, ns=(mark, mark))
+        build.prepare_hello_kernel()
+        self.assertEqual(self.fallback.read_bytes(), first)
+        self.assertEqual(self.fallback.stat().st_mtime_ns, mark)
         self.assertEqual(self.userland.read_bytes(), b"otro hello de userland")
-        self.assert_sin_temporales()
+        self.assert_without_temporary()
 
-    def test_repara_fallback_corrupto(self):
+    def test_repairs_fallback_corrupt(self):
         self.fallback.write_bytes(b"corrupto")
-        build.preparar_hello_kernel()
+        build.prepare_hello_kernel()
         self.assertEqual(hashlib.sha256(self.fallback.read_bytes()).hexdigest(),
                          "ba1eb2fe5caf48df9fc76d5d3887392850105cd6c6deaa832ce5d69f62971c14")
-        self.assert_sin_temporales()
+        self.assert_without_temporary()
 
-    def test_fallo_del_generador_conserva_el_anterior_y_limpia_temporal(self):
+    def test_failure_of_generator_keeps_previous_and_clean_temp(self):
         self.fallback.write_bytes(b"fallback anterior")
-        def falla(cmd):
+        def fails(cmd):
             Path(cmd[-1]).write_bytes(b"salida incompleta")
             raise SystemExit(7)
-        self.run.side_effect = falla
+        self.run.side_effect = fails
         with self.assertRaises(SystemExit):
-            build.preparar_hello_kernel()
+            build.prepare_hello_kernel()
         self.assertEqual(self.fallback.read_bytes(), b"fallback anterior")
-        self.assert_sin_temporales()
+        self.assert_without_temporary()
 
-    def test_rechaza_cabecera_invalida_sin_reemplazar_anterior(self):
+    def test_rejects_header_invalid_without_replace_previous(self):
         self.fallback.write_bytes(b"fallback anterior")
         self.run.side_effect = lambda cmd: Path(cmd[-1]).write_bytes(b"no es ELF")
         with self.assertRaises(RuntimeError):
-            build.preparar_hello_kernel()
+            build.prepare_hello_kernel()
         self.assertEqual(self.fallback.read_bytes(), b"fallback anterior")
-        self.assert_sin_temporales()
+        self.assert_without_temporary()
 
-    def test_build_kernel_prepara_fallback_antes_de_invocar_cargo(self):
+    def test_build_kernel_prepares_fallback_before_of_invoke_cargo(self):
         target = self.dir / "target.json"
         target.write_text("{}")
-        eventos = []
-        def interrumpe_cargo(cmd, **kwargs):
-            eventos.append(cmd[0])
+        events = []
+        def interrupts_cargo(cmd, **kwargs):
+            events.append(cmd[0])
             raise RuntimeError("cargo simulado")
-        self.run.side_effect = interrumpe_cargo
+        self.run.side_effect = interrupts_cargo
         with mock.patch.object(build, "TARGET_JSON_PATH", target), \
-             mock.patch.object(build, "enlazar_si_cambia_lo_que_cargo_no_ve"), \
+             mock.patch.object(build, "link_if_changed_behind_cargo"), \
              mock.patch.object(build, "step"), \
-             mock.patch.object(build, "preparar_hello_kernel", side_effect=lambda: eventos.append("fallback")):
+             mock.patch.object(build, "prepare_hello_kernel", side_effect=lambda: events.append("fallback")):
             with self.assertRaisesRegex(RuntimeError, "cargo simulado"):
                 build.build_kernel()
-        self.assertEqual(eventos, ["fallback", "cargo"])
+        self.assertEqual(events, ["fallback", "cargo"])
 
 
-class FechasDeLoGenerado(unittest.TestCase):
+class DatesOfGenerated(unittest.TestCase):
     """[2.2.0] Lo generado no invalida el núcleo; isr.o/linker.ld sí lo reenlazan."""
 
     def setUp(self):
@@ -111,29 +111,29 @@ class FechasDeLoGenerado(unittest.TestCase):
         os.utime(self.elf, (1_500_000_000, 1_500_000_000))
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
-        for nombre, valor in (("KERNEL_DIR", d), ("ISROBJ", self.isr), ("TARGET_JSON_PATH", d / "t.json")):
-            self.stack.enter_context(mock.patch.object(build, nombre, valor))
+        for name, value in (("KERNEL_DIR", d), ("ISROBJ", self.isr), ("TARGET_JSON_PATH", d / "t.json")):
+            self.stack.enter_context(mock.patch.object(build, name, value))
         self.stack.enter_context(mock.patch.object(build, "log"))
 
-    def test_fecha_de_la_fuente(self):
-        fuente = Path(self.tmp.name) / "fuente.asm"
-        fuente.write_text("y")
-        os.utime(fuente, (946_684_800, 946_684_800))
-        build.fecha_de_la_fuente(self.isr, fuente)
+    def test_date_of_source(self):
+        source = Path(self.tmp.name) / "fuente.asm"
+        source.write_text("y")
+        os.utime(source, (946_684_800, 946_684_800))
+        build.source_date(self.isr, source)
         self.assertEqual(self.isr.stat().st_mtime, 946_684_800)
 
-    def test_sin_cambios_no_toca_main(self):
-        build.enlazar_si_cambia_lo_que_cargo_no_ve(self.elf)
+    def test_without_changes_no_touches_main(self):
+        build.link_if_changed_behind_cargo(self.elf)
         self.assertEqual(self.main.stat().st_mtime, 1_000_000_000)
 
-    def test_isr_mas_nuevo_reenlaza(self):
+    def test_isr_more_new_relinks(self):
         os.utime(self.isr, (1_600_000_000, 1_600_000_000))
-        build.enlazar_si_cambia_lo_que_cargo_no_ve(self.elf)
+        build.link_if_changed_behind_cargo(self.elf)
         self.assertGreater(self.main.stat().st_mtime, 1_600_000_000)
 
-    def test_sin_nucleo_enlazado_no_hace_nada(self):
+    def test_without_kernel_linked_no_does_nothing(self):
         self.elf.unlink()
-        build.enlazar_si_cambia_lo_que_cargo_no_ve(self.elf)
+        build.link_if_changed_behind_cargo(self.elf)
         self.assertEqual(self.main.stat().st_mtime, 1_000_000_000)
 
 

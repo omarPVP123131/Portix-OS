@@ -13,107 +13,107 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DOC = ROOT / "docs/ABI_SYSCALLS.md"
-INVENTARIO = ROOT / "scripts/abi_inventory.py"
+INVENTORY = ROOT / "scripts/abi_inventory.py"
 
 
-def inventario():
-    r = subprocess.run([sys.executable, str(INVENTARIO), "--json"],
+def inventory():
+    r = subprocess.run([sys.executable, str(INVENTORY), "--json"],
                        capture_output=True, text=True, check=True)
     return json.loads(r.stdout)
 
 
-def numeros_de_seccion(texto, titulo):
+def section_numbers(text, title):
     """Números `\\`N\\`` del bloque que sigue a un título de sección."""
-    i = texto.index(titulo)
-    resto = texto[i:]
+    i = text.index(title)
+    rest = text[i:]
     # hasta el siguiente título de nivel 2 o 3
-    m = re.search(r"\n#{2,3} ", resto[len(titulo):])
-    return {int(n) for n in re.findall(r"`(\d+)`", resto[:len(titulo) + (m.start() if m else len(resto))])}
+    m = re.search(r"\n#{2,3} ", rest[len(title):])
+    return {int(n) for n in re.findall(r"`(\d+)`", rest[:len(title) + (m.start() if m else len(rest))])}
 
 
-class Inventario(unittest.TestCase):
+class Inventory(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.inv = inventario()
+        cls.inv = inventory()
         cls.doc = DOC.read_text()
 
     # ── el documento existe y declara las cifras correctas ──────────────
-    def test_documento_existe(self):
+    def test_document_exists(self):
         self.assertTrue(DOC.is_file(), "falta docs/ABI_SYSCALLS.md")
         self.assertGreater(len(self.doc), 8000)
 
-    def test_cifras_coinciden_con_el_codigo(self):
+    def test_figures_match_with_code(self):
         nat, lin = self.inv["nativa"], self.inv["linux"]
-        esperado = {
+        expected = {
             "constantes nativas": len(nat["constantes"]),
             "nativas con brazo": len(nat["con_brazo"]),
             "linux traducidas": len(lin["traducidas"]),
             "linux sin traducir": len(lin["faltan"]),
             "choques": len(self.inv["choques"]),
         }
-        for etiqueta, valor in esperado.items():
+        for label, value in expected.items():
             # la tabla de resumen publica unas cifras en negrita y otras no
-            presente = any(f"| {v}{valor}{v} |" in self.doc for v in ("", "**"))
-            self.assertTrue(presente, f"la tabla de resumen no declara {etiqueta}={valor}")
+            present = any(f"| {v}{value}{v} |" in self.doc for v in ("", "**"))
+            self.assertTrue(present, f"la tabla de resumen no declara {label}={value}")
         # y en el texto: "las N traducidas" / "Las M sin traducir"
-        self.assertIn(f"las {esperado['linux traducidas']} traducidas", self.doc)
-        self.assertIn(f"Las {esperado['linux sin traducir']} sin traducir", self.doc)
+        self.assertIn(f"las {expected['linux traducidas']} traducidas", self.doc)
+        self.assertIn(f"Las {expected['linux sin traducir']} sin traducir", self.doc)
 
     # ── la tabla de traducidas está completa ────────────────────────────
-    def test_tabla_linux_tiene_todas_las_traducidas(self):
-        filas = {int(m.group(1)) for m in
+    def test_table_linux_has_all_translated(self):
+        rows = {int(m.group(1)) for m in
                  re.finditer(r"^\| (\d+) \| `(\w+)` \|", self.doc, re.M)}
-        faltan_en_doc = set(self.inv["linux"]["traducidas"]) - filas
-        self.assertEqual(faltan_en_doc, set(),
-                         f"traducidas que no aparecen en la tabla: {sorted(faltan_en_doc)}")
+        missing_in_doc = set(self.inv["linux"]["traducidas"]) - rows
+        self.assertEqual(missing_in_doc, set(),
+                         f"traducidas que no aparecen en la tabla: {sorted(missing_in_doc)}")
 
     # ── las tres listas de «sin traducir» cubren exactamente el hueco ───
-    def test_listas_sin_traducir_cubren_el_hueco(self):
+    def test_lists_without_translate_cover_gap(self):
         decl = set()
-        for titulo in ("### 5.1 Riesgo alto", "### 5.2 Riesgo medio", "### 5.3 Riesgo bajo"):
-            decl |= numeros_de_seccion(self.doc, titulo)
+        for title in ("### 5.1 Riesgo alto", "### 5.2 Riesgo medio", "### 5.3 Riesgo bajo"):
+            decl |= section_numbers(self.doc, title)
         real = set(self.inv["linux"]["faltan"])
         self.assertEqual(decl - real, set(), f"números declarados que SÍ están traducidos: {sorted(decl - real)}")
         self.assertEqual(real - decl, set(), f"sin traducir que faltan del documento: {sorted(real - decl)}")
 
     # ── la tabla nativa está completa ───────────────────────────────────
-    def test_tabla_nativa_completa(self):
+    def test_table_native_full(self):
         nat = self.inv["nativa"]["constantes"]
-        seccion = self.doc[self.doc.index("## 3. ABI nativa"):self.doc.index("## 4. ABI Linux")]
-        for nombre, n in nat.items():
-            corto = nombre.replace("SYS_", "")
-            self.assertIn(f"{n:3d}` {corto}", seccion, f"falta {nombre}={n} en la tabla nativa")
+        section = self.doc[self.doc.index("## 3. ABI nativa"):self.doc.index("## 4. ABI Linux")]
+        for name, n in nat.items():
+            short = name.replace("SYS_", "")
+            self.assertIn(f"{n:3d}` {short}", section, f"falta {name}={n} en la tabla nativa")
 
     # ── controles negativos: la comprobación puede fallar ───────────────
-    def test_control_negativo_cifra_alterada(self):
+    def test_control_negative_figure_altered(self):
         real = len(self.inv["linux"]["traducidas"])
-        falso = real - 1
-        alterado, sustituciones = re.subn(
+        fake = real - 1
+        altered, substitutions = re.subn(
             r"(\| Linux \*\*traducidas\*\* por Portix \| \*\*)\d+(\*\* \|)",
-            rf"\g<1>{falso}\g<2>", self.doc, count=1)
-        self.assertEqual(sustituciones, 1, "el control no encontró la fila que debía alterar")
-        filas = re.findall(r"\| Linux \*\*traducidas\*\* por Portix \| \*\*(\d+)\*\* \|", alterado)
-        self.assertEqual(filas, [str(falso)])
-        self.assertNotEqual(int(filas[0]), real)
+            rf"\g<1>{fake}\g<2>", self.doc, count=1)
+        self.assertEqual(substitutions, 1, "el control no encontró la fila que debía alterar")
+        rows = re.findall(r"\| Linux \*\*traducidas\*\* por Portix \| \*\*(\d+)\*\* \|", altered)
+        self.assertEqual(rows, [str(fake)])
+        self.assertNotEqual(int(rows[0]), real)
 
-    def test_control_negativo_numero_inventado(self):
+    def test_control_negative_number_invented(self):
         # un número que no existe en Linux no puede colarse en las listas
-        decl = numeros_de_seccion(self.doc, "### 5.1 Riesgo alto")
+        decl = section_numbers(self.doc, "### 5.1 Riesgo alto")
         self.assertNotIn(99999, decl)
         self.assertTrue(decl & set(self.inv["linux"]["faltan"]))
 
     # ── el generador es determinista y reproducible ─────────────────────
-    def test_documento_regenerado_identico(self):
-        antes = DOC.read_bytes()
+    def test_document_regenerated_identical(self):
+        before = DOC.read_bytes()
         try:
             subprocess.run([sys.executable, str(ROOT / "scripts/generate_abi_doc.py")],
                            capture_output=True, text=True, check=True)
-            despues = DOC.read_bytes()
+            after = DOC.read_bytes()
         finally:
             # [2.1.1] El control no corrige: antes dejaba el documento regenerado y
             # la segunda ejecución pasaba sin que nadie revisara el cambio.
-            DOC.write_bytes(antes)
-        self.assertEqual(despues, antes,
+            DOC.write_bytes(before)
+        self.assertEqual(after, before,
                          "regenerar el documento cambia su contenido: código y documento están "
                          "desincronizados (python3 scripts/generate_abi_doc.py y revisar el diff)")
 

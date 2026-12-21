@@ -84,7 +84,7 @@ def linker_note() -> bytes:
 
 class KernelParser(unittest.TestCase):
     def test_portix_note_version(self):
-        out = host_rust.correr(self, "abi_gate", fuente=extract_parser() + TESTS)
+        out = host_rust.run(self, "abi_gate", source=extract_parser() + TESTS)
         self.assertIn("3 passed; 0 failed", out)
 
 

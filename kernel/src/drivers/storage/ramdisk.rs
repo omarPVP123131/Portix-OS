@@ -8,7 +8,7 @@
 // UEFI), deja también en RAM un blob con la raíz ext2 y lo declara en
 // `PortixBootInfo` como módulo `MODULE_ROOTFS`.
 //
-// Formato del blob (lo genera `scripts/build.py`, `_empaquetar_raiz_ram`):
+// Formato del blob (lo genera `scripts/build.py`, `_package_root_ram`):
 //
 //   0x0000  b"PXRDISK1"           firma
 //   0x0008  u32 versión (1)

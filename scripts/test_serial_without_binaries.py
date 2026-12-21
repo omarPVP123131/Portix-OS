@@ -24,7 +24,7 @@ que el defecto puede volver:
    o la sustitucion por `.` de los bytes no imprimibles.
 
 La medicion real sobre la serie capturada de una pasada completa vive en
-`test_medicion_serie_real`, que se omite si no hay captura disponible (las
+`test_measurement_serial_real`, que se omite si no hay captura disponible (las
 capturas no se versionan: pesan megabytes).
 """
 
@@ -38,10 +38,10 @@ DEBUG_CMD = ROOT / "kernel/src/console/terminal/commands/debug.rs"
 
 # Bytes de control que SI son legitimas en la consola: tab, LF, CR (y ESC de
 # las secuencias de color que el runner interpreta). Todo lo demas es ruido.
-CONTROL_LEGITIMO = {0x09, 0x0A, 0x0D, 0x1B}
+LEGITIMATE_CONTROL = {0x09, 0x0A, 0x0D, 0x1B}
 
 
-class SalvaguardasDelTransporte(unittest.TestCase):
+class TransportSafeguards(unittest.TestCase):
     """La consola no debe tener una puerta abierta a memoria cruda."""
 
     @classmethod
@@ -49,7 +49,7 @@ class SalvaguardasDelTransporte(unittest.TestCase):
         cls.serial = SERIAL.read_text(encoding="utf-8", errors="replace")
         cls.debug = DEBUG_CMD.read_text(encoding="utf-8", errors="replace")
 
-    def test_write_bytes_raw_avisa_de_los_volcados_grandes(self):
+    def test_write_bytes_raw_warns_of_dumps_large(self):
         """[T-045] Una escritura >= 256 B deja rastro con tamano, pid y linea.
 
         Sin este aviso, localizar quien inunda la consola vuelve a ser una
@@ -64,7 +64,7 @@ class SalvaguardasDelTransporte(unittest.TestCase):
             "el umbral de aviso de write_bytes_raw ya no es 256 B",
         )
 
-    def test_hexdump_codifica_y_acota_la_lectura(self):
+    def test_hexdump_encodes_and_bounds_read(self):
         """[T-045] El hexdump del depurador sale codificado y con tope.
 
         Debe imprimir nibbles hexadecimales y sustituir lo no imprimible por
@@ -87,7 +87,7 @@ class SalvaguardasDelTransporte(unittest.TestCase):
             "ya no se prepara el relleno '.' para bytes no imprimibles",
         )
 
-    def test_no_hay_bucle_que_escriba_memoria_cruda_a_la_serie(self):
+    def test_no_there_is_loop_that_writes_memory_raw_to_serial(self):
         """[T-045] Ningun modulo vuelca memoria cruda byte a byte a la serie.
 
         El patron del defecto era `for … { serial::write_byte(buf[i]) }` sobre
@@ -95,97 +95,97 @@ class SalvaguardasDelTransporte(unittest.TestCase):
         ceros y punteros. La forma correcta es `serial::write_bytes_text(..)`,
         que sanea lo no imprimible; esta prueba acepta esa y ninguna otra.
         """
-        sospechosos = []
-        for ruta in (ROOT / "kernel/src").rglob("*.rs"):
-            if ruta.name == "serial.rs":
+        suspicious = []
+        for path in (ROOT / "kernel/src").rglob("*.rs"):
+            if path.name == "serial.rs":
                 continue
-            texto = ruta.read_text(encoding="utf-8", errors="replace")
+            text = path.read_text(encoding="utf-8", errors="replace")
             for m in re.finditer(
                 r"for\s+[^\n{]*\bin\b[^\n{]*\{\s*\n\s*[^\n]*serial::write_byte\(",
-                texto,
+                text,
             ):
-                linea = texto[: m.start()].count("\n") + 1
+                line = text[: m.start()].count("\n") + 1
                 # La unica forma admitida es delegar en el saneador de texto.
-                fragmento = texto[m.start(): m.start() + 400]
-                if "write_bytes_text" in fragmento:
+                fragment = text[m.start(): m.start() + 400]
+                if "write_bytes_text" in fragment:
                     continue
-                sospechosos.append(f"{ruta.relative_to(ROOT)}:{linea}")
+                suspicious.append(f"{path.relative_to(ROOT)}:{line}")
         self.assertEqual(
-            sospechosos, [],
+            suspicious, [],
             "escritura byte a byte sobre algo iterable en la consola: "
-            + ", ".join(sospechosos[:6]),
+            + ", ".join(suspicious[:6]),
         )
 
 
-class SondasDeUsuarioNoVuelcanCeros(unittest.TestCase):
+class ProbesOfUserNoDumpZeros(unittest.TestCase):
     """[T-045] Las sondas de usuario tampoco deben escribir binario a stdout."""
 
-    def test_portix_fuzz_no_escribe_un_buffer_a_cero(self):
+    def test_portix_fuzz_no_writes_buffer_to_zero(self):
         """`portix-fuzz` hacia `sys_write(fd, scratch)` con `fd` pseudoaleatorio.
 
         Con `scratch` a cero, cuando el LFSR elegia stdout (fd 1) volcaba 32
         ceros: los 40 NUL medidos en la captura de la suite completa. El
         buffer debe ser texto inocuo.
         """
-        fuente = (ROOT / "userland/bin/portix-fuzz/src/main.rs").read_text(
+        source = (ROOT / "userland/bin/portix-fuzz/src/main.rs").read_text(
             encoding="utf-8", errors="replace"
         )
         self.assertNotIn(
-            "let mut scratch = [0u8; 32];", fuente,
+            "let mut scratch = [0u8; 32];", source,
             "portix-fuzz volvio a preparar un buffer a cero para escribir a "
             "un fd pseudoaleatorio: inundara la consola de NUL",
         )
         self.assertRegex(
-            fuente, r"let mut scratch = \[b'\w'; 32\];",
+            source, r"let mut scratch = \[b'\w'; 32\];",
             "el buffer de escritura de portix-fuzz ya no es texto inocuo",
         )
 
 
-class MedicionSerieReal(unittest.TestCase):
+class MeasurementRealSerial(unittest.TestCase):
     """Mide una captura real de la serie, si hay alguna disponible."""
 
-    CANDIDATAS = (
+    CANDIDATES = (
         ROOT / "build/headless_serial.log",
         Path("/home/user/serial_integro.log"),
     )
 
-    def _captura(self):
-        for c in self.CANDIDATAS:
+    def _capture(self):
+        for c in self.CANDIDATES:
             if c.exists() and c.stat().st_size > 100_000:
                 return c
         return None
 
-    def test_medicion_serie_real(self):
-        ruta = self._captura()
-        if ruta is None:
+    def test_measurement_serial_real(self):
+        path = self._capture()
+        if path is None:
             self.skipTest("no hay captura de serie disponible en esta maquina")
-        datos = ruta.read_bytes()
-        total = len(datos)
+        data = path.read_bytes()
+        total = len(data)
         # Un mensaje puede CITAR el byte NUL como texto: la secuencia
         # `\\x00` (cuatro caracteres legibles) es correcta y no es ruido.
         # Se descarta antes de contar para no confundirla con memoria cruda.
-        limpio = datos.replace(b"\\x00", b"    ")
-        ruido = sum(
-            1 for b in limpio if b < 0x20 and b not in CONTROL_LEGITIMO
+        clean = data.replace(b"\\x00", b"    ")
+        noise = sum(
+            1 for b in clean if b < 0x20 and b not in LEGITIMATE_CONTROL
         )
-        ceros = limpio.count(b"\x00")
-        proporcion = 100.0 * ruido / total if total else 0.0
+        zeros = clean.count(b"\x00")
+        ratio = 100.0 * noise / total if total else 0.0
         # El ticket midio 1,486 % y 1,740 % en las suites con ruido y 88,7 %
         # en dbg_probe. Una pasada sana debe estar muy por debajo del 0,5 %.
         self.assertEqual(
-            ceros, 0,
-            f"{ceros} bytes NUL en {ruta.name}: la consola volvio a "
+            zeros, 0,
+            f"{zeros} bytes NUL en {path.name}: la consola volvio a "
             "transportar memoria cruda",
         )
         self.assertLess(
-            proporcion, 0.5,
-            f"{ruido} bytes de control no legitimos ({proporcion:.3f} %) "
-            f"sobre {total} en {ruta.name}; "
+            ratio, 0.5,
+            f"{noise} bytes de control no legitimos ({ratio:.3f} %) "
+            f"sobre {total} en {path.name}; "
             "T-045 medía 1,486-1,740 % cuando estaba abierto",
         )
         print(
-            f"\n    [T-045] {ruta.name}: {total/1048576:.2f} MB, "
-            f"ruido real {ruido} ({proporcion:.4f} %), NUL {ceros}"
+            f"\n    [T-045] {path.name}: {total/1048576:.2f} MB, "
+            f"ruido real {noise} ({ratio:.4f} %), NUL {zeros}"
         )
 
 

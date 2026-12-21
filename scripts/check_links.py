@@ -11,50 +11,50 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-RAIZ = Path(__file__).resolve().parents[1]
-DOCUMENTOS = [
-    RAIZ / "readme.md",
-    RAIZ / "QUICKSTART.md",
-    RAIZ / "ROADMAP.md",
-    RAIZ / "CONTRIBUTING.md",
-    RAIZ / "PREREQUISITES.md",
-    *sorted((RAIZ / "docs").glob("*.md")),
-    RAIZ / "docs" / "index.mdx",
-    RAIZ / "docs" / "historico" / "README.md",
-    *sorted((RAIZ / "docs" / "plan").rglob("*.md")),
+ROOT = Path(__file__).resolve().parents[1]
+DOCUMENTS = [
+    ROOT / "readme.md",
+    ROOT / "QUICKSTART.md",
+    ROOT / "ROADMAP.md",
+    ROOT / "CONTRIBUTING.md",
+    ROOT / "PREREQUISITES.md",
+    *sorted((ROOT / "docs").glob("*.md")),
+    ROOT / "docs" / "index.mdx",
+    ROOT / "docs" / "historico" / "README.md",
+    *sorted((ROOT / "docs" / "plan").rglob("*.md")),
 ]
-ENLACE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+LINK = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 
 
-def errores_en_documento(documento: Path) -> list[str]:
-    errores: list[str] = []
-    texto = documento.read_text(encoding="utf-8", errors="strict")
-    for destino in ENLACE.findall(texto):
-        if not destino.strip():
+def errors_in_document(document: Path) -> list[str]:
+    errors: list[str] = []
+    text = document.read_text(encoding="utf-8", errors="strict")
+    for destination in LINK.findall(text):
+        if not destination.strip():
             continue
         # Admite el formato opcional Markdown: (ruta "título").
-        destino = destino.strip().split(maxsplit=1)[0].strip("<>")
-        partes = urlsplit(destino)
-        if partes.scheme or partes.netloc or not partes.path:
+        destination = destination.strip().split(maxsplit=1)[0].strip("<>")
+        parts = urlsplit(destination)
+        if parts.scheme or parts.netloc or not parts.path:
             continue
-        ruta = (documento.parent / unquote(partes.path)).resolve()
-        if not ruta.is_relative_to(RAIZ):
-            errores.append(f"{documento.relative_to(RAIZ)}: enlace fuera del proyecto: {destino}")
-        elif not ruta.exists():
-            errores.append(f"{documento.relative_to(RAIZ)}: enlace local inexistente: {destino}")
-    return errores
+        path = (document.parent / unquote(parts.path)).resolve()
+        if not path.is_relative_to(ROOT):
+            errors.append(f"{document.relative_to(ROOT)}: enlace fuera del proyecto: {destination}")
+        elif not path.exists():
+            errors.append(f"{document.relative_to(ROOT)}: enlace local inexistente: {destination}")
+    return errors
 
 
 def main() -> int:
-    errores: list[str] = []
-    for documento in DOCUMENTOS:
-        if documento.is_file():
-            errores.extend(errores_en_documento(documento))
-    if errores:
-        for error in errores:
+    errors: list[str] = []
+    for document in DOCUMENTS:
+        if document.is_file():
+            errors.extend(errors_in_document(document))
+    if errors:
+        for error in errors:
             print(f"[FAIL] {error}", file=sys.stderr)
         return 1
-    print(f"[PASS] Enlaces e imágenes Markdown locales ({len(DOCUMENTOS)} documentos)")
+    print(f"[PASS] Enlaces e imágenes Markdown locales ({len(DOCUMENTS)} documentos)")
     return 0
 
 

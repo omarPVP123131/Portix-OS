@@ -56,7 +56,7 @@ ALLOC_PANIC = """
 
 class PlanOnHostTest(unittest.TestCase):
     def test_plan_guarantees_hold(self):
-        output = host_rust.correr(self, "t225_plan", fichero=PLAN)
+        output = host_rust.run(self, "t225_plan", file=PLAN)
         for name in ("generated_values_never_point_into_own_memory", "random_calls_are_never_denied",
                      "deadly_calls_are_denied_in_both_tables", "region_ops_stay_inside_the_region",
                      "splitmix64_matches_reference_vector"):

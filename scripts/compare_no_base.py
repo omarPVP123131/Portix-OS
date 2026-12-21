@@ -115,7 +115,7 @@ def main() -> int:
         dump_ext2(a.full, tmp / "completa")
         dump_ext2(a.without_base, tmp / "sin-base")
         import base_packages
-        installed = base_packages.inyectar(tmp / "sin-base")
+        installed = base_packages.inject(tmp / "sin-base")
         print(f"[SIN-BASE] sistema base aplicado a la sin base en el anfitrión: {' '.join(installed)}")
         hc, hs = fingerprint(tmp / "completa"), fingerprint(tmp / "sin-base")
         only_full = sorted(set(hc) - set(hs))

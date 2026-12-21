@@ -8,20 +8,20 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from headless_runner import PortixHeadlessRunner  # noqa: E402
-from image_paths import dentro_de_dist  # noqa: E402
+from image_paths import inside_dist  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / "build/packages/t006_unix"
-MARCA = "[T006-UNIX-PASS] request=24 response=124 bidireccional=1"
+MARK = "[T006-UNIX-PASS] request=24 response=124 bidireccional=1"
 
 
-def evaluar_resultado(texto, consola):
+def evaluate_result(text, console):
     """Exige marcador, final del comando y salida 0 del líder, no de un hijo."""
-    lider = re.search(r"PROC: create PID=(\d+) name='/usr/local/t006unix'", texto)
-    salida0 = bool(lider and re.search(r"PROC: exit PID=" + lider.group(1) +
-                                      r" name='/usr/local/t006unix' code=0(?:\s|$)", texto))
-    marca = MARCA in texto
-    correcto = bool(consola and marca and salida0 and "[T006-UNIX-FAIL]" not in texto)
-    return correcto, salida0, marca
+    leader = re.search(r"PROC: create PID=(\d+) name='/usr/local/t006unix'", text)
+    leader_exited = bool(leader and re.search(r"PROC: exit PID=" + leader.group(1) +
+                                      r" name='/usr/local/t006unix' code=0(?:\s|$)", text))
+    mark = MARK in text
+    correct = bool(console and mark and leader_exited and "[T006-UNIX-FAIL]" not in text)
+    return correct, leader_exited, mark
 
 
 def main():
@@ -30,7 +30,7 @@ def main():
     ap.add_argument("--serial", type=Path)
     args = ap.parse_args()
     img = args.img.resolve()
-    if not dentro_de_dist(img) or not img.is_file() or not BIN.is_file():
+    if not inside_dist(img) or not img.is_file() or not BIN.is_file():
         print("[FAIL] imagen o fixture AF_UNIX ausente", flush=True)
         return 1
     r = None
@@ -48,15 +48,15 @@ def main():
             return 1
         idx = r.get_log_len()
         r.send_command("run /usr/local/t006unix")
-        consola, _ = r.wait_for_pattern("[RUN] ext2 sincronizado", start_idx=idx, timeout=60)
+        console, _ = r.wait_for_pattern("[RUN] ext2 sincronizado", start_idx=idx, timeout=60)
         with r.log_lock:
-            texto = r.log[idx:]
-        for linea in texto.splitlines():
-            if "T006-UNIX" in linea or "PROC: exit" in linea:
-                print(linea, flush=True)
-        correcto, salida0, marca = evaluar_resultado(texto, consola)
-        if not correcto:
-            print(f"[FAIL] AF_UNIX: consola={consola} líder={salida0} marca={marca}\n" + texto[-3000:], flush=True)
+            text = r.log[idx:]
+        for line in text.splitlines():
+            if "T006-UNIX" in line or "PROC: exit" in line:
+                print(line, flush=True)
+        correct, leader_exited, mark = evaluate_result(text, console)
+        if not correct:
+            print(f"[FAIL] AF_UNIX: consola={console} líder={leader_exited} marca={mark}\n" + text[-3000:], flush=True)
             return 2
         print("[PASS] sendmsg/recvmsg bidireccional 24/124; líder 0", flush=True)
         return 0

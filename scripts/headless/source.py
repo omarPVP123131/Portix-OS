@@ -1,6 +1,6 @@
 """Ficheros de la suite headless para quien lee su código sin importarlo (T-272).
 
-Las pruebas de texto (trazas de una línea, rótulos, GUIONES_PY) y scripts/merge_chunks.py miran el código
+Las pruebas de texto (trazas de una línea, rótulos, SCRIPTS_PY) y scripts/merge_chunks.py miran el código
 de la suite: la entrada scripts/headless_runner.py y los módulos de scripts/headless/.
 """
 from pathlib import Path

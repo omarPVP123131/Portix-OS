@@ -39,33 +39,33 @@ LAYOUT_PROC = {                          # por slot (stride en nm: PROCESS_TABLE
     "kernel_rsp": (72, "<Q"),
     "kbase": (96, "<Q"),
 }
-SIMBOLOS_U64 = [
+SYMBOLS_U64 = [
     "CORES", "TICKS",
     "TLB_AP_KICKS", "TLB_ACKS", "TLB_WORST_US", "TLB_LATE",
     "TLB_SENT", "TLB_NO_ACK",
 ]
-ESTADOS_PROC = {0: "LIBRE", 1: "LISTO", 2: "EXEC", 3: "BLOQ", 4: "ZOMBIE",
+STATES_PROC = {0: "LIBRE", 1: "LISTO", 2: "EXEC", 3: "BLOQ", 4: "ZOMBIE",
                 5: "DETENIDO", 6: "INIT"}
 
 
 class QMP:
-    def __init__(self, ruta):
+    def __init__(self, path):
         self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.s.settimeout(5)
-        self.s.connect(ruta)
+        self.s.connect(path)
         self._recv()                          # banner
-        self.ejecutar("qmp_capabilities")
+        self.run("qmp_capabilities")
 
     def _recv(self):
-        datos = b""
-        while not datos.endswith(b"\n"):
-            trozo = self.s.recv(65536)
-            if not trozo:
+        data = b""
+        while not data.endswith(b"\n"):
+            chunk = self.s.recv(65536)
+            if not chunk:
                 break
-            datos += trozo
-        return datos.decode("utf-8", "replace")
+            data += chunk
+        return data.decode("utf-8", "replace")
 
-    def ejecutar(self, cmd, args=None):
+    def run(self, cmd, args=None):
         msg = {"execute": cmd}
         if args:
             msg["arguments"] = args
@@ -75,38 +75,38 @@ class QMP:
             if "return" in r or "error" in r:
                 return r
 
-    def hmp(self, linea):
-        r = self.ejecutar("human-monitor-command",
-                          {"command-line": linea})
+    def hmp(self, line):
+        r = self.run("human-monitor-command",
+                          {"command-line": line})
         return r.get("return", "") if "return" in r else str(r.get("error"))
 
     def pmemsave(self, phys, tam):
-        fd, ruta = tempfile.mkstemp(prefix="forensia-")
+        fd, path = tempfile.mkstemp(prefix="forensia-")
         os.close(fd)
-        self.hmp(f'pmemsave 0x{phys:x} {tam} "{ruta}"')
+        self.hmp(f'pmemsave 0x{phys:x} {tam} "{path}"')
         try:
-            with open(ruta, "rb") as f:
+            with open(path, "rb") as f:
                 return f.read()
         finally:
-            os.unlink(ruta)
+            os.unlink(path)
 
 
-def simbolos(ruta_elf):
-    salida = subprocess.run(["nm", ruta_elf], capture_output=True, text=True).stdout
-    tabla = {}
-    for linea in salida.splitlines():
-        partes = linea.split()
-        if len(partes) == 3:
-            tabla[partes[2]] = int(partes[0], 16)
-    return tabla
+def symbols(path_elf):
+    output = subprocess.run(["nm", path_elf], capture_output=True, text=True).stdout
+    table = {}
+    for line in output.splitlines():
+        parts = line.split()
+        if len(parts) == 3:
+            table[parts[2]] = int(parts[0], 16)
+    return table
 
 
-def buscar_sim(syms, nombre):
+def search_sim(syms, name):
     """Los simbolos del nucleo vienen enmanglados (Rust v0): busca el segmento
     con longitud de nombre exacta («8TLB_ACKS») y sufijo .llvm opcional."""
-    if nombre in syms:
-        return nombre
-    patron = re.compile(r"\d{1,2}" + re.escape(nombre) + r"(\.llvm\.\d+)?$")
+    if name in syms:
+        return name
+    patron = re.compile(r"\d{1,2}" + re.escape(name) + r"(\.llvm\.\d+)?$")
     for k in syms:
         if patron.search(k):
             return k
@@ -121,68 +121,68 @@ def main():
     ap.add_argument("--out", help="fichero del informe (por defecto /home/user/forensia-HHMMSS.txt)")
     args = ap.parse_args()
 
-    ruta_qmp = args.qmp
-    if not ruta_qmp:
-        candidatos = sorted(glob.glob("/tmp/portix-qmp-*.sock"),
+    path_qmp = args.qmp
+    if not path_qmp:
+        candidates = sorted(glob.glob("/tmp/portix-qmp-*.sock"),
                             key=os.path.getmtime)
-        if not candidatos:
+        if not candidates:
             print("sin sockets QMP en /tmp (¿esta QEMU arrancado?)")
             return 1
-        ruta_qmp = candidatos[-1]
-    q = QMP(ruta_qmp)
+        path_qmp = candidates[-1]
+    q = QMP(path_qmp)
 
-    lineas = []
+    lines = []
     def log(t=""):
         print(t)
-        lineas.append(t)
+        lines.append(t)
 
     log(f"=== FORENSIA Portix {datetime.datetime.now():%Y-%m-%d %H:%M:%S} ===")
-    log(f"qmp: {ruta_qmp}")
-    log(f"estado: {json.loads(json.dumps(q.ejecutar('query-status'))).get('return')}")
+    log(f"qmp: {path_qmp}")
+    log(f"estado: {json.loads(json.dumps(q.run('query-status'))).get('return')}")
     log()
     log("--- CPUs ---")
     for l in q.hmp("info cpus").splitlines():
         log(l)
     regs = q.hmp("info registers")
-    for linea in regs.splitlines():
-        if any(k in linea for k in ("RIP=", "RSP=", "RFLAGS=", "CR2=", "CR3=", "CR0=")):
-            log(linea.strip())
+    for line in regs.splitlines():
+        if any(k in line for k in ("RIP=", "RSP=", "RFLAGS=", "CR2=", "CR3=", "CR0=")):
+            log(line.strip())
 
     syms = {}
     if os.path.isfile(args.kernel):
-        syms = simbolos(args.kernel)
+        syms = symbols(args.kernel)
         log()
         log(f"--- simbolos ({args.kernel}) ---")
     else:
         log(f"[AVISO] no existe {args.kernel}: solo estado de CPUs")
 
-    def leer_u64(nombre):
-        for cand in (nombre, nombre.removeprefix("TLB_")):
-            k = buscar_sim(syms, cand)
+    def read_u64(name):
+        for cand in (name, name.removeprefix("TLB_")):
+            k = search_sim(syms, cand)
             if k is not None:
-                datos = q.pmemsave(syms[k] - BASE_VIRT, 8)
-                return struct.unpack("<Q", datos)[0] if len(datos) == 8 else None
+                data = q.pmemsave(syms[k] - BASE_VIRT, 8)
+                return struct.unpack("<Q", data)[0] if len(data) == 8 else None
         return None
 
     if syms:
         log()
         log("--- nucleo ---")
         for n in ("CORES", "TICKS"):
-            v = leer_u64(n)
+            v = read_u64(n)
             log(f"{n} = {v}")
         log()
         log("--- shootdown TLB ---")
-        for n in SIMBOLOS_U64[2:]:
-            v = leer_u64(n)
+        for n in SYMBOLS_U64[2:]:
+            v = read_u64(n)
             log(f"{n} = {v}")
-        clave_cpu = buscar_sim(syms, "TLB_ACKS_CPU") or buscar_sim(syms, "ACKS_CPU")
-        if clave_cpu:
-            datos = q.pmemsave(syms[clave_cpu] - BASE_VIRT, 8 * 16)
-            acuses = struct.unpack("<16Q", datos[:8 * 16])
+        key_cpu = search_sim(syms, "TLB_ACKS_CPU") or search_sim(syms, "ACKS_CPU")
+        if key_cpu:
+            data = q.pmemsave(syms[key_cpu] - BASE_VIRT, 8 * 16)
+            acks = struct.unpack("<16Q", data[:8 * 16])
             log("TLB_ACKS_CPU = " +
-                " ".join(f"[{i}]{v}" for i, v in enumerate(acuses) if v))
+                " ".join(f"[{i}]{v}" for i, v in enumerate(acks) if v))
 
-        base = buscar_sim(syms, "PROCESS_TABLE")
+        base = search_sim(syms, "PROCESS_TABLE")
         base = syms.get(base) if base else None
         if base:
             log()
@@ -198,18 +198,18 @@ def main():
                 if pid == 0:
                     continue
                 ppid = struct.unpack("<Q", slot[8:16])[0]
-                estado = slot[16]
-                nombre = slot[17:49].split(b"\0")[0].decode("utf-8", "replace")
+                state = slot[16]
+                name = slot[17:49].split(b"\0")[0].decode("utf-8", "replace")
                 cr3 = struct.unpack("<Q", slot[64:72])[0]
                 krsp = struct.unpack("<Q", slot[72:80])[0]
                 log(f"pid={pid:<3} ppid={ppid:<3} "
-                    f"estado={ESTADOS_PROC.get(estado, estado)!s:<7} "
-                    f"cr3=0x{cr3:016x} kstack=0x{krsp:016x} '{nombre}'")
+                    f"estado={STATES_PROC.get(state, state)!s:<7} "
+                    f"cr3=0x{cr3:016x} kstack=0x{krsp:016x} '{name}'")
 
-    ruta_out = args.out or f"/home/user/forensia-{datetime.datetime.now():%H%M%S}.txt"
-    with open(ruta_out, "w", encoding="utf-8") as f:
-        f.write("\n".join(lineas) + "\n")
-    print(f"\ninforme: {ruta_out}")
+    path_out = args.out or f"/home/user/forensia-{datetime.datetime.now():%H%M%S}.txt"
+    with open(path_out, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    print(f"\ninforme: {path_out}")
     return 0
 
 

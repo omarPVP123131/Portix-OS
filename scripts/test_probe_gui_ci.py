@@ -8,8 +8,8 @@ que siga lanzándose y que lo que deja sirva:
   «[sonda gui]» en el commit y una vez por semana, y sube las capturas como
   artefacto;
 - `scripts/ci_gui_probe.sh` falla si la sonda falla o si una captura no
-  muestra nada (capture_png.MIN_COLORES);
-- las capturas que hace la sonda son las de capture_png.CAPTURAS;
+  muestra nada (capture_png.MIN_COLORS);
+- las capturas que hace la sonda son las de capture_png.CAPTURES;
 - cada marcador que espera la sonda lo sigue emitiendo algún programa de
   Portix (portix-wm limpio, portix-wl, los Studio de linux-gui, el núcleo);
 - una captura de un solo color, o un fichero que no es PNG, no vale.
@@ -30,68 +30,68 @@ import tempfile
 import unittest
 import zlib
 
-RAIZ = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(RAIZ / "scripts"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 
-FLUJO = RAIZ / ".github" / "workflows" / "gui-probe.yml"
-GUION = RAIZ / "scripts" / "ci_gui_probe.sh"
-SONDA = RAIZ / "scripts" / "probe_gui_linux_ecosystem.py"
-LEEME = RAIZ / "docs" / "evidencias" / "ecosistema-gui-linux" / "LEEME.md"
-EMISORES = (RAIZ / "userland", RAIZ / "kernel" / "src")
-EXTENSIONES = {".rs", ".c", ".cpp", ".h", ".sh"}
+FLOW = ROOT / ".github" / "workflows" / "gui-probe.yml"
+SCRIPT = ROOT / "scripts" / "ci_gui_probe.sh"
+PROBE = ROOT / "scripts" / "probe_gui_linux_ecosystem.py"
+LEEME = ROOT / "docs" / "evidencias" / "ecosistema-gui-linux" / "LEEME.md"
+EMITTERS = (ROOT / "userland", ROOT / "kernel" / "src")
+EXTENSIONS = {".rs", ".c", ".cpp", ".h", ".sh"}
 # Versión de las capturas que se quedan en el repositorio ([2.0.0], mención histórica
 # para scripts/bump_version.py: no es un sello de la versión actual).
-VERSION_CAPTURAS = "2.0.0"  # [2.0.0]
+VERSION_CAPTURES = "2.0.0"  # [2.0.0]
 
 
-def png(ancho: int, alto: int, pixel) -> bytes:
+def png(width: int, high: int, pixel) -> bytes:
     """PNG RGB de 8 bits; `pixel(x, y)` da (r, g, b). Filas con filtro 1 y 2."""
-    crudo = bytearray()
-    previa = bytes(ancho * 3)
-    for y in range(alto):
-        fila = bytes(c for x in range(ancho) for c in pixel(x, y))
+    raw = bytearray()
+    previous = bytes(width * 3)
+    for y in range(high):
+        row = bytes(c for x in range(width) for c in pixel(x, y))
         if y % 2:  # filtro 2 (arriba)
-            crudo.append(2)
-            crudo += bytes((fila[i] - previa[i]) & 0xFF for i in range(len(fila)))
+            raw.append(2)
+            raw += bytes((row[i] - previous[i]) & 0xFF for i in range(len(row)))
         else:      # filtro 1 (izquierda)
-            crudo.append(1)
-            crudo += bytes((fila[i] - (fila[i - 3] if i >= 3 else 0)) & 0xFF for i in range(len(fila)))
-        previa = fila
+            raw.append(1)
+            raw += bytes((row[i] - (row[i - 3] if i >= 3 else 0)) & 0xFF for i in range(len(row)))
+        previous = row
 
-    def trozo(tipo: bytes, cuerpo: bytes) -> bytes:
-        return struct.pack(">I", len(cuerpo)) + tipo + cuerpo + struct.pack(">I", zlib.crc32(tipo + cuerpo))
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
 
-    return (b"\x89PNG\r\n\x1a\n" + trozo(b"IHDR", struct.pack(">IIBBBBB", ancho, alto, 8, 2, 0, 0, 0))
-            + trozo(b"IDAT", zlib.compress(bytes(crudo))) + trozo(b"IEND", b""))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, high, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
 
 
-def esperados_por_la_sonda() -> list[str]:
+def expected_by_probe() -> list[str]:
     """Textos que la sonda espera en el serie: wait_for_pattern y `"[...]" in t`."""
-    arbol = ast.parse(SONDA.read_text(encoding="utf-8"))
-    textos = []
-    for nodo in ast.walk(arbol):
+    tree = ast.parse(PROBE.read_text(encoding="utf-8"))
+    texts = []
+    for node in ast.walk(tree):
         arg = None
-        if isinstance(nodo, ast.Call) and getattr(nodo.func, "attr", "") == "wait_for_pattern" and nodo.args:
-            arg = nodo.args[0]
-        elif isinstance(nodo, ast.Compare) and len(nodo.ops) == 1 and isinstance(nodo.ops[0], (ast.In, ast.NotIn)):
-            arg = nodo.left
+        if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "wait_for_pattern" and node.args:
+            arg = node.args[0]
+        elif isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], (ast.In, ast.NotIn)):
+            arg = node.left
         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-            textos.append(arg.value)
+            texts.append(arg.value)
         elif isinstance(arg, ast.JoinedStr):
-            textos.append("".join(v.value if isinstance(v, ast.Constant) else "{}" for v in arg.values))
-    return textos
+            texts.append("".join(v.value if isinstance(v, ast.Constant) else "{}" for v in arg.values))
+    return texts
 
 
-def parte_fija(texto: str) -> str | None:
+def fixed_part(text: str) -> str | None:
     """«[TAG] texto fijo» hasta el primer valor (`=`, `{`) o None si no es un rótulo."""
-    m = re.match(r"(\[[A-Z0-9][A-Z0-9_-]*\][^={]*)", texto)
+    m = re.match(r"(\[[A-Z0-9][A-Z0-9_-]*\][^={]*)", text)
     return m.group(1).rstrip() if m else None
 
 
-class FlujoDeLaCI(unittest.TestCase):
-    def test_workflow_existe_y_se_lanza_a_mano_con_marca_y_cada_semana(self):
-        self.assertTrue(FLUJO.is_file(), f"falta {FLUJO.relative_to(RAIZ)}")
-        t = FLUJO.read_text(encoding="utf-8")
+class CIFlow(unittest.TestCase):
+    def test_workflow_exists_and_launches_to_hand_with_mark_and_each_week(self):
+        self.assertTrue(FLOW.is_file(), f"falta {FLOW.relative_to(ROOT)}")
+        t = FLOW.read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch", t)
         self.assertRegex(t, r"schedule:\s*\n\s*-\s*cron:\s*\"\d+ \d+ \* \* [0-6]\"",
                          "la ejecución programada debe ser semanal (un día de la semana fijo)")
@@ -101,173 +101,173 @@ class FlujoDeLaCI(unittest.TestCase):
         self.assertIn("scripts/ci_gui_probe.sh", t)
         self.assertIn("timeout-minutes", t)
 
-    def test_workflow_sube_las_capturas_como_artefacto(self):
-        self.assertTrue(FLUJO.is_file())
-        t = FLUJO.read_text(encoding="utf-8")
+    def test_workflow_uploads_captures_as_artifact(self):
+        self.assertTrue(FLOW.is_file())
+        t = FLOW.read_text(encoding="utf-8")
         self.assertIn("actions/upload-artifact", t)
         self.assertIn("build/sonda-gui", t)
         self.assertRegex(t, r"if:\s*always\(\)", "las capturas se suben también si la sonda falla")
 
-    def test_un_push_no_cancela_la_sonda(self):
-        self.assertTrue(FLUJO.is_file())
-        t = FLUJO.read_text(encoding="utf-8")
+    def test_push_no_cancels_probe(self):
+        self.assertTrue(FLOW.is_file())
+        t = FLOW.read_text(encoding="utf-8")
         self.assertRegex(t, r"cancel-in-progress:\s*false",
                          "la sonda tarda horas: el commit de registro no debe cancelarla")
 
-    def test_guion_falla_si_falla_la_sonda_o_una_captura(self):
-        self.assertTrue(GUION.is_file(), f"falta {GUION.relative_to(RAIZ)}")
-        self.assertTrue(os.access(GUION, os.X_OK), "ci_gui_probe.sh debe ser ejecutable")
-        t = GUION.read_text(encoding="utf-8")
+    def test_script_fails_if_fails_probe_or_capture(self):
+        self.assertTrue(SCRIPT.is_file(), f"falta {SCRIPT.relative_to(ROOT)}")
+        self.assertTrue(os.access(SCRIPT, os.X_OK), "ci_gui_probe.sh debe ser ejecutable")
+        t = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("probe_gui_linux_ecosystem.py", t)
         self.assertIn("--evidence build/sonda-gui", t)
         self.assertIn("capture_png.py build/sonda-gui", t)
         self.assertIn("exit", t)
 
 
-class Capturas(unittest.TestCase):
-    def test_la_sonda_hace_las_capturas_de_la_lista(self):
+class Captures(unittest.TestCase):
+    def test_probe_does_captures_of_list(self):
         import capture_png
-        hechas = re.findall(r'evid_dir\s*/\s*"([^"]+\.png)"', SONDA.read_text(encoding="utf-8"))
-        self.assertEqual(tuple(hechas), capture_png.CAPTURAS)
+        done = re.findall(r'evid_dir\s*/\s*"([^"]+\.png)"', PROBE.read_text(encoding="utf-8"))
+        self.assertEqual(tuple(done), capture_png.CAPTURES)
 
-    def test_capturar_png_exige_una_captura_valida(self):
-        fuente = (RAIZ / "scripts" / "probe_compile_gui_linux.py").read_text(encoding="utf-8")
-        cuerpo = fuente.split("def capturar_png", 1)[1].split("\ndef ", 1)[0]
-        self.assertIn("captura_valida(", cuerpo, "capturar_png sólo miraba que el fichero no estuviera vacío")
+    def test_capture_png_requires_capture_valid(self):
+        source = (ROOT / "scripts" / "probe_compile_gui_linux.py").read_text(encoding="utf-8")
+        body = source.split("def capture_png", 1)[1].split("\ndef ", 1)[0]
+        self.assertIn("valid_capture(", body, "capture_png sólo miraba que el fichero no estuviera vacío")
 
-    def test_un_solo_color_no_vale(self):
-        import capture_png
-        with tempfile.TemporaryDirectory() as d:
-            negra = Path(d) / "negra.png"
-            negra.write_bytes(png(64, 48, lambda x, y: (0, 0, 0)))
-            self.assertEqual(capture_png.colores_distintos(negra), 1)
-            self.assertEqual(capture_png.captura_valida(negra), (False, 1))
-
-    def test_pocos_colores_no_valen(self):
+    def test_only_color_no_is_valid(self):
         import capture_png
         with tempfile.TemporaryDirectory() as d:
-            franjas = Path(d) / "franjas.png"
-            franjas.write_bytes(png(64, 48, lambda x, y: (0, 0, 0) if x < 32 else (40, 90, 200)))
-            self.assertEqual(capture_png.captura_valida(franjas), (False, 2))
+            black = Path(d) / "negra.png"
+            black.write_bytes(png(64, 48, lambda x, y: (0, 0, 0)))
+            self.assertEqual(capture_png.different_colors(black), 1)
+            self.assertEqual(capture_png.valid_capture(black), (False, 1))
 
-    def test_una_imagen_con_contenido_vale(self):
+    def test_few_colors_no_are_valid(self):
         import capture_png
         with tempfile.TemporaryDirectory() as d:
-            ventana = Path(d) / "ventana.png"
-            ventana.write_bytes(png(64, 48, lambda x, y: (x * 4, y * 5, (x ^ y) & 0xFF)))
-            ok, n = capture_png.captura_valida(ventana)
+            stripes = Path(d) / "franjas.png"
+            stripes.write_bytes(png(64, 48, lambda x, y: (0, 0, 0) if x < 32 else (40, 90, 200)))
+            self.assertEqual(capture_png.valid_capture(stripes), (False, 2))
+
+    def test_image_with_content_is_valid(self):
+        import capture_png
+        with tempfile.TemporaryDirectory() as d:
+            window = Path(d) / "ventana.png"
+            window.write_bytes(png(64, 48, lambda x, y: (x * 4, y * 5, (x ^ y) & 0xFF)))
+            ok, n = capture_png.valid_capture(window)
             self.assertTrue(ok)
             self.assertEqual(n, 64 * 48)
 
-    def test_lo_que_no_es_png_no_vale(self):
+    def test_that_no_is_png_no_is_valid(self):
         import capture_png
         with tempfile.TemporaryDirectory() as d:
-            basura = Path(d) / "basura.png"
-            basura.write_bytes(b"P6\n1 1\n255\n\x00\x00\x00")
-            self.assertEqual(capture_png.captura_valida(basura), (False, None))
-            self.assertEqual(capture_png.captura_valida(Path(d) / "no-existe.png"), (False, None))
+            garbage = Path(d) / "basura.png"
+            garbage.write_bytes(b"P6\n1 1\n255\n\x00\x00\x00")
+            self.assertEqual(capture_png.valid_capture(garbage), (False, None))
+            self.assertEqual(capture_png.valid_capture(Path(d) / "no-existe.png"), (False, None))
 
-    def test_falta_una_captura_y_el_guion_falla(self):
+    def test_missing_capture_and_script_fails(self):
         import capture_png
         with tempfile.TemporaryDirectory() as d:
-            for nombre in capture_png.CAPTURAS[:-1]:
-                (Path(d) / nombre).write_bytes(png(32, 32, lambda x, y: (x * 8, y * 8, 7)))
-            with contextlib.redirect_stdout(io.StringIO()) as salida:
+            for name in capture_png.CAPTURES[:-1]:
+                (Path(d) / name).write_bytes(png(32, 32, lambda x, y: (x * 8, y * 8, 7)))
+            with contextlib.redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(capture_png.main(["capture_png.py", d]), 1)
-            self.assertIn(f"[CAPTURA] {capture_png.CAPTURAS[-1]} FALLO colores=ilegible", salida.getvalue())
-            (Path(d) / capture_png.CAPTURAS[-1]).write_bytes(png(32, 32, lambda x, y: (x * 8, y * 8, 9)))
+            self.assertIn(f"[CAPTURA] {capture_png.CAPTURES[-1]} FALLO colores=ilegible", output.getvalue())
+            (Path(d) / capture_png.CAPTURES[-1]).write_bytes(png(32, 32, lambda x, y: (x * 8, y * 8, 9)))
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(capture_png.main(["capture_png.py", d]), 0)
 
 
-class MarcadoresDeLaSonda(unittest.TestCase):
-    def test_cada_rotulo_que_espera_la_sonda_tiene_emisor(self):
-        fuentes = []
-        for base in EMISORES:
+class ProbeMarkers(unittest.TestCase):
+    def test_each_label_that_wait_probe_has_emitter(self):
+        sources = []
+        for base in EMITTERS:
             for p in base.rglob("*"):
-                if p.suffix in EXTENSIONES and "target" not in p.parts and p.is_file():
-                    fuentes.append(p.read_text(encoding="utf-8", errors="replace"))
-        todo = "\n".join(fuentes)
-        fijos = sorted({f for f in map(parte_fija, esperados_por_la_sonda()) if f})
-        self.assertGreaterEqual(len(fijos), 15, f"la extracción encontró muy pocos rótulos: {fijos}")
-        sin_emisor = [f for f in fijos if f not in todo and not f.startswith(("[FASE-A]", "[+]"))]
-        self.assertEqual(sin_emisor, [], "la sonda espera rótulos que ya nadie imprime")
+                if p.suffix in EXTENSIONS and "target" not in p.parts and p.is_file():
+                    sources.append(p.read_text(encoding="utf-8", errors="replace"))
+        everything = "\n".join(sources)
+        fixed = sorted({f for f in map(fixed_part, expected_by_probe()) if f})
+        self.assertGreaterEqual(len(fixed), 15, f"la extracción encontró muy pocos rótulos: {fixed}")
+        without_emitter = [f for f in fixed if f not in everything and not f.startswith(("[FASE-A]", "[+]"))]
+        self.assertEqual(without_emitter, [], "la sonda espera rótulos que ya nadie imprime")
 
 
-class SesionesDelWm(unittest.TestCase):
+class WmSessions(unittest.TestCase):
     """Sonda de f6dfa29: Qt6 abortaba sin plugin `wayland` y, sin ventana ni
     segundo slot, la sonda no cerraba portix-wm; las órdenes siguientes (el
     `cat` de estado, SDL2, EGL) caían en el GUI como pulsaciones."""
 
-    class Corredor:
-        def __init__(self, log: str, vuelve: bool):
+    class Runner:
+        def __init__(self, log: str, returns: bool):
             import threading
             self.log = log
             self.log_lock = threading.Lock()
-            self.vuelve = vuelve
-            self.enviado: list[str] = []
+            self.returns = returns
+            self.sent: list[str] = []
 
-        def qmp(self, orden, args):
-            self.enviado.append(args["command-line"])
+        def qmp(self, command, args):
+            self.sent.append(args["command-line"])
 
-        def send_raw(self, texto):
-            self.enviado.append(texto)
+        def send_raw(self, text):
+            self.sent.append(text)
 
         def wait_for_pattern(self, patron, start_idx=0, timeout=0):
-            if self.vuelve:
+            if self.returns:
                 self.log += patron + "\n"
             return (patron in self.log[start_idx:], None)
 
     def setUp(self):
-        import probe_gui_linux_ecosystem as sonda
-        self.sonda = sonda
-        self.dormir = sonda.time.sleep
-        sonda.time.sleep = lambda s: None
+        import probe_gui_linux_ecosystem as probe
+        self.probe = probe
+        self.sleep = probe.time.sleep
+        probe.time.sleep = lambda s: None
 
     def tearDown(self):
-        self.sonda.time.sleep = self.dormir
+        self.probe.time.sleep = self.sleep
 
-    def test_no_teclea_nada_si_el_wm_ya_volvio_a_la_consola(self):
-        r = self.Corredor("run portix-wm\n[RUN] de vuelta en la consola\n", vuelve=False)
-        self.assertTrue(self.sonda.cerrar_sesion_wm(r, 0))
-        self.assertEqual(r.enviado, [])
+    def test_no_types_nothing_if_wm_already_returned_to_console(self):
+        r = self.Runner("run portix-wm\n[RUN] de vuelta en la consola\n", returns=False)
+        self.assertTrue(self.probe.close_session_wm(r, 0))
+        self.assertEqual(r.sent, [])
 
-    def test_cierra_un_wm_vivo_y_espera_la_consola(self):
-        r = self.Corredor("run portix-wm\n[T006-WM-READY]\n", vuelve=True)
+    def test_closes_wm_alive_and_wait_console(self):
+        r = self.Runner("run portix-wm\n[T006-WM-READY]\n", returns=True)
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertTrue(self.sonda.cerrar_sesion_wm(r, 0))
-        self.assertEqual(r.enviado, ["sendkey q", "sendkey f12"])  # T-111 L2: Tab y q son de bash
+            self.assertTrue(self.probe.close_session_wm(r, 0))
+        self.assertEqual(r.sent, ["sendkey q", "sendkey f12"])  # T-111 L2: Tab y q son de bash
 
-    def test_cada_sesion_del_wm_se_cierra_sin_condicion(self):
+    def test_each_session_of_wm_closes_without_condition(self):
         """Tras cada `run portix-wm`, antes de la orden siguiente, hay un
         cerrar_sesion_wm al mismo nivel (no dentro de un if)."""
-        lineas = SONDA.read_text(encoding="utf-8").splitlines()
-        sesiones = 0
-        for i, l in enumerate(lineas):
+        lines = PROBE.read_text(encoding="utf-8").splitlines()
+        sessions = 0
+        for i, l in enumerate(lines):
             if 'send_command("run portix-wm' not in l:
                 continue
-            sesiones += 1
+            sessions += 1
             sangria = len(l) - len(l.lstrip())
-            cerrada = False
-            for m in lineas[i + 1:]:
-                if "send_command(" in m or "run_espera(" in m:
+            closed = False
+            for m in lines[i + 1:]:
+                if "send_command(" in m or "run_wait(" in m:
                     break
-                if (m.strip().startswith("cerrar_sesion_wm(")
+                if (m.strip().startswith("close_session_wm(")
                         and len(m) - len(m.lstrip()) == sangria):
-                    cerrada = True
+                    closed = True
                     break
-            self.assertTrue(cerrada, f"sesion sin cerrar: linea {i + 1}: {l.strip()}")
-        self.assertGreaterEqual(sesiones, 5)
+            self.assertTrue(closed, f"sesion sin cerrar: linea {i + 1}: {l.strip()}")
+        self.assertGreaterEqual(sessions, 5)
 
-    def test_el_sdk_qt6_trae_el_plugin_wayland(self):
-        self.assertIn("qt6-wayland", self.sonda.PKGS_ECO_QT6.split())
+    def test_sdk_qt6_brings_plugin_wayland(self):
+        self.assertIn("qt6-wayland", self.probe.PKGS_ECO_QT6.split())
 
 
-class Documentacion(unittest.TestCase):
-    def test_leeme_marca_las_capturas_como_historicas(self):
-        self.assertTrue(LEEME.is_file(), f"falta {LEEME.relative_to(RAIZ)}")
+class Documentation(unittest.TestCase):
+    def test_readme_mark_captures_as_historical(self):
+        self.assertTrue(LEEME.is_file(), f"falta {LEEME.relative_to(ROOT)}")
         t = LEEME.read_text(encoding="utf-8")
-        self.assertIn(f"v{VERSION_CAPTURAS}", t)
+        self.assertIn(f"v{VERSION_CAPTURES}", t)
         self.assertIn("gui-probe.yml", t)
         self.assertIn("artefacto", t)
 

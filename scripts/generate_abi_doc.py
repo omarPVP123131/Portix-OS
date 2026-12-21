@@ -11,9 +11,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SALIDA = ROOT / "docs/ABI_SYSCALLS.md"
+OUTPUT = ROOT / "docs/ABI_SYSCALLS.md"
 
-ALTO = {23, 40, 46, 47, 48, 58, 97, 100, 105, 106, 109, 112, 113, 114, 115, 116,
+HIGH = {23, 40, 46, 47, 48, 58, 97, 100, 105, 106, 109, 112, 113, 114, 115, 116,
         117, 118, 119, 120, 121, 124, 128, 129, 132, 135, 140, 141, 142, 143,
         144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 155, 157, 161, 163,
         165, 166, 167, 168, 169, 170, 171, 172, 173, 179, 186, 190, 191, 192,
@@ -31,7 +31,7 @@ TRIVIAL = ("shm", "sem", "msg", "mq_", "kexec", "perf", "bpf", "userfaultfd",
            "mbind", "set_mempolicy", "get_mempolicy", "migrate_pages",
            "readahead", "sync_file_range", "splice", "tee", "vmsplice")
 
-NOTAS = {
+NOTES = {
     310: "`process_vm_readv`: copia real desde otro proceso (permiso como PTRACE_MODE_ATTACH_REALCREDS); "
          "cuenta parcial por páginas y `-ESRCH` para un zombi",
     311: "`process_vm_writev`: escritura real; rompe COW en el espacio ajeno y no usa FOLL_FORCE "
@@ -73,7 +73,7 @@ NOTAS = {
     435: "`clone3` (stack + stack_size)",
 }
 
-PLANTILLA = r"""# ABI de syscalls de Portix — inventario, traducción y guía de trabajo
+TEMPLATE = r"""# ABI de syscalls de Portix — inventario, traducción y guía de trabajo
 
 **Estado:** 7 de noviembre de 2026 · inventario T-006.
 **Fuente:** generado a partir del código (`kernel/src/syscall/numbers.rs`, `kernel/src/syscall/portix/dispatch.rs`,
@@ -310,16 +310,16 @@ código: así el inventario no envejece en silencio.
 """
 
 
-def compacto(nums, ref):
-    filas, fila = [], []
+def compact(nums, ref):
+    rows, row = [], []
     for n in nums:
-        fila.append(f"`{n}` {ref.get(n, '?')}")
-        if len(fila) == 3:
-            filas.append(" · ".join(fila))
-            fila = []
-    if fila:
-        filas.append(" · ".join(fila))
-    return "\n".join(f"- {f}" for f in filas)
+        row.append(f"`{n}` {ref.get(n, '?')}")
+        if len(row) == 3:
+            rows.append(" · ".join(row))
+            row = []
+    if row:
+        rows.append(" · ".join(row))
+    return "\n".join(f"- {f}" for f in rows)
 
 
 def main():
@@ -327,55 +327,55 @@ def main():
                                     capture_output=True, text=True, check=True).stdout)
     nat, lin = inv["nativa"], inv["linux"]
     ref = {int(k): v for k, v in inv["referencia"].items()}
-    impl, faltan = lin["traducidas"], lin["faltan"]
+    impl, missing = lin["traducidas"], lin["faltan"]
 
-    grupos = {"alto": [], "medio": [], "bajo": []}
-    for n in faltan:
-        nombre = ref.get(n, "?")
-        if n in ALTO:
-            grupos["alto"].append(n)
-        elif any(t in nombre for t in TRIVIAL):
-            grupos["bajo"].append(n)
+    groups = {"alto": [], "medio": [], "bajo": []}
+    for n in missing:
+        name = ref.get(n, "?")
+        if n in HIGH:
+            groups["alto"].append(n)
+        elif any(t in name for t in TRIVIAL):
+            groups["bajo"].append(n)
         else:
-            grupos["medio"].append(n)
+            groups["medio"].append(n)
 
-    pares = sorted(nat["constantes"].items(), key=lambda x: x[1])
-    filas_nat = []
-    for k in range(0, len(pares), 4):
-        celdas = [f"`{n:3d}` {c.replace('SYS_', '')}" for c, n in pares[k:k + 4]]
-        celdas += [""] * (4 - len(celdas))
-        filas_nat.append("| " + " | ".join(celdas) + " |")
-    tabla_nat = "| | | | |\n|---|---|---|---|\n" + "\n".join(filas_nat)
+    pairs = sorted(nat["constantes"].items(), key=lambda x: x[1])
+    rows_nat = []
+    for k in range(0, len(pairs), 4):
+        cells = [f"`{n:3d}` {c.replace('SYS_', '')}" for c, n in pairs[k:k + 4]]
+        cells += [""] * (4 - len(cells))
+        rows_nat.append("| " + " | ".join(cells) + " |")
+    table_nat = "| | | | |\n|---|---|---|---|\n" + "\n".join(rows_nat)
 
-    filas_lin = ["| nr | llamada | comportamiento propio y notas |", "|---:|---|---|"]
+    rows_lin = ["| nr | llamada | comportamiento propio y notas |", "|---:|---|---|"]
     for n in impl:
-        filas_lin.append(f"| {n} | `{ref.get(n, '?')}` | {NOTAS.get(n, '')} |")
+        rows_lin.append(f"| {n} | `{ref.get(n, '?')}` | {NOTES.get(n, '')} |")
 
-    sin_brazo = ", ".join(f"`{x.replace('SYS_', '')}`" for x in nat["sin_brazo"])
-    doc = PLANTILLA
-    for marca, valor in [
+    without_arm = ", ".join(f"`{x.replace('SYS_', '')}`" for x in nat["sin_brazo"])
+    doc = TEMPLATE
+    for mark, value in [
         ("@@NAT_CONST@@", len(nat["constantes"])),
         ("@@NAT_BRAZO@@", len(nat["con_brazo"])),
-        ("@@NAT_SIN_BRAZO@@", sin_brazo),
+        ("@@NAT_SIN_BRAZO@@", without_arm),
         ("@@LIN_TOTAL@@", lin["total_linux"]),
         ("@@LIN_IMPL@@", len(impl)),
-        ("@@LIN_FALTAN@@", len(faltan)),
+        ("@@LIN_FALTAN@@", len(missing)),
         ("@@CHOQUES@@", len(inv["choques"])),
-        ("@@TABLA_NAT@@", tabla_nat),
-        ("@@TABLA_LINUX@@", "\n".join(filas_lin)),
-        ("@@N_ALTO@@", len(grupos["alto"])),
-        ("@@N_MEDIO@@", len(grupos["medio"])),
-        ("@@N_BAJO@@", len(grupos["bajo"])),
-        ("@@ALTO@@", compacto(grupos["alto"], ref)),
-        ("@@MEDIO@@", compacto(grupos["medio"], ref)),
-        ("@@BAJO@@", compacto(grupos["bajo"], ref)),
+        ("@@TABLA_NAT@@", table_nat),
+        ("@@TABLA_LINUX@@", "\n".join(rows_lin)),
+        ("@@N_ALTO@@", len(groups["alto"])),
+        ("@@N_MEDIO@@", len(groups["medio"])),
+        ("@@N_BAJO@@", len(groups["bajo"])),
+        ("@@ALTO@@", compact(groups["alto"], ref)),
+        ("@@MEDIO@@", compact(groups["medio"], ref)),
+        ("@@BAJO@@", compact(groups["bajo"], ref)),
     ]:
-        doc = doc.replace(marca, str(valor))
-    SALIDA.write_text(doc)
-    print(f"{SALIDA.relative_to(ROOT)}: {len(doc)} bytes")
+        doc = doc.replace(mark, str(value))
+    OUTPUT.write_text(doc)
+    print(f"{OUTPUT.relative_to(ROOT)}: {len(doc)} bytes")
     print(f"  nativas={len(nat['constantes'])} linux_impl={len(impl)} "
-          f"faltan={len(faltan)} (alto={len(grupos['alto'])}, medio={len(grupos['medio'])}, "
-          f"bajo={len(grupos['bajo'])}) choques={len(inv['choques'])}")
+          f"faltan={len(missing)} (alto={len(groups['alto'])}, medio={len(groups['medio'])}, "
+          f"bajo={len(groups['bajo'])}) choques={len(inv['choques'])}")
     return 0
 
 

@@ -18,7 +18,7 @@ lee la versión de `version.rs`, así que no lleva sellos.
 Freno de versiones (RFC-0003, T-142), también con --dry-run:
 
 - **Menor** (2.2.0 → 2.3.0): solo si están en «Hecho» todos los tickets de las etapas que cierra esa
-  versión (`ETAPAS_DE_VERSION`). Una menor que no cierra etapa es una línea de producto: hay que
+  versión (`VERSION_STAGES`). Una menor que no cierra etapa es una línea de producto: hay que
   decir cuál con `--product NNNN`; la etapa B tiene que estar cerrada y todos los tickets de esa RFC
   hechos.
 - **Mayor** (2.x → 3.0.0): además de lo anterior, `--breaking NNNN` con una RFC aprobada que justifique
@@ -39,15 +39,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parent.parent
-VERSION_RS = RAIZ / "kernel/src/version.rs"
+ROOT = Path(__file__).resolve().parent.parent
+VERSION_RS = ROOT / "kernel/src/version.rs"
 
 # Ficheros con sellos: código y configuración, no documentación.
-EXTENSIONES = {".rs", ".py", ".toml", ".sh", ".json", ".c", ".h", ".S", ".asm"}
-EXCLUIR = ("docs/", "Cargo.lock", "scripts/bump_version.py", "scripts/test_bump_version.py")
+EXTENSIONS = {".rs", ".py", ".toml", ".sh", ".json", ".c", ".h", ".S", ".asm"}
+EXCLUDE = ("docs/", "Cargo.lock", "scripts/bump_version.py", "scripts/test_bump_version.py")
 
 # Una mención histórica: se respeta.
-HISTORICA = re.compile(
+HISTORICAL = re.compile(
     r"\[\s*{v}\s*\]|[Hh]asta (la )?v?{v}|[Dd]esde (la )?v?{v}|\b[Ee]n v?{v}\b|\(v?{v},|v?{v}:|"
     r"[Aa]ntes de v?{v}|previa a v?{v}"
 )
@@ -55,117 +55,117 @@ HISTORICA = re.compile(
 
 # Una versión: X.Y.Z con preversión opcional alpha.N o rc.N (T-232).
 VERSION_RE = r"\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?"
-_PARTES = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:-(alpha|rc)\.(\d+))?")
-_RANGO_PRE = {"alpha": 0, "rc": 1, None: 2}
+_PARTS = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:-(alpha|rc)\.(\d+))?")
+_RANGE_PRE = {"alpha": 0, "rc": 1, None: 2}
 
 
-def partes(v: str):
+def parts(v: str):
     """(mayor, menor, parche, 'alpha'|'rc'|None, n) de una versión; ValueError si no lo es."""
-    m = _PARTES.fullmatch(v)
+    m = _PARTS.fullmatch(v)
     if not m:
         raise ValueError(f"{v!r} no es X.Y.Z ni X.Y.Z-alpha.N ni X.Y.Z-rc.N")
     return int(m[1]), int(m[2]), int(m[3]), m[4], int(m[5]) if m[5] else 0
 
 
 def base(v: str) -> tuple:
-    return partes(v)[:3]
+    return parts(v)[:3]
 
 
-def clave(v: str) -> tuple:
+def key(v: str) -> tuple:
     """Clave de orden de SemVer: 2.2.0-alpha.1 < 2.2.0-alpha.2 < 2.2.0-rc.1 < 2.2.0."""
-    ma, mi, pa, pre, n = partes(v)
-    return (ma, mi, pa, _RANGO_PRE[pre], n)
+    ma, mi, pa, pre, n = parts(v)
+    return (ma, mi, pa, _RANGE_PRE[pre], n)
 
 
-def siguiente_alpha(actual: str, en_desarrollo: str) -> str:
+def next_alpha(actual: str, in_development: str) -> str:
     """La preversión que sigue a `actual`: alpha.N+1, o la primera alpha de la versión en desarrollo."""
-    ma, mi, pa, pre, n = partes(actual)
+    ma, mi, pa, pre, n = parts(actual)
     if pre == "alpha":
         return f"{ma}.{mi}.{pa}-alpha.{n + 1}"
     if pre == "rc":
         raise ValueError(f"{actual} ya es candidata: lo siguiente es otra -rc o la final, no una alpha")
-    if clave(en_desarrollo) <= clave(actual) or partes(en_desarrollo)[3]:
-        raise ValueError(f"version_en_desarrollo ({en_desarrollo}) tiene que ser una final mayor que {actual}")
-    return f"{en_desarrollo}-alpha.1"
+    if key(in_development) <= key(actual) or parts(in_development)[3]:
+        raise ValueError(f"version_en_desarrollo ({in_development}) tiene que ser una final mayor que {actual}")
+    return f"{in_development}-alpha.1"
 
 
 # Qué etapas del plan cierra cada versión menor (RFC-0003, «Mapa»). F es «la menor siguiente» a E:
 # se añade aquí cuando se sepa si E sale como 3.0.0 o como 2.6.0.
-ETAPAS_DE_VERSION = {"2.2": ["0", "A"], "2.3": ["B"], "2.4": ["C"], "2.5": ["D"], "3.0": ["E"]}
+VERSION_STAGES = {"2.2": ["0", "A"], "2.3": ["B"], "2.4": ["C"], "2.5": ["D"], "3.0": ["E"]}
 
 
-def _tablero():
-    spec = importlib.util.spec_from_file_location("tablero", RAIZ / "scripts" / "plan_board.py")
+def _board():
+    spec = importlib.util.spec_from_file_location("tablero", ROOT / "scripts" / "plan_board.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
-def freno(actual: str, nueva: str, tickets, rfcs, producto=None, rompe=None, publicada=None) -> list:
+def brake(actual: str, new: str, tickets, rfcs, product=None, breaks=None, published=None) -> list:
     """Motivos por los que no se puede pasar de `actual` a `nueva`; lista vacía si se puede.
 
     Una preversión (alpha/rc) solo tiene que ser mayor y tener la forma de su final; el freno de
     etapa se aplica a la final. Si `actual` es una preversión de la misma base que `nueva`, se mide
     contra `publicada` (la última final, de `docs/estado.json`)."""
-    if clave(nueva) <= clave(actual):
-        return [f"{nueva} no es mayor que {actual}"]
-    pre_nueva = partes(nueva)[3]
-    a, n = base(actual), base(nueva)
-    if partes(actual)[3] and a == n:
-        if pre_nueva:
+    if key(new) <= key(actual):
+        return [f"{new} no es mayor que {actual}"]
+    new_pre = parts(new)[3]
+    a, n = base(actual), base(new)
+    if parts(actual)[3] and a == n:
+        if new_pre:
             return []  # alpha.N -> alpha.N+1 o -> rc.1: misma base, ya medida al entrar
-        if publicada is None:
-            return [f"para pasar de {actual} a la final {nueva} hace falta la última versión publicada"]
-        a = base(publicada)
+        if published is None:
+            return [f"para pasar de {actual} a la final {new} hace falta la última versión publicada"]
+        a = base(published)
     if n <= a:
-        return [f"{nueva} no es mayor que {actual}"]
+        return [f"{new} no es mayor que {actual}"]
     if n[0] == a[0] and n[1] == a[1]:
         return []  # parche: solo arreglos
-    motivos = []
-    aprobada = {r["RFC"]: r["Estado"].startswith("Aprobada") for r in rfcs}
-    abiertos = lambda etapas: [t["ID"] for t in tickets if t["Etapa"] in etapas and t["Estado"] != "Hecho"]
+    reasons = []
+    approved = {r["RFC"]: r["Estado"].startswith("Aprobada") for r in rfcs}
+    opened_items = lambda stages: [t["ID"] for t in tickets if t["Etapa"] in stages and t["Estado"] != "Hecho"]
     if n[0] > a[0]:
         if n[1] != 0 or n[2] != 0:
-            motivos.append(f"una versión mayor empieza en {n[0]}.0.0")
-        if not rompe:
-            motivos.append("una versión mayor exige --breaking NNNN: la RFC aprobada que rompe la ABI nativa o el formato en disco")
-        elif not aprobada.get(rompe):
-            motivos.append(f"RFC-{rompe} no existe o no está aprobada")
+            reasons.append(f"una versión mayor empieza en {n[0]}.0.0")
+        if not breaks:
+            reasons.append("una versión mayor exige --breaking NNNN: la RFC aprobada que rompe la ABI nativa o el formato en disco")
+        elif not approved.get(breaks):
+            reasons.append(f"RFC-{breaks} no existe o no está aprobada")
     elif n[2] != 0:
-        motivos.append(f"una versión menor empieza en {n[0]}.{n[1]}.0")
-    if pre_nueva:
-        return motivos  # preversión: solo la forma (y --breaking en una mayor); la etapa frena a la final
-    etapas = ETAPAS_DE_VERSION.get(f"{n[0]}.{n[1]}")
-    if etapas:
-        faltan = abiertos(etapas)
-        if faltan:
-            motivos.append(f"la {nueva} cierra la etapa {' y '.join(etapas)} y quedan {len(faltan)} tickets sin «Hecho»: "
-                           + ", ".join(faltan))
-    elif not producto:
-        motivos.append(f"la {nueva} no cierra ninguna etapa (ETAPAS_DE_VERSION): si es una línea de producto, "
+        reasons.append(f"una versión menor empieza en {n[0]}.{n[1]}.0")
+    if new_pre:
+        return reasons  # preversión: solo la forma (y --breaking en una mayor); la etapa frena a la final
+    stages = VERSION_STAGES.get(f"{n[0]}.{n[1]}")
+    if stages:
+        missing = opened_items(stages)
+        if missing:
+            reasons.append(f"la {new} cierra la etapa {' y '.join(stages)} y quedan {len(missing)} tickets sin «Hecho»: "
+                           + ", ".join(missing))
+    elif not product:
+        reasons.append(f"la {new} no cierra ninguna etapa (VERSION_STAGES): si es una línea de producto, "
                        "dila con --product NNNN")
     else:
-        if abiertos(["B"]):
-            motivos.append("una línea de producto sale después de cerrar la etapa B y B tiene tickets abiertos")
-        if not aprobada.get(producto):
-            motivos.append(f"RFC-{producto} no existe o no está aprobada")
-        suyos = [t["ID"] for t in tickets if t["RFC"] == producto and t["Estado"] != "Hecho"]
-        if suyos:
-            motivos.append(f"RFC-{producto} tiene tickets sin «Hecho»: " + ", ".join(suyos))
-    return motivos
+        if opened_items(["B"]):
+            reasons.append("una línea de producto sale después de cerrar la etapa B y B tiene tickets abiertos")
+        if not approved.get(product):
+            reasons.append(f"RFC-{product} no existe o no está aprobada")
+        its_own = [t["ID"] for t in tickets if t["RFC"] == product and t["Estado"] != "Hecho"]
+        if its_own:
+            reasons.append(f"RFC-{product} tiene tickets sin «Hecho»: " + ", ".join(its_own))
+    return reasons
 
 
-def _patron(vieja: str) -> str:
+def _patron(old: str) -> str:
     # Ni otro número pegado ni, si `vieja` es final, una preversión suya (2.2.0 no es 2.2.0-alpha.1).
-    return rf"(?<![\d.]){re.escape(vieja)}(?![\d]|-(?:alpha|rc)\.\d)"
+    return rf"(?<![\d.]){re.escape(old)}(?![\d]|-(?:alpha|rc)\.\d)"
 
 
-def es_sello(linea: str, vieja: str) -> bool:
+def is_stamp(line: str, old: str) -> bool:
     """¿`linea` declara la versión `vieja` (y no es una mención histórica)?"""
-    v = re.escape(vieja)
-    if not re.search(_patron(vieja), linea):
+    v = re.escape(old)
+    if not re.search(_patron(old), line):
         return False
-    return not re.search(HISTORICA.pattern.replace("{v}", v), linea)
+    return not re.search(HISTORICAL.pattern.replace("{v}", v), line)
 
 
 def version_actual() -> str:
@@ -175,63 +175,63 @@ def version_actual() -> str:
     return m.group(1)
 
 
-def ficheros():
-    salida = subprocess.run(["git", "ls-files"], cwd=RAIZ, capture_output=True, text=True, check=True).stdout
-    for linea in salida.splitlines():
-        p = Path(linea)
-        if p.suffix in EXTENSIONES and not linea.startswith(EXCLUIR):
-            yield RAIZ / p
+def files():
+    output = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    for line in output.splitlines():
+        p = Path(line)
+        if p.suffix in EXTENSIONS and not line.startswith(EXCLUDE):
+            yield ROOT / p
 
 
-def sellos(vieja: str):
+def stamps(old: str):
     """(fichero, nº de línea, línea) con la versión `vieja` que no son históricas."""
-    for f in ficheros():
+    for f in files():
         try:
-            texto = f.read_bytes().decode("utf-8")
+            text = f.read_bytes().decode("utf-8")
         except (UnicodeDecodeError, FileNotFoundError):
             continue
-        for i, linea in enumerate(texto.splitlines(), 1):
-            if es_sello(linea, vieja):
-                yield f, i, linea
+        for i, line in enumerate(text.splitlines(), 1):
+            if is_stamp(line, old):
+                yield f, i, line
 
 
-def aplicar(vieja: str, nueva: str, simular: bool) -> int:
-    patron = re.compile(_patron(vieja))
-    ma, mi, pa, pre, n = partes(nueva)
+def apply(old: str, new: str, simulate: bool) -> int:
+    patron = re.compile(_patron(old))
+    ma, mi, pa, pre, n = parts(new)
     pre_txt = f"{pre}.{n}" if pre else ""
-    cambios = 0
-    for f in ficheros():
+    changes = 0
+    for f in files():
         try:
-            texto = f.read_bytes().decode("utf-8")
+            text = f.read_bytes().decode("utf-8")
         except (UnicodeDecodeError, FileNotFoundError):
             continue
-        lineas = texto.split("\n")
-        tocado = False
-        for i, linea in enumerate(lineas):
-            if es_sello(linea, vieja):
-                nueva_linea = patron.sub(nueva, linea)
-                print(f"{f.relative_to(RAIZ)}:{i + 1}: {nueva_linea.strip()[:110]}")
-                lineas[i] = nueva_linea
-                tocado = True
-                cambios += 1
+        lines = text.split("\n")
+        touched = False
+        for i, line in enumerate(lines):
+            if is_stamp(line, old):
+                new_line = patron.sub(new, line)
+                print(f"{f.relative_to(ROOT)}:{i + 1}: {new_line.strip()[:110]}")
+                lines[i] = new_line
+                touched = True
+                changes += 1
         if f == VERSION_RS:
-            for nombre, valor in (("MAJOR", ma), ("MINOR", mi), ("PATCH", pa)):
-                for j, linea in enumerate(lineas):
-                    if f"PORTIX_VERSION_{nombre}: u32 =" in linea:
-                        lineas[j] = re.sub(r"= \d+;", f"= {valor};", linea)
-                        tocado = True
-            for j, linea in enumerate(lineas):
-                if "PORTIX_VERSION_PRE: &str =" in linea:
-                    lineas[j] = re.sub(r'= "[^"]*";', f'= "{pre_txt}";', linea)
-                    tocado = True
-        if tocado and not simular:
-            f.write_bytes("\n".join(lineas).encode("utf-8"))
-    return cambios
+            for name, value in (("MAJOR", ma), ("MINOR", mi), ("PATCH", pa)):
+                for j, line in enumerate(lines):
+                    if f"PORTIX_VERSION_{name}: u32 =" in line:
+                        lines[j] = re.sub(r"= \d+;", f"= {value};", line)
+                        touched = True
+            for j, line in enumerate(lines):
+                if "PORTIX_VERSION_PRE: &str =" in line:
+                    lines[j] = re.sub(r'= "[^"]*";', f'= "{pre_txt}";', line)
+                    touched = True
+        if touched and not simulate:
+            f.write_bytes("\n".join(lines).encode("utf-8"))
+    return changes
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("nueva", nargs="?", help="versión nueva (X.Y.Z, X.Y.Z-alpha.N o X.Y.Z-rc.N)")
+    ap.add_argument("new", nargs="?", help="versión nueva (X.Y.Z, X.Y.Z-alpha.N o X.Y.Z-rc.N)")
     ap.add_argument("--alpha", action="store_true", help="sube a la siguiente preversión alpha (T-232)")
     ap.add_argument("--dry-run", action="store_true", help="no escribe nada")
     ap.add_argument("--check", action="store_true", help="falla si queda un sello de otra versión 2.x")
@@ -241,43 +241,43 @@ def main():
     actual = version_actual()
     if a.check:
         # Cualquier sello de una versión 2.x distinta de la actual es sospechoso.
-        malos = []
-        candidatas = set()
-        for f in ficheros():
+        bad = []
+        candidates = set()
+        for f in files():
             try:
-                candidatas |= set(re.findall(rf"(?<![\d.])(2\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?)(?![\d])",
+                candidates |= set(re.findall(rf"(?<![\d.])(2\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?)(?![\d])",
                                              f.read_bytes().decode("utf-8")))
             except (UnicodeDecodeError, FileNotFoundError):
                 pass
         # Sólo versiones ANTERIORES a la actual: 2.42/2.44 son binutils y git.
-        for vieja in sorted((v for v in candidatas if clave(v) < clave(actual)), key=clave):
-            malos += [(f, i, l) for f, i, l in sellos(vieja) if f"v{vieja}" in l or f'"{vieja}"' in l or f" {vieja} " in l]
-        for f, i, l in malos:
-            print(f"[SELLO VIEJO] {f.relative_to(RAIZ)}:{i}: {l.strip()[:110]}")
-        print(f"[{'FAIL' if malos else 'PASS'}] versión {actual}: {len(malos)} sellos de otras versiones")
-        return 1 if malos else 0
-    estado = json.loads((RAIZ / "docs" / "estado.json").read_text(encoding="utf-8"))
+        for old in sorted((v for v in candidates if key(v) < key(actual)), key=key):
+            bad += [(f, i, l) for f, i, l in stamps(old) if f"v{old}" in l or f'"{old}"' in l or f" {old} " in l]
+        for f, i, l in bad:
+            print(f"[SELLO VIEJO] {f.relative_to(ROOT)}:{i}: {l.strip()[:110]}")
+        print(f"[{'FAIL' if bad else 'PASS'}] versión {actual}: {len(bad)} sellos de otras versiones")
+        return 1 if bad else 0
+    state = json.loads((ROOT / "docs" / "estado.json").read_text(encoding="utf-8"))
     if a.alpha:
-        if a.nueva:
+        if a.new:
             ap.error("--alpha calcula la versión: no la indiques")
         try:
-            a.nueva = siguiente_alpha(actual, estado["version_en_desarrollo"])
+            a.new = next_alpha(actual, state["version_en_desarrollo"])
         except ValueError as e:
             ap.error(str(e))
-    if not a.nueva or not re.fullmatch(VERSION_RE, a.nueva):
+    if not a.new or not re.fullmatch(VERSION_RE, a.new):
         ap.error("indica la versión nueva como X.Y.Z, X.Y.Z-alpha.N o X.Y.Z-rc.N (o usa --alpha)")
-    if a.nueva == actual:
+    if a.new == actual:
         print(f"el código ya es {actual}; nada que cambiar")
         return 0
-    tab = _tablero()
-    motivos = freno(actual, a.nueva, tab.tickets(), tab.rfcs(), a.product, a.breaking, estado["version_publicada"])
-    if motivos:
-        for m in motivos:
+    tab = _board()
+    reasons = brake(actual, a.new, tab.tickets(), tab.rfcs(), a.product, a.breaking, state["version_publicada"])
+    if reasons:
+        for m in reasons:
             print(f"[FRENO] {m}")
-        print(f"[FAIL] no se sube {actual} -> {a.nueva} (RFC-0003)")
+        print(f"[FAIL] no se sube {actual} -> {a.new} (RFC-0003)")
         return 1
-    n = aplicar(actual, a.nueva, a.dry_run)
-    print(f"{'[SIMULADO] ' if a.dry_run else ''}{actual} -> {a.nueva}: {n} líneas")
+    n = apply(actual, a.new, a.dry_run)
+    print(f"{'[SIMULADO] ' if a.dry_run else ''}{actual} -> {a.new}: {n} líneas")
     if not a.dry_run:
         print("Siguiente: compilar (actualiza los Cargo.lock), CHANGELOG y documentación.")
     return 0

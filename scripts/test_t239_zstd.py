@@ -307,7 +307,7 @@ class OwnZstdDecoderTest(unittest.TestCase):
             _write_corpus(corpus_path, _corpus())
             os.environ["PORTIX_ZSTD_CORPUS"] = str(corpus_path)
             try:
-                output = host_rust.correr(self, "t239_zstd", HARNESS.replace("@STORAGE@", str(STORAGE)),
+                output = host_rust.run(self, "t239_zstd", HARNESS.replace("@STORAGE@", str(STORAGE)),
                                                args=("--nocapture",))
             finally:
                 os.environ.pop("PORTIX_ZSTD_CORPUS", None)

@@ -8,9 +8,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 PYTHON = sys.executable
-COMPROBACIONES = [
+CHECKS = [
     ("Pruebas unitarias del anfitrión", [PYTHON, "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py"]),
     ("Auditoría estricta de test_posix", [PYTHON, "scripts/audit_tests.py", "--strict"]),
     ("Cada SIN-SUSTRATO de test_posix con un ticket abierto", [PYTHON, "scripts/check_no_substrate.py"]),
@@ -33,38 +33,38 @@ COMPROBACIONES = [
 
 # Líneas que explican un fallo: cabeceras de unittest (FAIL:/ERROR:), la
 # excepción final de cada traza y los [FAIL] de los verificadores.
-_MOTIVO = re.compile(r"^(FAIL|ERROR): |^\w*(Error|Exception)\b|^\[FAIL\] ")
+_REASON = re.compile(r"^(FAIL|ERROR): |^\w*(Error|Exception)\b|^\[FAIL\] ")
 # Primera línea de un error de compilación de rustc (`error[E0425]: …`, `error: …`).
 _RUSTC = re.compile(r"^error(\[E\d+\])?: ")
 
 
-def anotar_fallo(nombre: str, salida: str) -> None:
+def record_failure(name: str, output: str) -> None:
     """En GitHub Actions, el porqué del fallo como anotaciones ::error (los
     logs de los jobs sólo los ven los administradores del repositorio)."""
     if os.environ.get("GITHUB_ACTIONS") != "true":
         return
-    motivos = [l.strip() for l in salida.splitlines() if _MOTIVO.search(l.strip())]
-    if nombre.startswith("Pruebas unitarias"):
+    reasons = [l.strip() for l in output.splitlines() if _REASON.search(l.strip())]
+    if name.startswith("Pruebas unitarias"):
         # Los [FAIL] que imprimen las pruebas de los verificadores son esperados.
-        motivos = [l for l in motivos if not l.startswith("[FAIL]")]
+        reasons = [l for l in reasons if not l.startswith("[FAIL]")]
     # Los errores de rustc van primero y sin repetir: con varias pruebas que no
     # compilan, sus FAIL/AssertionError llenaban el tope y la causa no se veía
     # (CI de 30dbcde).
-    rustc = list(dict.fromkeys(l.strip() for l in salida.splitlines() if _RUSTC.search(l.strip())))
-    for linea in (rustc[:4] + motivos or salida.strip().splitlines()[-5:])[:9]:
-        print(f"::error title=check_repo ({nombre})::{linea[:400]}")
+    rustc = list(dict.fromkeys(l.strip() for l in output.splitlines() if _RUSTC.search(l.strip())))
+    for line in (rustc[:4] + reasons or output.strip().splitlines()[-5:])[:9]:
+        print(f"::error title=check_repo ({name})::{line[:400]}")
 
 
 def main() -> int:
-    for nombre, comando in COMPROBACIONES:
-        print(f"\n=== {nombre} ===", flush=True)
-        resultado = subprocess.run(comando, cwd=RAIZ, check=False,
+    for name, command in CHECKS:
+        print(f"\n=== {name} ===", flush=True)
+        result = subprocess.run(command, cwd=ROOT, check=False,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        print(resultado.stdout, end="", flush=True)
-        if resultado.returncode:
-            anotar_fallo(nombre, resultado.stdout)
-            print(f"[FAIL] {nombre}: código {resultado.returncode}", file=sys.stderr)
-            return resultado.returncode
+        print(result.stdout, end="", flush=True)
+        if result.returncode:
+            record_failure(name, result.stdout)
+            print(f"[FAIL] {name}: código {result.returncode}", file=sys.stderr)
+            return result.returncode
     print("\n[PASS] Todas las comprobaciones rápidas del repositorio")
     print("[INFO] Esto no sustituye la compilación ni las suites QEMU.")
     return 0

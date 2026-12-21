@@ -23,17 +23,17 @@ YELLOW = "\033[33m"
 BOLD = "\033[1m"
 RESET = "\033[0m"
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _version_portix():
     """Versión del producto: única fuente en kernel/src/version.rs."""
-    ruta = os.path.join(RAIZ, "kernel", "src", "version.rs")
+    path = os.path.join(ROOT, "kernel", "src", "version.rs")
     try:
-        with open(ruta, encoding="utf-8") as f:
-            for linea in f:
-                if linea.startswith("pub const PORTIX_VERSION:"):
-                    return linea.split('"')[1]
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("pub const PORTIX_VERSION:"):
+                    return line.split('"')[1]
     except OSError:
         pass
     return "2.x"
@@ -104,7 +104,7 @@ def cmd_new(app_name, target_dir):
         return False
 
     os.makedirs(os.path.join(app_dir, "src"), exist_ok=True)
-    rt_path = os.path.join(RAIZ, "userland", "crates", "portix-rt")
+    rt_path = os.path.join(ROOT, "userland", "crates", "portix-rt")
 
     with open(os.path.join(app_dir, "Cargo.toml"), "w", encoding="utf-8") as f:
         f.write(CARGO_TOML_TEMPLATE.format(app_name=app_name, rt_path=rt_path))
@@ -179,7 +179,7 @@ def main():
     subparsers.add_parser("list", help="Listar los módulos de portix-rt")
 
     args = parser.parse_args()
-    dist_dir = os.path.join(RAIZ, "build", "dist")
+    dist_dir = os.path.join(ROOT, "build", "dist")
 
     if args.subcommand == "new":
         cmd_new(args.name, args.path)

@@ -5,7 +5,7 @@ Parte de scripts/build.py (T-271); el código de cada función es el de antes.
 import struct, sys, time
 from pathlib import Path
 from .config import (EXT2_PART_MB, ISO_IMG, KERNEL_ELF, PERSISTENT_DISK, PERSISTENT_MB, RAW_COPY, ROOT,
-                     VDI_IMG, VMDK_IMG, dentro_de_dist)
+                     VDI_IMG, VMDK_IMG, inside_dist)
 from .common import arg, arg_val, find_ovmf, find_tool, human, log, run, step
 from .preflight import check_tools, clean, reset_logs
 from .kernel import assemble_boot, build_efi_loader, build_kernel_y_stage2
@@ -96,11 +96,11 @@ def summary():
     print("╔" + "═"*W + "╗")
     print(row("  PORTIX OS v2.2.0-alpha.19 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
     print(sep())
-    for p, lbl, uso in entries:
+    for p, lbl, use in entries:
         exists = p.exists() if p else False
         st = "[OK]" if exists else "[--]"
         if exists:
-            info = f"{p.name:<24} {human(p):<8}  {uso}"
+            info = f"{p.name:<24} {human(p):<8}  {use}"
         else:
             info = "(no generado)"
         print(row(f"  {st} {lbl} {info}"))
@@ -157,15 +157,15 @@ def main():
         log("[SKIP] VDI/VMDK omitidos (--no-vm)")
 
     # La directiva de ubicación no autoriza borrar directorios ajenos en /home.
-    if arg_val("--persistence") is not None and (PERSISTENT_DISK.is_symlink() or not dentro_de_dist(PERSISTENT_DISK)):
+    if arg_val("--persistence") is not None and (PERSISTENT_DISK.is_symlink() or not inside_dist(PERSISTENT_DISK)):
         raise RuntimeError("El disco persistente debe ser un archivo dentro de build/dist")
     if arg_val("--persistence") is not None and not PERSISTENT_DISK.exists():
         step("CREANDO DISCO PERSISTENTE")
         raw = arg_val("--persistence")
         mb = int(raw) if raw is not None and raw.isdigit() else PERSISTENT_MB
-        minimo = EXT2_PART_MB + 2
-        if mb < minimo:
-            log(f"[ERROR] --persistence={mb}: la raiz ocupa {EXT2_PART_MB} MB; hacen falta al menos {minimo}")
+        minimum = EXT2_PART_MB + 2
+        if mb < minimum:
+            log(f"[ERROR] --persistence={mb}: la raiz ocupa {EXT2_PART_MB} MB; hacen falta al menos {minimum}")
             sys.exit(1)
         PERSISTENT_DISK.parent.mkdir(parents=True, exist_ok=True)
         size = mb * 1024 * 1024

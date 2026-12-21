@@ -12,26 +12,26 @@ else:
     import check_links as v
 
 
-class EnlacesEImagenes(unittest.TestCase):
-    def documento(self, texto: str) -> Path:
-        tmp = tempfile.TemporaryDirectory(prefix="portix-test-enlaces-", dir=v.RAIZ)
+class LinksAndImages(unittest.TestCase):
+    def document(self, text: str) -> Path:
+        tmp = tempfile.TemporaryDirectory(prefix="portix-test-enlaces-", dir=v.ROOT)
         self.addCleanup(tmp.cleanup)
-        documento = Path(tmp.name) / "prueba.md"
-        documento.write_text(texto, encoding="utf-8")
-        return documento
+        document = Path(tmp.name) / "prueba.md"
+        document.write_text(text, encoding="utf-8")
+        return document
 
-    def test_imagen_local_ausente_falla(self):
-        documento = self.documento("![captura](imagen-que-no-existe.png)\n")
-        errores = v.errores_en_documento(documento)
-        self.assertTrue(any("imagen-que-no-existe.png" in e for e in errores), errores)
+    def test_image_local_absent_fails(self):
+        document = self.document("![captura](imagen-que-no-existe.png)\n")
+        errors = v.errors_in_document(document)
+        self.assertTrue(any("imagen-que-no-existe.png" in e for e in errors), errors)
 
-    def test_imagen_local_presente_y_externa_aceptadas(self):
-        documento = self.documento(
+    def test_image_local_present_and_external_accepted(self):
+        document = self.document(
             "![captura](captura.png)\n"
             "![externa](https://example.invalid/captura.png)\n"
         )
-        (documento.parent / "captura.png").write_bytes(b"fixture")
-        self.assertEqual(v.errores_en_documento(documento), [])
+        (document.parent / "captura.png").write_bytes(b"fixture")
+        self.assertEqual(v.errors_in_document(document), [])
 
 
 if __name__ == "__main__":

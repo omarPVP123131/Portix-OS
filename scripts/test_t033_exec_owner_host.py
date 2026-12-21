@@ -10,7 +10,7 @@ import host_rust  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
-def arnes() -> str:
+def harness() -> str:
     """El arnés de Rust: el código real del núcleo con sus dobles y las pruebas."""
     source = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
     start = source.index('static EXEC_TOKEN:')
@@ -69,9 +69,9 @@ fn reset() {
     return mock + actual + tests
 
 
-class PropietarioDelExec(unittest.TestCase):
-    def test_reclamo_y_guarda_del_exec(self):
-        host_rust.correr(self, "t033_exec_owner_host", arnes(), args=("--test-threads=1",))
+class ExecOwner(unittest.TestCase):
+    def test_claim_and_guard_of_exec(self):
+        host_rust.run(self, "t033_exec_owner_host", harness(), args=("--test-threads=1",))
 
 
 if __name__ == '__main__':

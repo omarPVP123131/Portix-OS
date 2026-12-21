@@ -173,7 +173,7 @@ class KeyboardLayouts(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r"#\[test\]\nfn (\w+)", TESTS)), sorted(RUST_TESTS))
 
     def test_es_and_latam_layouts(self):
-        output = host_rust.correr(self, "t229_teclado_host", harness())
+        output = host_rust.run(self, "t229_teclado_host", harness())
         self.assertIn(f"test result: ok. {len(RUST_TESTS)} passed", output)
 
 

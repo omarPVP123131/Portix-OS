@@ -18,7 +18,7 @@ cabeceras de referencia copiadas de Linux) las cuatro reglas de `docs/CODING_STA
   de Linux. Las conversiones (`(long long)x`) no son declaraciones y no cuentan.
 
 Cada fallo sale como `fichero:línea: regla: texto`. El código de terceros (`userland/linux-gui/`)
-se mide y se informa pero no hace fallar; `EXCEPCIONES` lista, con su motivo, lo que se admite.
+se mide y se informa pero no hace fallar; `EXCEPTIONS` lista, con su motivo, lo que se admite.
 
 Uso: python3 scripts/c_rules.py           # mide; sale con 1 si hay un fallo fuera de terceros
      python3 scripts/c_rules.py --all    # lista también lo admitido (terceros y excepciones)
@@ -31,76 +31,76 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 
 # Prefijo → motivo por el que no se mide.
-FUERA = {
+OUTSIDE = {
     "legacy/": "archivo histórico: nada lo compila (legacy/README.md)",
     "docs/": "documentos y evidencias",
     "scripts/reference/": "cabeceras copiadas tal cual de Linux para comparar la ABI",
 }
 # Prefijo → motivo por el que se mide pero no hace fallar.
-TERCEROS = {
+THIRD_PARTY = {
     "userland/linux-gui/": "código de terceros (decisión del usuario, pregunta 3 de RFC-0024)",
 }
 # (fichero, regla) → motivo por el que se admite.
-EXCEPCIONES = {
+EXCEPTIONS = {
     ("scripts/guest_tests/test_pcc.c", "cadena-sin-limite"):
         "prueba del compilador invitado PCC: su runtime (PRELUDIO de portix-cc) trae strcpy y no "
         "strncpy, snprintf ni memcpy; el origen es un literal de 10 bytes en un bloque de 64",
 }
 
-REGLAS = ("cadena-sin-limite", "malloc-sin-comprobar", "malloc-sin-free",
+RULES = ("cadena-sin-limite", "malloc-sin-comprobar", "malloc-sin-free",
           "cabecera-sin-guarda", "tipo-de-ancho-variable")
 
 
 @dataclass(frozen=True)
-class Fallo:
-    fichero: str
-    linea: int
-    regla: str
-    texto: str
+class Failure:
+    file: str
+    line: int
+    rule: str
+    text: str
 
     def __str__(self) -> str:
-        return f"{self.fichero}:{self.linea}: {self.regla}: {self.texto}"
+        return f"{self.file}:{self.line}: {self.rule}: {self.text}"
 
 
-def _prefijo(rel: str, tabla: dict) -> str | None:
-    for p, motivo in tabla.items():
+def _prefix(rel: str, table: dict) -> str | None:
+    for p, reason in table.items():
         if rel.startswith(p):
-            return motivo
+            return reason
     return None
 
 
-def ficheros(raiz: Path = RAIZ) -> list[str]:
-    r = subprocess.run(["git", "ls-files", "*.c", "*.h"], cwd=raiz, capture_output=True, text=True)
+def files(root: Path = ROOT) -> list[str]:
+    r = subprocess.run(["git", "ls-files", "*.c", "*.h"], cwd=root, capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit(f"git ls-files falló: {r.stderr.strip()}")
-    return sorted(f for f in r.stdout.splitlines() if f and not _prefijo(f, FUERA))
+    return sorted(f for f in r.stdout.splitlines() if f and not _prefix(f, OUTSIDE))
 
 
-def limpiar(texto: str) -> str:
+def clean_up(text: str) -> str:
     """Comentarios, cadenas y caracteres en blanco (se conservan los saltos de línea y las
     comillas), para que nada de dentro cuente como código."""
-    res, i, n = [], 0, len(texto)
+    res, i, n = [], 0, len(text)
     while i < n:
-        c = texto[i]
-        if texto.startswith("//", i):
-            j = texto.find("\n", i)
+        c = text[i]
+        if text.startswith("//", i):
+            j = text.find("\n", i)
             j = n if j < 0 else j
             res.append(" " * (j - i))
             i = j
-        elif texto.startswith("/*", i):
-            j = texto.find("*/", i + 2)
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
             j = n if j < 0 else j + 2
-            res.append("".join(ch if ch == "\n" else " " for ch in texto[i:j]))
+            res.append("".join(ch if ch == "\n" else " " for ch in text[i:j]))
             i = j
         elif c in "\"'":
             j = i + 1
-            while j < n and texto[j] != c and texto[j] != "\n":
-                j += 2 if texto[j] == "\\" else 1
+            while j < n and text[j] != c and text[j] != "\n":
+                j += 2 if text[j] == "\\" else 1
             j = min(j, n - 1)
-            res.append(c + " " * (j - i - 1) + texto[j])
+            res.append(c + " " * (j - i - 1) + text[j])
             i = j + 1
         else:
             res.append(c)
@@ -108,168 +108,168 @@ def limpiar(texto: str) -> str:
     return "".join(res)
 
 
-def _linea(texto: str, pos: int) -> int:
-    return texto.count("\n", 0, pos) + 1
+def _line(text: str, pos: int) -> int:
+    return text.count("\n", 0, pos) + 1
 
 
-def funciones(limpio: str) -> list[tuple[int, int]]:
+def functions(clean: str) -> list[tuple[int, int]]:
     """(inicio, fin) del cuerpo de cada función: cada bloque `{…}` de nivel superior precedido
     de `)` (deja fuera los `struct {…}`, `enum {…}` e inicializadores `= {…}`)."""
-    res, prof, inicio = [], 0, -1
-    for i, c in enumerate(limpio):
+    res, prof, start = [], 0, -1
+    for i, c in enumerate(clean):
         if c == "{":
             if prof == 0:
-                antes = limpio[:i].rstrip()
-                inicio = i if antes.endswith(")") else -1
+                before = clean[:i].rstrip()
+                start = i if before.endswith(")") else -1
             prof += 1
         elif c == "}":
             prof -= 1
-            if prof == 0 and inicio >= 0:
-                res.append((inicio, i + 1))
-                inicio = -1
+            if prof == 0 and start >= 0:
+                res.append((start, i + 1))
+                start = -1
     return res
 
 
-SIN_LIMITE = re.compile(r"\b(gets|strcpy|strcat|stpcpy|sprintf|vsprintf)\s*\(")
+WITHOUT_LIMIT = re.compile(r"\b(gets|strcpy|strcat|stpcpy|sprintf|vsprintf)\s*\(")
 STRNCPY = re.compile(r"\bstrncpy\s*\(\s*([^,]+?)\s*,")
 SCANF = re.compile(r"\b(scanf|fscanf|sscanf)\s*\(")
-FORMATO_SIN_ANCHO = re.compile(r"%(?:\*)?(?:s|\[)")
-RESERVA = re.compile(r"([A-Za-z_]\w*(?:\s*(?:->|\.)\s*[A-Za-z_]\w*)*)\s*=\s*(?:\([^()]*\)\s*)?"
+FORMAT_WITHOUT_WIDTH = re.compile(r"%(?:\*)?(?:s|\[)")
+RESERVE = re.compile(r"([A-Za-z_]\w*(?:\s*(?:->|\.)\s*[A-Za-z_]\w*)*)\s*=\s*(?:\([^()]*\)\s*)?"
                      r"\b(malloc|calloc|realloc|strdup|strndup)\s*\(")
-TIPO = re.compile(r"\b(unsigned\s+long\s+long|signed\s+long\s+long|long\s+long|unsigned\s+long|"
+TYPE = re.compile(r"\b(unsigned\s+long\s+long|signed\s+long\s+long|long\s+long|unsigned\s+long|"
                   r"unsigned\s+short|signed\s+short|short|u_int(?:8|16|32|64)_t|__[us](?:8|16|32|64)|"
                   r"DWORD|QWORD|WORD|BYTE)(\s+int)?\b")
 
 
-def _cadena_sin_limite(rel, crudo, limpio, lineas) -> list[Fallo]:
+def _string_without_limit(rel, raw, clean, lines) -> list[Failure]:
     res = []
-    for m in SIN_LIMITE.finditer(limpio):
-        ln = _linea(limpio, m.start())
-        motivo = "nunca" if m.group(1) == "gets" else "escribe sin límite; usa snprintf o strncpy con terminador"
-        res.append(Fallo(rel, ln, "cadena-sin-limite", f"{m.group(1)}: {motivo}"))
-    for m in STRNCPY.finditer(limpio):
-        ln = _linea(limpio, m.start())
-        destino = re.escape(m.group(1).strip())
-        despues = "\n".join(lineas[ln - 1:ln + 2])
-        if not re.search(destino + r"\s*\[[^\]]*\]\s*=\s*(?:0|'\\0')\s*;", despues):
-            res.append(Fallo(rel, ln, "cadena-sin-limite",
+    for m in WITHOUT_LIMIT.finditer(clean):
+        ln = _line(clean, m.start())
+        reason = "nunca" if m.group(1) == "gets" else "escribe sin límite; usa snprintf o strncpy con terminador"
+        res.append(Failure(rel, ln, "cadena-sin-limite", f"{m.group(1)}: {reason}"))
+    for m in STRNCPY.finditer(clean):
+        ln = _line(clean, m.start())
+        destination = re.escape(m.group(1).strip())
+        after = "\n".join(lines[ln - 1:ln + 2])
+        if not re.search(destination + r"\s*\[[^\]]*\]\s*=\s*(?:0|'\\0')\s*;", after):
+            res.append(Failure(rel, ln, "cadena-sin-limite",
                              f"strncpy a {m.group(1).strip()} sin poner el terminador en las dos líneas siguientes"))
-    for m in SCANF.finditer(limpio):
+    for m in SCANF.finditer(clean):
         # la cadena de formato del texto crudo: la primera cadena tras el paréntesis
-        resto = crudo[m.end():m.end() + 400]
-        f = re.search(r'"((?:[^"\\]|\\.)*)"', resto)
-        if f and FORMATO_SIN_ANCHO.search(f.group(1)):
-            res.append(Fallo(rel, _linea(limpio, m.start()), "cadena-sin-limite",
+        rest = raw[m.end():m.end() + 400]
+        f = re.search(r'"((?:[^"\\]|\\.)*)"', rest)
+        if f and FORMAT_WITHOUT_WIDTH.search(f.group(1)):
+            res.append(Failure(rel, _line(clean, m.start()), "cadena-sin-limite",
                              f"{m.group(1)} con %s o %[ sin ancho"))
     return res
 
 
-def _comprobado(nombre: str, texto: str) -> bool:
-    n = re.escape(nombre)
-    patrones = (rf"!\s*{n}\b(?!\s*(?:->|\.|\[))", rf"\b{n}\s*[!=]=\s*(?:NULL|0)\b",
+def _checked(name: str, text: str) -> bool:
+    n = re.escape(name)
+    patterns = (rf"!\s*{n}\b(?!\s*(?:->|\.|\[))", rf"\b{n}\s*[!=]=\s*(?:NULL|0)\b",
                 rf"\b(?:NULL|0)\s*[!=]=\s*{n}\b", rf"\bif\s*\(\s*{n}\s*\)", rf"\b{n}\s*(?:&&|\?)",
                 rf"\bassert\s*\(\s*{n}\b")
-    return any(re.search(p, texto) for p in patrones)
+    return any(re.search(p, text) for p in patterns)
 
 
-def _liberado(nombre: str, texto: str) -> bool:
-    n = re.escape(nombre)
-    return bool(re.search(rf"\bfree\s*\(\s*{n}\s*\)", texto) or re.search(rf"\breturn\s+{n}\s*;", texto))
+def _released(name: str, text: str) -> bool:
+    n = re.escape(name)
+    return bool(re.search(rf"\bfree\s*\(\s*{n}\s*\)", text) or re.search(rf"\breturn\s+{n}\s*;", text))
 
 
-def _malloc(rel, limpio) -> list[Fallo]:
+def _malloc(rel, clean) -> list[Failure]:
     res = []
-    cuerpos = funciones(limpio)
-    for m in RESERVA.finditer(limpio):
-        nombre = re.sub(r"\s+", "", m.group(1))
-        ln = _linea(limpio, m.start())
-        cuerpo = next(((a, b) for a, b in cuerpos if a <= m.start() < b), None)
-        local = (cuerpo is not None and "->" not in nombre and "." not in nombre
-                 and re.search(rf"[\w*]\s+\**\s*{re.escape(nombre)}\s*(?:=|;|,|\[)", limpio[cuerpo[0]:m.end()]))
-        ambito = limpio[cuerpo[0]:cuerpo[1]] if local else limpio
+    bodies = functions(clean)
+    for m in RESERVE.finditer(clean):
+        name = re.sub(r"\s+", "", m.group(1))
+        ln = _line(clean, m.start())
+        body = next(((a, b) for a, b in bodies if a <= m.start() < b), None)
+        local = (body is not None and "->" not in name and "." not in name
+                 and re.search(rf"[\w*]\s+\**\s*{re.escape(name)}\s*(?:=|;|,|\[)", clean[body[0]:m.end()]))
+        scope = clean[body[0]:body[1]] if local else clean
         # la asignación dentro de la propia condición: `if (!(p = malloc(…)))`
-        en_condicion = re.search(r"(?:!|==|!=)\s*\(\s*$", limpio[max(0, m.start() - 12):m.start()])
-        if not (en_condicion or _comprobado(nombre, ambito[ambito.find(m.group(0)) if local else 0:])):
-            res.append(Fallo(rel, ln, "malloc-sin-comprobar", f"{nombre} = {m.group(2)}(…) sin comparar con NULL"))
-        if not _liberado(nombre, ambito):
-            res.append(Fallo(rel, ln, "malloc-sin-free",
-                             f"{nombre} = {m.group(2)}(…) sin free({nombre}) "
-                             f"{'en su función' if local else 'en el fichero'} ni return {nombre}"))
+        in_condition = re.search(r"(?:!|==|!=)\s*\(\s*$", clean[max(0, m.start() - 12):m.start()])
+        if not (in_condition or _checked(name, scope[scope.find(m.group(0)) if local else 0:])):
+            res.append(Failure(rel, ln, "malloc-sin-comprobar", f"{name} = {m.group(2)}(…) sin comparar con NULL"))
+        if not _released(name, scope):
+            res.append(Failure(rel, ln, "malloc-sin-free",
+                             f"{name} = {m.group(2)}(…) sin free({name}) "
+                             f"{'en su función' if local else 'en el fichero'} ni return {name}"))
     return res
 
 
-def _guarda(rel, limpio) -> list[Fallo]:
+def _guard(rel, clean) -> list[Failure]:
     if not rel.endswith(".h"):
         return []
-    directivas = [l.strip() for l in limpio.splitlines() if l.strip()]
-    if directivas and re.match(r"#\s*pragma\s+once\b", directivas[0]):
+    directives = [l.strip() for l in clean.splitlines() if l.strip()]
+    if directives and re.match(r"#\s*pragma\s+once\b", directives[0]):
         return []
-    if len(directivas) >= 2:
-        a = re.match(r"#\s*ifndef\s+(\w+)", directivas[0])
-        b = re.match(r"#\s*define\s+(\w+)", directivas[1])
+    if len(directives) >= 2:
+        a = re.match(r"#\s*ifndef\s+(\w+)", directives[0])
+        b = re.match(r"#\s*define\s+(\w+)", directives[1])
         if a and b and a.group(1) == b.group(1):
             return []
-    return [Fallo(rel, 1, "cabecera-sin-guarda", "no empieza por #pragma once ni por #ifndef X / #define X")]
+    return [Failure(rel, 1, "cabecera-sin-guarda", "no empieza por #pragma once ni por #ifndef X / #define X")]
 
 
-def _tipos(rel, limpio) -> list[Fallo]:
+def _types(rel, clean) -> list[Failure]:
     res = []
-    for m in TIPO.finditer(limpio):
-        antes = limpio[:m.start()].rstrip()
-        despues = limpio[m.end():].lstrip(" \t*")
-        if antes.endswith("(") and despues.startswith(")"):
+    for m in TYPE.finditer(clean):
+        before = clean[:m.start()].rstrip()
+        after = clean[m.end():].lstrip(" \t*")
+        if before.endswith("(") and after.startswith(")"):
             continue   # conversión o sizeof, no declaración
-        tipo = re.sub(r"\s+", " ", m.group(0))
-        res.append(Fallo(rel, _linea(limpio, m.start()), "tipo-de-ancho-variable",
-                         f"{tipo}: usa un tipo de stdint.h (int16_t, int64_t, uint64_t…)"))
+        kind = re.sub(r"\s+", " ", m.group(0))
+        res.append(Failure(rel, _line(clean, m.start()), "tipo-de-ancho-variable",
+                         f"{kind}: usa un tipo de stdint.h (int16_t, int64_t, uint64_t…)"))
     return res
 
 
-def medir_fichero(rel: str, raiz: Path = RAIZ) -> list[Fallo]:
-    crudo = (raiz / rel).read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
-    limpio = limpiar(crudo)
-    lineas = crudo.splitlines()
-    return (_cadena_sin_limite(rel, crudo, limpio, lineas) + _malloc(rel, limpio)
-            + _guarda(rel, limpio) + _tipos(rel, limpio))
+def measure_file(rel: str, root: Path = ROOT) -> list[Failure]:
+    raw = (root / rel).read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+    clean = clean_up(raw)
+    lines = raw.splitlines()
+    return (_string_without_limit(rel, raw, clean, lines) + _malloc(rel, clean)
+            + _guard(rel, clean) + _types(rel, clean))
 
 
-def admitido(f: Fallo) -> str | None:
-    return _prefijo(f.fichero, TERCEROS) or EXCEPCIONES.get((f.fichero, f.regla))
+def allowed(f: Failure) -> str | None:
+    return _prefix(f.file, THIRD_PARTY) or EXCEPTIONS.get((f.file, f.rule))
 
 
-def medir(raiz: Path = RAIZ) -> tuple[list[str], list[Fallo]]:
-    fs = ficheros(raiz)
-    fallos = [f for rel in fs for f in medir_fichero(rel, raiz)]
-    return fs, sorted(fallos, key=lambda f: (f.fichero, f.linea, f.regla))
+def measure(root: Path = ROOT) -> tuple[list[str], list[Failure]]:
+    fs = files(root)
+    failures = [f for rel in fs for f in measure_file(rel, root)]
+    return fs, sorted(failures, key=lambda f: (f.file, f.line, f.rule))
 
 
-def comprobar_excepciones(raiz: Path = RAIZ, fallos: list[Fallo] | None = None) -> list[str]:
+def check_exceptions(root: Path = ROOT, failures: list[Failure] | None = None) -> list[str]:
     """Una excepción que ya no hace falta (su fichero no existe o la regla no falla) se quita."""
-    if fallos is None:
-        fallos = medir(raiz)[1]
-    vistas = {(f.fichero, f.regla) for f in fallos}
-    return [f"{fich}: la excepción de «{regla}» en scripts/c_rules.py ya no hace falta; quítala"
-            for fich, regla in EXCEPCIONES if (fich, regla) not in vistas]
+    if failures is None:
+        failures = measure(root)[1]
+    views = {(f.file, f.rule) for f in failures}
+    return [f"{fich}: la excepción de «{rule}» en scripts/c_rules.py ya no hace falta; quítala"
+            for fich, rule in EXCEPTIONS if (fich, rule) not in views]
 
 
 def main(argv: list[str]) -> int:
-    todo = "--all" in argv
-    fs, fallos = medir()
-    malos = [f for f in fallos if not admitido(f)]
-    obsoletas = comprobar_excepciones(fallos=fallos)
-    for f in fallos:
-        motivo = admitido(f)
-        if motivo is None:
+    everything = "--all" in argv
+    fs, failures = measure()
+    bad = [f for f in failures if not allowed(f)]
+    obsolete = check_exceptions(failures=failures)
+    for f in failures:
+        reason = allowed(f)
+        if reason is None:
             print(f"FALLO {f}")
-        elif todo:
-            print(f"admitido {f}  [{motivo}]")
-    for o in obsoletas:
+        elif everything:
+            print(f"admitido {f}  [{reason}]")
+    for o in obsolete:
         print(f"FALLO {o}")
-    por_regla = {r: sum(1 for f in malos if f.regla == r) for r in REGLAS}
-    print(f"reglas de C (T-217): {len(fs)} ficheros; {len(malos)} fallos "
-          f"({', '.join(f'{r} {n}' for r, n in por_regla.items())}); "
-          f"{len(fallos) - len(malos)} admitidos (terceros y excepciones con motivo)")
-    if malos or obsoletas:
+    by_rule = {r: sum(1 for f in bad if f.rule == r) for r in RULES}
+    print(f"reglas de C (T-217): {len(fs)} ficheros; {len(bad)} fallos "
+          f"({', '.join(f'{r} {n}' for r, n in by_rule.items())}); "
+          f"{len(failures) - len(bad)} admitidos (terceros y excepciones con motivo)")
+    if bad or obsolete:
         print("FAIL: arregla cada fallo o, si hay motivo, añádelo a EXCEPCIONES con él (RFC-0024, regla 10)")
         return 1
     print("PASS")

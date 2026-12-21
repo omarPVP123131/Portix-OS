@@ -8,8 +8,8 @@ import re
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from headless_runner import PortixHeadlessRunner
-from image_paths import dentro_de_dist
-from probe_t006_sigsuspend import cambio_a_hijo
+from image_paths import inside_dist
+from probe_t006_sigsuspend import change_a_child
 
 ROOT=Path(__file__).resolve().parents[1]
 BIN=ROOT/"build/packages/t006-sigsuspend-glibc"
@@ -25,30 +25,30 @@ OLD={
     "wake":("[T006-SIGSUSPEND-GLIBC-WAKE-OLD] despertador de seguridad",52),
 }
 
-def evaluar(caso:str, text:str, consola:bool, control:bool)->tuple[bool,str]:
-    if caso not in OK or (control and caso not in OLD): return False,"caso inválido"
-    marker,code=OLD[caso] if control else (OK[caso],0)
+def evaluate(case:str, text:str, console:bool, control:bool)->tuple[bool,str]:
+    if case not in OK or (control and case not in OLD): return False,"caso inválido"
+    marker,code=OLD[case] if control else (OK[case],0)
     required=[marker]
-    if caso=="all": required += [OK["pending"],OK["wake"]]
+    if case=="all": required += [OK["pending"],OK["wake"]]
     first=re.search(rf"PROC: create PID=(\d+) name='{re.escape(NAME)}'",text)
     pid=first.group(1) if first else None
     exits=re.findall(rf"PROC: exit PID=(\d+) name='{re.escape(NAME)}' code=(\d+)(?:\s|$)",text)
     leader=bool(pid and (pid,str(code)) in exits)
-    child=caso=="pending" or any(p!=pid and c=="0" for p,c in exits)
+    child=case=="pending" or any(p!=pid and c=="0" for p,c in exits)
     missing=[m for m in required if m not in text]
     failures=re.findall(r"\[T006-SIGSUSPEND-GLIBC[^\]]*-(?:FAIL|OLD)\]",text)
     allow=marker.split("]")[0]+"]" if control else None
     bad=any(f!=allow for f in failures)
-    switched=None if caso=="pending" else cambio_a_hijo(text,pid,"[T006-SIGSUSPEND-GLIBC-WAKE-READY]")
-    result=bool(consola and leader and child and switched is not False and not missing and not bad)
+    switched=None if case=="pending" else change_a_child(text,pid,"[T006-SIGSUSPEND-GLIBC-WAKE-READY]")
+    result=bool(console and leader and child and switched is not False and not missing and not bad)
     detail_switch=switched if switched is not None else "no_aplica"
-    return result,f"consola={consola} líder={pid} salida={leader} hijo={child} cesión={detail_switch} faltan={missing} fallo_inesperado={bad}"
+    return result,f"consola={console} líder={pid} salida={leader} hijo={child} cesión={detail_switch} faltan={missing} fallo_inesperado={bad}"
 
 def main()->int:
     ap=argparse.ArgumentParser(); ap.add_argument("--img",type=Path,required=True)
     ap.add_argument("--serial",type=Path); ap.add_argument("--control-v49",action="store_true")
     args=ap.parse_args(); img=args.img.resolve()
-    if not dentro_de_dist(img) or not img.is_file() or not BIN.is_file():
+    if not inside_dist(img) or not img.is_file() or not BIN.is_file():
         print("[FAIL] imagen o ELF ausente",flush=True); return 1
     print(f"[INFO] ELF glibc sha256={hashlib.sha256(BIN.read_bytes()).hexdigest()}",flush=True)
     r=None; first=0
@@ -69,7 +69,7 @@ def main()->int:
             for line in text.splitlines():
                 if "T006-SIGSUSPEND-GLIBC" in line or "PROC: exit" in line or "rt_sigreturn" in line:
                     print(line,flush=True)
-            valid,detail=evaluar(case,text,console,args.control_v49)
+            valid,detail=evaluate(case,text,console,args.control_v49)
             if not valid:
                 print(f"[FAIL] {case}: {detail}\n"+text[-5000:],flush=True); return 2
             print(f"[PASS] {case}: {detail}",flush=True)

@@ -1,5 +1,5 @@
 import unittest
-from probe_t006_ppoll_native import NAME,OK,OLD,READY,BLOCKED,evaluar
+from probe_t006_ppoll_native import NAME,OK,OLD,READY,BLOCKED,evaluate
 
 def sample(case,control=False):
     old=control and case in OLD
@@ -27,43 +27,43 @@ def sample_all():
 class TestNativePpollRunner(unittest.TestCase):
     def test_candidate_and_control_profiles(self):
         for c in OK:
-            if c!='all':self.assertTrue(evaluar(c,sample(c),True,False)[0],c)
+            if c!='all':self.assertTrue(evaluate(c,sample(c),True,False)[0],c)
         for c in OLD:
-            self.assertTrue(evaluar(c,sample(c,True),True,True)[0],c)
-            self.assertFalse(evaluar(c,sample(c),True,True)[0],c)
-            self.assertFalse(evaluar(c,sample(c,True),True,False)[0],c)
+            self.assertTrue(evaluate(c,sample(c,True),True,True)[0],c)
+            self.assertFalse(evaluate(c,sample(c),True,True)[0],c)
+            self.assertFalse(evaluate(c,sample(c,True),True,False)[0],c)
     def test_control_requires_exact_old_and_exit(self):
         for c,(marker,code) in OLD.items():
             s=sample(c,True)
-            self.assertFalse(evaluar(c,s.replace(marker,'[T006-NPPOLL-OTHER-OLD]'),True,True)[0],c)
-            self.assertFalse(evaluar(c,s.replace(f'code={code} ', 'code=0 '),True,True)[0],c)
-            self.assertFalse(evaluar(c,s+OK[c],True,True)[0],c)
+            self.assertFalse(evaluate(c,s.replace(marker,'[T006-NPPOLL-OTHER-OLD]'),True,True)[0],c)
+            self.assertFalse(evaluate(c,s.replace(f'code={code} ', 'code=0 '),True,True)[0],c)
+            self.assertFalse(evaluate(c,s+OK[c],True,True)[0],c)
     def test_requires_console_leader_and_no_foreign_failure(self):
         s=sample('basic')
-        self.assertFalse(evaluar('basic',s,False,False)[0])
-        self.assertFalse(evaluar('basic',s.replace('PID=3 name=', 'PID=9 name=',1),True,False)[0])
-        self.assertFalse(evaluar('basic',s+'[T006-NPPOLL-OTHER-OLD]',True,False)[0])
-        self.assertFalse(evaluar('basic',s+'[T006-NPPOLL-OTHER-FAIL]',True,False)[0])
+        self.assertFalse(evaluate('basic',s,False,False)[0])
+        self.assertFalse(evaluate('basic',s.replace('PID=3 name=', 'PID=9 name=',1),True,False)[0])
+        self.assertFalse(evaluate('basic',s+'[T006-NPPOLL-OTHER-OLD]',True,False)[0])
+        self.assertFalse(evaluate('basic',s+'[T006-NPPOLL-OTHER-FAIL]',True,False)[0])
     def test_async_requires_concrete_fork_switch_and_status(self):
         for c in READY:
             s=sample(c)
-            self.assertFalse(evaluar(c,s.replace(f'child PID=4',f'child PID=9'),True,False)[0],c)
-            self.assertFalse(evaluar(c,s.replace('PID 3 → 4','PID 3 → 9'),True,False)[0],c)
-            self.assertFalse(evaluar(c,s.replace(f"PID=4 name='{NAME}' code=0",f"PID=4 name='{NAME}' code=1"),True,False)[0],c)
-        self.assertFalse(evaluar('rt',sample('rt').replace(BLOCKED,''),True,False)[0])
-        self.assertFalse(evaluar('rt',sample('rt',True).replace('code=23296','code=0'),True,True)[0])
+            self.assertFalse(evaluate(c,s.replace(f'child PID=4',f'child PID=9'),True,False)[0],c)
+            self.assertFalse(evaluate(c,s.replace('PID 3 → 4','PID 3 → 9'),True,False)[0],c)
+            self.assertFalse(evaluate(c,s.replace(f"PID=4 name='{NAME}' code=0",f"PID=4 name='{NAME}' code=1"),True,False)[0],c)
+        self.assertFalse(evaluate('rt',sample('rt').replace(BLOCKED,''),True,False)[0])
+        self.assertFalse(evaluate('rt',sample('rt',True).replace('code=23296','code=0'),True,True)[0])
     def test_fatal_needs_concrete_signal_exit_not_normal_exit(self):
         s=sample('fatal')
-        self.assertFalse(evaluar('fatal',s.replace('code=10','code=0'),True,False)[0])
-        self.assertFalse(evaluar('fatal',s.replace('child PID=4','child PID=5'),True,False)[0])
+        self.assertFalse(evaluate('fatal',s.replace('code=10','code=0'),True,False)[0])
+        self.assertFalse(evaluate('fatal',s.replace('child PID=4','child PID=5'),True,False)[0])
         old=sample('fatal',True)
-        self.assertFalse(evaluar('fatal',old.replace('code=23296','code=10'),True,True)[0])
+        self.assertFalse(evaluate('fatal',old.replace('code=23296','code=10'),True,True)[0])
     def test_all_requires_all_markers_five_distinct_children_and_switches(self):
-        s=sample_all();self.assertTrue(evaluar('all',s,True,False)[0])
-        self.assertFalse(evaluar('all',s.replace(OK['pending'],''),True,False)[0])
-        self.assertFalse(evaluar('all',s.replace(READY['rt'],''),True,False)[0])
-        self.assertFalse(evaluar('all',s.replace('child PID=8','child PID=7'),True,False)[0])
-        self.assertFalse(evaluar('all',s.replace('PID 3 → 6','PID 3 → 9'),True,False)[0])
-        self.assertFalse(evaluar('all',s,True,True)[0])
-    def test_invalid_case(self):self.assertFalse(evaluar('invalido','',True,False)[0])
+        s=sample_all();self.assertTrue(evaluate('all',s,True,False)[0])
+        self.assertFalse(evaluate('all',s.replace(OK['pending'],''),True,False)[0])
+        self.assertFalse(evaluate('all',s.replace(READY['rt'],''),True,False)[0])
+        self.assertFalse(evaluate('all',s.replace('child PID=8','child PID=7'),True,False)[0])
+        self.assertFalse(evaluate('all',s.replace('PID 3 → 6','PID 3 → 9'),True,False)[0])
+        self.assertFalse(evaluate('all',s,True,True)[0])
+    def test_invalid_case(self):self.assertFalse(evaluate('invalido','',True,False)[0])
 if __name__=='__main__':unittest.main()

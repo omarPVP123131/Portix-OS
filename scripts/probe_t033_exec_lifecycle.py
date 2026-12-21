@@ -47,16 +47,16 @@ def main() -> int:
         if not boot:
             print("[FAIL] init no llegó a PID 1", flush=True)
             return 1
-        destino = "/usr/local/t033_exec_lifecycle"
+        destination = "/usr/local/t033_exec_lifecycle"
         if not runner.execute_and_verify(
-            f"run curl -o {destino} http://10.0.2.2:8000/t033_exec_lifecycle",
-            f"guardado exitosamente en '{destino}' ({BIN.stat().st_size} bytes)",
+            f"run curl -o {destination} http://10.0.2.2:8000/t033_exec_lifecycle",
+            f"guardado exitosamente en '{destination}' ({BIN.stat().st_size} bytes)",
             "descarga del fixture exec SMP", timeout=90,
         ):
             return 1
         start = runner.get_log_len()
         if not runner.execute_and_verify(
-            f"run {destino}" + (" cpu-fault" if args.cpu_fault else " leader-dispatch" if args.leader_dispatch_test else " leader-close" if args.leader_close else " dispatch-retire" if args.dispatch_retire_test else " clone-owner" if args.clone_owner_test else " owner" if args.owner_test else " cancel" if args.cancel_test else " rollback" if args.rollback else " secondary" if args.secondary else " timeout" if args.timeout_test else ""),
+            f"run {destination}" + (" cpu-fault" if args.cpu_fault else " leader-dispatch" if args.leader_dispatch_test else " leader-close" if args.leader_close else " dispatch-retire" if args.dispatch_retire_test else " clone-owner" if args.clone_owner_test else " owner" if args.owner_test else " cancel" if args.cancel_test else " rollback" if args.rollback else " secondary" if args.secondary else " timeout" if args.timeout_test else ""),
             "[T033-CPU-FAULT-PASS] ud2=2 signal=4 reaped=2 successor_tls_pid=1" if args.cpu_fault else "[T033-LEADER-DISPATCH-PASS] child_signal=15 reaped=1" if args.leader_dispatch_test else "[T033-LEADER-CLOSE-PASS] child_exit=42 child_signal=15 reaped=2" if args.leader_close else "[T033-CLONE-OWNER-PASS] eagain=1 rejected_child_ran=0 retry=1" if args.clone_owner_test else "[T033-CANCEL-PASS] eagain=1 leader_alive=1 no_late_park=1" if args.cancel_test else "[T033-ROLLBACK-PASS] e2big=3 old_image_alive=1" if args.rollback else "[T033-EXEC-PASS] new_image=1 leader_exec=1",
             "rollback E2BIG" if args.rollback else "exec SMP con retiro de espacio antiguo", timeout=30,
         ):

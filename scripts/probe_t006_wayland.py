@@ -17,15 +17,15 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from headless_runner import PortixHeadlessRunner  # noqa: E402
-from image_paths import dentro_de_dist  # noqa: E402
+from image_paths import inside_dist  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-CLIENTE = ROOT / "build/packages/weston-simple-shm"
+CLIENT = ROOT / "build/packages/weston-simple-shm"
 TERMINAL = ROOT / "build/packages/weston-terminal"
 COMPOSITOR = ROOT / "build/packages/portix-wl"
 WM_BIN = ROOT / "build/packages/portix-wm"
-PASO = "[T006-PASS] ventana wl_shm real compuesta frames=1"
-PASO_WM = "[T006-WM-PASS] frame wl_shm real compuesto en ventana de portix-wm"
+STEP = "[T006-PASS] ventana wl_shm real compuesta frames=1"
+STEP_WM = "[T006-WM-PASS] frame wl_shm real compuesto en ventana de portix-wm"
 
 
 def sha256(path: Path) -> str:
@@ -59,7 +59,7 @@ def mouse_click_at(r, x: int, y: int):
     time.sleep(0.25)
 
 
-def botones_de_cierre(ruta):
+def closing_buttons(path):
     """Botones rojos de cierre (puntos y cuadrados) visibles en la captura.
 
     El escritorio CHRONOS coloca ventanas de forma variable entre arranques y
@@ -72,19 +72,19 @@ def botones_de_cierre(ruta):
         from PIL import Image
     except ImportError:
         return [(578, 55)]
-    im = Image.open(ruta).convert("RGB")
+    im = Image.open(path).convert("RGB")
     px = im.load()
     w, h = im.size
 
-    def es_rojo(p):
+    def is_red(p):
         r, g, b = p
         return r > 170 and g < 120 and b < 120
 
-    rojos = [(x, y) for y in range(0, min(h, 350)) for x in range(0, w)
-             if es_rojo(px[x, y])]
-    grupos = []
-    for (x, y) in rojos:
-        for c in grupos:
+    red = [(x, y) for y in range(0, min(h, 350)) for x in range(0, w)
+             if is_red(px[x, y])]
+    groups = []
+    for (x, y) in red:
+        for c in groups:
             if abs(c[0] - x) <= 20 and abs(c[1] - y) <= 14:
                 c[0] = (c[0] * c[2] + x) // (c[2] + 1)
                 c[1] = (c[1] * c[2] + y) // (c[2] + 1)
@@ -95,14 +95,14 @@ def botones_de_cierre(ruta):
                 c[6] = min(c[6], y)
                 break
         else:
-            grupos.append([x, y, 1, x, x, y, y])
-    candidatos = []
-    for cx, cy, n, xmax, xmin, ymax, ymin in grupos:
-        ancho, alto = xmax - xmin + 1, ymax - ymin + 1
-        if n >= 40 and ancho <= 26 and alto <= 26:
-            candidatos.append((cx, cy))
-    candidatos.sort(key=lambda p: -p[1])  # de abajo arriba: Weston primero
-    return candidatos or [(578, 55)]
+            groups.append([x, y, 1, x, x, y, y])
+    candidates = []
+    for cx, cy, n, xmax, xmin, ymax, ymin in groups:
+        width, high = xmax - xmin + 1, ymax - ymin + 1
+        if n >= 40 and width <= 26 and high <= 26:
+            candidates.append((cx, cy))
+    candidates.sort(key=lambda p: -p[1])  # de abajo arriba: Weston primero
+    return candidates or [(578, 55)]
 
 
 def main() -> int:
@@ -124,13 +124,13 @@ def main() -> int:
     if (args.focus_click or args.ctrl_c) and not args.terminal:
         print("[FAIL] --focus-click y --ctrl-c requieren --terminal", flush=True)
         return 1
-    cliente = TERMINAL if args.terminal else CLIENTE
-    cliente_nombre = "weston-terminal" if args.terminal else "weston-simple-shm"
-    imagen = args.img.resolve()
-    if not dentro_de_dist(imagen) or not imagen.is_file():
+    client = TERMINAL if args.terminal else CLIENT
+    client_name = "weston-terminal" if args.terminal else "weston-simple-shm"
+    image = args.img.resolve()
+    if not inside_dist(image) or not image.is_file():
         print("[FAIL] imagen fuera de build/dist o inexistente", flush=True)
         return 1
-    if not cliente.is_file():
+    if not client.is_file():
         print("[FAIL] ejecute scripts/prepare_t006_weston.sh", flush=True)
         return 1
     if args.update_compositor and not COMPOSITOR.is_file():
@@ -140,15 +140,15 @@ def main() -> int:
         print("[FAIL] falta build/packages/portix-wm actualizado", flush=True)
         return 1
     if args.preserve:
-        destino = args.preserve.resolve()
-        if not dentro_de_dist(destino) or destino.exists():
+        destination = args.preserve.resolve()
+        if not inside_dist(destination) or destination.exists():
             print("[FAIL] --preserve debe ser una ruta nueva dentro de build/dist", flush=True)
             return 1
-        os.environ["PORTIX_KEEP_IMG"] = str(destino)
+        os.environ["PORTIX_KEEP_IMG"] = str(destination)
     else:
         os.environ.pop("PORTIX_KEEP_IMG", None)
 
-    print(f"[INFO] {cliente_nombre} sha256={sha256(cliente)}", flush=True)
+    print(f"[INFO] {client_name} sha256={sha256(client)}", flush=True)
     if args.update_compositor:
         print(f"[INFO] portix-wl sha256={sha256(COMPOSITOR)}", flush=True)
     if args.update_wm:
@@ -157,7 +157,7 @@ def main() -> int:
     r = None
     rc = 1
     try:
-        r = PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, keep=True)
+        r = PortixHeadlessRunner(str(image), verbose=False, silicon=True, keep=True)
         r.start_http_server(port=8000)
         r.start_qemu()
         ok, _ = r.wait_for_pattern("init process PID=1 registered", timeout=90)
@@ -165,15 +165,15 @@ def main() -> int:
             print("[FAIL] no arrancó init", flush=True)
             return 1
         if not args.reuse and not args.skip_libs:
-            paquetes = "libwayland-client0"
-            descripcion = "T-006: libwayland-client + libffi + glibc Debian"
+            packages = "libwayland-client0"
+            description = "T-006: libwayland-client + libffi + glibc Debian"
             if args.terminal:
-                paquetes = ("libwayland-client0 libwayland-cursor0 libpixman-1-0 libxkbcommon0 "
+                packages = ("libwayland-client0 libwayland-cursor0 libpixman-1-0 libxkbcommon0 "
                             "libcairo2 libpng16-16t64 libpango-1.0-0 libpangocairo-1.0-0 "
                             "libfontconfig1 libjpeg62-turbo libwebp7 fonts-dejavu-core")
-                descripcion = "T-006: bibliotecas Debian de weston-terminal"
-            if not r.execute_and_verify(f"run pkg deb-add {paquetes}", "[DEB-OK]",
-                                        descripcion, timeout=400):
+                description = "T-006: bibliotecas Debian de weston-terminal"
+            if not r.execute_and_verify(f"run pkg deb-add {packages}", "[DEB-OK]",
+                                        description, timeout=400):
                 print("[FAIL] no se instalaron las bibliotecas Debian", flush=True)
                 return 1
         if args.update_compositor and not args.reuse:
@@ -191,10 +191,10 @@ def main() -> int:
                     "T-006: actualización explícita de portix-wm", timeout=90):
                 return 1
         if not args.reuse:
-            size = cliente.stat().st_size
+            size = client.stat().st_size
             if not r.execute_and_verify(
-                    f"run curl -o /usr/local/{cliente_nombre} http://10.0.2.2:8000/{cliente_nombre}",
-                    f"guardado exitosamente en '/usr/local/{cliente_nombre}' ({size} bytes)",
+                    f"run curl -o /usr/local/{client_name} http://10.0.2.2:8000/{client_name}",
+                    f"guardado exitosamente en '/usr/local/{client_name}' ({size} bytes)",
                     "T-006: cliente Debian sin modificar", timeout=90):
                 return 1
         if args.terminal and not args.reuse:
@@ -210,59 +210,59 @@ def main() -> int:
                                         "T-006: /usr/share/weston existe tras mkdir", timeout=20):
                 print("[FAIL] no se creó /usr/share/weston", flush=True)
                 return 1
-            for nombre in ("sign_close.png", "sign_maximize.png", "sign_minimize.png"):
-                recurso = ROOT / "build/packages/weston-data" / nombre
-                if not recurso.is_file():
-                    print(f"[FAIL] falta {recurso}; ejecute scripts/prepare_t006_weston.sh", flush=True)
+            for name in ("sign_close.png", "sign_maximize.png", "sign_minimize.png"):
+                resource = ROOT / "build/packages/weston-data" / name
+                if not resource.is_file():
+                    print(f"[FAIL] falta {resource}; ejecute scripts/prepare_t006_weston.sh", flush=True)
                     return 1
-                size = recurso.stat().st_size
+                size = resource.stat().st_size
                 if not r.execute_and_verify(
-                        f"run curl -o /usr/share/weston/{nombre} http://10.0.2.2:8000/weston-data/{nombre}",
-                        f"guardado exitosamente en '/usr/share/weston/{nombre}' ({size} bytes)",
-                        f"T-006: recurso oficial {nombre}", timeout=30):
-                    print(f"[FAIL] descarga incompleta de {nombre}", flush=True)
+                        f"run curl -o /usr/share/weston/{name} http://10.0.2.2:8000/weston-data/{name}",
+                        f"guardado exitosamente en '/usr/share/weston/{name}' ({size} bytes)",
+                        f"T-006: recurso oficial {name}", timeout=30):
+                    print(f"[FAIL] descarga incompleta de {name}", flush=True)
                     return 1
 
         if args.terminal:
             # Separar la fase de teclado de la primera entrada del puntero.
             mouse_move_to(r, 0, 0)
         idx = r.get_log_len()
-        paso = PASO_WM if wm else PASO
+        step = STEP_WM if wm else STEP
         if args.terminal:
-            comando = "run portix-wm --wayland-terminal"
+            command = "run portix-wm --wayland-terminal"
         elif wm:
-            comando = "run portix-wm --wayland-client"
+            command = "run portix-wm --wayland-client"
         else:
-            comando = "run portix-wl --serve --once --client"
-        t_lanzamiento = time.monotonic()
-        r.send_command(comando)
-        fin, _ = r.wait_for_pattern(paso, start_idx=idx, timeout=120)
-        print(f"[TIMING] paso_detectado={fin} segundos={time.monotonic() - t_lanzamiento:.3f}", flush=True)
-        captura_ok = True
+            command = "run portix-wl --serve --once --client"
+        t_launch = time.monotonic()
+        r.send_command(command)
+        end, _ = r.wait_for_pattern(step, start_idx=idx, timeout=120)
+        print(f"[TIMING] paso_detectado={end} segundos={time.monotonic() - t_launch:.3f}", flush=True)
+        capture_ok = True
         typed_ok = False
-        comando_archivo_ok = False
-        vivo_antes_salir = False
+        command_file_ok = False
+        alive_before_exit = False
         typed_total = 0
         pointer_closed = False
-        q_reserva = False
+        q_reserve = False
         focus_ok = not args.focus_click
-        comando_focus_ok = not args.focus_click
+        command_focus_ok = not args.focus_click
         ctrl_ok = not args.ctrl_c
-        comando_ctrl_ok = not args.ctrl_c
+        command_ctrl_ok = not args.ctrl_c
         if args.terminal:
-            if fin:
+            if end:
                 # Dos órdenes reales: una con salida visible y otra cuyo efecto se
                 # comprueba desde el shell serie después de cerrar el WM.
                 time.sleep(2)
                 with r.log_lock:
-                    antes = r.log[idx:]
-                vivo_antes_salir = ("[T006-WM-CLIENT] finalizado" not in antes and
-                                    "[T006-CLIENT]" not in antes)
-                comandos = ["echo t006-pty-ok", "echo t006-pty-ok > /tmp/t006-keyboard"]
-                typed_total = sum(len(c) + 1 for c in comandos)
-                print(f"[TIMING] inicio_uart segundos={time.monotonic() - t_lanzamiento:.3f}", flush=True)
-                for comando in comandos:
-                    for ch in comando + "\r":
+                    before = r.log[idx:]
+                alive_before_exit = ("[T006-WM-CLIENT] finalizado" not in before and
+                                    "[T006-CLIENT]" not in before)
+                commands = ["echo t006-pty-ok", "echo t006-pty-ok > /tmp/t006-keyboard"]
+                typed_total = sum(len(c) + 1 for c in commands)
+                print(f"[TIMING] inicio_uart segundos={time.monotonic() - t_launch:.3f}", flush=True)
+                for command in commands:
+                    for ch in command + "\r":
                         r.send_raw(ch)
                     time.sleep(1)
                 typed_ok, _ = r.wait_for_pattern(
@@ -270,52 +270,52 @@ def main() -> int:
                 time.sleep(2)
                 if args.screenshot:
                     args.screenshot.parent.mkdir(parents=True, exist_ok=True)
-                    destino = str(args.screenshot.resolve())
-                    respuesta = r.qmp("screendump", {"filename": destino, "format": "png"})
-                    captura_ok = args.screenshot.is_file() and args.screenshot.stat().st_size > 0
-                    print(f"[INFO] screendump={respuesta!r} archivo={destino}", flush=True)
+                    destination = str(args.screenshot.resolve())
+                    response = r.qmp("screendump", {"filename": destination, "format": "png"})
+                    capture_ok = args.screenshot.is_file() and args.screenshot.stat().st_size > 0
+                    print(f"[INFO] screendump={response!r} archivo={destination}", flush=True)
                 if args.focus_click:
                     # La ventana nativa id=2 ocupa (530,45)-(1000,355). El
                     # retorno usa una parte de Weston no solapada por ella.
-                    inicio_foco = r.get_log_len()
+                    start_focus = r.get_log_len()
                     print("[INFO] clic en ventana nativa x=700 y=150", flush=True)
                     mouse_click_at(r, 700, 150)
-                    foco_fuera, _ = r.wait_for_pattern(
-                        "[T006-FOCUS] enter=0", start_idx=inicio_foco, timeout=15)
+                    focus_outside, _ = r.wait_for_pattern(
+                        "[T006-FOCUS] enter=0", start_idx=start_focus, timeout=15)
                     r.send_raw("z")  # No debe llegar a Weston con foco nativo.
                     time.sleep(1)
                     with r.log_lock:
-                        durante_nativo = r.log[inicio_foco:]
-                    sin_teclas_wayland = "[T006-KEY]" not in durante_nativo
+                        native_during = r.log[start_focus:]
+                    without_keys_wayland = "[T006-KEY]" not in native_during
                     print("[INFO] clic de retorno a Weston x=450 y=400", flush=True)
                     mouse_click_at(r, 450, 400)
-                    foco_dentro, _ = r.wait_for_pattern(
-                        "[T006-FOCUS] enter=1", start_idx=inicio_foco, timeout=15)
-                    comando_foco = "echo t006-focus-ok > /tmp/t006-focus"
-                    typed_total += len(comando_foco) + 1
-                    for ch in comando_foco + "\r":
+                    focus_inside, _ = r.wait_for_pattern(
+                        "[T006-FOCUS] enter=1", start_idx=start_focus, timeout=15)
+                    command_focus = "echo t006-focus-ok > /tmp/t006-focus"
+                    typed_total += len(command_focus) + 1
+                    for ch in command_focus + "\r":
                         r.send_raw(ch)
-                    secuencia_foco, _ = r.wait_for_pattern(
+                    sequence_focus, _ = r.wait_for_pattern(
                         f"secuencia={typed_total}", start_idx=idx, timeout=30)
-                    typed_ok = typed_ok and secuencia_foco
-                    focus_ok = foco_fuera and sin_teclas_wayland and foco_dentro and secuencia_foco
-                    print(f"[INFO] foco_fuera={foco_fuera} sin_teclas_wayland={sin_teclas_wayland} "
-                          f"foco_dentro={foco_dentro} secuencia_foco={secuencia_foco}", flush=True)
+                    typed_ok = typed_ok and sequence_focus
+                    focus_ok = focus_outside and without_keys_wayland and focus_inside and sequence_focus
+                    print(f"[INFO] foco_fuera={focus_outside} sin_teclas_wayland={without_keys_wayland} "
+                          f"foco_dentro={focus_inside} secuencia_foco={sequence_focus}", flush=True)
                     time.sleep(2)
                     if args.screenshot:
-                        captura_foco = args.screenshot.with_name(
+                        capture_focus = args.screenshot.with_name(
                             args.screenshot.stem + "-focus" + args.screenshot.suffix)
-                        respuesta = r.qmp("screendump", {"filename": str(captura_foco.resolve()), "format": "png"})
-                        captura_ok = captura_ok and captura_foco.is_file() and captura_foco.stat().st_size > 0
-                        print(f"[INFO] screendump_foco={respuesta!r} archivo={captura_foco}", flush=True)
+                        response = r.qmp("screendump", {"filename": str(capture_focus.resolve()), "format": "png"})
+                        capture_ok = capture_ok and capture_focus.is_file() and capture_focus.stat().st_size > 0
+                        print(f"[INFO] screendump_foco={response!r} archivo={capture_focus}", flush=True)
                 if args.ctrl_c:
                     # Un sleep largo evita que la prueba pase por expiración:
                     # sin ETX/Control, la orden posterior no puede ejecutarse.
-                    comando_sleep = "sleep 300"
-                    typed_total += len(comando_sleep) + 1
-                    for ch in comando_sleep + "\r":
+                    command_sleep = "sleep 300"
+                    typed_total += len(command_sleep) + 1
+                    for ch in command_sleep + "\r":
                         r.send_raw(ch)
-                    secuencia_sleep, _ = r.wait_for_pattern(
+                    sequence_sleep, _ = r.wait_for_pattern(
                         f"secuencia={typed_total}", start_idx=idx, timeout=30)
                     time.sleep(2)
                     # PS/2 conserva el recorrido físico de la tecla y evita
@@ -323,76 +323,76 @@ def main() -> int:
                     print("[INFO] Ctrl+C PS/2 mediante QMP sendkey", flush=True)
                     hmp(r, "sendkey ctrl-c")
                     typed_total += 1
-                    secuencia_ctrl, _ = r.wait_for_pattern(
+                    sequence_ctrl, _ = r.wait_for_pattern(
                         f"secuencia={typed_total}", start_idx=idx, timeout=30)
-                    comando_ctrl = "echo t006-ctrl-ok > /tmp/t006-ctrl"
-                    typed_total += len(comando_ctrl) + 1
-                    for ch in comando_ctrl + "\r":
+                    command_ctrl = "echo t006-ctrl-ok > /tmp/t006-ctrl"
+                    typed_total += len(command_ctrl) + 1
+                    for ch in command_ctrl + "\r":
                         r.send_raw(ch)
-                    secuencia_orden_ctrl, _ = r.wait_for_pattern(
+                    sequence_command_ctrl, _ = r.wait_for_pattern(
                         f"secuencia={typed_total}", start_idx=idx, timeout=30)
-                    typed_ok = typed_ok and secuencia_sleep and secuencia_ctrl and secuencia_orden_ctrl
-                    ctrl_ok = secuencia_sleep and secuencia_ctrl and secuencia_orden_ctrl
-                    print(f"[INFO] secuencia_sleep={secuencia_sleep} secuencia_ctrl={secuencia_ctrl} "
-                          f"secuencia_orden_ctrl={secuencia_orden_ctrl}", flush=True)
+                    typed_ok = typed_ok and sequence_sleep and sequence_ctrl and sequence_command_ctrl
+                    ctrl_ok = sequence_sleep and sequence_ctrl and sequence_command_ctrl
+                    print(f"[INFO] secuencia_sleep={sequence_sleep} secuencia_ctrl={sequence_ctrl} "
+                          f"secuencia_orden_ctrl={sequence_command_ctrl}", flush=True)
                     time.sleep(2)
                     if args.screenshot:
-                        captura_ctrl = args.screenshot.with_name(
+                        capture_ctrl = args.screenshot.with_name(
                             args.screenshot.stem + "-ctrl" + args.screenshot.suffix)
-                        respuesta = r.qmp("screendump", {"filename": str(captura_ctrl.resolve()), "format": "png"})
-                        captura_ok = captura_ok and captura_ctrl.is_file() and captura_ctrl.stat().st_size > 0
-                        print(f"[INFO] screendump_ctrl={respuesta!r} archivo={captura_ctrl}", flush=True)
+                        response = r.qmp("screendump", {"filename": str(capture_ctrl.resolve()), "format": "png"})
+                        capture_ok = capture_ok and capture_ctrl.is_file() and capture_ctrl.stat().st_size > 0
+                        print(f"[INFO] screendump_ctrl={response!r} archivo={capture_ctrl}", flush=True)
                 # Cierre natural por wl_pointer: se localiza el botón de cierre
                 # dinámicamente sobre la captura vigente (el layout CHRONOS
                 # cambia entre arranques) y se pulsa hasta que el cliente
                 # finalice. El marcador depende del modo: el servidor embebido
                 # de portix-wm avisa con [T006-WM-CLIENT] finalizado; portix-wl
                 # con [T006-DISCONNECT].
-                marcador_cierre = ("[T006-WM-CLIENT] finalizado" if wm
+                marker_closing = ("[T006-WM-CLIENT] finalizado" if wm
                                    else "[T006-DISCONNECT]")
                 # 1) Sonda dentro de la superficie: el clic se reenvía al cliente
                 #    ([T006-BUTTON] con coordenadas locales) y con él se deduce el
                 #    origen de la superficie.
                 print("[INFO] sonda de superficie Weston x=490 y=370", flush=True)
                 with r.log_lock:
-                    sonda_ini = len(r.log)
+                    probe_ini = len(r.log)
                 mouse_click_at(r, 490, 370)
                 time.sleep(1)
                 with r.log_lock:
-                    m = re.findall(r"\[T006-BUTTON\] state=1 x=(-?\d+) y=(-?\d+)", r.log[sonda_ini:])
-                origen = (490 - int(m[-1][0]), 370 - int(m[-1][1])) if m else None
-                print(f"[INFO] origen de superficie deducido: {origen}", flush=True)
+                    m = re.findall(r"\[T006-BUTTON\] state=1 x=(-?\d+) y=(-?\d+)", r.log[probe_ini:])
+                origin = (490 - int(m[-1][0]), 370 - int(m[-1][1])) if m else None
+                print(f"[INFO] origen de superficie deducido: {origin}", flush=True)
                 # 2) Candidatos derivados del origen: el sign_close de la
                 #    decoración de Weston está en el extremo derecho de su barra
                 #    de título, ~local (271,50) en una superficie de 311x315 (el
                 #    clic histórico de nov (602,267)→local(260,47) falló por
                 #    ~18 px al quedarse a la izquierda del signo).
-                esquinas = []
-                if origen:
-                    ox, oy = origen
+                corners = []
+                if origin:
+                    ox, oy = origin
                     # local (258,46) = centro del [X] gris de la decoración del
                     # cliente medido en captura real (abs (600,266) con origen
                     # (342,220)); anillo ±8 px por tolerancia de puntero.
                     for dx, dy in ((258, 46), (250, 46), (266, 46),
                                    (258, 38), (258, 54), (270, 40)):
-                        esquinas.append((ox + dx, oy + dy))
+                        corners.append((ox + dx, oy + dy))
                     # cierre del marco del WM (cuadrado rojo con X) como primer
                     # recurso eficaz: el cliente puede ignorar xdg_toplevel.close
-                    esquinas[0:0] = [(647, 202), (640, 202), (655, 202)]
-                    print(f"[INFO] candidatos de sign_close derivados: {esquinas[:3]}", flush=True)
-                for intento in range(9):
-                    if esquinas:
-                        x, y = esquinas.pop(0)
+                    corners[0:0] = [(647, 202), (640, 202), (655, 202)]
+                    print(f"[INFO] candidatos de sign_close derivados: {corners[:3]}", flush=True)
+                for attempt in range(9):
+                    if corners:
+                        x, y = corners.pop(0)
                     else:
-                        captura = (str(args.screenshot.resolve())
+                        capture = (str(args.screenshot.resolve())
                                    if args.screenshot and args.screenshot.is_file() else None)
-                        candidatos = botones_de_cierre(captura) if captura else [(578, 55)]
-                        x, y = candidatos[0]
+                        candidates = closing_buttons(capture) if capture else [(578, 55)]
+                        x, y = candidates[0]
                     print(f"[INFO] clic QMP en botón de cierre x={x} y={y} "
-                          f"(intento {intento + 1})", flush=True)
+                          f"(intento {attempt + 1})", flush=True)
                     mouse_click_at(r, x, y)
                     pointer_closed, _ = r.wait_for_pattern(
-                        marcador_cierre, start_idx=idx, timeout=4)
+                        marker_closing, start_idx=idx, timeout=4)
                     if pointer_closed:
                         break
                     time.sleep(1)
@@ -401,94 +401,94 @@ def main() -> int:
                     # (el cliente muere tras el borrado de su superficie; el
                     # marcador puede llegar decenas de segundos después).
                     pointer_closed, _ = r.wait_for_pattern(
-                        marcador_cierre, start_idx=idx, timeout=60)
+                        marker_closing, start_idx=idx, timeout=60)
                 if args.screenshot:
                     time.sleep(1)
-                    posterior = args.screenshot.with_name(
+                    later = args.screenshot.with_name(
                         args.screenshot.stem + "-after-click" + args.screenshot.suffix)
-                    respuesta = r.qmp("screendump", {"filename": str(posterior.resolve()), "format": "png"})
-                    print(f"[INFO] screendump_posterior={respuesta!r} archivo={posterior}", flush=True)
+                    response = r.qmp("screendump", {"filename": str(later.resolve()), "format": "png"})
+                    print(f"[INFO] screendump_posterior={response!r} archivo={later}", flush=True)
                 # F12 cierra el escritorio solo como reserva si el puntero no
                 # logró cerrar. Desde T-111 L2, Tab y q irían a bash si la
                 # Terminal tiene el foco; F12 es del WM con cualquier ventana.
-                q_reserva = False
+                q_reserve = False
                 if not pointer_closed:
                     hmp(r, "sendkey f12")
-                    q_reserva = True
+                    q_reserve = True
                 else:
                     r.send_raw("\x15")  # limpia cualquier resto en el shell serie
-                salida_ok, _ = r.wait_for_pattern(
+                output_ok, _ = r.wait_for_pattern(
                     f"[T006-INPUT] teclas_enviadas={typed_total}", start_idx=idx, timeout=30)
-                cliente_salio, _ = r.wait_for_pattern("[T006-CLIENT]", start_idx=idx, timeout=20)
+                client_exited, _ = r.wait_for_pattern("[T006-CLIENT]", start_idx=idx, timeout=20)
                 prompt, _ = r.wait_for_pattern("root@portix:", start_idx=idx, timeout=20)
-                typed_ok = typed_ok and salida_ok and cliente_salio
+                typed_ok = typed_ok and output_ok and client_exited
                 if prompt:
                     r.send_raw("\x15")
                     time.sleep(0.3)
-                    comando_archivo_ok = r.execute_and_verify(
+                    command_file_ok = r.execute_and_verify(
                         "run cat /tmp/t006-keyboard", "t006-pty-ok",
                         "T-006: efecto real del comando escrito por Wayland", timeout=20)
                     if args.focus_click:
-                        comando_focus_ok = r.execute_and_verify(
+                        command_focus_ok = r.execute_and_verify(
                             "run cat /tmp/t006-focus", "t006-focus-ok",
                             "T-006: comando tras recuperar foco por clic", timeout=20)
                     if args.ctrl_c:
-                        comando_ctrl_ok = r.execute_and_verify(
+                        command_ctrl_ok = r.execute_and_verify(
                             "run cat /tmp/t006-ctrl", "t006-ctrl-ok",
                             "T-006: orden ejecutada tras Ctrl+C", timeout=20)
             else:
                 prompt = False
         else:
             # Los clientes de una pasada deben terminar y el WM debe regresar al prompt.
-            if fin:
-                fin2, _ = r.wait_for_pattern("status=0", start_idx=idx, timeout=20)
-                fin = fin and fin2
+            if end:
+                end2, _ = r.wait_for_pattern("status=0", start_idx=idx, timeout=20)
+                end = end and end2
             prompt, _ = r.wait_for_pattern("root@portix:", start_idx=idx, timeout=20)
         with r.log_lock:
-            texto = r.log[idx:]
+            text = r.log[idx:]
         if args.serial:
             args.serial.parent.mkdir(parents=True, exist_ok=True)
-            args.serial.write_text(texto, encoding="utf-8")
-        for linea in texto.splitlines():
-            if "T006" in linea or "simple-shm exiting" in linea:
-                print(linea, flush=True)
+            args.serial.write_text(text, encoding="utf-8")
+        for line in text.splitlines():
+            if "T006" in line or "simple-shm exiting" in line:
+                print(line, flush=True)
 
         app_id = ("org.freedesktop.weston.wayland-terminal" if args.terminal
                   else "org.freedesktop.weston.simple-shm")
-        requisitos = {
+        requirements = {
             "socket AF_UNIX": ("[T006-WM-READY] AF_UNIX /tmp/wayland-0" if wm
-                               else "[T006-READY] AF_UNIX /tmp/wayland-0") in texto,
-            "bind wl_shm": "interfaz=wl_shm" in texto,
-            "pool memfd": "[T006-SHM] pool=" in texto,
-            "configure": "[T006-CONFIGURE]" in texto and (wm or "ack_configure" in texto),
-            "create_buffer Debian": wm or "create_buffer" in texto,
-            "frame no uniforme": "no_uniforme=true" in texto,
-            "segundo frame de salida PTY": not args.terminal or texto.count("[T006-FRAME]") >= 2,
-            "ventana Debian": f"app_id={app_id}" in texto,
-            "PASS compositor": paso in texto,
-            "cliente status=0": (bool(re.search(r"\[T006-CLIENT\] pid=\d+ status=0", texto))
-                                      if args.terminal else "status=0" in texto),
+                               else "[T006-READY] AF_UNIX /tmp/wayland-0") in text,
+            "bind wl_shm": "interfaz=wl_shm" in text,
+            "pool memfd": "[T006-SHM] pool=" in text,
+            "configure": "[T006-CONFIGURE]" in text and (wm or "ack_configure" in text),
+            "create_buffer Debian": wm or "create_buffer" in text,
+            "frame no uniforme": "no_uniforme=true" in text,
+            "segundo frame de salida PTY": not args.terminal or text.count("[T006-FRAME]") >= 2,
+            "ventana Debian": f"app_id={app_id}" in text,
+            "PASS compositor": step in text,
+            "cliente status=0": (bool(re.search(r"\[T006-CLIENT\] pid=\d+ status=0", text))
+                                      if args.terminal else "status=0" in text),
             "prompt": prompt,
-            "cliente interactivo vivo antes de cerrar": not args.terminal or vivo_antes_salir,
-            "keymap XKB por SCM_RIGHTS": not args.terminal or "[T006-KEYMAP]" in texto,
-            "foco wl_keyboard": not args.terminal or "[T006-FOCUS] enter=1" in texto,
+            "cliente interactivo vivo antes de cerrar": not args.terminal or alive_before_exit,
+            "keymap XKB por SCM_RIGHTS": not args.terminal or "[T006-KEYMAP]" in text,
+            "foco wl_keyboard": not args.terminal or "[T006-FOCUS] enter=1" in text,
             "foco por clic nativo/Wayland": focus_ok,
-            "Ctrl+C con modificador Control": not args.ctrl_c or "ascii=3 key=46 modificadores=4" in texto,
+            "Ctrl+C con modificador Control": not args.ctrl_c or "ascii=3 key=46 modificadores=4" in text,
             "VINTR señaliza grupo PTY": not args.ctrl_c or re.search(
-                r"\[PTY\] VINTR -> SIGINT grupo=\d+ procesos=[1-9]\d*", texto) is not None,
-            "Enter conserva KEY_ENTER": not args.ctrl_c or "ascii=10 key=28 modificadores=0" in texto,
+                r"\[PTY\] VINTR -> SIGINT grupo=\d+ procesos=[1-9]\d*", text) is not None,
+            "Enter conserva KEY_ENTER": not args.ctrl_c or "ascii=10 key=28 modificadores=0" in text,
             "secuencia sleep/Ctrl+C/orden": ctrl_ok,
             "puntero press/release": (not args.terminal or
-                ("[T006-BUTTON] state=1" in texto and "[T006-BUTTON] state=0" in texto)),
+                ("[T006-BUTTON] state=1" in text and "[T006-BUTTON] state=0" in text)),
             "cierre natural por wl_pointer": not args.terminal or pointer_closed,
             "comandos, foco de salida y cierre": not args.terminal or typed_ok,
-            "archivo creado por shell PTY": not args.terminal or comando_archivo_ok,
-            "archivo tras recuperar foco": comando_focus_ok,
-            "archivo tras Ctrl+C": comando_ctrl_ok,
-            "sin fallo posterior del compositor": not args.terminal or "[T006-WM-FAIL]" not in texto,
+            "archivo creado por shell PTY": not args.terminal or command_file_ok,
+            "archivo tras recuperar foco": command_focus_ok,
+            "archivo tras Ctrl+C": command_ctrl_ok,
+            "sin fallo posterior del compositor": not args.terminal or "[T006-WM-FAIL]" not in text,
             "sin syscall Linux ausente": (not args.terminal or
-                "[ABI] syscall Linux sin traduccion" not in texto),
-            "captura QMP": captura_ok,
+                "[ABI] syscall Linux sin traduccion" not in text),
+            "captura QMP": capture_ok,
         }
         if args.terminal:
             # Veredicto determinista del cierre por puntero: el marcador puede
@@ -497,7 +497,7 @@ def main() -> int:
             # la 'q' no hizo falta, o (b) la captura previa a la 'q' muestra la
             # ventana ya cerrada.
             if not pointer_closed:
-                posterior_ok = False
+                later_ok = False
                 try:
                     if args.screenshot:
                         post = args.screenshot.with_name(
@@ -506,32 +506,32 @@ def main() -> int:
                             from PIL import Image
                             im = Image.open(post).convert("RGB")
                             px = im.load()
-                            grises = sum(1 for y in range(250, 480, 4) for x in range(380, 620, 4)
+                            gray = sum(1 for y in range(250, 480, 4) for x in range(380, 620, 4)
                                          if 40 < px[x, y][0] < 130 and
                                             abs(px[x, y][0] - px[x, y][1]) < 8 and
                                             abs(px[x, y][1] - px[x, y][2]) < 8)
-                            posterior_ok = grises < 15  # sin decoración gris = ventana cerrada
-                            print(f"[INFO] tras_clics_grises={grises} ventana_cerrada={posterior_ok}",
+                            later_ok = gray < 15  # sin decoración gris = ventana cerrada
+                            print(f"[INFO] tras_clics_grises={gray} ventana_cerrada={later_ok}",
                                   flush=True)
                 except Exception as e:
                     print(f"[INFO] analisis tras clics no disponible: {e}", flush=True)
-                if posterior_ok:
+                if later_ok:
                     pointer_closed = True
-                elif marcador_cierre in texto and not q_reserva:
+                elif marker_closing in text and not q_reserve:
                     pointer_closed = True
-            requisitos["cierre natural por wl_pointer"] = not args.terminal or pointer_closed
-            print(f"[INFO] frames_observados={texto.count('[T006-FRAME]')} teclas_esperadas={typed_total} "
+            requirements["cierre natural por wl_pointer"] = not args.terminal or pointer_closed
+            print(f"[INFO] frames_observados={text.count('[T006-FRAME]')} teclas_esperadas={typed_total} "
                   f"cierre_puntero={pointer_closed} foco_clic={focus_ok} ctrl_c={ctrl_ok}", flush=True)
-        malos = [nombre for nombre, ok in requisitos.items() if not ok]
-        if not fin or malos:
-            print("[FAIL] corte Wayland incompleto: " + ", ".join(malos), flush=True)
-            print("--- últimos 6000 bytes serie ---\n" + texto[-6000:], flush=True)
+        bad = [name for name, ok in requirements.items() if not ok]
+        if not end or bad:
+            print("[FAIL] corte Wayland incompleto: " + ", ".join(bad), flush=True)
+            print("--- últimos 6000 bytes serie ---\n" + text[-6000:], flush=True)
             rc = 2
         else:
             if args.terminal:
-                detalle = (", foco por clic verificado" if args.focus_click else "")
-                detalle += (", Ctrl+C verificado" if args.ctrl_c else "")
-                print(f"[PASS] T-006 terminal: teclado ejecutó comandos{detalle} y wl_pointer cerró weston-terminal con status 0", flush=True)
+                detail = (", foco por clic verificado" if args.focus_click else "")
+                detail += (", Ctrl+C verificado" if args.ctrl_c else "")
+                print(f"[PASS] T-006 terminal: teclado ejecutó comandos{detail} y wl_pointer cerró weston-terminal con status 0", flush=True)
             elif wm:
                 print("[PASS] T-006 WM: Debian compuso un frame wl_shm real en una ventana de portix-wm", flush=True)
             else:

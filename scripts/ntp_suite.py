@@ -12,51 +12,51 @@ import struct
 import threading
 import time
 
-PUERTO = 10123
-_estado = {"sock": None, "consultas": 0}
+PORT = 10123
+_state = {"sock": None, "consultas": 0}
 
 
-def iniciar():
+def start():
     """Arranca (una vez por proceso) el servidor NTP de la suite; devuelve si escucha."""
-    if _estado["sock"] is not None:
+    if _state["sock"] is not None:
         return True
     try:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.bind(("127.0.0.1", PUERTO))
+        sock.bind(("127.0.0.1", PORT))
     except OSError as e:
-        print(f"[NTP] AVISO: no se pudo abrir 127.0.0.1:{PUERTO}/udp ({e}); TEST 2754/2755 fallarán")
+        print(f"[NTP] AVISO: no se pudo abrir 127.0.0.1:{PORT}/udp ({e}); TEST 2754/2755 fallarán")
         return False
-    _estado["sock"] = sock
+    _state["sock"] = sock
 
-    def _ntp_ahora():
+    def _ntp_now():
         t = time.time() + 2_208_988_800
         seg = int(t)
         return struct.pack("!II", seg & 0xFFFFFFFF, int((t - seg) * (1 << 32)) & 0xFFFFFFFF)
 
-    def _atender():
+    def _serve():
         while True:
             try:
-                datos, origen = sock.recvfrom(512)
+                data, origin = sock.recvfrom(512)
             except OSError:
                 return
-            if len(datos) < 48 or (datos[0] & 0x07) != 3:
+            if len(data) < 48 or (data[0] & 0x07) != 3:
                 continue  # no es una petición de cliente NTP
-            recibido = _ntp_ahora()
-            vn = (datos[0] >> 3) & 0x07 or 4
-            cabecera = struct.pack("!BBbb", (vn << 3) | 4, 2, datos[2], -20)  # LI=0, modo 4, stratum 2
-            cabecera += struct.pack("!II", 0, 0) + b"PRTX"  # retardo/dispersión raíz, refid
-            resp = cabecera + recibido + datos[40:48] + recibido + _ntp_ahora()
+            received = _ntp_now()
+            vn = (data[0] >> 3) & 0x07 or 4
+            header = struct.pack("!BBbb", (vn << 3) | 4, 2, data[2], -20)  # LI=0, modo 4, stratum 2
+            header += struct.pack("!II", 0, 0) + b"PRTX"  # retardo/dispersión raíz, refid
+            resp = header + received + data[40:48] + received + _ntp_now()
             try:
-                sock.sendto(resp, origen)
-                _estado["consultas"] += 1
+                sock.sendto(resp, origin)
+                _state["consultas"] += 1
             except OSError:
                 pass
 
-    threading.Thread(target=_atender, daemon=True, name="ntp-suite").start()
+    threading.Thread(target=_serve, daemon=True, name="ntp-suite").start()
     return True
 
 
-def consultas():
+def queries():
     """Respuestas enviadas desde que arrancó el servidor."""
-    return _estado["consultas"]
+    return _state["consultas"]
 

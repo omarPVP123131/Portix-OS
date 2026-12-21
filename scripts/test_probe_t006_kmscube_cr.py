@@ -12,22 +12,22 @@ import unittest
 from unittest import mock
 import zlib
 
-import probe_t006_kmscube_cr as sonda
+import probe_t006_kmscube_cr as probe
 from probe_t006_kmscube_cr import (
     MARKER,
-    cierre_aceptable,
-    conservacion_fallida,
-    lider_vivo_tras_copia,
-    verificar_captura,
+    acceptable_closing,
+    failed_retention,
+    leader_alive_after_copy,
+    verify_capture,
 )
 
 CREATE = "[PROC] PROC: create PID=3 name='/usr/bin/kmscube'\n"
-COPIA = MARKER + "\n"
+COPY = MARKER + "\n"
 EXIT = "[PROC] PROC: exit PID=3 name='/usr/bin/kmscube' code=0\n"
-CONSOLA = "[RUN] de vuelta en la consola\n"
+CONSOLE = "[RUN] de vuelta en la consola\n"
 
 
-def png_prueba(path: Path, variado: bool) -> None:
+def png_test(path: Path, varied: bool) -> None:
     """Fixture artificial de 32×32, sólo para probar el detector de variedad."""
     def chunk(kind: bytes, data: bytes) -> bytes:
         return (struct.pack(">I", len(data)) + kind + data +
@@ -37,82 +37,82 @@ def png_prueba(path: Path, variado: bool) -> None:
     for _ in range(32):
         pixels.append(0)
         for x in range(32):
-            pixels.extend((x * 7 if variado else 42, 0, 0))
+            pixels.extend((x * 7 if varied else 42, 0, 0))
     path.write_bytes(b"\x89PNG\r\n\x1a\n" +
                      chunk(b"IHDR", struct.pack(">IIBBBBB", 32, 32, 8, 2, 0, 0, 0)) +
                      chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
 
 
-class CapturaConProcesoVivo(unittest.TestCase):
-    def test_acepta_copia_posterior_a_creacion_con_lider_vivo(self):
-        self.assertEqual(lider_vivo_tras_copia(CREATE + COPIA), "3")
+class CaptureWithAliveProcess(unittest.TestCase):
+    def test_accepts_copy_later_to_creation_with_leader_alive(self):
+        self.assertEqual(leader_alive_after_copy(CREATE + COPY), "3")
 
-    def test_rechaza_copia_sin_creacion_o_fuera_de_orden(self):
-        for text in (COPIA, CREATE, COPIA + CREATE):
+    def test_rejects_copy_without_creation_or_outside_of_command(self):
+        for text in (COPY, CREATE, COPY + CREATE):
             with self.subTest(text=text):
-                self.assertIsNone(lider_vivo_tras_copia(text))
+                self.assertIsNone(leader_alive_after_copy(text))
 
-    def test_rechaza_captura_tras_exit_o_regreso_a_consola(self):
-        for text in (CREATE + COPIA + EXIT, CREATE + COPIA + CONSOLA):
+    def test_rejects_capture_after_exit_or_return_to_console(self):
+        for text in (CREATE + COPY + EXIT, CREATE + COPY + CONSOLE):
             with self.subTest(text=text):
-                self.assertIsNone(lider_vivo_tras_copia(text))
+                self.assertIsNone(leader_alive_after_copy(text))
 
-    def test_otro_pid_no_se_confunde_con_el_lider(self):
-        otro = "[PROC] PROC: exit PID=30 name='/usr/bin/kmscube' code=137\n"
-        self.assertEqual(lider_vivo_tras_copia(CREATE + COPIA + otro), "3")
+    def test_other_pid_no_confuses_with_leader(self):
+        other = "[PROC] PROC: exit PID=30 name='/usr/bin/kmscube' code=137\n"
+        self.assertEqual(leader_alive_after_copy(CREATE + COPY + other), "3")
 
-    def test_cierre_requiere_lider_cero_render_y_consola_sin_interrupcion(self):
-        bueno = CREATE + COPIA + "Rendered 1 frames\n" + EXIT + CONSOLA
-        self.assertTrue(cierre_aceptable(bueno, "3"))
-        for malo in (
-            bueno.replace("Rendered 1 frames", "Rendered 0 frames"),
-            bueno.replace("code=0", "code=1"),
-            bueno.replace("code=0", "code=01"),
-            bueno.replace("PID=3 name='/usr/bin/kmscube' code=0", "PID=30 name='/usr/bin/kmscube' code=0"),
-            bueno.replace(CONSOLA, ""),
-            bueno + "user interrupted!\n",
+    def test_closing_requires_leader_zero_render_and_console_without_interrupt(self):
+        good = CREATE + COPY + "Rendered 1 frames\n" + EXIT + CONSOLE
+        self.assertTrue(acceptable_closing(good, "3"))
+        for bad in (
+            good.replace("Rendered 1 frames", "Rendered 0 frames"),
+            good.replace("code=0", "code=1"),
+            good.replace("code=0", "code=01"),
+            good.replace("PID=3 name='/usr/bin/kmscube' code=0", "PID=30 name='/usr/bin/kmscube' code=0"),
+            good.replace(CONSOLE, ""),
+            good + "user interrupted!\n",
         ):
-            with self.subTest(text=malo):
-                self.assertFalse(cierre_aceptable(malo, "3"))
+            with self.subTest(text=bad):
+                self.assertFalse(acceptable_closing(bad, "3"))
 
-    def test_uniformidad_no_sustituye_la_prueba_de_ventana_temporal(self):
+    def test_uniformity_no_replaces_test_of_window_temp(self):
         with tempfile.TemporaryDirectory() as temp:
             image = Path(temp) / "fixture.png"
-            png_prueba(image, False)
+            png_test(image, False)
             with self.assertRaises(AssertionError):
-                verificar_captura(image)
-            png_prueba(image, True)
+                verify_capture(image)
+            png_test(image, True)
             with contextlib.redirect_stdout(io.StringIO()):
-                verificar_captura(image)
+                verify_capture(image)
             # Una imagen multicolor de escritorio después del cierre no vale.
-            self.assertIsNone(lider_vivo_tras_copia(CREATE + COPIA + EXIT))
+            self.assertIsNone(leader_alive_after_copy(CREATE + COPY + EXIT))
 
 
-class Conservacion(unittest.TestCase):
-    def test_sin_archivo_destino_es_fallo(self):
+class Retention(unittest.TestCase):
+    def test_without_file_destination_is_failure(self):
         with tempfile.TemporaryDirectory() as temp:
-            self.assertTrue(conservacion_fallida(SimpleNamespace(results={}), Path(temp) / "img"))
+            self.assertTrue(failed_retention(SimpleNamespace(results={}), Path(temp) / "img"))
 
-    def test_fallo_de_copia_no_se_oculta_aunque_exista_archivo_parcial(self):
+    def test_failure_of_copy_no_hidden_although_exists_file_partial(self):
         with tempfile.TemporaryDirectory() as temp:
             image = Path(temp) / "img"
             image.write_bytes(b"parcial")
             runner = SimpleNamespace(results={"T-030: imagen conservada correctamente": False})
-            self.assertTrue(conservacion_fallida(runner, image))
+            self.assertTrue(failed_retention(runner, image))
             runner.results.clear()
-            self.assertFalse(conservacion_fallida(runner, image))
+            self.assertFalse(failed_retention(runner, image))
 
 
-class FlujoDeLaSonda(unittest.TestCase):
+class ProbeFlow(unittest.TestCase):
     """Ejercita main con QMP simulado; no sustituye la prueba real en QEMU."""
 
-    def ejecutar(self, tarde=False, falla_preservacion=False):
-        class RunnerFalso:
+    def run_probe(self, late=False, fails_preservation=False):
+        class FakeRunner:
             def __init__(self, *_args, **_kwargs):
                 self.log = ""
                 self.log_lock = threading.Lock()
                 self.results = {}
-                self.capturas = 0
+                self.captures = 0
 
             def start_http_server(self, **_kwargs):
                 pass
@@ -128,24 +128,24 @@ class FlujoDeLaSonda(unittest.TestCase):
 
             def wait_for_pattern(self, pattern, **_kwargs):
                 if pattern == "[RUN] de vuelta en la consola":
-                    self.log += "Rendered 1 frames\n" + EXIT + CONSOLA
+                    self.log += "Rendered 1 frames\n" + EXIT + CONSOLE
                 return True, ""
 
             def send_raw(self, _command):
-                self.log += CREATE + COPIA
+                self.log += CREATE + COPY
 
             def qmp(self, action, params=None):
-                if action == "stop" and tarde:
+                if action == "stop" and late:
                     self.log += EXIT
                 if action == "query-status":
                     return b'{"return":{"status":"paused"}}'
                 if action == "screendump":
-                    self.capturas += 1
-                    png_prueba(Path(params["filename"]), True)
+                    self.captures += 1
+                    png_test(Path(params["filename"]), True)
                 return b'{"return":{}}'
 
             def close(self):
-                if falla_preservacion:
+                if fails_preservation:
                     self.results["T-030: imagen conservada correctamente"] = False
 
         with tempfile.TemporaryDirectory() as temp:
@@ -154,35 +154,35 @@ class FlujoDeLaSonda(unittest.TestCase):
             client = root / "kmscube"
             image.write_bytes(b"imagen de fixture")
             client.write_bytes(b"cliente de fixture")
-            runner = RunnerFalso()
+            runner = FakeRunner()
             argv = ["sonda", "--img", str(image), "--reuse", "--capture", str(root / "foto.png")]
-            if falla_preservacion:
+            if fails_preservation:
                 argv += ["--preserve", str(root / "preservada.img")]
             stdout = io.StringIO()
-            with mock.patch.object(sonda, "CLIENT", client), \
-                 mock.patch.object(sonda, "CLIENT_SHA", hashlib.sha256(client.read_bytes()).hexdigest()), \
-                 mock.patch.object(sonda, "dentro_de_dist", return_value=True), \
-                 mock.patch.object(sonda, "PortixHeadlessRunner", return_value=runner), \
-                 mock.patch.object(sonda.time, "sleep"), \
-                 mock.patch("sys.argv", argv), mock.patch.dict(sonda.os.environ), \
+            with mock.patch.object(probe, "CLIENT", client), \
+                 mock.patch.object(probe, "CLIENT_SHA", hashlib.sha256(client.read_bytes()).hexdigest()), \
+                 mock.patch.object(probe, "inside_dist", return_value=True), \
+                 mock.patch.object(probe, "PortixHeadlessRunner", return_value=runner), \
+                 mock.patch.object(probe.time, "sleep"), \
+                 mock.patch("sys.argv", argv), mock.patch.dict(probe.os.environ), \
                  contextlib.redirect_stdout(stdout):
-                rc = sonda.main()
-            return rc, runner.capturas, stdout.getvalue()
+                rc = probe.main()
+            return rc, runner.captures, stdout.getvalue()
 
-    def test_si_lider_sale_antes_del_stop_no_hay_screendump(self):
-        rc, capturas, _ = self.ejecutar(tarde=True)
+    def test_if_leader_exits_before_of_stop_no_there_is_screendump(self):
+        rc, captures, _ = self.run_probe(late=True)
         self.assertEqual(rc, 5)
-        self.assertEqual(capturas, 0)
+        self.assertEqual(captures, 0)
 
-    def test_si_falla_preservacion_main_devuelve_seis(self):
-        rc, capturas, output = self.ejecutar(falla_preservacion=True)
-        self.assertEqual(capturas, 1)
+    def test_if_fails_preservation_main_returns_six(self):
+        rc, captures, output = self.run_probe(fails_preservation=True)
+        self.assertEqual(captures, 1)
         self.assertEqual(rc, 6)
         self.assertIn("imagen solicitada no se conservó", output)
 
-    def test_flujo_exitoso_simulado_devuelve_cero(self):
-        rc, capturas, _ = self.ejecutar()
-        self.assertEqual((rc, capturas), (0, 1))
+    def test_flow_successful_simulated_returns_zero(self):
+        rc, captures, _ = self.run_probe()
+        self.assertEqual((rc, captures), (0, 1))
 
 
 if __name__ == "__main__":

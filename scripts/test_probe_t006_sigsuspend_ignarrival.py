@@ -1,5 +1,5 @@
 import unittest
-from probe_t006_sigsuspend_ignarrival import NAME,READY,BLOCKED,PASS,OLD,evaluar
+from probe_t006_sigsuspend_ignarrival import NAME,READY,BLOCKED,PASS,OLD,evaluate
 
 def sample(control=False):
     parent,child=3,4
@@ -10,21 +10,21 @@ def sample(control=False):
             f"PROC: exit PID={child} name='{NAME}' code={sub} \n{marker}\n"
             f"PROC: exit PID={parent} name='{NAME}' code={leader} \n")
 
-class TestIgnoradaAlLlegar(unittest.TestCase):
-    def test_candidato_y_control_exigen_resultados_opuestos(self):
-        self.assertTrue(evaluar(sample(),True,False)[0])
-        self.assertTrue(evaluar(sample(True),True,True)[0])
-        self.assertFalse(evaluar(sample(True),True,False)[0])
-        self.assertFalse(evaluar(sample(),True,True)[0])
-    def test_exige_senales_bloqueadas(self):
-        self.assertFalse(evaluar(sample().replace(BLOCKED,''),True,False)[0])
-    def test_exige_cesion_y_no_solo_child(self):
-        self.assertFalse(evaluar(sample().replace('PID 3 → 4','PID 3 → 9'),True,False)[0])
-        self.assertFalse(evaluar(sample().replace('PID=4 name=', 'PID=8 name='),True,False)[0])
-    def test_exige_lider_y_consola(self):
-        self.assertFalse(evaluar(sample().replace('PID=3 name=', 'PID=8 name=',1),True,False)[0])
-        self.assertFalse(evaluar(sample(),False,False)[0])
-    def test_rechaza_fallos_intercalados(self):
-        self.assertFalse(evaluar(sample()+'[T006-SIGSUSPEND-IGA-FAIL]',True,False)[0])
-        self.assertFalse(evaluar(sample(True)+'[T006-SIGSUSPEND-IGA-FAIL]',True,True)[0])
+class TestIgnoredToArrive(unittest.TestCase):
+    def test_candidate_and_control_require_results_opposite(self):
+        self.assertTrue(evaluate(sample(),True,False)[0])
+        self.assertTrue(evaluate(sample(True),True,True)[0])
+        self.assertFalse(evaluate(sample(True),True,False)[0])
+        self.assertFalse(evaluate(sample(),True,True)[0])
+    def test_requires_signals_blocked(self):
+        self.assertFalse(evaluate(sample().replace(BLOCKED,''),True,False)[0])
+    def test_requires_handover_and_no_only_child(self):
+        self.assertFalse(evaluate(sample().replace('PID 3 → 4','PID 3 → 9'),True,False)[0])
+        self.assertFalse(evaluate(sample().replace('PID=4 name=', 'PID=8 name='),True,False)[0])
+    def test_requires_leader_and_console(self):
+        self.assertFalse(evaluate(sample().replace('PID=3 name=', 'PID=8 name=',1),True,False)[0])
+        self.assertFalse(evaluate(sample(),False,False)[0])
+    def test_rejects_failures_interleaved(self):
+        self.assertFalse(evaluate(sample()+'[T006-SIGSUSPEND-IGA-FAIL]',True,False)[0])
+        self.assertFalse(evaluate(sample(True)+'[T006-SIGSUSPEND-IGA-FAIL]',True,True)[0])
 if __name__=='__main__': unittest.main()

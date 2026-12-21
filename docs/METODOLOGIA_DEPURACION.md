@@ -117,7 +117,7 @@ dispara forensia (seccion 6), no un reinicio a ciegas.
 | `scripts/safe_qmp.py` | Consultas QMP puntuales con plazo. |
 | `nm kernel/target/x86_64-portix/release/kernel` | Simbolos del kernel ACTUAL (los enmanglados de Rust los resuelve forensics.py; `/tmp/syms.txt` es historia). |
 | `grep -a` / `python3` con `errors='replace'` | Logs mixtos texto/binario. Jamas `open(img).read()` completo. |
-| Screendump QMP (`capturar_png`) | Evidencia visual: se genera en la misma corrida que la prueba. |
+| Screendump QMP (`capture_png`) | Evidencia visual: se genera en la misma corrida que la prueba. |
 | `build/dist/kernel.elf` (release: `kernel.elf.xz`) | (2.1.0) Nucleo con tablas de lineas: `addr2line -f -C -e kernel.elf 0xffffffff8012abcd` traduce el RIP de un `#PF` o panico a funcion y linea; `gdb kernel.elf` + `qemu ... -s -S` para depurar en vivo. |
 | `dmesg [N\|-g TEXTO]`, `/var/log/dmesg` | (2.1.0) Registro del nucleo desde el propio sistema, sin cable serie: anillo de 128 KiB en la consola del núcleo; se guarda en `/var/log/dmesg` al llegar a PID 1. |
 | `debug on\|off`, `/etc/portix/debug` | (2.1.0) Trazas detalladas en caliente o desde el arranque (si el fichero existe en la raiz). |

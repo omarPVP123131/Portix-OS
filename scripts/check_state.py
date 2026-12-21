@@ -9,7 +9,7 @@ curso y el último total certificado. Esta comprobación falla si:
 - `readme.md` no cita el último total certificado y su run en «Estado ahora»;
 - la cabecera de `[Sin publicar]` del CHANGELOG no cita el último total certificado y su run;
 - un documento vigente escribe un total «NNNN/NNNN» distinto del certificado. Las excepciones son
-  los documentos que citan totales viejos a propósito (lista `HISTORICOS`, cada uno con su motivo)
+  los documentos que citan totales viejos a propósito (lista `HISTORICAL`, cada uno con su motivo)
   y las filas de la sección «## Historial» de las RFC, que es un registro que solo crece y en el
   que cada fila lleva el total de su momento (el resto de la RFC sí se comprueba), y los totales
   seguidos de «en la run N» (T-229): son el resultado de esa run, no la cifra de hoy;
@@ -24,11 +24,11 @@ import re
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
-ESTADO = RAIZ / "docs" / "estado.json"
+ROOT = Path(__file__).resolve().parents[1]
+STATE = ROOT / "docs" / "estado.json"
 
 # Documentos vigentes que pueden citar totales antiguos, con el motivo.
-HISTORICOS = {
+HISTORICAL = {
     "CHANGELOG.md": "registro de cada versión: cada entrada lleva el total de su momento",
     "docs/VERSIONADO.md": "tabla de versiones publicadas, cada una con su total",
     "docs/PRUEBAS_PENDIENTES_TEST_POSIX.md": "historia de cada prueba; se generará desde test_posix",
@@ -40,102 +40,102 @@ TOTAL = re.compile(r"(?<![\d.])(\d{4})/(\d{4})(?:/(\d+))?(?!\d|\.\d)")
 WITH_RUN = re.compile(r"(?<![\d.])\d{4}/\d{4}(?:/\d+)?,? en la run \d+")
 
 
-def cargar(raiz: Path = RAIZ) -> dict:
-    datos = json.loads((raiz / "docs" / "estado.json").read_text(encoding="utf-8"))
+def load(root: Path = ROOT) -> dict:
+    data = json.loads((root / "docs" / "estado.json").read_text(encoding="utf-8"))
     for c in ("version_publicada", "version_en_desarrollo", "etapa_en_curso", "certificacion"):
-        if c not in datos:
+        if c not in data:
             raise ValueError(f"docs/estado.json: falta «{c}»")
     for c in ("total", "fallos", "commit", "run"):
-        if c not in datos["certificacion"]:
+        if c not in data["certificacion"]:
             raise ValueError(f"docs/estado.json: falta «certificacion.{c}»")
-    return datos
+    return data
 
 
-def vigentes(raiz: Path) -> list[Path]:
-    fs = [raiz / n for n in ("readme.md", "ROADMAP.md", "QUICKSTART.md", "CONTRIBUTING.md",
+def current(root: Path) -> list[Path]:
+    fs = [root / n for n in ("readme.md", "ROADMAP.md", "QUICKSTART.md", "CONTRIBUTING.md",
                              "PREREQUISITES.md", "CHANGELOG.md")]
-    fs += sorted((raiz / "docs").glob("*.md")) + [raiz / "docs" / "index.mdx"]
-    fs += sorted((raiz / "docs" / "plan").rglob("*.md"))
+    fs += sorted((root / "docs").glob("*.md")) + [root / "docs" / "index.mdx"]
+    fs += sorted((root / "docs" / "plan").rglob("*.md"))
     return [f for f in fs if f.is_file()]
 
 
-def comprobar(raiz: Path = RAIZ) -> list[str]:
+def check(root: Path = ROOT) -> list[str]:
     try:
-        e = cargar(raiz)
+        e = load(root)
     except (OSError, ValueError) as ex:
         return [str(ex)]
-    errores: list[str] = []
-    pub, dev, etapa = e["version_publicada"], e["version_en_desarrollo"], e["etapa_en_curso"]
+    errors: list[str] = []
+    pub, dev, stage = e["version_publicada"], e["version_en_desarrollo"], e["etapa_en_curso"]
     cert = e["certificacion"]
     total = cert["total"]
 
-    vrs = raiz / "kernel" / "src" / "version.rs"
+    vrs = root / "kernel" / "src" / "version.rs"
     if vrs.is_file():
         # T-232: una preversión (2.2.0-alpha.N, 2.2.0-rc.N) cuenta como la versión en desarrollo.
         m = re.search(r'PORTIX_VERSION: &str = "(\d+\.\d+\.\d+)(-(?:alpha|rc)\.\d+)?"', vrs.read_text(encoding="utf-8"))
-        codigo = (m[1] + (m[2] or "")) if m else "?"
+        code = (m[1] + (m[2] or "")) if m else "?"
         if not m or (m[1] not in (pub, dev)) or (m[2] and m[1] != dev):
-            errores.append(f"kernel/src/version.rs: {codigo} no es ni {pub} ni {dev} ni una preversión de {dev}")
+            errors.append(f"kernel/src/version.rs: {code} no es ni {pub} ni {dev} ni una preversión de {dev}")
 
-    def leer(rel: str) -> str:
-        p = raiz / rel
+    def read(rel: str) -> str:
+        p = root / rel
         return p.read_text(encoding="utf-8") if p.is_file() else ""
 
-    readme = leer("readme.md")
+    readme = read("readme.md")
     if f"badge/versión-v{pub}-" not in readme:
-        errores.append(f"readme.md: la insignia de versión no es v{pub}")
+        errors.append(f"readme.md: la insignia de versión no es v{pub}")
     if f"**Versión publicada:** v{pub}" not in readme:
-        errores.append(f"readme.md: falta «**Versión publicada:** v{pub}»")
+        errors.append(f"readme.md: falta «**Versión publicada:** v{pub}»")
     if f"**En desarrollo:** {dev}" not in readme:
-        errores.append(f"readme.md: falta «**En desarrollo:** {dev}»")
-    if f"**Etapa en curso:** {etapa}" not in readme:
-        errores.append(f"readme.md: falta «**Etapa en curso:** {etapa}»")
+        errors.append(f"readme.md: falta «**En desarrollo:** {dev}»")
+    if f"**Etapa en curso:** {stage}" not in readme:
+        errors.append(f"readme.md: falta «**Etapa en curso:** {stage}»")
     if f"**{total}/{total}/{cert['fallos']}**" not in readme or str(cert["run"]) not in readme:
-        errores.append(f"readme.md: «Estado ahora» no cita {total}/{total}/{cert['fallos']} ni el run {cert['run']}")
-    roadmap = leer("ROADMAP.md")
+        errors.append(f"readme.md: «Estado ahora» no cita {total}/{total}/{cert['fallos']} ni el run {cert['run']}")
+    roadmap = read("ROADMAP.md")
     for txt in (f"**Versión publicada:** {pub}", f"**en desarrollo:** {dev}",
-                f"**etapa en curso:** {etapa} "):
+                f"**etapa en curso:** {stage} "):
         if txt not in roadmap:
-            errores.append(f"ROADMAP.md: falta «{txt.strip()}»")
-    index = leer("docs/index.mdx")
+            errors.append(f"ROADMAP.md: falta «{txt.strip()}»")
+    index = read("docs/index.mdx")
     if f"publicada es la **{pub}**" not in index or f"la **{dev}** está en desarrollo" not in index:
-        errores.append(f"docs/index.mdx: no dice publicada {pub} y en desarrollo {dev}")
+        errors.append(f"docs/index.mdx: no dice publicada {pub} y en desarrollo {dev}")
 
-    plan = leer("docs/plan/PLAN_MAESTRO.md")
-    filas = re.findall(r"^\| \*\*([0A-F])\. [^|]*\|.*\| ([^|]*) \|$", plan, re.M)
-    en_curso = [n for n, est in filas if est.strip().startswith("en curso")]
-    if filas and en_curso != [etapa]:
-        errores.append(f"PLAN_MAESTRO §3: etapas en curso {en_curso}, estado.json dice «{etapa}»")
+    plan = read("docs/plan/PLAN_MAESTRO.md")
+    rows = re.findall(r"^\| \*\*([0A-F])\. [^|]*\|.*\| ([^|]*) \|$", plan, re.M)
+    in_course = [n for n, est in rows if est.strip().startswith("en curso")]
+    if rows and in_course != [stage]:
+        errors.append(f"PLAN_MAESTRO §3: etapas en curso {in_course}, estado.json dice «{stage}»")
 
-    cab = leer("CHANGELOG.md").split("## [Sin publicar]", 1)[-1].split("\n### ", 1)[0]
+    cab = read("CHANGELOG.md").split("## [Sin publicar]", 1)[-1].split("\n### ", 1)[0]
     if f"**{total}/{total}/{cert['fallos']}**" not in cab or str(cert["run"]) not in cab:
-        errores.append(f"CHANGELOG.md [Sin publicar]: la cabecera no cita {total}/{total}/"
+        errors.append(f"CHANGELOG.md [Sin publicar]: la cabecera no cita {total}/{total}/"
                        f"{cert['fallos']} ni el run {cert['run']}")
 
-    for f in vigentes(raiz):
-        rel = f.relative_to(raiz).as_posix()
-        if rel in HISTORICOS:
+    for f in current(root):
+        rel = f.relative_to(root).as_posix()
+        if rel in HISTORICAL:
             continue
         es_rfc = rel.startswith("docs/plan/rfc/")
-        en_historial = False
-        for i, linea in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
-            if es_rfc and linea.startswith("## "):
-                en_historial = linea.strip() == "## Historial"
-            if en_historial and linea.startswith("|"):
+        in_history = False
+        for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            if es_rfc and line.startswith("## "):
+                in_history = line.strip() == "## Historial"
+            if in_history and line.startswith("|"):
                 continue
-            for a, b, _ in TOTAL.findall(WITH_RUN.sub("", linea)):
+            for a, b, _ in TOTAL.findall(WITH_RUN.sub("", line)):
                 if a == b and int(a) != total and 1000 <= int(a) <= 9999:
-                    errores.append(f"{rel}:{i}: total «{a}/{b}» distinto del certificado ({total})")
-    return errores
+                    errors.append(f"{rel}:{i}: total «{a}/{b}» distinto del certificado ({total})")
+    return errors
 
 
 def main() -> int:
-    errores = comprobar()
-    for e in errores:
+    errors = check()
+    for e in errors:
         print(f"[FAIL] {e}")
-    if errores:
+    if errors:
         return 1
-    d = cargar()
+    d = load()
     print(f"[PASS] Estado: publicada {d['version_publicada']}, en desarrollo {d['version_en_desarrollo']}, "
           f"etapa {d['etapa_en_curso']}, certificado {d['certificacion']['total']}/"
           f"{d['certificacion']['total']} (run {d['certificacion']['run']})")

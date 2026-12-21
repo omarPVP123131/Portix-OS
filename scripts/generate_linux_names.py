@@ -14,19 +14,19 @@ import re
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parent.parent
-REFERENCIA = RAIZ / "scripts/reference/linux-6.12-unistd_64.h"
-DESTINO = RAIZ / "kernel/src/system/linux_names.rs"
+ROOT = Path(__file__).resolve().parent.parent
+REFERENCE = ROOT / "scripts/reference/linux-6.12-unistd_64.h"
+DESTINATION = ROOT / "kernel/src/system/linux_names.rs"
 
 
-def generar() -> str:
-    nombres = {}
-    for m in re.finditer(r"#define __NR_(\w+)\s+(\d+)", REFERENCIA.read_text()):
-        nombres[int(m.group(2))] = m.group(1)
-    tope = max(nombres) + 1
-    filas = []
-    for n in range(tope):
-        filas.append(f'    "{nombres.get(n, "")}",')
+def generate() -> str:
+    names = {}
+    for m in re.finditer(r"#define __NR_(\w+)\s+(\d+)", REFERENCE.read_text()):
+        names[int(m.group(2))] = m.group(1)
+    cap = max(names) + 1
+    rows = []
+    for n in range(cap):
+        rows.append(f'    "{names.get(n, "")}",')
     return (
         "// kernel/src/system/linux_names.rs — GENERADO por\n"
         "// scripts/generate_linux_names.py desde scripts/reference/linux-6.12-unistd_64.h.\n"
@@ -35,7 +35,7 @@ def generar() -> str:
         "#![deny(clippy::undocumented_unsafe_blocks)]\n"
         "\n"
         "/// Nombres de las llamadas al sistema de Linux x86_64, por número.\n"
-        f"static NAMES: [&str; {tope}] = [\n" + "\n".join(filas) + "\n];\n"
+        f"static NAMES: [&str; {cap}] = [\n" + "\n".join(rows) + "\n];\n"
         "\n"
         "/// Nombre de la llamada de Linux `num`, o \"?\" si no existe.\n"
         "pub fn name(num: u64) -> &'static str {\n"
@@ -48,15 +48,15 @@ def generar() -> str:
 
 
 def main() -> int:
-    texto = generar()
+    text = generate()
     if "--check" in sys.argv:
-        if not DESTINO.exists() or DESTINO.read_text() != texto:
-            print(f"[FAIL] {DESTINO.relative_to(RAIZ)} no está al día: python3 scripts/generate_linux_names.py")
+        if not DESTINATION.exists() or DESTINATION.read_text() != text:
+            print(f"[FAIL] {DESTINATION.relative_to(ROOT)} no está al día: python3 scripts/generate_linux_names.py")
             return 1
-        print(f"[PASS] {DESTINO.relative_to(RAIZ)} al día")
+        print(f"[PASS] {DESTINATION.relative_to(ROOT)} al día")
         return 0
-    DESTINO.write_text(texto)
-    print(f"escrito {DESTINO.relative_to(RAIZ)}")
+    DESTINATION.write_text(text)
+    print(f"escrito {DESTINATION.relative_to(ROOT)}")
     return 0
 
 

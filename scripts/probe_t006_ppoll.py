@@ -7,8 +7,8 @@ import re
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from headless_runner import PortixHeadlessRunner
-from image_paths import dentro_de_dist
-from probe_t006_sigsuspend import cambio_a_hijo
+from image_paths import inside_dist
+from probe_t006_sigsuspend import change_a_child
 ROOT=Path(__file__).resolve().parents[1]
 BIN=ROOT/'build/packages/t006-ppoll'
 NAME='/usr/local/t006-ppoll'
@@ -34,7 +34,7 @@ READY={
  'pollzero':'[T006-POLL-ZERO-READY]', 'pollfd':'[T006-POLL-FD-READY]',
 }
 
-def evaluar(case:str,text:str,console:bool,control:bool)->tuple[bool,str]:
+def evaluate(case:str,text:str,console:bool,control:bool)->tuple[bool,str]:
     if case not in OK or (control and case=='all'): return False,'caso inválido'
     old=control and case in OLD
     marker,code=OLD[case] if old else (OK[case],0)
@@ -51,7 +51,7 @@ def evaluar(case:str,text:str,console:bool,control:bool)->tuple[bool,str]:
         forks=re.findall(rf"\[FORK\] parent PID={pid} created child PID=(\d+)",text[:pos]) if pid and pos>=0 else []
         children.append(forks[-1] if forks else None)
     child_ok=all(child and (child,'0') in exits for child in children) and len(set(children))==len(children)
-    switched=all(cambio_a_hijo(text,pid,READY[c]) for c in async_cases) if async_cases else None
+    switched=all(change_a_child(text,pid,READY[c]) for c in async_cases) if async_cases else None
     errors=re.findall(r'\[T006-(?:PPOLL|POLL)[^\]]*-(?:FAIL|OLD)\]',text)
     allowed=marker.split(']')[0]+']' if old else None
     bad=any(e!=allowed for e in errors) or (old and OK[case] in text)
@@ -65,7 +65,7 @@ def main()->int:
     ap.add_argument('--control-v50d',action='store_true',help='exige los fallos OLD exactos del control')
     ap.add_argument('--cases',help='casos separados por coma')
     args=ap.parse_args();img=args.img.resolve()
-    if not dentro_de_dist(img) or not img.is_file() or not BIN.is_file(): print('[FAIL] imagen o ELF ausente');return 1
+    if not inside_dist(img) or not img.is_file() or not BIN.is_file(): print('[FAIL] imagen o ELF ausente');return 1
     cases=args.cases.split(',') if args.cases else ([x for x in OK if x!='all'] if args.control_v50d else list(OK))
     if len(cases)!=len(set(cases)) or any(c not in OK or (args.control_v50d and c=='all') for c in cases): return 1
     r=None;first=0
@@ -81,7 +81,7 @@ def main()->int:
             with r.log_lock:text=r.log[idx:]
             for line in text.splitlines():
                 if 'T006-PPOLL' in line or 'T006-POLL' in line or 'PROC: exit' in line:print(line,flush=True)
-            valid,detail=evaluar(case,text,console,args.control_v50d)
+            valid,detail=evaluate(case,text,console,args.control_v50d)
             if not valid:print(f'[FAIL] {case}: {detail}\n'+text[-5000:],flush=True);return 2
             print(f'[PASS] {case}: {detail}',flush=True)
         print(f"[PASS] {'control v50d con fallos esperados' if args.control_v50d else 'ppoll candidato'}: casos={len(cases)}",flush=True);return 0

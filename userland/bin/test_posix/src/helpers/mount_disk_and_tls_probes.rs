@@ -319,7 +319,7 @@ pub(crate) fn t207_thread_in_cr3() -> Result<String, String> {
 // El runner pone en el controlador NVMe el namespace 1 (disco de silicio con
 // la firma del anfitrion en el bloque 0, de 512 B) y el 2, de 4096 B, con una
 // MBR en bloques de 4096 y una ext2 de bloques de 1 KiB en la particion 1
-// (scripts/image_paths.py, crear_disco_t209).
+// (scripts/image_paths.py, create_disk_t209).
 
 const T209_POINT: &str = "/mnt/t209";
 const T209_UUID: &str = "2d09a7c4-1e3b-4f5a-8c6d-9b0e7f1a2c34";

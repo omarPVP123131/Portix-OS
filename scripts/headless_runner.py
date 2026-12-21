@@ -24,18 +24,18 @@ suite y reexporta lo que importan las sondas y las pruebas.
 import subprocess  # noqa: F401  (las sondas parchean hr.subprocess.Popen)
 
 if __package__:
-    from .headless.common import (DIST_IMAGES, PROJECT_ROOT, RUN_IMAGES, KernelHalted, copia_privada,
+    from .headless.common import (DIST_IMAGES, PROJECT_ROOT, RUN_IMAGES, KernelHalted, private_copy,
                                   image_inside_dist, kernel_halted_from_samples, parse_cpu_states)
     from .headless.runner import PortixHeadlessRunner
     from .headless.cli import run_with_cleanup, main
 else:
-    from headless.common import (DIST_IMAGES, PROJECT_ROOT, RUN_IMAGES, KernelHalted, copia_privada,
+    from headless.common import (DIST_IMAGES, PROJECT_ROOT, RUN_IMAGES, KernelHalted, private_copy,
                                  image_inside_dist, kernel_halted_from_samples, parse_cpu_states)
     from headless.runner import PortixHeadlessRunner
     from headless.cli import run_with_cleanup, main
 
 __all__ = ["DIST_IMAGES", "PROJECT_ROOT", "RUN_IMAGES", "KernelHalted", "PortixHeadlessRunner",
-           "copia_privada", "run_with_cleanup", "image_inside_dist", "kernel_halted_from_samples",
+           "private_copy", "run_with_cleanup", "image_inside_dist", "kernel_halted_from_samples",
            "main", "parse_cpu_states", "subprocess"]
 
 if __name__ == "__main__":

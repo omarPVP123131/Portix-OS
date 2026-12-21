@@ -3,7 +3,7 @@ import os
 import subprocess
 import time
 
-from .common import AVISOS_C, GREEN, RED, RESET, SCRIPTS_DIR, VERSION
+from .common import WARNINGS_C, GREEN, RED, RESET, SCRIPTS_DIR, VERSION
 
 
 class GlibcSuiteMixin:
@@ -26,7 +26,7 @@ class GlibcSuiteMixin:
         iconv_probe_src = os.path.join(repo_root, "scripts", "guest_probes", "t237_iconv.c")
         iconv_probe_bin = os.path.join(repo_root, "build", "packages", "t237_iconv")
         try:
-            compile_run = subprocess.run(["gcc", "-O1", *AVISOS_C, "-o", iconv_probe_bin, iconv_probe_src], capture_output=True, text=True, timeout=120)
+            compile_run = subprocess.run(["gcc", "-O1", *WARNINGS_C, "-o", iconv_probe_bin, iconv_probe_src], capture_output=True, text=True, timeout=120)
             probe_compiled = compile_run.returncode == 0 and os.path.isfile(iconv_probe_bin)
         except Exception:
             probe_compiled = False

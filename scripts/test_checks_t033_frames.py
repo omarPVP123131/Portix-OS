@@ -4,152 +4,152 @@ import copy
 import unittest
 
 if __package__:
-    from .checks_t033_frames import FASES, marca_fase, caminar_pte, evaluar_capturas
+    from .checks_t033_frames import PHASES, mark_phase, walk_pte, evaluate_captures
 else:
-    from checks_t033_frames import FASES, marca_fase, caminar_pte, evaluar_capturas
+    from checks_t033_frames import PHASES, mark_phase, walk_pte, evaluate_captures
 
 
-def presente(p, b): return {"pte": p | 7, "fisica": p, "byte": b}
-def reserva(): return {"pte": (3 << 52) | (1 << 10) | 6, "fisica": None, "byte": None}
-def ausente(): return {"pte": 0, "fisica": None, "byte": None}
+def present(p, b): return {"pte": p | 7, "fisica": p, "byte": b}
+def reserve(): return {"pte": (3 << 52) | (1 << 10) | 6, "fisica": None, "byte": None}
+def absent(): return {"pte": 0, "fisica": None, "byte": None}
 
 
-def capturas():
+def captures():
     return {
-        "antes": {"a": presente(0x100000, 49), "b": reserva(), "c": reserva()},
-        "liberada": {"a": ausente(), "b": presente(0x100000, 183), "c": reserva()},
-        "remapeada": {"a": presente(0x101000, 90), "b": presente(0x100000, 183), "c": reserva()},
-        "segunda-liberada": {"a": ausente(), "b": presente(0x100000, 183), "c": presente(0x101000, 195)},
-        "segunda-remapeada": {"a": presente(0x102000, 109), "b": presente(0x100000, 183), "c": presente(0x101000, 195)},
+        "antes": {"a": present(0x100000, 49), "b": reserve(), "c": reserve()},
+        "liberada": {"a": absent(), "b": present(0x100000, 183), "c": reserve()},
+        "remapeada": {"a": present(0x101000, 90), "b": present(0x100000, 183), "c": reserve()},
+        "segunda-liberada": {"a": absent(), "b": present(0x100000, 183), "c": present(0x101000, 195)},
+        "segunda-remapeada": {"a": present(0x102000, 109), "b": present(0x100000, 183), "c": present(0x101000, 195)},
     }
 
 
-class Marcos(unittest.TestCase):
-    def test_fases_y_dos_reutilizaciones(self):
-        ok, _, reusos = evaluar_capturas(capturas())
+class Frames(unittest.TestCase):
+    def test_phases_and_two_reuses(self):
+        ok, _, reusos = evaluate_captures(captures())
         self.assertTrue(ok)
         self.assertEqual(reusos, {"primera": True, "segunda": True})
 
-    def test_sin_reutilizacion_no_se_inventa(self):
-        c = capturas()
-        for fase in ("liberada", "remapeada", "segunda-liberada", "segunda-remapeada"):
-            c[fase]["b"] = presente(0x110000, 183)
-        ok, detalle, reusos = evaluar_capturas(c)
+    def test_without_reuse_no_invents(self):
+        c = captures()
+        for phase in ("liberada", "remapeada", "segunda-liberada", "segunda-remapeada"):
+            c[phase]["b"] = present(0x110000, 183)
+        ok, detail, reusos = evaluate_captures(c)
         self.assertFalse(ok)
-        self.assertIn("no observada", detalle)
+        self.assertIn("no observada", detail)
         self.assertEqual(reusos, {"primera": False, "segunda": True})
 
-    def test_segundo_reuso_no_se_inventa(self):
-        c = capturas()
-        for fase in ("segunda-liberada", "segunda-remapeada"):
-            c[fase]["c"] = presente(0x111000, 195)
-        ok, _, reusos = evaluar_capturas(c)
+    def test_second_reuse_no_invents(self):
+        c = captures()
+        for phase in ("segunda-liberada", "segunda-remapeada"):
+            c[phase]["c"] = present(0x111000, 195)
+        ok, _, reusos = evaluate_captures(c)
         self.assertFalse(ok)
         self.assertEqual(reusos, {"primera": True, "segunda": False})
 
-    def test_pte_a_retirar_debe_ser_cero(self):
-        c = capturas()
-        c["liberada"]["a"] = reserva()
-        self.assertFalse(evaluar_capturas(c)[0])
+    def test_pte_to_remove_must_be_zero(self):
+        c = captures()
+        c["liberada"]["a"] = reserve()
+        self.assertFalse(evaluate_captures(c)[0])
 
-    def test_pagina_perezosa_no_es_presente(self):
-        c = capturas()
-        c["antes"]["b"] = presente(0x104000, 0)
-        self.assertFalse(evaluar_capturas(c)[0])
+    def test_page_lazy_no_is_present(self):
+        c = captures()
+        c["antes"]["b"] = present(0x104000, 0)
+        self.assertFalse(evaluate_captures(c)[0])
 
-    def test_bit_perezoso_requerido(self):
-        c = capturas()
-        c["antes"]["c"] = ausente()
-        self.assertFalse(evaluar_capturas(c)[0])
+    def test_bit_lazy_required(self):
+        c = captures()
+        c["antes"]["c"] = absent()
+        self.assertFalse(evaluate_captures(c)[0])
 
-    def test_byte_de_marco_exacto(self):
-        c = capturas()
+    def test_byte_of_frame_exact(self):
+        c = captures()
         c["segunda-remapeada"]["a"]["byte"] = 90
-        self.assertFalse(evaluar_capturas(c)[0])
+        self.assertFalse(evaluate_captures(c)[0])
 
-    def test_rechaza_alias_de_dos_marcos_presentes(self):
-        c = capturas()
-        c["remapeada"]["a"] = presente(0x100000, 90)
-        self.assertFalse(evaluar_capturas(c)[0])
+    def test_rejects_alias_of_two_frames_present(self):
+        c = captures()
+        c["remapeada"]["a"] = present(0x100000, 90)
+        self.assertFalse(evaluate_captures(c)[0])
 
-    def test_pte_y_marco_deben_coincidir(self):
-        c = capturas()
+    def test_pte_and_frame_must_match(self):
+        c = captures()
         c["antes"]["a"]["fisica"] = 0x103000
-        self.assertFalse(evaluar_capturas(c)[0])
+        self.assertFalse(evaluate_captures(c)[0])
 
-    def test_marco_testigo_no_puede_cambiar_entre_fases(self):
-        c = capturas()
-        c["remapeada"]["b"] = presente(0x120000, 183)
-        self.assertFalse(evaluar_capturas(c)[0])
+    def test_frame_witness_no_can_change_between_phases(self):
+        c = captures()
+        c["remapeada"]["b"] = present(0x120000, 183)
+        self.assertFalse(evaluate_captures(c)[0])
 
-    def test_no_contar_fase_ausente(self):
-        c = capturas()
+    def test_no_count_phase_absent(self):
+        c = captures()
         del c["antes"]
-        self.assertFalse(evaluar_capturas(c)[0])
+        self.assertFalse(evaluate_captures(c)[0])
 
-    def test_no_contar_fase_adicional(self):
-        c = capturas()
+    def test_no_count_phase_additional(self):
+        c = captures()
         c["extra"] = copy.deepcopy(c["antes"])
-        self.assertFalse(evaluar_capturas(c)[0])
+        self.assertFalse(evaluate_captures(c)[0])
 
-    def test_marca_exacta_y_direcciones(self):
+    def test_mark_exact_and_addresses(self):
         t = "[T033-MARCOS] fase=antes a=0x1000 b=0x2000 c=0x3000\n"
-        self.assertEqual(marca_fase(t, "antes"), {"a": 0x1000, "b": 0x2000, "c": 0x3000})
+        self.assertEqual(mark_phase(t, "antes"), {"a": 0x1000, "b": 0x2000, "c": 0x3000})
 
-    def test_marca_duplicada_rechazada(self):
+    def test_mark_duplicated_rejected(self):
         t = "[T033-MARCOS] fase=antes a=0x1000 b=0x2000 c=0x3000\n"
-        self.assertIsNone(marca_fase(t + t, "antes"))
+        self.assertIsNone(mark_phase(t + t, "antes"))
 
-    def test_marca_con_virtual_duplicada_rechazada(self):
-        self.assertIsNone(marca_fase("[T033-MARCOS] fase=antes a=0x1000 b=0x1000 c=0x3000\n", "antes"))
+    def test_mark_with_virtual_duplicated_rejected(self):
+        self.assertIsNone(mark_phase("[T033-MARCOS] fase=antes a=0x1000 b=0x1000 c=0x3000\n", "antes"))
 
-    def test_marca_desalineada_rechazada(self):
-        self.assertIsNone(marca_fase("[T033-MARCOS] fase=antes a=0x1001 b=0x2000 c=0x3000\n", "antes"))
+    def test_mark_misaligned_rejected(self):
+        self.assertIsNone(mark_phase("[T033-MARCOS] fase=antes a=0x1001 b=0x2000 c=0x3000\n", "antes"))
 
-    def test_marca_en_kernel_rechazada(self):
-        self.assertIsNone(marca_fase("[T033-MARCOS] fase=antes a=0xffff800000001000 b=0x2000 c=0x3000\n", "antes"))
+    def test_mark_in_kernel_rejected(self):
+        self.assertIsNone(mark_phase("[T033-MARCOS] fase=antes a=0xffff800000001000 b=0x2000 c=0x3000\n", "antes"))
 
-    def tablas(self):
+    def tables(self):
         va = 0x12345000
         indices = [(va >> s) & 511 for s in (39, 30, 21, 12)]
-        memoria = {0x1000 + indices[0]*8: 0x2000 | 7,
+        memory = {0x1000 + indices[0]*8: 0x2000 | 7,
                    0x2000 + indices[1]*8: 0x3000 | 7,
                    0x3000 + indices[2]*8: 0x4000 | 7,
                    0x4000 + indices[3]*8: 0x5000 | 7}
-        return va, memoria
+        return va, memory
 
-    def test_recorrido_cuatro_niveles(self):
-        va, mem = self.tablas()
-        self.assertEqual(caminar_pte(0x1000, va, mem.__getitem__), {"pte": 0x5007, "fisica": 0x5000})
+    def test_walk_four_levels(self):
+        va, mem = self.tables()
+        self.assertEqual(walk_pte(0x1000, va, mem.__getitem__), {"pte": 0x5007, "fisica": 0x5000})
 
-    def test_pte_ausente_conserva_bits(self):
-        va, mem = self.tablas()
+    def test_pte_absent_keeps_bits(self):
+        va, mem = self.tables()
         mem[0x4000 + ((va >> 12) & 511)*8] = (1 << 10) | 6
-        self.assertEqual(caminar_pte(0x1000, va, mem.__getitem__), {"pte": 1030, "fisica": None})
+        self.assertEqual(walk_pte(0x1000, va, mem.__getitem__), {"pte": 1030, "fisica": None})
 
-    def test_intermedia_no_presente(self):
-        va, mem = self.tablas()
+    def test_intermediate_no_present(self):
+        va, mem = self.tables()
         mem[0x1000 + ((va >> 39) & 511)*8] = 0
-        with self.assertRaises(ValueError): caminar_pte(0x1000, va, mem.__getitem__)
+        with self.assertRaises(ValueError): walk_pte(0x1000, va, mem.__getitem__)
 
-    def test_intermedia_supervisor_rechazada(self):
-        va, mem = self.tablas()
+    def test_intermediate_supervisor_rejected(self):
+        va, mem = self.tables()
         mem[0x1000 + ((va >> 39) & 511)*8] = 0x2003
-        with self.assertRaises(ValueError): caminar_pte(0x1000, va, mem.__getitem__)
+        with self.assertRaises(ValueError): walk_pte(0x1000, va, mem.__getitem__)
 
-    def test_pagina_grande_no_es_pte_de_4k(self):
-        va, mem = self.tablas()
+    def test_page_large_no_is_pte_of_4k(self):
+        va, mem = self.tables()
         mem[0x3000 + ((va >> 21) & 511)*8] |= 0x80
-        with self.assertRaises(ValueError): caminar_pte(0x1000, va, mem.__getitem__)
+        with self.assertRaises(ValueError): walk_pte(0x1000, va, mem.__getitem__)
 
     def test_cr3_desalineado(self):
-        va, mem = self.tablas()
-        with self.assertRaises(ValueError): caminar_pte(0x1001, va, mem.__getitem__)
+        va, mem = self.tables()
+        with self.assertRaises(ValueError): walk_pte(0x1001, va, mem.__getitem__)
 
-    def test_pagina_presente_supervisor_rechazada(self):
-        va, mem = self.tablas()
+    def test_page_present_supervisor_rejected(self):
+        va, mem = self.tables()
         mem[0x4000 + ((va >> 12) & 511)*8] = 0x5003
-        with self.assertRaises(ValueError): caminar_pte(0x1000, va, mem.__getitem__)
+        with self.assertRaises(ValueError): walk_pte(0x1000, va, mem.__getitem__)
 
 
 if __name__ == "__main__":

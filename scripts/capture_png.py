@@ -1,6 +1,6 @@
 """Comprobación de que una captura de pantalla muestra algo (T-109).
 
-`capturar_png` (probe_compile_gui_linux.py) daba por buena cualquier fichero
+`capture_png` (probe_compile_gui_linux.py) daba por buena cualquier fichero
 no vacío: una pantalla negra, o un framebuffer sin componer, contaba como
 captura. Aquí se decodifica el PNG que escribe el `screendump` de QEMU (sin
 dependencias: zlib y los cinco filtros de PNG) y se cuentan los colores
@@ -11,8 +11,8 @@ uno o dos.
 Uso desde la línea de órdenes (lo llama scripts/ci_gui_probe.sh):
 
     python3 scripts/capture_png.py DIRECTORIO
-        comprueba las CAPTURAS de la sonda del ecosistema gráfico; sale con 1
-        si falta alguna o no llega a MIN_COLORES.
+        comprueba las CAPTURES de la sonda del ecosistema gráfico; sale con 1
+        si falta alguna o no llega a MIN_COLORS.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ import sys
 import zlib
 
 # Las cinco capturas de scripts/probe_gui_linux_ecosystem.py, en su orden.
-CAPTURAS = (
+CAPTURES = (
     "QT6-STUDIO-1.png",
     "MULTIVENTANA-1.png",
     "MULTIVENTANA-2-resize.png",
@@ -31,10 +31,10 @@ CAPTURAS = (
 )
 
 # Por debajo de esto la captura no muestra una ventana compuesta.
-MIN_COLORES = 16
+MIN_COLORS = 16
 
-_FIRMA = b"\x89PNG\r\n\x1a\n"
-_CANALES = {0: 1, 2: 3, 4: 2, 6: 4}  # gris, RGB, gris+alfa, RGBA
+_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+_CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}  # gris, RGB, gris+alfa, RGBA
 
 
 def _paeth(a: int, b: int, c: int) -> int:
@@ -45,131 +45,131 @@ def _paeth(a: int, b: int, c: int) -> int:
     return b if pb <= pc else c
 
 
-def _decodificar(ruta: Path) -> tuple[int, int, int, list[bytearray]] | None:
+def _decode(path: Path) -> tuple[int, int, int, list[bytearray]] | None:
     """(ancho, alto, bytes por píxel, filas sin filtro) o None si no es un PNG legible.
 
     Sólo PNG de 8 bits por canal sin entrelazado (lo que escribe QEMU).
     """
     try:
-        datos = Path(ruta).read_bytes()
+        data = Path(path).read_bytes()
     except OSError:
         return None
-    if not datos.startswith(_FIRMA):
+    if not data.startswith(_SIGNATURE):
         return None
-    pos, idat, cab = len(_FIRMA), bytearray(), None
-    while pos + 8 <= len(datos):
-        (largo,), tipo = struct.unpack(">I", datos[pos:pos + 4]), datos[pos + 4:pos + 8]
-        cuerpo = datos[pos + 8:pos + 8 + largo]
-        if tipo == b"IHDR":
-            cab = struct.unpack(">IIBBBBB", cuerpo)
-        elif tipo == b"IDAT":
-            idat += cuerpo
-        elif tipo == b"IEND":
+    pos, idat, cab = len(_SIGNATURE), bytearray(), None
+    while pos + 8 <= len(data):
+        (long,), kind = struct.unpack(">I", data[pos:pos + 4]), data[pos + 4:pos + 8]
+        body = data[pos + 8:pos + 8 + long]
+        if kind == b"IHDR":
+            cab = struct.unpack(">IIBBBBB", body)
+        elif kind == b"IDAT":
+            idat += body
+        elif kind == b"IEND":
             break
-        pos += 12 + largo
+        pos += 12 + long
     if cab is None:
         return None
-    ancho, alto, bits, tipo_color, _, _, entrelazado = cab
-    if bits != 8 or entrelazado != 0 or tipo_color not in _CANALES or ancho == 0 or alto == 0:
+    width, high, bits, type_color, _, _, interleaved = cab
+    if bits != 8 or interleaved != 0 or type_color not in _CHANNELS or width == 0 or high == 0:
         return None
-    bpp = _CANALES[tipo_color]
-    paso = ancho * bpp
+    bpp = _CHANNELS[type_color]
+    step = width * bpp
     try:
-        crudo = zlib.decompress(bytes(idat))
+        raw = zlib.decompress(bytes(idat))
     except zlib.error:
         return None
-    if len(crudo) < alto * (paso + 1):
+    if len(raw) < high * (step + 1):
         return None
-    filas: list[bytearray] = []
-    previa = bytearray(paso)
-    for y in range(alto):
-        inicio = y * (paso + 1)
-        filtro = crudo[inicio]
-        fila = bytearray(crudo[inicio + 1:inicio + 1 + paso])
-        if filtro == 1:
-            for i in range(bpp, paso):
-                fila[i] = (fila[i] + fila[i - bpp]) & 0xFF
-        elif filtro == 2:
-            for i in range(paso):
-                fila[i] = (fila[i] + previa[i]) & 0xFF
-        elif filtro == 3:
-            for i in range(paso):
-                izq = fila[i - bpp] if i >= bpp else 0
-                fila[i] = (fila[i] + ((izq + previa[i]) >> 1)) & 0xFF
-        elif filtro == 4:
-            for i in range(paso):
-                izq = fila[i - bpp] if i >= bpp else 0
-                arr_izq = previa[i - bpp] if i >= bpp else 0
-                fila[i] = (fila[i] + _paeth(izq, previa[i], arr_izq)) & 0xFF
-        elif filtro != 0:
+    rows: list[bytearray] = []
+    previous = bytearray(step)
+    for y in range(high):
+        start = y * (step + 1)
+        filter_fn = raw[start]
+        row = bytearray(raw[start + 1:start + 1 + step])
+        if filter_fn == 1:
+            for i in range(bpp, step):
+                row[i] = (row[i] + row[i - bpp]) & 0xFF
+        elif filter_fn == 2:
+            for i in range(step):
+                row[i] = (row[i] + previous[i]) & 0xFF
+        elif filter_fn == 3:
+            for i in range(step):
+                left = row[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + ((left + previous[i]) >> 1)) & 0xFF
+        elif filter_fn == 4:
+            for i in range(step):
+                left = row[i - bpp] if i >= bpp else 0
+                arr_left = previous[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + _paeth(left, previous[i], arr_left)) & 0xFF
+        elif filter_fn != 0:
             return None
-        filas.append(fila)
-        previa = fila
-    return ancho, alto, bpp, filas
+        rows.append(row)
+        previous = row
+    return width, high, bpp, rows
 
 
-def colores_distintos(ruta: Path, tope: int = 4096,
-                      caja: tuple[int, int, int, int] | None = None) -> int | None:
+def different_colors(path: Path, cap: int = 4096,
+                      box: tuple[int, int, int, int] | None = None) -> int | None:
     """Colores distintos del PNG (hasta `tope`), o None si no es un PNG legible.
 
     Con `caja` = (x, y, ancho, alto), sólo los de esa región (T-226: la ventana de un
     cliente, no el escritorio entero, que siempre tiene muchos).
     """
-    img = _decodificar(ruta)
+    img = _decode(path)
     if img is None:
         return None
-    ancho, alto, bpp, filas = img
-    x0, y0, w, h = caja if caja else (0, 0, ancho, alto)
-    x1, y1 = min(ancho, x0 + w), min(alto, y0 + h)
-    vistos: set[bytes] = set()
-    for fila in filas[y0:y1]:
+    width, high, bpp, rows = img
+    x0, y0, w, h = box if box else (0, 0, width, high)
+    x1, y1 = min(width, x0 + w), min(high, y0 + h)
+    seen: set[bytes] = set()
+    for row in rows[y0:y1]:
         for i in range(x0 * bpp, x1 * bpp, bpp):
-            vistos.add(bytes(fila[i:i + bpp]))
-        if len(vistos) >= tope:
-            return tope
-    return len(vistos)
+            seen.add(bytes(row[i:i + bpp]))
+        if len(seen) >= cap:
+            return cap
+    return len(seen)
 
 
-def pixeles_distintos(a: Path, b: Path, caja: tuple[int, int, int, int]) -> int | None:
+def different_pixels(a: Path, b: Path, box: tuple[int, int, int, int]) -> int | None:
     """Píxeles que cambian de una captura a otra dentro de `caja` = (x, y, ancho, alto).
 
     T-226: dos capturas seguidas de una ventana que pinta fotogramas no son iguales. None si
     alguna no es un PNG legible o no tienen el mismo tamaño.
     """
-    ia, ib = _decodificar(a), _decodificar(b)
+    ia, ib = _decode(a), _decode(b)
     if ia is None or ib is None or ia[:3] != ib[:3]:
         return None
-    ancho, alto, bpp, fa = ia
+    width, high, bpp, fa = ia
     fb = ib[3]
-    x0, y0, w, h = caja
-    x1, y1 = min(ancho, x0 + w), min(alto, y0 + h)
-    cambios = 0
+    x0, y0, w, h = box
+    x1, y1 = min(width, x0 + w), min(high, y0 + h)
+    changes = 0
     for y in range(max(0, y0), y1):
         ra, rb = fa[y], fb[y]
         for i in range(max(0, x0) * bpp, x1 * bpp, bpp):
             if ra[i:i + bpp] != rb[i:i + bpp]:
-                cambios += 1
-    return cambios
+                changes += 1
+    return changes
 
 
-def captura_valida(ruta: Path) -> tuple[bool, int | None]:
-    """(válida, colores): válida si es un PNG legible con MIN_COLORES o más."""
-    n = colores_distintos(ruta)
-    return (n is not None and n >= MIN_COLORES), n
+def valid_capture(path: Path) -> tuple[bool, int | None]:
+    """(válida, colores): válida si es un PNG legible con MIN_COLORS o más."""
+    n = different_colors(path)
+    return (n is not None and n >= MIN_COLORS), n
 
 
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(__doc__)
         return 2
-    carpeta = Path(argv[1])
-    fallos = 0
-    for nombre in CAPTURAS:
-        ok, n = captura_valida(carpeta / nombre)
-        estado = "OK" if ok else "FALLO"
-        print(f"[CAPTURA] {nombre} {estado} colores={n if n is not None else 'ilegible'} (mínimo {MIN_COLORES})")
-        fallos += not ok
-    return 1 if fallos else 0
+    folder = Path(argv[1])
+    failures = 0
+    for name in CAPTURES:
+        ok, n = valid_capture(folder / name)
+        state = "OK" if ok else "FALLO"
+        print(f"[CAPTURA] {name} {state} colores={n if n is not None else 'ilegible'} (mínimo {MIN_COLORS})")
+        failures += not ok
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

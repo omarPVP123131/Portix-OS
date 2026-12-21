@@ -55,7 +55,7 @@ ROUND_MARKER = "[PORTIX-FUZZ-RONDA]"
 STOP_MARKER = "[PORTIX-FUZZ-PARADA]"
 PASS_MARKER = "[PORTIX-FUZZ-ESTRES-PASS]"
 FAIL_MARKER = "[PORTIX-FUZZ-ESTRES-FAIL]"
-KERNEL_FAILURE_MARKERS = (*ci_boot.FALLO, "[EXCEPTION-K]")
+KERNEL_FAILURE_MARKERS = (*ci_boot.FAILURE, "[EXCEPTION-K]")
 SMP_DUMP_KEY = b"\x1d"  # ^]: process::smp_dump() en el serie
 
 # Lo que portix-fuzz espera a un hijo antes y después de SIGKILL

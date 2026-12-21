@@ -11,20 +11,20 @@ import re
 from pathlib import Path
 
 if __package__:
-    from . import probe_ata_b203 as sonda
-    from .image_paths import crear_disco_patron, dentro_de_dist
+    from . import probe_ata_b203 as probe
+    from .image_paths import create_disk_pattern, inside_dist
 else:
-    import probe_ata_b203 as sonda
-    from image_paths import crear_disco_patron, dentro_de_dist
+    import probe_ata_b203 as probe
+    from image_paths import create_disk_pattern, inside_dist
 
 ROOT = Path(__file__).resolve().parents[1]
-EVIDENCIA = ROOT / "docs/evidencias/b203"
+EVIDENCE = ROOT / "docs/evidencias/b203"
 AUX = ROOT / "build/dist/pruebas/t032-topologia-patron.img"
-FIRMA = b"PORTIX-T032-TOPOLOGIA-SOLO-LECTURA"  # identifica el archivo base, no el modo del dispositivo
+SIGNATURE = b"PORTIX-T032-TOPOLOGIA-SOLO-LECTURA"  # identifica el archivo base, no el modo del dispositivo
 PATRON_ATA = re.compile(r"^ATA \[(pri/master|pri/slave |sec/master|sec/slave )\] (ATA\s+|ATAPI\s+)", re.M)
 
 # El valor de index es la posición IDE estándar: pri master/slave, sec master/slave.
-CASOS = {
+CASES = {
     "primary-only": (None, None, {"pri/master": "ATA"}),
     "pri-slave-ata": (1, "ata", {"pri/master": "ATA", "pri/slave": "ATA"}),
     "pri-slave-atapi": (1, "atapi", {"pri/master": "ATA", "pri/slave": "ATAPI"}),
@@ -35,54 +35,54 @@ CASOS = {
 }
 
 
-def inventario(serie):
+def inventory(serial):
     """Devuelve inventario exacto; un slot duplicado es error, no se oculta."""
-    unidades = {}
-    for m in PATRON_ATA.finditer(serie.replace("\r", "")):
-        slot, tipo = m.group(1).strip(), m.group(2).strip()
-        if slot in unidades:
+    units = {}
+    for m in PATRON_ATA.finditer(serial.replace("\r", "")):
+        slot, kind = m.group(1).strip(), m.group(2).strip()
+        if slot in units:
             raise ValueError(f"slot ATA repetido: {slot}")
-        unidades[slot] = tipo
-    return unidades
+        units[slot] = kind
+    return units
 
 
-def argumentos(indice, tipo, auxiliar=AUX):
-    if indice is None and tipo is None:
+def arguments(index, kind, auxiliary=AUX):
+    if index is None and kind is None:
         return []
-    if indice not in (1, 2, 3) or tipo not in ("ata", "atapi"):
+    if index not in (1, 2, 3) or kind not in ("ata", "atapi"):
         raise ValueError("topología IDE inválida")
-    if tipo == "atapi":
-        return ["-drive", f"if=ide,index={indice},media=cdrom"]
+    if kind == "atapi":
+        return ["-drive", f"if=ide,index={index},media=cdrom"]
     # IDE-hd de QEMU rechaza un backend readonly. snapshot=on mantiene los
     # cambios del invitado en una superposición temporal; el SHA lo verifica.
-    return ["-drive", f"file={Path(auxiliar).resolve()},format=raw,if=ide,index={indice},media=disk,snapshot=on"]
+    return ["-drive", f"file={Path(auxiliary).resolve()},format=raw,if=ide,index={index},media=disk,snapshot=on"]
 
 
-def ejecutar_caso(imagen, etiqueta, caso, plazo, traza=False):
-    indice, tipo, esperado = CASOS[caso]
-    extra = argumentos(indice, tipo)
-    salida = EVIDENCIA / f"t032-topologia-{etiqueta}-{caso}.log"
-    traza_path = EVIDENCIA / f"t032-topologia-{etiqueta}-{caso}-ide.log" if traza else None
-    if salida.exists() or (traza_path and traza_path.exists()):
+def run_case(image, label, case, deadline, trace=False):
+    index, kind, expected = CASES[case]
+    extra = arguments(index, kind)
+    output = EVIDENCE / f"t032-topologia-{label}-{case}.log"
+    trace_path = EVIDENCE / f"t032-topologia-{label}-{case}-ide.log" if trace else None
+    if output.exists() or (trace_path and trace_path.exists()):
         raise FileExistsError("la salida ya existe; usar otra etiqueta")
-    clase_original = sonda.PortixHeadlessRunner
+    class_original = probe.PortixHeadlessRunner
 
-    class RunnerConTopologia(clase_original):
+    class RunnerWithTopology(class_original):
         def start_qemu(self, qemu_args=()):
             return super().start_qemu([*qemu_args, *extra])
 
     try:
-        sonda.PortixHeadlessRunner = RunnerConTopologia
-        arranque, detalle, duracion = sonda.pasada(imagen, salida, plazo, traza_path)
+        probe.PortixHeadlessRunner = RunnerWithTopology
+        boot, detail, duration = probe.pass_no(image, output, deadline, trace_path)
     finally:
-        sonda.PortixHeadlessRunner = clase_original
+        probe.PortixHeadlessRunner = class_original
     try:
-        observado = inventario(salida.read_text(encoding="utf8", errors="replace"))
-        ok = arranque and observado == esperado
-        motivo = detalle if observado == esperado else f"inventario {observado!r}, esperado {esperado!r}"
+        observed = inventory(output.read_text(encoding="utf8", errors="replace"))
+        ok = boot and observed == expected
+        reason = detail if observed == expected else f"inventario {observed!r}, esperado {expected!r}"
     except ValueError as exc:
-        ok, motivo, observado = False, str(exc), None
-    return ok, motivo, duracion, observado, esperado, salida
+        ok, reason, observed = False, str(exc), None
+    return ok, reason, duration, observed, expected, output
 
 
 def main():
@@ -90,39 +90,39 @@ def main():
     ap.add_argument("--img", type=Path, required=True)
     ap.add_argument("--sha256", required=True)
     ap.add_argument("--label", required=True)
-    ap.add_argument("--cases", default=",".join(CASOS), help="nombres separados por coma")
+    ap.add_argument("--cases", default=",".join(CASES), help="nombres separados por coma")
     ap.add_argument("--timeout", type=float, default=30)
     ap.add_argument("--trace", action="store_true")
     args = ap.parse_args()
-    imagen = args.img.resolve()
-    casos = args.cases.split(",")
-    if (not dentro_de_dist(imagen) or not imagen.is_file()
+    image = args.img.resolve()
+    cases = args.cases.split(",")
+    if (not inside_dist(image) or not image.is_file()
             or not re.fullmatch(r"[0-9a-f]{64}", args.sha256)
             or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", args.label)
             or not 5 <= args.timeout <= 45
-            or not casos or any(c not in CASOS for c in casos) or len(set(casos)) != len(casos)):
+            or not cases or any(c not in CASES for c in cases) or len(set(cases)) != len(cases)):
         ap.error("imagen, SHA, etiqueta, casos o plazo inválido")
-    if sonda.sha256(imagen) != args.sha256:
+    if probe.sha256(image) != args.sha256:
         print("[FAIL] SHA de imagen incorrecto; no se inicia QEMU")
         return 1
-    crear_disco_patron(AUX, 16, FIRMA)
-    sha_aux = sonda.sha256(AUX)
-    print(f"[INFO] imagen={imagen} SHA={args.sha256}; auxiliar con snapshot temporal SHA={sha_aux}", flush=True)
-    resultados = []
-    for caso in casos:
+    create_disk_pattern(AUX, 16, SIGNATURE)
+    sha_aux = probe.sha256(AUX)
+    print(f"[INFO] imagen={image} SHA={args.sha256}; auxiliar con snapshot temporal SHA={sha_aux}", flush=True)
+    results = []
+    for case in cases:
         try:
-            ok, detalle, duracion, observado, esperado, salida = ejecutar_caso(
-                imagen, args.label, caso, args.timeout, args.trace)
-            resultados.append(ok)
-            print(f"[{'PASS' if ok else 'FAIL'}] {caso} {duracion:.2f}s "
-                  f"observado={observado} esperado={esperado}; {detalle}; {salida.name}", flush=True)
+            ok, detail, duration, observed, expected, output = run_case(
+                image, args.label, case, args.timeout, args.trace)
+            results.append(ok)
+            print(f"[{'PASS' if ok else 'FAIL'}] {case} {duration:.2f}s "
+                  f"observado={observed} esperado={expected}; {detail}; {output.name}", flush=True)
         except Exception as exc:
-            resultados.append(False)
-            print(f"[FAIL] {caso}: {type(exc).__name__}: {exc}", flush=True)
-    integro = sonda.sha256(imagen) == args.sha256 and sonda.sha256(AUX) == sha_aux
-    print(f"[{'PASS' if integro else 'FAIL'}] SHA imagen y auxiliar conservados", flush=True)
-    print(f"T-032 TOPOLOGÍAS: {sum(resultados)}/{len(casos)}; no prueba hardware físico ni T-046.")
-    return 0 if integro and all(resultados) else 1
+            results.append(False)
+            print(f"[FAIL] {case}: {type(exc).__name__}: {exc}", flush=True)
+    intact = probe.sha256(image) == args.sha256 and probe.sha256(AUX) == sha_aux
+    print(f"[{'PASS' if intact else 'FAIL'}] SHA imagen y auxiliar conservados", flush=True)
+    print(f"T-032 TOPOLOGÍAS: {sum(results)}/{len(cases)}; no prueba hardware físico ni T-046.")
+    return 0 if intact and all(results) else 1
 
 
 if __name__ == "__main__":

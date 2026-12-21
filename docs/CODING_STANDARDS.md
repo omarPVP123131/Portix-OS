@@ -50,8 +50,8 @@ Linux ([RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md)).
 
 - Todo el C que compila el repo lleva `-Wall -Wextra -Werror` (RFC-0024, regla 9), con el `-std` por
   defecto del gcc. Un `.c` nuevo entra en el inventario de `scripts/repo_c.py` con las opciones
-  de su guion (o en su lista `FUERA`, con el motivo); los guiones de Python toman las opciones de
-  `AVISOS` de ese mismo fichero. `userland/linux-gui` es de terceros y no se fuerza.
+  de su guion (o en su lista `OUTSIDE`, con el motivo); los guiones de Python toman las opciones de
+  `WARNINGS` de ese mismo fichero. `userland/linux-gui` es de terceros y no se fuerza.
 - Comprobar el resultado de `malloc` y que cada camino libera lo que reserva.
 - Cadenas con límite (`snprintf`, `strncpy` con el terminador comprobado), nunca `gets`.
 - Guardas de inclusión en los `.h` y tipos de tamaño fijo de `stdint.h`.

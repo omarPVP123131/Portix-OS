@@ -7,8 +7,8 @@ import re
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from headless_runner import PortixHeadlessRunner
-from image_paths import dentro_de_dist
-from probe_t006_sigsuspend import cambio_a_hijo
+from image_paths import inside_dist
+from probe_t006_sigsuspend import change_a_child
 ROOT=Path(__file__).resolve().parents[1]
 BIN=ROOT/'build/packages/t006-ppoll-native'
 NAME='/usr/local/t006-nppoll'
@@ -27,7 +27,7 @@ OLD={'efault':('[T006-NPPOLL-EFAULT-OLD] puntero de mascara ignorado',88),
 READY={c:f'[T006-NPPOLL-{c.upper()}-READY]' for c in ('block','wake','null','rt')}
 BLOCKED='[T006-NPPOLL-RT-BLOCKED-PASS]'
 
-def evaluar(case:str,text:str,console:bool,control:bool)->tuple[bool,str]:
+def evaluate(case:str,text:str,console:bool,control:bool)->tuple[bool,str]:
     if case not in OK or (control and case=='all'):return False,'caso inválido'
     old=control and case in OLD
     marker,code=OLD[case] if old else (OK[case],0)
@@ -47,7 +47,7 @@ def evaluar(case:str,text:str,console:bool,control:bool)->tuple[bool,str]:
         forks=re.findall(rf"\[FORK\] parent PID={pid} created child PID=(\d+)",text[:pos]) if pid and pos>=0 else []
         children.append(forks[-1] if forks else None);expected.append(str(91<<8 if old else 10))
     child_ok=all(child and (child,code) in exits for child,code in zip(children,expected)) and len(set(children))==len(children)
-    switched=all(cambio_a_hijo(text,pid,READY[c]) for c in async_cases) if async_cases else None
+    switched=all(change_a_child(text,pid,READY[c]) for c in async_cases) if async_cases else None
     if 'rt' in async_cases:required.append(BLOCKED)
     errors=re.findall(r'\[T006-NPPOLL[^\]]*-(?:FAIL|OLD)\]',text)
     allowed=marker.split(']')[0]+']' if old else None
@@ -62,7 +62,7 @@ def main()->int:
     ap.add_argument('--dialect',choices=('native','linux'),default='native')
     ap.add_argument('--control-v51c',action='store_true',help='exige los fallos exactos del ppoll nativo v51c')
     ap.add_argument('--cases',help='casos separados por coma');args=ap.parse_args();img=args.img.resolve()
-    if not dentro_de_dist(img) or not img.is_file() or not BIN.is_file() or (args.control_v51c and args.dialect!='native'):
+    if not inside_dist(img) or not img.is_file() or not BIN.is_file() or (args.control_v51c and args.dialect!='native'):
         print('[FAIL] imagen, ELF o perfil inválido');return 1
     cases=args.cases.split(',') if args.cases else ([c for c in OK if c!='all'] if args.control_v51c else list(OK))
     if len(cases)!=len(set(cases)) or any(c not in OK or (args.control_v51c and c=='all') for c in cases):return 1
@@ -79,7 +79,7 @@ def main()->int:
             with r.log_lock:text=r.log[idx:]
             for line in text.splitlines():
                 if 'T006-NPPOLL' in line or 'PROC: exit' in line:print(line,flush=True)
-            valid,detail=evaluar(c,text,console,args.control_v51c)
+            valid,detail=evaluate(c,text,console,args.control_v51c)
             print(f"[{'PASS' if valid else 'FAIL'}] {c}: {detail}",flush=True)
             if not valid:print(text[-6000:],flush=True);return 2
         print(f"[PASS] {'control v51c con fallos esperados' if args.control_v51c else args.dialect+' candidato'}: casos={len(cases)}",flush=True);return 0

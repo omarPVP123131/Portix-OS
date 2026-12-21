@@ -11,126 +11,126 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import toolchain as tc  # noqa: E402
 
-RAIZ = Path(__file__).resolve().parents[1]
-BUENO = 'channel = "nightly-2026-12-15"\ncomponents = ["rust-src", "clippy", "rustfmt"]\n'
+ROOT = Path(__file__).resolve().parents[1]
+GOOD = 'channel = "nightly-2026-12-15"\ncomponents = ["rust-src", "clippy", "rustfmt"]\n'
 
 
-class ArbolTemporal(unittest.TestCase):
+class TempTree(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.raiz = Path(self._tmp.name)
-        self.escribir("rust-toolchain.toml", "[toolchain]\n" + BUENO)
-        self.escribir("scripts/build.py", "TOOLCHAIN = tc.mas()\nrun(['cargo', TOOLCHAIN, 'build'])\n")
-        self.escribir(".github/actions/setup/action.yml",
+        self.root = Path(self._tmp.name)
+        self.write("rust-toolchain.toml", "[toolchain]\n" + GOOD)
+        self.write("scripts/build.py", "TOOLCHAIN = tc.mas()\nrun(['cargo', TOOLCHAIN, 'build'])\n")
+        self.write(".github/actions/setup/action.yml",
                       'run: |\n  CANAL="$(python3 scripts/toolchain.py)"\n  rustup toolchain install "$CANAL"\n')
 
     def tearDown(self):
         self._tmp.cleanup()
 
-    def escribir(self, rel: str, texto: str) -> None:
-        ruta = self.raiz / rel
-        ruta.parent.mkdir(parents=True, exist_ok=True)
-        ruta.write_text(texto, encoding="utf-8")
+    def write(self, rel: str, text: str) -> None:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
 
 
-class Canal(ArbolTemporal):
-    def test_lee_el_canal_y_el_argumento_de_cargo(self):
-        self.assertEqual(tc.canal(self.raiz), "nightly-2026-12-15")
-        self.assertEqual(tc.mas(self.raiz), "+nightly-2026-12-15")
+class Canal(TempTree):
+    def test_reads_channel_and_argument_of_cargo(self):
+        self.assertEqual(tc.canal(self.root), "nightly-2026-12-15")
+        self.assertEqual(tc.more(self.root), "+nightly-2026-12-15")
 
-    def test_un_nightly_sin_fecha_no_vale(self):
-        self.escribir("rust-toolchain.toml", '[toolchain]\nchannel = "nightly"\n')
+    def test_nightly_without_date_no_is_valid(self):
+        self.write("rust-toolchain.toml", '[toolchain]\nchannel = "nightly"\n')
         with self.assertRaises(SystemExit) as e:
-            tc.canal(self.raiz)
+            tc.canal(self.root)
         self.assertIn("no está fijado", str(e.exception))
 
-    def test_sin_fichero_falla(self):
-        (self.raiz / "rust-toolchain.toml").unlink()
+    def test_without_file_fails(self):
+        (self.root / "rust-toolchain.toml").unlink()
         with self.assertRaises(SystemExit):
-            tc.canal(self.raiz)
+            tc.canal(self.root)
 
 
-class Comprobar(ArbolTemporal):
-    def test_un_arbol_coherente_pasa(self):
-        self.assertEqual(tc.problemas(self.raiz), [])
+class Check(TempTree):
+    def test_tree_consistent_passes(self):
+        self.assertEqual(tc.problems(self.root), [])
 
-    def test_mas_nightly_suelto_en_un_guion_falla(self):
-        self.escribir("scripts/clippy_safety.py", 'orden = ["cargo", "+nightly", "clippy"]\n')
-        fallos = tc.problemas(self.raiz)
-        self.assertEqual(len(fallos), 1)
-        self.assertIn("scripts/clippy_safety.py:1", fallos[0])
+    def test_more_nightly_loose_in_script_fails(self):
+        self.write("scripts/clippy_safety.py", 'orden = ["cargo", "+nightly", "clippy"]\n')
+        failures = tc.problems(self.root)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("scripts/clippy_safety.py:1", failures[0])
 
-    def test_la_ci_instalando_nightly_sin_fecha_falla(self):
-        self.escribir(".github/actions/setup/action.yml",
+    def test_ci_installing_nightly_without_date_fails(self):
+        self.write(".github/actions/setup/action.yml",
                       "run: rustup toolchain install nightly --profile minimal\n")
-        self.assertTrue(any("action.yml:1" in f for f in tc.problemas(self.raiz)))
+        self.assertTrue(any("action.yml:1" in f for f in tc.problems(self.root)))
 
-    def test_toolchain_nightly_y_default_toolchain_fallan(self):
-        self.escribir("scripts/environment.sh", "sh rustup.sh -y --default-toolchain nightly\n"
+    def test_toolchain_nightly_and_default_toolchain_fail(self):
+        self.write("scripts/environment.sh", "sh rustup.sh -y --default-toolchain nightly\n"
                                             "rustup component add clippy --toolchain nightly\n")
-        self.assertEqual(len(tc.problemas(self.raiz)), 2)
+        self.assertEqual(len(tc.problems(self.root)), 2)
 
-    def test_toolchain_nightly_en_una_lista_de_python_falla(self):
-        self.escribir("scripts/clippy_safety.py",
+    def test_toolchain_nightly_in_list_of_python_fails(self):
+        self.write("scripts/clippy_safety.py",
                       'subprocess.run(["rustup", "component", "list", "--toolchain", "nightly", "--installed"])\n')
-        self.assertEqual(len(tc.problemas(self.raiz)), 1)
+        self.assertEqual(len(tc.problems(self.root)), 1)
 
-    def test_otra_fecha_falla(self):
-        self.escribir("scripts/x.sh", "cargo +nightly-2026-12-01 build\n")
-        fallos = tc.problemas(self.raiz)
-        self.assertEqual(len(fallos), 1)
-        self.assertIn("nightly-2026-12-01", fallos[0])
+    def test_other_date_fails(self):
+        self.write("scripts/x.sh", "cargo +nightly-2026-12-01 build\n")
+        failures = tc.problems(self.root)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("nightly-2026-12-01", failures[0])
 
-    def test_la_misma_fecha_pasa(self):
-        self.escribir("scripts/x.sh", "cargo +nightly-2026-12-15 build\n")
-        self.assertEqual(tc.problemas(self.raiz), [])
+    def test_same_date_passes(self):
+        self.write("scripts/x.sh", "cargo +nightly-2026-12-15 build\n")
+        self.assertEqual(tc.problems(self.root), [])
 
-    def test_un_segundo_fichero_de_toolchain_falla(self):
+    def test_second_file_of_toolchain_fails(self):
         # rustup usa el más cercano: el de kernel/ taparía el de la raíz.
-        self.escribir("kernel/rust-toolchain.toml", '[toolchain]\nchannel = "nightly"\n')
-        fallos = tc.problemas(self.raiz)
-        self.assertEqual(len(fallos), 1)
-        self.assertIn("kernel/rust-toolchain.toml", fallos[0])
+        self.write("kernel/rust-toolchain.toml", '[toolchain]\nchannel = "nightly"\n')
+        failures = tc.problems(self.root)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("kernel/rust-toolchain.toml", failures[0])
 
-    def test_los_de_build_y_target_no_cuentan(self):
-        self.escribir("build/rootfs-ext2/home/user/x/rust-toolchain.toml", 'channel = "nightly"\n')
-        self.escribir("userland/target/rust-toolchain", "nightly\n")
-        self.assertEqual(tc.problemas(self.raiz), [])
+    def test_of_build_and_target_no_count(self):
+        self.write("build/rootfs-ext2/home/user/x/rust-toolchain.toml", 'channel = "nightly"\n')
+        self.write("userland/target/rust-toolchain", "nightly\n")
+        self.assertEqual(tc.problems(self.root), [])
 
-    def test_falta_un_componente(self):
-        self.escribir("rust-toolchain.toml", '[toolchain]\nchannel = "nightly-2026-12-15"\ncomponents = ["rust-src"]\n')
-        fallos = tc.problemas(self.raiz)
-        self.assertIn("rust-toolchain.toml: falta el componente clippy", fallos)
-        self.assertIn("rust-toolchain.toml: falta el componente rustfmt", fallos)
+    def test_missing_component(self):
+        self.write("rust-toolchain.toml", '[toolchain]\nchannel = "nightly-2026-12-15"\ncomponents = ["rust-src"]\n')
+        failures = tc.problems(self.root)
+        self.assertIn("rust-toolchain.toml: falta el componente clippy", failures)
+        self.assertIn("rust-toolchain.toml: falta el componente rustfmt", failures)
 
 
 class Push(unittest.TestCase):
-    def commit(self, mensaje, modificados=("scripts/build.py",)):
-        return {"id": "abcdef1234", "message": mensaje, "added": [], "modified": list(modificados), "removed": []}
+    def commit(self, message, modified=("scripts/build.py",)):
+        return {"id": "abcdef1234", "message": message, "added": [], "modified": list(modified), "removed": []}
 
-    def test_sin_tocar_el_fichero_no_pide_nada(self):
-        self.assertEqual(tc.problemas_push([self.commit("T-1: algo")], "T-1: algo"), [])
+    def test_without_touch_file_no_asks_nothing(self):
+        self.assertEqual(tc.problems_push([self.commit("T-1: algo")], "T-1: algo"), [])
 
-    def test_subida_propia_con_suite_completa_pasa(self):
+    def test_upload_own_with_suite_full_passes(self):
         c = self.commit("Nightly: 2026-12-15 → 2027-01-10 [suite completa]", ["rust-toolchain.toml"])
-        self.assertEqual(tc.problemas_push([c], c["message"]), [])
+        self.assertEqual(tc.problems_push([c], c["message"]), [])
 
-    def test_subida_sin_suite_completa_falla(self):
+    def test_upload_without_suite_full_fails(self):
         c = self.commit("Nightly: 2027-01-10", ["rust-toolchain.toml"])
-        fallos = tc.problemas_push([c], c["message"])
-        self.assertEqual(len(fallos), 1)
-        self.assertIn("[suite completa]", fallos[0])
+        failures = tc.problems_push([c], c["message"])
+        self.assertEqual(len(failures), 1)
+        self.assertIn("[suite completa]", failures[0])
 
-    def test_subida_mezclada_en_otro_commit_falla(self):
+    def test_upload_mixed_in_other_commit_fails(self):
         c = self.commit("T-300: arreglo de algo [suite completa]", ["rust-toolchain.toml", "kernel/src/x.rs"])
-        fallos = tc.problemas_push([c], c["message"])
-        self.assertEqual(len(fallos), 1)
-        self.assertIn("commit propio", fallos[0])
+        failures = tc.problems_push([c], c["message"])
+        self.assertEqual(len(failures), 1)
+        self.assertIn("commit propio", failures[0])
 
-    def test_la_suite_completa_se_mira_en_el_ultimo_commit_del_push(self):
-        subida = self.commit("Nightly: 2027-01-10 [suite completa]", ["rust-toolchain.toml"])
-        detras = self.commit("Docs: una errata")
-        self.assertEqual(len(tc.problemas_push([subida, detras], detras["message"])), 1)
+    def test_suite_full_looks_in_last_commit_of_push(self):
+        upload = self.commit("Nightly: 2027-01-10 [suite completa]", ["rust-toolchain.toml"])
+        behind = self.commit("Docs: una errata")
+        self.assertEqual(len(tc.problems_push([upload, behind], behind["message"])), 1)
 
 
 class FakeRustup:
@@ -175,35 +175,35 @@ class _Result:
         self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
 
 
-class Instalar(ArbolTemporal):
+class Install(TempTree):
     """--install (T-259): reintenta y no da por bueno un toolchain sin manifiesto."""
 
-    def instalar(self, fake: FakeRustup):
+    def install(self, fake: FakeRustup):
         waits, lines = [], []
-        ok = tc.install(self.raiz, run=fake, sleep=waits.append, log=lines.append)
+        ok = tc.install(self.root, run=fake, sleep=waits.append, log=lines.append)
         return ok, waits, lines
 
-    def test_la_orden_lleva_el_canal_y_los_componentes(self):
+    def test_command_carries_channel_and_components(self):
         self.assertEqual(tc.install_command("nightly-2026-12-15"),
                          ["rustup", "toolchain", "install", "nightly-2026-12-15", "--profile", "minimal",
                           "--component", "rust-src", "--component", "clippy", "--component", "rustfmt"])
 
-    def test_a_la_primera(self):
-        ok, waits, lines = self.instalar(FakeRustup(self.raiz / "sysroot", failures=0))
+    def test_first_try(self):
+        ok, waits, lines = self.install(FakeRustup(self.root / "sysroot", failures=0))
         self.assertTrue(ok)
         self.assertEqual(waits, [])
         self.assertIn("intento 1 de 3", lines[-1])
 
-    def test_una_descarga_cortada_se_desinstala_y_se_reintenta(self):
-        fake = FakeRustup(self.raiz / "sysroot", failures=2)
-        ok, waits, lines = self.instalar(fake)
+    def test_download_cut_uninstalls_and_retries(self):
+        fake = FakeRustup(self.root / "sysroot", failures=2)
+        ok, waits, lines = self.install(fake)
         self.assertTrue(ok)
         self.assertEqual(waits, [15, 30])
         self.assertEqual(sum(c[:3] == ["rustup", "toolchain", "uninstall"] for c in fake.calls), 2)
         self.assertIn("intento 3 de 3", lines[-1])
 
-    def test_sin_manifiesto_no_vale_aunque_rustup_salga_bien(self):
-        fake = FakeRustup(self.raiz / "sysroot", failures=0)
+    def test_without_manifest_no_is_valid_although_rustup_exits_ok(self):
+        fake = FakeRustup(self.root / "sysroot", failures=0)
         original = fake.__call__
 
         def half(command, capture_output=True, text=True):
@@ -212,47 +212,47 @@ class Instalar(ArbolTemporal):
                 (fake.sysroot / tc.MANIFEST).unlink()
             return result
 
-        ok, _, lines = self.instalar(half)
+        ok, _, lines = self.install(half)
         self.assertFalse(ok)
         self.assertTrue(any(tc.MANIFEST in l for l in lines))
         self.assertTrue(lines[-1].startswith("[FAIL]"))
 
-    def test_tres_fallos_es_fallo(self):
-        ok, waits, lines = self.instalar(FakeRustup(self.raiz / "sysroot", failures=5))
+    def test_three_failures_is_failure(self):
+        ok, waits, lines = self.install(FakeRustup(self.root / "sysroot", failures=5))
         self.assertFalse(ok)
         self.assertEqual(waits, [15, 30])
         self.assertTrue(lines[-1].startswith("[FAIL]"))
 
 
-class Repositorio(unittest.TestCase):
+class Repository(unittest.TestCase):
     """El repo real: fijado, y la CI y el build lo usan."""
 
-    def test_el_repo_pasa(self):
-        self.assertEqual(tc.problemas(RAIZ), [])
+    def test_repo_passes(self):
+        self.assertEqual(tc.problems(ROOT), [])
 
-    def test_la_accion_de_la_ci_instala_el_fijado(self):
-        texto = (RAIZ / ".github/actions/setup/action.yml").read_text(encoding="utf-8")
-        self.assertIn('CANAL="$(python3 scripts/toolchain.py)"', texto)
-        self.assertIn("python3 scripts/toolchain.py --install", texto)
+    def test_action_of_ci_installs_pinned(self):
+        text = (ROOT / ".github/actions/setup/action.yml").read_text(encoding="utf-8")
+        self.assertIn('CANAL="$(python3 scripts/toolchain.py)"', text)
+        self.assertIn("python3 scripts/toolchain.py --install", text)
 
-    def test_las_comprobaciones_instalan_antes_de_check_repo(self):
-        texto = (RAIZ / ".github/workflows/build.yml").read_text(encoding="utf-8")
-        job = texto[texto.index("  repositorio:"):texto.index("  imagenes:")]
+    def test_checks_install_before_of_check_repo(self):
+        text = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
+        job = text[text.index("  repositorio:"):text.index("  imagenes:")]
         self.assertLess(job.index("python3 scripts/toolchain.py --install"), job.index("scripts/check_repo.py"))
 
-    def test_build_y_clippy_usan_el_fijado(self):
-        build = "".join(p.read_text(encoding="utf-8") for p in sorted((RAIZ / "scripts/builder").glob("*.py")))
+    def test_build_and_clippy_use_pinned(self):
+        build = "".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "scripts/builder").glob("*.py")))
         self.assertEqual(len(re.findall(r"\bcargo\"?,\s*TOOLCHAIN,", build)), 4)
-        self.assertIn('"+" + canal', (RAIZ / "scripts/clippy_safety.py").read_text(encoding="utf-8"))
+        self.assertIn('"+" + canal', (ROOT / "scripts/clippy_safety.py").read_text(encoding="utf-8"))
 
-    def test_el_workflow_comprueba_cada_push(self):
-        texto = (RAIZ / ".github/workflows/build.yml").read_text(encoding="utf-8")
-        self.assertIn("python3 scripts/toolchain.py --check-push", texto)
-        self.assertIn("COMMITS_JSON: ${{ toJSON(github.event.commits) }}", texto)
+    def test_workflow_checks_each_push(self):
+        text = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
+        self.assertIn("python3 scripts/toolchain.py --check-push", text)
+        self.assertIn("COMMITS_JSON: ${{ toJSON(github.event.commits) }}", text)
 
-    def test_check_repo_lo_ejecuta(self):
+    def test_check_repo_runs(self):
         self.assertIn('"scripts/toolchain.py", "--check"',
-                      (RAIZ / "scripts/check_repo.py").read_text(encoding="utf-8"))
+                      (ROOT / "scripts/check_repo.py").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

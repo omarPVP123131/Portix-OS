@@ -4,7 +4,7 @@ import subprocess
 import time
 
 from .common import (
-    GREEN, RED, RESET, SCRIPTS_DIR, paginas_desde_fichero, verificar_delta, verificar_mapeos_java)
+    GREEN, RED, RESET, SCRIPTS_DIR, pages_from_file, verify_delta, verify_mappings_java)
 
 
 class LanguageSuiteMixin:
@@ -177,7 +177,7 @@ class LanguageSuiteMixin:
         _ok_counter_before = self.execute_and_verify("cat /proc/smp", "mmap_fichero_perezoso:", "T-014b: /proc/smp publica el contador de paginas desde fichero antes de la JVM", timeout=5.0)
         with self.log_lock: _trj_before = self.log[idx_t010:]
         # Si la línea está ausente, incompleta o duplicada, None obliga a FALLAR el delta.
-        _pages_before = paginas_desde_fichero(_trj_before)
+        _pages_before = pages_from_file(_trj_before)
         _t0_deb_jv = time.monotonic()
         self.execute_and_verify("run pkg deb-add openjdk-21-jre-headless", "openjdk-21-jre-headless_21.", "Java: pkg deb-add openjdk-21-jre-headless instala OpenJDK 21 de Debian trixie (41 .deb, 42 MB, SHA-256)", timeout=1200.0)
         print(f"    [Java] medido: deb-add openjdk-21-jre-headless = {time.monotonic() - _t0_deb_jv:.0f} s de pared")
@@ -258,12 +258,12 @@ class LanguageSuiteMixin:
         # no puede hacer pasar por equivocación la prueba de la JVM.
         with self.log_lock: _serial = self.log[idx_t010v:idx_t026j]
         lab = "T-014b: el mapeo de fichero mas grande de la JVM (`modules`, >= 30000 paginas) es PEREZOSO y ningun mapeo de fichero >= 30000 paginas se copia ansioso"
-        okm, _max_per, _max_ans = verificar_mapeos_java(_serial)
+        okm, _max_per, _max_ans = verify_mappings_java(_serial)
         self.results[lab] = okm; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (perezoso max={_max_per}, ansioso max={_max_ans})" if okm else f"  {RED}✗{RESET} {lab:42} [FAIL] (perezoso max={_max_per}, ansioso max={_max_ans})")
         _mf = _re.search(r"mmap_fichero_perezoso: tramos_vivos (\d+) registrados (\d+) paginas_desde_fichero (\d+) bytes (\d+)", _trj)
-        _pages_after = paginas_desde_fichero(_trj)
+        _pages_after = pages_from_file(_trj)
         lab = "T-014b: /proc/smp cuenta paginas materializadas desde fichero (>= 1000 tras la JVM) y menos de las 34389 de `modules`"
-        okf, _delta = verificar_delta(_pages_before, _pages_after)
+        okf, _delta = verify_delta(_pages_before, _pages_after)
         okf = _ok_counter_before and _ok_counter_after and okf
         _detail = f"antes={_pages_before if _pages_before is not None else '?'}, despues={_pages_after if _pages_after is not None else '?'}, delta={_delta if _delta is not None else '?'}"
         self.results[lab] = okf; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] ({_detail})" if okf else f"  {RED}✗{RESET} {lab:42} [FAIL] ({_detail})")

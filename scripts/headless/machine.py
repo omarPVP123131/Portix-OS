@@ -9,8 +9,8 @@ import threading
 import time
 
 from .common import (
-    DISCOS_SILICIO, SCRIPTS_DIR, _acceleration, consultar_qmp, crear_disco_patron, crear_disco_t090,
-    crear_disco_t209, create_t105_gpt_disk, dns_suite, ntp_suite, qemu_console)
+    DISKS_SILICON, SCRIPTS_DIR, _acceleration, query_qmp, create_disk_pattern, create_disk_t090,
+    create_disk_t209, create_t105_gpt_disk, dns_suite, ntp_suite, qemu_console)
 
 
 class MachineMixin:
@@ -73,11 +73,11 @@ class MachineMixin:
     # El kernel lee estos discos por DMA; el host escribe el patrón, así que una
     # lectura correcta en el invitado es evidencia de que el camino MMIO/DMA
     # funciona de verdad (no una tabla de constantes).
-    SILICON_DISKS = DISCOS_SILICIO
+    SILICON_DISKS = DISKS_SILICON
 
     def _create_pattern_disk(self, path, mib: int, signature: bytes) -> None:
         """No sobrescribe discos existentes con contenido inesperado."""
-        crear_disco_patron(path, mib, signature)
+        create_disk_pattern(path, mib, signature)
         self.silicon_discs[path] = mib * 1024 * 1024
 
     def _silicon_args(self):
@@ -106,7 +106,7 @@ class MachineMixin:
         # Nuevo en cada pasada: las pruebas de mount(2) escriben en el.
         if getattr(self, "_t090_disk", None) is None:
             try:
-                self._t090_disk = crear_disco_t090()
+                self._t090_disk = create_disk_t090()
             except (OSError, ValueError, RuntimeError) as e:
                 print(f"[T-090] sin disco de prueba de mount: {e}")
                 self._t090_disk = None
@@ -117,7 +117,7 @@ class MachineMixin:
         # 4096 y una ext2 de 1 KiB (el kernel lo ve como /dev/nvme0n2p1).
         if getattr(self, "_t209_disk", None) is None:
             try:
-                self._t209_disk = crear_disco_t209()
+                self._t209_disk = create_disk_t209()
             except (OSError, ValueError, RuntimeError) as e:
                 print(f"[T-209] sin disco de 4 KiB: {e}")
                 self._t209_disk = None
@@ -142,7 +142,7 @@ class MachineMixin:
         """Envía QMP correlacionando IDs; conserva la interfaz de bytes histórica."""
         import json
         try:
-            result = consultar_qmp(self.qmp_path, cmd, args)
+            result = query_qmp(self.qmp_path, cmd, args)
             return (json.dumps({"return": result}) + "\n").encode("utf-8")
         except Exception as e:
             return f"ERR {e!r}".encode()
@@ -196,8 +196,8 @@ class MachineMixin:
         return self.qmp("qom-set", {"path": "/objects/retenedor", "property": "status", "value": "on" if active else "off"})
 
     def start_qemu(self, qemu_args=()):
-        ntp_suite.iniciar()  # [2.1.1] NTP real para TEST 2754/2755 (antes del arranque)
-        dns_suite.iniciar()  # [2.2.0] DNS real para TEST 2731/2732 (10.0.2.2:10053)
+        ntp_suite.start()  # [2.1.1] NTP real para TEST 2754/2755 (antes del arranque)
+        dns_suite.start()  # [2.2.0] DNS real para TEST 2731/2732 (10.0.2.2:10053)
         # Argumentos adicionales de diagnóstico del anfitrión (p. ej. trazas
         # del controlador); la suite normal no cambia sus opciones de QEMU.
         self.qmp_path = f"/tmp/portix-qmp-{os.getpid()}.sock"

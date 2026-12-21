@@ -10,12 +10,12 @@ que con "nameserver ::1" las consultas AAAA de Portix llegan aquí.
 """
 import socket, struct, sys
 
-ZONA = {
+ZONE = {
     "repo.portix.local": {1: bytes([10, 0, 2, 2]), 28: socket.inet_pton(socket.AF_INET6, "fec0::2")},
     "localhost": {1: bytes([127, 0, 0, 1]), 28: socket.inet_pton(socket.AF_INET6, "::1")},
 }
 
-def nombre(q, off):
+def read_name(q, off):
     labels = []
     while True:
         l = q[off]; off += 1
@@ -23,21 +23,21 @@ def nombre(q, off):
         labels.append(q[off:off + l].decode("ascii", "replace")); off += l
     return ".".join(labels).lower(), off
 
-def responder(q):
+def respond(q):
     if len(q) < 12: return None
     ident, flags, qd = struct.unpack("!HHH", q[:6])
     if qd < 1: return None
-    name, off = nombre(q, 12)
+    name, off = read_name(q, 12)
     qtype, qclass = struct.unpack("!HH", q[off:off + 4]); off += 4
-    pregunta = q[12:off]
-    rr = ZONA.get(name, {}).get(qtype)
-    if name in ZONA and rr is not None:
-        resp = struct.pack("!HHHHHH", ident, 0x8180, 1, 1, 0, 0) + pregunta
+    question = q[12:off]
+    rr = ZONE.get(name, {}).get(qtype)
+    if name in ZONE and rr is not None:
+        resp = struct.pack("!HHHHHH", ident, 0x8180, 1, 1, 0, 0) + question
         resp += b"\xc0\x0c" + struct.pack("!HHIH", qtype, 1, 60, len(rr)) + rr
-    elif name in ZONA:
-        resp = struct.pack("!HHHHHH", ident, 0x8180, 1, 0, 0, 0) + pregunta  # NOERROR sin datos
+    elif name in ZONE:
+        resp = struct.pack("!HHHHHH", ident, 0x8180, 1, 0, 0, 0) + question  # NOERROR sin datos
     else:
-        resp = struct.pack("!HHHHHH", ident, 0x8183, 1, 0, 0, 0) + pregunta  # NXDOMAIN
+        resp = struct.pack("!HHHHHH", ident, 0x8183, 1, 0, 0, 0) + question  # NXDOMAIN
     return resp
 
 def main():
@@ -48,7 +48,7 @@ def main():
     print("[DNS6] escuchando en [::1]:53", flush=True)
     while True:
         q, peer = s6.recvfrom(512)
-        r = responder(q)
+        r = respond(q)
         if r: s6.sendto(r, peer)
 
 if __name__ == "__main__":

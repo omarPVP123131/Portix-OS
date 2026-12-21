@@ -9,43 +9,43 @@ import sys
 import unittest
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 
 
-class Estructura(unittest.TestCase):
-    def test_miembros_de_userland_existen(self):
-        manifiesto = (RAIZ / "userland/Cargo.toml").read_text(encoding="utf-8")
-        miembros = re.findall(r'^\s*"((?:bin|crates)/[^"]+)",?\s*$', manifiesto, re.M)
-        self.assertGreater(len(miembros), 50)
-        ausentes = [m for m in miembros if not (RAIZ / "userland" / m / "Cargo.toml").is_file()]
-        self.assertEqual(ausentes, [])
+class Structure(unittest.TestCase):
+    def test_members_of_userland_exist(self):
+        manifest = (ROOT / "userland/Cargo.toml").read_text(encoding="utf-8")
+        members = re.findall(r'^\s*"((?:bin|crates)/[^"]+)",?\s*$', manifest, re.M)
+        self.assertGreater(len(members), 50)
+        absent = [m for m in members if not (ROOT / "userland" / m / "Cargo.toml").is_file()]
+        self.assertEqual(absent, [])
 
-    def test_build_help_no_construye(self):
-        resultado = subprocess.run(
+    def test_build_help_no_builds(self):
+        result = subprocess.run(
             [sys.executable, "scripts/build.py", "--help"],
-            cwd=RAIZ,
+            cwd=ROOT,
             capture_output=True,
             text=True,
             timeout=10,
             check=False,
         )
-        self.assertEqual(resultado.returncode, 0, resultado.stderr)
-        self.assertIn("Uso: python3 scripts/build.py", resultado.stdout)
-        self.assertIn("--no-run", resultado.stdout)
-        self.assertNotIn("COMPILANDO KERNEL", resultado.stdout)
-        self.assertNotIn("ENSAMBLANDO BOOT", resultado.stdout)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Uso: python3 scripts/build.py", result.stdout)
+        self.assertIn("--no-run", result.stdout)
+        self.assertNotIn("COMPILANDO KERNEL", result.stdout)
+        self.assertNotIn("ENSAMBLANDO BOOT", result.stdout)
 
-    @unittest.skipUnless(shutil.which("git") and (RAIZ / ".git").exists(), "requiere un clon Git")
-    def test_fuentes_e_ci_no_estan_ignorados(self):
-        resultado = subprocess.run(
+    @unittest.skipUnless(shutil.which("git") and (ROOT / ".git").exists(), "requiere un clon Git")
+    def test_sources_and_ci_no_are_ignored(self):
+        result = subprocess.run(
             ["git", "check-ignore", "--", "userland/bin/env/src/main.rs", ".github/workflows/ci.yml"],
-            cwd=RAIZ,
+            cwd=ROOT,
             capture_output=True,
             text=True,
             check=False,
         )
-        self.assertEqual(resultado.returncode, 1, resultado.stdout + resultado.stderr)
-        self.assertEqual(resultado.stdout, "")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "")
 
 
 if __name__ == "__main__":

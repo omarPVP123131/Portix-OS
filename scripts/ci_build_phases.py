@@ -10,30 +10,30 @@ import re
 import sys
 
 
-def fases(texto):
-    marcas = [(m.group(1).strip(), float(m.group(2)))
-              for m in re.finditer(r"=== (.+?)\s+\(([\d.]+)s\) ===", texto)]
-    return [(nombre, t_sig - t) for (nombre, t), (_, t_sig) in zip(marcas, marcas[1:])]
+def phases(text):
+    marks = [(m.group(1).strip(), float(m.group(2)))
+              for m in re.finditer(r"=== (.+?)\s+\(([\d.]+)s\) ===", text)]
+    return [(name, t_sig - t) for (name, t), (_, t_sig) in zip(marks, marks[1:])]
 
 
-def cargo(texto):
+def cargo(text):
     """(compilados, descargados) de la salida de cargo, con o sin color ANSI."""
-    limpio = re.sub(r"\x1b\[[0-9;]*m", "", texto)
-    compilados = re.findall(r"^\s*Compiling (\S+) v[0-9]", limpio, re.M)
-    descargados = re.findall(r"^\s*Downloaded (\S+) v[0-9]", limpio, re.M)
-    return compilados, descargados
+    clean = re.sub(r"\x1b\[[0-9;]*m", "", text)
+    compiled = re.findall(r"^\s*Compiling (\S+) v[0-9]", clean, re.M)
+    downloaded = re.findall(r"^\s*Downloaded (\S+) v[0-9]", clean, re.M)
+    return compiled, downloaded
 
 
 def main(argv):
-    texto = open(argv[1], encoding="utf-8", errors="replace").read()
+    text = open(argv[1], encoding="utf-8", errors="replace").read()
     if len(argv) > 2 and argv[2] == "--cargo":
-        compilados, descargados = cargo(texto)
-        print(f"{len(compilados)} crates compilados ({', '.join(compilados[:8])}{'…' if len(compilados) > 8 else ''}),"
-              f" {len(descargados)} descargados")
+        compiled, downloaded = cargo(text)
+        print(f"{len(compiled)} crates compilados ({', '.join(compiled[:8])}{'…' if len(compiled) > 8 else ''}),"
+              f" {len(downloaded)} descargados")
         return
     n = int(argv[2]) if len(argv) > 2 else 4
-    lentas = sorted(fases(texto), key=lambda f: -f[1])[:n]
-    print(" · ".join(f"{nombre.lower()[:40]} {d:.0f} s" for nombre, d in lentas) or "sin fases")
+    slow = sorted(phases(text), key=lambda f: -f[1])[:n]
+    print(" · ".join(f"{name.lower()[:40]} {d:.0f} s" for name, d in slow) or "sin fases")
 
 
 if __name__ == "__main__":

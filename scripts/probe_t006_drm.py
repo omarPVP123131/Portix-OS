@@ -10,7 +10,7 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from headless_runner import PortixHeadlessRunner  # noqa: E402
-from image_paths import dentro_de_dist  # noqa: E402
+from image_paths import inside_dist  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / "build/packages/t006-drm"
@@ -19,7 +19,7 @@ PASS = "[T006-DRM-PASS] version=1 resources=1 dumb=1 shared=2 scanout=1 lifetime
 MISSING = "[T006-DRM-FAIL] open /dev/dri/card0"
 
 
-def leer_png(path: Path):
+def read_png(path: Path):
     """Devuelve (ancho, alto, RGB); admite PNG QMP RGB/RGBA de 8 bits."""
     data = path.read_bytes()
     if data[:8] != b"\x89PNG\r\n\x1a\n":
@@ -81,8 +81,8 @@ def leer_png(path: Path):
     return width, height, rows, channels
 
 
-def verificar_captura(path: Path):
-    width, height, rows, channels = leer_png(path)
+def verify_capture(path: Path):
+    width, height, rows, channels = read_png(path)
     points = (
         (width // 4, height // 4, (255, 0, 0), "rojo"),
         (width * 3 // 4, height // 4, (0, 255, 0), "verde"),
@@ -108,7 +108,7 @@ def main() -> int:
                     help="control anterior: exige ENOENT al abrir card0")
     args = ap.parse_args()
     img = args.img.resolve()
-    if not dentro_de_dist(img) or not img.is_file() or not BIN.is_file():
+    if not inside_dist(img) or not img.is_file() or not BIN.is_file():
         return 1
     if not args.expect_missing and args.capture is None:
         ap.error("--capture es obligatorio en la certificación")
@@ -146,7 +146,7 @@ def main() -> int:
         print(f"[INFO] screendump={response!r}", flush=True)
         if not args.capture.is_file():
             return 3
-        verificar_captura(args.capture)
+        verify_capture(args.capture)
         ok, _ = r.wait_for_pattern(PASS, start_idx=idx, timeout=25)
         with r.log_lock:
             text = r.log[idx:]

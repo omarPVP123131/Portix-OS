@@ -42,9 +42,9 @@ fn deferred_stack_accepts_unowned_context() {
 '''
 
 
-class ContratoDeSalida(unittest.TestCase):
-    def test_predicado_salida_tiene_handoff(self):
-        host_rust.correr(self, "t033_exit_contract_host", harness, args=("--nocapture",))
+class OutputContract(unittest.TestCase):
+    def test_predicate_output_has_handoff(self):
+        host_rust.run(self, "t033_exit_contract_host", harness, args=("--nocapture",))
 
 
 if __name__ == "__main__":

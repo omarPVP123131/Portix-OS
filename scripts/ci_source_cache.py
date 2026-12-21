@@ -28,60 +28,60 @@ import subprocess
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
-MANIFIESTO = RAIZ / "kernel" / "target" / ".portix-fuentes.json"
-FECHA_FIJA = 946684800  # 2000-01-01 00:00 UTC
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST = ROOT / "kernel" / "target" / ".portix-fuentes.json"
+FIXED_DATE = 946684800  # 2000-01-01 00:00 UTC
 
 
 def versionados() -> list[str]:
-    salida = subprocess.run(["git", "ls-files", "-z"], cwd=RAIZ, capture_output=True, check=True).stdout
-    return [p for p in salida.decode("utf-8", "replace").split("\0") if p]
+    output = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
+    return [p for p in output.decode("utf-8", "replace").split("\0") if p]
 
 
-def sha256(ruta: Path) -> str | None:
+def sha256(path: Path) -> str | None:
     try:
         h = hashlib.sha256()
-        with open(ruta, "rb") as f:
-            for bloque in iter(lambda: f.read(1 << 20), b""):
-                h.update(bloque)
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                h.update(block)
         return h.hexdigest()
     except (FileNotFoundError, IsADirectoryError, PermissionError):
         return None
 
 
-def guardar() -> int:
+def save() -> int:
     hashes = {}
     for rel in versionados():
-        h = sha256(RAIZ / rel)
+        h = sha256(ROOT / rel)
         if h:
             hashes[rel] = h
-    MANIFIESTO.parent.mkdir(parents=True, exist_ok=True)
-    MANIFIESTO.write_text(json.dumps(hashes, sort_keys=True), encoding="utf-8")
-    print(f"[CACHE-FUENTES] manifiesto con {len(hashes)} ficheros en {MANIFIESTO.relative_to(RAIZ)}")
+    MANIFEST.parent.mkdir(parents=True, exist_ok=True)
+    MANIFEST.write_text(json.dumps(hashes, sort_keys=True), encoding="utf-8")
+    print(f"[CACHE-FUENTES] manifiesto con {len(hashes)} ficheros en {MANIFEST.relative_to(ROOT)}")
     return 0
 
 
-def restaurar() -> int:
-    if not MANIFIESTO.exists():
+def restore() -> int:
+    if not MANIFEST.exists():
         print("[CACHE-FUENTES] sin manifiesto (caché vacía): compilación completa")
         return 0
     try:
-        previos = json.loads(MANIFIESTO.read_text(encoding="utf-8"))
+        previous = json.loads(MANIFEST.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         print(f"[CACHE-FUENTES] manifiesto ilegible ({e}): compilación completa")
         return 0
-    iguales = cambiados = 0
+    equal = changed = 0
     for rel in versionados():
-        ruta = RAIZ / rel
-        h = sha256(ruta)
+        path = ROOT / rel
+        h = sha256(path)
         if h is None:
             continue
-        if previos.get(rel) == h:
-            os.utime(ruta, (FECHA_FIJA, FECHA_FIJA), follow_symlinks=False)
-            iguales += 1
+        if previous.get(rel) == h:
+            os.utime(path, (FIXED_DATE, FIXED_DATE), follow_symlinks=False)
+            equal += 1
         else:
-            cambiados += 1  # fecha de ahora: cargo los ve más nuevos que lo compilado
-    print(f"[CACHE-FUENTES] {iguales} ficheros sin cambios (fecha fija), {cambiados} cambiados o nuevos")
+            changed += 1  # fecha de ahora: cargo los ve más nuevos que lo compilado
+    print(f"[CACHE-FUENTES] {equal} ficheros sin cambios (fecha fija), {changed} cambiados o nuevos")
     return 0
 
 
@@ -89,43 +89,43 @@ def restaurar() -> int:
 # guarda las huellas de cada unidad (fingerprint/*.json: rustc, target,
 # profile, rustflags, config…) y la fecha de su dep-info; `save` las compara
 # tras el build y dice qué campo cambió, o «fecha» si la huella es la misma.
-OBJETIVOS = ("kernel/target", "userland/target", "boot/efi/target")
-HUELLAS = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "portix-huellas.json"
+TARGETS = ("kernel/target", "userland/target", "boot/efi/target")
+FINGERPRINTS = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "portix-huellas.json"
 
 
-def huellas() -> dict:
+def fingerprints() -> dict:
     res = {}
-    for obj in OBJETIVOS:
-        for js in (RAIZ / obj).glob("**/fingerprint/*.json"):
+    for obj in TARGETS:
+        for js in (ROOT / obj).glob("**/fingerprint/*.json"):
             try:
                 dep = next(js.parent.glob("dep-*"), None)
-                res[str(js.relative_to(RAIZ))] = {"json": json.loads(js.read_text()),
+                res[str(js.relative_to(ROOT))] = {"json": json.loads(js.read_text()),
                                                    "dep": dep.stat().st_mtime if dep else None}
             except (OSError, ValueError):
                 pass
     return res
 
 
-def comparar_huellas() -> None:
-    if not HUELLAS.exists():
+def compare_fingerprints() -> None:
+    if not FINGERPRINTS.exists():
         return
-    antes, ahora = json.loads(HUELLAS.read_text()), huellas()
-    nuevas = [k for k in ahora if k not in antes]
-    campos, por_fecha, ejemplo = {}, [], {}
-    for k, v in ahora.items():
-        if k not in antes:
+    before, now = json.loads(FINGERPRINTS.read_text()), fingerprints()
+    new = [k for k in now if k not in before]
+    fields, by_date, example = {}, [], {}
+    for k, v in now.items():
+        if k not in before:
             continue
-        a, b = antes[k]["json"], v["json"]
-        distintos = [c for c in sorted(set(a) | set(b)) if a.get(c) != b.get(c)]
-        for c in distintos:
-            campos[c] = campos.get(c, 0) + 1
-            ejemplo.setdefault(c, f"{Path(k).parent.parent.parent.name}: {str(a.get(c))[:70]} -> {str(b.get(c))[:70]}")
-        if not distintos and antes[k]["dep"] != v["dep"]:
-            por_fecha.append(Path(k).parent.parent.parent.name)
-    print(f"::notice title=cargo (huellas)::{len(antes)} unidades restauradas, {len(nuevas)} nuevas"
-          f" (ej. {', '.join(Path(k).parent.parent.parent.name for k in nuevas[:4])}); campos cambiados: "
-          f"{campos or 'ninguno'}; recompiladas sólo por fecha: {len(por_fecha)} ({', '.join(por_fecha[:5])})")
-    for c, e in list(ejemplo.items())[:4]:
+        a, b = before[k]["json"], v["json"]
+        distinct = [c for c in sorted(set(a) | set(b)) if a.get(c) != b.get(c)]
+        for c in distinct:
+            fields[c] = fields.get(c, 0) + 1
+            example.setdefault(c, f"{Path(k).parent.parent.parent.name}: {str(a.get(c))[:70]} -> {str(b.get(c))[:70]}")
+        if not distinct and before[k]["dep"] != v["dep"]:
+            by_date.append(Path(k).parent.parent.parent.name)
+    print(f"::notice title=cargo (huellas)::{len(before)} unidades restauradas, {len(new)} nuevas"
+          f" (ej. {', '.join(Path(k).parent.parent.parent.name for k in new[:4])}); campos cambiados: "
+          f"{fields or 'ninguno'}; recompiladas sólo por fecha: {len(by_date)} ({', '.join(by_date[:5])})")
+    for c, e in list(example.items())[:4]:
         print(f"::notice title=cargo (huella: {c})::{e}")
 
 
@@ -134,11 +134,11 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     if argv[1] == "restore":
-        HUELLAS.write_text(json.dumps(huellas()))
-        return restaurar()
+        FINGERPRINTS.write_text(json.dumps(fingerprints()))
+        return restore()
     if os.environ.get("GITHUB_ACTIONS") == "true":
-        comparar_huellas()
-    return guardar()
+        compare_fingerprints()
+    return save()
 
 
 if __name__ == "__main__":

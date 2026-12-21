@@ -29,35 +29,35 @@ def _source_date_epoch() -> int:
         return 1767225600
 
 
-def _normalizar_mtimes(raiz, epoch: int) -> int:
+def _normalize_mtimes(root, epoch: int) -> int:
     """[T-010] Fija mtime/atime de todo un arbol a `epoch`. Devuelve cuantos toco.
 
     `mke2fs -d` copia al inodo del volumen la marca de tiempo de cada fichero en el
     momento de la copia, asi que el staging heredaba la hora de la construccion.
     """
-    tocados = 0
+    touched = 0
     try:
-        raiz = Path(raiz)
-        for ruta in [raiz] + sorted(raiz.rglob("*")):
+        root = Path(root)
+        for path in [root] + sorted(root.rglob("*")):
             try:
-                os.utime(ruta, (epoch, epoch), follow_symlinks=False)
-                tocados += 1
+                os.utime(path, (epoch, epoch), follow_symlinks=False)
+                touched += 1
             except (OSError, NotImplementedError):
                 pass
     except Exception as exc:
         log(f"[WARN]  no se normalizaron mtimes: {exc}")
-    return tocados
+    return touched
 
 
-def _volumen_id_estable(etiqueta: str) -> int:
+def _volume_stable_id(label: str) -> int:
     """[T-010] Serial de volumen FAT derivado del nombre, no de la hora."""
     import hashlib as _h
-    d = _h.sha256(("portix-vol:" + etiqueta).encode()).digest()
+    d = _h.sha256(("portix-vol:" + label).encode()).digest()
     v = int.from_bytes(d[:4], "big") & 0xFFFFFFFF
     return v or 1
 
 
-def _fat_fecha_fija():
+def _fat_fixed_date():
     """[T-010] Fija la fecha que `pyfatfs` escribe en cada entrada FAT.
 
     `DosDateTime.now()` mete la hora de la construccion en los campos de fecha de
@@ -70,34 +70,34 @@ def _fat_fecha_fija():
     except Exception:
         return lambda: None
     epoch = _source_date_epoch()
-    originales = (DosDateTime.now, DosDateTime.fromtimestamp)
+    original = (DosDateTime.now, DosDateTime.fromtimestamp)
     from datetime import timezone as _tz
-    fijo = DosDateTime(*datetime.fromtimestamp(epoch, _tz.utc).timetuple()[:6])
+    fixed = DosDateTime(*datetime.fromtimestamp(epoch, _tz.utc).timetuple()[:6])
 
     def _now(*_a, **_k):
-        return fijo
+        return fixed
 
     def _fromtimestamp(*_a, **_k):
-        return fijo
+        return fixed
 
     DosDateTime.now = staticmethod(_now)
     DosDateTime.fromtimestamp = staticmethod(_fromtimestamp)
 
-    def _restaurar():
+    def _restore():
         try:
-            DosDateTime.now = originales[0]
-            DosDateTime.fromtimestamp = originales[1]
+            DosDateTime.now = original[0]
+            DosDateTime.fromtimestamp = original[1]
         except Exception:
             pass
-    return _restaurar
+    return _restore
 
 
-def _fechas_x509(epoch: int, dias: int = 3650):
+def _dates_x509(epoch: int, days: int = 3650):
     """[T-010] Par `-not_before`/`-not_after` fijo para los certificados del build."""
     from datetime import timezone as _tz, timedelta as _td
     fmt = "%Y%m%d%H%M%SZ"
     ini = datetime.fromtimestamp(epoch, _tz.utc)
-    return ini.strftime(fmt), (ini + _td(days=dias)).strftime(fmt)
+    return ini.strftime(fmt), (ini + _td(days=days)).strftime(fmt)
 
 
 _OPENSSL = None  # [T-010] cache del binario de openssl
@@ -110,15 +110,15 @@ def _config_openssl():
     20 bytes aleatorios, asi que el serial de la CA cambiaba en cada construccion.
     """
     import tempfile as _tf
-    if not hasattr(_config_openssl, "_ruta"):
+    if not hasattr(_config_openssl, "_path"):
         fd = _tf.NamedTemporaryFile("w", suffix=".cnf", delete=False)
         fd.write("[req]\ndistinguished_name=dn\nprompt=no\n[dn]\n")
         fd.close()
-        _config_openssl._ruta = fd.name
-    return _config_openssl._ruta
+        _config_openssl._path = fd.name
+    return _config_openssl._path
 
 
-def _ruta_openssl() -> str:
+def _path_openssl() -> str:
     """[T-010] Binario de openssl a usar."""
     global _OPENSSL
     if _OPENSSL is None:

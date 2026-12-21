@@ -28,103 +28,103 @@ import sys
 import time
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
-FICHERO = "rust-toolchain.toml"
-COMPONENTES = ("rust-src", "clippy", "rustfmt")
+ROOT = Path(__file__).resolve().parents[1]
+FILE = "rust-toolchain.toml"
+COMPONENTS = ("rust-src", "clippy", "rustfmt")
 _CANAL = re.compile(r'^channel\s*=\s*"([^"]+)"\s*$', re.M)
-_FIJADO = re.compile(r"^nightly-\d{4}-\d{2}-\d{2}$")
+_PINNED = re.compile(r"^nightly-\d{4}-\d{2}-\d{2}$")
 
 # Dónde se pide un toolchain: la CI, las acciones y los guiones. Los documentos explican cómo
 # instalarlo y se comprueban aparte (que citen `rust-toolchain.toml`, no `nightly` a secas).
-_DONDE = (".github/workflows/*.yml", ".github/actions/*/action.yml", "scripts/*.py", "scripts/*/*.py", "scripts/*.sh")
+_WHERE = (".github/workflows/*.yml", ".github/actions/*/action.yml", "scripts/*.py", "scripts/*/*.py", "scripts/*.sh")
 # `+nightly` suelto, `--toolchain nightly` (también en una lista de Python:
 # `"--toolchain", "nightly"`), `toolchain install nightly`, `default nightly` y
 # `--default-toolchain nightly`: cualquier «nightly» que no lleve fecha detrás.
-_SIN_FECHA = re.compile(r"""(?:\+|toolchain["']?\s*[ ,=]\s*["']?|install |default )nightly(?!-\d{4}-\d{2}-\d{2})\b""")
-_CON_FECHA = re.compile(r"nightly-(\d{4}-\d{2}-\d{2})")
+_WITHOUT_DATE = re.compile(r"""(?:\+|toolchain["']?\s*[ ,=]\s*["']?|install |default )nightly(?!-\d{4}-\d{2}-\d{2})\b""")
+_WITH_DATE = re.compile(r"nightly-(\d{4}-\d{2}-\d{2})")
 # Este fichero describe los patrones prohibidos en su propio texto.
-_EXCEPTUADOS = {"scripts/toolchain.py", "scripts/test_toolchain.py"}
+_EXEMPT = {"scripts/toolchain.py", "scripts/test_toolchain.py"}
 
 
-def canal(raiz: Path = RAIZ) -> str:
+def canal(root: Path = ROOT) -> str:
     """El canal fijado en rust-toolchain.toml. Falla si no hay o no lleva fecha."""
-    ruta = raiz / FICHERO
-    if not ruta.exists():
-        raise SystemExit(f"[FAIL] falta {FICHERO} en la raíz (T-219)")
-    m = _CANAL.search(ruta.read_text(encoding="utf-8"))
+    path = root / FILE
+    if not path.exists():
+        raise SystemExit(f"[FAIL] falta {FILE} en la raíz (T-219)")
+    m = _CANAL.search(path.read_text(encoding="utf-8"))
     if not m:
-        raise SystemExit(f"[FAIL] {FICHERO} sin `channel = \"…\"`")
-    if not _FIJADO.match(m.group(1)):
-        raise SystemExit(f"[FAIL] {FICHERO}: el canal `{m.group(1)}` no está fijado (nightly-AAAA-MM-DD)")
+        raise SystemExit(f"[FAIL] {FILE} sin `channel = \"…\"`")
+    if not _PINNED.match(m.group(1)):
+        raise SystemExit(f"[FAIL] {FILE}: el canal `{m.group(1)}` no está fijado (nightly-AAAA-MM-DD)")
     return m.group(1)
 
 
-def mas(raiz: Path = RAIZ) -> str:
+def more(root: Path = ROOT) -> str:
     """El argumento de cargo/rustc para ese canal: `+nightly-AAAA-MM-DD`."""
-    return "+" + canal(raiz)
+    return "+" + canal(root)
 
 
-_PODAR = {".git", "build", "target", "legacy", "node_modules", "__pycache__", ".venv"}
+_PRUNE = {".git", "build", "target", "legacy", "node_modules", "__pycache__", ".venv"}
 
 
-def _otros_ficheros(raiz: Path) -> list[str]:
+def _others_files(root: Path) -> list[str]:
     """rust-toolchain(.toml) fuera de la raíz: rustup usa el más cercano, así que uno en un
     subdirectorio (como el que tenía kernel/) taparía el fijado."""
-    otros = []
-    for dirpath, dirnames, filenames in os.walk(raiz):
-        dirnames[:] = sorted(d for d in dirnames if d not in _PODAR)
-        if Path(dirpath) == raiz:
+    others = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in _PRUNE)
+        if Path(dirpath) == root:
             continue
-        for nombre in (FICHERO, "rust-toolchain"):
-            if nombre in filenames:
-                otros.append((Path(dirpath) / nombre).relative_to(raiz).as_posix())
-    return otros
+        for name in (FILE, "rust-toolchain"):
+            if name in filenames:
+                others.append((Path(dirpath) / name).relative_to(root).as_posix())
+    return others
 
 
-def problemas(raiz: Path = RAIZ) -> list[str]:
+def problems(root: Path = ROOT) -> list[str]:
     """Todo lo que contradice el nightly fijado; vacío si está bien."""
     try:
-        fijado = canal(raiz)
+        pinned = canal(root)
     except SystemExit as e:
         return [str(e).removeprefix("[FAIL] ")]
-    fallos: list[str] = []
-    texto = (raiz / FICHERO).read_text(encoding="utf-8")
-    for comp in COMPONENTES:
-        if f'"{comp}"' not in texto:
-            fallos.append(f"{FICHERO}: falta el componente {comp}")
-    for rel in _otros_ficheros(raiz):
-        fallos.append(f"{rel}: segundo fichero de toolchain; la fuente única es el de la raíz")
-    for patron in _DONDE:
-        for ruta in sorted(raiz.glob(patron)):
-            rel = ruta.relative_to(raiz).as_posix()
-            if rel in _EXCEPTUADOS:
+    failures: list[str] = []
+    text = (root / FILE).read_text(encoding="utf-8")
+    for comp in COMPONENTS:
+        if f'"{comp}"' not in text:
+            failures.append(f"{FILE}: falta el componente {comp}")
+    for rel in _others_files(root):
+        failures.append(f"{rel}: segundo fichero de toolchain; la fuente única es el de la raíz")
+    for patron in _WHERE:
+        for path in sorted(root.glob(patron)):
+            rel = path.relative_to(root).as_posix()
+            if rel in _EXEMPT:
                 continue
-            for n, linea in enumerate(ruta.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-                if _SIN_FECHA.search(linea):
-                    fallos.append(f"{rel}:{n}: pide `nightly` sin fecha; usa scripts/toolchain.py ({fijado})")
-                for fecha in _CON_FECHA.findall(linea):
-                    if f"nightly-{fecha}" != fijado:
-                        fallos.append(f"{rel}:{n}: pide nightly-{fecha}, pero el fijado es {fijado}")
-    return fallos
+            for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if _WITHOUT_DATE.search(line):
+                    failures.append(f"{rel}:{n}: pide `nightly` sin fecha; usa scripts/toolchain.py ({pinned})")
+                for date in _WITH_DATE.findall(line):
+                    if f"nightly-{date}" != pinned:
+                        failures.append(f"{rel}:{n}: pide nightly-{date}, pero el fijado es {pinned}")
+    return failures
 
 
-def problemas_push(commits: list[dict], mensaje_head: str) -> list[str]:
+def problems_push(commits: list[dict], message_head: str) -> list[str]:
     """Un cambio de rust-toolchain.toml va en un commit propio («nightly» en el mensaje) y el
     push lleva la suite completa (la CI solo mira el mensaje del último commit)."""
-    fallos = []
+    failures = []
     for c in commits:
-        tocados = set(c.get("added", [])) | set(c.get("modified", [])) | set(c.get("removed", []))
-        if FICHERO not in tocados:
+        touched = set(c.get("added", [])) | set(c.get("modified", [])) | set(c.get("removed", []))
+        if FILE not in touched:
             continue
-        mensaje = c.get("message", "")
-        corto = c.get("id", "")[:7]
-        if "nightly" not in mensaje.split("\n", 1)[0].lower():
-            fallos.append(f"{corto}: cambia {FICHERO} y no es un commit propio de nightly "
+        message = c.get("message", "")
+        short = c.get("id", "")[:7]
+        if "nightly" not in message.split("\n", 1)[0].lower():
+            failures.append(f"{short}: cambia {FILE} y no es un commit propio de nightly "
                           f"(la primera línea del mensaje no dice «nightly»)")
-        if "[suite completa]" not in mensaje_head:
-            fallos.append(f"{corto}: cambia {FICHERO} y el push no lleva «[suite completa]» "
+        if "[suite completa]" not in message_head:
+            failures.append(f"{short}: cambia {FILE} y el push no lleva «[suite completa]» "
                           f"en el último commit")
-    return fallos
+    return failures
 
 
 # [T-259] Lo que deja rustup en el sysroot de un toolchain completo. Si una descarga se corta,
@@ -136,7 +136,7 @@ INSTALL_ATTEMPTS = 3
 def install_command(channel: str) -> list[str]:
     """La orden de rustup que instala `channel` con los componentes de rust-toolchain.toml."""
     command = ["rustup", "toolchain", "install", channel, "--profile", "minimal"]
-    for component in COMPONENTES:
+    for component in COMPONENTS:
         command += ["--component", component]
     return command
 
@@ -153,13 +153,13 @@ def missing_parts(channel: str, run=subprocess.run) -> list[str]:
     listed = run(["rustup", "component", "list", "--installed", "--toolchain", channel],
                  capture_output=True, text=True)
     installed = listed.stdout.split() if listed.returncode == 0 else []
-    for component in COMPONENTES:
+    for component in COMPONENTS:
         if not any(name == component or name.startswith(component + "-") for name in installed):
             missing.append(f"falta el componente {component}")
     return missing
 
 
-def install(root: Path = RAIZ, attempts: int = INSTALL_ATTEMPTS, run=subprocess.run,
+def install(root: Path = ROOT, attempts: int = INSTALL_ATTEMPTS, run=subprocess.run,
             sleep=time.sleep, log=print) -> bool:
     """Instala el nightly fijado y comprueba que quedó entero. Entre intentos desinstala lo que
     quedó a medias: rustup no repara solo un toolchain sin manifiesto."""
@@ -184,20 +184,20 @@ def main(argv: list[str]) -> int:
         print(canal())
         return 0
     if argv == ["--check"]:
-        fallos = problemas()
-        for f in fallos:
+        failures = problems()
+        for f in failures:
             print(f"[FAIL] {f}")
-        if fallos:
+        if failures:
             return 1
-        print(f"[PASS] Nightly fijado: {canal()} en {FICHERO}, y nada pide otro")
+        print(f"[PASS] Nightly fijado: {canal()} en {FILE}, y nada pide otro")
         return 0
     if argv == ["--check-push"]:
         commits = json.loads(os.environ.get("COMMITS_JSON") or "[]") or []
-        fallos = problemas_push(commits, os.environ.get("MENSAJE_HEAD", ""))
-        for f in fallos:
+        failures = problems_push(commits, os.environ.get("MENSAJE_HEAD", ""))
+        for f in failures:
             print(f"::error title=nightly (T-219)::{f}")
             print(f"[FAIL] {f}")
-        if fallos:
+        if failures:
             return 1
         print(f"[PASS] {len(commits)} commit(s) del push: ningún cambio de nightly mezclado ni sin la suite completa")
         return 0

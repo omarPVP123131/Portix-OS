@@ -357,6 +357,7 @@ Nombres enteros que tienen una palabra del léxico pero no están en español:
 
 - `Compositor`: la interfaz `wl_compositor` de Wayland.
 - `DosDateTime`: la fecha de MS-DOS en las entradas de FAT.
+- `EL_TORITO_DESCRIPTOR_SECTOR`, `ElToritoImages`, `read_el_torito` y `test_patch_bit_writes_el_torito_table`: El Torito, la norma de arranque de los CD (extensión de ISO 9660).
 - `EPOLL_CTL_DEL`: la operación de quitar un descriptor de `epoll_ctl` de Linux.
 - `FinWait1`, `FinWait2` y `TCP_FLAG_FIN`: los estados FIN-WAIT-1 y FIN-WAIT-2 y la bandera FIN de TCP (RFC 793).
 - `sin_family`, `sin_port`, `sin_addr`, `sin_zero` y `sin6_family`, `sin6_port`, `sin6_flowinfo`, `sin6_addr`, `sin6_scope_id`: los campos de `sockaddr_in` y `sockaddr_in6` de Linux.

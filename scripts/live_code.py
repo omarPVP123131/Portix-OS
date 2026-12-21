@@ -14,7 +14,7 @@ Tres comprobaciones, sin compilar nada:
    `unittest discover -s scripts -p test_*.py`: alcanzado él, lo están las pruebas de `scripts/`.
    Lo que nada alcanza falla, salvo que esté en `scripts/live_code_exceptions.txt` con su
    motivo (una excepción `.py` tiene que compilar al menos). Un documento que nombra un fichero no
-   lo ejecuta (los `.md` no propagan), y los inventarios (`INVENTARIOS`) tampoco.
+   lo ejecuta (los `.md` no propagan), y los inventarios (`INVENTORIES`) tampoco.
 3. **Pruebas que corren:** cada `scripts/test_*.py` define al menos una clase de `unittest.TestCase`.
    `unittest discover` importa el fichero y corre sus clases; uno sin clases no corre nada aunque
    lo «alcance» la CI (así estaban tres pruebas de T-033 hasta T-217, con su `main()` que nadie
@@ -34,34 +34,34 @@ import subprocess
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
-EXCEPCIONES = RAIZ / "scripts" / "live_code_exceptions.txt"
+ROOT = Path(__file__).resolve().parents[1]
+EXCEPTIONS = ROOT / "scripts" / "live_code_exceptions.txt"
 
 # Fuera de las comprobaciones, con su motivo.
-FUERA = {
+OUTSIDE = {
     "legacy/": "archivo histórico con README; nada lo compila (regla 11)",
     "userland/linux-gui/": "código de terceros (pregunta 3 de RFC-0024)",
     "docs/": "evidencias de tickets: reproducen una medida citada; no son código del sistema",
 }
 
-EXT_GUION = {".py", ".sh", ".ps1", ".c", ".cpp", ".java", ".asm", ".gdb", ".rs", ".S", ".s"}
-NOMBRES_GUION = {"Makefile"}
+EXT_SCRIPT = {".py", ".sh", ".ps1", ".c", ".cpp", ".java", ".asm", ".gdb", ".rs", ".S", ".s"}
+NAMES_SCRIPT = {"Makefile"}
 # Solo propaga lo que se ejecuta o lo lee un guion como configuración: un documento que nombra
 # un fichero no lo ejecuta.
-EXT_PROPAGA = EXT_GUION | {".yml", ".yaml", ".toml", ".json"}
+EXT_PROPAGATES = EXT_SCRIPT | {".yml", ".yaml", ".toml", ".json"}
 # Inventarios: nombran ficheros para comprobarlos, no los usan (repo_c compila cada .c solo
 # para ver sus avisos; esa compilación no hace que el .c corra en ninguna parte).
-INVENTARIOS = {"scripts/repo_c.py", "scripts/test_repo_c.py", "scripts/live_code.py"}
+INVENTORIES = {"scripts/repo_c.py", "scripts/test_repo_c.py", "scripts/live_code.py"}
 
 
-def ficheros() -> list[str]:
-    salida = subprocess.run(["git", "ls-files"], cwd=RAIZ, capture_output=True, text=True,
+def files() -> list[str]:
+    output = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True,
                             check=True).stdout.splitlines()
-    return [f for f in salida if (RAIZ / f).is_file()]
+    return [f for f in output if (ROOT / f).is_file()]
 
 
-def fuera(f: str) -> bool:
-    return any(f.startswith(p) for p in FUERA)
+def outside(f: str) -> bool:
+    return any(f.startswith(p) for p in OUTSIDE)
 
 
 # ── 1. Rust: árbol de módulos ─────────────────────────────────────────────────────────
@@ -71,126 +71,126 @@ RE_INCLUDE = re.compile(r"include!\s*\(\s*(?:concat!\s*\([^)]*\)|\"([^\"]+)\")")
 RE_PATH_ATTR = re.compile(r"#\[path\s*=\s*\"([^\"]+)\"\]")
 
 
-def _sin_comentarios_rs(texto: str) -> str:
-    texto = re.sub(r"/\*.*?\*/", "", texto, flags=re.S)
-    return re.sub(r"//[^\n]*", "", texto)
+def _without_comments_rs(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return re.sub(r"//[^\n]*", "", text)
 
 
-def _mods(texto: str):
+def _mods(text: str):
     """(nombre, path) de cada `mod x;`, también varios en una línea; sus atributos (`#[path]`,
     `#[cfg]`) pueden ir delante, en la misma línea o en las anteriores."""
-    for m in RE_MOD.finditer(_sin_comentarios_rs(texto)):
+    for m in RE_MOD.finditer(_without_comments_rs(text)):
         pm = RE_PATH_ATTR.search(m.group(1) or "")
         yield m.group(2), (pm.group(1) if pm else None)
 
 
-def _raices_crate(cargo: Path) -> list[Path]:
+def _roots_crate(cargo: Path) -> list[Path]:
     d = cargo.parent
-    raices = [d / "src" / "main.rs", d / "src" / "lib.rs", d / "build.rs"]
-    raices += sorted((d / "src" / "bin").glob("*.rs")) if (d / "src" / "bin").is_dir() else []
-    texto = cargo.read_text(encoding="utf-8", errors="replace")
-    for m in re.finditer(r"^\s*path\s*=\s*\"([^\"]+\.rs)\"", texto, re.M):
-        raices.append(d / m.group(1))
-    m = re.search(r"^\s*build\s*=\s*\"([^\"]+)\"", texto, re.M)
+    roots = [d / "src" / "main.rs", d / "src" / "lib.rs", d / "build.rs"]
+    roots += sorted((d / "src" / "bin").glob("*.rs")) if (d / "src" / "bin").is_dir() else []
+    text = cargo.read_text(encoding="utf-8", errors="replace")
+    for m in re.finditer(r"^\s*path\s*=\s*\"([^\"]+\.rs)\"", text, re.M):
+        roots.append(d / m.group(1))
+    m = re.search(r"^\s*build\s*=\s*\"([^\"]+)\"", text, re.M)
     if m:
-        raices.append(d / m.group(1))
-    return [r for r in raices if r.is_file()]
+        roots.append(d / m.group(1))
+    return [r for r in roots if r.is_file()]
 
 
-def rust_alcanzado(cargo: Path) -> set[Path]:
-    vistos: set[Path] = set()
-    pendientes = _raices_crate(cargo)
-    while pendientes:
-        f = pendientes.pop().resolve()
-        if f in vistos or not f.is_file():
+def reached_rust(cargo: Path) -> set[Path]:
+    seen: set[Path] = set()
+    pending = _roots_crate(cargo)
+    while pending:
+        f = pending.pop().resolve()
+        if f in seen or not f.is_file():
             continue
-        vistos.add(f)
-        texto = f.read_text(encoding="utf-8", errors="replace")
+        seen.add(f)
+        text = f.read_text(encoding="utf-8", errors="replace")
         # Directorio de los submódulos: el del fichero si es main/lib/mod.rs o una raíz;
         # si no, uno con el nombre del fichero (foo.rs -> foo/).
-        es_raiz = f.name in ("main.rs", "lib.rs", "mod.rs", "build.rs") or f.parent.name == "bin"
-        base = f.parent if es_raiz else f.parent / f.stem
-        for nombre, ruta in _mods(texto):
-            if ruta:
-                pendientes.append(f.parent / ruta)
+        is_root = f.name in ("main.rs", "lib.rs", "mod.rs", "build.rs") or f.parent.name == "bin"
+        base = f.parent if is_root else f.parent / f.stem
+        for name, path in _mods(text):
+            if path:
+                pending.append(f.parent / path)
                 continue
-            for c in (base / f"{nombre}.rs", base / nombre / "mod.rs"):
+            for c in (base / f"{name}.rs", base / name / "mod.rs"):
                 if c.is_file():
-                    pendientes.append(c)
+                    pending.append(c)
                     break
-        for m in RE_INCLUDE.finditer(_sin_comentarios_rs(texto)):
+        for m in RE_INCLUDE.finditer(_without_comments_rs(text)):
             if m.group(1):
-                pendientes.append(f.parent / m.group(1))
-    return vistos
+                pending.append(f.parent / m.group(1))
+    return seen
 
 
-def comprobar_rust(todos: list[str]) -> tuple[list[str], dict[str, str]]:
+def check_rust(all_items: list[str]) -> tuple[list[str], dict[str, str]]:
     """(.rs de un crate que nada declara, {crate: Cargo.toml} de cada .rs alcanzado)."""
-    cargos = sorted(RAIZ / f for f in todos if f.endswith("Cargo.toml") and not fuera(f))
-    dentro: dict[str, Path] = {}
-    alcanzados: set[Path] = set()
-    for cargo in cargos:
-        alcanzados |= rust_alcanzado(cargo)
+    charges = sorted(ROOT / f for f in all_items if f.endswith("Cargo.toml") and not outside(f))
+    inside: dict[str, Path] = {}
+    reached: set[Path] = set()
+    for cargo in charges:
+        reached |= reached_rust(cargo)
         d = cargo.parent
-        for f in todos:
-            if f.endswith(".rs") and (RAIZ / f).resolve().is_relative_to(d.resolve()):
+        for f in all_items:
+            if f.endswith(".rs") and (ROOT / f).resolve().is_relative_to(d.resolve()):
                 # El crate más interno manda (un crate dentro de otro).
-                prev = dentro.get(f)
+                prev = inside.get(f)
                 if prev is None or len(str(d)) > len(str(prev)):
-                    dentro[f] = d
-    huerfanos = sorted(f for f, d in dentro.items()
-                       if not fuera(f) and (RAIZ / f).resolve() not in alcanzados)
-    return huerfanos, {f: str(d.relative_to(RAIZ)) for f, d in dentro.items()}
+                    inside[f] = d
+    orphans = sorted(f for f, d in inside.items()
+                       if not outside(f) and (ROOT / f).resolve() not in reached)
+    return orphans, {f: str(d.relative_to(ROOT)) for f, d in inside.items()}
 
 
 # ── 2. Guiones: lo que alcanza la CI ─────────────────────────────────────────────────
 
-def _sin_comentarios(f: str, texto: str) -> str:
+def _without_comments(f: str, text: str) -> str:
     suf = Path(f).suffix
     if suf in (".py", ".sh", ".yml", ".yaml", ".ps1", ".toml") or Path(f).name == "Makefile":
-        lineas = []
-        for linea in texto.splitlines():
-            s = linea.lstrip()
+        lines = []
+        for line in text.splitlines():
+            s = line.lstrip()
             if s.startswith("#") and not s.startswith("#!"):
                 continue
             # Comentario al final de la línea (aproximado: ` #` fuera de comillas simples).
-            corte = re.search(r"\s#\s", linea)
-            if corte and linea[:corte.start()].count('"') % 2 == 0 and linea[:corte.start()].count("'") % 2 == 0:
-                linea = linea[:corte.start()]
-            lineas.append(linea)
-        return "\n".join(lineas)
+            cut = re.search(r"\s#\s", line)
+            if cut and line[:cut.start()].count('"') % 2 == 0 and line[:cut.start()].count("'") % 2 == 0:
+                line = line[:cut.start()]
+            lines.append(line)
+        return "\n".join(lines)
     if suf in (".rs", ".c", ".cpp", ".java", ".h"):
-        return _sin_comentarios_rs(texto)
-    return texto
+        return _without_comments_rs(text)
+    return text
 
 
 RE_FROM = re.compile(r"^\s*from\s+([\w.]+)\s+import\s+(\([^)]*\)|[^\n]+)", re.M)
 RE_IMPORT = re.compile(r"^\s*import\s+([^\n]+)", re.M)
 
 
-def _modulos_importados(texto: str) -> set[str]:
+def _imported_modules(text: str) -> set[str]:
     """Primer nombre de cada módulo importado; con el paquete `scripts` (`from scripts import a`,
     `import scripts.a`) también el módulo de dentro, que es el fichero `scripts/a.py`."""
     mods: set[str] = set()
 
-    def nombres(lista: str) -> list[str]:
-        lista = lista.strip().strip("()")
-        return [n.split()[0] for n in re.split(r"[,\n]", lista) if n.split() and n.split()[0] != "\\"]
+    def names(items: str) -> list[str]:
+        items = items.strip().strip("()")
+        return [n.split()[0] for n in re.split(r"[,\n]", items) if n.split() and n.split()[0] != "\\"]
 
-    for m in RE_FROM.finditer(texto):
-        partes = m.group(1).split(".")
-        mods.add(partes[0])
-        if partes[0] == "scripts":
-            if len(partes) > 1:
-                mods.add(partes[1])
+    for m in RE_FROM.finditer(text):
+        parts = m.group(1).split(".")
+        mods.add(parts[0])
+        if parts[0] == "scripts":
+            if len(parts) > 1:
+                mods.add(parts[1])
             else:
-                mods.update(nombres(m.group(2)))
-    for m in RE_IMPORT.finditer(texto):
-        for n in nombres(m.group(1)):
-            partes = n.split(".")
-            mods.add(partes[0])
-            if partes[0] == "scripts" and len(partes) > 1:
-                mods.add(partes[1])
+                mods.update(names(m.group(2)))
+    for m in RE_IMPORT.finditer(text):
+        for n in names(m.group(1)):
+            parts = n.split(".")
+            mods.add(parts[0])
+            if parts[0] == "scripts" and len(parts) > 1:
+                mods.add(parts[1])
     return mods
 
 
@@ -240,155 +240,155 @@ def _package_files(f: str, text: str, known: set[str]) -> set[str]:
     return found
 
 
-def guiones_alcanzados(todos: list[str]) -> tuple[set[str], dict[str, str]]:
-    por_nombre: dict[str, list[str]] = {}
-    for f in todos:
-        por_nombre.setdefault(Path(f).name, []).append(f)
-    modulos_py = {Path(f).stem: f for f in todos
+def reached_scripts(all_items: list[str]) -> tuple[set[str], dict[str, str]]:
+    by_name: dict[str, list[str]] = {}
+    for f in all_items:
+        by_name.setdefault(Path(f).name, []).append(f)
+    modules_py = {Path(f).stem: f for f in all_items
                   if f.startswith("scripts/") and f.endswith(".py") and f.count("/") == 1}
-    raices = [f for f in todos if f.startswith(".github/workflows/")]
-    known_files = set(todos)
-    alcanzado: dict[str, str] = {f: "raíz" for f in raices}
-    pendientes = list(raices)
-    re_ruta = re.compile(r"[A-Za-z0-9_.\-/]+")
-    while pendientes:
-        f = pendientes.pop()
-        if (Path(f).suffix not in EXT_PROPAGA and Path(f).name not in NOMBRES_GUION) or f in INVENTARIOS:
+    roots = [f for f in all_items if f.startswith(".github/workflows/")]
+    known_files = set(all_items)
+    reached: dict[str, str] = {f: "raíz" for f in roots}
+    pending = list(roots)
+    re_path = re.compile(r"[A-Za-z0-9_.\-/]+")
+    while pending:
+        f = pending.pop()
+        if (Path(f).suffix not in EXT_PROPAGATES and Path(f).name not in NAMES_SCRIPT) or f in INVENTORIES:
             continue
         try:
-            texto = _sin_comentarios(f, (RAIZ / f).read_text(encoding="utf-8", errors="replace"))
+            text = _without_comments(f, (ROOT / f).read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue
-        nuevos: set[str] = set()
-        for tok in set(re_ruta.findall(texto)):
+        new: set[str] = set()
+        for tok in set(re_path.findall(text)):
             tok = tok.strip("./") if tok.startswith("./") else tok
-            if tok in alcanzado:
+            if tok in reached:
                 continue
             if "/" in tok:
                 # Ruta: exacta desde la raíz o desde el directorio del fichero.
                 for c in (tok, str((Path(f).parent / tok)).replace("\\", "/")):
                     c = str(Path(c))
-                    if c in por_nombre.get(Path(c).name, []):
-                        nuevos.add(c)
+                    if c in by_name.get(Path(c).name, []):
+                        new.add(c)
                 # Sufijo de ruta (p. ej. "guest_probes/t005_threads.c").
-                for c in por_nombre.get(Path(tok).name, []):
+                for c in by_name.get(Path(tok).name, []):
                     if c.endswith("/" + tok) or c == tok:
-                        nuevos.add(c)
-            elif "." in tok and tok in por_nombre:
+                        new.add(c)
+            elif "." in tok and tok in by_name:
                 # Nombre de fichero suelto: vale si es único en el repo o está junto al que lo cita.
-                cands = por_nombre[tok]
-                cerca = [c for c in cands if Path(c).parent == Path(f).parent]
+                cands = by_name[tok]
+                near = [c for c in cands if Path(c).parent == Path(f).parent]
                 if len(cands) == 1:
-                    nuevos.add(cands[0])
-                elif cerca:
-                    nuevos.update(cerca)
+                    new.add(cands[0])
+                elif near:
+                    new.update(near)
         if f.endswith(".py"):
-            for mod in _modulos_importados(texto):
-                if mod == "scripts" and "scripts/__init__.py" in por_nombre.get("__init__.py", []):
-                    nuevos.add("scripts/__init__.py")
-                elif mod in modulos_py:
-                    nuevos.add(modulos_py[mod])
-            nuevos |= _package_files(f, (RAIZ / f).read_text(encoding="utf-8", errors="replace"), known_files)
-            if "unittest" in texto and "discover" in texto and "test_*.py" in texto:
-                nuevos.update(c for c in todos if re.fullmatch(r"scripts/test_[^/]*\.py", c))
-        for n in nuevos:
-            if n not in alcanzado:
-                alcanzado[n] = f
-                pendientes.append(n)
-    return set(alcanzado), alcanzado
+            for mod in _imported_modules(text):
+                if mod == "scripts" and "scripts/__init__.py" in by_name.get("__init__.py", []):
+                    new.add("scripts/__init__.py")
+                elif mod in modules_py:
+                    new.add(modules_py[mod])
+            new |= _package_files(f, (ROOT / f).read_text(encoding="utf-8", errors="replace"), known_files)
+            if "unittest" in text and "discover" in text and "test_*.py" in text:
+                new.update(c for c in all_items if re.fullmatch(r"scripts/test_[^/]*\.py", c))
+        for n in new:
+            if n not in reached:
+                reached[n] = f
+                pending.append(n)
+    return set(reached), reached
 
 
-def es_guion(f: str) -> bool:
-    return Path(f).suffix in EXT_GUION or Path(f).name in NOMBRES_GUION
+def is_script(f: str) -> bool:
+    return Path(f).suffix in EXT_SCRIPT or Path(f).name in NAMES_SCRIPT
 
 
-def leer_excepciones() -> dict[str, str]:
+def read_exceptions() -> dict[str, str]:
     exc: dict[str, str] = {}
-    if not EXCEPCIONES.is_file():
+    if not EXCEPTIONS.is_file():
         return exc
-    for n, linea in enumerate(EXCEPCIONES.read_text(encoding="utf-8").splitlines(), 1):
-        s = linea.strip()
+    for n, line in enumerate(EXCEPTIONS.read_text(encoding="utf-8").splitlines(), 1):
+        s = line.strip()
         if not s or s.startswith("#"):
             continue
-        ruta, _, motivo = s.partition(" ")
-        exc[ruta] = motivo.strip()
+        path, _, reason = s.partition(" ")
+        exc[path] = reason.strip()
     return exc
 
 
-def pruebas_sin_casos(todos: list[str]) -> list[str]:
+def tests_without_cases(all_items: list[str]) -> list[str]:
     """Los `scripts/test_*.py` sin ninguna clase que herede (directa o indirectamente, dentro del
     fichero) de algo llamado `…TestCase`: `unittest discover` los importa y no corre nada."""
     res = []
-    for f in todos:
+    for f in all_items:
         if not re.fullmatch(r"scripts/test_[^/]*\.py", f):
             continue
         try:
-            arbol = ast.parse((RAIZ / f).read_text(encoding="utf-8"), f)
+            tree = ast.parse((ROOT / f).read_text(encoding="utf-8"), f)
         except SyntaxError:
             res.append(f)
             continue
-        clases = {c.name: c for c in ast.walk(arbol) if isinstance(c, ast.ClassDef)}
+        classes = {c.name: c for c in ast.walk(tree) if isinstance(c, ast.ClassDef)}
 
-        def es_caso(c, vistos=()):
+        def is_case(c, seen=()):
             for b in c.bases:
-                nombre = b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", "")
-                if nombre.endswith("TestCase"):
+                name = b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", "")
+                if name.endswith("TestCase"):
                     return True
-                if nombre in clases and nombre not in vistos and es_caso(clases[nombre], vistos + (nombre,)):
+                if name in classes and name not in seen and is_case(classes[name], seen + (name,)):
                     return True
             return False
 
-        if not any(es_caso(c) for c in clases.values()):
+        if not any(is_case(c) for c in classes.values()):
             res.append(f)
     return res
 
 
-def comprobar(informe: bool = False) -> list[str]:
-    todos = ficheros()
-    errores: list[str] = []
-    huerfanos, crate_de = comprobar_rust(todos)
-    for f in huerfanos:
-        errores.append(f"{f}: ningún `mod` lo declara en el crate {crate_de[f]} (no se compila)")
-    vivos, origen = guiones_alcanzados(todos)
-    exc = leer_excepciones()
-    for ruta, motivo in exc.items():
-        if not motivo:
-            errores.append(f"{EXCEPCIONES.relative_to(RAIZ)}: «{ruta}» sin motivo")
-        if not (RAIZ / ruta).exists():
-            errores.append(f"{EXCEPCIONES.relative_to(RAIZ)}: «{ruta}» no existe")
-        elif ruta in vivos and not ruta.endswith("/"):
-            errores.append(f"{EXCEPCIONES.relative_to(RAIZ)}: «{ruta}» ya lo alcanza la CI (sobra)")
-        elif ruta.endswith(".py"):
+def check(report: bool = False) -> list[str]:
+    all_items = files()
+    errors: list[str] = []
+    orphans, crate_of = check_rust(all_items)
+    for f in orphans:
+        errors.append(f"{f}: ningún `mod` lo declara en el crate {crate_of[f]} (no se compila)")
+    alive, origin = reached_scripts(all_items)
+    exc = read_exceptions()
+    for path, reason in exc.items():
+        if not reason:
+            errors.append(f"{EXCEPTIONS.relative_to(ROOT)}: «{path}» sin motivo")
+        if not (ROOT / path).exists():
+            errors.append(f"{EXCEPTIONS.relative_to(ROOT)}: «{path}» no existe")
+        elif path in alive and not path.endswith("/"):
+            errors.append(f"{EXCEPTIONS.relative_to(ROOT)}: «{path}» ya lo alcanza la CI (sobra)")
+        elif path.endswith(".py"):
             # Lo que la CI no ejecuta al menos tiene que compilar: que no se pudra sin que se vea.
             try:
-                compile((RAIZ / ruta).read_text(encoding="utf-8"), ruta, "exec")
+                compile((ROOT / path).read_text(encoding="utf-8"), path, "exec")
             except SyntaxError as e:
-                errores.append(f"{ruta}:{e.lineno}: excepción que no compila: {e.msg}")
-    for f in todos:
-        if fuera(f) or not es_guion(f) or f in vivos:
+                errors.append(f"{path}:{e.lineno}: excepción que no compila: {e.msg}")
+    for f in all_items:
+        if outside(f) or not is_script(f) or f in alive:
             continue
-        if f in crate_de:  # los .rs de un crate los mira la parte 1
+        if f in crate_of:  # los .rs de un crate los mira la parte 1
             continue
         if f in exc or any(r.endswith("/") and f.startswith(r) for r in exc):
             continue
-        errores.append(f"{f}: nada de la CI lo ejecuta ni lo compila (bórralo, llévalo a la CI o "
-                       f"ponlo en {EXCEPCIONES.relative_to(RAIZ)} con su motivo)")
-    for f in pruebas_sin_casos(todos):
-        errores.append(f"{f}: no define ninguna clase de unittest.TestCase: `unittest discover` lo "
+        errors.append(f"{f}: nada de la CI lo ejecuta ni lo compila (bórralo, llévalo a la CI o "
+                       f"ponlo en {EXCEPTIONS.relative_to(ROOT)} con su motivo)")
+    for f in tests_without_cases(all_items):
+        errors.append(f"{f}: no define ninguna clase de unittest.TestCase: `unittest discover` lo "
                        "importa y no corre nada (pon sus pruebas en una clase)")
-    if informe:
-        for f in sorted(vivos):
-            if es_guion(f) and f not in crate_de:
-                print(f"  vivo  {f}  <- {origen[f]}")
-    return errores
+    if report:
+        for f in sorted(alive):
+            if is_script(f) and f not in crate_of:
+                print(f"  vivo  {f}  <- {origin[f]}")
+    return errors
 
 
 def main() -> int:
-    informe = "--report" in sys.argv
-    errores = comprobar(informe)
-    for e in errores:
+    report = "--report" in sys.argv
+    errors = check(report)
+    for e in errors:
         print(f"[FAIL] {e}")
-    if errores:
+    if errors:
         return 1
     print("[PASS] Código vivo: cada .rs lo declara su crate, cada guion lo alcanza la CI o tiene motivo "
           "y cada test_*.py tiene pruebas que corren")

@@ -21,28 +21,28 @@ from pathlib import Path
 
 import toolchain
 
-RAIZ = Path(__file__).resolve().parents[1]
-NUCLEO = RAIZ / "kernel"
-TARGET = NUCLEO / "x86_64-portix.json"
+ROOT = Path(__file__).resolve().parents[1]
+KERNEL = ROOT / "kernel"
+TARGET = KERNEL / "x86_64-portix.json"
 
 
 def main() -> int:
     if not TARGET.exists():
-        print(f"[FAIL] falta {TARGET.relative_to(RAIZ)}: ejecuta antes scripts/build.py")
+        print(f"[FAIL] falta {TARGET.relative_to(ROOT)}: ejecuta antes scripts/build.py")
         return 1
     canal = toolchain.canal()  # [T-219] el nightly fijado en rust-toolchain.toml
-    instalado = subprocess.run(["rustup", "component", "list", "--toolchain", canal, "--installed"],
+    installed = subprocess.run(["rustup", "component", "list", "--toolchain", canal, "--installed"],
                                capture_output=True, text=True).stdout
-    if not any(l.startswith("clippy") for l in instalado.splitlines()):
+    if not any(l.startswith("clippy") for l in installed.splitlines()):
         subprocess.run(["rustup", "component", "add", "clippy", "--toolchain", canal], check=True)
     env = os.environ.copy()
     env.pop("RUSTFLAGS", None)
     env.pop("CARGO_ENCODED_RUSTFLAGS", None)
-    orden = ["cargo", "+" + canal, "clippy", "--release",
+    command = ["cargo", "+" + canal, "clippy", "--release",
              "-Z", "build-std=core,alloc", "-Z", "json-target-spec", "--target", str(TARGET),
              "--message-format=short", "--", "-A", "clippy::all"]
-    print("[CLIPPY]", " ".join(orden[:-3]), "-- -A clippy::all", flush=True)
-    rc = subprocess.run(orden, cwd=NUCLEO, env=env).returncode
+    print("[CLIPPY]", " ".join(command[:-3]), "-- -A clippy::all", flush=True)
+    rc = subprocess.run(command, cwd=KERNEL, env=env).returncode
     if rc:
         print("[FAIL] clippy: bloque unsafe sin // SAFETY: en un módulo sin deuda (o aviso de rustc)")
         return 1

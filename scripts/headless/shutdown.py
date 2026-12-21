@@ -6,7 +6,7 @@ import subprocess
 import threading
 import time
 
-from .common import GREEN, RED, RESET, PROJECT_ROOT, SHUTDOWN_S5_LABEL, conservar_exclusivo
+from .common import GREEN, RED, RESET, PROJECT_ROOT, SHUTDOWN_S5_LABEL, keep_exclusive
 
 
 class ShutdownMixin:
@@ -68,7 +68,7 @@ class ShutdownMixin:
         if copy and finished and self.keep and os.environ.get("PORTIX_KEEP_IMG"):
             destination = os.environ["PORTIX_KEEP_IMG"]
             try:
-                conservar_exclusivo(copy, destination)
+                keep_exclusive(copy, destination)
                 print(f"[T-030] Imagen conservada en {destination}")
             except (OSError, ValueError) as e:
                 # No sobrescribir ni perder la imagen si no pudo conservarse.

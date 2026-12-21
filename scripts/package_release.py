@@ -31,11 +31,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
-DIST = RAIZ / "build" / "dist"
+ROOT = Path(__file__).resolve().parents[1]
+DIST = ROOT / "build" / "dist"
 
 # (fichero, ¿comprimir?, descripción). Es el inventario de build.py sin --no-iso/--no-vm.
-INVENTARIO = [
+INVENTORY = [
     ("portix.img", True, "Disco crudo BIOS+UEFI (MBR con partición EFI). `dd`/Rufus/Etcher a USB, o QEMU: -drive format=raw,file=portix.img (añade OVMF para UEFI)"),
     ("portix.iso", False, "ISO híbrida BIOS+UEFI (CD/DVD, USB, Ventoy). Raíz con bash, nano y coreutils en RAM (256 MB de RAM o más); `persistencia` guarda los cambios en un disco e `install` instala en disco"),
     ("portix.vdi", False, "VirtualBox (controlador IDE o SATA; con o sin EFI)"),
@@ -48,35 +48,35 @@ def log(msg: str) -> None:
     print(f"[EMPAQUETAR] {msg}", flush=True)
 
 
-def sha256(ruta: Path) -> str:
+def sha256(path: Path) -> str:
     h = hashlib.sha256()
-    with open(ruta, "rb") as f:
-        for bloque in iter(lambda: f.read(1 << 20), b""):
-            h.update(bloque)
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
     return h.hexdigest()
 
 
-def comprimir_xz(origen: Path, destino: Path) -> None:
+def compress_xz(origin: Path, destination: Path) -> None:
     xz = shutil.which("xz")
     if xz:
-        with open(destino, "wb") as out:
-            subprocess.run([xz, "-T0", "-6", "-c", str(origen)], stdout=out, check=True)
+        with open(destination, "wb") as out:
+            subprocess.run([xz, "-T0", "-6", "-c", str(origin)], stdout=out, check=True)
     else:
         import lzma
-        with open(origen, "rb") as f, lzma.open(destino, "wb", preset=6) as out:
+        with open(origin, "rb") as f, lzma.open(destination, "wb", preset=6) as out:
             shutil.copyfileobj(f, out, 1 << 20)
 
 
 def version() -> str:
-    texto = (RAIZ / "kernel" / "src" / "version.rs").read_text(encoding="utf-8")
-    for linea in texto.splitlines():
-        if linea.startswith("pub const PORTIX_VERSION:"):
-            return linea.split('"')[1]
+    text = (ROOT / "kernel" / "src" / "version.rs").read_text(encoding="utf-8")
+    for line in text.splitlines():
+        if line.startswith("pub const PORTIX_VERSION:"):
+            return line.split('"')[1]
     return "desconocida"
 
 
 def git(*args: str) -> str:
-    return subprocess.run(["git", *args], cwd=RAIZ, capture_output=True, text=True, check=True).stdout.strip()
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
 
 
 def main() -> int:
@@ -86,51 +86,51 @@ def main() -> int:
     ap.add_argument("--allow-missing", action="store_true", help="no fallar si falta alguna imagen")
     a = ap.parse_args()
 
-    salida: Path = a.output.resolve()
-    dentro_repo = salida == RAIZ or RAIZ in salida.parents
-    dentro_build = salida == RAIZ / "build" or (RAIZ / "build") in salida.parents
-    if dentro_repo and not dentro_build:
+    output: Path = a.output.resolve()
+    inside_repo = output == ROOT or ROOT in output.parents
+    inside_build = output == ROOT / "build" or (ROOT / "build") in output.parents
+    if inside_repo and not inside_build:
         print("[EMPAQUETAR] ERROR: la salida debe quedar fuera del repositorio (o dentro de build/, ignorado)", file=sys.stderr)
         return 2
-    salida.mkdir(parents=True, exist_ok=True)
+    output.mkdir(parents=True, exist_ok=True)
 
     commit = git("rev-parse", "--short=12", "HEAD")
-    etiqueta = a.label or f"{version()}-{commit}"
-    log(f"versión {version()}, commit {commit}, etiqueta '{etiqueta}'")
+    label = a.label or f"{version()}-{commit}"
+    log(f"versión {version()}, commit {commit}, etiqueta '{label}'")
 
-    faltan = []
-    filas = []
-    for nombre, comprimir, desc in INVENTARIO:
-        origen = DIST / nombre
-        if not origen.exists():
-            faltan.append(nombre)
+    missing = []
+    rows = []
+    for name, compress, desc in INVENTORY:
+        origin = DIST / name
+        if not origin.exists():
+            missing.append(name)
             continue
-        if comprimir:
-            destino = salida / f"{nombre}.xz"
-            log(f"xz {nombre} ({origen.stat().st_size // 1048576} MB) -> {destino.name}")
-            comprimir_xz(origen, destino)
+        if compress:
+            destination = output / f"{name}.xz"
+            log(f"xz {name} ({origin.stat().st_size // 1048576} MB) -> {destination.name}")
+            compress_xz(origin, destination)
         else:
-            destino = salida / nombre
-            log(f"copia {nombre}")
-            shutil.copy2(origen, destino)
-        filas.append((destino.name, destino.stat().st_size, desc))
+            destination = output / name
+            log(f"copia {name}")
+            shutil.copy2(origin, destination)
+        rows.append((destination.name, destination.stat().st_size, desc))
 
-    if faltan and not a.allow_missing:
-        print(f"[EMPAQUETAR] ERROR: build.py no generó: {', '.join(faltan)}", file=sys.stderr)
+    if missing and not a.allow_missing:
+        print(f"[EMPAQUETAR] ERROR: build.py no generó: {', '.join(missing)}", file=sys.stderr)
         return 1
 
-    prefijo = f"portix-os-{etiqueta}"
+    prefix = f"portix-os-{label}"
     for fmt, ext in (("tar.gz", "tar.gz"), ("zip", "zip")):
-        destino = salida / f"{prefijo}-src.{ext}"
-        subprocess.run(["git", "archive", f"--format={fmt}", f"--prefix={prefijo}/", "-o", str(destino), "HEAD"],
-                       cwd=RAIZ, check=True)
-        filas.append((destino.name, destino.stat().st_size, f"Código fuente del commit {commit} (`git archive`)"))
-        log(f"fuente {destino.name}")
+        destination = output / f"{prefix}-src.{ext}"
+        subprocess.run(["git", "archive", f"--format={fmt}", f"--prefix={prefix}/", "-o", str(destination), "HEAD"],
+                       cwd=ROOT, check=True)
+        rows.append((destination.name, destination.stat().st_size, f"Código fuente del commit {commit} (`git archive`)"))
+        log(f"fuente {destination.name}")
 
-    sumas = [f"{sha256(salida / n)}  {n}" for n, _, _ in filas]
-    (salida / "SHA256SUMS").write_text("\n".join(sumas) + "\n", encoding="utf-8")
+    sums = [f"{sha256(output / n)}  {n}" for n, _, _ in rows]
+    (output / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
 
-    lineas = [
+    lines = [
         f"# Portix OS {version()} — artefactos de construcción",
         "",
         f"Commit `{commit}`. Generados por `scripts/build.py --no-run` y `scripts/package_release.py`.",
@@ -139,9 +139,9 @@ def main() -> int:
         "| Fichero | Tamaño | Uso |",
         "|---|---|---|",
     ]
-    for n, tam, desc in filas:
-        lineas.append(f"| `{n}` | {tam / 1048576:.1f} MB | {desc} |")
-    lineas += [
+    for n, tam, desc in rows:
+        lines.append(f"| `{n}` | {tam / 1048576:.1f} MB | {desc} |")
+    lines += [
         "",
         "Los `.img.xz` se descomprimen con `xz -d` (o `unxz`); Rufus y balenaEtcher los aceptan tal cual.",
         "Arranque rápido en QEMU: `qemu-system-x86_64 -m 512M -smp 2 -drive format=raw,file=portix.img`.",
@@ -150,11 +150,11 @@ def main() -> int:
         "`gh attestation verify <fichero> --repo omarPVP123131/Portix-OS`.",
         "",
     ]
-    (salida / "LEEME-ARTEFACTOS.md").write_text("\n".join(lineas), encoding="utf-8")
+    (output / "LEEME-ARTEFACTOS.md").write_text("\n".join(lines), encoding="utf-8")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-            f.write("\n".join(lineas) + "\n")
-    log(f"listo: {len(filas)} ficheros en {salida}")
+            f.write("\n".join(lines) + "\n")
+    log(f"listo: {len(rows)} ficheros en {output}")
     return 0
 
 

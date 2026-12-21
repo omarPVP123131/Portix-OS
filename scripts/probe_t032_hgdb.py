@@ -10,11 +10,11 @@ import signal
 import sys
 
 if __package__:
-    from . import probe_ata_b203 as sonda
-    from .image_paths import dentro_de_dist
+    from . import probe_ata_b203 as probe
+    from .image_paths import inside_dist
 else:
-    import probe_ata_b203 as sonda
-    from image_paths import dentro_de_dist
+    import probe_ata_b203 as probe
+    from image_paths import inside_dist
 
 ROOT = Path(__file__).resolve().parents[1]
 WRAPPER_DIR = ROOT / "scripts/t032_hgdb"
@@ -36,7 +36,7 @@ def descendants(pid):
     return result
 
 
-class RunnerQmpQuit(sonda.PortixHeadlessRunner):
+class RunnerQmpQuit(probe.PortixHeadlessRunner):
     """Pide `quit` a QEMU antes de cerrar el inferior GDB y retirar su copia."""
     def close(self):
         if self.proc is not None and self.proc.poll() is None:
@@ -62,7 +62,7 @@ class RunnerQmpQuit(sonda.PortixHeadlessRunner):
         super().close()
 
 
-def validar_evidencia_inyeccion(gdb_log, trace, variant):
+def validate_evidence_injection(gdb_log, trace, variant):
     if not gdb_log.is_file() or gdb_log.stat().st_size == 0:
         return False, "log host-GDB ausente/vacío"
     text = gdb_log.read_text(encoding="utf8", errors="replace")
@@ -71,7 +71,7 @@ def validar_evidencia_inyeccion(gdb_log, trace, variant):
         return False, "GDB no confirma estado inyectado y callback reprogramado"
     if not trace.is_file() or trace.stat().st_size == 0:
         return False, "traza IDE ausente/vacía"
-    if not sonda.traza_incluye_reset_primario(trace):
+    if not probe.trace_includes_primary_reset(trace):
         return False, "traza IDE no cubre reset primario"
     return True, "inyección y traza verificadas"
 
@@ -85,13 +85,13 @@ def main(argv=None):
     ap.add_argument("--timeout", type=float, default=35)
     args = ap.parse_args(argv)
     image = args.img.resolve()
-    if (not dentro_de_dist(image) or not image.is_file() or len(args.sha256) != 64
+    if (not inside_dist(image) or not image.is_file() or len(args.sha256) != 64
             or any(c not in "0123456789abcdef" for c in args.sha256)
             or not args.label or len(args.label) > 48
             or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in args.label)
             or not 5 <= args.timeout <= 45):
         ap.error("imagen, SHA, etiqueta o plazo inválido")
-    actual = sonda.sha256(image)
+    actual = probe.sha256(image)
     if actual != args.sha256:
         print(f"[FAIL] SHA de imagen {actual} != {args.sha256}; no se lanza la inyección")
         return 1
@@ -108,16 +108,16 @@ def main(argv=None):
     os.environ["PATH"] = str(WRAPPER_DIR) + os.pathsep + before
     os.environ["T032_HGDB_SCRIPT"] = "injection_atapi_signature.gdb" if args.injection == "atapi-signature" else "injection.gdb"
     os.environ["T032_HGDB_LOG"] = str(gdb_log)
-    sonda.PortixHeadlessRunner = RunnerQmpQuit
+    probe.PortixHeadlessRunner = RunnerQmpQuit
     print(f"[INFO] imagen_sha={actual}; inyección={args.injection}; evidencia={serial.name}", flush=True)
-    ok, detail, duration = sonda.pasada(image, serial, args.timeout, trace)
-    after = sonda.sha256(image)
-    evidencia_ok, evidencia_detail = validar_evidencia_inyeccion(gdb_log, trace, variant)
+    ok, detail, duration = probe.pass_no(image, serial, args.timeout, trace)
+    after = probe.sha256(image)
+    evidence_ok, evidence_detail = validate_evidence_injection(gdb_log, trace, variant)
     print(f"[{'PASS' if ok else 'OBSERVACIÓN'}] arranque={ok}; {detail}; duración={duration:.2f}s")
-    print(f"[{'PASS' if evidencia_ok else 'FAIL'}] {evidencia_detail}")
+    print(f"[{'PASS' if evidence_ok else 'FAIL'}] {evidence_detail}")
     print(f"[{'PASS' if after == actual else 'FAIL'}] imagen original SHA tras ensayo={after}")
     print(f"[INFO] GDB log={gdb_log}; RC 0 significa harness/traza íntegros, no necesariamente boot PASS")
-    return 0 if after == actual and evidencia_ok else 1
+    return 0 if after == actual and evidence_ok else 1
 
 
 if __name__ == "__main__":

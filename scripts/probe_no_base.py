@@ -26,10 +26,10 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from headless_runner import PortixHeadlessRunner  # noqa: E402
-from image_paths import dentro_de_dist  # noqa: E402
+from image_paths import inside_dist  # noqa: E402
 from probe_t006_wayland import hmp  # noqa: E402
-from probe_compile_gui_linux import capturar_png, click_wm, limpiar_ruido  # noqa: E402
-from probe_gui_linux_ecosystem import sha256_de  # noqa: E402
+from probe_compile_gui_linux import capture_png, click_wm, clean_noise  # noqa: E402
+from probe_gui_linux_ecosystem import sha256_of  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALL_BASE = "pkg deb-add bash nano"      # pty_session::INSTALL_BASE de portix-wm
@@ -57,7 +57,7 @@ def run_line(r: PortixHeadlessRunner, text: str) -> int:
 
 def pty_lines(r: PortixHeadlessRunner, idx: int) -> list[str]:
     with r.log_lock:
-        t = limpiar_ruido(r.log[idx:]).replace("\r", "")
+        t = clean_noise(r.log[idx:]).replace("\r", "")
     return [l.split("[WM-PTY] > ", 1)[1].rstrip() for l in t.splitlines() if "[WM-PTY] > " in l]
 
 
@@ -97,10 +97,10 @@ def main() -> int:
     args = ap.parse_args()
 
     image = args.img.resolve()
-    if not dentro_de_dist(image) or not image.is_file():
+    if not inside_dist(image) or not image.is_file():
         print("[FAIL] --img debe apuntar a un archivo existente en build/dist", flush=True)
         return 1
-    print(f"[IMG-SHA256] {image} {sha256_de(image)}", flush=True)
+    print(f"[IMG-SHA256] {image} {sha256_of(image)}", flush=True)
     os.environ.pop("PORTIX_KEEP_IMG", None)
     evidence = args.evidence_dir.resolve()
     evidence.mkdir(parents=True, exist_ok=True)
@@ -127,10 +127,10 @@ def main() -> int:
             t = r.log
         notice = any(NOTICE_WITHOUT_BASH in l and INSTALL_BASE in l for l in t.splitlines() if "[WM-PTY] aviso: " in l)
         v["1_terminal_sh"] = bool(opened and ready) and "[WM-PTY] no se pudo abrir" not in t and notice
-        capturar_png(r, evidence / "1-escritorio-ayuda.png")
+        capture_png(r, evidence / "1-escritorio-ayuda.png")
         help_closed = click_confirmed(r, *CLOSE_HELP, "[PORTIX-WM] Ayuda vista")
         time.sleep(2)
-        capturar_png(r, evidence / "1-terminal-sh.png")
+        capture_png(r, evidence / "1-terminal-sh.png")
         print(f"[MEDICION 1] terminal_sh={v['1_terminal_sh']} abierta={bool(opened)} listo={bool(ready)} aviso={notice} "
               f"ayuda_cerrada_al_intento={help_closed}", flush=True)
 
@@ -156,7 +156,7 @@ def main() -> int:
         time.sleep(1)
         times = "".join(pty_lines(r, idx)).count(LONG_LINE)
         v["3_linea_300"] = times == 2
-        capturar_png(r, evidence / "3-linea-larga.png")
+        capture_png(r, evidence / "3-linea-larga.png")
         print(f"[MEDICION 3] linea_300={v['3_linea_300']} veces={times} (2 esperadas)", flush=True)
 
         # ── 4. La orden del aviso, tal cual, en esa Terminal ─────────────────
@@ -174,7 +174,7 @@ def main() -> int:
             time.sleep(1)
         v["4_orden_del_aviso"] = state == "ok"
         time.sleep(3)
-        capturar_png(r, evidence / "4-pkg-deb-add.png")
+        capture_png(r, evidence / "4-pkg-deb-add.png")
         print(f"[MEDICION 4] orden_del_aviso={v['4_orden_del_aviso']} estado={state} "
               f"ultimas={pty_lines(r, idx)[-4:]!r}", flush=True)
 
@@ -186,7 +186,7 @@ def main() -> int:
         bash_ready, _ = r.wait_for_pattern("[WM-PTY] bash listo", start_idx=idx, timeout=60)
         v["5_bash_tras_instalar"] = bool(bash_ready)
         time.sleep(2)
-        capturar_png(r, evidence / "5-terminal-bash.png")
+        capture_png(r, evidence / "5-terminal-bash.png")
         print(f"[MEDICION 5] bash_tras_instalar={v['5_bash_tras_instalar']}", flush=True)
     finally:
         if r is not None:

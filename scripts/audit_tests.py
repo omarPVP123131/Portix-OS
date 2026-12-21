@@ -23,11 +23,11 @@ import re, sys, json, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import posix_suite_sources  # noqa: E402  [T-270] test_posix partido en módulos
 
-def cargar():
+def load():
     return posix_suite_sources.text().split("\n")
 
 # Patrones de "éxito" que en realidad aceptan un error genérico.
-GENERICOS = [
+GENERIC = [
     re.compile(r"if\s+[A-Za-z_][A-Za-z0-9_\.]*\s*==\s*-1\s*(\{|&&|\|\|)"),
     re.compile(r"if\s+[A-Za-z_][A-Za-z0-9_\.]*\s*<\s*0\s*(\{|&&|\|\|)"),
     re.compile(r"if\s+[A-Za-z_][A-Za-z0-9_\.]*\s*!=\s*0\s*\{"),
@@ -38,34 +38,34 @@ GENERICOS = [
 ]
 # Excepciones legítimas: comparaciones con errno concreto (-2, -9, -22, ...) son discriminantes.
 
-def bloques(lineas):
+def blocks(lines):
     """Agrupa líneas por número de TEST usando el println!("[TEST n] ...") como ancla.
     El bloque de un test va desde la línea posterior al bloque anterior hasta su último println."""
-    marcas = []
-    for i, l in enumerate(lineas):
+    marks = []
+    for i, l in enumerate(lines):
         m = re.search(r'\[TEST (\d+)\]', l)
         if m and "println!" in l:
-            marcas.append((i, int(m.group(1))))
+            marks.append((i, int(m.group(1))))
     # agrupar índices consecutivos por número
-    grupos = {}
-    for i, n in marcas:
-        grupos.setdefault(n, []).append(i)
+    groups = {}
+    for i, n in marks:
+        groups.setdefault(n, []).append(i)
     res = []
-    nums = sorted(grupos, key=lambda n: grupos[n][0])
+    nums = sorted(groups, key=lambda n: groups[n][0])
     prev_end = 0
     for n in nums:
-        idxs = grupos[n]
-        ini, fin = idxs[0], idxs[-1]
+        idxs = groups[n]
+        ini, end = idxs[0], idxs[-1]
         # retroceder hasta la apertura de bloque '{' más cercana tras el test anterior
         j = ini
-        while j > prev_end and not re.match(r"\s*\{\s*$", lineas[j]) and not re.match(r"\s*//\s*\d+\.", lineas[j]):
+        while j > prev_end and not re.match(r"\s*\{\s*$", lines[j]) and not re.match(r"\s*//\s*\d+\.", lines[j]):
             j -= 1
-        res.append((n, j, fin, lineas[j:fin + 1]))
-        prev_end = fin
+        res.append((n, j, end, lines[j:end + 1]))
+        prev_end = end
     return res
 
 # Excepciones revisadas a mano (ciclo 50). Cada entrada lleva su justificacion.
-EXCEPCIONES = {
+EXCEPTIONS = {
     1241: "`b != 0` recorre bytes de entropia, no es el resultado de un syscall",
     1296: "`cl != 0` marca fallo (all_ok=false), no exito",
     2296: "poll_key devuelve -1 como centinela documentado de 'sin tecla'; la prueba lo exige exacto",
@@ -73,34 +73,34 @@ EXCEPCIONES = {
     2759: "`code1 == -1` compara si_code con SI_QUEUE (-1), no un errno",
 }
 
-def clasificar(n, cuerpo):
-    if n in EXCEPCIONES:
-        return "OK", "excepcion revisada: " + EXCEPCIONES[n]
-    txt = "\n".join(cuerpo)
+def classify(n, body):
+    if n in EXCEPTIONS:
+        return "OK", "excepcion revisada: " + EXCEPTIONS[n]
+    txt = "\n".join(body)
     # Las retiradas en el ciclo 46 imprimen "PENDIENTE" y la suite no las cuenta como PASS.
-    def es_fallo(l):
+    def is_failure(l):
         ll = l.lower()
         return any(k in ll for k in ("failed", "fallo", "fall\u00f3", "unexpected", "mismatch"))
-    exitos = [l for l in cuerpo if "println!" in l and f"[TEST {n}]" in l and "PENDIENTE" not in l and "RESUMEN-DE-EPOCA" not in l and "SIN-SUSTRATO" not in l and "verified" in l.lower() and not es_fallo(l)]
-    if not exitos and any("PENDIENTE" in l or "RESUMEN-DE-EPOCA" in l or "SIN-SUSTRATO" in l for l in cuerpo):
+    successes = [l for l in body if "println!" in l and f"[TEST {n}]" in l and "PENDIENTE" not in l and "RESUMEN-DE-EPOCA" not in l and "SIN-SUSTRATO" not in l and "verified" in l.lower() and not is_failure(l)]
+    if not successes and any("PENDIENTE" in l or "RESUMEN-DE-EPOCA" in l or "SIN-SUSTRATO" in l for l in body):
         return "PENDIENTE", "retirada en el ciclo 46"
-    fallos = [l for l in cuerpo if "println!" in l and f"[TEST {n}]" in l and l not in exitos]
-    tiene_if = any(re.search(r"\bif\b|\bmatch\b|\bassert", l) for l in cuerpo)
-    if exitos and not tiene_if:
+    failures = [l for l in body if "println!" in l and f"[TEST {n}]" in l and l not in successes]
+    has_if = any(re.search(r"\bif\b|\bmatch\b|\bassert", l) for l in body)
+    if successes and not has_if:
         return "TAUTOLOGIA", "println de éxito sin condición"
-    if exitos and tiene_if and not fallos:
-        if len(exitos) >= 2:
+    if successes and has_if and not failures:
+        if len(successes) >= 2:
             return "TAUTOLOGIA", "el veredicto 'verified' se imprime en ambas ramas"
         return "SIN-RAMA-FALLO", "no hay println de fallo"
     # Localizar la condición inmediatamente anterior al println de éxito
-    for l in exitos:
-        k = cuerpo.index(l)
-        ventana = "\n".join(cuerpo[max(0, k - 4):k + 1])
-        for pat in GENERICOS:
-            m = pat.search(ventana)
+    for l in successes:
+        k = body.index(l)
+        window = "\n".join(body[max(0, k - 4):k + 1])
+        for pat in GENERIC:
+            m = pat.search(window)
             if m:
                 # ignorar si la misma condición también exige un errno concreto (p.ej. `== -2 ||`)
-                if re.search(r"==\s*-(2|9|13|17|22|38|11|12|32|4|14|3|7|10|16|18|20|21|24|25|28|29|31|33|34|39|40|61|75|84|88|90|95|98|99|107|111|115)\b", ventana) and "== -1" not in m.group(0):
+                if re.search(r"==\s*-(2|9|13|17|22|38|11|12|32|4|14|3|7|10|16|18|20|21|24|25|28|29|31|33|34|39|40|61|75|84|88|90|95|98|99|107|111|115)\b", window) and "== -1" not in m.group(0):
                     continue
                 # -EPERM es literalmente -1: se acepta `== -1` solo si la prueba
                 # declara EPERM y el nucleo ya no devuelve -1 generico (ciclo 50).
@@ -110,31 +110,31 @@ def clasificar(n, cuerpo):
     return "OK", ""
 
 def main():
-    estricto = "--strict" in sys.argv
-    salida_json = None
+    strict = "--strict" in sys.argv
+    output_json = None
     if "--json" in sys.argv:
-        salida_json = sys.argv[sys.argv.index("--json") + 1]
-    lineas = cargar()
-    hallazgos = {"TAUTOLOGIA": [], "SIN-RAMA-FALLO": [], "ERROR-GENERICO": [], "OK": [], "PENDIENTE": []}
-    for n, ini, fin, cuerpo in bloques(lineas):
-        cat, det = clasificar(n, cuerpo)
-        fichero, linea = posix_suite_sources.locate(ini + 1)
-        hallazgos[cat].append({"test": n, "fichero": str(fichero), "linea": linea, "detalle": det})
-    total = sum(len(v) for v in hallazgos.values())
+        output_json = sys.argv[sys.argv.index("--json") + 1]
+    lines = load()
+    findings = {"TAUTOLOGIA": [], "SIN-RAMA-FALLO": [], "ERROR-GENERICO": [], "OK": [], "PENDIENTE": []}
+    for n, ini, end, body in blocks(lines):
+        cat, det = classify(n, body)
+        file, line = posix_suite_sources.locate(ini + 1)
+        findings[cat].append({"test": n, "fichero": str(file), "linea": line, "detalle": det})
+    total = sum(len(v) for v in findings.values())
     print(f"Pruebas analizadas: {total}")
     for cat in ("TAUTOLOGIA", "ERROR-GENERICO", "SIN-RAMA-FALLO", "PENDIENTE", "OK"):
-        print(f"  {cat:15s}: {len(hallazgos[cat])}")
+        print(f"  {cat:15s}: {len(findings[cat])}")
     for cat in ("TAUTOLOGIA", "ERROR-GENERICO", "SIN-RAMA-FALLO"):
-        if hallazgos[cat]:
+        if findings[cat]:
             print(f"\n== {cat} ==")
-            for h in hallazgos[cat]:
+            for h in findings[cat]:
                 print(f"  TEST {h['test']:5d}  {h['fichero']}:{h['linea']}  {h['detalle']}")
-    if salida_json:
-        with open(salida_json, "w") as f:
-            json.dump(hallazgos, f, indent=1)
-    malos = len(hallazgos["TAUTOLOGIA"]) + len(hallazgos["ERROR-GENERICO"]) + len(hallazgos["SIN-RAMA-FALLO"])
-    print(f"\nAUDITORIA TEST_POSIX: hallazgos={malos}")
-    if estricto and malos:
+    if output_json:
+        with open(output_json, "w") as f:
+            json.dump(findings, f, indent=1)
+    bad = len(findings["TAUTOLOGIA"]) + len(findings["ERROR-GENERICO"]) + len(findings["SIN-RAMA-FALLO"])
+    print(f"\nAUDITORIA TEST_POSIX: hallazgos={bad}")
+    if strict and bad:
         sys.exit(1)
 
 if __name__ == "__main__":

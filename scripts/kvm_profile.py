@@ -41,16 +41,16 @@ import ntp_suite  # noqa: E402  [2.1.1] NTP real para TEST 2754/2755 de test_pos
 import dns_suite  # noqa: E402  [2.2.0] DNS real para TEST 2731/2732 de test_posix
 import qemu_console  # noqa: E402  [2.2.0] consola por virtio-console, como la suite
 
-RAIZ = Path(__file__).resolve().parent.parent
-IMG = RAIZ / "build" / "dist" / "portix.img"
-LOGS = RAIZ / "build" / "logs"
+ROOT = Path(__file__).resolve().parent.parent
+IMG = ROOT / "build" / "dist" / "portix.img"
+LOGS = ROOT / "build" / "logs"
 PROMPT = "root@portix:"
-BANCO_INVITADO = "/root/px-bench"
+BENCH_GUEST = "/root/px-bench"
 
 # (nombre, orden en la consola, texto que marca el final, plazo en s). Sin texto
 # de final se teclea además un Intro vacío: la consola lo atiende (y escribe el
 # prompt) sólo cuando la orden ha terminado.
-CARGAS = [
+LOADS = [
     ("idle", None, None, 5),
     ("help", "help", None, 60),
     ("ls_bin", "run /usr/bin/ls /usr/bin", None, 120),
@@ -76,11 +76,11 @@ CARGAS = [
     # línea base (estático de glibc, ~900 KiB), que se copia en /root de la
     # copia del disco (T-029: no va en la imagen). Las dos van en un aviso.
     ("forkexec_true", "run portix-bench forkexec 200", "[FORKEXEC-", 300),
-    ("forkexec", f"run portix-bench forkexec 200 {BANCO_INVITADO} --noop", "[FORKEXEC-", 300),
+    ("forkexec", f"run portix-bench forkexec 200 {BENCH_GUEST} --noop", "[FORKEXEC-", 300),
     # [2.2.0] La misma, larga, con muestras del RIP de las dos CPU por el monitor
     # (`info registers -a` cada ~2 ms): en qué función se va la vida de px-bench
     # (código de usuario sin syscalls ni fallos de página) con KVM.
-    ("forkexec_samples", f"run portix-bench forkexec 1500 {BANCO_INVITADO} --noop", "[FORKEXEC-", 300),
+    ("forkexec_samples", f"run portix-bench forkexec 1500 {BENCH_GUEST} --noop", "[FORKEXEC-", 300),
     ("test_posix", "run test_posix", "ALL POSIX TESTS COMPLETED", 900),
     # [2.2.0] Escalado con dos CPU (cómputo, getppid, stat y fallos de página):
     # uno solo frente a dos a la vez y esperas del cerrojo grande del núcleo.
@@ -114,52 +114,52 @@ CARGAS = [
     ("file", "run portix-bench file 16 2", "[FICHERO] fin", 300),
 ]
 # Cargas cortas que van juntas en un solo aviso de la CI (la última lo emite).
-CARGAS_BASICAS = ("idle", "help", "ls_bin", "elf_echo", "bench")
+BASIC_LOADS = ("idle", "help", "ls_bin", "elf_echo", "bench")
 # Cargas que sólo corren si se piden con --load (la CI no las lanza).
 LOCAL_ONLY_LOADS = ("meta_stat_samples", "meta_open_samples", "meta_create_samples", "munmap_samples")
 # Cargas cuyo aviso se guarda y sale con el de la carga indicada.
 # Cargas adjuntas de las que la anotación sólo lleva las líneas con este prefijo.
-CARGAS_COMPACTAS = {"fork": "[ESCALA] bifurcar", "scale": "[ESCALA]"}
-CARGAS_ADJUNTAS = {"forkexec_true": "forkexec", "meta_samples": "file", "scale": "syscall", "munmap": "syscall", "fork": "syscall"}
+COMPACT_LOADS = {"fork": "[ESCALA] bifurcar", "scale": "[ESCALA]"}
+ATTACHED_LOADS = {"forkexec_true": "forkexec", "meta_samples": "file", "scale": "syscall", "munmap": "syscall", "fork": "syscall"}
 
 
-def particion_raiz(img: Path) -> int | None:
+def partition_root(img: Path) -> int | None:
     """Desplazamiento en bytes de la partición ext2 raíz (la 0x83 mayor del MBR)."""
     with open(img, "rb") as f:
         mbr = f.read(512)
-    mejor = None
+    best = None
     for i in range(4):
         e = mbr[446 + 16 * i: 446 + 16 * (i + 1)]
         lba, n = int.from_bytes(e[8:12], "little"), int.from_bytes(e[12:16], "little")
-        if e[4] == 0x83 and n and (mejor is None or n > mejor[1]):
-            mejor = (lba, n)
-    return mejor[0] * 512 if mejor else None
+        if e[4] == 0x83 and n and (best is None or n > best[1]):
+            best = (lba, n)
+    return best[0] * 512 if best else None
 
 
-def inyectar_banco(disco: Path, tmp: Path) -> str:
-    """Compila px-bench como la línea base y lo deja en BANCO_INVITADO del disco."""
+def inject_bench(disk: Path, tmp: Path) -> str:
+    """Compila px-bench como la línea base y lo deja en BENCH_GUEST del disco."""
     import baseline
-    binario = tmp / "px-bench"
+    binary = tmp / "px-bench"
     try:
-        baseline.compilar_banco(binario)
+        baseline.compile_bench(binary)
     except (SystemExit, subprocess.CalledProcessError, OSError) as e:
         return f"no se pudo compilar px-bench: {e}"
     debugfs = shutil.which("debugfs") or next((x for x in ("/sbin/debugfs", "/usr/sbin/debugfs") if os.path.exists(x)), None)
-    off = particion_raiz(disco)
+    off = partition_root(disk)
     if not debugfs or off is None:
         return "sin debugfs o sin partición ext2"
-    carpeta, nombre = BANCO_INVITADO.rsplit("/", 1)
-    guion = tmp / "banco.debugfs"
-    guion.write_text(f"cd {carpeta}\nwrite {binario} {nombre}\nsif {BANCO_INVITADO} mode 0100755\n")
-    r = subprocess.run([debugfs, "-w", "-f", str(guion), f"{disco}?offset={off}"], capture_output=True, text=True)
-    errores = [x for x in r.stderr.splitlines() if x.strip() and not x.startswith("debugfs ")]
-    if r.returncode or errores:
-        return f"debugfs: {errores[:2]}"
-    return f"px-bench ({binario.stat().st_size} bytes) en {BANCO_INVITADO}"
+    folder, name = BENCH_GUEST.rsplit("/", 1)
+    script = tmp / "banco.debugfs"
+    script.write_text(f"cd {folder}\nwrite {binary} {name}\nsif {BENCH_GUEST} mode 0100755\n")
+    r = subprocess.run([debugfs, "-w", "-f", str(script), f"{disk}?offset={off}"], capture_output=True, text=True)
+    errors = [x for x in r.stderr.splitlines() if x.strip() and not x.startswith("debugfs ")]
+    if r.returncode or errors:
+        return f"debugfs: {errors[:2]}"
+    return f"px-bench ({binary.stat().st_size} bytes) en {BENCH_GUEST}"
 KVM_STATS = ["exits", "io_exits", "mmio_exits", "halt_exits", "halt_wakeup",
              "irq_exits", "irq_window_exits", "insn_emulation", "signal_exits",
              "request_irq_exits", "hypercalls", "pf_taken", "tlb_flush"]
-MOTIVOS_KVM = {2: "IO", 6: "MMIO", 7: "IRQ_WINDOW", 8: "SHUTDOWN", 9: "FAIL_ENTRY",
+REASONS_KVM = {2: "IO", 6: "MMIO", 7: "IRQ_WINDOW", 8: "SHUTDOWN", 9: "FAIL_ENTRY",
                10: "INTR", 17: "INTERNAL_ERROR", 24: "SYSTEM_EVENT"}
 
 
@@ -205,29 +205,29 @@ def host_is_amd() -> bool:
 _TRACEFS = "for T in /sys/kernel/tracing /sys/kernel/debug/tracing; do [ -d $T/events/kvm ] && break; done; "
 
 
-def kvm_histograms(iniciar: bool) -> dict[str, collections.Counter] | None:
+def kvm_histograms(start: bool) -> dict[str, collections.Counter] | None:
     """Disparadores `hist` de tracefs sobre kvm_exit (por motivo) y kvm_msr
     (por MSR y sentido). `iniciar=True` los pone a cero; `False` los lee y
     los quita. Requieren root; None si no se puede."""
-    ordenes = []
-    for ev, claves in HISTOGRAMS.items():
+    commands = []
+    for ev, keys in HISTOGRAMS.items():
         trig = f"$T/events/kvm/{ev}/trigger"
-        ordenes.append(f"echo '!hist:keys={claves}' > {trig} 2>/dev/null; ")
-        if iniciar:
-            ordenes.append(f"echo 'hist:keys={claves}:size=4096' > {trig}; ")
+        commands.append(f"echo '!hist:keys={keys}' > {trig} 2>/dev/null; ")
+        if start:
+            commands.append(f"echo 'hist:keys={keys}:size=4096' > {trig}; ")
         else:
-            ordenes.insert(len(ordenes) - 1, f"echo '=== {ev}'; cat $T/events/kvm/{ev}/hist; ")
+            commands.insert(len(commands) - 1, f"echo '=== {ev}'; cat $T/events/kvm/{ev}/hist; ")
     try:
-        r = subprocess.run(["sudo", "-n", "sh", "-c", _TRACEFS + "".join(ordenes)],
+        r = subprocess.run(["sudo", "-n", "sh", "-c", _TRACEFS + "".join(commands)],
                            capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired):
         return None
-    if iniciar:
+    if start:
         return {} if r.returncode == 0 else None
     return parse_histograms(r.stdout) or None
 
 
-def parse_histograms(texto: str, amd: bool | None = None) -> dict[str, collections.Counter]:
+def parse_histograms(text: str, amd: bool | None = None) -> dict[str, collections.Counter]:
     """`{ exit_reason: 30 } hitcount: 12` → {"kvm_exit": Counter({"IO": 12})};
     `{ ecx: 1760, write: 1 } hitcount: 3` → {"kvm_msr": Counter({"TSC_DEADLINE w": 3})}."""
     if amd is None:
@@ -235,37 +235,37 @@ def parse_histograms(texto: str, amd: bool | None = None) -> dict[str, collectio
     exit_names = SVM_EXIT_REASONS if amd else VMX_EXIT_REASONS
     res: dict[str, collections.Counter] = {}
     actual = None
-    for l in texto.splitlines():
+    for l in text.splitlines():
         if l.startswith("=== "):
             actual = res.setdefault(l[4:].strip(), collections.Counter())
             continue
         m = re.match(r"\{\s*(.*?)\s*\}\s*hitcount:\s*(\d+)", l.strip())
         if actual is None or not m:
             continue
-        campos = dict(re.findall(r"(\w+):\s*(\S+?),?(?=\s|$)", m.group(1)))
+        fields = dict(re.findall(r"(\w+):\s*(\S+?),?(?=\s|$)", m.group(1)))
         n = int(m.group(2))
         try:
-            if "exit_reason" in campos:
-                v = int(campos["exit_reason"], 0)
+            if "exit_reason" in fields:
+                v = int(fields["exit_reason"], 0)
                 actual[exit_names.get(v if amd else v & 0xFFFF, f"motivo_{v}")] += n
-            elif "port" in campos:
-                port = int(campos["port"], 0)
-                sentido = "w" if int(campos.get("rw", "0"), 0) else "r"
-                actual[f"{PIO_NAMES.get(port, hex(port))} {sentido}"] += n
-            elif "ecx" in campos:
-                ecx = int(campos["ecx"], 0)
-                sentido = "w" if int(campos.get("write", "0"), 0) else "r"
-                actual[f"{MSR_NAMES.get(ecx, hex(ecx))} {sentido}"] += n
+            elif "port" in fields:
+                port = int(fields["port"], 0)
+                meaning = "w" if int(fields.get("rw", "0"), 0) else "r"
+                actual[f"{PIO_NAMES.get(port, hex(port))} {meaning}"] += n
+            elif "ecx" in fields:
+                ecx = int(fields["ecx"], 0)
+                meaning = "w" if int(fields.get("write", "0"), 0) else "r"
+                actual[f"{MSR_NAMES.get(ecx, hex(ecx))} {meaning}"] += n
         except ValueError:
             continue
     return res
 
 
-def con_kvm() -> bool:
+def with_kvm() -> bool:
     return os.environ.get("PORTIX_ACCEL", "auto") != "tcg" and os.access("/dev/kvm", os.R_OK | os.W_OK)
 
 
-def leer_kvm_stats() -> dict[str, int] | None:
+def read_kvm_stats() -> dict[str, int] | None:
     """Contadores globales de KVM (suma de todas las VM). Requieren root."""
     base = "/sys/kernel/debug/kvm"
     try:
@@ -283,24 +283,24 @@ def leer_kvm_stats() -> dict[str, int] | None:
 
 
 class Vm:
-    def __init__(self, traza: Path, hmp: Path, disco: Path):
-        ntp_suite.iniciar()
-        dns_suite.iniciar()
-        acel = ["-accel", "kvm", "-cpu", "host"] if con_kvm() else ["-accel", "tcg", "-cpu", "max"]
+    def __init__(self, trace: Path, hmp: Path, disk: Path):
+        ntp_suite.start()
+        dns_suite.start()
+        acel = ["-accel", "kvm", "-cpu", "host"] if with_kvm() else ["-accel", "tcg", "-cpu", "max"]
         self.cmd = ["qemu-system-x86_64", *acel, "-m", "512M", "-smp", "2",
-                    "-drive", f"format=raw,file={disco},if=ide,index=0,media=disk",
+                    "-drive", f"format=raw,file={disk},if=ide,index=0,media=disk",
                     "-netdev", "user,id=u1", "-device", "e1000,netdev=u1",
                     # [2.2.0] La misma consola que la suite (virtio-console; PORTIX_CONSOLE=uart, la de antes).
                     "-display", "none", "-vga", "std", *qemu_console.console_args(),
-                    "-monitor", f"unix:{hmp},server,nowait", "-D", str(traza)]
+                    "-monitor", f"unix:{hmp},server,nowait", "-D", str(trace)]
         self.log = bytearray()
         self.lock = threading.Lock()
         self.hmp_path = hmp
         self.proc = subprocess.Popen(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, bufsize=0)
-        threading.Thread(target=self._leer, daemon=True).start()
+        threading.Thread(target=self._read, daemon=True).start()
 
-    def _leer(self):
+    def _read(self):
         while True:
             b = self.proc.stdout.read(4096)
             if not b:
@@ -308,58 +308,58 @@ class Vm:
             with self.lock:
                 self.log += b
 
-    def texto(self, desde=0) -> str:
+    def text(self, since=0) -> str:
         with self.lock:
-            return self.log[desde:].decode(errors="replace")
+            return self.log[since:].decode(errors="replace")
 
-    def largo(self) -> int:
+    def long(self) -> int:
         with self.lock:
             return len(self.log)
 
-    def esperar(self, patron: str, desde: int, plazo: float) -> bool:
+    def wait(self, patron: str, since: int, deadline: float) -> bool:
         t0 = time.monotonic()
-        while time.monotonic() - t0 < plazo:
-            if patron in self.texto(desde):
+        while time.monotonic() - t0 < deadline:
+            if patron in self.text(since):
                 return True
             if self.proc.poll() is not None:
                 return False
             time.sleep(0.05)
         return False
 
-    def esperar_n(self, patron: str, n: int, desde: int, plazo: float) -> bool:
+    def wait_n(self, patron: str, n: int, since: int, deadline: float) -> bool:
         t0 = time.monotonic()
-        while time.monotonic() - t0 < plazo:
-            if self.texto(desde).count(patron) >= n:
+        while time.monotonic() - t0 < deadline:
+            if self.text(since).count(patron) >= n:
                 return True
             if self.proc.poll() is not None:
                 return False
             time.sleep(0.02)
         return False
 
-    def teclear(self, orden: str):
-        for c in orden + "\r":
+    def type_keys(self, command: str):
+        for c in command + "\r":
             self.proc.stdin.write(c.encode())
             self.proc.stdin.flush()
             time.sleep(0.003)
 
-    def hmp(self, orden: str):
+    def hmp(self, command: str):
         s = socket.socket(socket.AF_UNIX)
         s.settimeout(5)
         s.connect(str(self.hmp_path))
         time.sleep(0.1)
-        s.sendall(orden.encode() + b"\n")
+        s.sendall(command.encode() + b"\n")
         time.sleep(0.2)
         s.close()
 
-    def trazar(self, activa: bool):
-        estado = "on" if activa else "off"
-        eventos = ["memory_region_ops_read", "memory_region_ops_write"]
-        if con_kvm():
-            eventos.append("kvm_run_exit")
-        for ev in eventos:
-            self.hmp(f"trace-event {ev} {estado}")
+    def trace(self, active: bool):
+        state = "on" if active else "off"
+        events = ["memory_region_ops_read", "memory_region_ops_write"]
+        if with_kvm():
+            events.append("kvm_run_exit")
+        for ev in events:
+            self.hmp(f"trace-event {ev} {state}")
 
-    def cerrar(self):
+    def close(self):
         if self.proc.poll() is None:
             self.proc.terminate()
             try:
@@ -375,246 +375,246 @@ RE_EXIT = re.compile(r"kvm_run_exit cpu_index (\d+), reason (\d+)")
 RE_RIP = re.compile(r"RIP=([0-9a-f]{16}) .*?\nCS =([0-9a-f]{4})", re.S)
 
 
-class Muestreo:
+class Sampling:
     """[2.2.0] RIP y anillo de cada CPU, pedidos por el monitor mientras corre una carga."""
 
     def __init__(self, hmp: Path):
-        self.hmp, self.muestras, self.fin = hmp, [], threading.Event()
-        self.hilo = threading.Thread(target=self._bucle, daemon=True)
+        self.hmp, self.samples, self.end = hmp, [], threading.Event()
+        self.thread = threading.Thread(target=self._loop, daemon=True)
 
-    def _bucle(self):
+    def _loop(self):
         try:
             s = socket.socket(socket.AF_UNIX)
             s.settimeout(5)
             s.connect(str(self.hmp))
             buf = b""
-            while self.fin.is_set() is False:
+            while self.end.is_set() is False:
                 s.sendall(b"info registers -a\n")
                 buf = b""
                 while b"(qemu) " not in buf[-200:] or b"RIP=" not in buf:
-                    trozo = s.recv(65536)
-                    if not trozo:
+                    chunk = s.recv(65536)
+                    if not chunk:
                         return
-                    buf += trozo
+                    buf += chunk
                 for rip, cs in RE_RIP.findall(buf.decode(errors="replace")):
-                    self.muestras.append((int(rip, 16), int(cs, 16) & 3))
+                    self.samples.append((int(rip, 16), int(cs, 16) & 3))
                 time.sleep(0.002)
             s.close()
         except OSError:
             return
 
-    def empezar(self):
-        self.hilo.start()
+    def start(self):
+        self.thread.start()
 
-    def parar(self):
-        self.fin.set()
-        self.hilo.join(10)
+    def stop(self):
+        self.end.set()
+        self.thread.join(10)
 
 
-def simbolos(elf: Path) -> tuple[list[int], list[str]]:
+def symbols(elf: Path) -> tuple[list[int], list[str]]:
     """Funciones de `elf` ordenadas por dirección (vacío si no hay nm o el fichero)."""
     try:
         sal = subprocess.run(["nm", "-n", "-C", str(elf)], capture_output=True, text=True, timeout=60).stdout
     except (OSError, subprocess.SubprocessError):
         return [], []
-    dirs, nombres = [], []
+    dirs, names = [], []
     for l in sal.splitlines():
         p = l.split(None, 2)
         if len(p) == 3 and p[1] in "tTwW":
             dirs.append(int(p[0], 16))
-            nombres.append(p[2][:60])
-    return dirs, nombres
+            names.append(p[2][:60])
+    return dirs, names
 
 
-def agrupar(rips, tabla) -> collections.Counter:
+def group(rips, table) -> collections.Counter:
     import bisect
-    dirs, nombres = tabla
+    dirs, names = table
     c = collections.Counter()
     for r in rips:
         i = bisect.bisect_right(dirs, r) - 1
-        c[nombres[i] if i >= 0 else f"{r:#x}"] += 1
+        c[names[i] if i >= 0 else f"{r:#x}"] += 1
     return c
 
 
-def informe_muestras(muestras, banco: Path, nucleo: Path) -> list[str]:
-    usuario = [r for r, cpl in muestras if cpl == 3]
-    nucleo_r = [r for r, cpl in muestras if cpl == 0]
-    lineas = [f"muestras de RIP: {len(muestras)} (usuario {len(usuario)}, núcleo {len(nucleo_r)})"]
-    for titulo, rips, elf in (("usuario", usuario, banco), ("núcleo", nucleo_r, nucleo)):
-        c = agrupar(rips, simbolos(elf))
+def report_samples(samples, bench: Path, kernel: Path) -> list[str]:
+    user = [r for r, cpl in samples if cpl == 3]
+    kernel_r = [r for r, cpl in samples if cpl == 0]
+    lines = [f"muestras de RIP: {len(samples)} (usuario {len(user)}, núcleo {len(kernel_r)})"]
+    for title, rips, elf in (("usuario", user, bench), ("núcleo", kernel_r, kernel)):
+        c = group(rips, symbols(elf))
         n = max(1, len(rips))  # porcentajes dentro de cada anillo
-        lineas.append(f"{titulo} ({len(c)} funciones): " + ", ".join(f"{k} {100 * v / n:.1f}%" for k, v in c.most_common(14)))
-    return lineas
+        lines.append(f"{title} ({len(c)} funciones): " + ", ".join(f"{k} {100 * v / n:.1f}%" for k, v in c.most_common(14)))
+    return lines
 
 
-def analizar(traza: Path, desde: int) -> tuple[collections.Counter, collections.Counter, collections.Counter, int]:
-    por_disp = collections.Counter()
-    por_reg = collections.Counter()
-    salidas = collections.Counter()
+def analyze(trace: Path, since: int) -> tuple[collections.Counter, collections.Counter, collections.Counter, int]:
+    by_disp = collections.Counter()
+    by_reg = collections.Counter()
+    outputs = collections.Counter()
     n = 0
-    with open(traza, "rb") as f:
-        f.seek(desde)
-        for linea in f:
-            l = linea.decode(errors="replace")
+    with open(trace, "rb") as f:
+        f.seek(since)
+        for line in f:
+            l = line.decode(errors="replace")
             m = RE_MR.search(l)
             if m:
                 n += 1
-                op, addr, _size, nombre = m.groups()
-                por_disp[nombre] += 1
-                por_reg[f"{nombre}+{addr} {op[0]}"] += 1
+                op, addr, _size, name = m.groups()
+                by_disp[name] += 1
+                by_reg[f"{name}+{addr} {op[0]}"] += 1
                 continue
             m = RE_EXIT.search(l)
             if m:
-                salidas[MOTIVOS_KVM.get(int(m.group(2)), m.group(2))] += 1
-    return por_disp, por_reg, salidas, n
+                outputs[REASONS_KVM.get(int(m.group(2)), m.group(2))] += 1
+    return by_disp, by_reg, outputs, n
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--load", action="append", choices=[c[0] for c in CARGAS])
+    ap.add_argument("--load", action="append", choices=[c[0] for c in LOADS])
     a = ap.parse_args()
     if not IMG.exists() or not shutil.which("qemu-system-x86_64"):
         print(f"[PERFIL] falta {IMG} o qemu-system-x86_64", file=sys.stderr)
         return 2
     LOGS.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="perfil-"))
-    traza, hmp = tmp / "traza.log", tmp / "hmp.sock"
-    acel = "kvm" if con_kvm() else "tcg"
+    trace, hmp = tmp / "traza.log", tmp / "hmp.sock"
+    acel = "kvm" if with_kvm() else "tcg"
     print(f"[PERFIL] acelerador {acel}", flush=True)
     # [2.2.0] Como baseline.py: copia dispersa, caché writeback, flush real.
-    disco = tmp / "portix.img"
-    subprocess.run(["cp", "--sparse=always", str(IMG), str(disco)], check=True)
+    disk = tmp / "portix.img"
+    subprocess.run(["cp", "--sparse=always", str(IMG), str(disk)], check=True)
     if not a.load or any(c.startswith("forkexec") for c in a.load):
-        print(f"[PERFIL] {inyectar_banco(disco, tmp)}", flush=True)
-    vm = Vm(traza, hmp, disco)
-    informe = []
+        print(f"[PERFIL] {inject_bench(disk, tmp)}", flush=True)
+    vm = Vm(trace, hmp, disk)
+    report = []
     ci = bool(os.environ.get("GITHUB_ACTIONS"))
     # [2.2.0] GitHub guarda como mucho 10 avisos (`notice`) por paso: con once
     # cargas se perdía la última (test_posix, luego syscall). Las básicas van
     # juntas en uno; una carga sin terminar va como `warning` (cupo propio).
-    basicas = []
-    adjuntas: dict[str, list[str]] = {}
+    basic = []
+    attached: dict[str, list[str]] = {}
 
-    def anotar(titulo, lineas_, nivel="notice"):
-        msg = "%0A".join(x.replace("%", "%25") for x in lineas_)
-        print(f"::{nivel} title=perfil {acel} {titulo}::{msg[:3500]}", flush=True)
+    def record(title, lines_, level="notice"):
+        msg = "%0A".join(x.replace("%", "%25") for x in lines_)
+        print(f"::{level} title=perfil {acel} {title}::{msg[:3500]}", flush=True)
     try:
         t0 = time.monotonic()
-        if not vm.esperar("init process PID=1 registered", 0, 120 if acel == "kvm" else 400):
+        if not vm.wait("init process PID=1 registered", 0, 120 if acel == "kvm" else 400):
             print("[PERFIL] no llegó a PID 1", flush=True)
-            print(vm.texto()[-2000:])
+            print(vm.text()[-2000:])
             return 1
         time.sleep(2)
         for _ in range(5):  # el prompt sólo sale por el serie tras una orden
-            ini = vm.largo()
-            vm.teclear("")
-            if vm.esperar(PROMPT, ini, 10):
+            ini = vm.long()
+            vm.type_keys("")
+            if vm.wait(PROMPT, ini, 10):
                 break
         else:
             print("[PERFIL] la consola no contesta", flush=True)
-            print(vm.texto()[-2000:])
+            print(vm.text()[-2000:])
             return 1
         print(f"[PERFIL] prompt en {time.monotonic() - t0:.1f} s", flush=True)
         time.sleep(3)
-        for nombre, orden, fin, plazo in CARGAS:
-            if a.load and nombre not in a.load:
+        for name, command, end, deadline in LOADS:
+            if a.load and name not in a.load:
                 continue
-            if not a.load and nombre in LOCAL_ONLY_LOADS:
+            if not a.load and name in LOCAL_ONLY_LOADS:
                 continue
-            tam = traza.stat().st_size if traza.exists() else 0
-            k0 = leer_kvm_stats() if acel == "kvm" else None
+            tam = trace.stat().st_size if trace.exists() else 0
+            k0 = read_kvm_stats() if acel == "kvm" else None
             hist_ok = acel == "kvm" and kvm_histograms(True) is not None
-            vm.trazar(not nombre.endswith("_samples"))
-            muestreo = Muestreo(hmp) if nombre.endswith("_samples") else None
-            if muestreo:
-                muestreo.empezar()
-            ini = vm.largo()
+            vm.trace(not name.endswith("_samples"))
+            sampling = Sampling(hmp) if name.endswith("_samples") else None
+            if sampling:
+                sampling.start()
+            ini = vm.long()
             t = time.monotonic()
-            if orden is None:
-                time.sleep(plazo)
+            if command is None:
+                time.sleep(deadline)
                 ok = True
             else:
-                vm.teclear(orden)
-                if fin is None:
-                    vm.teclear("")
-                    ok = vm.esperar_n(PROMPT, 2, ini, plazo)
+                vm.type_keys(command)
+                if end is None:
+                    vm.type_keys("")
+                    ok = vm.wait_n(PROMPT, 2, ini, deadline)
                 else:
-                    ok = vm.esperar(orden, ini, 10) and vm.esperar(fin, ini + len(orden) + 2, plazo)
+                    ok = vm.wait(command, ini, 10) and vm.wait(end, ini + len(command) + 2, deadline)
             dur = time.monotonic() - t
-            if muestreo:
-                muestreo.parar()
-            vm.trazar(False)
-            k1 = leer_kvm_stats() if acel == "kvm" else None
+            if sampling:
+                sampling.stop()
+            vm.trace(False)
+            k1 = read_kvm_stats() if acel == "kvm" else None
             hist = kvm_histograms(False) if hist_ok else None
             time.sleep(0.5)
-            por_disp, por_reg, salidas, n = analizar(traza, tam)
-            lineas = [f"{nombre}: {dur:.1f} s ({'ok' if ok else 'SIN TERMINAR'}), {n} accesos a dispositivos "
+            by_disp, by_reg, outputs, n = analyze(trace, tam)
+            lines = [f"{name}: {dur:.1f} s ({'ok' if ok else 'SIN TERMINAR'}), {n} accesos a dispositivos "
                       f"({n / dur if dur else 0:.0f}/s), acelerador {acel}"]
-            if salidas:
-                lineas.append("salidas a QEMU: " + ", ".join(f"{k}={v}" for k, v in salidas.most_common()))
+            if outputs:
+                lines.append("salidas a QEMU: " + ", ".join(f"{k}={v}" for k, v in outputs.most_common()))
             if k0 and k1:
                 dif = {s: k1.get(s, 0) - k0.get(s, 0) for s in KVM_STATS if s in k1}
-                lineas.append("KVM: " + ", ".join(f"{s}={v}" for s, v in dif.items() if v))
+                lines.append("KVM: " + ", ".join(f"{s}={v}" for s, v in dif.items() if v))
             # [2.2.0] Por motivo y por MSR; en la tubería, también por ida y vuelta.
-            vueltas = 2000 if nombre.startswith("pipe") else 0
-            for ev, titulo in (("kvm_exit", "motivos"), ("kvm_msr", "MSR"), ("kvm_pio", "puertos (KVM)")):
+            laps = 2000 if name.startswith("pipe") else 0
+            for ev, title in (("kvm_exit", "motivos"), ("kvm_msr", "MSR"), ("kvm_pio", "puertos (KVM)")):
                 c = (hist or {}).get(ev)
                 if c:
-                    lineas.append(f"{titulo}: " + ", ".join(
-                        f"{k}={v}" + (f" ({v / vueltas:.2f}/vuelta)" if vueltas else "") for k, v in c.most_common(10)))
-            if muestreo:
-                usuario_elf = tmp / "px-bench" if nombre.startswith("forkexec") else RAIZ / "build" / "rootfs-ext2" / "bin" / "portix-bench"
-                lineas += informe_muestras(muestreo.muestras, usuario_elf, RAIZ / "build" / "dist" / "kernel.elf")
-            if nombre.startswith(("pipe", "forkexec", "meta")) or nombre in ("syscall", "file", "scale", "munmap", "munmap_samples", "fork"):
-                for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC|META|ESCALA)[^\n]*", vm.texto(ini)):
-                    lineas.append(m.group(0).strip()[:420 if nombre in ("file", "forkexec", "forkexec_true") else 300])
+                    lines.append(f"{title}: " + ", ".join(
+                        f"{k}={v}" + (f" ({v / laps:.2f}/vuelta)" if laps else "") for k, v in c.most_common(10)))
+            if sampling:
+                user_elf = tmp / "px-bench" if name.startswith("forkexec") else ROOT / "build" / "rootfs-ext2" / "bin" / "portix-bench"
+                lines += report_samples(sampling.samples, user_elf, ROOT / "build" / "dist" / "kernel.elf")
+            if name.startswith(("pipe", "forkexec", "meta")) or name in ("syscall", "file", "scale", "munmap", "munmap_samples", "fork"):
+                for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC|META|ESCALA)[^\n]*", vm.text(ini)):
+                    lines.append(m.group(0).strip()[:420 if name in ("file", "forkexec", "forkexec_true") else 300])
             # [2.2.0] Lo que diga el núcleo de un GS cambiado, y el final de la
             # consola si la carga no terminó: sin eso no se sabe dónde se quedó.
-            lineas += ["gs: " + m.group(0).strip()[:300]
-                       for m in list(re.finditer(r"\[GS![^\n]*", vm.texto(ini)))[:4]]
+            lines += ["gs: " + m.group(0).strip()[:300]
+                       for m in list(re.finditer(r"\[GS![^\n]*", vm.text(ini)))[:4]]
             if not ok:
-                cola = [x.strip() for x in vm.texto(ini).splitlines() if x.strip()][-12:]
-                lineas += ["consola: " + x[:200] for x in cola]
-            lineas.append("dispositivos: " + ", ".join(f"{k}={v}" for k, v in por_disp.most_common(8)))
-            lineas.append("registros: " + ", ".join(f"{k}={v}" for k, v in por_reg.most_common(10)))
-            if nombre == "bench":
-                m = re.findall(r"[^\n]*(?:KiB/s|MiB/s)[^\n]*", vm.texto(ini))
+                queue = [x.strip() for x in vm.text(ini).splitlines() if x.strip()][-12:]
+                lines += ["consola: " + x[:200] for x in queue]
+            lines.append("dispositivos: " + ", ".join(f"{k}={v}" for k, v in by_disp.most_common(8)))
+            lines.append("registros: " + ", ".join(f"{k}={v}" for k, v in by_reg.most_common(10)))
+            if name == "bench":
+                m = re.findall(r"[^\n]*(?:KiB/s|MiB/s)[^\n]*", vm.text(ini))
                 if m:
-                    lineas += ["bench: " + x.strip()[max(0, x.strip().find("[BENCH-REAL]")):][:400] for x in m[:4]]
-            informe.append(lineas)
-            print("\n  ".join(lineas), flush=True)
+                    lines += ["bench: " + x.strip()[max(0, x.strip().find("[BENCH-REAL]")):][:400] for x in m[:4]]
+            report.append(lines)
+            print("\n  ".join(lines), flush=True)
             if ci:
                 if not ok:
-                    anotar(nombre, lineas, "warning")
-                elif nombre in CARGAS_ADJUNTAS and nombre in CARGAS_COMPACTAS:
+                    record(name, lines, "warning")
+                elif name in ATTACHED_LOADS and name in COMPACT_LOADS:
                     # Sólo sus líneas de resultado y al principio de la anotación
                     # (que se corta a 3500 caracteres): detrás de `scale` y
                     # `munmap` no llegaba a verse.
                     # (`scale` sin las líneas de diagnóstico de tablas ni las de
                     # «uno tras los fork»: no caben).
-                    compactas = lineas[:1] + [x for x in lineas if x.lstrip().startswith(CARGAS_COMPACTAS[nombre])
+                    compact = lines[:1] + [x for x in lines if x.lstrip().startswith(COMPACT_LOADS[name])
                                               and " tablas: " not in x and " uno tras los fork: " not in x]
-                    adjuntas.setdefault(CARGAS_ADJUNTAS[nombre], [])[:0] = compactas + [""]
-                elif nombre in CARGAS_ADJUNTAS:
-                    adjuntas.setdefault(CARGAS_ADJUNTAS[nombre], []).extend(lineas + [""])
-                elif nombre in CARGAS_BASICAS:
-                    basicas += lineas[:4] + [""]
-                    if nombre == CARGAS_BASICAS[-1]:
-                        anotar("básicas", basicas)
-                        basicas = []
+                    attached.setdefault(ATTACHED_LOADS[name], [])[:0] = compact + [""]
+                elif name in ATTACHED_LOADS:
+                    attached.setdefault(ATTACHED_LOADS[name], []).extend(lines + [""])
+                elif name in BASIC_LOADS:
+                    basic += lines[:4] + [""]
+                    if name == BASIC_LOADS[-1]:
+                        record("básicas", basic)
+                        basic = []
                 else:
-                    anotar(nombre, adjuntas.pop(nombre, []) + lineas)
-        for destino, previas in adjuntas.items() if ci else ():
-            anotar(destino, previas)
-        if ci and basicas:
-            anotar("básicas", basicas)
+                    record(name, attached.pop(name, []) + lines)
+        for destination, previous in attached.items() if ci else ():
+            record(destination, previous)
+        if ci and basic:
+            record("básicas", basic)
     finally:
-        vm.cerrar()
-        (LOGS / "perfil_serie.log").write_text(vm.texto(), errors="replace")
+        vm.close()
+        (LOGS / "perfil_serie.log").write_text(vm.text(), errors="replace")
         shutil.rmtree(tmp, ignore_errors=True)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-            f.write(f"\n## Perfil ({acel})\n\n```\n" + "\n\n".join("\n".join(l) for l in informe) + "\n```\n")
+            f.write(f"\n## Perfil ({acel})\n\n```\n" + "\n\n".join("\n".join(l) for l in report) + "\n```\n")
     return 0
 
 

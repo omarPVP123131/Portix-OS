@@ -13,7 +13,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from headless_runner import PortixHeadlessRunner
-from image_paths import dentro_de_dist
+from image_paths import inside_dist
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / "build/packages/t006-sigreset"
@@ -26,8 +26,8 @@ CASES = {
     "all": ("[T006-SIGRESET-PASS]", None, None, None),
 }
 
-def evaluar(caso: str, text: str, console: bool, control: bool) -> tuple[bool, str]:
-    ok_marker, old_marker, old_code, old_child = CASES[caso]
+def evaluate(case: str, text: str, console: bool, control: bool) -> tuple[bool, str]:
+    ok_marker, old_marker, old_code, old_child = CASES[case]
     if control and old_marker is None:
         return False, "sin control definido"
     leader = re.search(rf"PROC: create PID=(\d+) name='{re.escape(NAME)}'", text)
@@ -44,9 +44,9 @@ def evaluar(caso: str, text: str, console: bool, control: bool) -> tuple[bool, s
         children = re.findall(rf"PROC: exit PID=(\d+) name='{re.escape(NAME)}' code={wait_status}(?:\s|$)", text)
         child_ok = any(child != pid for child in children)
     required = [marker]
-    if not control and caso in ("fault", "all"):
+    if not control and case in ("fault", "all"):
         required.append("[T006-SIGRESET-FAULT-HANDLER]")
-    if not control and caso == "all":
+    if not control and case == "all":
         required.extend(CASES[name][0] for name in ("inspect", "repeat", "nodefer", "fault"))
     missing = [item for item in required if item not in text]
     failure = not control and bool(re.search(r"\[T006-SIGRESET[^\]]*-(?:FAIL|OLD)\]", text))
@@ -62,7 +62,7 @@ def main() -> int:
     ap.add_argument("--control-v48", action="store_true", help="exige los fallos específicos v48")
     args = ap.parse_args()
     image = args.img.resolve()
-    if not dentro_de_dist(image) or not image.is_file() or not BIN.is_file():
+    if not inside_dist(image) or not image.is_file() or not BIN.is_file():
         print("[FAIL] imagen o ELF de sonda ausente", flush=True); return 1
     runner = None; first = 0
     try:
@@ -86,7 +86,7 @@ def main() -> int:
             for line in text.splitlines():
                 if "T006-SIGRESET" in line or "PROC: exit" in line or "rt_sigreturn" in line:
                     print(line, flush=True)
-            valid, detail = evaluar(case, text, console, args.control_v48)
+            valid, detail = evaluate(case, text, console, args.control_v48)
             if not valid:
                 print(f"[FAIL] {case}: {detail}\n" + text[-5000:], flush=True); return 2
             print(f"[PASS] {case}: {detail}", flush=True)

@@ -22,10 +22,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host_rust  # noqa: E402
 
-RAIZ = Path(__file__).resolve().parents[1]
-LOGIC = RAIZ / "userland/bin/portix-wm/src/window_logic.rs"
-ANTES = RAIZ / "docs/evidencias/t111/ventanas_antes.rs"
-GFX = RAIZ / "userland/crates/portix-rt/src/gfx.rs"
+ROOT = Path(__file__).resolve().parents[1]
+LOGIC = ROOT / "userland/bin/portix-wm/src/window_logic.rs"
+BEFORE = ROOT / "docs/evidencias/t111/ventanas_antes.rs"
+GFX = ROOT / "userland/crates/portix-rt/src/gfx.rs"
 
 # [T-268] Nombres de la API de ventanas.rs (y de ventanas_antes.rs) → los de window_logic.rs.
 OLD_NAMES = {
@@ -60,14 +60,14 @@ def translate_old_names(source: str) -> str:
 
 def alpha_blend() -> str:
     """La función real de portix-rt, copiada de su fuente."""
-    fuente = GFX.read_text(encoding="utf-8")
-    m = re.search(r"pub fn alpha_blend\(src: u32, dst: u32, alpha: u8\) -> u32 \{.*?\n\}\n", fuente, re.S)
+    source = GFX.read_text(encoding="utf-8")
+    m = re.search(r"pub fn alpha_blend\(src: u32, dst: u32, alpha: u8\) -> u32 \{.*?\n\}\n", source, re.S)
     if not m:
         raise AssertionError("no encuentro alpha_blend en portix-rt/src/gfx.rs")
     return m.group(0)
 
 
-PRUEBAS = r'''
+TESTS = r'''
 const ANCHO: usize = 1024;
 const ALTO: usize = 768;
 
@@ -426,13 +426,13 @@ fn mezcla_alfa() {
 '''
 
 
-PRUEBAS_RUST = re.findall(r"#\[test\]\nfn (\w+)\(\)", PRUEBAS)
+TESTS_RUST = re.findall(r"#\[test\]\nfn (\w+)\(\)", TESTS)
 
 # Los 15 títulos que T-105 L6 borró porque nombraban esta lógica sin probarla (T-111). Vuelven
 # con su número, un nombre que dice lo que se prueba y las pruebas de arriba que lo respaldan:
 # la suite (headless_runner, sección de portix-wm) los cuenta y cada uno pasa solo si pasan todas
 # las suyas.
-TITULOS = [
+TITLES = [
     ("TEST 3089: portix-wm compone capas con la mezcla alfa de portix-rt (anfitrion)",
      ["mezcla_alfa_por_capas"]),
     ("TEST 3096: portix-wm separa el area de cliente de la barra de titulo (anfitrion)",
@@ -467,68 +467,68 @@ TITULOS = [
 ]
 
 
-def arnes(ventanas: Path) -> str:
-    ruta = str(ventanas).replace("\\", "/")
-    cabecera = f'#![allow(dead_code)]\nextern crate alloc;\n#[path = "{ruta}"]\nmod window_logic;\nuse window_logic::*;\n'
-    return cabecera + alpha_blend() + PRUEBAS
+def harness(windows: Path) -> str:
+    path = str(windows).replace("\\", "/")
+    header = f'#![allow(dead_code)]\nextern crate alloc;\n#[path = "{path}"]\nmod window_logic;\nuse window_logic::*;\n'
+    return header + alpha_blend() + TESTS
 
 
-def resultados(ventanas: Path = LOGIC) -> tuple[dict[str, bool] | None, str]:
+def results(windows: Path = LOGIC) -> tuple[dict[str, bool] | None, str]:
     """Compila y corre el arnés. Devuelve ({prueba: pasó}, salida); None si no hay rustc o no compila."""
     import subprocess
     import tempfile
     import toolchain
-    compilador = host_rust.rustc()
-    if not compilador:
+    compiler = host_rust.rustc()
+    if not compiler:
         return None, "sin rustc en el anfitrion"
     with tempfile.TemporaryDirectory() as tmp:
-        fuente = Path(tmp) / "t111_ventanas_host.rs"
-        binario = Path(tmp) / "t111_ventanas_host"
-        if ventanas.resolve() != LOGIC.resolve():
+        source = Path(tmp) / "t111_ventanas_host.rs"
+        binary = Path(tmp) / "t111_ventanas_host"
+        if windows.resolve() != LOGIC.resolve():
             translated = Path(tmp) / "window_logic.rs"
-            translated.write_text(translate_old_names(ventanas.read_text(encoding="utf-8")), encoding="utf-8")
-            ventanas = translated
-        fuente.write_text(arnes(ventanas.resolve()), encoding="utf-8")
-        r = subprocess.run([compilador, toolchain.mas(RAIZ), "--edition=2021", "--test", str(fuente),
-                            "-o", str(binario)], cwd=RAIZ, capture_output=True, text=True, timeout=300)
+            translated.write_text(translate_old_names(windows.read_text(encoding="utf-8")), encoding="utf-8")
+            windows = translated
+        source.write_text(harness(windows.resolve()), encoding="utf-8")
+        r = subprocess.run([compiler, toolchain.more(ROOT), "--edition=2021", "--test", str(source),
+                            "-o", str(binary)], cwd=ROOT, capture_output=True, text=True, timeout=300)
         if r.returncode:
             return None, "no compila\n" + r.stderr[-3000:]
-        r = subprocess.run([str(binario), "--test-threads=1"], capture_output=True, text=True, timeout=120)
-    salida = r.stdout + r.stderr
-    estado = {n: e == "ok" for n, e in re.findall(r"^test (\w+) \.\.\. (ok|FAILED)$", r.stdout, re.M)}
-    return estado, salida
+        r = subprocess.run([str(binary), "--test-threads=1"], capture_output=True, text=True, timeout=120)
+    output = r.stdout + r.stderr
+    state = {n: e == "ok" for n, e in re.findall(r"^test (\w+) \.\.\. (ok|FAILED)$", r.stdout, re.M)}
+    return state, output
 
 
-def por_titulo(estado: dict[str, bool] | None) -> list[tuple[str, bool, str]]:
+def by_title(state: dict[str, bool] | None) -> list[tuple[str, bool, str]]:
     """(título, pasó, detalle) para los 15 títulos; una prueba que no corrió cuenta como fallo."""
-    filas = []
-    for titulo, pruebas in TITULOS:
-        if estado is None:
-            filas.append((titulo, False, "el arnes no corrio"))
+    rows = []
+    for title, tests in TITLES:
+        if state is None:
+            rows.append((title, False, "el arnes no corrio"))
             continue
-        malas = [p for p in pruebas if not estado.get(p, False)]
-        filas.append((titulo, not malas, ("fallan: " + ", ".join(malas)) if malas else ", ".join(pruebas)))
-    return filas
+        bad = [p for p in tests if not state.get(p, False)]
+        rows.append((title, not bad, ("fallan: " + ", ".join(bad)) if bad else ", ".join(tests)))
+    return rows
 
 
-class LogicaDeVentanas(unittest.TestCase):
-    def test_cada_titulo_tiene_sus_pruebas(self):
-        respaldadas = [p for _, ps in TITULOS for p in ps]
-        self.assertEqual(len(TITULOS), 15)
-        self.assertEqual(len({t.split(":")[0] for t, _ in TITULOS}), 15, "números repetidos")
-        self.assertEqual(sorted(set(respaldadas)), sorted(PRUEBAS_RUST),
+class LogicWindows(unittest.TestCase):
+    def test_each_title_has_its_tests(self):
+        backed = [p for _, ps in TITLES for p in ps]
+        self.assertEqual(len(TITLES), 15)
+        self.assertEqual(len({t.split(":")[0] for t, _ in TITLES}), 15, "números repetidos")
+        self.assertEqual(sorted(set(backed)), sorted(TESTS_RUST),
                          "cada prueba respalda algún título y cada título nombra pruebas que existen")
 
-    def test_logica_de_ventanas_de_portix_wm(self):
-        salida = host_rust.correr(self, "t111_ventanas_host", arnes(LOGIC))
-        self.assertIn(f"test result: ok. {len(PRUEBAS_RUST)} passed", salida)
+    def test_logic_of_windows_of_portix_wm(self):
+        output = host_rust.run(self, "t111_ventanas_host", harness(LOGIC))
+        self.assertIn(f"test result: ok. {len(TESTS_RUST)} passed", output)
 
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--before":
-        estado, salida = resultados(Path(sys.argv[2]) if len(sys.argv) > 2 else ANTES)
-        print(salida)
-        for titulo, bien, detalle in por_titulo(estado):
-            print(("PASS " if bien else "FAIL ") + titulo + "  (" + detalle + ")")
+        state, output = results(Path(sys.argv[2]) if len(sys.argv) > 2 else BEFORE)
+        print(output)
+        for title, ok, detail in by_title(state):
+            print(("PASS " if ok else "FAIL ") + title + "  (" + detail + ")")
         sys.exit(0)
     unittest.main()

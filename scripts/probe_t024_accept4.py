@@ -26,61 +26,61 @@ import sys
 import time
 
 if __package__:
-    from .probe_t021_namespace import Consola, copiar_disperso
+    from .probe_t021_namespace import Console, copy_sparse
 else:
-    from probe_t021_namespace import Consola, copiar_disperso
+    from probe_t021_namespace import Console, copy_sparse
 
 REPO = Path(__file__).resolve().parents[1]
-ACEPTADA = "[HTTPD-TLS] conexion TCP aceptada de [::1]:"
+ACCEPTED = "[HTTPD-TLS] conexion TCP aceptada de [::1]:"
 HTTP_OK = "[CURL] HTTP/1.1 200 OK (Content-Length: 175)"
-RESUMEN = "[HTTPD-TLS-RESUMEN] atendidas=1 "
-ANTES_ACCEPT = "[CURL] servidor local lanzado:"
+SUMMARY = "[HTTPD-TLS-RESUMEN] atendidas=1 "
+BEFORE_ACCEPT = "[CURL] servidor local lanzado:"
 EPOCH_RE = re.compile(r"\bepoch=(\d+)\)")
 
 
-def ultimo_epoch(texto: str) -> int | None:
+def last_epoch(text: str) -> int | None:
     """Último epoch realmente impreso por el invitado en este tramo."""
-    encontrados = EPOCH_RE.findall(texto)
-    return int(encontrados[-1]) if encontrados else None
+    found = EPOCH_RE.findall(text)
+    return int(found[-1]) if found else None
 
 
-def clasificar_error(log: str) -> tuple[str, int]:
+def classify_error(log: str) -> tuple[str, int]:
     """Un arranque degradado es fallo del invitado (2), no del arnés (1)."""
     if "[MODO DEGRADADO]" in log or "MODO DEGRADADO: raiz ext2" in log:
         return "guest_boot_failed", 2
     return "harness_error", 1
 
 
-def sha256_archivo(ruta: Path) -> str:
+def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
-    with ruta.open("rb") as f:
-        while datos := f.read(8 * 1024 * 1024):
-            h.update(datos)
+    with path.open("rb") as f:
+        while data := f.read(8 * 1024 * 1024):
+            h.update(data)
     return h.hexdigest()
 
 
-class Sonda:
-    def __init__(self, consola: Consola, timeout: float, late: float,
-                 pausa_iter: int = 0, pausa_s: float = 0.0):
-        self.c = consola
+class Probe:
+    def __init__(self, console: Console, timeout: float, late: float,
+                 pause_iter: int = 0, pause_s: float = 0.0):
+        self.c = console
         self.timeout = timeout
         self.late = late
-        self.pausa_iter = pausa_iter  # 1-based; 0 = sin inyección
-        self.pausa_s = pausa_s
+        self.pause_iter = pause_iter  # 1-based; 0 = sin inyección
+        self.pause_s = pause_s
         self.iterations: list[dict[str, object]] = []
-        self.epoch_anterior: int | None = None
+        self.previous_epoch: int | None = None
 
-    def _pausar_qemu(self, inicio: int) -> dict[str, object]:
+    def _pause_qemu(self, start: int) -> dict[str, object]:
         """Inyección de causalidad, nunca parte de una pasada A/B normal."""
         diag: dict[str, object] = {
-            "solicitada_s": self.pausa_s,
-            "marca_previa": ANTES_ACCEPT,
+            "solicitada_s": self.pause_s,
+            "marca_previa": BEFORE_ACCEPT,
             "antes_accept": False,
             "stop": False,
             "cont": False,
             "ok": False,
         }
-        ok, _pos, _espera = self._esperar(ANTES_ACCEPT, inicio, 20.0)
+        ok, _pos, _wait = self._wait(BEFORE_ACCEPT, start, 20.0)
         diag["antes_accept"] = ok
         if not ok:
             return diag
@@ -92,15 +92,15 @@ class Sonda:
         os.kill(p.pid, signal.SIGSTOP)
         diag["stop"] = True
         try:
-            time.sleep(self.pausa_s)
+            time.sleep(self.pause_s)
         finally:
             os.kill(p.pid, signal.SIGCONT)
             diag["cont"] = True
         diag["real_s"] = time.monotonic() - t0
-        diag["ok"] = bool(diag["stop"] and diag["cont"] and diag["real_s"] >= self.pausa_s)
+        diag["ok"] = bool(diag["stop"] and diag["cont"] and diag["real_s"] >= self.pause_s)
         return diag
 
-    def _diagnosticar_timeout(self) -> dict[str, object]:
+    def _diagnose_timeout(self) -> dict[str, object]:
         """Sólo tras un fallo: observa el pipe y pide volcado sin alargar el plazo."""
         diag: dict[str, object] = {
             "lector": "select/read sincrono; sin hilo lector",
@@ -126,101 +126,101 @@ class Sonda:
             diag["volcado_error"] = repr(exc)
         return diag
 
-    def _finalizar(self, item: dict[str, object], inicio: int, t0: float) -> dict[str, object]:
+    def _finish(self, item: dict[str, object], start: int, t0: float) -> dict[str, object]:
         item["total_s"] = time.monotonic() - t0
-        item["bytes_serie"] = len(self.c.log) - inicio
-        actual = ultimo_epoch(self.c.log[inicio:])
+        item["bytes_serie"] = len(self.c.log) - start
+        actual = last_epoch(self.c.log[start:])
         if actual is not None:
             item["guest_epoch"] = actual
-            if self.epoch_anterior is not None:
-                item["guest_delta_s"] = actual - self.epoch_anterior
-            self.epoch_anterior = actual
+            if self.previous_epoch is not None:
+                item["guest_delta_s"] = actual - self.previous_epoch
+            self.previous_epoch = actual
         diag = item.get("diagnostico_timeout")
         if isinstance(diag, dict):
-            comienzo = int(diag.pop("_inicio_volcado", inicio))
-            diag["volcado_smp"] = "[VOLCADO-SMP]" in self.c.log[comienzo:]
-        condiciones = [
+            beginning = int(diag.pop("_inicio_volcado", start))
+            diag["volcado_smp"] = "[VOLCADO-SMP]" in self.c.log[beginning:]
+        conditions = [
             item["accept_dentro_plazo"], item["http_ok"],
             item["resumen_ok"], item["prompt_ok"],
         ]
-        pausa = item.get("pausa_qemu")
-        if isinstance(pausa, dict):
-            condiciones.append(bool(pausa.get("ok")))
-        item["ok"] = all(condiciones)
+        pause = item.get("pausa_qemu")
+        if isinstance(pause, dict):
+            conditions.append(bool(pause.get("ok")))
+        item["ok"] = all(conditions)
         return item
 
-    def _esperar(self, patron: str, inicio: int, timeout: float) -> tuple[bool, int, float]:
+    def _wait(self, patron: str, start: int, timeout: float) -> tuple[bool, int, float]:
         t0 = time.monotonic()
         try:
-            pos = self.c.esperar(patron, inicio, timeout)
+            pos = self.c.wait(patron, start, timeout)
             return True, pos, time.monotonic() - t0
         except TimeoutError:
             return False, -1, time.monotonic() - t0
 
-    def iteracion(self, numero: int) -> dict[str, object]:
-        puerto = 18450 + numero
-        comando = (
-            f"run curl --with-local-server={puerto} "
-            f"https://[::1]:{puerto}/api/status"
+    def iteration(self, number: int) -> dict[str, object]:
+        port = 18450 + number
+        command = (
+            f"run curl --with-local-server={port} "
+            f"https://[::1]:{port}/api/status"
         )
-        inicio = self.c.orden(comando)
-        if self.epoch_anterior is None:
-            self.epoch_anterior = ultimo_epoch(self.c.log[:inicio])
+        start = self.c.command(command)
+        if self.previous_epoch is None:
+            self.previous_epoch = last_epoch(self.c.log[:start])
         t0 = time.monotonic()
         item: dict[str, object] = {
-            "iteracion": numero,
-            "puerto": puerto,
+            "iteracion": number,
+            "puerto": port,
             "accept_dentro_plazo": False,
             "accept_tardio": False,
             "http_ok": False,
             "resumen_ok": False,
             "prompt_ok": False,
         }
-        pausa_esta = numero + 1 == self.pausa_iter
-        if pausa_esta:
-            item["pausa_qemu"] = self._pausar_qemu(inicio)
+        pause_this = number + 1 == self.pause_iter
+        if pause_this:
+            item["pausa_qemu"] = self._pause_qemu(start)
         # En una inyección, esperar la marca previa y la propia pausa también
         # forman parte del silencio hasta accept. Descontarlos del presupuesto
         # evita que SIGSTOP amplíe el timeout que T-024 pretende medir.
-        previo = time.monotonic() - t0 if pausa_esta else 0.0
-        ok, pos, espera_accept = self._esperar(
-            ACEPTADA, inicio, max(0.0, self.timeout - previo),
+        previous = time.monotonic() - t0 if pause_this else 0.0
+        ok, pos, wait_accept = self._wait(
+            ACCEPTED, start, max(0.0, self.timeout - previous),
         )
-        item["accept_s"] = previo + espera_accept
+        item["accept_s"] = previous + wait_accept
         item["accept_dentro_plazo"] = ok
         if not ok:
-            item["diagnostico_timeout"] = self._diagnosticar_timeout()
+            item["diagnostico_timeout"] = self._diagnose_timeout()
         if not ok and self.late > 0:
             # Diagnóstico de la llegada tardía histórica; no cambia el veredicto.
-            tardio, pos, espera_extra = self._esperar(ACEPTADA, inicio, self.late)
-            item["accept_tardio"] = tardio
-            item["accept_s"] = float(item["accept_s"]) + espera_extra
+            late, pos, wait_extra = self._wait(ACCEPTED, start, self.late)
+            item["accept_tardio"] = late
+            item["accept_s"] = float(item["accept_s"]) + wait_extra
         if pos < 0:
-            return self._finalizar(item, inicio, t0)
+            return self._finish(item, start, t0)
 
         # Cliente y servidor corren a la vez: RESUMEN puede aparecer antes del
         # HTTP 200. Cada patrón se busca en todo el tramo de ESTA orden, nunca
         # en el eco anterior ni sólo después de otro patrón.
-        ok_http, pos_http, item["http_s"] = self._esperar(HTTP_OK, inicio, self.timeout)
+        ok_http, pos_http, item["http_s"] = self._wait(HTTP_OK, start, self.timeout)
         item["http_ok"] = ok_http
         if pos_http < 0:
-            return self._finalizar(item, inicio, t0)
-        ok_resumen, pos_resumen, item["resumen_s"] = self._esperar(RESUMEN, inicio, self.timeout)
-        item["resumen_ok"] = ok_resumen
-        if pos_resumen >= 0:
-            ultimo = max(pos_http + len(HTTP_OK), pos_resumen + len(RESUMEN))
-            ok_prompt, _pos_prompt, item["prompt_s"] = self._esperar(
-                "root@portix:", ultimo, 20.0,
+            return self._finish(item, start, t0)
+        ok_summary, pos_summary, item["resumen_s"] = self._wait(SUMMARY, start, self.timeout)
+        item["resumen_ok"] = ok_summary
+        if pos_summary >= 0:
+            last = max(pos_http + len(HTTP_OK), pos_summary + len(SUMMARY))
+            ok_prompt, _pos_prompt, item["prompt_s"] = self._wait(
+                "root@portix:", last, 20.0,
             )
             item["prompt_ok"] = ok_prompt
-        return self._finalizar(item, inicio, t0)
+        return self._finish(item, start, t0)
 
-    def ejecutar(self, cantidad: int) -> None:
-        self.c.esperar("init process PID=1 registered", 0, 90)
-        inicio = self.c.orden("")
-        self.c.prompt(inicio, 20)
-        for numero in range(cantidad):
-            item = self.iteracion(numero)
+    def run(self, amount: int) -> None:
+        self.c.wait("init process PID=1 registered", 0, 90)
+        start = self.c.command("")
+        self.c.prompt(start, 20)
+        for number in range(amount):
+            item = self.iteration(number)
             self.iterations.append(item)
             print(json.dumps(item, sort_keys=True), flush=True)
             if not item.get("ok"):
@@ -239,12 +239,12 @@ def main() -> int:
     ap.add_argument("--qemu-pause-s", type=float, default=0.0,
                     help="segundos de pausa inducida; no es una reproducción espontánea")
     args = ap.parse_args()
-    pausa_valida = (
+    valid_pause = (
         (args.qemu_pause_iter == 0 and args.qemu_pause_s == 0)
         or (1 <= args.qemu_pause_iter <= args.iterations and args.qemu_pause_s > 0)
     )
     if (args.iterations < 1 or args.iterations > 1000 or args.timeout <= 0
-            or args.late < 0 or not pausa_valida):
+            or args.late < 0 or not valid_pause):
         print("parámetros inválidos", file=sys.stderr)
         return 1
     work = args.work_dir.resolve()
@@ -252,52 +252,52 @@ def main() -> int:
         print("--work-dir debe estar fuera del repositorio", file=sys.stderr)
         return 1
     work.mkdir(parents=True, exist_ok=True)
-    origen = args.image.resolve()
-    imagen = work / "sonda-t024.img"
-    copiar_disperso(origen, imagen)
-    consola = Consola(imagen, work / "serial.log")
-    sonda = Sonda(consola, args.timeout, args.late, args.qemu_pause_iter, args.qemu_pause_s)
-    resultado: dict[str, object] = {
-        "image": str(origen),
-        "image_sha256": sha256_archivo(origen),
+    origin = args.image.resolve()
+    image = work / "sonda-t024.img"
+    copy_sparse(origin, image)
+    console = Console(image, work / "serial.log")
+    probe = Probe(console, args.timeout, args.late, args.qemu_pause_iter, args.qemu_pause_s)
+    result: dict[str, object] = {
+        "image": str(origin),
+        "image_sha256": sha256_file(origin),
         "timeout_s": args.timeout,
         "late_window_s": args.late,
         "pausa_qemu_iter": args.qemu_pause_iter,
         "pausa_qemu_s": args.qemu_pause_s,
         "pausa_inducida_no_espontanea": args.qemu_pause_iter != 0,
         "iteraciones_solicitadas": args.iterations,
-        "iteraciones": sonda.iterations,
+        "iteraciones": probe.iterations,
         "ok": False,
     }
     rc = 1
     try:
-        sonda.ejecutar(args.iterations)
-        aceptadas = [i for i in sonda.iterations if i.get("accept_dentro_plazo") or i.get("accept_tardio")]
-        resultado["max_accept_s"] = max((float(i["accept_s"]) for i in aceptadas), default=None)
-        resultado["ok"] = len(sonda.iterations) == args.iterations and all(
-            i.get("ok") for i in sonda.iterations
+        probe.run(args.iterations)
+        accepted = [i for i in probe.iterations if i.get("accept_dentro_plazo") or i.get("accept_tardio")]
+        result["max_accept_s"] = max((float(i["accept_s"]) for i in accepted), default=None)
+        result["ok"] = len(probe.iterations) == args.iterations and all(
+            i.get("ok") for i in probe.iterations
         )
-        rc = 0 if resultado["ok"] else 2
+        rc = 0 if result["ok"] else 2
     except BaseException as exc:
-        clave, rc = clasificar_error(consola.log)
-        resultado[clave] = f"{type(exc).__name__}: {exc}"
-        resultado["boot_degraded"] = clave == "guest_boot_failed"
+        key, rc = classify_error(console.log)
+        result[key] = f"{type(exc).__name__}: {exc}"
+        result["boot_degraded"] = key == "guest_boot_failed"
     finally:
-        consola.cerrar()
-        resultado["return_code"] = rc
+        console.close()
+        result["return_code"] = rc
         (work / "result.json").write_text(
-            json.dumps(resultado, indent=2, sort_keys=True) + "\n", encoding="utf-8",
+            json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8",
         )
         try:
-            imagen.unlink()
+            image.unlink()
         except OSError:
             pass
         print(json.dumps({
-            "ok": resultado["ok"], "return_code": rc,
-            "iteraciones": len(sonda.iterations),
-            "max_accept_s": resultado.get("max_accept_s"),
-            "harness_error": resultado.get("harness_error"),
-            "guest_boot_failed": resultado.get("guest_boot_failed"),
+            "ok": result["ok"], "return_code": rc,
+            "iteraciones": len(probe.iterations),
+            "max_accept_s": result.get("max_accept_s"),
+            "harness_error": result.get("harness_error"),
+            "guest_boot_failed": result.get("guest_boot_failed"),
         }, sort_keys=True), flush=True)
     return rc
 

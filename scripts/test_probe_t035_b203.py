@@ -6,33 +6,33 @@ from unittest.mock import patch
 from scripts import probe_t035_b203 as s
 
 
-class Pruebas(unittest.TestCase):
-    def test_defecto_ejecuta_todos(self):
-        self.assertEqual(s.seleccionar_modos(""), s.MODOS)
+class Tests(unittest.TestCase):
+    def test_default_runs_all(self):
+        self.assertEqual(s.select_modes(""), s.MODES)
 
-    def test_seleccion_ordena_como_se_pide(self):
-        self.assertEqual(s.seleccionar_modos("fork,madvise"), ("fork", "madvise"))
+    def test_selection_sorts_as_asks(self):
+        self.assertEqual(s.select_modes("fork,madvise"), ("fork", "madvise"))
 
-    def test_modo_inventado_se_rechaza(self):
+    def test_mode_invented_rejects(self):
         with self.assertRaises(ValueError):
-            s.seleccionar_modos("fork,inventado")
+            s.select_modes("fork,inventado")
 
-    def test_duplicado_se_rechaza(self):
+    def test_duplicate_rejects(self):
         with self.assertRaises(ValueError):
-            s.seleccionar_modos("fork,fork")
+            s.select_modes("fork,fork")
 
-    def test_lista_con_elemento_vacio_se_rechaza(self):
+    def test_list_with_element_empty_rejects(self):
         with self.assertRaises(ValueError):
-            s.seleccionar_modos("fork,")
+            s.select_modes("fork,")
 
-    def test_prohibe_inspeccionar_vm_activa(self):
+    def test_forbids_inspect_vm_active(self):
         r = SimpleNamespace(proc=SimpleNamespace(poll=lambda: None), _img_copy="no-abrir.img")
         with patch("builtins.open", side_effect=AssertionError("no se debe abrir")):
-            self.assertFalse(s.verificar_elf_disco_detenido(r, "0" * 64))
+            self.assertFalse(s.verify_elf_stopped_disk(r, "0" * 64))
 
-    def test_vm_sin_copia_no_pasa(self):
+    def test_vm_without_copy_no_passes(self):
         r = SimpleNamespace(proc=SimpleNamespace(poll=lambda: 0), _img_copy=None)
-        self.assertFalse(s.verificar_elf_disco_detenido(r, "0" * 64))
+        self.assertFalse(s.verify_elf_stopped_disk(r, "0" * 64))
 
 
 if __name__ == "__main__":

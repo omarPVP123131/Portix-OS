@@ -104,7 +104,7 @@ class SingleRootfsCopyTest(unittest.TestCase):
             kernel.write_bytes(_pseudo_random(3815865 + 512 * extra_clusters, b"kernel"))
             esp = cls.dir / f"esp{extra_clusters}.img"
             with mock.patch.object(build, "KERNELBIN", kernel):
-                build._build_esp_fat32(esp, raiz_ram=cls.rootfs)
+                build._build_esp_fat32(esp, root_ram=cls.rootfs)
             cls.esp_by_kernel_size[extra_clusters] = esp
 
     @classmethod
@@ -173,11 +173,11 @@ class SingleRootfsCopyTest(unittest.TestCase):
             iso_path.write_bytes(b"ISO")
             return True
 
-        with mock.patch.multiple(build, IMAGENES_TRABAJO=work, EFIBIN=self.efi, ISO_IMG=iso_path,
+        with mock.patch.multiple(build, IMAGES_JOB=work, EFIBIN=self.efi, ISO_IMG=iso_path,
                                  ROOTFS_PXR=self.rootfs), \
              mock.patch.object(build, "_xorriso_path", return_value="xorriso-falso"), \
              mock.patch.object(build, "_make_boot_cd_img", return_value=(b"BOOT", 1)) as boot_img, \
-             mock.patch.object(build, "_build_esp_fat32", side_effect=lambda p, raiz_ram=None: p.write_bytes(b"ESP")), \
+             mock.patch.object(build, "_build_esp_fat32", side_effect=lambda p, root_ram=None: p.write_bytes(b"ESP")), \
              mock.patch.object(build, "run_safe", side_effect=fake_xorriso), \
              mock.patch.object(build, "_point_stage2_to_efi_rootfs", side_effect=lambda *a: calls.append("stage2")), \
              mock.patch.object(build, "_parchear_bit", side_effect=lambda *a: calls.append("bit")), \

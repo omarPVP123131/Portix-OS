@@ -9,7 +9,7 @@ import kvm_profile  # noqa: E402
 
 
 class TestHistogramas(unittest.TestCase):
-    def test_motivos_y_msr(self):
+    def test_reasons_and_msr(self):
         t = ("=== kvm_exit\n# event histogram\n#\n"
              "{ exit_reason:         30 } hitcount:       1234\n"
              "{ exit_reason:         29 } hitcount:         12\n"
@@ -23,7 +23,7 @@ class TestHistogramas(unittest.TestCase):
         self.assertEqual(h["kvm_exit"], {"IO": 1234, "DR": 12, "motivo_99": 1})
         self.assertEqual(h["kvm_msr"], {"TSC_DEADLINE w": 99, "FS_BASE r": 4, "0x4b564d00 w": 2})
 
-    def test_svm_y_puertos(self):
+    def test_svm_and_ports(self):
         t = ("=== kvm_exit\n"
              "{ exit_reason:        114 } hitcount:         15\n"
              "{ exit_reason:        123 } hitcount:       4762\n"
@@ -37,20 +37,20 @@ class TestHistogramas(unittest.TestCase):
         self.assertEqual(h["kvm_exit"], {"CPUID": 15, "IO": 4762, "NPF_MMIO": 204, "motivo_65535": 1})
         self.assertEqual(h["kvm_pio"], {"PIC1_CMD w": 4000, "SERIE_LSR r": 109, "0x510 w": 3})
 
-    def test_sin_datos(self):
+    def test_without_data(self):
         self.assertEqual(kvm_profile.parse_histograms("sudo: a password is required\n"), {})
 
 
 
-class TestParticionRaiz(unittest.TestCase):
+class TestPartitionRoot(unittest.TestCase):
     """[2.2.0] La carga forkexec copia px-bench en la partición ext2 raíz."""
 
-    def _mbr(self, entradas):
+    def _mbr(self, entries):
         import tempfile
         mbr = bytearray(512)
-        for i, (tipo, lba, n) in enumerate(entradas):
+        for i, (kind, lba, n) in enumerate(entries):
             e = 446 + 16 * i
-            mbr[e + 4] = tipo
+            mbr[e + 4] = kind
             mbr[e + 8:e + 12] = lba.to_bytes(4, "little")
             mbr[e + 12:e + 16] = n.to_bytes(4, "little")
         f = tempfile.NamedTemporaryFile(delete=False)
@@ -59,13 +59,13 @@ class TestParticionRaiz(unittest.TestCase):
         self.addCleanup(Path(f.name).unlink)
         return Path(f.name)
 
-    def test_la_0x83_mayor(self):
+    def test_0x83_larger(self):
         # Como portix.img: una 0x83 pequeña, la EFI y la raíz ext2.
         img = self._mbr([(0x83, 1, 8191), (0xEF, 8192, 67584), (0x83, 75776, 4194304)])
-        self.assertEqual(kvm_profile.particion_raiz(img), 75776 * 512)
+        self.assertEqual(kvm_profile.partition_root(img), 75776 * 512)
 
-    def test_sin_ext2(self):
-        self.assertIsNone(kvm_profile.particion_raiz(self._mbr([(0xEF, 2048, 1000)])))
+    def test_without_ext2(self):
+        self.assertIsNone(kvm_profile.partition_root(self._mbr([(0xEF, 2048, 1000)])))
 
 if __name__ == "__main__":
     unittest.main()

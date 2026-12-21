@@ -13,7 +13,7 @@ import json
 import re
 from pathlib import Path
 
-PATRON_PUERTO = re.compile(
+PATTERN_PORT = re.compile(
     r"^(ide_ctrl_write|ide_ioport_read|ide_ioport_write|ide_status_read) "
     r".* @ (0x[0-9a-fA-F]+) .*; val (0x[0-9a-fA-F]+); bus (0x[0-9a-fA-F]+)"
 )
@@ -23,46 +23,46 @@ PATRON_EJEC = re.compile(
 )
 
 
-class Lecturas:
+class Reads:
     """Histograma y transiciones acotadas; no materializa el bucle completo."""
     def __init__(self):
-        self.frecuencias = Counter()
-        self.primera = None
-        self.ultima = None
-        self.transiciones = []
-        self.transiciones_omitidas = 0
+        self.frequencies = Counter()
+        self.first = None
+        self.last = None
+        self.transitions = []
+        self.skipped_transitions = 0
 
-    def agregar(self, valor):
-        valor = f"0x{valor:02x}"
-        self.frecuencias[valor] += 1
-        if self.primera is None:
-            self.primera = valor
-        if valor != self.ultima:
-            if len(self.transiciones) < 32:
-                self.transiciones.append(valor)
+    def aggregate(self, value):
+        value = f"0x{value:02x}"
+        self.frequencies[value] += 1
+        if self.first is None:
+            self.first = value
+        if value != self.last:
+            if len(self.transitions) < 32:
+                self.transitions.append(value)
             else:
-                self.transiciones_omitidas += 1
-        self.ultima = valor
+                self.skipped_transitions += 1
+        self.last = value
 
-    def resultado(self):
+    def result(self):
         return {
-            "cantidad": sum(self.frecuencias.values()),
-            "por_valor": dict(sorted(self.frecuencias.items())),
-            "primera": self.primera,
-            "ultima": self.ultima,
-            "transiciones": self.transiciones,
-            "transiciones_omitidas": self.transiciones_omitidas,
+            "cantidad": sum(self.frequencies.values()),
+            "por_valor": dict(sorted(self.frequencies.items())),
+            "primera": self.first,
+            "ultima": self.last,
+            "transiciones": self.transitions,
+            "transiciones_omitidas": self.skipped_transitions,
         }
 
 
-def analizar(lineas):
+def analyze(lines):
     """Devuelve hechos observados, incluso si falta cobertura o IDENTIFY falla."""
-    primero = {
+    first = {
         "reset_04": False, "liberacion_00": False, "seleccion_master": False,
         "identify_escrito": False, "identify_ejecutado_qemu": 0,
         "siguiente_reset_04": False,
     }
-    segundo = {
+    second = {
         "reset_06": False, "liberacion_02": False, "seleccion_master": False,
         "identify_escrito": False, "identify_ejecutado_qemu": 0,
         "seleccion_slave": False,
@@ -70,151 +70,151 @@ def analizar(lineas):
         "qemu_state_master": None, "qemu_state_tras_seleccionar_slave": None,
         "qemu_mismo_state_tras_seleccionar_slave": None,
     }
-    lecturas = {clave: Lecturas() for clave in (
+    reads = {key: Reads() for key in (
         "primero_status_antes_identify", "primero_status_despues_identify",
         "segundo_alt_durante_reset", "segundo_alt_tras_liberacion",
         "segundo_alt_tras_seleccion", "segundo_alt_tras_identify",
         "segundo_status_tras_identify",
     )}
-    fase = "antes"
+    phase = "antes"
     bus = None
-    lineas_leidas = 0
-    for linea in lineas:
-        lineas_leidas += 1
-        if linea.startswith("ide_bus_exec_cmd "):
-            m = PATRON_EJEC.match(linea)
+    lines_read = 0
+    for line in lines:
+        lines_read += 1
+        if line.startswith("ide_bus_exec_cmd "):
+            m = PATRON_EJEC.match(line)
             if m and bus is not None and int(m[1], 16) == bus and int(m[3], 16) == 0xec:
-                if fase == "primero" and primero["identify_escrito"]:
-                    primero["identify_ejecutado_qemu"] += 1
-                elif fase == "segundo" and segundo["identify_escrito"]:
-                    segundo["identify_ejecutado_qemu"] += 1
+                if phase == "primero" and first["identify_escrito"]:
+                    first["identify_ejecutado_qemu"] += 1
+                elif phase == "segundo" and second["identify_escrito"]:
+                    second["identify_ejecutado_qemu"] += 1
             continue
-        if not linea.startswith(("ide_ctrl_write ", "ide_ioport_read ",
+        if not line.startswith(("ide_ctrl_write ", "ide_ioport_read ",
                                  "ide_ioport_write ", "ide_status_read ")):
             continue
-        m = PATRON_PUERTO.match(linea)
+        m = PATTERN_PORT.match(line)
         if not m:
             continue
-        evento, puerto, valor, bus_evento = m[1], int(m[2], 16), int(m[3], 16), int(m[4], 16)
-        if evento == "ide_ctrl_write" and puerto == 0x3f6:
-            if fase == "antes" and valor == 0x04:
-                fase, bus = "primero", bus_evento
-                primero["reset_04"] = True
+        event, port, value, bus_event = m[1], int(m[2], 16), int(m[3], 16), int(m[4], 16)
+        if event == "ide_ctrl_write" and port == 0x3f6:
+            if phase == "antes" and value == 0x04:
+                phase, bus = "primero", bus_event
+                first["reset_04"] = True
                 continue
-            if bus != bus_evento:
+            if bus != bus_event:
                 continue
-            if fase == "primero" and valor == 0x00:
-                primero["liberacion_00"] = True
-            elif fase == "primero" and valor == 0x04:
-                primero["siguiente_reset_04"] = True
-                fase = "entre_sondeos"
-            elif fase == "entre_sondeos" and valor == 0x06:
-                segundo["reset_06"] = True
-                fase = "segundo"
-            elif fase == "segundo" and valor == 0x02:
-                segundo["liberacion_02"] = True
+            if phase == "primero" and value == 0x00:
+                first["liberacion_00"] = True
+            elif phase == "primero" and value == 0x04:
+                first["siguiente_reset_04"] = True
+                phase = "entre_sondeos"
+            elif phase == "entre_sondeos" and value == 0x06:
+                second["reset_06"] = True
+                phase = "segundo"
+            elif phase == "segundo" and value == 0x02:
+                second["liberacion_02"] = True
             continue
-        if bus is None or bus_evento != bus:
+        if bus is None or bus_event != bus:
             continue
-        if fase == "segundo" and segundo["seleccion_slave"]:
+        if phase == "segundo" and second["seleccion_slave"]:
             # El evento de selección muestra el IDEState anterior; la primera
             # escritura de Features posterior permite observar el seleccionado.
-            if evento == "ide_ioport_write" and puerto == 0x1f1:
-                estado = re.search(r"IDEState (0x[0-9a-fA-F]+)", linea)
-                if estado:
-                    segundo["qemu_state_tras_seleccionar_slave"] = estado[1]
-                if segundo["qemu_state_master"] is not None and estado:
-                    segundo["qemu_mismo_state_tras_seleccionar_slave"] = (
-                        int(segundo["qemu_state_master"], 16) == int(estado[1], 16))
+            if event == "ide_ioport_write" and port == 0x1f1:
+                state = re.search(r"IDEState (0x[0-9a-fA-F]+)", line)
+                if state:
+                    second["qemu_state_tras_seleccionar_slave"] = state[1]
+                if second["qemu_state_master"] is not None and state:
+                    second["qemu_mismo_state_tras_seleccionar_slave"] = (
+                        int(second["qemu_state_master"], 16) == int(state[1], 16))
                 break
             # No incorporar lecturas del slave a los histogramas del master.
-            if evento == "ide_ioport_write" and puerto == 0x1f6:
+            if event == "ide_ioport_write" and port == 0x1f6:
                 break
             continue
-        if evento == "ide_ioport_write" and puerto == 0x1f1 and fase == "segundo" and segundo["seleccion_master"]:
-            estado = re.search(r"IDEState (0x[0-9a-fA-F]+)", linea)
-            if estado:
-                segundo["qemu_state_master"] = estado[1]
-        elif evento == "ide_ioport_write" and puerto == 0x1f6:
-            if fase == "primero" and primero["liberacion_00"] and valor == 0xa0:
-                primero["seleccion_master"] = True
-            elif fase == "segundo" and segundo["liberacion_02"]:
-                if valor == 0xa0:
-                    segundo["seleccion_master"] = True
-                elif valor == 0xb0 and segundo["seleccion_master"]:
-                    segundo["seleccion_slave"] = True
-        elif evento == "ide_ioport_write" and puerto == 0x1f7 and valor == 0xec:
-            if fase == "primero" and primero["seleccion_master"]:
-                primero["identify_escrito"] = True
-            elif fase == "segundo" and segundo["seleccion_master"]:
-                segundo["identify_escrito"] = True
-        elif evento == "ide_ioport_read" and puerto == 0x1f7:
-            if fase == "primero" and primero["seleccion_master"]:
-                nombre = "primero_status_despues_identify" if primero["identify_escrito"] else "primero_status_antes_identify"
-                lecturas[nombre].agregar(valor)
-            elif fase == "segundo" and segundo["identify_escrito"]:
-                lecturas["segundo_status_tras_identify"].agregar(valor)
-        elif evento == "ide_status_read" and puerto == 0x3f6 and fase == "segundo":
-            if not segundo["liberacion_02"]:
-                nombre = "segundo_alt_durante_reset"
-            elif not segundo["seleccion_master"]:
-                nombre = "segundo_alt_tras_liberacion"
-            elif not segundo["identify_escrito"]:
-                nombre = "segundo_alt_tras_seleccion"
+        if event == "ide_ioport_write" and port == 0x1f1 and phase == "segundo" and second["seleccion_master"]:
+            state = re.search(r"IDEState (0x[0-9a-fA-F]+)", line)
+            if state:
+                second["qemu_state_master"] = state[1]
+        elif event == "ide_ioport_write" and port == 0x1f6:
+            if phase == "primero" and first["liberacion_00"] and value == 0xa0:
+                first["seleccion_master"] = True
+            elif phase == "segundo" and second["liberacion_02"]:
+                if value == 0xa0:
+                    second["seleccion_master"] = True
+                elif value == 0xb0 and second["seleccion_master"]:
+                    second["seleccion_slave"] = True
+        elif event == "ide_ioport_write" and port == 0x1f7 and value == 0xec:
+            if phase == "primero" and first["seleccion_master"]:
+                first["identify_escrito"] = True
+            elif phase == "segundo" and second["seleccion_master"]:
+                second["identify_escrito"] = True
+        elif event == "ide_ioport_read" and port == 0x1f7:
+            if phase == "primero" and first["seleccion_master"]:
+                name = "primero_status_despues_identify" if first["identify_escrito"] else "primero_status_antes_identify"
+                reads[name].aggregate(value)
+            elif phase == "segundo" and second["identify_escrito"]:
+                reads["segundo_status_tras_identify"].aggregate(value)
+        elif event == "ide_status_read" and port == 0x3f6 and phase == "segundo":
+            if not second["liberacion_02"]:
+                name = "segundo_alt_durante_reset"
+            elif not second["seleccion_master"]:
+                name = "segundo_alt_tras_liberacion"
+            elif not second["identify_escrito"]:
+                name = "segundo_alt_tras_seleccion"
             else:
-                nombre = "segundo_alt_tras_identify"
-            lecturas[nombre].agregar(valor)
+                name = "segundo_alt_tras_identify"
+            reads[name].aggregate(value)
     # No se exige IDENTIFY: una ausencia o un timeout legítimos son datos. La
     # cobertura sólo afirma que se observaron los límites y la lectura de reset.
-    cobertura = all((primero["reset_04"], primero["liberacion_00"],
-                     primero["seleccion_master"], primero["siguiente_reset_04"],
-                     bool(lecturas["primero_status_antes_identify"].frecuencias),
-                     not primero["identify_escrito"] or (
-                         primero["identify_ejecutado_qemu"] == 1 and
-                         bool(lecturas["primero_status_despues_identify"].frecuencias)),
-                     segundo["reset_06"], segundo["liberacion_02"],
-                     segundo["seleccion_master"], segundo["seleccion_slave"],
-                     bool(lecturas["segundo_alt_durante_reset"].frecuencias),
-                     bool(lecturas["segundo_alt_tras_seleccion"].frecuencias),
-                     not segundo["identify_escrito"] or (
-                         segundo["identify_ejecutado_qemu"] == 1 and
-                         bool(lecturas["segundo_alt_tras_identify"].frecuencias))))
+    coverage = all((first["reset_04"], first["liberacion_00"],
+                     first["seleccion_master"], first["siguiente_reset_04"],
+                     bool(reads["primero_status_antes_identify"].frequencies),
+                     not first["identify_escrito"] or (
+                         first["identify_ejecutado_qemu"] == 1 and
+                         bool(reads["primero_status_despues_identify"].frequencies)),
+                     second["reset_06"], second["liberacion_02"],
+                     second["seleccion_master"], second["seleccion_slave"],
+                     bool(reads["segundo_alt_durante_reset"].frequencies),
+                     bool(reads["segundo_alt_tras_seleccion"].frequencies),
+                     not second["identify_escrito"] or (
+                         second["identify_ejecutado_qemu"] == 1 and
+                         bool(reads["segundo_alt_tras_identify"].frequencies))))
     return {
         "alcance": "patrón de sondeos v52; no clasifica el arranque ni demuestra causalidad",
-        "cobertura_del_patron": cobertura,
-        "lineas_leidas_hasta_fin_de_ventana": lineas_leidas,
-        "primer_sondeo": primero,
-        "segundo_sondeo": segundo,
-        "lecturas": {k: v.resultado() for k, v in lecturas.items()},
+        "cobertura_del_patron": coverage,
+        "lineas_leidas_hasta_fin_de_ventana": lines_read,
+        "primer_sondeo": first,
+        "segundo_sondeo": second,
+        "lecturas": {k: v.result() for k, v in reads.items()},
     }
 
 
-def abrir(ruta):
-    if ruta.suffix == ".gz":
-        return gzip.open(ruta, "rt", encoding="ascii", errors="replace")
-    return ruta.open("r", encoding="ascii", errors="replace")
+def open_it(path):
+    if path.suffix == ".gz":
+        return gzip.open(path, "rt", encoding="ascii", errors="replace")
+    return path.open("r", encoding="ascii", errors="replace")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("trazas", nargs="+", type=Path)
+    parser.add_argument("traces", nargs="+", type=Path)
     args = parser.parse_args()
-    completo = True
-    for ruta in args.trazas:
+    full = True
+    for path in args.traces:
         try:
-            with abrir(ruta) as f:
-                resultado = analizar(f)
+            with open_it(path) as f:
+                result = analyze(f)
                 # Leer hasta EOF valida también el CRC/tamaño de gzip; la
                 # ventana de análisis puede acabar mucho antes del archivo.
                 while f.read(1024 * 1024):
                     pass
-            resultado = {"traza": str(ruta), "lectura_completa": True, **resultado}
-            completo &= resultado["cobertura_del_patron"]
+            result = {"traza": str(path), "lectura_completa": True, **result}
+            full &= result["cobertura_del_patron"]
         except (OSError, EOFError) as e:
-            resultado = {"traza": str(ruta), "error": str(e), "cobertura_del_patron": False}
-            completo = False
-        print(json.dumps(resultado, ensure_ascii=False, sort_keys=True))
-    return 0 if completo else 1
+            result = {"traza": str(path), "error": str(e), "cobertura_del_patron": False}
+            full = False
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+    return 0 if full else 1
 
 
 if __name__ == "__main__":

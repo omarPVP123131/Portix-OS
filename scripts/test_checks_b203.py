@@ -9,178 +9,178 @@ import unittest
 from pathlib import Path
 
 if __package__:
-    from .testing_evidence import con_evidencia
+    from .testing_evidence import with_evidence
     from .headless_runner import PortixHeadlessRunner
-    from .checks_b203 import (paginas_desde_fichero, verificar_delta, verificar_irq_java,
-                                     verificar_libstdcpp, verificar_mapeos_java)
+    from .checks_b203 import (pages_from_file, verify_delta, verify_irq_java,
+                                     verify_libstdcpp, verify_mappings_java)
 else:
-    from testing_evidence import con_evidencia
+    from testing_evidence import with_evidence
     from headless_runner import PortixHeadlessRunner
-    from checks_b203 import (paginas_desde_fichero, verificar_delta, verificar_irq_java,
-                                    verificar_libstdcpp, verificar_mapeos_java)
+    from checks_b203 import (pages_from_file, verify_delta, verify_irq_java,
+                                    verify_libstdcpp, verify_mappings_java)
 
-VERIFICACION = "[DEB] libstdc++6_14.2.0-19_amd64.deb: Size OK, SHA256 ab1fa05837aa7a92 OK, control: libstdc++6 14.2.0-19"
-INSTALACION = "[DEB] libstdc++6 14.2.0-19 instalado (8 entradas)"
+VERIFICATION = "[DEB] libstdc++6_14.2.0-19_amd64.deb: Size OK, SHA256 ab1fa05837aa7a92 OK, control: libstdc++6 14.2.0-19"
+INSTALL = "[DEB] libstdc++6 14.2.0-19 instalado (8 entradas)"
 PLAN = "[DEB-OK] instalados: otro_1 libstdc++6_14.2.0-19 rustc_1"
-SERIE_BUENA = VERIFICACION + "\n" + INSTALACION + "\n" + PLAN + "\n"
-CONTADOR = "mmap_fichero_perezoso: tramos_vivos 0 registrados 971 paginas_desde_fichero 47268 bytes 193413058"
-MMAP_LENTO = "[SYS] MMAP perezoso addr=0x300000000000 pages=34389 prot=1 fd=4"
-MMAP_ANSIOSO = "[SYS] MMAP addr=0x300000000000 pages=30000 fd=4"
+GOOD_SERIAL = VERIFICATION + "\n" + INSTALL + "\n" + PLAN + "\n"
+COUNTER = "mmap_fichero_perezoso: tramos_vivos 0 registrados 971 paginas_desde_fichero 47268 bytes 193413058"
+SLOW_MMAP = "[SYS] MMAP perezoso addr=0x300000000000 pages=34389 prot=1 fd=4"
+EAGER_MMAP = "[SYS] MMAP addr=0x300000000000 pages=30000 fd=4"
 
 
-class PaqueteDebian(unittest.TestCase):
-    def comprobar_fallo(self, texto):
-        ok, _ = verificar_libstdcpp(texto)
+class PackageDebian(unittest.TestCase):
+    def check_failure(self, text):
+        ok, _ = verify_libstdcpp(text)
         self.assertFalse(ok)
 
-    def test_confirmacion_completa(self):
-        ok, detalle = verificar_libstdcpp(SERIE_BUENA.replace("\n", "\r\n"))
+    def test_confirmation_full(self):
+        ok, detail = verify_libstdcpp(GOOD_SERIAL.replace("\n", "\r\n"))
         self.assertTrue(ok)
-        self.assertIn("ab1fa05837aa7a92", detalle)
+        self.assertIn("ab1fa05837aa7a92", detail)
 
-    def test_nombre_en_url_no_basta(self):
-        self.comprobar_fallo("[CURL] https://repo/libstdc++6_14.2.0-19_amd64.deb\n" + INSTALACION + "\n" + PLAN)
+    def test_name_in_url_no_suffices(self):
+        self.check_failure("[CURL] https://repo/libstdc++6_14.2.0-19_amd64.deb\n" + INSTALL + "\n" + PLAN)
 
-    def test_falta_confirmacion_individual(self):
-        self.comprobar_fallo(VERIFICACION + "\n" + PLAN)
+    def test_missing_confirmation_individual(self):
+        self.check_failure(VERIFICATION + "\n" + PLAN)
 
-    def test_falta_plan_completo(self):
-        self.comprobar_fallo(VERIFICACION + "\n" + INSTALACION)
+    def test_missing_plan_full(self):
+        self.check_failure(VERIFICATION + "\n" + INSTALL)
 
-    def test_plan_anterior_no_vale(self):
-        self.comprobar_fallo(PLAN + "\n" + VERIFICACION + "\n" + INSTALACION)
+    def test_plan_previous_no_is_valid(self):
+        self.check_failure(PLAN + "\n" + VERIFICATION + "\n" + INSTALL)
 
-    def test_instalacion_anterior_no_vale(self):
-        self.comprobar_fallo(INSTALACION + "\n" + VERIFICACION + "\n" + PLAN)
+    def test_install_previous_no_is_valid(self):
+        self.check_failure(INSTALL + "\n" + VERIFICATION + "\n" + PLAN)
 
-    def test_instalacion_vacia_no_vale(self):
-        self.comprobar_fallo(SERIE_BUENA.replace("(8 entradas)", "(0 entradas)"))
+    def test_install_empty_no_is_valid(self):
+        self.check_failure(GOOD_SERIAL.replace("(8 entradas)", "(0 entradas)"))
 
-    def test_otro_paquete_o_version_no_valen(self):
-        self.comprobar_fallo(SERIE_BUENA.replace("libstdc++6_14.2.0-19 rustc_1", "libstdc++6_14.2.0-19-extra rustc_1"))
-        self.comprobar_fallo(SERIE_BUENA.replace("control: libstdc++6 14.2.0-19", "control: libstdc++6 14.2.0-20"))
+    def test_other_package_or_version_no_are_valid(self):
+        self.check_failure(GOOD_SERIAL.replace("libstdc++6_14.2.0-19 rustc_1", "libstdc++6_14.2.0-19-extra rustc_1"))
+        self.check_failure(GOOD_SERIAL.replace("control: libstdc++6 14.2.0-19", "control: libstdc++6 14.2.0-20"))
 
-    def test_firma_de_informe_malformada(self):
-        self.comprobar_fallo(SERIE_BUENA.replace("SHA256 ab1fa05837aa7a92 OK", "SHA256 incorrecto OK"))
-        self.comprobar_fallo(SERIE_BUENA.replace("Size OK", "Size FAIL"))
+    def test_signature_of_report_malformed(self):
+        self.check_failure(GOOD_SERIAL.replace("SHA256 ab1fa05837aa7a92 OK", "SHA256 incorrecto OK"))
+        self.check_failure(GOOD_SERIAL.replace("Size OK", "Size FAIL"))
 
-    def test_un_segundo_intento_puede_completar(self):
-        ok, _ = verificar_libstdcpp(VERIFICACION + "\nfallo de instalación\n" + SERIE_BUENA)
+    def test_second_attempt_can_complete(self):
+        ok, _ = verify_libstdcpp(VERIFICATION + "\nfallo de instalación\n" + GOOD_SERIAL)
         self.assertTrue(ok)
 
 
-class ContadoresMmap(unittest.TestCase):
-    def test_contador_completo_y_cero_real(self):
-        self.assertEqual(paginas_desde_fichero(CONTADOR + "\r\n"), 47268)
-        self.assertEqual(paginas_desde_fichero(CONTADOR.replace("47268", "0")), 0)
+class CountersMmap(unittest.TestCase):
+    def test_counter_full_and_zero_real(self):
+        self.assertEqual(pages_from_file(COUNTER + "\r\n"), 47268)
+        self.assertEqual(pages_from_file(COUNTER.replace("47268", "0")), 0)
 
-    def test_contador_con_rellenos_de_t179(self):
+    def test_counter_with_padding_of_t179(self):
         # Línea de /proc/smp desde f6dfa29 (T-179): sigue con dos contadores.
-        linea = CONTADOR + " rellenos_fallidos 0 rellenos_aplazados 3"
-        self.assertEqual(paginas_desde_fichero(linea + "\r\n"), 47268)
-        self.assertIsNone(paginas_desde_fichero(CONTADOR + " rellenos_fallidos 0"))
+        line = COUNTER + " rellenos_fallidos 0 rellenos_aplazados 3"
+        self.assertEqual(pages_from_file(line + "\r\n"), 47268)
+        self.assertIsNone(pages_from_file(COUNTER + " rellenos_fallidos 0"))
 
-    def test_ausente_incompleto_y_ambiguo(self):
-        self.assertIsNone(paginas_desde_fichero("mmap_fichero_perezoso:"))
-        self.assertIsNone(paginas_desde_fichero(CONTADOR.replace("bytes 193413058", "bytes")))
-        self.assertIsNone(paginas_desde_fichero(CONTADOR + "\n" + CONTADOR))
+    def test_absent_incomplete_and_ambiguous(self):
+        self.assertIsNone(pages_from_file("mmap_fichero_perezoso:"))
+        self.assertIsNone(pages_from_file(COUNTER.replace("bytes 193413058", "bytes")))
+        self.assertIsNone(pages_from_file(COUNTER + "\n" + COUNTER))
 
-    def test_delta_nunca_inventa_cero(self):
-        self.assertEqual(verificar_delta(None, 13000), (False, None))
-        self.assertEqual(verificar_delta(47268, None), (False, None))
-        self.assertEqual(verificar_delta(0, 1000), (True, 1000))
-        self.assertEqual(verificar_delta(47268, 47267), (False, -1))
+    def test_delta_never_invents_zero(self):
+        self.assertEqual(verify_delta(None, 13000), (False, None))
+        self.assertEqual(verify_delta(47268, None), (False, None))
+        self.assertEqual(verify_delta(0, 1000), (True, 1000))
+        self.assertEqual(verify_delta(47268, 47267), (False, -1))
 
-    def test_limites_exactos(self):
-        for delta, valido in ((999, False), (1000, True), (34388, True), (34389, False)):
+    def test_limits_exact(self):
+        for delta, valid in ((999, False), (1000, True), (34388, True), (34389, False)):
             with self.subTest(delta=delta):
-                self.assertEqual(verificar_delta(47268, 47268 + delta), (valido, delta))
+                self.assertEqual(verify_delta(47268, 47268 + delta), (valid, delta))
 
-    def test_mapeo_grande_de_java_y_ansioso(self):
-        self.assertEqual(verificar_mapeos_java(MMAP_LENTO), (True, 34389, 0))
-        self.assertEqual(verificar_mapeos_java(MMAP_LENTO + "\n" + MMAP_ANSIOSO), (False, 34389, 30000))
-        self.assertEqual(verificar_mapeos_java("sin mapeos de Java"), (False, 0, 0))
+    def test_mapping_large_of_java_and_eager(self):
+        self.assertEqual(verify_mappings_java(SLOW_MMAP), (True, 34389, 0))
+        self.assertEqual(verify_mappings_java(SLOW_MMAP + "\n" + EAGER_MMAP), (False, 34389, 30000))
+        self.assertEqual(verify_mappings_java("sin mapeos de Java"), (False, 0, 0))
 
-    def test_mapeo_de_otra_seccion_no_vale(self):
-        toda_la_serie = MMAP_LENTO + "\nINICIO-JAVA\nsin mapeos de Java"
-        ventana = toda_la_serie.split("INICIO-JAVA", 1)[1]
-        self.assertTrue(verificar_mapeos_java(toda_la_serie)[0])
-        self.assertFalse(verificar_mapeos_java(ventana)[0])
+    def test_mapping_of_other_section_no_is_valid(self):
+        whole_serial = SLOW_MMAP + "\nINICIO-JAVA\nsin mapeos de Java"
+        window = whole_serial.split("INICIO-JAVA", 1)[1]
+        self.assertTrue(verify_mappings_java(whole_serial)[0])
+        self.assertFalse(verify_mappings_java(window)[0])
 
 
-class LimitesIRQ(unittest.TestCase):
+class LimitsIRQ(unittest.TestCase):
     @staticmethod
-    def linea(perdidos, hueco):
-        return f"irq0_perdidos: {perdidos} irq0_peor_hueco_us: {hueco} irq0_sitio: pid 9 syscall 11 rip 0xff\n"
+    def line(lost, gap):
+        return f"irq0_perdidos: {lost} irq0_peor_hueco_us: {gap} irq0_sitio: pid 9 syscall 11 rip 0xff\n"
 
-    def test_dos_limites_estrictos(self):
-        self.assertEqual(verificar_irq_java(self.linea(599, 299999)), (True, 599, 299999))
-        self.assertEqual(verificar_irq_java(self.linea(600, 299999)), (False, 600, 299999))
-        self.assertEqual(verificar_irq_java(self.linea(599, 300000)), (False, 599, 300000))
+    def test_two_limits_strict(self):
+        self.assertEqual(verify_irq_java(self.line(599, 299999)), (True, 599, 299999))
+        self.assertEqual(verify_irq_java(self.line(600, 299999)), (False, 600, 299999))
+        self.assertEqual(verify_irq_java(self.line(599, 300000)), (False, 599, 300000))
 
-    def test_ausente_ambiguo_o_incompleto_falla(self):
-        for texto in ("", self.linea(1, 2) * 2, "irq0_perdidos: 1 irq0_peor_hueco_us: 2\n"):
-            self.assertEqual(verificar_irq_java(texto), (False, None, None))
+    def test_absent_ambiguous_or_incomplete_fails(self):
+        for text in ("", self.line(1, 2) * 2, "irq0_perdidos: 1 irq0_peor_hueco_us: 2\n"):
+            self.assertEqual(verify_irq_java(text), (False, None, None))
 
-    @con_evidencia(Path(__file__).resolve().parents[1] / "docs/evidencias/b203/t033-version-aislada118.log")
-    def test_linea_de_ejecucion_real_aislada(self):
-        ruta = Path(__file__).resolve().parents[1] / "docs/evidencias/b203/t033-version-aislada118.log"
-        texto = ruta.read_text(encoding="utf8", errors="replace")
-        tramo = texto[texto.rfind("cat /proc/smp"):]
-        self.assertEqual(verificar_irq_java(tramo), (True, 171, 219296))
+    @with_evidence(Path(__file__).resolve().parents[1] / "docs/evidencias/b203/t033-version-aislada118.log")
+    def test_line_of_run_real_isolated(self):
+        path = Path(__file__).resolve().parents[1] / "docs/evidencias/b203/t033-version-aislada118.log"
+        text = path.read_text(encoding="utf8", errors="replace")
+        span = text[text.rfind("cat /proc/smp"):]
+        self.assertEqual(verify_irq_java(span), (True, 171, 219296))
 
 
-class IntegracionEjecutor(unittest.TestCase):
+class IntegrationRunner(unittest.TestCase):
     @staticmethod
-    def ejecutor(log, solo=None, seccion="Java"):
+    def runner(log, only=None, section="Java"):
         r = PortixHeadlessRunner.__new__(PortixHeadlessRunner)
         r.log, r.log_lock, r.results = log, threading.Lock(), {}
-        r.only, r.current_section = solo, seccion
+        r.only, r.current_section = only, section
         r.omitidas, r._spans = 0, []
         return r
 
-    def test_registra_exito_y_fallo_reales_del_predicado(self):
-        for log, esperado in ((SERIE_BUENA, True), ("https://repo/libstdc++6_14.2.0-19.deb", False)):
-            with self.subTest(esperado=esperado), contextlib.redirect_stdout(io.StringIO()):
-                r = self.ejecutor(log)
-                self.assertEqual(r.check_libstdcpp_java(), esperado)
-                self.assertEqual(list(r.results.values()), [esperado])
+    def test_records_success_and_failure_real_of_predicate(self):
+        for log, expected in ((GOOD_SERIAL, True), ("https://repo/libstdc++6_14.2.0-19.deb", False)):
+            with self.subTest(expected=expected), contextlib.redirect_stdout(io.StringIO()):
+                r = self.runner(log)
+                self.assertEqual(r.check_libstdcpp_java(), expected)
+                self.assertEqual(list(r.results.values()), [expected])
                 self.assertEqual(len(r._spans), 1)
 
-    def test_solo_salta_java_sin_falso_veredicto(self):
+    def test_only_skips_java_without_false_verdict(self):
         with contextlib.redirect_stdout(io.StringIO()):
-            r = self.ejecutor("", solo=["T-005b"])
+            r = self.runner("", only=["T-005b"])
             self.assertTrue(r.check_libstdcpp_java())
             self.assertEqual(r.results, {})
             self.assertEqual(r.omitidas, 1)
 
 
-class RegistrosReales(unittest.TestCase):
-    def test_cuatro_pasadas_guardadas(self):
-        directorio = Path(__file__).resolve().parent.parent / "docs/evidencias/b203"
-        for letra in "bcde":
-            with self.subTest(pasada=letra):
-                ruta = directorio / f"serie_suite113{letra}.log.gz"
-                if not ruta.is_file():
+class RealRecords(unittest.TestCase):
+    def test_four_passes_saved(self):
+        directory = Path(__file__).resolve().parent.parent / "docs/evidencias/b203"
+        for letter in "bcde":
+            with self.subTest(pass_no=letter):
+                path = directory / f"serie_suite113{letter}.log.gz"
+                if not path.is_file():
                     # Evidencia retirada a petición del usuario (2026-11-07):
                     # sin el registro real no se puede verificar ni suspender
                     # la comprobación: se omite explícitamente, no se aprueba.
-                    self.skipTest(f"evidencia retirada: {ruta.name}")
-                with gzip.open(ruta, "rt", encoding="utf-8", errors="replace") as f:
-                    serie = f.read()
-                self.assertTrue(verificar_libstdcpp(serie)[0])
-                deb = serie.index("run pkg deb-add openjdk-21-jre-headless")
-                antes = serie.rfind("cat /proc/smp", 0, deb)
-                java = serie.index("run /usr/lib/jvm/java-21-openjdk-amd64/bin/java -version", deb)
-                clase = serie.index("run /usr/lib/jvm/java-21-openjdk-amd64/bin/java -cp /usr/local T010Java", java)
-                despues = serie.index("cat /proc/smp", clase)
-                fin = serie.index("run test_posix", despues)
-                self.assertGreaterEqual(antes, 0)
-                anterior = paginas_desde_fichero(serie[antes:deb])
-                posterior = paginas_desde_fichero(serie[despues:fin])
-                self.assertTrue(verificar_delta(anterior, posterior)[0])
-                self.assertEqual(verificar_mapeos_java(serie[java:despues])[1], 34389)
-                self.assertTrue(verificar_mapeos_java(serie[java:despues])[0])
+                    self.skipTest(f"evidencia retirada: {path.name}")
+                with gzip.open(path, "rt", encoding="utf-8", errors="replace") as f:
+                    serial = f.read()
+                self.assertTrue(verify_libstdcpp(serial)[0])
+                deb = serial.index("run pkg deb-add openjdk-21-jre-headless")
+                before = serial.rfind("cat /proc/smp", 0, deb)
+                java = serial.index("run /usr/lib/jvm/java-21-openjdk-amd64/bin/java -version", deb)
+                klass = serial.index("run /usr/lib/jvm/java-21-openjdk-amd64/bin/java -cp /usr/local T010Java", java)
+                after = serial.index("cat /proc/smp", klass)
+                end = serial.index("run test_posix", after)
+                self.assertGreaterEqual(before, 0)
+                previous = pages_from_file(serial[before:deb])
+                later = pages_from_file(serial[after:end])
+                self.assertTrue(verify_delta(previous, later)[0])
+                self.assertEqual(verify_mappings_java(serial[java:after])[1], 34389)
+                self.assertTrue(verify_mappings_java(serial[java:after])[0])
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ import os
 import threading
 import time
 
-from .common import BOLD, DIST_IMAGES, GREEN, RED, RESET, SCRIPTS_DIR, YELLOW, copia_privada, print_banner
+from .common import BOLD, DIST_IMAGES, GREEN, RED, RESET, SCRIPTS_DIR, YELLOW, private_copy, print_banner
 from .servers import ServersMixin
 from .machine import MachineMixin
 from .serial_io import SerialMixin
@@ -44,7 +44,7 @@ class PortixHeadlessRunner(
             raise RuntimeError(f"no existe la ISO: {img_path}")
         disk_source = os.path.join(DIST_IMAGES, "portix.img") if is_iso else img_path
         try:
-            copy = str(copia_privada(disk_source))
+            copy = str(private_copy(disk_source))
         except (OSError, ValueError) as e:
             raise RuntimeError(f"no se pudo copiar la imagen a build/dist: {e}") from e
         # Sincronizar antes de QEMU evita atribuir al invitado el vaciado de la

@@ -17,37 +17,37 @@ from pathlib import Path
 
 import toolchain
 
-RAIZ = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 EN_CI = os.environ.get("GITHUB_ACTIONS") == "true"
 
 
 def rustc() -> str | None:
-    compilador = os.environ.get("PORTIX_RUSTC") or shutil.which("rustc")
-    if not compilador:
+    compiler = os.environ.get("PORTIX_RUSTC") or shutil.which("rustc")
+    if not compiler:
         cand = Path(os.environ.get("CARGO_HOME", str(Path.home() / ".cargo"))) / "bin/rustc"
-        compilador = str(cand) if cand.exists() else None
-    return compilador
+        compiler = str(cand) if cand.exists() else None
+    return compiler
 
 
-def correr(caso: unittest.TestCase, nombre: str, fuente: str | None = None,
-           fichero: Path | None = None, args: tuple[str, ...] = ()) -> str:
+def run(case: unittest.TestCase, name: str, source: str | None = None,
+           file: Path | None = None, args: tuple[str, ...] = ()) -> str:
     """Compila `fuente` (o `fichero`) con `--test` y corre el binario con `args`; devuelve su salida."""
-    compilador = rustc()
-    if not compilador:
+    compiler = rustc()
+    if not compiler:
         if EN_CI:
-            caso.fail(f"la CI no tiene rustc: las pruebas de {nombre} no corren")
-        caso.skipTest("sin rustc")
+            case.fail(f"la CI no tiene rustc: las pruebas de {name} no corren")
+        case.skipTest("sin rustc")
     with tempfile.TemporaryDirectory() as tmp:
-        if fichero is None:
-            fichero = Path(tmp) / f"{nombre}.rs"
-            fichero.write_text(fuente or "", encoding="utf-8")
-        binario = Path(tmp) / nombre
-        r = subprocess.run([compilador, toolchain.mas(RAIZ), "--edition=2021", "--test", str(fichero),
-                            "-o", str(binario)], cwd=RAIZ, capture_output=True, text=True)
-        caso.assertEqual(r.returncode, 0, f"{nombre}: no compila\n{r.stderr[-3000:]}")
-        r = subprocess.run([str(binario), *args], capture_output=True, text=True)
-        salida = r.stdout + r.stderr
-        caso.assertEqual(r.returncode, 0, f"{nombre}: fallan pruebas\n{salida[-3000:]}")
-        caso.assertRegex(r.stdout, r"test result: ok\. [1-9]\d* passed; 0 failed",
-                         f"{nombre}: no corrió ninguna prueba")
-        return salida
+        if file is None:
+            file = Path(tmp) / f"{name}.rs"
+            file.write_text(source or "", encoding="utf-8")
+        binary = Path(tmp) / name
+        r = subprocess.run([compiler, toolchain.more(ROOT), "--edition=2021", "--test", str(file),
+                            "-o", str(binary)], cwd=ROOT, capture_output=True, text=True)
+        case.assertEqual(r.returncode, 0, f"{name}: no compila\n{r.stderr[-3000:]}")
+        r = subprocess.run([str(binary), *args], capture_output=True, text=True)
+        output = r.stdout + r.stderr
+        case.assertEqual(r.returncode, 0, f"{name}: fallan pruebas\n{output[-3000:]}")
+        case.assertRegex(r.stdout, r"test result: ok\. [1-9]\d* passed; 0 failed",
+                         f"{name}: no corrió ninguna prueba")
+        return output

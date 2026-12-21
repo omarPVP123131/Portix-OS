@@ -69,7 +69,7 @@ real de la CLI (`= 4`), sin tocar el programa.
 
 ## Etapa 2a de la limpieza (2.2.0): fuera del cómputo 104 «verified» que no comprobaban nada
 
-El detector de `scripts/build.py` (`detectar_tautologias_test_posix`) dejaba pasar dos formas de prueba falsa:
+El detector de `scripts/build.py` (`detect_tautologies_test_posix`) dejaba pasar dos formas de prueba falsa:
 
 - **Sólo existencia** (65 `PENDIENTE`): el veredicto dependía únicamente de que `File::open(...)` tuviera éxito. Ejemplos: TEST 2826 «strace … execution verified» sólo abría `/bin/strace`; TEST 3016 «/dev/loop0» aceptaba que existiera `/bin/losetup`; TEST 3178 «self-hosting» bastaba con `/bin/portix-cc`. La ejecución real de esas herramientas ya la comprueban otras secciones del runner (cargador ELF, `strace`, `mount`, gcc).
 - **Constantes** (dentro de las anteriores): `let ok = true; if ok { println!("… verified") }`. Pasaban el detector porque la cabecera en comentario contenía palabras como «socket».

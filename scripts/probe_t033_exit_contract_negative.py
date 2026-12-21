@@ -41,21 +41,21 @@ def main() -> int:
         if not boot:
             print("[FAIL] init no llegó a PID 1", flush=True)
             return 1
-        destino = "/usr/local/t033_exec_lifecycle"
+        destination = "/usr/local/t033_exec_lifecycle"
         if not runner.execute_and_verify(
-            f"run curl -o {destino} http://10.0.2.2:8000/t033_exec_lifecycle",
-            f"guardado exitosamente en '{destino}' ({BIN.stat().st_size} bytes)",
+            f"run curl -o {destination} http://10.0.2.2:8000/t033_exec_lifecycle",
+            f"guardado exitosamente en '{destination}' ({BIN.stat().st_size} bytes)",
             "descarga del fixture de contrato negativo",
             timeout=90,
         ):
             return 1
         start = runner.get_log_len()
-        runner.send_command(f"run {destino} exit-contract")
+        runner.send_command(f"run {destination} exit-contract")
         found, tail = runner.wait_for_pattern(
             "process_exit without exclusive retirement or stack handoff",
             start_idx=start,
             timeout=30,
-            ignore_echo=f"run {destino} exit-contract",
+            ignore_echo=f"run {destination} exit-contract",
         )
         with runner.log_lock:
             text = runner.log[start:]

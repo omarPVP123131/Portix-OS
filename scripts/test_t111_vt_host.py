@@ -17,10 +17,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host_rust  # noqa: E402
 
-RAIZ = Path(__file__).resolve().parents[1]
-VT = RAIZ / "kernel/src/ui/vt.rs"
+ROOT = Path(__file__).resolve().parents[1]
+VT = ROOT / "kernel/src/ui/vt.rs"
 
-PRUEBAS = r'''
+TESTS = r'''
 fn text(vt: &Vt, y: usize) -> String { String::from_utf8(vt.row_text(y)).unwrap() }
 fn lines(vt: &mut Vt) -> Vec<String> { vt.take_lines().into_iter().map(|l| String::from_utf8(l).unwrap()).collect() }
 
@@ -187,24 +187,24 @@ fn cambio_de_tamano() {
 }
 '''
 
-PRUEBAS_RUST = ["texto_y_saltos_de_linea", "retroceso_tabulador_y_desplazamiento", "autoajuste_y_linea_partida_entera",
+TESTS_RUST = ["texto_y_saltos_de_linea", "retroceso_tabulador_y_desplazamiento", "autoajuste_y_linea_partida_entera",
                 "cursor_y_borrado", "region_de_desplazamiento", "pantalla_alterna", "colores_sgr",
                 "informes_y_secuencias_ignoradas", "teclas_como_xterm", "cambio_de_tamano"]
 
 
-def arnes() -> str:
-    ruta = str(VT.resolve()).replace("\\", "/")
-    return f'#![allow(dead_code)]\nextern crate alloc;\n#[path = "{ruta}"]\nmod vt;\nuse vt::*;\n' + PRUEBAS
+def harness() -> str:
+    path = str(VT.resolve()).replace("\\", "/")
+    return f'#![allow(dead_code)]\nextern crate alloc;\n#[path = "{path}"]\nmod vt;\nuse vt::*;\n' + TESTS
 
 
-class EmuladorDeTerminal(unittest.TestCase):
-    def test_cada_prueba_esta_en_la_lista(self):
+class TerminalEmulator(unittest.TestCase):
+    def test_each_test_this_in_list(self):
         import re
-        self.assertEqual(sorted(re.findall(r"#\[test\]\nfn (\w+)", PRUEBAS)), sorted(PRUEBAS_RUST))
+        self.assertEqual(sorted(re.findall(r"#\[test\]\nfn (\w+)", TESTS)), sorted(TESTS_RUST))
 
-    def test_vt_de_portix_wm(self):
-        salida = host_rust.correr(self, "t111_vt_host", arnes())
-        self.assertIn(f"test result: ok. {len(PRUEBAS_RUST)} passed", salida)
+    def test_vt_of_portix_wm(self):
+        output = host_rust.run(self, "t111_vt_host", harness())
+        self.assertIn(f"test result: ok. {len(TESTS_RUST)} passed", output)
 
 
 if __name__ == "__main__":

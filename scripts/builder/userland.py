@@ -5,7 +5,7 @@ Parte de scripts/build.py (T-271); el código de cada función es el de antes.
 import os, struct, subprocess, sys, re
 from .config import BUILD, HELLO_ELF, ROOT, TOOLCHAIN, portix_note
 from .common import find_tool, log
-from .preflight import detectar_tautologias_test_posix
+from .preflight import detect_tautologies_test_posix
 
 
 def _compile_userland_rust(fs):
@@ -45,7 +45,7 @@ def _compile_userland_rust(fs):
     # 4. [CICLO 47] Guardia anti-tautologias de test_posix: un bloque que
     #    imprime "verified" sin ninguna llamada real (syscall, fork, fs, File,
     #    ioctl...) ni una etiqueta de categoria aborta la compilacion.
-    _tautologias = detectar_tautologias_test_posix(ROOT)
+    _tautologias = detect_tautologies_test_posix(ROOT)
     if _tautologias:
         log(f"  [ERROR] test_posix contiene {len(_tautologias)} bloque(s) tautologico(s) con veredicto 'verified' sin llamada real: {_tautologias[:10]}")
         raise RuntimeError("test_posix: pruebas tautologicas detectadas (ciclo 47)")
@@ -61,8 +61,8 @@ def _compile_userland_rust(fs):
     ]
     res = subprocess.run(cmd, cwd=str(userland_dir), capture_output=True, text=True, env=env)
     # [2.2.0] La salida se captura: sin esto no se ve si la caché de la CI sirve.
-    compilados_ul = re.findall(r"^\s*Compiling (\S+) v[0-9]", re.sub(r"\x1b\[[0-9;]*m", "", res.stderr), re.M)
-    log(f"  [CARGO] userland: {len(compilados_ul)} crates compilados")
+    compiled_ul = re.findall(r"^\s*Compiling (\S+) v[0-9]", re.sub(r"\x1b\[[0-9;]*m", "", res.stderr), re.M)
+    log(f"  [CARGO] userland: {len(compiled_ul)} crates compilados")
     if res.returncode != 0:
         log(f"  [ERROR] Fallo al compilar userland en Rust:\n{res.stderr}")
         raise RuntimeError("Userland Rust build failed")
@@ -128,8 +128,8 @@ def _compile_userland_rust(fs):
     pkg_dir.mkdir(parents=True, exist_ok=True)
     # [2.2.0] El índice se genera con todos los *.pkg del directorio: se borran
     # los de builds anteriores para no anunciar paquetes retirados (doom.pkg).
-    for _viejo in pkg_dir.glob("*.pkg"):
-        _viejo.unlink()
+    for _old in pkg_dir.glob("*.pkg"):
+        _old.unlink()
     if not fs.exists("/var/pkg/repo"):
         fs.makedir("/var/pkg/repo")
 
@@ -178,7 +178,7 @@ def _compile_userland_rust(fs):
     try:
         sys.path.insert(0, str(ROOT / "scripts"))
         import fetch_distro
-        bb = fetch_distro.obtener("busybox.static", pkg_dir, log=log)
+        bb = fetch_distro.get("busybox.static", pkg_dir, log=log)
     except Exception as e:
         log(f"    [DISTRO] error obteniendo busybox.static: {e}")
         bb = None
@@ -189,29 +189,29 @@ def _compile_userland_rust(fs):
     # [CICLO 50 / T1b] paquetes `musl` (-> /lib/ld-musl-x86_64.so.1) y `musl-busybox`
     # dinamico (-> /bin/busybox-dyn). Sin red ni copia verificada no existen y
     # la prueba T1b de la suite FALLA.
-    for nombre, pkg_nombre, destino_portix in (("ld-musl-x86_64.so.1", "musl", "/lib/ld-musl-x86_64.so.1"),
+    for name, pkg_name, destination_portix in (("ld-musl-x86_64.so.1", "musl", "/lib/ld-musl-x86_64.so.1"),
                                               ("busybox.dyn", "musl-busybox", "/bin/busybox-dyn")):
         try:
-            fich = fetch_distro.obtener(nombre, pkg_dir, log=log)
+            fich = fetch_distro.get(name, pkg_dir, log=log)
         except Exception as e:
-            log(f"    [DISTRO] error obteniendo {nombre}: {e}")
+            log(f"    [DISTRO] error obteniendo {name}: {e}")
             fich = None
         if fich is not None:
-            pkg_data = make_portix_pkg([(destino_portix, fich.read_bytes())])
-            (pkg_dir / f"{pkg_nombre}.pkg").write_bytes(pkg_data)
-            log(f"    [PKG] {pkg_nombre}.pkg ({len(pkg_data)} B) — {destino_portix}, binario Alpine sin modificar")
+            pkg_data = make_portix_pkg([(destination_portix, fich.read_bytes())])
+            (pkg_dir / f"{pkg_name}.pkg").write_bytes(pkg_data)
+            log(f"    [PKG] {pkg_name}.pkg ({len(pkg_data)} B) — {destination_portix}, binario Alpine sin modificar")
             bb = bb or fich
     # [CICLO 50 / T1c] tcc (dinámico, libtcc.so) y musl-dev (cabeceras + crt + libc.so)
-    for pkg_nombre in ("tcc", "musl-dev"):
+    for pkg_name in ("tcc", "musl-dev"):
         try:
-            entradas = fetch_distro.obtener_paquete(pkg_nombre, pkg_dir, log=log)
+            entries = fetch_distro.get_package(pkg_name, pkg_dir, log=log)
         except Exception as e:
-            log(f"    [DISTRO] error obteniendo {pkg_nombre}: {e}")
-            entradas = None
-        if entradas:
-            pkg_data = make_portix_pkg(entradas)
-            (pkg_dir / f"{pkg_nombre}.pkg").write_bytes(pkg_data)
-            log(f"    [PKG] {pkg_nombre}.pkg ({len(pkg_data)} B, {len(entradas)} ficheros) — binarios Alpine sin modificar")
+            log(f"    [DISTRO] error obteniendo {pkg_name}: {e}")
+            entries = None
+        if entries:
+            pkg_data = make_portix_pkg(entries)
+            (pkg_dir / f"{pkg_name}.pkg").write_bytes(pkg_data)
+            log(f"    [PKG] {pkg_name}.pkg ({len(pkg_data)} B, {len(entries)} ficheros) — binarios Alpine sin modificar")
 
     # El índice se escribe UNA sola vez, con todos los paquetes (reescribir el
     # fichero en pyfatfs dispara 'FREE_CLUSTER mark found').

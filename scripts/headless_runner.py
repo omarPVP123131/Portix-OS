@@ -3739,8 +3739,8 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run /bin/busybox sh /usr/src/test_t003.sh", "[T003-PASS] gcc de Alpine compilo, enlazo y el ejecutable corrio dentro de Portix", "T-003: guion busybox: gcc -c, gcc -o, ejecucion y gcc -static (PASS condicional)", timeout=400.0)
         self.check_pattern("T003 gcc: 14.2.0 as: GNU assembler (GNU Binutils) 2.44 ld: GNU ld (GNU Binutils) 2.44", "T-003: gcc 14.2.0 + binutils 2.44 de Alpine arrancan (dinamicos, via ld-musl)", start_idx=idx_t003, timeout=2.0)
         self.check_pattern("[ELF] imagen cargada por trozos desde disco: 38981384 bytes", "T-003: cc1 (38 981 384 bytes) cargado por trozos desde el ext2 sin pasar por el monticulo", start_idx=idx_t003, timeout=2.0)
-        self.check_pattern("T003 objeto: 3552 bytes", "T-003: cc1 + as producen el objeto ELF (3552 bytes)", start_idx=idx_t003, timeout=2.0)
-        self.check_pattern("T003 enlazado: 18608 bytes", "T-003: collect2/ld enlazan el ejecutable dinamico (18608 bytes)", start_idx=idx_t003, timeout=2.0)
+        self.check_pattern("T003 objeto: 3544 bytes", "T-003: cc1 + as producen el objeto ELF (3544 bytes)", start_idx=idx_t003, timeout=2.0)
+        self.check_pattern("T003 enlazado: 18600 bytes", "T-003: collect2/ld enlazan el ejecutable dinamico (18600 bytes)", start_idx=idx_t003, timeout=2.0)
         self.check_pattern("[TCC-RUN] fib(20)=6765 strlen=6 argc=4", "T-003: el binario compilado por gcc corre via ld-musl e imprime", start_idx=idx_t003, timeout=2.0)
         self.check_pattern("T003 estatico OK", "T-003: gcc -static enlaza contra libc.a de musl-dev y el estatico corre", start_idx=idx_t003, timeout=2.0)
         _sin_abi = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t003:]

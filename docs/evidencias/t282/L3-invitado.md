@@ -67,7 +67,8 @@ anfitrión que los usan (`probe_smp_b203.py`, `probe_frames_b203.py`, `probe_t03
 
 Cambian solo las que citan el fichero o el modo: «PCC: compila test_pcc.c …», «T-005: t005_threads.c compilado …»,
 «T-017: t017_exec_thread.c compilado …», «T-031 direct: …», «T-031 asleep: …», «T-031 wait-asleep: …»,
-«T-031 sigkill-threads: …», y la traza de T-237, que imprime su modo: `[T237-PASS] iconv full: …`. Las demás trazas no
+«T-031 sigkill-threads: …», y la traza de T-237, que imprime su modo: `[T237-PASS] iconv full: …`. Las dos de T-003 que miden lo que
+gcc compila de `test_tcc.c` cambian de cifra (ver la prueba). Las demás trazas no
 cambian (`[T034-WAIT-DORMIDO]`, `[T034-SIGKILL-HILOS]`, `[T028-RELOJ-PASS]`…), ni los textos de las sondas.
 `scripts/audit/banners.json` sigue las rutas y las etiquetas.
 
@@ -100,6 +101,10 @@ vacía la deuda de nombres de fichero.
 - `check_repo` pasa, con las pruebas del anfitrión de los predicados (`test_checks_t033_smp`, `test_checks_t034`,
   `test_checks_t035_memory`, `test_probe_smp_b203`), `test_repo_c`, `test_no_false_banners` y `test_code_order`; la
   deuda de nombres de fichero baja de 27 a 0.
+- La primera run de la parte 3 (50885729608, `83f710c`) dio 3303/3305: las dos caídas son de T-003, que mide el
+  objeto y el ejecutable que el gcc de Alpine compila de `/usr/src/test_tcc.c`. Los dos llevan el nombre del fuente
+  en la tabla de símbolos y con `test_tcc.c`, 2 bytes más corto que `prueba_tcc.c`, miden 8 bytes menos: 3544 y 18600
+  bytes en vez de 3552 y 18608. El commit siguiente pone las medidas nuevas en la suite y en sus dos etiquetas.
 PENDIENTE_CI
 
 ## Resultado

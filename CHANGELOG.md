@@ -13,6 +13,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 - *Cambio:*
   - `scripts/guest_probes/` (`t005_threads.c`, `t015_sleep.rs`, `t017_exec_thread.c`, `t028_clock.rs`, `t035_memory.rs`) y `scripts/guest_tests/` (`test_tN.sh`, `test_pcc*.c`, `test_tcc.c`, `pcc_Makefile`); en el invitado, `/usr/src/test_*` y `/tmp/test_*`.
   - Los modos en inglés: `t034 direct|asleep|wait-asleep|sigkill-threads|futex-leader`, `t028 clock`, `t237 full`, `t017 child`, los de `t033_smp` (`protection`, `frames`…) y los de `t035` (`user`, `lazy`, `guarded-stack`…); las etiquetas que los citan, igual.
+  - T-003 mide lo que gcc compila de `test_tcc.c`: el objeto y el ejecutable pasan a 3544 y 18600 bytes (el nombre del fuente va dentro y es 2 bytes más corto).
   - La deuda de nombres de fichero queda en 0 (27 → 0).
 - *Prueba:* PENDIENTE
 - *Resultado:* PENDIENTE

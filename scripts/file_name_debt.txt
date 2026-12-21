@@ -2,12 +2,6 @@
 # «ruta: palabras». Solo baja: un fichero nuevo, o renombrado, con una palabra en español en su nombre o
 # en el de sus directorios hace fallar scripts/code_order.py. Salen con --actualizar-deuda cuando su zona
 # los renombra (T-266, T-269 … T-272, T-281). No se edita a mano para añadir.
-kernel/src/console/terminal/commands/consola.rs: consola
-kernel/src/system/autocomprobacion.rs: autocomprobacion
-kernel/src/system/nombres_linux.rs: nombres
-kernel/src/system/recuperacion.rs: recuperacion
-kernel/src/ui/escritorio.rs: escritorio
-kernel/src/ui/pantalla_vt.rs: pantalla
 scripts/abi_inventario.py: inventario
 scripts/agregar_trozos.py: agregar trozos
 scripts/analizar_t032_reintentos.py: analizar reintentos

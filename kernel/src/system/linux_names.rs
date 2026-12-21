@@ -1,11 +1,11 @@
-// kernel/src/system/nombres_linux.rs — GENERADO por
+// kernel/src/system/linux_names.rs — GENERADO por
 // scripts/generar_nombres_linux.py desde scripts/referencia/linux-6.12-unistd_64.h.
 // No editar a mano.
 // Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
 #![deny(clippy::undocumented_unsafe_blocks)]
 
 /// Nombres de las llamadas al sistema de Linux x86_64, por número.
-static NOMBRES: [&str; 463] = [
+static NAMES: [&str; 463] = [
     "read",
     "write",
     "open",
@@ -472,8 +472,8 @@ static NOMBRES: [&str; 463] = [
 ];
 
 /// Nombre de la llamada de Linux `num`, o "?" si no existe.
-pub fn nombre(num: u64) -> &'static str {
-    match NOMBRES.get(num as usize) {
+pub fn name(num: u64) -> &'static str {
+    match NAMES.get(num as usize) {
         Some(n) if !n.is_empty() => n,
         _ => "?",
     }

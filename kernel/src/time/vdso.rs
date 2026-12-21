@@ -103,7 +103,7 @@ pub fn publish(ticks: u64, tsc_base: u64, tsc_hz: u64, ns_mult: u64) {
     d.ticks.store(ticks, Ordering::Relaxed);
     d.tsc_base.store(tsc_base, Ordering::Relaxed);
     d.tick_sec.store(ticks / per_sec, Ordering::Relaxed);
-    d.tick_nsec.store((ticks % per_sec) * crate::time::pit::NS_POR_TICK, Ordering::Relaxed);
+    d.tick_nsec.store((ticks % per_sec) * crate::time::pit::NS_PER_TICK, Ordering::Relaxed);
     d.tsc_hz.store(tsc_hz, Ordering::Relaxed);
     d.ns_mult.store(ns_mult, Ordering::Release);
     d.seq.fetch_add(1, Ordering::Release);
@@ -115,10 +115,10 @@ pub fn publish(ticks: u64, tsc_base: u64, tsc_hz: u64, ns_mult: u64) {
 /// 2514, ver `rtc::SEG_MAX_AJUSTE`), para que el vDSO la lea de una sola carga
 /// y sin dividir. 0 = desconocida (el vDSO cae al syscall). Nunca es negativa:
 /// `rtc::ajustar` rechaza una hora anterior al monótono.
-pub fn set_epoca(epoca_ns: i64) {
-    let e = epoca_ns.max(0) as u64;
-    let empaquetada = ((e / 1_000_000_000) << 30) | (e % 1_000_000_000);
-    VDSO_DATA.boot_epoch.store(empaquetada as i64, Ordering::Release);
+pub fn set_epoch(epoch_ns: i64) {
+    let e = epoch_ns.max(0) as u64;
+    let packed = ((e / 1_000_000_000) << 30) | (e % 1_000_000_000);
+    VDSO_DATA.boot_epoch.store(packed as i64, Ordering::Release);
 }
 
 /// ¿Está mapeado el vDSO en el espacio maestro?

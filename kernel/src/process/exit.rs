@@ -211,9 +211,9 @@ pub fn process_exit(pid: u64, code: i32) {
     // [T-247] Si tenía el teclado (`poll_key`), lo suelta y vacía el anillo.
     crate::syscall::release_keyboard(pid);
     // [T-112] Si tenía el framebuffer, la pantalla vuelve a la consola de texto.
-    crate::ui::terminal_r3::soltar_pantalla(pid);
+    crate::ui::terminal_r3::release_screen(pid);
     // [T-112 L2] Si era la sesión de escritorio de init, la consola queda al frente.
-    crate::ui::escritorio::al_terminar(pid);
+    crate::ui::desktop::on_exit(pid);
     let guard = PROCESS_TABLE.lock();
     let (is_thread, cr3, ks_base, us_phys, end_break, mmap_end, slot, image_end_limit) = {
         let mut ptr: *mut Process = core::ptr::null_mut();

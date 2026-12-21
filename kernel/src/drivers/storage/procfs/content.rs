@@ -86,31 +86,31 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             let (tlb_env, tlb_ack, tlb_missing) = smp::tlb_stats();
             {
                 use core::sync::atomic::Ordering as O;
-                let site = crate::time::pit::IRQ0_SITIO.load(O::Relaxed);
+                let site = crate::time::pit::IRQ0_SITE.load(O::Relaxed);
                 let _ = write!(s, "irq0_perdidos: {} irq0_peor_hueco_us: {} irq0_sitio: pid {} syscall {} rip {:#x}\n",
-                    crate::time::pit::IRQ0_PERDIDOS.load(O::Relaxed), crate::time::pit::IRQ0_PEOR_HUECO_US.load(O::Relaxed),
-                    site >> 32, site & 0xFFFF_FFFF, crate::time::pit::IRQ0_SITIO_RIP.load(O::Relaxed));
+                    crate::time::pit::IRQ0_LOST.load(O::Relaxed), crate::time::pit::IRQ0_WORST_GAP_US.load(O::Relaxed),
+                    site >> 32, site & 0xFFFF_FFFF, crate::time::pit::IRQ0_SITE_RIP.load(O::Relaxed));
                 // [T-026] ¿El peor hueco cayó dentro de un syscall con IF=0
                 // (culpa del núcleo) o fuera (el anfitrión no dio CPU al vCPU)?
-                let inside = crate::time::pit::IRQ0_HUECO_DENTRO.load(O::Relaxed);
-                let _ = write!(s, "irq0_hueco_tick: {}\n", crate::time::pit::IRQ0_HUECO_TICK.load(O::Relaxed));
+                let inside = crate::time::pit::IRQ0_GAP_INSIDE.load(O::Relaxed);
+                let _ = write!(s, "irq0_hueco_tick: {}\n", crate::time::pit::IRQ0_GAP_TICK.load(O::Relaxed));
                 let _ = write!(s, "irq0_reinyectados: {}\n", crate::time::pit::IRQ0_REINYECTADOS.load(O::Relaxed));
                 let _ = write!(s, "irq0_hueco_dentro: {} irq0_hueco_ventana_us: {}\n",
                     if inside == u64::MAX { "sin_medir" } else if inside == 1 { "1" } else { "0" },
-                    crate::time::pit::IRQ0_HUECO_VENTANA_US.load(O::Relaxed));
-                let nr_abi = crate::time::pit::VENTANA_PEOR_NR.load(O::Relaxed);
+                    crate::time::pit::IRQ0_GAP_WINDOW_US.load(O::Relaxed));
+                let nr_abi = crate::time::pit::WORST_WINDOW_NR.load(O::Relaxed);
                 let _ = write!(s, "ventanas_if0: abiertas {} peor_us {} pid {} abi {} nr {} a1 {:#x} a2 {:#x} a3 {:#x} cpu {} rip_in {:#x} rip_out {:#x}\n",
-                    crate::time::pit::VENTANAS_TOTAL.load(O::Relaxed),
-                    crate::time::pit::VENTANA_PEOR_US.load(O::Relaxed),
-                    crate::time::pit::VENTANA_PEOR_PID.load(O::Relaxed),
+                    crate::time::pit::WINDOWS_TOTAL.load(O::Relaxed),
+                    crate::time::pit::WORST_WINDOW_US.load(O::Relaxed),
+                    crate::time::pit::WORST_WINDOW_PID.load(O::Relaxed),
                     if (nr_abi >> 32) & 0xF == 1 { "linux" } else { "nativa" },
                     nr_abi & 0xFFFF_FFFF,
-                    crate::time::pit::VENTANA_PEOR_A1.load(O::Relaxed),
-                    crate::time::pit::VENTANA_PEOR_A2.load(O::Relaxed),
-                    crate::time::pit::VENTANA_PEOR_A3.load(O::Relaxed),
-                    crate::time::pit::VENTANA_PEOR_CPU.load(O::Relaxed),
-                    crate::time::pit::VENTANA_PEOR_RIP_IN.load(O::Relaxed),
-                    crate::time::pit::VENTANA_PEOR_RIP_OUT.load(O::Relaxed));
+                    crate::time::pit::WORST_WINDOW_A1.load(O::Relaxed),
+                    crate::time::pit::WORST_WINDOW_A2.load(O::Relaxed),
+                    crate::time::pit::WORST_WINDOW_A3.load(O::Relaxed),
+                    crate::time::pit::WORST_WINDOW_CPU.load(O::Relaxed),
+                    crate::time::pit::WORST_WINDOW_RIP_IN.load(O::Relaxed),
+                    crate::time::pit::WORST_WINDOW_RIP_OUT.load(O::Relaxed));
             }
             {
                 use core::sync::atomic::Ordering as O;
@@ -386,10 +386,10 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             crate::process::signals::get_signals_report().into_bytes()
         }
         ProcFileType::AbiFreeze => {
-            crate::system::autocomprobacion::get_abi_report().into_bytes()
+            crate::system::self_check::get_abi_report().into_bytes()
         }
         ProcFileType::Certification => {
-            crate::system::autocomprobacion::get_certification_report().into_bytes()
+            crate::system::self_check::get_certification_report().into_bytes()
         }
         ProcFileType::SyscallTrace => {
             crate::system::devsuite::get_tracer_report().into_bytes()

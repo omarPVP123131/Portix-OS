@@ -22,113 +22,113 @@ use crate::drivers::serial;
 use crate::process::signals::{SIGCONT, SIGSTOP};
 
 /// Pid de la sesión de escritorio (0: no hay).
-static SESION: AtomicU64 = AtomicU64::new(0);
+static SESSION: AtomicU64 = AtomicU64::new(0);
 /// La sesión tiene la pantalla y el teclado.
-static AL_FRENTE: AtomicBool = AtomicBool::new(false);
+static IN_FRONT: AtomicBool = AtomicBool::new(false);
 /// Pid de la sesión que se está parando para dar la pantalla a la consola (0: ninguna).
-static PARANDO: AtomicU64 = AtomicU64::new(0);
+static STOPPING: AtomicU64 = AtomicU64::new(0);
 /// Tick a partir del cual la consola se repinta aunque la sesión aún no conste como parada.
-static PLAZO: AtomicU64 = AtomicU64::new(0);
+static DEADLINE: AtomicU64 = AtomicU64::new(0);
 /// Ticks (100 Hz) que se espera a que la sesión se pare antes de repintar igualmente.
-const ESPERA_PARADA: u64 = 50;
+const STOP_WAIT: u64 = 50;
 
 /// Pid de la sesión de escritorio, o 0.
-pub fn sesion() -> u64 { SESION.load(Ordering::Acquire) }
+pub fn session() -> u64 { SESSION.load(Ordering::Acquire) }
 
 /// ¿Tiene la sesión la pantalla?
-pub fn al_frente() -> bool { AL_FRENTE.load(Ordering::Acquire) }
+pub fn in_front() -> bool { IN_FRONT.load(Ordering::Acquire) }
 
-fn linea(texto: &str, pid: u64, fin: &str) {
+fn line(text: &str, pid: u64, end: &str) {
     let _l = serial::block();
-    serial::write_str(texto);
+    serial::write_str(text);
     serial::write_usize(pid as usize);
-    serial::write_str(fin);
+    serial::write_str(end);
 }
 
 /// `sys_mmap_device`: `pid` acaba de mapear el framebuffer. Si lo lanzó init, es la sesión.
-pub fn al_mapear_pantalla(pid: u64) {
-    let padre = crate::process::with_process(pid, |p| p.ppid).unwrap_or(0);
-    if padre == crate::process::INIT_PID {
-        if SESION.load(Ordering::Acquire) != pid {
-            SESION.store(pid, Ordering::Release);
-            AL_FRENTE.store(true, Ordering::Release);
-            linea("[ESCRITORIO] sesion de escritorio pid=", pid, " al frente (Ctrl+Alt+F2: consola)\n");
+pub fn on_screen_mapped(pid: u64) {
+    let parent = crate::process::with_process(pid, |p| p.ppid).unwrap_or(0);
+    if parent == crate::process::INIT_PID {
+        if SESSION.load(Ordering::Acquire) != pid {
+            SESSION.store(pid, Ordering::Release);
+            IN_FRONT.store(true, Ordering::Release);
+            line("[ESCRITORIO] sesion de escritorio pid=", pid, " al frente (Ctrl+Alt+F2: consola)\n");
         }
         return;
     }
     // Otro programa toma la pantalla con la sesión delante (por ejemplo, `run` desde la serie):
     // la sesión se para para que no pinten dos a la vez. Los hijos de la sesión (DOOM desde el
     // menú) pintan con ella.
-    let s = sesion();
-    if s == 0 || s == pid || padre == s { return; }
-    if AL_FRENTE.swap(false, Ordering::AcqRel) {
-        parar(s);
+    let s = session();
+    if s == 0 || s == pid || parent == s { return; }
+    if IN_FRONT.swap(false, Ordering::AcqRel) {
+        stop(s);
         // La pantalla es del otro programa: se suelta sin esperar y sin repintar la consola.
-        PARANDO.store(0, Ordering::Release);
-        crate::ui::terminal_r3::soltar_pantalla(s);
-        linea("[ESCRITORIO] otro programa toma la pantalla; sesion pid=", s, " parada\n");
+        STOPPING.store(0, Ordering::Release);
+        crate::ui::terminal_r3::release_screen(s);
+        line("[ESCRITORIO] otro programa toma la pantalla; sesion pid=", s, " parada\n");
     }
 }
 
 /// `process_exit`: si era la sesión, ya no hay escritorio.
-pub fn al_terminar(pid: u64) {
-    if pid == 0 || SESION.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire).is_err() { return; }
-    AL_FRENTE.store(false, Ordering::Release);
-    let _ = PARANDO.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire);
-    linea("[ESCRITORIO] la sesion de escritorio pid=", pid, " termino; la consola queda al frente\n");
+pub fn on_exit(pid: u64) {
+    if pid == 0 || SESSION.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire).is_err() { return; }
+    IN_FRONT.store(false, Ordering::Release);
+    let _ = STOPPING.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire);
+    line("[ESCRITORIO] la sesion de escritorio pid=", pid, " termino; la consola queda al frente\n");
 }
 
-fn parar(pid: u64) {
+fn stop(pid: u64) {
     crate::process::signals::raise_for_pid(pid, SIGSTOP);
     crate::syscall::release_keyboard(pid);
 }
 
 /// Ctrl+Alt+F2. Devuelve false si no había una sesión delante.
-pub fn a_la_consola() -> bool {
-    let pid = sesion();
-    if pid == 0 || !AL_FRENTE.swap(false, Ordering::AcqRel) { return false; }
-    parar(pid);
-    PLAZO.store(crate::time::pit::ticks() + ESPERA_PARADA, Ordering::Release);
-    PARANDO.store(pid, Ordering::Release);
+pub fn to_console() -> bool {
+    let pid = session();
+    if pid == 0 || !IN_FRONT.swap(false, Ordering::AcqRel) { return false; }
+    stop(pid);
+    DEADLINE.store(crate::time::pit::ticks() + STOP_WAIT, Ordering::Release);
+    STOPPING.store(pid, Ordering::Release);
     true
 }
 
 /// Bucle principal: cuando la sesión que se estaba parando ya no corre, la consola se repinta.
 /// Hasta entonces portix-wm podría pintar encima de la consola.
-pub fn vigilar() {
-    let pid = PARANDO.load(Ordering::Acquire);
+pub fn watch() {
+    let pid = STOPPING.load(Ordering::Acquire);
     if pid == 0 { return; }
-    let parada = crate::process::with_process(pid, |p| p.state == crate::process::ProcessState::Stopped)
+    let stopped = crate::process::with_process(pid, |p| p.state == crate::process::ProcessState::Stopped)
         .unwrap_or(true);
-    if !parada && crate::time::pit::ticks() < PLAZO.load(Ordering::Acquire) { return; }
-    if PARANDO.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire).is_ok() {
-        crate::ui::terminal_r3::soltar_pantalla(pid);
-        linea("[ESCRITORIO] consola al frente; sesion pid=", pid,
-              if parada { " parada (Ctrl+Alt+F1: escritorio)\n" } else { " sin parar a tiempo\n" });
+    if !stopped && crate::time::pit::ticks() < DEADLINE.load(Ordering::Acquire) { return; }
+    if STOPPING.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+        crate::ui::terminal_r3::release_screen(pid);
+        line("[ESCRITORIO] consola al frente; sesion pid=", pid,
+              if stopped { " parada (Ctrl+Alt+F1: escritorio)\n" } else { " sin parar a tiempo\n" });
     }
 }
 
 /// Por qué no se pudo volver al escritorio.
-pub enum NoHay {
+pub enum Missing {
     /// No hay sesión de escritorio.
-    Sesion,
+    Session,
     /// Otro programa tiene la pantalla.
-    Pantalla,
+    Screen,
 }
 
 /// Ctrl+Alt+F1 o `escritorio`: la sesión vuelve a tener la pantalla y el teclado.
-pub fn al_escritorio() -> Result<(), NoHay> {
-    let pid = sesion();
-    if pid == 0 { return Err(NoHay::Sesion); }
-    if al_frente() { return Ok(()); }
+pub fn to_desktop() -> Result<(), Missing> {
+    let pid = session();
+    if pid == 0 { return Err(Missing::Session); }
+    if in_front() { return Ok(()); }
     // Si aún se estaba parando, la parada se anula: la pantalla nunca llegó a la consola.
-    let parando = PARANDO.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire).is_ok();
-    if !parando && crate::ui::terminal_r3::en_modo_grafico() { return Err(NoHay::Pantalla); }
+    let stopping = STOPPING.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire).is_ok();
+    if !stopping && crate::ui::terminal_r3::in_graphics_mode() { return Err(Missing::Screen); }
     // Lo tecleado en la consola no es para el escritorio.
     crate::syscall::give_keyboard(pid);
-    crate::ui::terminal_r3::ceder_pantalla(pid);
-    AL_FRENTE.store(true, Ordering::Release);
+    crate::ui::terminal_r3::hand_over_screen(pid);
+    IN_FRONT.store(true, Ordering::Release);
     crate::process::signals::raise_for_pid(pid, SIGCONT);
-    linea("[ESCRITORIO] escritorio al frente; sesion pid=", pid, " reanudada\n");
+    line("[ESCRITORIO] escritorio al frente; sesion pid=", pid, " reanudada\n");
     Ok(())
 }

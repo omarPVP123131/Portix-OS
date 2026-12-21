@@ -71,13 +71,13 @@ pub struct SymbolMap {
     /// [2.2.0] Huella de las tablas de símbolos y de cadenas de la imagen
     /// (0 = sin huella): un `execve` de la misma imagen reutiliza el mapa sin
     /// volver a extraerlo.
-    pub huella: u64,
+    pub fingerprint: u64,
     pub syms: [Symbol; MAX_SYMBOLS],
 }
 
 impl SymbolMap {
     pub const fn empty() -> Self {
-        SymbolMap { in_use: false, id: 0, base: 0, total: 0, kept: 0, huella: 0, syms: [Symbol::empty(); MAX_SYMBOLS] }
+        SymbolMap { in_use: false, id: 0, base: 0, total: 0, kept: 0, fingerprint: 0, syms: [Symbol::empty(); MAX_SYMBOLS] }
     }
 
     /// Búsqueda binaria del símbolo que contiene `rip`.
@@ -115,7 +115,7 @@ impl SymbolRegistry {
 pub static SYMBOLS: Spinlock<SymbolRegistry> = Spinlock::new(SymbolRegistry::new());
 static REGISTERED_TOTAL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// [2.2.0] Registros resueltos con un mapa ya existente (misma huella).
-pub static REUTILIZADOS_TOTAL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static REUSED_TOTAL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 static RESOLVED_TOTAL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 static UNRESOLVED_TOTAL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
@@ -193,8 +193,8 @@ pub fn demangle(raw: &str) -> String {
                         let (np, val) = skip_disa(b, p);
                         p = np;
                         if out.len() + 16 < 72 {
-                            let etiqueta = if ns == b'C' { "{closure}" } else if ns == b'S' { "{shim}" } else { "{fn}" };
-                            out.push_str(etiqueta);
+                            let label = if ns == b'C' { "{closure}" } else if ns == b'S' { "{shim}" } else { "{fn}" };
+                            out.push_str(label);
                             let _ = val;
                         }
                     }
@@ -296,7 +296,7 @@ fn clip(raw: &str) -> String {
 /// Extrae las funciones de `.symtab` y las inserta en `map`.
 /// Devuelve el número de símbolos encontrados en el ELF.
 /// Montículo mínimo por (tamaño, índice): el elemento `i` sube a su sitio.
-fn heap_subir(h: &mut [(u32, u32)], mut i: usize) {
+fn heap_sift_up(h: &mut [(u32, u32)], mut i: usize) {
     while i > 0 {
         let p = (i - 1) / 2;
         if h[p] <= h[i] { break; }
@@ -306,7 +306,7 @@ fn heap_subir(h: &mut [(u32, u32)], mut i: usize) {
 }
 
 /// Montículo mínimo por (tamaño, índice): el elemento `i` baja a su sitio.
-fn heap_bajar(h: &mut [(u32, u32)], mut i: usize) {
+fn heap_sift_down(h: &mut [(u32, u32)], mut i: usize) {
     loop {
         let (l, r) = (2 * i + 1, 2 * i + 2);
         let mut m = i;
@@ -319,7 +319,7 @@ fn heap_bajar(h: &mut [(u32, u32)], mut i: usize) {
 }
 
 /// Tabla de símbolos (desplazamiento y tamaño) y su tabla de cadenas.
-fn localizar_tablas(data: &[u8]) -> Option<(usize, usize, &[u8])> {
+fn locate_tables(data: &[u8]) -> Option<(usize, usize, &[u8])> {
     // Cabecera ELF64: e_shoff(0x28), e_shentsize(0x3A), e_shnum(0x3C), e_shstrndx(0x3E)
     if data.len() < 64 || &data[0..4] != b"\x7FELF" {
         return None;
@@ -361,8 +361,8 @@ fn localizar_tablas(data: &[u8]) -> Option<(usize, usize, &[u8])> {
 /// [2.2.0] Huella de las tablas de símbolos y de cadenas (y del tamaño de la
 /// imagen), de ocho en ocho bytes: unos 10 µs para un estático de glibc,
 /// frente a los ~100 de extraer y desenmascarar.
-fn huella_tablas(data: &[u8], sym_off: usize, sym_size: usize, strtab: &[u8]) -> u64 {
-    fn mezclar(mut h: u64, b: &[u8]) -> u64 {
+fn tables_fingerprint(data: &[u8], sym_off: usize, sym_size: usize, strtab: &[u8]) -> u64 {
+    fn mix(mut h: u64, b: &[u8]) -> u64 {
         let mut i = 0;
         while i + 8 <= b.len() {
             let w = u64::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3], b[i + 4], b[i + 5], b[i + 6], b[i + 7]]);
@@ -373,8 +373,8 @@ fn huella_tablas(data: &[u8], sym_off: usize, sym_size: usize, strtab: &[u8]) ->
         h
     }
     let syms = data.get(sym_off..sym_off.saturating_add(sym_size)).unwrap_or(&[]);
-    let h = mezclar(0xC0FF_EE00_D15E_A5E5 ^ data.len() as u64, syms);
-    let h = mezclar(h ^ sym_size as u64, strtab);
+    let h = mix(0xC0FF_EE00_D15E_A5E5 ^ data.len() as u64, syms);
+    let h = mix(h ^ sym_size as u64, strtab);
     h.max(1)
 }
 
@@ -386,13 +386,13 @@ pub fn extract_into(data: &[u8], base: u64, map: &mut SymbolMap) -> usize {
     map.base = 0;
     map.total = 0;
     map.kept = 0;
-    map.huella = 0;
+    map.fingerprint = 0;
     for s in map.syms.iter_mut() {
         s.addr = 0;
         s.size = 0;
         s.name_len = 0;
     }
-    let Some((sym_off, sym_size, strtab)) = localizar_tablas(data) else { return 0; };
+    let Some((sym_off, sym_size, strtab)) = locate_tables(data) else { return 0; };
     map.base = base;
     let count = sym_size / 24;
     // [2.2.0] Dos pasadas. Antes cada función del ELF creaba dos `String`
@@ -419,10 +419,10 @@ pub fn extract_into(data: &[u8], base: u64, map: &mut SymbolMap) -> usize {
         if n_sel < MAX_SYMBOLS {
             sel[n_sel] = (tam, i as u32);
             n_sel += 1;
-            heap_subir(&mut sel[..n_sel], n_sel - 1);
+            heap_sift_up(&mut sel[..n_sel], n_sel - 1);
         } else if tam > sel[0].0 {
             sel[0] = (tam, i as u32);
-            heap_bajar(&mut sel[..n_sel], 0);
+            heap_sift_down(&mut sel[..n_sel], 0);
         }
     }
     // Orden del ELF entre los elegidos: así, con todos conservados, el
@@ -472,15 +472,15 @@ pub fn extract_into(data: &[u8], base: u64, map: &mut SymbolMap) -> usize {
 /// Registra la tabla de símbolos de un proceso recién cargado (o reemplazado
 /// por `execve`). Devuelve el identificador de imagen asignado.
 /// Vínculo pid → imagen (reemplaza el del pid, o el primer hueco, o el primero).
-fn vincular(reg: &mut SymbolRegistry, pid: u64, map_id: u32) {
+fn link(reg: &mut SymbolRegistry, pid: u64, map_id: u32) {
     if let Some(l) = reg.links.iter_mut().find(|l| l.0 == pid) { *l = (pid, map_id); return; }
     if let Some(l) = reg.links.iter_mut().find(|l| l.0 == 0) { *l = (pid, map_id); return; }
     // Reemplazo del vínculo más antiguo (no hay orden temporal: el primero)
     reg.links[0] = (pid, map_id);
 }
 
-fn trazar_registro(pid: u64, map_id: u32, kept: usize, total: usize, base: u64) {
-    let _linea = serial::process_line_block(); // [2.2.0] una sola linea; process_traces
+fn trace_record(pid: u64, map_id: u32, kept: usize, total: usize, base: u64) {
+    let _line = serial::process_line_block(); // [2.2.0] una sola linea; process_traces
     serial::write_str("[SYMS] PID=");
     serial::write_usize(pid as usize);
     serial::write_str(" imagen=");
@@ -495,29 +495,29 @@ fn trazar_registro(pid: u64, map_id: u32, kept: usize, total: usize, base: u64) 
 }
 
 /// [2.2.0] Huella de las tablas de símbolos de una imagen ELF (0 = sin tablas).
-pub fn huella_imagen(data: &[u8]) -> u64 {
-    localizar_tablas(data).map_or(0, |(o, n, st)| huella_tablas(data, o, n, st))
+pub fn image_fingerprint(data: &[u8]) -> u64 {
+    locate_tables(data).map_or(0, |(o, n, st)| tables_fingerprint(data, o, n, st))
 }
 
 pub fn register_for_pid(pid: u64, data: &[u8], base: u64) -> u32 {
-    register_for_pid_con_huella(pid, data, base, None)
+    register_for_pid_with_fingerprint(pid, data, base, None)
 }
 
 /// Como `register_for_pid`, con la huella ya calculada si se tiene (imagen de
 /// la caché de `execve`): ni siquiera se recorren las tablas para reconocerla.
-pub fn register_for_pid_con_huella(pid: u64, data: &[u8], base: u64, huella: Option<u64>) -> u32 {
+pub fn register_for_pid_with_fingerprint(pid: u64, data: &[u8], base: u64, fingerprint: Option<u64>) -> u32 {
     // [2.2.0] La misma imagen que un mapa ya registrado (misma huella de sus
     // tablas y misma base): sólo el vínculo, sin extraer ni desenmascarar.
-    let huella = huella.unwrap_or_else(|| huella_imagen(data));
-    if huella != 0 {
+    let fingerprint = fingerprint.unwrap_or_else(|| image_fingerprint(data));
+    if fingerprint != 0 {
         if let Some(mut guard) = SYMBOLS.try_lock() {
-            if let Some(m) = guard.maps.iter().find(|m| m.in_use && m.huella == huella && m.base == base) {
+            if let Some(m) = guard.maps.iter().find(|m| m.in_use && m.fingerprint == fingerprint && m.base == base) {
                 let (map_id, kept, total) = (m.id, m.kept, m.total);
-                vincular(&mut guard, pid, map_id);
-                REUTILIZADOS_TOTAL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                link(&mut guard, pid, map_id);
+                REUSED_TOTAL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 REGISTERED_TOTAL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 drop(guard);
-                trazar_registro(pid, map_id, kept, total, base);
+                trace_record(pid, map_id, kept, total, base);
                 return map_id;
             }
         }
@@ -551,7 +551,7 @@ pub fn register_for_pid_con_huella(pid: u64, data: &[u8], base: u64, huella: Opt
     guard.next_id = guard.next_id.wrapping_add(1).max(1);
     fresh.id = id;
     fresh.in_use = true;
-    fresh.huella = huella;
+    fresh.fingerprint = fingerprint;
 
     // Reutilizar la entrada de esta misma imagen si ya existe (mismo base y
     // mismas direcciones): evita duplicar tablas idénticas.
@@ -566,7 +566,7 @@ pub fn register_for_pid_con_huella(pid: u64, data: &[u8], base: u64, huella: Opt
     let map_id;
     if slot != usize::MAX {
         map_id = guard.maps[slot].id;
-        guard.maps[slot].huella = huella;
+        guard.maps[slot].fingerprint = fingerprint;
     } else {
         let mut free = usize::MAX;
         let mut lru = 0usize;
@@ -582,11 +582,11 @@ pub fn register_for_pid_con_huella(pid: u64, data: &[u8], base: u64, huella: Opt
     }
 
     // Vínculo pid → imagen
-    vincular(&mut guard, pid, map_id);
+    link(&mut guard, pid, map_id);
     REGISTERED_TOTAL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     let kept = guard.maps[slot].kept;
     drop(guard);
-    trazar_registro(pid, map_id, kept, total, base);
+    trace_record(pid, map_id, kept, total, base);
     map_id
 }
 

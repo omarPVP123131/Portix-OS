@@ -166,10 +166,10 @@ pub fn cmd_pic(t: &mut Terminal) {
         core::arch::asm!("in al, 0x21", out("al") mask1, options(nostack, nomem));
         core::arch::asm!("in al, 0xA1", out("al") mask2, options(nostack, nomem));
     }
-    t.separador("ESTADO DE INTERRUPCIONES (PIC)");
+    t.separator("ESTADO DE INTERRUPCIONES (PIC)");
     t.write_line("  IRQ  Chip  Enmascarado  Nombre", LineColor::Header);
 
-    const NOMBRES: &[&str] = &[
+    const NAMES: &[&str] = &[
         "Temporizador PIT", "Teclado",         "Cascada (PIC2)",  "COM2",
         "COM1",             "LPT2",             "Floppy",          "LPT1/Espuria",
         "CMOS/RTC",         "Libre",            "Libre",           "Libre",
@@ -179,7 +179,7 @@ pub fn cmd_pic(t: &mut Terminal) {
     for irq in 0u8..16 {
         let masked = if irq < 8 { mask1 & (1 << irq) != 0 } else { mask2 & (1 << (irq - 8)) != 0 };
         let chip   = if irq < 8 { "PIC1" } else { "PIC2" };
-        let nombre = if (irq as usize) < NOMBRES.len() { NOMBRES[irq as usize] } else { "?" };
+        let name = if (irq as usize) < NAMES.len() { NAMES[irq as usize] } else { "?" };
         let mut buf = [0u8; 80]; let mut pos = 0;
         append_str(&mut buf, &mut pos, b"   ");
         if irq < 10 { buf[pos] = b' '; pos += 1; }
@@ -188,7 +188,7 @@ pub fn cmd_pic(t: &mut Terminal) {
         append_str(&mut buf, &mut pos, chip.as_bytes());
         append_str(&mut buf, &mut pos, b"     ");
         append_str(&mut buf, &mut pos, if masked { b"  SI    " } else { b"  NO    " });
-        let nl = nombre.as_bytes(); let ll = nl.len().min(30);
+        let nl = name.as_bytes(); let ll = nl.len().min(30);
         buf[pos..pos + ll].copy_from_slice(&nl[..ll]); pos += ll;
         t.write_bytes(&buf[..pos], if masked { LineColor::Normal } else { LineColor::Success });
     }
@@ -202,7 +202,7 @@ pub fn cmd_gdt(t: &mut Terminal) {
     unsafe { core::arch::asm!("sgdt [{}]", in(reg) gdtr.as_mut_ptr(), options(nostack)); }
     let limit = u16::from_le_bytes([gdtr[0], gdtr[1]]);
     let base  = u64::from_le_bytes([gdtr[2], gdtr[3], gdtr[4], gdtr[5], gdtr[6], gdtr[7], 0, 0]);
-    t.separador("TABLA DE DESCRIPTORES GLOBALES (GDT)");
+    t.separator("TABLA DE DESCRIPTORES GLOBALES (GDT)");
     {
         let mut buf = [0u8; 80]; let mut pos = 0;
         append_str(&mut buf, &mut pos, b"  Base: 0x"); append_hex64_short(&mut buf, &mut pos, base);
@@ -245,7 +245,7 @@ pub fn cmd_memtest(t: &mut Terminal, args: &[u8]) {
         let sp2 = if let Some(i) = sp { trim(&args[i + 1..]) } else { &b""[..] };
         (parse_hex(ap).unwrap_or(0x10_0000), parse_u64(sp2).unwrap_or(4096).min(65536) as usize)
     };
-    t.separador("PRUEBA DE MEMORIA");
+    t.separator("PRUEBA DE MEMORIA");
     {
         let mut buf = [0u8; 80]; let mut pos = 0;
         append_str(&mut buf, &mut pos, b"  Direccion: 0x"); append_hex64_short(&mut buf, &mut pos, addr);

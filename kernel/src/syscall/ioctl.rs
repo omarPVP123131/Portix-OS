@@ -153,7 +153,7 @@ pub(super) fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
                             WinSize { ws_row, ws_col, ws_xpixel, ws_ypixel }
                         }
                         _ => {
-                            let (rows, cols) = crate::ui::terminal_r3::tamano().unwrap_or((25, 80));
+                            let (rows, cols) = crate::ui::terminal_r3::size().unwrap_or((25, 80));
                             WinSize { ws_row: rows, ws_col: cols, ws_xpixel: cols.saturating_mul(8), ws_ypixel: rows.saturating_mul(16) }
                         }
                     };

@@ -553,7 +553,7 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
         "urandom" | "random" => process::DeviceType::Urandom, // [T-059] mismo CSPRNG, como Linux 5.6+
         "tty" => process::DeviceType::Tty,
         "recuperacion" => {
-            if !crate::system::recuperacion::es_root() { return -13; } // EACCES: crw------- root
+            if !crate::system::recovery::es_root() { return -13; } // EACCES: crw------- root
             process::DeviceType::Recovery
         }
         "dsp" | "audio" => process::DeviceType::Dsp,

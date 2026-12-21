@@ -20,19 +20,19 @@ use alloc::vec::Vec;
 use crate::drivers::serial;
 use crate::drivers::storage::vfs;
 
-pub const RUTA_LOG: &str = "/var/log/dmesg";
-pub const RUTA_INTERRUPTOR: &str = "/etc/portix/depuracion";
+pub const LOG_PATH: &str = "/var/log/dmesg";
+pub const SWITCH_PATH: &str = "/etc/portix/depuracion";
 
-fn lineas() -> Vec<String> {
-    let bruto = serial::kmsg_copy();
-    let texto = String::from_utf8_lossy(&bruto);
-    texto.lines().map(String::from).collect()
+fn lines() -> Vec<String> {
+    let raw = serial::kmsg_copy();
+    let text = String::from_utf8_lossy(&raw);
+    text.lines().map(String::from).collect()
 }
 
-pub fn orden_dmesg(args: &str) -> Vec<String> {
-    let mut l = lineas();
+pub fn dmesg_command(args: &str) -> Vec<String> {
+    let mut l = lines();
     let a = args.trim();
-    let (escritos, perdidos) = serial::kmsg_state();
+    let (written, lost) = serial::kmsg_state();
     if let Some(patron) = a.strip_prefix("-g ").map(str::trim) {
         // sin distinguir mayúsculas (ASCII): `dmesg -g ext2` encuentra «[EXT2]»
         let p = patron.to_ascii_lowercase();
@@ -47,42 +47,42 @@ pub fn orden_dmesg(args: &str) -> Vec<String> {
                 String::from("Uso: dmesg [N | -g PATRON]"),
                 String::from("  N         solo las ultimas N lineas"),
                 String::from("  -g TEXTO  solo las lineas que contienen TEXTO"),
-                alloc::format!("Completo en {} (desde bash: less {}).", RUTA_LOG, RUTA_LOG),
+                alloc::format!("Completo en {} (desde bash: less {}).", LOG_PATH, LOG_PATH),
             ],
         }
     }
-    if perdidos > 0 {
-        l.insert(0, alloc::format!("[dmesg] {} bytes antiguos descartados (anillo de 128 KiB; {} escritos)", perdidos, escritos));
+    if lost > 0 {
+        l.insert(0, alloc::format!("[dmesg] {} bytes antiguos descartados (anillo de 128 KiB; {} escritos)", lost, written));
     }
     l
 }
 
-pub fn orden_depuracion(args: &str) -> Vec<String> {
+pub fn debug_command(args: &str) -> Vec<String> {
     match args.trim() {
         "on" | "si" | "1" => { serial::set_trace(true); alloc::vec![String::from("Trazas detalladas ACTIVADAS (dmesg / puerto serie).")] }
         "off" | "no" | "0" => { serial::set_trace(false); alloc::vec![String::from("Trazas detalladas desactivadas.")] }
         _ => alloc::vec![
             alloc::format!("Trazas detalladas: {}", if serial::trace_enabled() { "ACTIVADAS" } else { "desactivadas" }),
             String::from("Uso: depuracion on|off"),
-            alloc::format!("Para activarlas desde el arranque: crea {} (p. ej. `touch` en bash).", RUTA_INTERRUPTOR),
+            alloc::format!("Para activarlas desde el arranque: crea {} (p. ej. `touch` en bash).", SWITCH_PATH),
         ],
     }
 }
 
 /// Tras montar la raíz: activa las trazas si el usuario lo pidió.
-pub fn aplicar_interruptor() {
+pub fn apply_switch() {
     crate::syscall::abi_gate::apply_config_file(); // [T-058] /etc/portix/abi
-    if vfs::tam_fs(RUTA_INTERRUPTOR).is_some() {
+    if vfs::tam_fs(SWITCH_PATH).is_some() {
         serial::set_trace(true);
         serial::write_str("[DEPURACION] /etc/portix/depuracion presente: trazas detalladas activadas\n");
     }
 }
 
 /// Al final del arranque: guarda el registro en /var/log/dmesg.
-pub fn guardar_arranque() {
+pub fn save_boot() {
     if !vfs::es_dir_fs("/var/log") { return; }
-    let datos = serial::kmsg_copy();
-    if vfs::write_file_fs(RUTA_LOG, &datos) {
+    let data = serial::kmsg_copy();
+    if vfs::write_file_fs(LOG_PATH, &data) {
         serial::write_str("[DMESG] registro de arranque guardado en /var/log/dmesg\n");
     }
 }

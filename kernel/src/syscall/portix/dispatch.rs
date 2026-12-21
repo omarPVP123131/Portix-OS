@@ -397,7 +397,7 @@ pub extern "C" fn syscall_dispatch(
     if !abi_gate::check(abi_gate::ABI_PORTIX, num) { return SyscallResult(-38i64 as u64, 0); }
     record_syscall(num | 0x8000_0000, 1); // bit 31: ABI nativa
     // [T-026] Ventana con IF=0: al soltarse se cierra y se publica en /proc/smp.
-    let _if0_window = crate::time::pit::VentanaIf0::abrir_si_if0(num, 0, a1, a2, a3);
+    let _if0_window = crate::time::pit::If0Window::open_if_if0(num, 0, a1, a2, a3);
     // [T-025 E3d] Cerrojo grande del núcleo durante toda la syscall (se suelta
     // en los puntos de espera; ver `arch::bkl`).
     let _cgn = crate::arch::bkl::Guard::acquire();

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genera `kernel/src/system/nombres_linux.rs`: nombre de cada llamada al
+"""Genera `kernel/src/system/linux_names.rs`: nombre de cada llamada al
 sistema de Linux x86_64 por número, a partir de la referencia versionada
 `scripts/referencia/linux-6.12-unistd_64.h` (la misma de docs/ABI_SYSCALLS.md).
 
@@ -16,7 +16,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 REFERENCIA = RAIZ / "scripts/referencia/linux-6.12-unistd_64.h"
-DESTINO = RAIZ / "kernel/src/system/nombres_linux.rs"
+DESTINO = RAIZ / "kernel/src/system/linux_names.rs"
 
 
 def generar() -> str:
@@ -28,18 +28,18 @@ def generar() -> str:
     for n in range(tope):
         filas.append(f'    "{nombres.get(n, "")}",')
     return (
-        "// kernel/src/system/nombres_linux.rs — GENERADO por\n"
+        "// kernel/src/system/linux_names.rs — GENERADO por\n"
         "// scripts/generar_nombres_linux.py desde scripts/referencia/linux-6.12-unistd_64.h.\n"
         "// No editar a mano.\n"
         "// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.\n"
         "#![deny(clippy::undocumented_unsafe_blocks)]\n"
         "\n"
         "/// Nombres de las llamadas al sistema de Linux x86_64, por número.\n"
-        f"static NOMBRES: [&str; {tope}] = [\n" + "\n".join(filas) + "\n];\n"
+        f"static NAMES: [&str; {tope}] = [\n" + "\n".join(filas) + "\n];\n"
         "\n"
         "/// Nombre de la llamada de Linux `num`, o \"?\" si no existe.\n"
-        "pub fn nombre(num: u64) -> &'static str {\n"
-        "    match NOMBRES.get(num as usize) {\n"
+        "pub fn name(num: u64) -> &'static str {\n"
+        "    match NAMES.get(num as usize) {\n"
         "        Some(n) if !n.is_empty() => n,\n"
         "        _ => \"?\",\n"
         "    }\n"

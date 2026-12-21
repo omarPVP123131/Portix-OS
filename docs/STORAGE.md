@@ -38,7 +38,7 @@ llamadas de ficheros (syscall/)
   (`fs/fat_adapter.rs:71`) y ramfs (`fs/ramfs_adapter.rs:45`).
 - Las rutas llegan absolutas y los errores son `errno` positivos; la llamada los niega al devolverlos
   (`fs/mod.rs:14-19`, la lista en `fs/mod.rs:27-44`).
-- `verificar()` es el verificador de invariantes de cada sistema (`fs/mod.rs:169`). El de ext2 recuenta
+- `verify()` es el verificador de invariantes de cada sistema (`fs/mod.rs:170`). El de ext2 recuenta
   mapas de bits y contadores y recorre el árbol (`fs/ext2/vfs_impl.rs:135-140`); `vfs::verify_all` lo
   pasa a todos tras volcar lo pendiente (`drivers/storage/vfs/flush.rs:81-83`), y el runner contrasta el
   resultado con `e2fsck -fn` del anfitrión (`scripts/headless_runner.py:1664-1675`).

@@ -38,7 +38,7 @@ pub fn cmd_beep(t: &mut Terminal, args: &[u8]) {
 
 pub fn cmd_colors(t: &mut Terminal) {
     t.write_empty();
-    t.separador("PALETA DE COLORES DEL TERMINAL");
+    t.separator("PALETA DE COLORES DEL TERMINAL");
     t.write_empty();
     t.write_line("  Normal   -- texto estandar",          LineColor::Normal);
     t.write_line("  EXITO    -- operacion correcta",      LineColor::Success);
@@ -140,7 +140,7 @@ pub fn cmd_matrix(t: &mut Terminal) {
 }
 
 pub fn cmd_scrolltest(t: &mut Terminal) {
-    t.separador("PRUEBA DE SCROLL");
+    t.separator("PRUEBA DE SCROLL");
     t.write_line("  Generando 50 lineas... usa RePag/AvPag o arrastra la barra.", LineColor::Info);
     t.write_empty();
     for i in 0u32..50 {

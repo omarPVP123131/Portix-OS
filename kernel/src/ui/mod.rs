@@ -8,6 +8,6 @@
 
 #[allow(dead_code)] // `tecla`, `tomar_lineas`, `redimensionar`... son de la Terminal de portix-wm.
 pub mod vt;
-pub mod pantalla_vt;
+pub mod vt_screen;
 pub mod terminal_r3;
-pub mod escritorio;
+pub mod desktop;

@@ -256,7 +256,7 @@ fn poll_common(fds_ptr: usize, nfds: usize, wait_ticks: Option<u64>, previous_ma
 }
 
 pub(super) fn sys_poll(fds_ptr: usize, nfds: usize, timeout_ms: i32) -> i32 {
-    let ticks = if timeout_ms < 0 { None } else { Some(crate::time::pit::ticks_relativos((timeout_ms as u64) * 1_000_000)) };
+    let ticks = if timeout_ms < 0 { None } else { Some(crate::time::pit::relative_ticks((timeout_ms as u64) * 1_000_000)) };
     poll_common(fds_ptr, nfds, ticks, None)
 }
 
@@ -313,7 +313,7 @@ fn sys_ppoll(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
         // reducirlo a milisegundos i32. La espera se satura sólo en ticks.
         Some((ts.tv_sec as u128) * 1_000_000_000 + (ts.tv_nsec as u128))
     } else { None };
-    let ticks = duration_ns.map(|ns| crate::time::pit::ticks_relativos(ns.min(u64::MAX as u128) as u64));
+    let ticks = duration_ns.map(|ns| crate::time::pit::relative_ticks(ns.min(u64::MAX as u128) as u64));
     let start = crate::time::pit::ticks();
     let rc = poll_common(fds_ptr, nfds, ticks, previous_mask);
     if update_linux {
@@ -391,7 +391,7 @@ fn select_common(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: usize, nan
     let w = match select_read_set(wr, nbytes) { Ok(v) => v, Err(e) => return e };
     let x = match select_read_set(ex, nbytes) { Ok(v) => v, Err(e) => return e };
     let duration = match select_timeout(timeout, nano) { Ok(v) => v, Err(e) => return e };
-    let wait = duration.map(crate::time::pit::ticks_relativos);
+    let wait = duration.map(crate::time::pit::relative_ticks);
     let start = crate::time::pit::ticks();
     loop {
         let proc = match process::current_process() { Some(p) => p, None => return -3 };

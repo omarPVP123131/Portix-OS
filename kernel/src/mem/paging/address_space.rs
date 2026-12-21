@@ -355,7 +355,7 @@ pub fn breathe() {
     // Sólo el BSP recibe el PIT: el tramo se mide frente a su último tick.
     if crate::arch::percpu::current_index() == 0 {
         let hz = crate::time::pit::TSC_HZ.load(O::Relaxed);
-        let before = crate::time::pit::TSC_ULTIMO_TICK.load(O::Relaxed);
+        let before = crate::time::pit::TSC_LAST_TICK.load(O::Relaxed);
         let now = crate::time::pit::read_tsc_now();
         // Intervalo entre dos respiros consecutivos del BSP (¿es lento el trabajo
         // entre respiros, o el respiro no deja entrar la IRQ?).

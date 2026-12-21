@@ -241,12 +241,12 @@ pub fn run_certification() -> (u32, u32) {
         // coincidir con la física real (translate == virt_to_phys).
         let rip: usize;
         unsafe { core::arch::asm!("lea {}, [rip + 0]", out(reg) rip, options(nomem, nostack)); }
-        let fisica = crate::mem::paging::virt_to_phys(probe as usize);
-        let coherente = crate::mem::paging::translate(cr3, probe as usize).map(|(p, _)| p) == Some(fisica);
-        let alto = rip >= crate::mem::paging::KERNEL_VMA_OFFSET && (probe as usize) >= crate::mem::paging::KERNEL_VMA_OFFSET;
+        let phys = crate::mem::paging::virt_to_phys(probe as usize);
+        let consistent = crate::mem::paging::translate(cr3, probe as usize).map(|(p, _)| p) == Some(phys);
+        let height = rip >= crate::mem::paging::KERNEL_VMA_OFFSET && (probe as usize) >= crate::mem::paging::KERNEL_VMA_OFFSET;
         push_check(&mut c, "Memoria", "Nucleo en la mitad superior (datos y codigo >= 0xFFFFFFFF80000000, mapa coherente)",
-            if alto && coherente { CheckState::Pass } else { CheckState::Fail },
-            &format!("rip=0x{:x} dato=0x{:x} fisica=0x{:x} coherente={}", rip, probe, fisica, coherente));
+            if height && consistent { CheckState::Pass } else { CheckState::Fail },
+            &format!("rip=0x{:x} dato=0x{:x} fisica=0x{:x} coherente={}", rip, probe, phys, consistent));
     }
 
     // ── 3. VFS: sistemas de archivos montados ───────────────────────────────
@@ -316,22 +316,22 @@ pub fn run_certification() -> (u32, u32) {
     {
         // [Auditoria 12-11-2026] Antes bastaba con que el informe contuviera la
         // cadena. Ahora exige entregas reales contadas en la entrega.
-        let entregadas = crate::process::signals::signals_delivered();
-        let ok = entregadas > 0;
+        let delivered = crate::process::signals::signals_delivered();
+        let ok = delivered > 0;
         push_check(&mut c, "Procesos", "Subsistema de senales POSIX con entrega real de contexto",
             if ok { CheckState::Pass } else { CheckState::Fail },
-            &format!("{} señales entregadas a manejador de usuario", entregadas));
+            &format!("{} señales entregadas a manejador de usuario", delivered));
     }
 
     // ── 9. Tuberías POSIX ────────────────────────────────────────
     {
         // [Auditoria 12-11-2026] "|| contains(\"4096\")" aprobaba con que el
         // texto mencionara el tamaño del búfer, hubiera o no tuberías.
-        let (tuberias_en_uso, _, _) = crate::process::pipe_stats();
-        let ok = tuberias_en_uso > 0;
+        let (pipes_in_use, _, _) = crate::process::pipe_stats();
+        let ok = pipes_in_use > 0;
         push_check(&mut c, "Procesos", "Tuberias anonimas con bufer circular de 4096 B",
             if ok { CheckState::Pass } else { CheckState::Fail },
-            &format!("{} tubería(s) abiertas ahora", tuberias_en_uso));
+            &format!("{} tubería(s) abiertas ahora", pipes_in_use));
     }
 
     // ── 10. Trazador y profiler ──────────────────────────────────
@@ -339,11 +339,11 @@ pub fn run_certification() -> (u32, u32) {
         // [Auditoria 12-11-2026] Se elimina la dependencia del texto del informe:
         // el criterio es que el TSC esté calibrado y haya muestras del profiler.
         let tsc = crate::system::devsuite::tsc_mhz();
-        let muestras = crate::system::devsuite::muestras_profiler();
-        let ok = tsc > 0 && muestras > 0;
+        let samples = crate::system::devsuite::profiler_samples();
+        let ok = tsc > 0 && samples > 0;
         push_check(&mut c, "Depuracion", "Suite de desarrollo: trazador TSC y profiler de silicio",
             if ok && tsc > 0 { CheckState::Pass } else { CheckState::Fail },
-            &format!("TSC={} MHz, {} muestras de profiler", tsc, muestras));
+            &format!("TSC={} MHz, {} muestras de profiler", tsc, samples));
     }
 
     // ── 11. Red: pila TCP/IP ─────────────────────────────────

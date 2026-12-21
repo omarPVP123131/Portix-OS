@@ -358,7 +358,7 @@ cf9417606fd32d32	kernel/src/graphics/driver/framebuffer/console.rs:81	unsafe {
 76b6624878dbfa5d	kernel/src/graphics/driver/framebuffer/draw.rs:226	unsafe {
 2a514a5eee51f1f8	kernel/src/graphics/driver/framebuffer/draw.rs:240	unsafe { self.draw_pixel(cx + col, cy + row, c); }
 fa69ac52bf76959d	kernel/src/graphics/driver/framebuffer/draw.rs:244	unsafe { self.draw_pixel(cx, cy, Color::new(10, 10, 10)); }
-199f18d4c390775c	kernel/src/graphics/driver/framebuffer.rs:79	unsafe {
+afc1212ca25dc83b	kernel/src/graphics/driver/framebuffer.rs:79	unsafe {
 d1ada4e8f073ffb5	kernel/src/graphics/driver/framebuffer.rs:125	unsafe {
 68a51dec525dcdef	kernel/src/graphics/driver/framebuffer.rs:136	unsafe { ALPHA_LUT[a as usize][v as usize] }
 f42b4c75b5699cb6	kernel/src/graphics/driver/framebuffer.rs:559	unsafe {
@@ -632,24 +632,24 @@ c8dd05c3f128c7a1	kernel/src/process/tty.rs:202	let table = unsafe { &*PROCESS_TA
 73a5664e505f06ea	kernel/src/process/tty.rs:204	let q = unsafe { &*(p.as_ptr() as *const Process) };
 625d5a6de4564773	kernel/src/process/tty.rs:225	unsafe {
 68086ce295b86ecf	kernel/src/process/tty.rs:236	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
-aabaa7cc30c164d6	kernel/src/system/autocomprobacion.rs:207	let ptr = unsafe { alloc::alloc::alloc(layout) };
-63e952053c74697a	kernel/src/system/autocomprobacion.rs:210	unsafe {
-0308aa11f331a295	kernel/src/system/autocomprobacion.rs:243	unsafe { core::arch::asm!("lea {}, [rip + 0]", out(reg) rip, options(nomem, nostack)); }
+aabaa7cc30c164d6	kernel/src/system/self_check.rs:207	let ptr = unsafe { alloc::alloc::alloc(layout) };
+63e952053c74697a	kernel/src/system/self_check.rs:210	unsafe {
+0308aa11f331a295	kernel/src/system/self_check.rs:243	unsafe { core::arch::asm!("lea {}, [rip + 0]", out(reg) rip, options(nomem, nostack)); }
 8ef4132493382762	kernel/src/system/devsuite/control.rs:144	let name = unsafe { core::str::from_utf8(core::slice::from_raw_parts(name.as_ptr(), name_l
 e912feab512779a3	kernel/src/system/devsuite.rs:151	unsafe {
 dbd595baa9baa646	kernel/src/system/symbols.rs:532	let mut fresh: alloc::boxed::Box<SymbolMap> = unsafe {
 7920a17d57b635d6	kernel/src/system/symbols.rs:580	unsafe { core::ptr::copy_nonoverlapping(&*fresh as *const SymbolMap, &mut guard.maps[slot]
 72d45773ce37d078	kernel/src/time/pit.rs:108	unsafe { core::arch::asm!("lea {}, [rip + 0]", out(reg) rip, options(nomem, nostack)) };
 4d8f894a35e36664	kernel/src/time/pit.rs:123	unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem, preserves_flags));
-47cff65ee8611f6f	kernel/src/time/pit.rs:155	V_ENTRADA[cpu].tsc.store(unsafe { core::arch::x86_64::_rdtsc() }, Ordering::Relaxed);
-47cff65ee8611f6f	kernel/src/time/pit.rs:182	let ciclos = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t);
-47cff65ee8611f6f	kernel/src/time/pit.rs:232	let ahora = unsafe { core::arch::x86_64::_rdtsc() };
-47cff65ee8611f6f	kernel/src/time/pit.rs:368	let ahora = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/time/pit.rs:155	V_ENTRY[cpu].tsc.store(unsafe { core::arch::x86_64::_rdtsc() }, Ordering::Relaxed);
+47cff65ee8611f6f	kernel/src/time/pit.rs:182	let cycles = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t);
+47cff65ee8611f6f	kernel/src/time/pit.rs:232	let now = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/time/pit.rs:368	let now = unsafe { core::arch::x86_64::_rdtsc() };
 2f253644067a8476	kernel/src/time/pit.rs:426	unsafe {
 2c8003f71bb3d7ed	kernel/src/time/pit.rs:467	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
-47cff65ee8611f6f	kernel/src/time/pit.rs:471	let c0 = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/time/pit.rs:454	unsafe { core::arch::x86_64::_rdtsc() }
 2c8003f71bb3d7ed	kernel/src/time/pit.rs:473	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
-47cff65ee8611f6f	kernel/src/time/pit.rs:476	let c1 = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/time/pit.rs:471	let c0 = unsafe { core::arch::x86_64::_rdtsc() };
 1740ae809c6be7c0	kernel/src/time/rtc.rs:42	unsafe {
 879b508a1570e5f7	kernel/src/time/vdso.rs:77	unsafe impl Sync for PageTable {}
 f25fa0a5410c77d9	kernel/src/time/vdso.rs:149	unsafe {

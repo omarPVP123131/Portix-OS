@@ -51,12 +51,14 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | adaptador | adapter | `ramfs_adaptador.rs` → `ramfs_adapter.rs` |
 | ahora | now | |
 | alcanzable | reachable | el motivo de un destino inalcanzable es `unreach_reason` |
+| alimentar | feed | dar bytes a un intérprete (`Vt::feed`) |
 | analizar | parse | analizar texto o bytes; «medir» es `measure` |
 | anillo | ring | Ring 3 → `ring3` |
 | anotar | record | |
 | antes | before | |
 | anterior | previous | |
 | anunciar | announce, report | `anunciar_perdidas` → `report_lost` |
+| aplicación | app | `cursor_aplicacion` → `app_cursor`, el modo de cursor de DECCKM |
 | arbol | tree | |
 | archivo | archive | un .tar o .apk; un fichero suelto es `file` |
 | arnés | harness | |
@@ -64,6 +66,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | arrastrar, arrastre | drag | arrastrar una ventana con el ratón |
 | asignar | allocate | asignar memoria o un marco; asignar un valor es `assign` |
 | asistente | wizard | asistente de instalación |
+| autocomprobación | self_check | la del arranque (`system/self_check.rs`) |
 | aviso | notice | aviso al usuario; aviso de un dispositivo o de una IRQ a un proceso (IPC) es `notification` |
 | bandera | flag | |
 | barra de tareas | taskbar | |
@@ -204,6 +207,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | materializar | materialize | dar marco a una página perezosa |
 | maximizar, minimizar | maximize, minimize | |
 | mayor, menor | major, minor | números de dispositivo |
+| medida | measurement | |
 | memoria | memory | |
 | metadatos | metadata | |
 | modo | mode | |
@@ -290,6 +294,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | soltar | release | soltar un cerrojo |
 | sonda | probe | |
 | sondeo | poll | |
+| subir | scroll up | subir la pantalla: `Op::Subir` → `Op::ScrollUp` |
 | sucio | dirty | bloque o página por escribir |
 | sueño | sleep | |
 | suma, sumar | sum | |
@@ -303,7 +308,7 @@ Cuando un término tiene dos traducciones según el contexto, la columna «Notas
 | tiempo | time | |
 | tipo | kind | `type` es palabra clave de Rust |
 | título | title | |
-| toma, tomar | acquire | tomar un cerrojo |
+| toma, tomar | acquire | tomar un cerrojo; sacar lo acumulado es `take` (`take_lines`) |
 | tope | cap | |
 | trabajador | worker | |
 | trabajo | job | |

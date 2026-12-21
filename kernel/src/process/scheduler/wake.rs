@@ -215,7 +215,7 @@ pub fn wait_hlt_preemptible() {
         crate::arch::percpu::actual().preempt_ok.store(false, core::sync::atomic::Ordering::SeqCst);
         crate::arch::bkl::reacquire(d_cgn);
         // [T-112] Lo que el proceso escribió antes de esperar se ve ya en la consola.
-        crate::ui::terminal_r3::pintar_pendiente();
+        crate::ui::terminal_r3::paint_pending();
         // [2.2.0] Volcado diferido de ext2 vencido: con todo el sistema esperando
         // (un shell en `read`) no hay finales de syscall que lo hagan. Sólo si
         // esta espera tenía el cerrojo grande y nadie tiene el VFS.

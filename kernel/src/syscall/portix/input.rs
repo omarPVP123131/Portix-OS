@@ -71,7 +71,7 @@ pub(in crate::syscall) fn sys_poll_key() -> i64 {
     if !can_touch_hardware() { return -13; } // -EACCES
     // 1. Check serial COM1. [T-112 L2] Salvo la sesión de escritorio que lanza init: corre en
     // segundo plano y se quedaría con las órdenes que llegan por la serie para la consola.
-    if process::current_pid() != crate::ui::escritorio::sesion() {
+    if process::current_pid() != crate::ui::desktop::session() {
         if let Some(b) = crate::process::tty_read_byte() {
             let ch = if b == b'\r' { b'\n' } else { b };
             return ch as i64;

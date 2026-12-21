@@ -230,16 +230,16 @@ impl Window {
         // [T-227] Celdas de la fuente monoespaciada; cada una guarda un byte de Windows-1252.
         let cw = font::cell_w();
         let visible = |ch: u8| ch > b' ' && ch != 0x7F && ch != 0xA0;
-        for y in 0..v.filas.min(h / CEL_H) {
+        for y in 0..v.rows.min(h / CEL_H) {
             for x in 0..v.cols.min(w / cw) {
-                let c = v.celda(x, y);
+                let c = v.cell(x, y);
                 let (px, py) = (x0 + x * cw, y0 + y * CEL_H);
                 if c.bg != vt::BG_DEF { fb.fill_rect(px, py, cw, CEL_H, c.bg); }
                 if visible(c.ch) { font::draw_char(fb, px, py + CEL_TEXT_Y, vt::cp1252_char(c.ch), c.fg); }
             }
         }
-        if s.alive && v.cursor_visible && self.active && v.x < v.cols && v.y < v.filas {
-            let c = v.celda(v.x, v.y);
+        if s.alive && v.cursor_visible && self.active && v.x < v.cols && v.y < v.rows {
+            let c = v.cell(v.x, v.y);
             let (px, py) = (x0 + v.x * cw, y0 + v.y * CEL_H);
             fb.fill_rect(px, py, cw, CEL_H, vt::FG_DEF);
             if visible(c.ch) { font::draw_char(fb, px, py + CEL_TEXT_Y, vt::cp1252_char(c.ch), vt::BG_DEF); }

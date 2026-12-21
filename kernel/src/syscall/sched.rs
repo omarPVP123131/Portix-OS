@@ -483,7 +483,7 @@ pub(super) fn sys_sched_rr_get_interval(pid: i32, interval_ptr: usize) -> i32 {
     if interval_ptr == 0 || !verify_user_buffer(interval_ptr, 16) {
         return -14; // -EFAULT
     }
-    let ns = process::TIME_SLICE * crate::time::pit::NS_POR_TICK;
+    let ns = process::TIME_SLICE * crate::time::pit::NS_PER_TICK;
     let ts = [(ns / 1_000_000_000) as i64, (ns % 1_000_000_000) as i64];
     let bytes = crate::mem::plain::as_bytes(&ts);
     if paging::copy_to_user(interval_ptr, bytes).is_err() {

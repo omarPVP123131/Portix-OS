@@ -9,8 +9,8 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 use crate::console::terminal::{Terminal, LineColor};
 
-fn volcar(t: &mut Terminal, lineas: alloc::vec::Vec<alloc::string::String>) {
-    for l in lineas {
+fn flush(t: &mut Terminal, lines: alloc::vec::Vec<alloc::string::String>) {
+    for l in lines {
         let color = if l.starts_with("install:") || l.starts_with("persistencia:") || l.starts_with("AVISO") {
             LineColor::Error
         } else if l.starts_with("Instalacion completada") || l.starts_with("Persistencia ACTIVA") || l.starts_with("Persistencia activa") {
@@ -23,21 +23,21 @@ fn volcar(t: &mut Terminal, lineas: alloc::vec::Vec<alloc::string::String>) {
     t.write_empty();
 }
 
-fn texto(args: &[u8]) -> &str {
+fn text(args: &[u8]) -> &str {
     core::str::from_utf8(args).unwrap_or("").trim()
 }
 
 pub fn cmd_install(t: &mut Terminal, args: &[u8]) {
-    t.separador("INSTALACION - PORTIX EN DISCO");
-    volcar(t, crate::drivers::storage::installer::cmd_install(texto(args)));
+    t.separator("INSTALACION - PORTIX EN DISCO");
+    flush(t, crate::drivers::storage::installer::cmd_install(text(args)));
 }
 
-pub fn cmd_lineas(t: &mut Terminal, lineas: alloc::vec::Vec<alloc::string::String>) {
-    for l in lineas { t.write_line(&l, LineColor::Normal); }
+pub fn cmd_lines(t: &mut Terminal, lines: alloc::vec::Vec<alloc::string::String>) {
+    for l in lines { t.write_line(&l, LineColor::Normal); }
     t.write_empty();
 }
 
-pub fn cmd_persistencia(t: &mut Terminal, args: &[u8]) {
-    t.separador("PERSISTENCIA DE LA ISO");
-    volcar(t, crate::drivers::storage::installer::cmd_persistence(texto(args)));
+pub fn cmd_persistence(t: &mut Terminal, args: &[u8]) {
+    t.separator("PERSISTENCIA DE LA ISO");
+    flush(t, crate::drivers::storage::installer::cmd_persistence(text(args)));
 }

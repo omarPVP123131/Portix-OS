@@ -95,7 +95,7 @@ pub fn cmd_help(t: &mut Terminal) {
 // ── ver / uname / whoami / hostname ──────────────────────────────────────────
 
 pub fn cmd_ver(t: &mut Terminal) {
-    t.separador("VERSION DEL SISTEMA");
+    t.separator("VERSION DEL SISTEMA");
     t.write_line("  PORTIX Kernel v2.2.0-alpha.19 'Chronos'  -  x86_64 bare-metal",                 LineColor::Success);
     t.write_line("  Compilacion: 2026 / Rust nightly (no_std) + NASM",           LineColor::Normal);
     t.write_line("  Subsistemas: PIT  Teclado PS/2  Raton PS/2  ATA  VESA  DblBuf", LineColor::Info);
@@ -133,7 +133,7 @@ pub fn cmd_uptime(t: &mut Terminal) {
     t.write_bytes(&buf[..pos], LineColor::Success);
 }
 
-pub fn cmd_fecha(t: &mut Terminal) {
+pub fn cmd_date(t: &mut Terminal) {
     let (h, m, s) = crate::time::pit::uptime_hms();
     let tick = crate::time::pit::ticks();
     let mut buf = [0u8; 80]; let mut pos = 0;
@@ -181,7 +181,7 @@ pub fn cmd_history(t: &mut Terminal) {
     if t.hist_count == 0 {
         t.write_line("  (sin historial de comandos)", LineColor::Normal); return;
     }
-    t.separador("HISTORIAL DE COMANDOS");
+    t.separator("HISTORIAL DE COMANDOS");
     let total = t.hist_count.min(16);
     let start = if t.hist_count > 16 { t.hist_count - 16 } else { 0 };
     for i in 0..total {
@@ -205,7 +205,7 @@ pub fn cmd_info(t: &mut Terminal, hw: &crate::arch::hardware::HardwareInfo) {
 }
 
 pub fn cmd_cpu(t: &mut Terminal, hw: &crate::arch::hardware::HardwareInfo) {
-    t.separador("PROCESADOR (CPU)");
+    t.separator("PROCESADOR (CPU)");
     {
         let mut lb = [0u8; TERM_COLS]; let bl = b"  Modelo     : ";
         lb[..bl.len()].copy_from_slice(bl);
@@ -247,7 +247,7 @@ pub fn cmd_cpu(t: &mut Terminal, hw: &crate::arch::hardware::HardwareInfo) {
 }
 
 pub fn cmd_mem(t: &mut Terminal, hw: &crate::arch::hardware::HardwareInfo) {
-    t.separador("MEMORIA RAM (BOOTINFO)");
+    t.separator("MEMORIA RAM (BOOTINFO)");
     {
         let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
         append_str(&mut buf, &mut pos, b"  Utilizable : ");
@@ -258,16 +258,16 @@ pub fn cmd_mem(t: &mut Terminal, hw: &crate::arch::hardware::HardwareInfo) {
     }
     {
         // [Fase B.4] asignador de marcos de usuario (independiente del montículo)
-        let (total, libres, pico, respaldo) = crate::mem::frame_alloc::stats();
+        let (total, free_count, peak, fallback) = crate::mem::frame_alloc::stats();
         let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
         append_str(&mut buf, &mut pos, b"  Marcos de usuario: total=");
         append_u32(&mut buf, &mut pos, total as u32);
         append_str(&mut buf, &mut pos, b" libres=");
-        append_u32(&mut buf, &mut pos, libres as u32);
+        append_u32(&mut buf, &mut pos, free_count as u32);
         append_str(&mut buf, &mut pos, b" pico=");
-        append_u32(&mut buf, &mut pos, pico as u32);
+        append_u32(&mut buf, &mut pos, peak as u32);
         append_str(&mut buf, &mut pos, b" respaldo-monticulo=");
-        append_u32(&mut buf, &mut pos, respaldo as u32);
+        append_u32(&mut buf, &mut pos, fallback as u32);
         t.write_bytes(&buf[..pos], LineColor::Normal);
     }
     t.write_empty();
@@ -327,7 +327,7 @@ pub fn cmd_mem(t: &mut Terminal, hw: &crate::arch::hardware::HardwareInfo) {
 }
 
 pub fn cmd_disks(t: &mut Terminal, hw: &crate::arch::hardware::HardwareInfo) {
-    t.separador("ALMACENAMIENTO (ATA)");
+    t.separator("ALMACENAMIENTO (ATA)");
     if hw.disks.count == 0 {
         t.write_line("  No se detectaron unidades ATA.", LineColor::Warning);
         t.write_empty(); return;
@@ -355,7 +355,7 @@ pub fn cmd_disks(t: &mut Terminal, hw: &crate::arch::hardware::HardwareInfo) {
 }
 
 pub fn cmd_pci(t: &mut Terminal, pci: &crate::drivers::bus::pci::PciBus) {
-    t.separador("BUS PCI");
+    t.separator("BUS PCI");
     if pci.count == 0 {
         t.write_line("  No se encontraron dispositivos PCI.", LineColor::Warning);
         t.write_empty(); return;

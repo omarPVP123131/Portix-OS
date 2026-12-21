@@ -73,7 +73,7 @@ pub struct ElfLoader {
 impl ElfLoader {
     /// [T-058, RFC-0012 §2.4] La nota pide una ABI nativa más nueva que la del núcleo.
     pub fn abi_too_new(&self) -> bool {
-        self.abi_note.is_some_and(|v| v > crate::system::autocomprobacion::ABI_VERSION)
+        self.abi_note.is_some_and(|v| v > crate::system::self_check::ABI_VERSION)
     }
 }
 
@@ -149,7 +149,7 @@ pub mod images {
         let mut v: Vec<u8> = Vec::with_capacity(size);
         unsafe { v.set_len(size); }
         if !super::read_exact(path, 0, &mut v) { return None; }
-        let fingerprint = crate::system::symbols::huella_imagen(&v);
+        let fingerprint = crate::system::symbols::image_fingerprint(&v);
         let data = Arc::new(v);
         MISSES.fetch_add(1, Ordering::Relaxed);
         // Leer no cambia el volumen; si algo lo cambió entretanto (no debería:
@@ -533,7 +533,7 @@ fn create_process_from_source(source: &mut ElfSource, name: &str, cmdline: &str)
     let mut info = elf_load_raw(source.header()).ok()?;
     if info.abi_too_new() {
         serial::line(format_args!("[ELF] {}: la nota Portix pide la ABI {} (el nucleo da {})\n",
-            name, info.abi_note.unwrap_or(0), crate::system::autocomprobacion::ABI_VERSION));
+            name, info.abi_note.unwrap_or(0), crate::system::self_check::ABI_VERSION));
         return None;
     }
     let cr3 = paging::new_address_space()?;
@@ -558,7 +558,7 @@ fn create_process_from_source(source: &mut ElfSource, name: &str, cmdline: &str)
     let pid = process::process_create_into_args_auxv(cr3, initial_rip, name, cmdline, Some(info.auxv))?;
     // [CICLO v6.x] Tabla de símbolos de la imagen recién cargada: habilita el
     // perfilado simbólico y la simbolización del depurador de Ring 3.
-    if let Some(data) = source.image() { crate::system::symbols::register_for_pid_con_huella(pid, data, info.load_bias, source.fingerprint()); }
+    if let Some(data) = source.image() { crate::system::symbols::register_for_pid_with_fingerprint(pid, data, info.load_bias, source.fingerprint()); }
     process::set_process_image_end(pid, info.total_size as usize);
     { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
         serial::write_str("[ELF] loaded ");

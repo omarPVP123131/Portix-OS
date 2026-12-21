@@ -105,12 +105,12 @@ pub fn cmd_cat(t: &mut Terminal, args: &[u8]) {
     let (vol, mnt) = match mount_vol(t) { Some(x) => x, None => return };
 
     let name = basename(core::str::from_utf8(args).unwrap_or(""));
-    let mut par = [0u8; 256]; let parent_len;
+    let mut parent = [0u8; 256]; let parent_len;
     {
-        parent_len = parent_copy(core::str::from_utf8(&abs[..abs_len]).unwrap_or("/"), &mut par);
+        parent_len = parent_copy(core::str::from_utf8(&abs[..abs_len]).unwrap_or("/"), &mut parent);
     }
 
-    let dir_cluster = match resolve_path(vol, mnt, &par, parent_len, b".") {
+    let dir_cluster = match resolve_path(vol, mnt, &parent, parent_len, b".") {
         Ok(c) => c,
         Err(_) => {
             mnt.resolve(core::str::from_utf8(&t.cwd[..t.cwd_len]).unwrap_or("/"))

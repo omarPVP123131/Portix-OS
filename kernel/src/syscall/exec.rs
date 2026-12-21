@@ -192,7 +192,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // [T-058, RFC-0012 §2.4] Una nota «Portix» más nueva que la ABI del núcleo: ENOEXEC.
     if info.abi_too_new() {
         serial::line(format_args!("[EXEC] la nota Portix pide la ABI {} (el nucleo da {}): ENOEXEC\n",
-            info.abi_note.unwrap_or(0), crate::system::autocomprobacion::ABI_VERSION));
+            info.abi_note.unwrap_or(0), crate::system::self_check::ABI_VERSION));
         return SyscallResult(-8i64 as u64, 0);
     }
 
@@ -514,7 +514,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     // atribuir muestras a la imagen anterior).
     let pid_actual = proc.pid;
     marks.mark(8);
-    if let Some(d) = source.image() { crate::system::symbols::register_for_pid_con_huella(pid_actual, d, info.load_bias, source.fingerprint()); }
+    if let Some(d) = source.image() { crate::system::symbols::register_for_pid_with_fingerprint(pid_actual, d, info.load_bias, source.fingerprint()); }
     marks.mark(9);
 
     // Conservar todos los recursos antiguos hasta conmutar y confirmar

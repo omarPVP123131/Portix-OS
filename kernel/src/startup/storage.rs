@@ -38,8 +38,8 @@ pub fn mount_disks(ata_bus_boot: ata::AtaBus) {
             registry::register_device(dev);
         }
         // Discos SATA (AHCI): VirtualBox y el hardware actual los ponen ahí.
-        for disco in crate::drivers::storage::ahci::sata_disks() {
-            if let Some(id) = registry::register_device(Box::new(disco)) {
+        for disk in crate::drivers::storage::ahci::sata_disks() {
+            if let Some(id) = registry::register_device(Box::new(disk)) {
                 serial::write_str("[AHCI] disco SATA registrado como device=");
                 serial::write_usize(id);
                 serial::write_str("\n");
@@ -47,22 +47,22 @@ pub fn mount_disks(ata_bus_boot: ata::AtaBus) {
         }
         // [T-209] Cada namespace NVMe es un disco más: /dev/nvme<c>n<n>, la
         // misma E/S que un SATA, y puede llevar la raíz.
-        for disco in crate::drivers::storage::nvme::nvme_disks() {
-            let (kind, sectores, bloque) = (disco.device_info().kind, disco.total_sectors(), disco.logical_block());
-            if let Some(id) = registry::register_device(Box::new(disco)) {
-                let _linea = crate::drivers::serial::block();
+        for disk in crate::drivers::storage::nvme::nvme_disks() {
+            let (kind, sectors, block) = (disk.device_info().kind, disk.total_sectors(), disk.logical_block());
+            if let Some(id) = registry::register_device(Box::new(disk)) {
+                let _line = crate::drivers::serial::block();
                 serial::write_str("[NVME] namespace registrado como device=");
                 serial::write_usize(id);
-                if let DriveType::Nvme { controller, namespace: espacio } = kind {
+                if let DriveType::Nvme { controller, namespace: nsid } = kind {
                     serial::write_str(" nombre=nvme");
                     serial::write_u32(controller as u32);
                     serial::write_str("n");
-                    serial::write_u32(espacio);
+                    serial::write_u32(nsid);
                 }
                 serial::write_str(" sectores_512=");
-                serial::write_u64(sectores);
+                serial::write_u64(sectors);
                 serial::write_str(" bloque_nativo=");
-                serial::write_u32(bloque);
+                serial::write_u32(block);
                 serial::write_str("\n");
             }
         }
@@ -125,11 +125,11 @@ pub fn mount_disks(ata_bus_boot: ata::AtaBus) {
             let n = registry::with_device(rd, |d| d.map(|d| d.total_sectors()).unwrap_or(0));
             match crate::fs::ext2::Ext2::mount_on(rd, 0, n) {
                 Ok(fs) => {
-                    let caja: alloc::boxed::Box<dyn crate::fs::FileSystem> = alloc::boxed::Box::new(fs);
-                    if crate::drivers::storage::vfs::mount_generic("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
+                    let boxed: alloc::boxed::Box<dyn crate::fs::FileSystem> = alloc::boxed::Box::new(fs);
+                    if crate::drivers::storage::vfs::mount_generic("/", crate::drivers::storage::vfs::FsType::Ext2, boxed) {
                         crate::drivers::storage::vfs::set_source("/", "/dev/ram0");
                         crate::drivers::storage::vfs::set_root_device(rd, 0, n);
-                        { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+                        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                             serial::write_str("[EXT2] montado en / (raiz): ramdisk de la ISO device=");
                             serial::write_usize(rd);
                             serial::write_str("\n");
@@ -138,7 +138,7 @@ pub fn mount_disks(ata_bus_boot: ata::AtaBus) {
                     }
                 }
                 Err(m) => {
-                    { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+                    { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                         serial::write_str("[EXT2] ramdisk de la ISO no montado: ");
                         serial::write_str(m);
                         serial::write_str("\n");
@@ -154,16 +154,16 @@ pub fn mount_disks(ata_bus_boot: ata::AtaBus) {
             match crate::fs::ext2::Ext2::mount_on(ext2_device_id, lba, n) {
                 Ok(fs) => {
                     let (bs, bt, bl, it, il) = fs.summary();
-                    let caja: alloc::boxed::Box<dyn crate::fs::FileSystem> = alloc::boxed::Box::new(fs);
-                    if crate::drivers::storage::vfs::mount_generic("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
-                        let disco = (b'a' + ext2_device_id.min(25) as u8) as char;
+                    let boxed: alloc::boxed::Box<dyn crate::fs::FileSystem> = alloc::boxed::Box::new(fs);
+                    if crate::drivers::storage::vfs::mount_generic("/", crate::drivers::storage::vfs::FsType::Ext2, boxed) {
+                        let disk = (b'a' + ext2_device_id.min(25) as u8) as char;
                         // [T-090] El nodo de la partición (`/dev/sda3`), el mismo de /dev.
-                        let origen = crate::drivers::storage::blocks::name_of(ext2_device_id, lba)
+                        let source = crate::drivers::storage::blocks::name_of(ext2_device_id, lba)
                             .map(|n| alloc::format!("/dev/{}", n))
-                            .unwrap_or_else(|| alloc::format!("/dev/sd{}", disco));
-                        crate::drivers::storage::vfs::set_source("/", &origen);
+                            .unwrap_or_else(|| alloc::format!("/dev/sd{}", disk));
+                        crate::drivers::storage::vfs::set_source("/", &source);
                         crate::drivers::storage::vfs::set_root_device(ext2_device_id, lba, n);
-                        { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+                        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                             serial::write_str("[EXT2] montado en / (raiz): device=");
                             serial::write_usize(ext2_device_id);
                             serial::write_str(" lba=");
@@ -179,7 +179,7 @@ pub fn mount_disks(ata_bus_boot: ata::AtaBus) {
                             serial::write_str(" libres=");
                             serial::write_usize(il as usize);
                             serial::write_str(" origen=");
-                            serial::write_str(&origen);
+                            serial::write_str(&source);
                             serial::write_str("\n");
                         }
                         // La FAT de arranque es la del disco de la raíz: el 0 en el
@@ -201,7 +201,7 @@ pub fn mount_disks(ata_bus_boot: ata::AtaBus) {
                     }
                 }
                 Err(m) => {
-                    { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+                    { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
                         serial::write_str("[EXT2] no montado en device=");
                         serial::write_usize(ext2_device_id);
                         serial::write_str(": ");
@@ -214,7 +214,7 @@ pub fn mount_disks(ata_bus_boot: ata::AtaBus) {
         if !root_ext2_mounted {
             serial::log("EXT2", "sin particion ext2 en los discos (IDE, SATA ni NVMe)");
         } else {
-            crate::system::dmesg::aplicar_interruptor();
+            crate::system::dmesg::apply_switch();
         }
         serial::write_str("[FS] After mount block, mount_ok=");
         serial::write_usize(mount_ok as usize);

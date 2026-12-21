@@ -129,7 +129,7 @@ pub fn keyboard_owner() -> u64 {
 /// según el termios real de la consola. El eco se devuelve al llamante para
 /// pintarlo FUERA del cerrojo de STDIN.
 fn pump_keyboard(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut usize) {
-    let session = crate::ui::terminal_r3::activa();
+    let session = crate::ui::terminal_r3::active();
     let (iflag, lflag, cc) = if session {
         let t = *CONSOLE_TERMIOS.lock();
         (u32::from_le_bytes([t[0], t[1], t[2], t[3]]),
@@ -156,7 +156,7 @@ fn pump_keyboard(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut usi
             if ch != 0 { for &b in &bytes[..n] { if !guard.meter(b) { break; } } }
             continue;
         }
-        let app = crate::ui::terminal_r3::cursor_aplicacion();
+        let app = crate::ui::terminal_r3::app_cursor();
         let seq: &[u8] = match key {
             Key::Up => if app { b"\x1bOA" } else { b"\x1b[A" },
             Key::Down => if app { b"\x1bOB" } else { b"\x1b[B" },
@@ -269,7 +269,7 @@ pub(super) fn stdin_has_data() -> bool {
         pump_keyboard(&mut guard, &mut eco, &mut neco);
         guard.head != guard.tail || guard.eof
     };
-    if neco > 0 { crate::ui::terminal_r3::escribir(&eco[..neco]); }
+    if neco > 0 { crate::ui::terminal_r3::write(&eco[..neco]); }
     any
 }
 
@@ -307,7 +307,7 @@ pub fn console_onlcr() -> bool {
 /// escritorio, ^C/^Z deben llegar aunque ningún proceso esté leyendo stdin
 /// (p. ej. `sleep 100` lanzado desde bash). Nunca bloquea.
 pub fn pump_keyboard_from_irq() {
-    if !crate::ui::terminal_r3::activa() { return; }
+    if !crate::ui::terminal_r3::active() { return; }
     let mut eco = [0u8; ECO_MAX];
     let mut neco = 0usize;
     let any = match STDIN.try_lock() {
@@ -315,7 +315,7 @@ pub fn pump_keyboard_from_irq() {
             pump_keyboard(&mut g, &mut eco, &mut neco);
             // Eco inmediato si el terminal está libre (como el «^C» de Linux
             // con `sleep` en primer plano); si no, se pinta en la próxima lectura.
-            if neco > 0 && g.eco_pend_n == 0 && crate::ui::terminal_r3::escribir_si_libre(&eco[..neco]) {
+            if neco > 0 && g.eco_pend_n == 0 && crate::ui::terminal_r3::write_if_free(&eco[..neco]) {
                 neco = 0;
             }
             let ini = g.eco_pend_n;

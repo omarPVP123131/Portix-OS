@@ -444,7 +444,7 @@ pub(super) fn sys_rt_sigtimedwait(uthese_ptr: usize, uinfo_ptr: usize, uts_ptr: 
         if tv_nsec < 0 || tv_nsec >= 1_000_000_000 || tv_sec < 0 {
             return -22; // -EINVAL
         }
-        wait_ticks = Some(crate::time::pit::ticks_relativos((tv_sec as u64).saturating_mul(1_000_000_000).saturating_add(tv_nsec as u64)));
+        wait_ticks = Some(crate::time::pit::relative_ticks((tv_sec as u64).saturating_mul(1_000_000_000).saturating_add(tv_nsec as u64)));
     }
     let mut set_b = [0u8; 8];
     if paging::copy_from_user(&mut set_b, uthese_ptr, 8).is_err() { return -14; }

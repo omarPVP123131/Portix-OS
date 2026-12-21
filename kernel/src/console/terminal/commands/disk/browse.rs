@@ -23,19 +23,19 @@ pub fn cmd_ls(t: &mut Terminal, args: &[u8]) {
     if abs_str == "/dev" || abs_str == "/dev/" {
         t.write_line("  Directorio: /dev", LineColor::Info);
         let mut n = 0u32;
-        for &nombre in crate::drivers::storage::vfs::DEVFS_ENTRIES.iter().chain(["dri", "pts", "shm"].iter()) {
+        for &entry_name in crate::drivers::storage::vfs::DEVFS_ENTRIES.iter().chain(["dri", "pts", "shm"].iter()) {
             let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
-            let es_dir = matches!(nombre, "dri" | "pts" | "shm");
+            let es_dir = matches!(entry_name, "dri" | "pts" | "shm");
             append_str(&mut buf, &mut pos, if es_dir { b"  [DIR]  " } else { b"  [DEV]  " });
-            append_str(&mut buf, &mut pos, nombre.as_bytes());
+            append_str(&mut buf, &mut pos, entry_name.as_bytes());
             t.write_bytes(&buf[..pos], if es_dir { LineColor::Info } else { LineColor::Normal });
             n += 1;
         }
         // [T-090] Nodos de bloque reales (discos y particiones).
-        for nodo in crate::drivers::storage::blocks::nodes() {
+        for node in crate::drivers::storage::blocks::nodes() {
             let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
             append_str(&mut buf, &mut pos, b"  [BLK]  ");
-            append_str(&mut buf, &mut pos, nodo.name.as_bytes());
+            append_str(&mut buf, &mut pos, node.name.as_bytes());
             t.write_bytes(&buf[..pos], LineColor::Normal);
             n += 1;
         }
@@ -64,8 +64,8 @@ pub fn cmd_ls(t: &mut Terminal, args: &[u8]) {
         let mut total_bytes = 0u64;
 
         // [CICLO 51] por el contrato FileSystem (ramfs o ext2 raiz)
-        let result = crate::drivers::storage::vfs::list_fs_sized(abs_str).map(|lista| {
-            for (name, is_dir, size) in lista.iter() {
+        let result = crate::drivers::storage::vfs::list_fs_sized(abs_str).map(|list| {
+            for (name, is_dir, size) in list.iter() {
                 let (name, is_dir, size) = (name.as_str(), *is_dir, *size);
                 let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
                 append_str(&mut buf, &mut pos, b"  ");

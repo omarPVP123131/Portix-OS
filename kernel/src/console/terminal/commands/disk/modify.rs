@@ -107,7 +107,7 @@ pub fn cmd_stat(t: &mut Terminal, args: &[u8]) {
 
         match stat_res {
             Some((is_dir, size)) => {
-                t.separador("INFORMACIÓN DE ENTRADA (RamFS)");
+                t.separator("INFORMACIÓN DE ENTRADA (RamFS)");
                 {
                     let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
                     append_str(&mut buf, &mut pos, b"  Ruta     : ");
@@ -155,7 +155,7 @@ pub fn cmd_stat(t: &mut Terminal, args: &[u8]) {
         }
     };
 
-    t.separador("INFORMACIÓN DE ENTRADA");
+    t.separator("INFORMACIÓN DE ENTRADA");
     {
         let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
         append_str(&mut buf, &mut pos, b"  Nombre   : ");
@@ -308,8 +308,8 @@ pub fn cmd_edit(t: &mut Terminal, args: &[u8]) {
                 t.write_line("  edit: es un directorio.", LineColor::Error);
                 return;
             }
-            let existe = crate::drivers::storage::vfs::tam_fs(abs_str).is_some();
-            if !existe {
+            let exists = crate::drivers::storage::vfs::tam_fs(abs_str).is_some();
+            if !exists {
                 if !crate::drivers::storage::vfs::write_file_fs(abs_str, &[]) {
                     t.write_line("  edit: no se pudo crear el archivo.", LineColor::Error);
                     return;
@@ -327,7 +327,7 @@ pub fn cmd_edit(t: &mut Terminal, args: &[u8]) {
             let content_len = crate::drivers::storage::vfs::read_fs(abs_str, 0, &mut *content).unwrap_or(0);
             let drive_info = registry::with_device(0, |d| d.map(|d| d.device_info()));
             if let Some(drive_info) = drive_info {
-                t.editor = Some(EditorState::new_text_contrato(content, content_len, drive_info, &abs[..abs_len]));
+                t.editor = Some(EditorState::new_text_contract(content, content_len, drive_info, &abs[..abs_len]));
                 let mut msg = [0u8; TERM_COLS]; let mut mp = 0;
                 append_str(&mut msg, &mut mp, b"  Abriendo editor de texto: ");
                 let nl = args.len().min(40);

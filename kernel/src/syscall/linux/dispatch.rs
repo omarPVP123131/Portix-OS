@@ -62,7 +62,7 @@ pub extern "C" fn linux_syscall_dispatch(
     // [T-026] Ventana con IF=0 (ABI Linux). Se cierra al salir de la función.
     // [2.2.0] Sin mirar RFLAGS (`pushfq` es microcódigo): sólo se llega aquí
     // desde `syscall_entry`, y SYSCALL siempre entra con IF=0 (FMASK).
-    let _if0_window = crate::time::pit::VentanaIf0::abrir_args(num, 1, a1, a2, a3);
+    let _if0_window = crate::time::pit::If0Window::open_args(num, 1, a1, a2, a3);
     let t_bkl0 = if life { exec_profile::tsc() } else { 0 };
     let _cgn = crate::arch::bkl::Guard::acquire(); // [T-025 E3d]
     let t_bkl = if life { exec_profile::tsc().wrapping_sub(t_bkl0) } else { 0 };
@@ -177,7 +177,7 @@ fn try_bkl_free_syscall(num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, c
     {
         return None;
     }
-    let _if0_window = crate::time::pit::VentanaIf0::abrir_args(num, 1, a1, a2, a3);
+    let _if0_window = crate::time::pit::If0Window::open_args(num, 1, a1, a2, a3);
     let res = if attempt {
         // Proceso sin hilos: nadie más puede desmapear sus búferes mientras la
         // syscall los copia con IF=0 (un `munmap` de otro hilo esperaría el

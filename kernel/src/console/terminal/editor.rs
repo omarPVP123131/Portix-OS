@@ -178,7 +178,7 @@ impl EditorState {
 
     /// [CICLO 51 / L3] editor de texto sobre un fichero servido por el
     /// contrato `FileSystem` (raiz ext2 o ramfs); sin entrada FAT.
-    pub fn new_text_contrato(
+    pub fn new_text_contract(
         content: Box<[u8; EDITOR_MAX_BYTES]>,
         content_len: usize,
         drive_info: DriveInfo,
@@ -568,9 +568,9 @@ fn handle_key_text(&mut self, key: Key, ctrl: bool) -> bool {
     fn save_text(&mut self) {
         // [CICLO 51 / L3] por el contrato si la ruta pertenece a un montaje
         // (raiz ext2, ramfs); la FAT queda como rescate.
-        if let Ok(ruta) = core::str::from_utf8(&self.file_path[..self.file_path_len]) {
-            if crate::drivers::storage::vfs::is_fs_path(ruta) {
-                if crate::drivers::storage::vfs::write_file_fs(ruta, &self.text_buf[..self.text_len]) {
+        if let Ok(path) = core::str::from_utf8(&self.file_path[..self.file_path_len]) {
+            if crate::drivers::storage::vfs::is_fs_path(path) {
+                if crate::drivers::storage::vfs::write_file_fs(path, &self.text_buf[..self.text_len]) {
                     self.dirty = false;
                     let mut m = [0u8; 80]; let mut p = 0;
                     let ok = b"[OK] Guardado: ";

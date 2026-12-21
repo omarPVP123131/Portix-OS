@@ -54,7 +54,7 @@ Antes de ejecutar Rust, el código de `_start` en `kernel/src/main.rs`:
 5. Recarga CR3 y salta a la dirección virtual alta.
 6. Establece la pila alta y llama a `rust_main`.
 
-`verificar_mitad_superior()` comprueba RIP/RSP altos y la traducción de símbolos. Un mapa incoherente produce `[HH-FALLO]` y detiene la CPU.
+`verify_upper_half()` comprueba RIP/RSP altos y la traducción de símbolos. Un mapa incoherente produce `[HH-FALLO]` y detiene la CPU.
 
 ### Inicialización Rust
 

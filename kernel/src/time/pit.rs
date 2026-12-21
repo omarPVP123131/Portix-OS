@@ -26,9 +26,9 @@ pub static TICKS: AtomicU64 = AtomicU64::new(0);
 // Aquí se mide cada hueco con el TSC y, si el TSC ya está calibrado, se añaden
 // los ticks que faltan para que el reloj no mienta; la pérdida se publica
 // (`/proc/smp`: `irq0_perdidos`, `irq0_peor_hueco_us`, `irq0_sitio`).
-pub static TSC_ULTIMO_TICK: AtomicU64 = AtomicU64::new(0);
-pub static IRQ0_PERDIDOS: AtomicU64 = AtomicU64::new(0);
-pub static IRQ0_PEOR_HUECO_US: AtomicU64 = AtomicU64::new(0);
+pub static TSC_LAST_TICK: AtomicU64 = AtomicU64::new(0);
+pub static IRQ0_LOST: AtomicU64 = AtomicU64::new(0);
+pub static IRQ0_WORST_GAP_US: AtomicU64 = AtomicU64::new(0);
 /// [2.2.0] Ticks ya contados al compensar un hueco y que aún pueden llegar
 /// tarde: con KVM el PIT del núcleo del anfitrión REINYECTA los ticks que el
 /// invitado no aceptó (`lost_tick_policy=delay`, lo predeterminado), uno detrás
@@ -36,15 +36,15 @@ pub static IRQ0_PEOR_HUECO_US: AtomicU64 = AtomicU64::new(0);
 /// vez: tras un vaciado del disco de 60 ms con IF=0 el reloj adelantaba ~50 ms
 /// (en la línea base, 3 ciclos de escribir + `fsync` de 70 ms medían 340 ms en
 /// vez de ~230). Sólo la escribe el BSP, en `pit_tick`.
-static DEUDA_TICKS: AtomicU64 = AtomicU64::new(0);
+static TICK_DEBT: AtomicU64 = AtomicU64::new(0);
 /// Ticks que llegaron reinyectados y no se sumaron (diagnóstico, /proc/smp).
 pub static IRQ0_REINYECTADOS: AtomicU64 = AtomicU64::new(0);
 /// pid<<32 | syscall del BSP en el peor hueco (quién tenía IF=0).
-pub static IRQ0_SITIO: AtomicU64 = AtomicU64::new(0);
+pub static IRQ0_SITE: AtomicU64 = AtomicU64::new(0);
 /// Puesto a 1 por `pit_tick` al detectar el peor hueco; `schedule_tick` (misma
 /// IRQ, con el frame a mano) guarda entonces el RIP interrumpido en `IRQ0_SITIO_RIP`.
-pub static IRQ0_HUECO_NUEVO: AtomicU64 = AtomicU64::new(0);
-pub static IRQ0_SITIO_RIP: AtomicU64 = AtomicU64::new(0);
+pub static IRQ0_GAP_NEW: AtomicU64 = AtomicU64::new(0);
+pub static IRQ0_SITE_RIP: AtomicU64 = AtomicU64::new(0);
 
 // ── [T-026] Ventanas con IF=0: ¿el hueco lo causó el núcleo o el anfitrión? ──
 // Cada syscall corre con IF=0 (la puerta limpia IF y no se vuelve a poner hasta
@@ -55,12 +55,12 @@ pub static IRQ0_SITIO_RIP: AtomicU64 = AtomicU64::new(0);
 // esto es medible y no se arregla dentro del kernel). Antes esto no se podía
 // distinguir: `irq0_sitio` mezclaba el pid actual con la ÚLTIMA syscall de la
 // CPU, que podía ser de otro proceso y de otro momento.
-const MAX_CPU_VENTANA: usize = crate::arch::percpu::MAX_CPUS;
+const MAX_CPU_WINDOW: usize = crate::arch::percpu::MAX_CPUS;
 /// [2.2.0] Los campos de la ventana de cada CPU, juntos en una línea de caché
 /// propia. Antes eran 7 arrays indexados por CPU: las entradas de la CPU 0 y
 /// la 1 compartían línea y cada syscall de una invalidaba la de la otra.
 #[repr(C, align(64))]
-struct VentanaCpu {
+struct CpuWindow {
     tsc: AtomicU64,
     rip: AtomicU64,
     pid: AtomicU64,
@@ -70,35 +70,35 @@ struct VentanaCpu {
     a2: AtomicU64,
     a3: AtomicU64,
 }
-static V_ENTRADA: [VentanaCpu; MAX_CPU_VENTANA] = [const { VentanaCpu {
+static V_ENTRY: [CpuWindow; MAX_CPU_WINDOW] = [const { CpuWindow {
     tsc: AtomicU64::new(0), rip: AtomicU64::new(0), pid: AtomicU64::new(0), nr: AtomicU64::new(0),
     a1: AtomicU64::new(0), a2: AtomicU64::new(0), a3: AtomicU64::new(0),
-} }; MAX_CPU_VENTANA];
+} }; MAX_CPU_WINDOW];
 
-pub static VENTANAS_TOTAL: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
-pub static VENTANA_PEOR_US: AtomicU64 = AtomicU64::new(0);
-pub static VENTANA_PEOR_PID: AtomicU64 = AtomicU64::new(0);
-pub static VENTANA_PEOR_NR: AtomicU64 = AtomicU64::new(0);
-pub static VENTANA_PEOR_RIP_IN: AtomicU64 = AtomicU64::new(0);
-pub static VENTANA_PEOR_RIP_OUT: AtomicU64 = AtomicU64::new(0);
-pub static VENTANA_PEOR_CPU: AtomicU64 = AtomicU64::new(0);
+pub static WINDOWS_TOTAL: crate::arch::percpu::CpuCounter = crate::arch::percpu::CpuCounter::new();
+pub static WORST_WINDOW_US: AtomicU64 = AtomicU64::new(0);
+pub static WORST_WINDOW_PID: AtomicU64 = AtomicU64::new(0);
+pub static WORST_WINDOW_NR: AtomicU64 = AtomicU64::new(0);
+pub static WORST_WINDOW_RIP_IN: AtomicU64 = AtomicU64::new(0);
+pub static WORST_WINDOW_RIP_OUT: AtomicU64 = AtomicU64::new(0);
+pub static WORST_WINDOW_CPU: AtomicU64 = AtomicU64::new(0);
 /// Argumentos (a1, a2, a3) de la peor ventana: sin ellos se sabe QUÉ syscall
 /// fue pero no sobre qué (un `mmap` de 2 MB no es lo mismo que uno de 128 MB).
-pub static VENTANA_PEOR_A1: AtomicU64 = AtomicU64::new(0);
-pub static VENTANA_PEOR_A2: AtomicU64 = AtomicU64::new(0);
-pub static VENTANA_PEOR_A3: AtomicU64 = AtomicU64::new(0);
+pub static WORST_WINDOW_A1: AtomicU64 = AtomicU64::new(0);
+pub static WORST_WINDOW_A2: AtomicU64 = AtomicU64::new(0);
+pub static WORST_WINDOW_A3: AtomicU64 = AtomicU64::new(0);
 /// 1 = el peor hueco del PIT cayó DENTRO de un syscall con IF=0 (culpa del
 /// núcleo); 0 = fuera (modo usuario o `hlt`: el anfitrión no dio CPU).
-pub static IRQ0_HUECO_DENTRO: AtomicU64 = AtomicU64::new(u64::MAX);
+pub static IRQ0_GAP_INSIDE: AtomicU64 = AtomicU64::new(u64::MAX);
 /// Cuánto llevaba abierta la ventana cuando llegó el tick (µs).
-pub static IRQ0_HUECO_VENTANA_US: AtomicU64 = AtomicU64::new(0);
+pub static IRQ0_GAP_WINDOW_US: AtomicU64 = AtomicU64::new(0);
 /// Tick (uptime × 100 Hz) en el que ocurrió el peor hueco: sirve para situarlo
 /// en el log de la consola.
-pub static IRQ0_HUECO_TICK: AtomicU64 = AtomicU64::new(0);
+pub static IRQ0_GAP_TICK: AtomicU64 = AtomicU64::new(0);
 
 #[inline(always)]
-fn cpu_ventana() -> usize {
-    crate::arch::percpu::current_index().min(MAX_CPU_VENTANA - 1)
+fn cpu_window() -> usize {
+    crate::arch::percpu::current_index().min(MAX_CPU_WINDOW - 1)
 }
 
 /// Dirección de la instrucción siguiente (para saber DÓNDE se abrió/cerró).
@@ -111,62 +111,62 @@ pub fn rip_actual() -> u64 {
 
 /// Ventana con IF=0 abierta por una syscall. Al soltarse (Drop) se cierra y,
 /// si ha sido la más larga, se publica en `/proc/smp`.
-pub struct VentanaIf0 {
+pub struct If0Window {
     cpu: usize,
-    activa: bool,
+    active: bool,
 }
 
 /// ¿Están las interrupciones abiertas AHORA en esta CPU?
 #[inline(always)]
-pub fn if_abierto() -> bool {
+pub fn if_open() -> bool {
     let rf: u64;
     unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem, preserves_flags)); }
     rf & (1 << 9) != 0
 }
 
-impl VentanaIf0 {
+impl If0Window {
     /// Sólo abre ventana si esta CPU entra con IF=0 (la ABI Linux entra así por
     /// FMASK; la nativa hace `sti` en la puerta y corre con IF=1). Medir lo que
     /// no es IF=0 fue justo el error que hacía inútil `irq0_sitio`.
     #[inline(always)]
-    pub fn abrir_si_if0(nr: u64, abi: u64, a1: u64, a2: u64, a3: u64) -> Self {
-        if if_abierto() {
-            return VentanaIf0 { cpu: MAX_CPU_VENTANA, activa: false };
+    pub fn open_if_if0(nr: u64, abi: u64, a1: u64, a2: u64, a3: u64) -> Self {
+        if if_open() {
+            return If0Window { cpu: MAX_CPU_WINDOW, active: false };
         }
-        Self::abrir_args(nr, abi, a1, a2, a3)
+        Self::open_args(nr, abi, a1, a2, a3)
     }
 
     #[inline(always)]
-    pub fn abrir(nr: u64, abi: u64) -> Self {
-        Self::abrir_args(nr, abi, 0, 0, 0)
+    pub fn open(nr: u64, abi: u64) -> Self {
+        Self::open_args(nr, abi, 0, 0, 0)
     }
 
     #[inline(always)]
-    pub fn abrir_args(nr: u64, abi: u64, a1: u64, a2: u64, a3: u64) -> Self {
-        let cpu = cpu_ventana();
-        V_ENTRADA[cpu].a1.store(a1, Ordering::Relaxed);
-        V_ENTRADA[cpu].a2.store(a2, Ordering::Relaxed);
-        V_ENTRADA[cpu].a3.store(a3, Ordering::Relaxed);
-        V_ENTRADA[cpu].nr.store((nr & 0xFFFF_FFFF) | ((abi & 0xF) << 32), Ordering::Relaxed);
-        V_ENTRADA[cpu].pid.store(crate::arch::percpu::pid_actual(), Ordering::Relaxed);
-        V_ENTRADA[cpu].rip.store(rip_actual(), Ordering::Relaxed);
+    pub fn open_args(nr: u64, abi: u64, a1: u64, a2: u64, a3: u64) -> Self {
+        let cpu = cpu_window();
+        V_ENTRY[cpu].a1.store(a1, Ordering::Relaxed);
+        V_ENTRY[cpu].a2.store(a2, Ordering::Relaxed);
+        V_ENTRY[cpu].a3.store(a3, Ordering::Relaxed);
+        V_ENTRY[cpu].nr.store((nr & 0xFFFF_FFFF) | ((abi & 0xF) << 32), Ordering::Relaxed);
+        V_ENTRY[cpu].pid.store(crate::arch::percpu::pid_actual(), Ordering::Relaxed);
+        V_ENTRY[cpu].rip.store(rip_actual(), Ordering::Relaxed);
         // El TSC se escribe AL FINAL: mientras valga 0 la ventana no cuenta, así
         // un tick que llegue a mitad de los `store` no lee un registro a medias.
-        V_ENTRADA[cpu].tsc.store(unsafe { core::arch::x86_64::_rdtsc() }, Ordering::Relaxed);
-        VENTANAS_TOTAL.increment();
-        VentanaIf0 { cpu, activa: true }
+        V_ENTRY[cpu].tsc.store(unsafe { core::arch::x86_64::_rdtsc() }, Ordering::Relaxed);
+        WINDOWS_TOTAL.increment();
+        If0Window { cpu, active: true }
     }
 }
 
-impl Drop for VentanaIf0 {
+impl Drop for If0Window {
     fn drop(&mut self) {
-        if !self.activa {
+        if !self.active {
             return;
         }
         // [2.2.0] Sin `swap` (un `xchg` es una barrera completa): sólo esta
         // CPU escribe su ventana, y un tick entre la lectura y la escritura la
         // ve abierta, que es justo lo que está.
-        let v = &V_ENTRADA[self.cpu];
+        let v = &V_ENTRY[self.cpu];
         let t = v.tsc.load(Ordering::Relaxed);
         v.tsc.store(0, Ordering::Relaxed);
         if t == 0 {
@@ -179,28 +179,28 @@ impl Drop for VentanaIf0 {
         // [2.2.0] Se compara en ciclos (sin dividir en cada syscall):
         // c / tpu > peor  <=>  c >= (peor + 1) * tpu.
         let tpu = (hz / 1_000_000).max(1);
-        let ciclos = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t);
-        if ciclos >= VENTANA_PEOR_US.load(Ordering::Relaxed).saturating_add(1).saturating_mul(tpu) {
-            let us = ciclos / tpu;
+        let cycles = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t);
+        if cycles >= WORST_WINDOW_US.load(Ordering::Relaxed).saturating_add(1).saturating_mul(tpu) {
+            let us = cycles / tpu;
             let rip_out = rip_actual();
-            VENTANA_PEOR_RIP_OUT.store(rip_out, Ordering::Relaxed);
-            VENTANA_PEOR_RIP_IN.store(V_ENTRADA[self.cpu].rip.load(Ordering::Relaxed), Ordering::Relaxed);
-            VENTANA_PEOR_PID.store(V_ENTRADA[self.cpu].pid.load(Ordering::Relaxed), Ordering::Relaxed);
-            VENTANA_PEOR_NR.store(V_ENTRADA[self.cpu].nr.load(Ordering::Relaxed), Ordering::Relaxed);
-            VENTANA_PEOR_CPU.store(self.cpu as u64, Ordering::Relaxed);
-            VENTANA_PEOR_A1.store(V_ENTRADA[self.cpu].a1.load(Ordering::Relaxed), Ordering::Relaxed);
-            VENTANA_PEOR_A2.store(V_ENTRADA[self.cpu].a2.load(Ordering::Relaxed), Ordering::Relaxed);
-            VENTANA_PEOR_A3.store(V_ENTRADA[self.cpu].a3.load(Ordering::Relaxed), Ordering::Relaxed);
-            VENTANA_PEOR_US.store(us, Ordering::Relaxed); // último: da validez al resto
+            WORST_WINDOW_RIP_OUT.store(rip_out, Ordering::Relaxed);
+            WORST_WINDOW_RIP_IN.store(V_ENTRY[self.cpu].rip.load(Ordering::Relaxed), Ordering::Relaxed);
+            WORST_WINDOW_PID.store(V_ENTRY[self.cpu].pid.load(Ordering::Relaxed), Ordering::Relaxed);
+            WORST_WINDOW_NR.store(V_ENTRY[self.cpu].nr.load(Ordering::Relaxed), Ordering::Relaxed);
+            WORST_WINDOW_CPU.store(self.cpu as u64, Ordering::Relaxed);
+            WORST_WINDOW_A1.store(V_ENTRY[self.cpu].a1.load(Ordering::Relaxed), Ordering::Relaxed);
+            WORST_WINDOW_A2.store(V_ENTRY[self.cpu].a2.load(Ordering::Relaxed), Ordering::Relaxed);
+            WORST_WINDOW_A3.store(V_ENTRY[self.cpu].a3.load(Ordering::Relaxed), Ordering::Relaxed);
+            WORST_WINDOW_US.store(us, Ordering::Relaxed); // último: da validez al resto
         }
     }
 }
 
 /// ¿La ventana de esta CPU estaba abierta antes del tick anterior?
 /// Devuelve (dentro, µs_abierta, nr|abi<<32, pid).
-fn ventana_cubre(cpu: usize, tsc_tick_anterior: u64, ahora: u64) -> (bool, u64, u64, u64) {
-    let entrada = V_ENTRADA[cpu].tsc.load(Ordering::Relaxed);
-    if entrada == 0 {
+fn window_covers(cpu: usize, prev_tick_tsc: u64, now: u64) -> (bool, u64, u64, u64) {
+    let entry = V_ENTRY[cpu].tsc.load(Ordering::Relaxed);
+    if entry == 0 {
         return (false, 0, 0, 0);
     }
     // [2.2.0] Una ventana de otro proceso es rancia: `exit`/`exit_group` no vuelven,
@@ -210,15 +210,15 @@ fn ventana_cubre(cpu: usize, tsc_tick_anterior: u64, ahora: u64) -> (bool, u64, 
     // T-026 en el run 46985516480 (hueco de 298 ms «dentro» del exit_group del
     // pid 27, cuando la peor ventana medida fue de 27 ms). Mientras el proceso que
     // sale sigue limpiando con IF=0 el pid coincide y el hueco sí se le atribuye.
-    if V_ENTRADA[cpu].pid.load(Ordering::Relaxed) != crate::arch::percpu::pid_actual() {
+    if V_ENTRY[cpu].pid.load(Ordering::Relaxed) != crate::arch::percpu::pid_actual() {
         return (false, 0, 0, 0);
     }
     // La ventana tiene que haberse abierto ANTES del tick anterior para que el
     // hueco entero haya ocurrido con IF=0.
-    let dentro = (tsc_tick_anterior.wrapping_sub(entrada) as i64) >= 0;
+    let inside = (prev_tick_tsc.wrapping_sub(entry) as i64) >= 0;
     let hz = TSC_HZ.load(Ordering::Relaxed);
-    let us = if hz == 0 { 0 } else { ahora.wrapping_sub(entrada) / (hz / 1_000_000).max(1) };
-    (dentro, us, V_ENTRADA[cpu].nr.load(Ordering::Relaxed), V_ENTRADA[cpu].pid.load(Ordering::Relaxed))
+    let us = if hz == 0 { 0 } else { now.wrapping_sub(entry) / (hz / 1_000_000).max(1) };
+    (inside, us, V_ENTRY[cpu].nr.load(Ordering::Relaxed), V_ENTRY[cpu].pid.load(Ordering::Relaxed))
 }
 
 /// Called from the IRQ0 stub in isr.asm. [2.2.0] Devuelve 0 si el tick era
@@ -228,54 +228,54 @@ fn ventana_cubre(cpu: usize, tsc_tick_anterior: u64, ahora: u64) -> (bool, u64, 
 pub extern "C" fn pit_tick() -> u64 {
     // [2.2.0] Secuencia impar mientras TICKS y TSC_ULTIMO_TICK no concuerdan
     // (lo que lee `monotonic_ns` desde otra CPU).
-    RELOJ_SEQ.fetch_add(1, Ordering::AcqRel);
-    let ahora = unsafe { core::arch::x86_64::_rdtsc() };
-    let antes = TSC_ULTIMO_TICK.swap(ahora, Ordering::Relaxed);
+    CLOCK_SEQ.fetch_add(1, Ordering::AcqRel);
+    let now = unsafe { core::arch::x86_64::_rdtsc() };
+    let before = TSC_LAST_TICK.swap(now, Ordering::Relaxed);
     let hz = TSC_HZ.load(Ordering::Relaxed);
-    let mut sumar = 1u64;
-    if antes != 0 && hz > 0 {
-        let por_tick = (hz / PIT_HZ as u64).max(1);
-        let hueco = ahora.wrapping_sub(antes);
-        let deuda = DEUDA_TICKS.load(Ordering::Relaxed);
-        if hueco * 2 < por_tick && deuda > 0 {
+    let mut add = 1u64;
+    if before != 0 && hz > 0 {
+        let per_tick = (hz / PIT_HZ as u64).max(1);
+        let gap = now.wrapping_sub(before);
+        let debt = TICK_DEBT.load(Ordering::Relaxed);
+        if gap * 2 < per_tick && debt > 0 {
             // [2.2.0] Menos de medio tick tras el anterior y con ticks ya
             // compensados: es uno de ellos, reinyectado. No suma, y la base de
             // la interpolación se queda en el tick que compensó (si se moviera
             // aquí, el reloj se pararía hasta recuperar lo que ya llevaba).
-            DEUDA_TICKS.store(deuda - 1, Ordering::Relaxed);
+            TICK_DEBT.store(debt - 1, Ordering::Relaxed);
             IRQ0_REINYECTADOS.fetch_add(1, Ordering::Relaxed);
-            TSC_ULTIMO_TICK.store(antes, Ordering::Relaxed);
-            RELOJ_SEQ.fetch_add(1, Ordering::AcqRel);
+            TSC_LAST_TICK.store(before, Ordering::Relaxed);
+            CLOCK_SEQ.fetch_add(1, Ordering::AcqRel);
             crate::process::cpu_stats::irq(0);
             return 0;
         }
         // Un tick a su hora: los reinyectados llegan seguidos tras el que
         // compensó, así que lo que quede de deuda ya no va a llegar.
-        if deuda > 0 { DEUDA_TICKS.store(0, Ordering::Relaxed); }
+        if debt > 0 { TICK_DEBT.store(0, Ordering::Relaxed); }
         // ≥ 1,5 ticks desde el anterior: se perdieron interrupciones.
-        if hueco * 2 >= por_tick * 3 {
-            let perdidos = (hueco / por_tick).saturating_sub(1).min(1_000_000);
-            if perdidos > 0 {
-                IRQ0_PERDIDOS.fetch_add(perdidos, Ordering::Relaxed);
-                DEUDA_TICKS.store(perdidos, Ordering::Relaxed);
-                sumar += perdidos;
-                let us = hueco / (hz / 1_000_000).max(1);
-                if us > IRQ0_PEOR_HUECO_US.load(Ordering::Relaxed) {
-                    IRQ0_PEOR_HUECO_US.store(us, Ordering::Relaxed);
+        if gap * 2 >= per_tick * 3 {
+            let lost = (gap / per_tick).saturating_sub(1).min(1_000_000);
+            if lost > 0 {
+                IRQ0_LOST.fetch_add(lost, Ordering::Relaxed);
+                TICK_DEBT.store(lost, Ordering::Relaxed);
+                add += lost;
+                let us = gap / (hz / 1_000_000).max(1);
+                if us > IRQ0_WORST_GAP_US.load(Ordering::Relaxed) {
+                    IRQ0_WORST_GAP_US.store(us, Ordering::Relaxed);
                     // [T-026] ¿Estaba el BSP dentro de un syscall (IF=0) o fuera?
-                    let cpu = cpu_ventana();
-                    let (dentro, abierta_us, nr_abi, pid_ventana) = ventana_cubre(cpu, antes, ahora);
-                    IRQ0_HUECO_DENTRO.store(if dentro { 1 } else { 0 }, Ordering::Relaxed);
-                    IRQ0_HUECO_VENTANA_US.store(abierta_us, Ordering::Relaxed);
-                    if dentro {
+                    let cpu = cpu_window();
+                    let (inside, open_us, nr_abi, window_pid) = window_covers(cpu, before, now);
+                    IRQ0_GAP_INSIDE.store(if inside { 1 } else { 0 }, Ordering::Relaxed);
+                    IRQ0_GAP_WINDOW_US.store(open_us, Ordering::Relaxed);
+                    if inside {
                         // El sitio ES la ventana: mismo pid y misma syscall.
-                        IRQ0_SITIO.store((pid_ventana << 32) | (nr_abi & 0xFFFF_FFFF), Ordering::Relaxed);
+                        IRQ0_SITE.store((window_pid << 32) | (nr_abi & 0xFFFF_FFFF), Ordering::Relaxed);
                     } else {
                         let (nr, _) = crate::syscall::last_syscall(crate::arch::percpu::current_index());
-                        IRQ0_SITIO.store((crate::arch::percpu::pid_actual() << 32) | nr as u64, Ordering::Relaxed);
+                        IRQ0_SITE.store((crate::arch::percpu::pid_actual() << 32) | nr as u64, Ordering::Relaxed);
                     }
-                    IRQ0_HUECO_NUEVO.store(1, Ordering::Relaxed);
-                    IRQ0_HUECO_TICK.store(TICKS.load(Ordering::Relaxed), Ordering::Relaxed);
+                    IRQ0_GAP_NEW.store(1, Ordering::Relaxed);
+                    IRQ0_GAP_TICK.store(TICKS.load(Ordering::Relaxed), Ordering::Relaxed);
                     // [T-026] Traza INMEDIATA cuando el hueco es grande: la
                     // posición de esta línea en el log de la consola dice qué
                     // estaba haciendo el sistema en ese preciso instante.
@@ -283,26 +283,26 @@ pub extern "C" fn pit_tick() -> u64 {
                         let s = crate::drivers::serial::write_str;
                         let n = crate::drivers::serial::write_usize;
                         s("[IRQ0-HUECO] us="); n(us as usize);
-                        s(" perdidos="); n(perdidos as usize);
-                        s(" dentro_if0="); s(if dentro { "1" } else { "0" });
-                        s(" pid="); n(pid_ventana as usize);
+                        s(" perdidos="); n(lost as usize);
+                        s(" dentro_if0="); s(if inside { "1" } else { "0" });
+                        s(" pid="); n(window_pid as usize);
                         s(" nr="); n((nr_abi & 0xFFFF_FFFF) as usize);
                         s(" abi="); s(if (nr_abi >> 32) & 0xF == 1 { "linux" } else { "nativa" });
-                        s(" ventana_us="); n(abierta_us as usize);
-                        s(" tsc="); n(ahora as usize);
+                        s(" ventana_us="); n(open_us as usize);
+                        s(" tsc="); n(now as usize);
                         s("\n");
                     }
                 }
             }
         }
     }
-    let ahora_ticks = TICKS.fetch_add(sumar, Ordering::Relaxed) + sumar;
+    let now_ticks = TICKS.fetch_add(add, Ordering::Relaxed) + add;
     // [2.2.0] Lo mismo para el vDSO (clock_gettime sin syscall).
-    crate::time::vdso::publish(ahora_ticks, ahora, hz, TSC_NS_MULT.load(Ordering::Relaxed));
-    RELOJ_SEQ.fetch_add(1, Ordering::AcqRel);
+    crate::time::vdso::publish(now_ticks, now, hz, TSC_NS_MULT.load(Ordering::Relaxed));
+    CLOCK_SEQ.fetch_add(1, Ordering::AcqRel);
     // [2.2.0] `intr` de /proc/stat y muestra de la carga media cada 5 s.
     crate::process::cpu_stats::irq(0);
-    crate::process::cpu_stats::tick_bsp(ahora_ticks);
+    crate::process::cpu_stats::tick_bsp(now_ticks);
     // [FIX EXIT-DEADLOCK-3] El BSP vigila el latido de los AP y los reanima
     // con un IPI si su temporizador dejó de entregar (ver `watch_idle_aps`).
     crate::arch::smp::watch_idle_aps();
@@ -328,9 +328,9 @@ pub fn ticks() -> u64 {
 // adelanta al siguiente. `ULTIMO_NS` garantiza que nunca va hacia atrás, ni
 // entre CPUs cuyo TSC no coincida del todo.
 
-pub const NS_POR_TICK: u64 = 1_000_000_000 / PIT_HZ as u64;
-static RELOJ_SEQ: AtomicU64 = AtomicU64::new(0);
-static ULTIMO_NS: AtomicU64 = AtomicU64::new(0);
+pub const NS_PER_TICK: u64 = 1_000_000_000 / PIT_HZ as u64;
+static CLOCK_SEQ: AtomicU64 = AtomicU64::new(0);
+static LAST_NS: AtomicU64 = AtomicU64::new(0);
 
 /// [2.2.0] Nanosegundos por ciclo del TSC en coma fija 32.32: `ns = (d × mult)
 /// >> 32` con `d ≤ hz` cabe en 64 bits (hz × mult ≤ 10⁹·2³² < 2⁶²) y evita la
@@ -348,48 +348,48 @@ pub fn ns_mult(hz: u64) -> u64 {
 /// recorta a `hz` (un segundo) para que el producto no desborde, y el resultado
 /// a [0, 10 ms). Lo mismo que hace el vDSO.
 #[inline]
-pub fn fraccion_tick_ns(d: u64, hz: u64, mult: u64) -> u64 {
-    ((d.min(hz).wrapping_mul(mult)) >> 32).min(NS_POR_TICK - 1)
+pub fn tick_fraction_ns(d: u64, hz: u64, mult: u64) -> u64 {
+    ((d.min(hz).wrapping_mul(mult)) >> 32).min(NS_PER_TICK - 1)
 }
 
 /// (tick, nanosegundos dentro del tick) leídos de forma coherente.
-fn tick_y_fraccion() -> (u64, u64) {
+fn tick_and_fraction() -> (u64, u64) {
     let hz = TSC_HZ.load(Ordering::Acquire);
     let mult = TSC_NS_MULT.load(Ordering::Relaxed);
-    let mut intentos = 0u32;
+    let mut attempts = 0u32;
     loop {
-        intentos += 1;
+        attempts += 1;
         // Red: nunca girar sin fin (p. ej. si se leyera desde dentro de pit_tick).
-        if intentos > 100_000 { return (TICKS.load(Ordering::Relaxed), 0); }
-        let s1 = RELOJ_SEQ.load(Ordering::Acquire);
+        if attempts > 100_000 { return (TICKS.load(Ordering::Relaxed), 0); }
+        let s1 = CLOCK_SEQ.load(Ordering::Acquire);
         if s1 & 1 != 0 { core::hint::spin_loop(); continue; }
         let t = TICKS.load(Ordering::Relaxed);
-        let base = TSC_ULTIMO_TICK.load(Ordering::Relaxed);
-        let ahora = unsafe { core::arch::x86_64::_rdtsc() };
-        if RELOJ_SEQ.load(Ordering::Acquire) != s1 { continue; }
+        let base = TSC_LAST_TICK.load(Ordering::Relaxed);
+        let now = unsafe { core::arch::x86_64::_rdtsc() };
+        if CLOCK_SEQ.load(Ordering::Acquire) != s1 { continue; }
         if hz == 0 || mult == 0 || base == 0 { return (t, 0); }
-        let d = ahora.wrapping_sub(base) as i64;
+        let d = now.wrapping_sub(base) as i64;
         if d <= 0 { return (t, 0); }
-        return (t, fraccion_tick_ns(d as u64, hz, mult));
+        return (t, tick_fraction_ns(d as u64, hz, mult));
     }
 }
 
 /// Nanosegundos desde el arranque (CLOCK_MONOTONIC). Nunca retrocede.
 pub fn monotonic_ns() -> u64 {
-    let (t, f) = tick_y_fraccion();
-    let v = t.saturating_mul(NS_POR_TICK).saturating_add(f);
-    let previo = ULTIMO_NS.fetch_max(v, Ordering::AcqRel);
-    v.max(previo)
+    let (t, f) = tick_and_fraction();
+    let v = t.saturating_mul(NS_PER_TICK).saturating_add(f);
+    let prev = LAST_NS.fetch_max(v, Ordering::AcqRel);
+    v.max(prev)
 }
 
 /// Tick absoluto en el que vence un plazo de `ns` contado desde ahora: el
 /// primer borde de tick que no llega antes de tiempo. Con el reloj en
 /// nanosegundos, `ahora + ceil(ns / 10 ms)` podía vencer hasta 10 ms antes de lo
 /// pedido (el trozo de tick ya transcurrido), y ahora eso se ve al medir.
-pub fn tick_objetivo(ns: u64) -> u64 {
+pub fn target_tick(ns: u64) -> u64 {
     if ns == 0 { return ticks(); }
-    let fin = monotonic_ns().saturating_add(ns);
-    (fin / NS_POR_TICK + u64::from(fin % NS_POR_TICK != 0)).max(ticks() + 1)
+    let end = monotonic_ns().saturating_add(ns);
+    (end / NS_PER_TICK + u64::from(end % NS_PER_TICK != 0)).max(ticks() + 1)
 }
 
 /// Nanosegundos que faltan para el plazo de un temporizador que vence en el
@@ -397,18 +397,18 @@ pub fn tick_objetivo(ns: u64) -> u64 {
 /// plazo pedido cae dentro del tick anterior a `vence` (`tick_objetivo` redondea
 /// hacia arriba): se descuenta ese tick menos 1 ns, así que nunca se informa más
 /// de lo que se pidió y el error es menor que un tick. 0 si ya pasó.
-pub fn ns_restantes(vence: u64) -> u64 {
-    vence.saturating_mul(NS_POR_TICK)
+pub fn ns_remaining(expires: u64) -> u64 {
+    expires.saturating_mul(NS_PER_TICK)
         .saturating_sub(monotonic_ns())
-        .saturating_sub(NS_POR_TICK - 1)
+        .saturating_sub(NS_PER_TICK - 1)
 }
 
 /// Lo mismo, en ticks relativos a un `ticks()` leído DESPUÉS de esta llamada
 /// (si entretanto pasa un tick, la espera sólo se alarga).
-pub fn ticks_relativos(ns: u64) -> u64 {
+pub fn relative_ticks(ns: u64) -> u64 {
     if ns == 0 { return 0; }
     let t0 = ticks();
-    tick_objetivo(ns).saturating_sub(t0).max(1)
+    target_tick(ns).saturating_sub(t0).max(1)
 }
 
 /// Uptime in full seconds.

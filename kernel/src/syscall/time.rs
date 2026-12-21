@@ -22,7 +22,7 @@ pub(super) fn sys_nanosleep(req_ptr: usize, rem_ptr: usize, current_rsp: u64) ->
     // transcurrido: el plazo se cuenta desde AHORA, no desde el último tick
     // (antes `nanosleep(15 ms)` podía durar 11 ms medidos con clock_gettime).
     let req_ns = (req.tv_sec as u64).saturating_mul(1_000_000_000).saturating_add(req.tv_nsec as u64);
-    let total_ticks = crate::time::pit::ticks_relativos(req_ns);
+    let total_ticks = crate::time::pit::relative_ticks(req_ns);
 
     if total_ticks == 0 {
         return (0, 0);
@@ -193,7 +193,7 @@ pub(super) fn sys_getitimer(which: i32, curr_value_ptr: usize) -> i64 {
     // (redondeado hacia arriba, como Linux) y nunca más de lo pedido.
     if which == ITIMER_REAL && rest > 0 {
         let expires = process::current_process().map(|p| p.alarm_ticks).unwrap_or(0);
-        let us = ((crate::time::pit::ns_restantes(expires) + 999) / 1000).max(1);
+        let us = ((crate::time::pit::ns_remaining(expires) + 999) / 1000).max(1);
         it.it_value = TimeVal { tv_sec: (us / 1_000_000) as i64, tv_usec: (us % 1_000_000) as i64 };
     }
     let it_bytes = crate::mem::plain::as_bytes(&it);
@@ -236,7 +236,7 @@ pub(super) fn sys_setitimer(which: i32, new_value_ptr: usize, old_value_ptr: usi
                 // [2.2.0] El primer vencimiento se cuenta desde ahora (ns), no desde el último tick.
                 let ns = (new_it.it_value.tv_sec as u64).saturating_mul(1_000_000_000)
                     .saturating_add((new_it.it_value.tv_usec as u64) * 1000);
-                p.alarm_ticks = if v > 0 { crate::time::pit::tick_objetivo(ns) } else { 0 };
+                p.alarm_ticks = if v > 0 { crate::time::pit::target_tick(ns) } else { 0 };
                 p.itimer_real_interval = iv;
             }
             ITIMER_VIRTUAL => p.itimer_virt = [v, iv],
@@ -382,7 +382,7 @@ pub(super) fn sys_timerfd_settime(fd: i32, flags: i32, new_value_ptr: usize, old
         if !verify_user_buffer(old_value_ptr, core::mem::size_of::<ITimerSpec>()) {
             return -14;
         }
-        let rem_ns = if tf.expire_ticks > cur_ticks { crate::time::pit::ns_restantes(tf.expire_ticks).max(1) } else { 0 };
+        let rem_ns = if tf.expire_ticks > cur_ticks { crate::time::pit::ns_remaining(tf.expire_ticks).max(1) } else { 0 };
         let old_val = ITimerSpec {
             it_interval: Timespec {
                 tv_sec: (tf.interval_ticks / 100) as i64,
@@ -409,7 +409,7 @@ pub(super) fn sys_timerfd_settime(fd: i32, flags: i32, new_value_ptr: usize, old
         tf.expire_ticks = val_ticks;
     } else {
         // [2.2.0] Relativo: desde ahora (ns), no desde el último tick.
-        tf.expire_ticks = crate::time::pit::tick_objetivo((new_val.it_value.tv_sec as u64).saturating_mul(1_000_000_000)
+        tf.expire_ticks = crate::time::pit::target_tick((new_val.it_value.tv_sec as u64).saturating_mul(1_000_000_000)
             .saturating_add(new_val.it_value.tv_nsec as u64));
     }
     tf.expirations = 0;
@@ -444,7 +444,7 @@ pub(super) fn sys_timerfd_gettime(fd: i32, curr_value_ptr: usize) -> i64 {
     };
 
     let cur_ticks = crate::time::pit::ticks();
-    let rem_ns = if tf.expire_ticks > cur_ticks { crate::time::pit::ns_restantes(tf.expire_ticks).max(1) } else { 0 };
+    let rem_ns = if tf.expire_ticks > cur_ticks { crate::time::pit::ns_remaining(tf.expire_ticks).max(1) } else { 0 };
 
     let cur_val = ITimerSpec {
         it_interval: Timespec {
@@ -498,7 +498,7 @@ pub(super) fn sys_settimeofday(tv_ptr: usize, tz_ptr: usize) -> i32 {
         return -1; // -EPERM
     }
     if tv_ptr != 0 {
-        if let Err(e) = crate::time::rtc::ajustar(seg, useg * 1000) {
+        if let Err(e) = crate::time::rtc::adjust(seg, useg * 1000) {
             return e;
         }
     }
@@ -528,7 +528,7 @@ pub(super) fn sys_clock_settime(clock_id: i32, tp_ptr: usize) -> i32 {
     if !can_set_time() {
         return -1; // -EPERM
     }
-    match crate::time::rtc::ajustar(seg, nseg) {
+    match crate::time::rtc::adjust(seg, nseg) {
         Ok(()) => 0,
         Err(e) => e,
     }
@@ -550,7 +550,7 @@ fn current_timer(id: i32) -> Option<&'static mut process::types::PosixTimer> {
 /// Valor actual (lo que falta y el periodo) en formato `itimerspec`.
 fn itimerspec_of(t: &process::types::PosixTimer) -> ITimerSpec {
     // [2.2.0] Lo que falta, en nanosegundos y nunca más de lo pedido.
-    let missing = if t.expires == 0 { 0 } else { crate::time::pit::ns_restantes(t.expires).max(1) };
+    let missing = if t.expires == 0 { 0 } else { crate::time::pit::ns_remaining(t.expires).max(1) };
     let ts = |k: u64| Timespec { tv_sec: (k / 100) as i64, tv_nsec: ((k % 100) * 10_000_000) as i64 };
     let tsn = |n: u64| Timespec { tv_sec: (n / 1_000_000_000) as i64, tv_nsec: (n % 1_000_000_000) as i64 };
     ITimerSpec { it_interval: ts(t.interval), it_value: tsn(missing) }
@@ -657,7 +657,7 @@ pub(super) fn sys_timer_settime(timerid: i32, flags: i32, new_val_ptr: usize, ol
         }
     } else {
         // [2.2.0] Relativo: desde ahora (ns), no desde el último tick.
-        crate::time::pit::tick_objetivo((new_value.it_value.tv_sec.max(0) as u64).saturating_mul(1_000_000_000)
+        crate::time::pit::target_tick((new_value.it_value.tv_sec.max(0) as u64).saturating_mul(1_000_000_000)
             .saturating_add(new_value.it_value.tv_nsec.max(0) as u64)).max(now + 1)
     };
     0

@@ -182,7 +182,7 @@ pub(super) fn pump_sessions(sessions: &mut Sessions, wins: &mut [Window]) -> boo
                      (IDX_RECOVERY, sessions.recovery.as_mut())] {
         if let Some(s) = s {
             let (f, c) = grid_size(&wins[idx]);
-            if (f, c) != (s.vt.filas, s.vt.cols) { s.redimensionar(f, c); needs_redraw = true; }
+            if (f, c) != (s.vt.rows, s.vt.cols) { s.redimensionar(f, c); needs_redraw = true; }
         }
     }
     needs_redraw

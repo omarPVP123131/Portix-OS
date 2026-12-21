@@ -110,7 +110,7 @@ fn bochs_vbe_setup() -> (u32, u32, u32, u32) {
         };
 
         serial::log("VBE", if active { "resolution OK (active)" } else { "resolution OK (init)" });
-        { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+        { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
             serial::write_str("[VBE] stride_dwords=");
             serial::write_usize(stride_dwords as usize);
             serial::write_str(" pitch_bytes=");

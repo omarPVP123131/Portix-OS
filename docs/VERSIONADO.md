@@ -163,7 +163,7 @@ es siempre la de la tabla de arriba.
 En la 2.2.0 (limpieza de lo falso) se retiran: los tres ejecutores
 multiarquitectura y `boot/efi/BOOTAA64.EFI`, `interactive_runner.py`,
 `recertify.py` y `consagracion_probe.py` ya no existen y `consagracion.rs`
-pasa a `autocomprobacion.rs` sin esos rótulos; lo que queda está en
+pasa a `autocomprobacion.rs` (hoy `self_check.rs`, T-266) sin esos rótulos; lo que queda está en
 el plan ([`plan/TICKETS.md`](plan/TICKETS.md), RFC-0014). Las herramientas y guías
 orientadas al usuario (`portix_sdk.py`, `flash_usb.py`, `portix-paint`,
 `PORTIX_SDK_GUIDE.md`, `GUIA_INSTALACION_BAREMETAL.md`, `historico/ARM64_PORT_GUIDE.md`)

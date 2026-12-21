@@ -62,14 +62,14 @@ extern "C" {
 /// [CICLO 49] Tabla de páginas estática, alineada a 4 KiB, para el mapa de la
 /// mitad superior que construye `_start` antes de saltar a la dirección alta.
 #[repr(C, align(4096))]
-pub struct TablaPaginasBoot(pub [u64; 512]);
+pub struct BootPageTable(pub [u64; 512]);
 
 /// PDPT de PML4[511] (0xFFFFFF8000000000..): su entrada 510 apunta a `HH_PD`.
 #[no_mangle]
-pub static mut HH_PDPT: TablaPaginasBoot = TablaPaginasBoot([0; 512]);
+pub static mut HH_PDPT: BootPageTable = BootPageTable([0; 512]);
 /// PD que cubre 0xFFFFFFFF80000000..+1 GiB -> físico 0..1 GiB (512 páginas de 2 MiB).
 #[no_mangle]
-pub static mut HH_PD: TablaPaginasBoot = TablaPaginasBoot([0; 512]);
+pub static mut HH_PD: BootPageTable = BootPageTable([0; 512]);
 
 // ── Punto de entrada en ensamblador ──────────────────────────────────────────
 // El cargador (stage2 BIOS o portix-efi-loader) salta a FÍSICO 0x200000 con
@@ -217,7 +217,7 @@ unsafe fn init_cpu_features() {
 /// mitad superior y que su mapa es coherente con la física. Si algo falla se
 /// imprime `[HH-FALLO]` y se detiene la máquina: nunca se sigue arrancando con
 /// un mapa de memoria dudoso.
-fn verificar_mitad_superior() {
+fn verify_upper_half() {
     use mem::paging::{self, KERNEL_PHYS_BASE, KERNEL_VMA_OFFSET};
     let rip: usize;
     unsafe { core::arch::asm!("lea {}, [rip + 0]", out(reg) rip, options(nomem, nostack)); }
@@ -226,15 +226,15 @@ fn verificar_mitad_superior() {
     let main_va = rust_main as *const () as usize;
     let main_pa = paging::virt_to_phys(main_va);
     let cr3 = paging::read_cr3();
-    let traducido = paging::translate(cr3, main_va).map(|(p, _)| p);
-    let tabla_va = core::ptr::addr_of!(HH_PD) as usize;
-    let tabla_ok = paging::translate(cr3, tabla_va).map(|(p, _)| p) == Some(paging::virt_to_phys(tabla_va));
+    let translated = paging::translate(cr3, main_va).map(|(p, _)| p);
+    let table_va = core::ptr::addr_of!(HH_PD) as usize;
+    let table_ok = paging::translate(cr3, table_va).map(|(p, _)| p) == Some(paging::virt_to_phys(table_va));
     let ok = rip >= KERNEL_VMA_OFFSET
         && rsp >= KERNEL_VMA_OFFSET
         && main_pa >= KERNEL_PHYS_BASE && main_pa < KERNEL_PHYS_BASE + 0x40_0000
-        && traducido == Some(main_pa)
-        && tabla_ok;
-    { let _linea = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
+        && translated == Some(main_pa)
+        && table_ok;
+    { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
         drivers::serial::write_str(if ok { "[HH] nucleo en mitad superior: rip=" } else { "[HH-FALLO] mapa de la mitad superior incoherente: rip=" });
         drivers::serial::write_hex(rip);
         drivers::serial::write_str(" rsp=");
@@ -244,7 +244,7 @@ fn verificar_mitad_superior() {
         drivers::serial::write_str(" fisico=");
         drivers::serial::write_hex(main_pa);
         drivers::serial::write_str(" traducido=");
-        drivers::serial::write_hex(traducido.unwrap_or(0));
+        drivers::serial::write_hex(translated.unwrap_or(0));
         drivers::serial::write_str(" cr3=");
         drivers::serial::write_hex(cr3 as usize);
         drivers::serial::write_str("\n");
@@ -263,7 +263,7 @@ extern "C" fn rust_main(boot_info: *const bootinfo::PortixBootInfo) -> ! {
     unsafe { init_cpu_features(); }
     // [Fase B.4] marcos de usuario desde la RAM del firmware, fuera del montículo
     let _ = mem::frame_alloc::init();
-    verificar_mitad_superior();
+    verify_upper_half();
 
     // Verificar que SSE está habilitado correctamente
 unsafe {
@@ -321,8 +321,8 @@ unsafe {
     // ENSAYO DE SILICIO: comprueba sobre el hardware real (identidad leída del
     // controlador, firmas escritas por el anfitrión y ensayos de ida y vuelta)
     // que los cuatro controladores operan de verdad.
-    let silicio = crate::drivers::silicon::run_test();
-    crate::drivers::silicon::record_result(silicio);
+    let silicon = crate::drivers::silicon::run_test();
+    crate::drivers::silicon::record_result(silicon);
     crate::arch::smp::init();
 
     let mut kbd = drivers::input::keyboard::KeyboardState::new();
@@ -331,7 +331,7 @@ unsafe {
     let lay = Layout::new(c.width(), c.height());
     // [T-112] La pantalla es la consola de texto desde aquí: el arranque, la consola del núcleo y
     // la salida de los programas se ven en ella (el escritorio es portix-wm, en Ring 3).
-    ui::terminal_r3::iniciar_consola(&mut c);
+    ui::terminal_r3::start_console(&mut c);
     ms.init(lay.fw.max(1), lay.fh.max(1));
     {
         let mut gm = drivers::input::mouse::GLOBAL_MOUSE.lock();
@@ -360,13 +360,13 @@ unsafe {
     let mut last_render_tick = 0u64;
     // El editor del núcleo (`edit`, `hexedit`) tapa la consola mientras está abierto.
     let mut needs_draw = false;
-    let mut editor_abierto = false;
+    let mut editor_open = false;
     drivers::serial::log("FB", "consola de texto en pantalla");
     // «present done» es la marca de «pantalla lista» que esperan la suite y las sondas (antes, tras
     // el primer pintado del escritorio del núcleo); ahora la consola ya está pintada.
-    ui::terminal_r3::pintar_pendiente();
+    ui::terminal_r3::paint_pending();
     drivers::serial::log("FB", "present done");
-    crate::system::bench::marcar_escritorio_listo(); // [T-011] instante medible de "pantalla lista"
+    crate::system::bench::mark_desktop_ready(); // [T-011] instante medible de "pantalla lista"
 
     // ── Ring 3 — PID 1 ───────────────────────────────────────────────────
     // [T-166] `/bin/init` queda `Ready` y corre de verdad: el planificador lo
@@ -393,7 +393,7 @@ unsafe {
                     process::set_tss_rsp0(stack_top);
                     // [2.2.0] Una sola línea: linea_base.py y el runner esperan este texto
                     // entero, y una traza de otra CPU colada en medio podía partirlo.
-                    { let _linea = serial::block();
+                    { let _line = serial::block();
                       serial::write_str("[R3] "); serial::write_str(&name[5..]); serial::write_str(" process PID=1 registered\n"); }
                     r3_loaded = true;
                     break;
@@ -413,12 +413,12 @@ unsafe {
         term.write_line("No hay PID 1 ni programas de usuario; solo la consola del nucleo.", console::terminal::LineColor::Error);
     }
     // Registro del arranque en /var/log/dmesg (visible desde bash sin puerto serie).
-    if r3_loaded { crate::system::dmesg::guardar_arranque(); }
-    term.mostrar_prompt();
+    if r3_loaded { crate::system::dmesg::save_boot(); }
+    term.show_prompt();
 
     // [2.1.1] Último tick con actividad (entrada, ratón, red o repintado): tras
     // 2 ticks sin nada, la consola duerme en `hlt` hasta la siguiente IRQ.
-    let mut ultima_actividad: u64 = 0;
+    let mut last_activity: u64 = 0;
     loop {
         // [T-026, defecto 23] La consola vuelve aquí tras cada proceso por la
         // continuación `ring3_ret_addr`, que llega desde el camino de salida de
@@ -436,11 +436,11 @@ unsafe {
         }
 
         // ── Poll Network (e1000 / ARP / ICMP / IPv4) ─────────────────────
-        let tramas = crate::net::poll();
+        let frames = crate::net::poll();
         crate::net::dhcp::write_pending_resolv();
 
         // [T-112 L2] Ctrl+Alt+F2: en cuanto el escritorio está parado, la consola se repinta.
-        ui::escritorio::vigilar();
+        ui::desktop::watch();
 
         // ── Drenado IRQ1 teclado ─────────────────────────────────────────
         // IRQ1 handler buffers scancodes into SCANCODE_BUF.
@@ -483,9 +483,9 @@ unsafe {
         }
 
         // ── Drenado de entrada serie COM1 (Terminal interactiva / Headless) ──
-        let mut bytes_serie = 0usize;
+        let mut serial_bytes = 0usize;
         while let Some(b) = process::tty_read_byte() {
-            bytes_serie += 1;
+            serial_bytes += 1;
             if term.editor.is_some() { needs_draw = true; }
             match b {
                 b'\r' | b'\n' => {
@@ -520,13 +520,13 @@ unsafe {
                 // [T-112 L2] Ctrl+Alt+F1 escritorio, Ctrl+Alt+F2 consola, con cualquiera delante.
                 if kbd.ctrl() && kbd.alt() && matches!(key, Key::F1 | Key::F2) {
                     if key == Key::F2 {
-                        ui::escritorio::a_la_consola();
+                        ui::desktop::to_console();
                     } else {
-                        match ui::escritorio::al_escritorio() {
+                        match ui::desktop::to_desktop() {
                             Ok(()) => {}
-                            Err(ui::escritorio::NoHay::Sesion) => term.write_line(
+                            Err(ui::desktop::Missing::Session) => term.write_line(
                                 "  No hay escritorio abierto. Escribe 'escritorio' para abrirlo.", LineColor::Warning),
-                            Err(ui::escritorio::NoHay::Pantalla) => term.write_line(
+                            Err(ui::desktop::Missing::Screen) => term.write_line(
                                 "  Otro programa tiene la pantalla.", LineColor::Warning),
                         }
                     }
@@ -535,7 +535,7 @@ unsafe {
                 }
                 // Con el escritorio (u otro programa) en la pantalla, las teclas son suyas: le
                 // llegan por su propio anillo (`sys_poll_key`) y aquí se descartan.
-                if ui::terminal_r3::en_modo_grafico() { continue; }
+                if ui::terminal_r3::in_graphics_mode() { continue; }
                 // Editor de texto del terminal (modo especial)
                 if let Some(ed) = term.editor.as_mut() {
                     let ctrl = kbd.ctrl();
@@ -552,12 +552,12 @@ unsafe {
                     // [TERM-R3] Ctrl+Alt+T: GNU bash en primer plano sobre la consola.
                     Key::Char(ch) if kbd.ctrl() && kbd.alt() && (ch == 0x14 || ch == b't' || ch == b'T') => {
                         let cwd = alloc::string::String::from(term.cwd_str());
-                        if !ui::terminal_r3::sesion("bash", &cwd) {
+                        if !ui::terminal_r3::session("bash", &cwd) {
                             term.write_line("  bash: no esta en /bin, /usr/bin ni /usr/local/bin", LineColor::Error);
                         }
                         kbd = drivers::input::keyboard::KeyboardState::new();
                         unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
-                        term.mostrar_prompt();
+                        term.show_prompt();
                     }
                     Key::Char(ch) => { term.type_char(ch); if let Some(Key::Char(p)) = kbd.take_pending() { term.type_char(p); } }
                     Key::Backspace => term.backspace(),
@@ -596,15 +596,15 @@ unsafe {
         let _ = mouse_changed; // [T-112] el ratón es de portix-wm (sys_get_mouse); la consola no lo usa
 
         // Sólo la entrada y la red mantienen la consola despierta.
-        if kbd_n > 0 || ms_n > 0 || bytes_serie > 0 || tramas > 0 {
-            ultima_actividad = now;
+        if kbd_n > 0 || ms_n > 0 || serial_bytes > 0 || frames > 0 {
+            last_activity = now;
         }
 
         // ── Editor del núcleo a pantalla completa, o la consola ───────────
-        if term.editor.is_some() != editor_abierto {
-            editor_abierto = term.editor.is_some();
-            needs_draw = editor_abierto;
-            if !editor_abierto { ui::terminal_r3::invalidar(); }
+        if term.editor.is_some() != editor_open {
+            editor_open = term.editor.is_some();
+            needs_draw = editor_open;
+            if !editor_open { ui::terminal_r3::invalidate(); }
         }
         if needs_draw && now.wrapping_sub(last_render_tick) >= RENDER_INTERVAL {
             if let Some(ed) = term.editor.as_ref() {
@@ -614,8 +614,8 @@ unsafe {
             }
             needs_draw = false;
             last_render_tick = now;
-        } else if !editor_abierto && now.wrapping_sub(last_render_tick) >= RENDER_INTERVAL {
-            ui::terminal_r3::pintar_pendiente();
+        } else if !editor_open && now.wrapping_sub(last_render_tick) >= RENDER_INTERVAL {
+            ui::terminal_r3::paint_pending();
             last_render_tick = now;
         }
 
@@ -626,7 +626,7 @@ unsafe {
         // con KVM o VirtualBox cada lectura es una salida de la máquina virtual
         // y el sistema iba más lento que emulado. `sti; hlt` es atómico (la
         // sombra de `sti` cubre `hlt`): una IRQ no se pierde entre ambos.
-        if !needs_draw && now.wrapping_sub(ultima_actividad) >= 2 {
+        if !needs_draw && now.wrapping_sub(last_activity) >= 2 {
             unsafe { core::arch::asm!("sti; hlt", options(nomem, nostack)); }
         } else {
             unsafe { core::arch::asm!("pause", options(nostack, nomem)); }

@@ -222,7 +222,7 @@ fn show_gpt_partitions(t: &mut Terminal, drive: &mut dyn BlockDevice) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 pub fn cmd_diskpart(t: &mut Terminal) {
-    t.separador("DISKPART — GESTIÓN DE DISCO");
+    t.separator("DISKPART — GESTIÓN DE DISCO");
 
     let bus = AtaBus::scan();
     if bus.count() == 0 {
@@ -240,8 +240,8 @@ pub fn cmd_diskpart(t: &mut Terminal) {
                 DriveId::Secondary0 => b"ATA1-Master ",
                 DriveId::Secondary1 => b"ATA1-Slave  ",
             };
-            let tipo: &[u8]  = match info.kind { DriveType::Atapi => b"ATAPI", DriveType::RamDisk => b"RAM  ", DriveType::Ata => b"ATA  ", DriveType::Nvme { .. } => b"NVMe " };
-            let modo: &[u8]  = if info.lba48 { b"LBA48" } else { b"LBA28" };
+            let kind: &[u8]  = match info.kind { DriveType::Atapi => b"ATAPI", DriveType::RamDisk => b"RAM  ", DriveType::Ata => b"ATA  ", DriveType::Nvme { .. } => b"NVMe " };
+            let mode: &[u8]  = if info.lba48 { b"LBA48" } else { b"LBA28" };
 
             let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
             append_str(&mut buf, &mut pos, b"  ");
@@ -249,9 +249,9 @@ pub fn cmd_diskpart(t: &mut Terminal) {
             append_str(&mut buf, &mut pos, b"   ");
             buf[pos..pos + canal.len()].copy_from_slice(canal); pos += canal.len();
             append_str(&mut buf, &mut pos, b"  ");
-            buf[pos..pos + tipo.len()].copy_from_slice(tipo); pos += tipo.len();
+            buf[pos..pos + kind.len()].copy_from_slice(kind); pos += kind.len();
             append_str(&mut buf, &mut pos, b"  ");
-            buf[pos..pos + modo.len()].copy_from_slice(modo); pos += modo.len();
+            buf[pos..pos + mode.len()].copy_from_slice(mode); pos += mode.len();
             append_str(&mut buf, &mut pos, b"  ");
             append_mib(&mut buf, &mut pos, info.capacity_mib);
             append_str(&mut buf, &mut pos, b"       ");

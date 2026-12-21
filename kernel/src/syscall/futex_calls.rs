@@ -43,7 +43,7 @@ pub(super) fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uad
                 let ticks_ts = (sec as u64) * 100 + (nsec as u64 + 9_999_999) / 10_000_000;
                 deadline = if cmd == FUTEX_WAIT {
                     // [2.2.0] Relativo: desde ahora, no desde el último tick.
-                    crate::time::pit::tick_objetivo((sec as u64).saturating_mul(1_000_000_000).saturating_add(nsec as u64)).max(now + 1)
+                    crate::time::pit::target_tick((sec as u64).saturating_mul(1_000_000_000).saturating_add(nsec as u64)).max(now + 1)
                 } else if opu & FUTEX_CLOCK_REALTIME != 0 {
                     let epoch_now = crate::time::rtc::now_epoch() as u64;
                     let remaining = (sec as u64).saturating_sub(epoch_now) * 100;

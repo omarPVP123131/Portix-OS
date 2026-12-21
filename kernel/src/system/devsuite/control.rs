@@ -84,7 +84,7 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
         ("perfil_vida", _) => -22,
         ("syscalls", c) if c.starts_with("pid ") => {
             match c[4..].trim().parse::<u64>() {
-                Ok(pid) => { TRACE_FILTRO_PID.store(pid, Ordering::Relaxed); data.len() as i64 }
+                Ok(pid) => { TRACE_FILTER_PID.store(pid, Ordering::Relaxed); data.len() as i64 }
                 Err(_) => -22,
             }
         }

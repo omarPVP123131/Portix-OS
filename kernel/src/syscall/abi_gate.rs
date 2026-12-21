@@ -191,7 +191,7 @@ pub fn report() -> String {
     out.push_str(&format!("    Modo de la frontera        : {}\n", mode_name()));
     out.push_str("    Personalidad               : nota ELF \"Portix\" (tipo 1) = portix; sin ella, linux\n");
     out.push_str(&format!("    Version de ABI de la nota  : hasta {} (una mayor da ENOEXEC)\n",
-        crate::system::autocomprobacion::ABI_VERSION));
+        crate::system::self_check::ABI_VERSION));
     out.push_str(&format!("    Cruces syscall desde portix: {} (rechazados {})\n",
         CROSSINGS[0].load(Ordering::Relaxed), DENIED[0].load(Ordering::Relaxed)));
     out.push_str(&format!("    Cruces int 0x80 desde linux: {} (rechazados {})\n",

@@ -81,12 +81,12 @@ Ninguna abierta.
   escritorio y Ctrl+Alt+F2 la consola** (cambia el orden F1/F2 de la decisión vigente).
 - **2026-12-19 · T-112 L1 hecho.** `kernel/src/ui/window/` se borra: el núcleo solo tiene la consola
   de texto a pantalla completa (`ui/terminal_r3.rs`), con el mismo intérprete VT que la Terminal de
-  `portix-wm` (`ui/vt.rs`) y repintado por diferencias (`ui/pantalla_vt.rs`). Cuando un programa
+  `portix-wm` (`ui/vt.rs`) y repintado por diferencias (`ui/vt_screen.rs`). Cuando un programa
   mapea el framebuffer, la consola deja de pintar y, al soltarlo, se repinta entera. La Ayuda es una
   ventana de `portix-wm`, que solo se abre sola en la sesión de `init` (`--sesion`) hasta que se
   cierra. `test_consola` sustituye a `test_ui` ([evidencia](../../evidencias/t112/L1.md)).
 - **2026-12-19 · T-112 L2 hecho; T-112 hecho.** `init` abre `portix-wm --sesion` al arrancar y el
-  núcleo lo registra como la sesión de escritorio (`kernel/src/ui/escritorio.rs`). Ctrl+Alt+F2 para
+  núcleo lo registra como la sesión de escritorio (`kernel/src/ui/desktop.rs`). Ctrl+Alt+F2 para
   la sesión (SIGSTOP) y la consola de texto se repinta; Ctrl+Alt+F1 la reanuda (SIGCONT) y le
   devuelve la pantalla y el teclado. Si la sesión muere, `init` la abre otra vez; tras 3 fallos en
   un minuto deja la consola con el aviso y la orden `escritorio` lo intenta de nuevo. Si sale bien

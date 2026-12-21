@@ -52,11 +52,11 @@ La **Ayuda** se abre sola solo en la sesión que lanza `init` (`portix-wm --sesi
 | Fichero | Qué hace |
 |---|---|
 | `kernel/src/ui/vt.rs` | El intérprete VT (xterm), sin pantalla ni llamadas al sistema. Lo comparten la consola del núcleo y la Terminal de `portix-wm` (que lo incluye con `#[path]`) |
-| `kernel/src/ui/pantalla_vt.rs` | Qué celdas hay que pintar (diferencias con lo pintado y subidas) y el paso entre gráficos y texto. Solo datos |
-| `kernel/src/ui/terminal_r3.rs` | La consola a pantalla completa: el estado (`Vt` + `Pantalla`), el pintado en el framebuffer, los dueños gráficos (`ceder_pantalla`/`soltar_pantalla`) y la sesión de Ctrl+Alt+T |
+| `kernel/src/ui/vt_screen.rs` | Qué celdas hay que pintar (diferencias con lo pintado y subidas) y el paso entre gráficos y texto. Solo datos |
+| `kernel/src/ui/terminal_r3.rs` | La consola a pantalla completa: el estado (`Vt` + `Screen`), el pintado en el framebuffer, los dueños gráficos (`hand_over_screen`/`release_screen`) y la sesión de Ctrl+Alt+T |
 | `kernel/src/console/terminal/mod.rs` | La consola del núcleo: cada línea va a la serie, al anillo de `dmesg` y a la pantalla con su color; el prompt y el eco |
-| `kernel/src/ui/escritorio.rs` | La sesión de escritorio de `init`: Ctrl+Alt+F1/F2, la parada mientras otro programa tiene la pantalla y el final de la sesión |
-| `kernel/src/console/terminal/commands/consola.rs` | `test_consola` y la orden `escritorio` |
+| `kernel/src/ui/desktop.rs` | La sesión de escritorio de `init`: Ctrl+Alt+F1/F2, la parada mientras otro programa tiene la pantalla y el final de la sesión |
+| `kernel/src/console/terminal/commands/console_test.rs` | `test_consola` y la orden `escritorio` |
 | `userland/bin/init/` | Abre la sesión, la vuelve a abrir si muere y se rinde tras 3 fallos en un minuto |
 | `userland/bin/portix-wm/` | El escritorio |
 

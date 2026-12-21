@@ -136,7 +136,7 @@ pub(super) fn exec_profile() -> String {
         s.push_str(&format!("tramo_{}_n {}\ntramo_{}_ciclos {}\n", f, p::BUCKET_N[i].load(Relaxed), f, p::BUCKET_CYCLES[i].load(Relaxed)));
     }
     s.push_str(&format!("fallos_pagina {}\nfallos_pagina_ciclos {}\n", p::PAGE_FAULTS.load(Relaxed), p::PAGE_FAULT_CYCLES.load(Relaxed)));
-    s.push_str(&format!("simbolos_reutilizados {}\n", crate::system::symbols::REUTILIZADOS_TOTAL.load(Relaxed)));
+    s.push_str(&format!("simbolos_reutilizados {}\n", crate::system::symbols::REUSED_TOTAL.load(Relaxed)));
     s.push_str(&format!("imagenes_aciertos {}\nimagenes_fallos {}\n",
         crate::elf::images::HITS.load(Relaxed), crate::elf::images::MISSES.load(Relaxed)));
     s.push_str(&format!("fork_llamadas {}\n", p::FORKS.load(Relaxed)));
@@ -204,7 +204,7 @@ pub(super) fn disk_profile() -> String {
     let clock = crate::time::pit::monotonic_ns();
     s.push_str(&format!("reloj_ns {}\ntsc_ahora {}\n", clock, crate::syscall::exec_profile::tsc()));
     s.push_str(&format!("irq0_perdidos {}\nirq0_reinyectados {}\n",
-        crate::time::pit::IRQ0_PERDIDOS.load(Relaxed), crate::time::pit::IRQ0_REINYECTADOS.load(Relaxed)));
+        crate::time::pit::IRQ0_LOST.load(Relaxed), crate::time::pit::IRQ0_REINYECTADOS.load(Relaxed)));
     {
         // [2.2.0] Los últimos fsync, del más antiguo al más reciente (al final: portix-bench
         // lee sólo los primeros 2 KiB).

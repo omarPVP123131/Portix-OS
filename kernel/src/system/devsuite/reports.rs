@@ -111,14 +111,14 @@ pub fn get_tracer_report() -> String {
         out.push_str(&format!("    Coste medio por syscall   : {} ciclos ({} ns)\n", total_cycles / produced, cycles_to_ns(total_cycles / produced)));
     }
 
-    let filtro = TRACE_FILTRO_PID.load(Ordering::Relaxed);
-    let traces: Vec<SyscallTrace> = if filtro != 0 {
-        recent_traces(TRACE_RING_SIZE).into_iter().filter(|t| t.pid == filtro).collect()
+    let filter = TRACE_FILTER_PID.load(Ordering::Relaxed);
+    let traces: Vec<SyscallTrace> = if filter != 0 {
+        recent_traces(TRACE_RING_SIZE).into_iter().filter(|t| t.pid == filter).collect()
     } else {
         recent_traces(24)
     };
-    if filtro != 0 {
-        out.push_str(&format!("\n  >> TRAZAS DEL PID {} QUE QUEDAN EN EL ANILLO ({}; cronologico)\n", filtro, traces.len()));
+    if filter != 0 {
+        out.push_str(&format!("\n  >> TRAZAS DEL PID {} QUE QUEDAN EN EL ANILLO ({}; cronologico)\n", filter, traces.len()));
         if produced as usize > TRACE_RING_SIZE {
             out.push_str(&format!("    (el anillo se ha llenado: las {} trazas mas antiguas se perdieron)\n", produced as usize - TRACE_RING_SIZE));
         }
@@ -134,9 +134,9 @@ pub fn get_tracer_report() -> String {
             out.push_str(&format!(
                 "    {:<4} {:<4} {} {:<14} 0x{:<12x} {:<10} {:<7} {}\n",
                 t.seq % 10000, t.pid, abi,
-                nombre_traza(t), t.arg0,
+                trace_name(t), t.arg0,
                 t.tsc_cycles, cycles_to_ns(t.tsc_cycles),
-                if t.ret == TRACE_RET_DESCONOCIDO { String::from("?") } else { format!("{}", t.ret) }
+                if t.ret == TRACE_RET_UNKNOWN { String::from("?") } else { format!("{}", t.ret) }
             ));
         }
     }
@@ -219,9 +219,9 @@ pub fn get_profiler_report() -> String {
                 let name = crate::system::symbols::symbol_info(*map_id, 0)
                     .map(|_| ()).map(|_| ());
                 let _ = name;
-                let nombre = crate::system::symbols::name_at_address(*map_id, *addr)
+                let sym_name = crate::system::symbols::name_at_address(*map_id, *addr)
                     .unwrap_or_else(|| String::from("<desconocido>"));
-                out.push_str(&format!("    {:<8}  {:<3}  {:<4} 0x{:016x}  {}\n", hits, pct, pid, addr, nombre));
+                out.push_str(&format!("    {:<8}  {:<3}  {:<4} 0x{:016x}  {}\n", hits, pct, pid, addr, sym_name));
             }
             out.push_str(&format!(
                 "    ({} muestras de Ring 3 atribuidas; {} en Ring 0)\n", sum, total_kernel));
@@ -241,9 +241,9 @@ pub fn get_profiler_report() -> String {
                 out.push_str(&format!("    PID {:<5} ({} muestras: {} usuario / {} kernel, sin funciones atribuidas)\n",
                     p.pid, p.samples, p.user_samples, p.kernel_samples));
             } else {
-                let nombre = crate::system::symbols::name_at_address(p.sym_map_id, best.1)
+                let sym_name = crate::system::symbols::name_at_address(p.sym_map_id, best.1)
                     .unwrap_or_else(|| String::from("<desconocido>"));
-                out.push_str(&format!("    PID {:<5} {} muestras de usuario -> {}\n", p.pid, best.0, nombre));
+                out.push_str(&format!("    PID {:<5} {} muestras de usuario -> {}\n", p.pid, best.0, sym_name));
             }
         }
         out.push_str(&format!("    (reparto global: {} muestras de usuario / {} de kernel)\n", total_user, total_kernel));

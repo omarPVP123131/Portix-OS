@@ -79,11 +79,11 @@ pub static TRACER: Spinlock<TraceState> = Spinlock::new(TraceState::new());
 pub static TRACE_ENABLED: AtomicBool = AtomicBool::new(false);
 /// Filtro de lectura de `/proc/syscalls` (0 = sin filtro): con `pid N`, el
 /// informe lista todas las trazas de ese proceso que quedan en el anillo.
-pub static TRACE_FILTRO_PID: AtomicU64 = AtomicU64::new(0);
+pub static TRACE_FILTER_PID: AtomicU64 = AtomicU64::new(0);
 
 /// Nombre de la llamada según la ABI por la que entró.
-pub fn nombre_traza(t: &SyscallTrace) -> &'static str {
-    if t.kernel_abi { syscall_name_kernel(t.num) } else { crate::system::nombres_linux::nombre(t.num) }
+pub fn trace_name(t: &SyscallTrace) -> &'static str {
+    if t.kernel_abi { syscall_name_kernel(t.num) } else { crate::system::linux_names::name(t.num) }
 }
 
 /// Marca la entrada de una llamada al sistema. Devuelve el TSC de entrada
@@ -99,12 +99,12 @@ pub fn trace_enter() -> (u64, u64) {
 
 /// `ret` de una llamada que cedió la CPU a otro proceso (p. ej. `waitpid`
 /// bloqueante): el valor real se entrega más tarde y aquí no se conoce.
-pub const TRACE_RET_DESCONOCIDO: i64 = i64::MIN;
+pub const TRACE_RET_UNKNOWN: i64 = i64::MIN;
 
 /// Cierra la traza de la llamada al sistema con su resultado.
 #[inline]
-pub fn trace_exit(entrada: (u64, u64), num: u64, arg0: u64, ret: i64, kernel_abi: bool) {
-    let (start, pid) = entrada;
+pub fn trace_exit(entry: (u64, u64), num: u64, arg0: u64, ret: i64, kernel_abi: bool) {
+    let (start, pid) = entry;
     if start == 0 {
         return;
     }
@@ -113,7 +113,7 @@ pub fn trace_exit(entrada: (u64, u64), num: u64, arg0: u64, ret: i64, kernel_abi
     // [2.2.0] El pid es el de la ENTRADA: si la llamada bloqueó y el núcleo
     // cambió de proceso, el actual ya es otro (antes se le atribuía la traza,
     // p. ej. el `waitpid` del padre aparecía en el `strace` del hijo).
-    let ret = if crate::arch::percpu::pid_actual() != pid { TRACE_RET_DESCONOCIDO } else { ret };
+    let ret = if crate::arch::percpu::pid_actual() != pid { TRACE_RET_UNKNOWN } else { ret };
 
     let mut guard = match TRACER.try_lock() {
         Some(g) => g,
@@ -202,7 +202,7 @@ pub fn tracing_enabled() -> bool {
 /// Vuelca las últimas `n` trazas en orden cronológico.
 /// [Auditoria 12-11-2026] Cuántas trazas hay registradas de verdad. El informe
 /// de consagración lo usa para no aprobar el profiler por el texto del informe.
-pub fn muestras_profiler() -> usize {
+pub fn profiler_samples() -> usize {
     recent_traces(usize::MAX).len()
 }
 
@@ -241,7 +241,7 @@ pub static LINUX_FALLBACK_BITS: [AtomicU64; LINUX_BITMAP_WORDS] = [
     AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0),
 ];
 /// [FRENTE C-5] Números >= 1024 (fuera del mapa) vistos sin traducción.
-pub static LINUX_FALLBACKS_FUERA_DE_MAPA: AtomicU64 = AtomicU64::new(0);
+pub static LINUX_FALLBACKS_OUT_OF_MAP: AtomicU64 = AtomicU64::new(0);
 
 /// Contabiliza una entrada al traductor de ABI Linux.
 #[inline]
@@ -259,7 +259,7 @@ pub fn note_linux_fallback(num: u64) {
         let bit = num % 64;
         LINUX_FALLBACK_BITS[word].fetch_or(1u64 << bit, Ordering::Relaxed);
     } else {
-        LINUX_FALLBACKS_FUERA_DE_MAPA.fetch_add(1, Ordering::Relaxed);
+        LINUX_FALLBACKS_OUT_OF_MAP.fetch_add(1, Ordering::Relaxed);
     }
 }
 

@@ -7,7 +7,7 @@ pub mod convert;
 pub mod fun;
 pub mod disk;
 pub mod install;
-pub mod consola;
+pub mod console_test;
 
 use crate::console::terminal::{Terminal, LineColor};
 
@@ -27,12 +27,12 @@ pub fn dispatch(
     // lo pendiente (de un proceso anterior) se vuelca antes, para que las
     // órdenes que leen el disco crudo vean lo escrito, y lo suyo al acabar
     // (se suelta antes que el cerrojo grande). Como hasta ahora en la consola.
-    struct VolcarAlSalir;
-    impl Drop for VolcarAlSalir {
+    struct FlushOnExit;
+    impl Drop for FlushOnExit {
         fn drop(&mut self) { crate::drivers::storage::vfs::flush_pending_now(); }
     }
     crate::drivers::storage::vfs::flush_pending_now();
-    let _volcar = VolcarAlSalir;
+    let _flush = FlushOnExit;
     match cmd {
         // ── Ayuda ────────────────────────────────────────────────────────────
         b"help" | b"ayuda" | b"?" | b"h"
@@ -58,15 +58,15 @@ pub fn dispatch(
         // contadores, arbol de directorios y enlaces). Imprime una linea por
         // montaje: LIMPIO o INCOHERENTE con el detalle.
         b"fsverify" | b"verificar-fs" => {
-            let informes = crate::drivers::storage::vfs::verify_all();
-            if informes.is_empty() {
+            let reports = crate::drivers::storage::vfs::verify_all();
+            if reports.is_empty() {
                 t.write_line("  [FSVERIFY] sin sistemas de ficheros bajo contrato", LineColor::Error);
             }
-            for (ruta, tipo, inf) in informes.iter() {
-                let linea = alloc::format!("  [FSVERIFY] {} ({}) -> {} inodos={} bloques={} incoherencias={}", ruta, tipo,
+            for (path, kind, inf) in reports.iter() {
+                let text_line = alloc::format!("  [FSVERIFY] {} ({}) -> {} inodos={} bloques={} incoherencias={}", path, kind,
                     if inf.is_clean() { "LIMPIO" } else { "INCOHERENTE" },
                     inf.inodes_checked, inf.blocks_checked, inf.inconsistencies.len());
-                t.write_line(&linea, if inf.is_clean() { LineColor::Success } else { LineColor::Error });
+                t.write_line(&text_line, if inf.is_clean() { LineColor::Success } else { LineColor::Error });
                 for inc in inf.inconsistencies.iter().take(8) {
                     t.write_line(&alloc::format!("    - {}", inc), LineColor::Error);
                 }
@@ -89,16 +89,16 @@ pub fn dispatch(
         // comparativas con otros sistemas (no se pueden medir aqui en igualdad).
         b"bench" | b"benchmarks" => {
             t.write_line("  [BENCH] Mediciones reales (TSC calibrado contra el PIT, asignador de marcos, VFS->ext2->ATA)", LineColor::Info);
-            let m = crate::system::bench::medir();
-            for l in crate::system::bench::lineas(&m).iter() {
+            let m = crate::system::bench::measure();
+            for l in crate::system::bench::lines(&m).iter() {
                 t.write_line(&alloc::format!("  {}", l), LineColor::Normal);
             }
         },
         // [T-112] La consola de texto del núcleo (sustituye a `test_ui`, que recorría el
         // escritorio del núcleo, borrado: el escritorio es portix-wm).
-        b"test_consola" => consola::cmd_test_consola(t),
+        b"test_consola" => console_test::cmd_test_console(t),
         // [T-112 L2] Volver al escritorio que lanza init, o pedirle que lo abra otra vez.
-        b"escritorio" => consola::cmd_escritorio(t),
+        b"escritorio" => console_test::cmd_desktop(t),
         b"usb" | b"xhci" => {
             let rep = crate::drivers::bus::xhci::XHCI_DEV.lock().generate_telemetry();
             for l in rep.lines() {
@@ -173,20 +173,20 @@ pub fn dispatch(
             let target = match target { Some(a) => a, None => { t.write_line(&alloc::format!("ping6: direccion IPv6 invalida o sin encaminador: '{}'", host_str), LineColor::Error); return; } };
             let ip_str = target.to_string();
             t.write_line(&alloc::format!("PING6 {} ({}): 22 data bytes", ip_str, ip_str), LineColor::Normal);
-            let mut recibidos = 0u32;
+            let mut received = 0u32;
             for seq in 1..=3 {
                 match crate::net::ipv6::ping6_rtt(&target, seq, 100) {
-                    Ok((bytes, us)) => { recibidos += 1; t.write_line(&alloc::format!("{} bytes from {}: icmp6_seq={} time={}.{:03} ms", bytes, ip_str, seq, us / 1000, us % 1000), LineColor::Success); }
+                    Ok((bytes, us)) => { received += 1; t.write_line(&alloc::format!("{} bytes from {}: icmp6_seq={} time={}.{:03} ms", bytes, ip_str, seq, us / 1000, us % 1000), LineColor::Success); }
                     Err(e) => { t.write_line(&alloc::format!("icmp6_seq={}: {}", seq, e), LineColor::Error); }
                 }
             }
-            t.write_line(&alloc::format!("[PING6] {} paquetes transmitidos, {} recibidos, {}% perdidos", 3, recibidos, (3 - recibidos) * 100 / 3), if recibidos == 3 { LineColor::Success } else { LineColor::Warning });
+            t.write_line(&alloc::format!("[PING6] {} paquetes transmitidos, {} recibidos, {}% perdidos", 3, received, (3 - received) * 100 / 3), if received == 3 { LineColor::Success } else { LineColor::Warning });
         },
         b"abstatus" | b"ab" | b"abslot" | b"rollback" => {
             // [T-009] Estado A/B leido del DISCO, no de una variable en RAM.
-            let texto = crate::drivers::storage::ab_slot::status_text();
-            for linea in texto.lines() {
-                t.write_line(linea, LineColor::Info);
+            let text = crate::drivers::storage::ab_slot::status_text();
+            for text_line in text.lines() {
+                t.write_line(text_line, LineColor::Info);
             }
         },
         b"nvme" => {
@@ -255,7 +255,7 @@ pub fn dispatch(
             }
         },
         b"abi" | b"abifreeze" => {
-            let rep = crate::system::autocomprobacion::get_abi_report();
+            let rep = crate::system::self_check::get_abi_report();
             for line in rep.split('\n') {
                 t.write_line(line, LineColor::Info);
             }
@@ -267,7 +267,7 @@ pub fn dispatch(
             }
         },
         b"certify" | b"autocomprobacion" => {
-            let rep = crate::system::autocomprobacion::get_certification_report();
+            let rep = crate::system::self_check::get_certification_report();
             for line in rep.split('\n') {
                 t.write_line(line, LineColor::Success);
             }
@@ -305,7 +305,7 @@ pub fn dispatch(
         b"uptime" | b"time"
             => system::cmd_uptime(t),
         b"date" | b"fecha"
-            => system::cmd_fecha(t),
+            => system::cmd_date(t),
         b"ticks"
             => system::cmd_ticks(t),
         b"ifconfig" | b"ip" => {
@@ -358,10 +358,10 @@ pub fn dispatch(
                 for e in cache.iter() {
                     if !e.valid { continue; }
                     n += 1;
-                    let edad = now.wrapping_sub(e.learned_ticks) / 100;
-                    let ttl = (crate::net::ARP_TTL_TICKS / 100).saturating_sub(edad);
+                    let age = now.wrapping_sub(e.learned_ticks) / 100;
+                    let ttl = (crate::net::ARP_TTL_TICKS / 100).saturating_sub(age);
                     let l = alloc::format!("{:<16} {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}   {:>4}s  {:>4}s  {}",
-                        alloc::format!("{}.{}.{}.{}", e.ip[0], e.ip[1], e.ip[2], e.ip[3]), e.mac[0], e.mac[1], e.mac[2], e.mac[3], e.mac[4], e.mac[5], edad, ttl, e.hits);
+                        alloc::format!("{}.{}.{}.{}", e.ip[0], e.ip[1], e.ip[2], e.ip[3]), e.mac[0], e.mac[1], e.mac[2], e.mac[3], e.mac[4], e.mac[5], age, ttl, e.hits);
                     t.write_line(&l, LineColor::Normal);
                 }
                 let st = alloc::format!("[ARP] entradas={} peticiones={} respuestas={} expiradas={} fallos={} ttl={}s", n, req, rep, exp, fail, crate::net::ARP_TTL_TICKS / 100);
@@ -430,11 +430,11 @@ pub fn dispatch(
                 // [CIERRE RED] Cada respuesta se ESPERA de verdad y el RTT se
                 // mide con el TSC; sin respuesta se informa (antes se imprimía
                 // "time=0.8 ms" sin haber recibido nada).
-                let mut recibidos = 0u32;
+                let mut received = 0u32;
                 for seq in 1..=3 {
                     match crate::net::ping_rtt(target_ip, seq, 100) {
                         Ok((bytes, us)) => {
-                            recibidos += 1;
+                            received += 1;
                             let msg = alloc::format!("{} bytes from {}: icmp_seq={} time={}.{:03} ms", bytes, ip_str, seq, us / 1000, us % 1000);
                             t.write_line(&msg, LineColor::Success);
                         }
@@ -444,8 +444,8 @@ pub fn dispatch(
                         }
                     }
                 }
-                let res = alloc::format!("[PING] {} paquetes transmitidos, {} recibidos, {}% perdidos", 3, recibidos, (3 - recibidos) * 100 / 3);
-                t.write_line(&res, if recibidos == 3 { LineColor::Success } else { LineColor::Warning });
+                let res = alloc::format!("[PING] {} paquetes transmitidos, {} recibidos, {}% perdidos", 3, received, (3 - received) * 100 / 3);
+                t.write_line(&res, if received == 3 { LineColor::Success } else { LineColor::Warning });
             } else {
                 t.write_line("  ping: network device not available", LineColor::Error);
             }
@@ -496,11 +496,11 @@ pub fn dispatch(
         b"install" | b"instalar"
             => install::cmd_install(t, args),
         b"persistencia" | b"persistence"
-            => install::cmd_persistencia(t, args),
+            => install::cmd_persistence(t, args),
         b"dmesg"
-            => install::cmd_lineas(t, crate::system::dmesg::orden_dmesg(core::str::from_utf8(args).unwrap_or(""))),
+            => install::cmd_lines(t, crate::system::dmesg::dmesg_command(core::str::from_utf8(args).unwrap_or(""))),
         b"depuracion"
-            => install::cmd_lineas(t, crate::system::dmesg::orden_depuracion(core::str::from_utf8(args).unwrap_or(""))),
+            => install::cmd_lines(t, crate::system::dmesg::debug_command(core::str::from_utf8(args).unwrap_or(""))),
 
 b"cat" | b"type"
     => disk::cmd_cat(t, args),

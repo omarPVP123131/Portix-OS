@@ -181,7 +181,7 @@ fn epoll_wait_impl(epfd: i32, events_out: &mut [process::EpollEvent], timeout: i
 
     // [2.2.0] El plazo antes que el tick de inicio: si entre los dos pasa un
     // tick, la espera sólo se alarga (nunca vence antes de lo pedido).
-    let wait_ticks = if timeout > 0 { crate::time::pit::ticks_relativos((timeout as u64) * 1_000_000) } else { 0 };
+    let wait_ticks = if timeout > 0 { crate::time::pit::relative_ticks((timeout as u64) * 1_000_000) } else { 0 };
     let start_tick = crate::time::pit::ticks();
 
     loop {

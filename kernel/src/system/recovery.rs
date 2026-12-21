@@ -31,98 +31,98 @@ use crate::arch::spinlock::Spinlock;
 use crate::drivers::serial;
 
 /// Tope de la salida pendiente de leer (dmesg es un anillo de 128 KiB).
-const MAX_SALIDA: usize = 512 * 1024;
+const MAX_OUTPUT: usize = 512 * 1024;
 /// Tope de una orden.
-const MAX_ORDEN: usize = 256;
+const MAX_COMMAND: usize = 256;
 
-struct Salida {
+struct Output {
     bytes: Vec<u8>,
-    leido: usize,
+    read_pos: usize,
 }
 
-static SALIDA: Spinlock<Salida> = Spinlock::new(Salida { bytes: Vec::new(), leido: 0 });
-static OCUPADO: AtomicBool = AtomicBool::new(false);
+static OUTPUT: Spinlock<Output> = Spinlock::new(Output { bytes: Vec::new(), read_pos: 0 });
+static BUSY: AtomicBool = AtomicBool::new(false);
 
 pub fn es_root() -> bool {
     crate::process::current_process().map(|p| p.euid == 0).unwrap_or(false)
 }
 
-fn anadir(linea: &str) {
-    let mut s = SALIDA.lock();
-    if s.bytes.len() + linea.len() + 1 > MAX_SALIDA { return; }
-    s.bytes.extend_from_slice(linea.as_bytes());
+fn push_output(line: &str) {
+    let mut s = OUTPUT.lock();
+    if s.bytes.len() + line.len() + 1 > MAX_OUTPUT { return; }
+    s.bytes.extend_from_slice(line.as_bytes());
     s.bytes.push(b'\n');
 }
 
 /// Lee lo pendiente en `dst`; 0 si no hay nada.
-pub fn leer(dst: &mut [u8]) -> usize {
-    let mut s = SALIDA.lock();
-    let n = (s.bytes.len() - s.leido).min(dst.len());
-    let i = s.leido;
+pub fn read(dst: &mut [u8]) -> usize {
+    let mut s = OUTPUT.lock();
+    let n = (s.bytes.len() - s.read_pos).min(dst.len());
+    let i = s.read_pos;
     dst[..n].copy_from_slice(&s.bytes[i..i + n]);
-    s.leido += n;
-    if s.leido == s.bytes.len() {
+    s.read_pos += n;
+    if s.read_pos == s.bytes.len() {
         s.bytes.clear();
-        s.leido = 0;
+        s.read_pos = 0;
     }
     n
 }
 
 /// Suelta el cerrojo grande hasta el siguiente tick (otros procesos entran al núcleo).
-fn ceder() {
+fn yield_cpu() {
     crate::process::scheduler::wait_hlt_preemptible();
 }
 
 /// Ejecuta la orden escrita (`bytes`, una línea). Devuelve los bytes aceptados o un errno.
-pub fn escribir(bytes: &[u8]) -> i64 {
+pub fn write(bytes: &[u8]) -> i64 {
     if !es_root() { return -1; } // EPERM
-    if bytes.len() > MAX_ORDEN { return -7; } // E2BIG
-    let texto = String::from_utf8_lossy(bytes);
-    let orden = texto.trim();
-    if orden.is_empty() { return bytes.len() as i64; }
-    if OCUPADO.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+    if bytes.len() > MAX_COMMAND { return -7; } // E2BIG
+    let text = String::from_utf8_lossy(bytes);
+    let command = text.trim();
+    if command.is_empty() { return bytes.len() as i64; }
+    if BUSY.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
         return -16; // EBUSY
     }
     {
-        let mut s = SALIDA.lock();
+        let mut s = OUTPUT.lock();
         s.bytes.clear();
-        s.leido = 0;
+        s.read_pos = 0;
     }
-    let (nombre, args) = match orden.split_once(char::is_whitespace) {
+    let (name, args) = match command.split_once(char::is_whitespace) {
         Some((n, a)) => (n, a.trim()),
-        None => (orden, ""),
+        None => (command, ""),
     };
     {
-        let _linea = serial::block();
+        let _line = serial::block();
         serial::write_str("[RECUPERACION] orden '");
-        serial::write_str(nombre);
+        serial::write_str(name);
         serial::write_str("' pid=");
         serial::write_usize(crate::process::current_pid() as usize);
         serial::write_str("\n");
     }
-    match nombre {
+    match name {
         "install" | "instalar" => {
             // La copia lee la raíz en crudo: primero, lo diferido del ext2 al disco.
             if args.split_whitespace().nth(1) == Some("confirmar") {
                 let _ = crate::drivers::storage::vfs::sync_all();
             }
-            crate::drivers::storage::installer::cmd_install_with(args, &mut |l| anadir(&l), &mut ceder);
+            crate::drivers::storage::installer::cmd_install_with(args, &mut |l| push_output(&l), &mut yield_cpu);
         }
         "persistencia" | "persistence" =>
-            crate::drivers::storage::installer::cmd_persistence(args).iter().for_each(|l| anadir(l)),
-        "dmesg" => crate::system::dmesg::orden_dmesg(args).iter().for_each(|l| anadir(l)),
-        "depuracion" | "debug" => crate::system::dmesg::orden_depuracion(args).iter().for_each(|l| anadir(l)),
-        "ayuda" | "help" => ayuda().iter().for_each(|l| anadir(l)),
-        otro => {
-            anadir(&alloc::format!("Orden desconocida: {}", otro));
-            ayuda().iter().for_each(|l| anadir(l));
+            crate::drivers::storage::installer::cmd_persistence(args).iter().for_each(|l| push_output(l)),
+        "dmesg" => crate::system::dmesg::dmesg_command(args).iter().for_each(|l| push_output(l)),
+        "depuracion" | "debug" => crate::system::dmesg::debug_command(args).iter().for_each(|l| push_output(l)),
+        "ayuda" | "help" => help().iter().for_each(|l| push_output(l)),
+        other => {
+            push_output(&alloc::format!("Orden desconocida: {}", other));
+            help().iter().for_each(|l| push_output(l));
         }
     }
-    OCUPADO.store(false, Ordering::SeqCst);
+    BUSY.store(false, Ordering::SeqCst);
     bytes.len() as i64
 }
 
-fn ayuda() -> Vec<&'static str> {
+fn help() -> Vec<&'static str> {
     alloc::vec![
         "Ordenes:",
         "  install [N [confirmar]]          instalar Portix en el disco N",

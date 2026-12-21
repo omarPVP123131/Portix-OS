@@ -2561,7 +2561,7 @@ class PortixHeadlessRunner:
 
     def verificar_consola_anfitrion(self):
         """[T-112] El intérprete VT de la consola de texto (ui/vt.rs) y su repintado por diferencias
-        (ui/pantalla_vt.rs) compilados y probados en el anfitrión: TEST 3181, 4021, 4023 y 4024 (los
+        (ui/vt_screen.rs) compilados y probados en el anfitrión: TEST 3181, 4021, 4023 y 4024 (los
         que T-105 L6 borró por nombrarlos sin probarlos), con scripts/test_t112_consola_host.py."""
         if not self._seccion_activa():
             return

@@ -129,7 +129,7 @@ La CI (`.github/workflows/build.yml`) activa `PORTIX_EXIGIR_BASE=1` y
 ## 5. Cómo funciona por dentro
 
 - **Lanzamiento** — `Ctrl+Alt+T` en el bucle principal (`kernel/src/main.rs`)
-  llama a `ui::terminal_r3::sesion`, que busca el programa en `/bin`,
+  llama a `ui::terminal_r3::session`, que busca el programa en `/bin`,
   `/usr/bin` y `/usr/local/bin`, crea el proceso Ring 3 y bloquea la consola
   hasta que termina. La Terminal de `portix-wm` lanza bash en un pty
   (`userland/bin/portix-wm/src/pty_session.rs`).
@@ -138,7 +138,7 @@ La CI (`.github/workflows/build.yml`) activa `PORTIX_EXIGIR_BASE=1` y
   16/256/24 bits, pantalla alternativa `?1049`, modos `?1`, `?7`, `?25`, y
   responde a DSR/DA. La consola del núcleo (`ui/terminal_r3.rs`) lo pinta en
   una rejilla de celdas 8×16 sobre todo el framebuffer, solo las celdas que
-  cambian (`ui/pantalla_vt.rs`); la Terminal de `portix-wm` usa el mismo
+  cambian (`ui/vt_screen.rs`); la Terminal de `portix-wm` usa el mismo
   fichero. `TIOCGWINSZ` devuelve el tamaño real de la rejilla. La salida sigue
   copiándose al puerto serie (la suite la lee).
 - **Teclado** — las teclas especiales se traducen a secuencias xterm. La

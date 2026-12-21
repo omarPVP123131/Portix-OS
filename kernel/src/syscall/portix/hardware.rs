@@ -187,9 +187,9 @@ pub(in crate::syscall) fn sys_mmap_device(phys: usize, size: usize) -> i64 {
         let m = *crate::graphics::driver::framebuffer::FB_MODE.lock();
         let fb = m.phys as usize;
         if m.width != 0 && fb != 0 && phys <= fb && fb < phys + pages * paging::PAGE_SIZE {
-            crate::ui::terminal_r3::ceder_pantalla(process::current_pid());
+            crate::ui::terminal_r3::hand_over_screen(process::current_pid());
             // [T-112 L2] La sesión de escritorio de init, o un programa que se la quita.
-            crate::ui::escritorio::al_mapear_pantalla(process::current_pid());
+            crate::ui::desktop::on_screen_mapped(process::current_pid());
         }
     }
 
@@ -213,13 +213,13 @@ pub(in crate::syscall) fn sys_read_device(fd: i32, buf: usize, count: usize, inf
         process::DeviceType::Recovery => {
             // [T-111 L3] Nunca bloquea: lo pendiente de la última orden, o 0. Sólo root, como la
             // escritura (un descriptor heredado tras bajar de privilegios no lee la salida).
-            if !crate::system::recuperacion::es_root() { return (-1, 0); } // EPERM
+            if !crate::system::recovery::es_root() { return (-1, 0); } // EPERM
             // Por trozos de 256 B: un búfer de 4 KiB en la pila pasaba del presupuesto de la ruta
             // de `read` (scripts/stack_frames.py).
             let mut tmp = [0u8; 256];
             let mut total = 0usize;
             while total < count {
-                let n = crate::system::recuperacion::leer(&mut tmp[..(count - total).min(256)]);
+                let n = crate::system::recovery::read(&mut tmp[..(count - total).min(256)]);
                 if n == 0 { break; }
                 if paging::copy_to_user(buf + total, &tmp[..n]).is_err() {
                     return (if total > 0 { total as i64 } else { -14 }, 0);

@@ -323,7 +323,7 @@ pub(super) fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                 if copied == 0 { break; }
                 serial::write_bytes_user(&kbuf[..copied]);
                 // [TERM-R3] Terminal real del escritorio (framebuffer) si hay sesión.
-                crate::ui::terminal_r3::escribir(&kbuf[..copied]);
+                crate::ui::terminal_r3::write(&kbuf[..copied]);
                 total_copied += copied;
             }
             Err(()) => {
@@ -380,7 +380,7 @@ fn sys_write_device(_fd: i32, buf: usize, count: usize, info: &process::DeviceIn
             let mut kbuf = [0u8; 257];
             let n = count.min(kbuf.len());
             if paging::copy_from_user(&mut kbuf[..n], buf, n).is_err() { return -14; }
-            match crate::system::recuperacion::escribir(&kbuf[..n]) {
+            match crate::system::recovery::write(&kbuf[..n]) {
                 r if r < 0 => r,
                 _ => count as i64,
             }
@@ -418,7 +418,7 @@ fn sys_write_device(_fd: i32, buf: usize, count: usize, info: &process::DeviceIn
                     Ok(copied) => {
                         if copied == 0 { break; }
                         serial::write_bytes_user(&kbuf[..copied]);
-                        crate::ui::terminal_r3::escribir(&kbuf[..copied]);
+                        crate::ui::terminal_r3::write(&kbuf[..copied]);
                         total += copied;
                     }
                     Err(()) => {

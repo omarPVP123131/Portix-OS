@@ -135,79 +135,79 @@
     "solo_en": "let msg = b\"ARG-AL-BORDE-OK\\0\";"
    },
    "Consola de texto del nucleo (VT a pantalla completa): 100% PASS": {
-    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "fichero": "kernel/src/console/terminal/commands/console_test.rs",
     "guardas": [
      "if r.is_ok() {"
     ]
    },
    "Pantalla: la consola cubre la pantalla entera": {
-    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "fichero": "kernel/src/console/terminal/commands/console_test.rs",
     "guardas": [
      "if ok(1) {"
     ]
    },
    "Colores: SGR 30-37 (texto) y 40-47 (fondo) con la paleta xterm": {
-    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "fichero": "kernel/src/console/terminal/commands/console_test.rs",
     "guardas": [
      "if ok(2) {"
     ]
    },
    "Cursor: CSI fila;col H y movimientos relativos A B C D": {
-    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "fichero": "kernel/src/console/terminal/commands/console_test.rs",
     "guardas": [
      "if ok(3) {"
     ]
    },
    "Borrado: CSI 2J (pantalla) y CSI K (linea)": {
-    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "fichero": "kernel/src/console/terminal/commands/console_test.rs",
     "guardas": [
      "if ok(4) {"
     ]
    },
    "Pantalla alterna (?1049) y region de desplazamiento": {
-    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "fichero": "kernel/src/console/terminal/commands/console_test.rs",
     "guardas": [
      "if ok(5) {"
     ]
    },
    "Consola del nucleo: cada linea llega a la pantalla con su color": {
-    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "fichero": "kernel/src/console/terminal/commands/console_test.rs",
     "guardas": [
      "if ok(6) {"
     ]
    },
    "Prompt y eco de lo tecleado, con retroceso": {
-    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "fichero": "kernel/src/console/terminal/commands/console_test.rs",
     "guardas": [
      "if ok(7) {"
     ]
    },
    "Paso a graficos y vuelta al texto: se repinta entera": {
-    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "fichero": "kernel/src/console/terminal/commands/console_test.rs",
     "guardas": [
      "if ok(8) {"
     ]
    },
    "Repintado: una linea nueva mueve la pantalla y no repinta el resto": {
-    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "fichero": "kernel/src/console/terminal/commands/console_test.rs",
     "guardas": [
      "if ok(9) {"
     ]
    },
    "Programas: la salida de /bin/uname llega a la pantalla": {
-    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "fichero": "kernel/src/console/terminal/commands/console_test.rs",
     "guardas": [
      "if ok(10) {"
     ]
    },
    "Informes: CSI 6n responde la posicion del cursor": {
-    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "fichero": "kernel/src/console/terminal/commands/console_test.rs",
     "guardas": [
      "if ok(11) {"
     ]
    },
    "Autoajuste y tabulador OK": {
-    "fichero": "kernel/src/console/terminal/commands/consola.rs",
+    "fichero": "kernel/src/console/terminal/commands/console_test.rs",
     "guardas": [
      "if ok(12) {"
     ]

@@ -80,8 +80,8 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         let sample_rsp = unsafe { core::ptr::read_volatile((current_rsp + 400) as *const u64) };
         let pid = crate::arch::percpu::pid_actual();
         // [85ª, defecto 20] RIP interrumpido en el peor hueco del PIT (quién tenía IF=0).
-        if crate::time::pit::IRQ0_HUECO_NUEVO.swap(0, core::sync::atomic::Ordering::Relaxed) != 0 {
-            crate::time::pit::IRQ0_SITIO_RIP.store(sample_rip, core::sync::atomic::Ordering::Relaxed);
+        if crate::time::pit::IRQ0_GAP_NEW.swap(0, core::sync::atomic::Ordering::Relaxed) != 0 {
+            crate::time::pit::IRQ0_SITE_RIP.store(sample_rip, core::sync::atomic::Ordering::Relaxed);
         }
         // [T-256] Cada CPU muestrea a su proceso actual. Antes sólo el BSP: un
         // proceso que corría entero en un AP no dejaba ni una muestra (la CI vio

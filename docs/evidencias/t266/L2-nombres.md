@@ -90,4 +90,5 @@ sacar lo acumulado es `take`.
 - En la zona no queda ninguna entrada de la deuda de nombres ni ningún nombre de fichero en español.
 - La deuda de nombres baja de 7 228 a 6 757 y la de nombres de fichero, de 201 a 195. La de
   `// SAFETY:` sigue en 649 y la de tamaño en 8.
-- Pendiente: certificar con la suite completa en CI.
+- La parte 1 quedó certificada con la suite completa en la CI: **3305/3305/0**, run 50719948357, `4ddda97`.
+- Suite completa en la CI: **3305/3305/0**, run 50722325989, `b63a58d`, con todos los jobs al primer intento. T-266 queda hecho.

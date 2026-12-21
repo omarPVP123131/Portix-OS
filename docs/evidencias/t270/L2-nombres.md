@@ -94,4 +94,4 @@ comentarios y los nombres de los ficheros.
 - La zona sale de la deuda de nombres: ningún nombre en español en `userland/bin/test_posix/`.
 - La deuda de nombres baja de 5 824 a 5 039; la de nombres de fichero sigue en 192.
 - La parte 1 quedó certificada con la suite completa en la CI: **3305/3305/0**, run 50745729690, `c99eabc`.
-- Pendiente: certificar esta parte con la suite completa y cerrar T-270.
+- Suite completa en la CI: **3305/3305/0**, run 50750366976, `a347e53`, con todos los jobs al primer intento. T-270 queda hecho.

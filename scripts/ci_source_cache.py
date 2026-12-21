@@ -8,12 +8,12 @@ y ponerles a todos una fecha antigua sería peor: no vería los cambios.
 
 Este script hace que la fecha diga la verdad sobre el CONTENIDO:
 
-    python3 scripts/ci_source_cache.py restaurar   # tras restaurar la caché
+    python3 scripts/ci_source_cache.py restore   # tras restaurar la caché
     python3 scripts/build.py --no-run
-    python3 scripts/ci_source_cache.py guardar     # antes de guardarla
+    python3 scripts/ci_source_cache.py save      # antes de guardarla
 
-`guardar` apunta el SHA-256 de cada fichero versionado en un manifiesto que
-viaja dentro de la caché (kernel/target/.portix-fuentes.json). `restaurar` pone
+`save` apunta el SHA-256 de cada fichero versionado en un manifiesto que
+viaja dentro de la caché (kernel/target/.portix-fuentes.json). `restore` pone
 una fecha fija y antigua (2000-01-01) a los ficheros cuyo contenido coincide con
 el manifiesto, más antigua que todo lo compilado, y deja con la fecha de ahora
 los que cambiaron o son nuevos: cargo sólo recompila lo que depende de ellos.
@@ -85,9 +85,9 @@ def restaurar() -> int:
     return 0
 
 
-# Diagnóstico: por qué cargo recompila con la caché restaurada. `restaurar`
+# Diagnóstico: por qué cargo recompila con la caché restaurada. `restore`
 # guarda las huellas de cada unidad (fingerprint/*.json: rustc, target,
-# profile, rustflags, config…) y la fecha de su dep-info; `guardar` las compara
+# profile, rustflags, config…) y la fecha de su dep-info; `save` las compara
 # tras el build y dice qué campo cambió, o «fecha» si la huella es la misma.
 OBJETIVOS = ("kernel/target", "userland/target", "boot/efi/target")
 HUELLAS = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "portix-huellas.json"
@@ -130,10 +130,10 @@ def comparar_huellas() -> None:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2 or argv[1] not in ("guardar", "restaurar"):
+    if len(argv) != 2 or argv[1] not in ("save", "restore"):
         print(__doc__)
         return 2
-    if argv[1] == "restaurar":
+    if argv[1] == "restore":
         HUELLAS.write_text(json.dumps(huellas()))
         return restaurar()
     if os.environ.get("GITHUB_ACTIONS") == "true":

@@ -7,10 +7,10 @@ que T-105 L6 borró sin probar: zonas de la barra de título, botones y área de
 y foco con clic, Tab, menú y barra de tareas; maximizar y restaurar con `orig_*`; arrastre y
 límites del puntero; mosaico sin solapes; mezcla alfa.
 
-Con `--antes [fichero]` compila otra versión con la misma API (por defecto la copia de
+Con `--before [fichero]` compila otra versión con la misma API (por defecto la copia de
 `docs/evidencias/t111/ventanas_antes.rs`, la lógica de `ebb3427`) y enseña qué pruebas fallan.
 [T-268] La lógica vive ahora en `window_logic.rs`, con los nombres en inglés: la versión de
-`--antes` se compila tras cambiar sus nombres viejos por los de `OLD_NAMES`.
+`--before` se compila tras cambiar sus nombres viejos por los de `OLD_NAMES`.
 """
 from __future__ import annotations
 
@@ -525,7 +525,7 @@ class LogicaDeVentanas(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "--antes":
+    if len(sys.argv) > 1 and sys.argv[1] == "--before":
         estado, salida = resultados(Path(sys.argv[2]) if len(sys.argv) > 2 else ANTES)
         print(salida)
         for titulo, bien, detalle in por_titulo(estado):

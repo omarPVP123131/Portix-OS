@@ -26,7 +26,7 @@ distribución que usa `pkg deb-add` dentro del sistema:
 
   1. `InRelease` se verifica con `gpgv` contra `userland/etc/deb-keys/` (las
      mismas claves que confía `pkg`). Sin `gpgv` sólo se avisa, salvo que
-     `PORTIX_EXIGIR_FIRMA=1` (la CI lo activa) convierta el aviso en error.
+     `PORTIX_REQUIRE_SIGNATURE=1` (la CI lo activa) convierta el aviso en error.
   2. `Packages.xz` se comprueba contra el SHA-256 del `InRelease`.
   3. Cada `.deb` se comprueba contra el SHA-256 del índice antes de extraerse.
 
@@ -35,7 +35,7 @@ Debian, Ubuntu (runners de GitHub) o cualquier anfitrión con Python 3.9+.
 Los .deb quedan en `build/cache-base/` (regenerable, ignorado por git).
 
 Uso directo (normalmente lo invoca build.py):
-    python3 scripts/base_packages.py --destino build/rootfs-ext2
+    python3 scripts/base_packages.py --dest build/rootfs-ext2
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 CACHE = Path(os.environ.get("PORTIX_CACHE_BASE", RAIZ / "build" / "cache-base"))
 CLAVES = RAIZ / "userland" / "etc" / "deb-keys"
 
-ESPEJO = os.environ.get("PORTIX_ESPEJO_DEBIAN", "https://deb.debian.org/debian")
+ESPEJO = os.environ.get("PORTIX_DEBIAN_MIRROR", "https://deb.debian.org/debian")
 SUITE = "trixie"
 COMPONENTE = "main"
 ARCH = "amd64"
@@ -244,13 +244,13 @@ def _desarmar(asc: str) -> bytes:
 
 
 def verificar_inrelease(inrelease: bytes) -> None:
-    exigir = os.environ.get("PORTIX_EXIGIR_FIRMA") == "1"
+    exigir = os.environ.get("PORTIX_REQUIRE_SIGNATURE") == "1"
     gpgv = shutil.which("gpgv")
     claves = sorted(CLAVES.glob("*.asc"))
     if not gpgv or not claves:
         msg = "gpgv o claves ausentes: InRelease SIN verificar (sólo SHA-256 por paquete)"
         if exigir:
-            raise SystemExit(f"[BASE] ERROR: {msg} y PORTIX_EXIGIR_FIRMA=1")
+            raise SystemExit(f"[BASE] ERROR: {msg} y PORTIX_REQUIRE_SIGNATURE=1")
         log(f"AVISO: {msg}")
         return
     with tempfile.TemporaryDirectory(prefix="portix-gpgv-") as tmp:
@@ -515,10 +515,10 @@ def inyectar(destino: Path, paquetes: list[str] | None = None) -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--destino", required=True, help="árbol de la raíz ext2 (build/rootfs-ext2)")
-    ap.add_argument("--paquete", action="append", help="paquete extra (repetible)")
+    ap.add_argument("--dest", required=True, help="árbol de la raíz ext2 (build/rootfs-ext2)")
+    ap.add_argument("--package", action="append", help="paquete extra (repetible)")
     a = ap.parse_args()
-    inyectar(Path(a.destino), PAQUETES + (a.paquete or []))
+    inyectar(Path(a.dest), PAQUETES + (a.package or []))
     return 0
 
 

@@ -17,7 +17,7 @@ log="$salida/sonda.log"
 echo "::notice title=sonda doom::límite $limite; imagen build/dist/portix.img"
 timeout --signal=INT --kill-after=60s "$limite" \
   python3 -u scripts/probe_doom.py --img build/dist/portix.img \
-  --cache-local --evidencias "$salida" 2>&1 | tee "$log"
+  --cache-local --evidence "$salida" 2>&1 | tee "$log"
 rc=${PIPESTATUS[0]}
 [ "$rc" = 124 ] && echo "::error title=sonda doom::cortada por el límite de $limite"
 

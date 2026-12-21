@@ -115,13 +115,13 @@ La extracción es Python puro (`ar` + `tar`), sin `dpkg`.
 
 | Variable / opción | Efecto |
 |---|---|
-| `--sin-base` | `build.py` no inyecta bash/nano (imagen como la de v1.0.0) |
-| `PORTIX_EXIGIR_BASE=1` | si la inyección falla, la construcción falla (si no, sólo avisa) |
-| `PORTIX_EXIGIR_FIRMA=1` | sin `gpgv` o con firma inválida, error en vez de aviso |
+| `--no-base` | `build.py` no inyecta bash/nano (imagen como la de v1.0.0) |
+| `PORTIX_REQUIRE_BASE=1` | si la inyección falla, la construcción falla (si no, sólo avisa) |
+| `PORTIX_REQUIRE_SIGNATURE=1` | sin `gpgv` o con firma inválida, error en vez de aviso |
 | `PORTIX_CACHE_BASE=<dir>` | caché de `.deb` (por defecto `build/cache-base/`, ignorado por git) |
 
-La CI (`.github/workflows/build.yml`) activa `PORTIX_EXIGIR_BASE=1` y
-`PORTIX_EXIGIR_FIRMA=1`: ninguna imagen publicada sale sin bash ni con un
+La CI (`.github/workflows/build.yml`) activa `PORTIX_REQUIRE_BASE=1` y
+`PORTIX_REQUIRE_SIGNATURE=1`: ninguna imagen publicada sale sin bash ni con un
 índice sin firma válida.
 
 ---

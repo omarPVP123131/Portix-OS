@@ -21,14 +21,14 @@ fuera: son históricas.
   nombre en español, falla.
 
 Las dos deudas solo bajan. Cuando una zona se reordena (T-261 … T-272), sus entradas salen con
-`--actualizar-deuda`, que quita lo que ya no está y baja los tamaños, pero nunca añade nada.
+`--update-debt`, que quita lo que ya no está y baja los tamaños, pero nunca añade nada.
 
 Uso:
   python3 scripts/code_order.py                      comprueba (lo ejecuta check_repo.py)
-  python3 scripts/code_order.py --actualizar-deuda   quita de las deudas lo que ya se arregló
-  python3 scripts/code_order.py --congelar           rehace las deudas desde cero (solo T-260 o con
+  python3 scripts/code_order.py --update-debt   quita de las deudas lo que ya se arregló
+  python3 scripts/code_order.py --freeze           rehace las deudas desde cero (solo T-260 o con
                                                      una decisión del usuario apuntada en RFC-0026)
-  python3 scripts/code_order.py --fichero RUTA       lista los identificadores en español de RUTA
+  python3 scripts/code_order.py --file RUTA       lista los identificadores en español de RUTA
 """
 from __future__ import annotations
 
@@ -368,15 +368,15 @@ def line_count(path: Path) -> int:
 DEBT_HEADER_NAMES = """# Deuda congelada de nombres en español (T-260, RFC-0026). Una línea por fichero:
 # «ruta: identificador identificador …». Solo baja: un identificador en español que no esté en
 # ninguna línea hace fallar scripts/code_order.py. Cuando una zona se renombra, sus nombres salen
-# con --actualizar-deuda. No se edita a mano para añadir.
+# con --update-debt. No se edita a mano para añadir.
 """
 DEBT_HEADER_SIZE = """# Deuda congelada de tamaño (T-260, RFC-0026): ficheros de más de 800 líneas, con las que
 # tenían al congelarse. No pueden crecer; salen de aquí cuando su zona se reordena
-# (scripts/code_order.py --actualizar-deuda).
+# (scripts/code_order.py --update-debt).
 """
 DEBT_HEADER_FILES = """# Deuda congelada de nombres de fichero en español (T-280, RFC-0026). Una línea por fichero:
 # «ruta: palabras». Solo baja: un fichero nuevo, o renombrado, con una palabra en español en su nombre o
-# en el de sus directorios hace fallar scripts/code_order.py. Salen con --actualizar-deuda cuando su zona
+# en el de sus directorios hace fallar scripts/code_order.py. Salen con --update-debt cuando su zona
 # los renombra (T-266, T-269 … T-272, T-281). No se edita a mano para añadir.
 """
 
@@ -482,7 +482,7 @@ def problems(result: Scan, names_debt: dict[str, set[str]], size_debt: dict[str,
 
 
 def stale_debt(result: Scan, names_debt: dict[str, set[str]], size_debt: dict[str, int]) -> int:
-    """Entradas de las deudas que ya no hacen falta (lo que quitaría --actualizar-deuda)."""
+    """Entradas de las deudas que ya no hacen falta (lo que quitaría --update-debt)."""
     stale = 0
     for rel, names in names_debt.items():
         stale += len(names - set(result.names.get(rel, {})))
@@ -522,14 +522,14 @@ def frozen_debt(result: Scan):
 
 
 def main(argv: list[str]) -> int:
-    if argv[:1] == ["--fichero"] and len(argv) == 2:
+    if argv[:1] == ["--file"] and len(argv) == 2:
         path = (ROOT / argv[1]).resolve()
         for name, line in sorted(spanish_identifiers(path, load_lexicon()).items(), key=lambda kv: kv[1]):
             print(f"{line}: {name}")
         return 0
     result = scan()
     names_debt, size_debt, file_debt = read_names_debt(), read_size_debt(), read_file_names_debt()
-    if argv == ["--congelar"]:
+    if argv == ["--freeze"]:
         names, sizes = frozen_debt(result)
         write_names_debt(names)
         write_size_debt(sizes)
@@ -537,7 +537,7 @@ def main(argv: list[str]) -> int:
         print(f"[INFO] deuda congelada: {sum(map(len, names.values()))} identificadores en {len(names)} ficheros, "
               f"{len(sizes)} ficheros de más de {MAX_LINES} líneas")
         return 0
-    if argv == ["--actualizar-deuda"]:
+    if argv == ["--update-debt"]:
         names, sizes = reduced_debt(result, names_debt, size_debt)
         before = sum(map(len, names_debt.values())), len(size_debt)
         write_names_debt(names)
@@ -559,7 +559,7 @@ def main(argv: list[str]) -> int:
     if failures:
         return 1
     stale = stale_debt(result, names_debt, size_debt) + sum(1 for rel in file_debt if rel not in result.paths)
-    note = f"; {stale} entradas ya arregladas (quítalas con --actualizar-deuda)" if stale else ""
+    note = f"; {stale} entradas ya arregladas (quítalas con --update-debt)" if stale else ""
     print(f"[PASS] Orden del código: ningún nombre nuevo en español ni fichero de más de {MAX_LINES} líneas "
           f"fuera de la deuda (nombres: {sum(map(len, names_debt.values()))} en {len(names_debt)} ficheros; "
           f"tamaño: {len(size_debt)} ficheros; nombres de fichero en español: {len(file_debt)}){note}")

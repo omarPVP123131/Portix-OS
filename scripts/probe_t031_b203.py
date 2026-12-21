@@ -101,10 +101,10 @@ def ejecutar(vm, argumentos, limite=90):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--limite", type=int, default=90, help="segundos por caso")
-    ap.add_argument("--casos", default="", help="lista separada por comas")
-    ap.add_argument("--arranque", type=int, default=420, help="segundos para llegar a la consola")
-    ap.add_argument("--conservar", action="store_true", help="no borrar la copia privada")
+    ap.add_argument("--limit", type=int, default=90, help="segundos por caso")
+    ap.add_argument("--cases", default="", help="lista separada por comas")
+    ap.add_argument("--boot", type=int, default=420, help="segundos para llegar a la consola")
+    ap.add_argument("--keep", action="store_true", help="no borrar la copia privada")
     args = ap.parse_args()
 
     if DEBUGFS is None:
@@ -120,7 +120,7 @@ def main():
     print(f"[INFO] BIOS={IMAGEN.name} SHA-256={sha256(IMAGEN)}", flush=True)
     print(f"[INFO] fixture SHA-256={sha256(BINARIO)} bytes={BINARIO.stat().st_size}", flush=True)
 
-    seleccion = [c for c in CASOS if not args.casos or c[0] in args.casos.split(",")]
+    seleccion = [c for c in CASOS if not args.cases or c[0] in args.cases.split(",")]
 
     copia = copia_privada(IMAGEN)
     total = None
@@ -138,7 +138,7 @@ def main():
         vm = Vm(copia, None)
         aprobados = 0
         try:
-            espera = args.arranque
+            espera = args.boot
             # El prompt no se reimprime hasta que llega entrada: se espera el
             # escritorio y la carga de init, y se envía una línea vacía. El
             # veredicto NO depende del eco del prompt.
@@ -165,7 +165,7 @@ def main():
             vm.leer(1)
 
             for etiqueta, argumentos, patron, esperado in seleccion:
-                texto, codigo = ejecutar(vm, argumentos, args.limite)
+                texto, codigo = ejecutar(vm, argumentos, args.limit)
                 hay_error = "[T034-ERROR]" in texto
                 patron_ok = re.search(patron, texto) is not None
                 extra_ok = True
@@ -206,7 +206,7 @@ def main():
         finally:
             vm.detener()
     finally:
-        if not args.conservar:
+        if not args.keep:
             copia.unlink(missing_ok=True)
 
     casos = len(seleccion) + 2

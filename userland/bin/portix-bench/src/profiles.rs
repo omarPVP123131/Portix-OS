@@ -68,7 +68,7 @@ pub(super) fn linux_syscall3(nr: u64, a1: u64, a2: u64, a3: u64) -> i64 {
 
 /// [2.2.0] Operaciones de metadatos de la línea base (las de px-bench), en
 /// ciclos TSC por operación, sobre `<dir>/meta.fijo`: stat, open+close y crear
-/// y borrar un fichero vacío. Con `kvm_profile.py --carga meta_muestras` el
+/// y borrar un fichero vacío. Con `kvm_profile.py --load meta_samples` el
 /// monitor toma además muestras del RIP: en qué funciones del núcleo se van.
 pub(super) fn metadata_ops(n: u64, dir: &str, only: &str) -> i32 {
     let path = |name: &str| -> Vec<u8> {

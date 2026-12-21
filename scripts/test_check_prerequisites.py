@@ -103,7 +103,7 @@ class Prerrequisitos(unittest.TestCase):
         g = mod.guion("Linux — Uno")
         self.assertIn("\nsudo instalar cosas\n", g)
         self.assertIn("python3 scripts/build.py --no-run\n", g)
-        self.assertIn("export PORTIX_EXIGIR_FIRMA=1", g)
+        self.assertIn("export PORTIX_REQUIRE_SIGNATURE=1", g)
         for a in mod.ARTEFACTOS:
             self.assertIn(f'test -s "{a}"', g)
         r = subprocess.run(["sh", "-n"], input=g, text=True, capture_output=True)

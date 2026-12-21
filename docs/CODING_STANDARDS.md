@@ -34,7 +34,7 @@ Linux ([RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md)).
   `// SAFETY:` por qué es correcto (obligatorio en lo nuevo y en lo que se toque, RFC-0024). El
   comentario va en las líneas justo encima del `unsafe` o de la sentencia que lo contiene (pueden
   mediar atributos u otras líneas de comentario, no una línea en blanco). Al documentar un bloque
-  de la deuda, `python3 scripts/check_rules.py --actualizar-deuda` lo quita de la lista; un
+  de la deuda, `python3 scripts/check_rules.py --update-debt` lo quita de la lista; un
   módulo que se queda sin deuda pasa a llevar `#![deny(clippy::undocumented_unsafe_blocks)]`.
   `kernel/src/mem/` y `kernel/src/syscall/` ya están enteros sin deuda (T-224).
 - Una estructura que cruza la frontera con el usuario como bytes se declara con

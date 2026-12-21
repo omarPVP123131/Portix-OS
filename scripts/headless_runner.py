@@ -85,7 +85,7 @@ RUN_IMAGENES = os.path.join(DIST_IMAGENES, "pruebas", "run")
 
 
 # [2.1.1] Suite rápida (cada push): secciones que no descargan ni compilan
-# toolchains. Patrones como los de --solo (subcadena del título, en minúsculas).
+# toolchains. Patrones como los de --only (subcadena del título, en minúsculas).
 # La certificación sigue siendo la suite completa.
 SECCIONES_RAPIDAS = [
     "kernel boot", "t-025", "terminal built-in", "ring-3 elf binary loader",
@@ -101,11 +101,11 @@ SECCIONES_RAPIDAS = [
 # "dependientes": si el trozo ejecuta las comprobaciones que leen lo que dejan
 # varias secciones (huella L2, T-001, L2b y las pruebas POSIX de toolchain).
 # [2.2.0] Seis trozos, repartidos con los tiempos de la CI con KVM (run
-# 46574972735, minutos de suite): base 4,8 (cargador ELF 2,0), ecosistema 4,4
-# (T-004 2,1), rust-hilos 3,7 (T-005b 3,1) y lenguajes 3,5 (Python y Java 1,2
-# cada uno). Base se parte en base + ring3 y lenguajes en lenguajes +
+# 46574972735, minutos de suite): base 4,8 (cargador ELF 2,0), ecosystem 4,4
+# (T-004 2,1), rust-threads 3,7 (T-005b 3,1) y languages 3,5 (Python y Java 1,2
+# cada uno). Base se parte en base + ring3 y languages en languages +
 # python-java; T-004 y T-005b no se pueden partir y marcan el mínimo.
-# Portix-Store va con ecosistema: lee el índice del `pkg update` de Real HTTP.
+# Portix-Store va con ecosystem: lee el índice del `pkg update` de Real HTTP.
 SECCIONES_RING3 = [
     "ring-3 elf binary loader", "decoupled ring-3 window protocol",
     "ring-3 cli", "ring-3 interactive",
@@ -114,17 +114,17 @@ TROZOS = {
     "base": {"secciones": [p for p in SECCIONES_RAPIDAS
                            if p != "posix conformance" and p not in SECCIONES_RING3], "dependientes": False},
     "ring3": {"secciones": SECCIONES_RING3, "dependientes": False},
-    "ecosistema": {"secciones": [
+    "ecosystem": {"secciones": [
         "real http ingest", "t-029", "t1 y t-001", "t1b", "t1c", "fase b.1",
         "t-002", "t-003", "t-004", "posix conformance",
     ], "dependientes": True},
-    "rust-hilos": {"secciones": [
+    "rust-threads": {"secciones": [
         "t-005b", "rust con hilos", "t-005 (", "t-017", "t-018", "t-031",
     ], "dependientes": False},
-    # [2.2.0] Portix-Store (0,5 min) sale de ecosistema, el trozo más largo
+    # [2.2.0] Portix-Store (0,5 min) sale de ecosystem, el trozo más largo
     # (5,8 min en el run 46599767478), al más corto (2,6): sólo necesita el
     # índice que deja el `pkg update` de Real HTTP, que viene con ella.
-    "lenguajes": {"secciones": [
+    "languages": {"secciones": [
         "c++ con hilos", "nasm (", "t-015/t-028",
         "consola de texto del nucleo", "advanced terminal",
         "real http ingest", "portix-store",
@@ -135,7 +135,7 @@ TROZOS = {
 # job tardaba 4,9 min detrás de la preparación, el arranque, el perfil y la red
 # (8,4 min el run). Unidos son exactamente SECCIONES_RAPIDAS. POSIX va detrás
 # de Real HTTP porque usa el índice y los paquetes que esa sección instala, como
-# en ecosistema en la completa.
+# en ecosystem en la completa.
 RAPIDA_TROZOS = {
     "base": [p for p in TROZOS["base"]["secciones"] if p != "real http ingest"],
     "ring3": SECCIONES_RING3 + ["real http ingest", "posix conformance"],
@@ -248,13 +248,13 @@ class PortixHeadlessRunner:
         self.silicon_discs = {}
         self.proc = None
         self.log = ""
-        # [b188] `--solo patron[,patron]`: ejecuta solo las secciones "[*] Validating ..."
+        # [b188] `--only patron[,patron]`: ejecuta solo las secciones "[*] Validating ..."
         # cuyo titulo contenga alguno de los patrones (mas el arranque). Herramienta de
         # desarrollo: el resultado NO certifica nada; la suite completa sigue siendo
         # obligatoria antes de cerrar un lote.
-        self.solo = None
-        self.rapida = False  # [2.1.1] --rapida: lista fija de secciones rápidas para cada push
-        self.trozo = None    # [2.1.1] --trozo: parte de la completa (ver TROZOS)
+        self.only = None
+        self.quick = False  # [2.1.1] --quick: lista fija de secciones rápidas para cada push
+        self.chunk = None    # [2.1.1] --chunk: parte de la completa (ver TROZOS)
         # Omitir las comprobaciones que dependen de secciones que no corren aquí
         # (rápida y trozos sin "dependientes"): ni PASS ni FAIL, cuentan como omitidas.
         self.omitir_dependientes = False
@@ -284,7 +284,7 @@ class PortixHeadlessRunner:
         self._reader_ultima = time.monotonic()
         self.stop_thread = False
         self.reader_thread = None
-        # [b188] En modo --solo, las secciones omitidas no registran resultados (ni PASS ni
+        # [b188] En modo --only, las secciones omitidas no registran resultados (ni PASS ni
         # FAIL): algunas comprobaciones del anfitrion escriben self.results[...] directamente.
         _runner = self
         class _Resultados(dict):
@@ -455,7 +455,7 @@ class PortixHeadlessRunner:
         le pide KeyUpdate; el runner escribe 'fin' en su stdin y el servidor lo
         envia cifrado con la clave YA rotada. Sin este proceso la prueba falla."""
         import subprocess
-        if not self._seccion_activa(): return  # [--solo] no dejar un s_server huerfano escuchando
+        if not self._seccion_activa(): return  # [--only] no dejar un s_server huerfano escuchando
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         tls_dir = os.path.join(base_dir, "build", "packages", "tls")
         crt, key = os.path.join(tls_dir, "ec-server.crt"), os.path.join(tls_dir, "ec-server.key")
@@ -1044,7 +1044,7 @@ class PortixHeadlessRunner:
     # ── [2.1.1] Sondas Rust que compila el rustc del anfitrión ───────────────
     # Se compilaban en serie, a mitad de la suite y con la VM parada esperando
     # (~80 s sólo t015/t028 en un anfitrión de 2 CPU), y también cuando su
-    # sección estaba omitida (--rapida, --solo). Ahora `precompilar_sondas`
+    # sección estaba omitida (--quick, --only). Ahora `precompilar_sondas`
     # lanza al empezar, en segundo plano, las de las secciones que van a
     # correr, y cada sección recoge su resultado. Mismos argumentos de rustc y
     # misma comprobación (código de salida y binario presente).
@@ -1072,7 +1072,7 @@ class PortixHeadlessRunner:
         if not _sh.which("rustc"):
             return
         pendientes = [n for n, t in self._SECCIONES_SONDA.items()
-                      if not self.solo or any(pat in t.lower() for pat in self.solo)]
+                      if not self.only or any(pat in t.lower() for pat in self.only)]
         if not pendientes:
             return
         ex = _cf.ThreadPoolExecutor(max_workers=1)  # una CPU: no frenar a la VM
@@ -1094,7 +1094,7 @@ class PortixHeadlessRunner:
 
     def wait_for_pattern(self, pattern, start_idx=0, timeout=12.0, ignorar_eco=None, regex=False):
         if not self._seccion_activa():
-            return False, ""  # [--solo] seccion omitida: no se espera nada
+            return False, ""  # [--only] seccion omitida: no se espera nada
         deadline = time.monotonic() + timeout
         visto = -1
         last_output = time.monotonic()
@@ -1129,7 +1129,7 @@ class PortixHeadlessRunner:
             return False, self.log[start_idx:]
 
     def _stdin_write(self, datos):
-        """[b190] Unica puerta hacia la consola serie del invitado. En modo --solo una
+        """[b190] Unica puerta hacia la consola serie del invitado. En modo --only una
         seccion omitida no debe teclear NADA (antes `_teclear`/^Z/^C se colaban aunque
         `send_command` se hubiera saltado el `run sh`, y la consola quedaba ocupada por un
         proceso leyendo stdin: la siguiente seccion activa fallaba entera)."""
@@ -1143,9 +1143,9 @@ class PortixHeadlessRunner:
         time.sleep(0.05)
 
     def _seccion_activa(self):
-        if not self.solo: return True
+        if not self.only: return True
         t = self.seccion_actual.lower()
-        return self.seccion_actual in ("arranque", "cierre") or any(p in t for p in self.solo)
+        return self.seccion_actual in ("arranque", "cierre") or any(p in t for p in self.only)
 
     def send_command(self, cmd_str):
         if not self._seccion_activa(): return
@@ -2627,7 +2627,7 @@ class PortixHeadlessRunner:
             if self.omitir_dependientes:
                 # Huella, T-001 y L2b leen lo que escriben secciones que la suite
                 # rápida no ejecuta: se omiten (no cuentan ni como PASS ni como FAIL).
-                print(f"  {YELLOW}[--rapida/--trozo] omitidas: huella L2, T-001 y L2b (dependen de secciones de otro trozo){RESET}")
+                print(f"  {YELLOW}[--quick/--chunk] omitidas: huella L2, T-001 y L2b (dependen de secciones de otro trozo){RESET}")
                 self.omitidas += 3
                 try: os.unlink(parte)
                 except OSError: pass
@@ -2726,8 +2726,8 @@ class PortixHeadlessRunner:
                 pass
         copia = getattr(self, "_img_copia", None)
         retirar = terminado
-        if copia and terminado and self.conservar and os.environ.get("PORTIX_CONSERVAR_IMG"):
-            destino = os.environ["PORTIX_CONSERVAR_IMG"]
+        if copia and terminado and self.conservar and os.environ.get("PORTIX_KEEP_IMG"):
+            destino = os.environ["PORTIX_KEEP_IMG"]
             try:
                 conservar_exclusivo(copia, destino)
                 print(f"[T-030] Imagen conservada en {destino}")
@@ -2899,9 +2899,9 @@ class PortixHeadlessRunner:
                 self.consola_al_arrancar = self._consola_al_frente()
             if not self.consola_al_arrancar:
                 print(f"{YELLOW}[WARN] El escritorio de init no aparecio o Ctrl+Alt+F2 no dejo la consola al frente.{RESET}")
-        # [b188] Cache local de paquetes (ver start_http_server). Activa salvo PORTIX_SIN_CACHE=1.
+        # [b188] Cache local de paquetes (ver start_http_server). Activa salvo PORTIX_NO_CACHE=1.
         # `pkg deb-add hello` (T-004) se ejecuta SIN cache: es la prueba de red real de extremo a extremo.
-        self.cache_pkgs = os.environ.get("PORTIX_SIN_CACHE", "") != "1"
+        self.cache_pkgs = os.environ.get("PORTIX_NO_CACHE", "") != "1"
         if self.cache_pkgs:
             self.send_command("mkdir /etc/pkg")
             time.sleep(0.3)
@@ -3427,7 +3427,7 @@ class PortixHeadlessRunner:
             print(f"    [DEBUG FAIL LOG]: linea [HH] = {m_hh.group(0) if m_hh else 'ausente'}")
         self.results[lbl_hh] = hh_ok
         # T-029 reemplaza las dos pruebas C propias por ejecución y aritmética
-        # de un ELF C REAL de Alpine, sin modificar. --solo T-029 incluye su
+        # de un ELF C REAL de Alpine, sin modificar. --only T-029 incluye su
         # descarga: omitir otra sección no puede fabricar un PASS.
         print("\n[*] Validating T-029 (BusyBox de Alpine descargado y ejecutado sin modificar):")
         idx_paquete_t029 = self.get_log_len()
@@ -4179,7 +4179,7 @@ class PortixHeadlessRunner:
             _i = self.get_log_len()
             self.send_command("cat /proc/smp")
             # [2.1.1] wait_for_pattern y no un bucle con sleep: en una sección
-            # omitida (--solo/--rapida) sleep no duerme y el bucle giraba 20 s.
+            # omitida (--only/--quick) sleep no duerme y el bucle giraba 20 s.
             self.wait_for_pattern("huecos_20 ", start_idx=_i, timeout=20)
             with self.log_lock:
                 _m = _re_h.search(r"huecos_20 (\d+) huecos_100 (\d+)", self.log[_i:])
@@ -4226,7 +4226,7 @@ class PortixHeadlessRunner:
                                 "[T028-RELOJ-PASS]",
                                 "T-028: con todos los demás procesos durmiendo el reloj sigue avanzando", timeout=120.0)
         # El guion corre con busybox de Alpine, que en la suite instala la sección
-        # Ingest. Si esta sección se ejecuta sola (`--solo`), se instala aquí para
+        # Ingest. Si esta sección se ejecuta sola (`--only`), se instala aquí para
         # que el resultado no dependa de lo que corriese antes.
         _idx_bb = self.get_log_len()
         self.send_command("run /bin/busybox true")
@@ -4235,7 +4235,7 @@ class PortixHeadlessRunner:
             _falta_bb = "ejecutable no encontrado" in self.log[_idx_bb:]
         if _falta_bb:
             # [2.1.1] Preparación, no comprobación: sólo pasa si T-029 no corrió antes
-            # (--solo, --trozo). Puntuarla hacía que el número de comprobaciones
+            # (--only, --chunk). Puntuarla hacía que el número de comprobaciones
             # dependiera del reparto. Si falla, el guion FIFO de abajo falla igual.
             _idx_inst = self.get_log_len()
             self.send_command("run pkg install busybox-static")
@@ -7918,7 +7918,7 @@ class PortixHeadlessRunner:
             self.results[etiqueta_fail] = False
 
         # Phase 5: Kernel Memory Integrity & Silent Fault Scan
-        self.seccion_actual = "cierre"  # [--solo] el cierre (anomalias, ext2, resumen) siempre se ejecuta
+        self.seccion_actual = "cierre"  # [--only] el cierre (anomalias, ext2, resumen) siempre se ejecuta
         print("\n[*] Kernel Memory Integrity & Silent Fault Scan:")
         # [T-025 E3a] tras TODA la suite (miles de syscalls, señales, hilos, excepciones, reinicios) el
         # contador de lecturas con GS inválido sigue a cero: ningún camino rompió el invariante swapgs.
@@ -8063,15 +8063,15 @@ class PortixHeadlessRunner:
         # ── [T-251] PILA DE NÚCLEO DESBORDADA A PROPÓSITO ─────────────────
         # Arranque aparte (el núcleo queda parado). Con el disco y con la ISO: T-244 fue
         # un desbordamiento en la ISO. Solo en el trozo base (o sin trozos).
-        if self.trozo in (None, "base"):
+        if self.chunk in (None, "base"):
             self.check_kernel_stack_guard()
 
         # ── [T-111 L3] INSTALAR EN UN DISCO DESDE EL MENÚ DE portix-wm ─────────
         # Arranque aparte con un disco IDE vacío (instalar lo borra). Con el disco (la ISO la
         # cubre install_check en la CI) y sólo en el trozo base (o sin trozos).
-        if not self.is_iso and self.trozo in (None, "base"):
-            # Con --trozo base, solo son las secciones del trozo: el filtro es sólo para --solo.
-            if self.trozo or not self.solo or any(p in self.INSTALAR_SECCION for p in self.solo):
+        if not self.is_iso and self.chunk in (None, "base"):
+            # Con --chunk base, solo son las secciones del trozo: el filtro es sólo para --only.
+            if self.chunk or not self.only or any(p in self.INSTALAR_SECCION for p in self.only):
                 self.check_instalar_desde_escritorio()
             else:
                 self.omitidas += len(self.INSTALAR_ETIQUETAS)
@@ -8082,7 +8082,7 @@ class PortixHeadlessRunner:
         # pero el kernel no encontraba la raíz y caía en [MODO DEGRADADO].
         # Ahora la raíz ext2 se monta desde /dev/nvme0n1p3, PID 1 sale de
         # ella y la consola responde. Sólo en el trozo base (o sin trozos).
-        if not self.is_iso and self.trozo in (None, "base"):
+        if not self.is_iso and self.chunk in (None, "base"):
             self._probar_raiz_nvme()
 
         failed_list = [k for k, v in self.results.items() if not v]
@@ -8096,9 +8096,9 @@ class PortixHeadlessRunner:
             _secc = lambda k: _re.sub(r"\x1b\[[0-9;]*m", "", self.seccion_de.get(k, "")).strip().removeprefix("[*] Validating ").rstrip(":")
             with open("build/resultados.json.tmp", "w", encoding="utf-8") as f:
                 _json.dump({
-                    "modo": "rapida" if self.rapida else ("trozo" if self.trozo else ("solo" if self.solo else "completa")),
-                    "trozo": self.trozo,
-                    "solo": self.solo or [],
+                    "modo": "rapida" if self.quick else ("trozo" if self.chunk else ("solo" if self.only else "completa")),
+                    "trozo": self.chunk,
+                    "solo": self.only or [],
                     "total": len(self.results),
                     "pasan": sum(1 for v in self.results.values() if v),
                     "omitidas": self.omitidas,
@@ -8123,12 +8123,12 @@ class PortixHeadlessRunner:
 
         print(f"{BOLD}{CYAN}----------------------------------------------------------------------{RESET}")
         print(f"  TOTAL: {total} | {GREEN}PASSED: {passed}{RESET} | {RED if failed else GREEN}FAILED: {failed}{RESET}")
-        if self.trozo:
-            print(f"  {YELLOW}TROZO {self.trozo}: {total} comprobaciones ({self.omitidas} omitidas, de otros trozos). Sólo certifica unido a los demás (scripts/merge_chunks.py).{RESET}")
-        elif self.rapida:
+        if self.chunk:
+            print(f"  {YELLOW}TROZO {self.chunk}: {total} comprobaciones ({self.omitidas} omitidas, de otros trozos). Sólo certifica unido a los demás (scripts/merge_chunks.py).{RESET}")
+        elif self.quick:
             print(f"  {YELLOW}SUITE RAPIDA: {total} comprobaciones de las secciones rapidas ({self.omitidas} omitidas). Sirve para cada push; NO certifica: la release exige la suite completa.{RESET}")
-        elif self.solo:
-            print(f"  {YELLOW}--solo {','.join(self.solo)}: {self.omitidas} comprobaciones OMITIDAS. Resultado parcial, NO certificable: la suite completa es obligatoria antes de cerrar.{RESET}")
+        elif self.only:
+            print(f"  {YELLOW}--only {','.join(self.only)}: {self.omitidas} comprobaciones OMITIDAS. Resultado parcial, NO certificable: la suite completa es obligatoria antes de cerrar.{RESET}")
         _pend = len(getattr(self, "pendientes", []))
         if _pend:
             print(f"  {YELLOW}PENDIENTES (no verificadas, fuera del computo): {_pend}{RESET}  -> ver [TEST n] PENDIENTE/SIN-SUSTRATO/RESUMEN-DE-EPOCA en build/posix_log.txt")
@@ -8157,7 +8157,7 @@ def ejecutar_con_limpieza(runner):
         return False
     except BaseException:
         # Una pasada incompleta nunca se convierte en PASS. El cierre guarda
-        # el serie, espera a QEMU y respeta PORTIX_CONSERVAR_IMG.
+        # el serie, espera a QEMU y respeta PORTIX_KEEP_IMG.
         try:
             runner.close()
         except Exception as exc:
@@ -8224,9 +8224,9 @@ def main():
     parser.add_argument("--iso", action="store_true", help="Boot as CD-ROM ISO")
     parser.add_argument("--timeout", type=int, default=30, help="Max test timeout")
     parser.add_argument("--verbose", "-v", action="store_true", help="Stream raw QEMU output")
-    parser.add_argument("--rapida", action="store_true", help="suite rapida para cada push: secciones de SECCIONES_RAPIDAS + el cierre. Sale 0 si todo lo ejecutado pasa; NO certifica")
-    parser.add_argument("--trozo", default=None, choices=sorted(TROZOS), help="parte de la suite completa (CI en paralelo). Sale 0 si todo lo ejecutado pasa; certifica sólo unido a los demás trozos con scripts/merge_chunks.py. Con --rapida, parte de la rápida (RAPIDA_TROZOS)")
-    parser.add_argument("--solo", default=None, help="[desarrollo] ejecutar solo las secciones cuyo titulo contenga estos patrones (coma): p. ej. --solo T-004,T-005. Resultado NO certificable")
+    parser.add_argument("--quick", action="store_true", help="suite rapida para cada push: secciones de SECCIONES_RAPIDAS + el cierre. Sale 0 si todo lo ejecutado pasa; NO certifica")
+    parser.add_argument("--chunk", default=None, choices=sorted(TROZOS), help="parte de la suite completa (CI en paralelo). Sale 0 si todo lo ejecutado pasa; certifica sólo unido a los demás trozos con scripts/merge_chunks.py. Con --quick, parte de la rápida (RAPIDA_TROZOS)")
+    parser.add_argument("--only", default=None, help="[desarrollo] ejecutar solo las secciones cuyo titulo contenga estos patrones (coma): p. ej. --only T-004,T-005. Resultado NO certificable")
     args = parser.parse_args()
 
     img_target = os.path.join(DIST_IMAGENES, "portix.iso") if args.iso else args.img
@@ -8267,30 +8267,30 @@ def main():
                 pass
         _print_base(*a, **k)
     builtins.print = _print_tiempos
-    if args.trozo and args.solo:
-        parser.error("--trozo no se combina con --solo")
-    if args.trozo and args.rapida:
-        if args.trozo not in RAPIDA_TROZOS:
-            parser.error(f"--rapida --trozo admite {', '.join(sorted(RAPIDA_TROZOS))}")
-        args.solo = ",".join(RAPIDA_TROZOS[args.trozo])
-        runner.rapida = True
+    if args.chunk and args.only:
+        parser.error("--chunk no se combina con --only")
+    if args.chunk and args.quick:
+        if args.chunk not in RAPIDA_TROZOS:
+            parser.error(f"--quick --chunk admite {', '.join(sorted(RAPIDA_TROZOS))}")
+        args.only = ",".join(RAPIDA_TROZOS[args.chunk])
+        runner.quick = True
         runner.omitir_dependientes = True
-    elif args.trozo:
-        args.solo = ",".join(TROZOS[args.trozo]["secciones"])
-        runner.trozo = args.trozo
-        runner.omitir_dependientes = not TROZOS[args.trozo]["dependientes"]
-    if args.rapida and not args.solo:
-        args.solo = ",".join(SECCIONES_RAPIDAS)
-        runner.rapida = True
+    elif args.chunk:
+        args.only = ",".join(TROZOS[args.chunk]["secciones"])
+        runner.chunk = args.chunk
+        runner.omitir_dependientes = not TROZOS[args.chunk]["dependientes"]
+    if args.quick and not args.only:
+        args.only = ",".join(SECCIONES_RAPIDAS)
+        runner.quick = True
         runner.omitir_dependientes = True
-    if args.solo:
-        runner.solo = [p.strip().lower() for p in args.solo.split(",") if p.strip()]
+    if args.only:
+        runner.only = [p.strip().lower() for p in args.only.split(",") if p.strip()]
         _print = builtins.print
         def _print_seccion(*a, **k):
             if a and isinstance(a[0], str) and "[*] Validating" in a[0]:
                 runner.seccion_actual = a[0]
                 if not runner._seccion_activa():
-                    _print(f"{YELLOW}[--solo] omitida:{RESET} {a[0].strip()}", **k); return
+                    _print(f"{YELLOW}[--only] omitida:{RESET} {a[0].strip()}", **k); return
             if not runner._seccion_activa():
                 return  # nada de lo que imprima una seccion omitida cuenta ni se muestra
             _print(*a, **k)
@@ -8301,10 +8301,10 @@ def main():
             # del puerto serie y los servidores siguen durmiendo de verdad
             if threading.current_thread() is not threading.main_thread() or runner._seccion_activa(): _sleep(t)
         time.sleep = _sleep_seccion
-        print(f"{YELLOW}[--solo] modo de desarrollo: solo secciones que contengan {runner.solo}; el resultado no certifica nada.{RESET}")
+        print(f"{YELLOW}[--only] modo de desarrollo: solo secciones que contengan {runner.only}; el resultado no certifica nada.{RESET}")
     runner.precompilar_sondas()  # [2.1.1] sondas Rust en segundo plano mientras arranca la VM
     success = ejecutar_con_limpieza(runner)
-    if args.solo and not (runner.rapida or runner.trozo): success = False  # nunca un exit 0 "certificable" en modo parcial
+    if args.only and not (runner.quick or runner.chunk): success = False  # nunca un exit 0 "certificable" en modo parcial
     sys.exit(0 if success else 1)
 
 if __name__ == "__main__":

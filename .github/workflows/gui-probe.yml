@@ -32,8 +32,8 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   PORTIX_JOBS: "4"
-  PORTIX_EXIGIR_BASE: "1"
-  PORTIX_EXIGIR_FIRMA: "1"
+  PORTIX_REQUIRE_BASE: "1"
+  PORTIX_REQUIRE_SIGNATURE: "1"
 
 jobs:
   sonda:

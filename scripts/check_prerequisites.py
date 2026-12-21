@@ -7,9 +7,9 @@ platforms.yml) lo ejecuta sin tocar en un contenedor limpio de ese sistema (o
 en un runner de macOS) y después construye Portix con `build.py --no-run`; así lo
 que dice la guía es lo que se prueba.
 
-  --listar              secciones, su estado y el entorno donde se prueban
-  --comprobar           la guía y la matriz del job dicen lo mismo (check_repo)
-  --guion SECCION       guion de shell para el job: el bloque de la sección,
+  --list              secciones, su estado y el entorno donde se prueban
+  --check           la guía y la matriz del job dicen lo mismo (check_repo)
+  --script SECCION       guion de shell para el job: el bloque de la sección,
                         la construcción y la comprobación de lo construido
 """
 from __future__ import annotations
@@ -96,7 +96,7 @@ def guion(titulo: str) -> str:
     return f"""# Generado por scripts/check_prerequisites.py (T-192): «{titulo}»
 set -eu
 # La firma de Debian del sistema base se exige: así se prueba que el gpgv de la guía funciona.
-export PORTIX_EXIGIR_FIRMA=1
+export PORTIX_REQUIRE_SIGNATURE=1
 # En un contenedor se es root y no hay sudo: la guía lo usa como lo usaría alguien con su cuenta.
 if [ "$(id -u)" = 0 ] && ! command -v sudo >/dev/null 2>&1; then sudo() {{ "$@"; }}; fi
 echo "::group::PREREQUISITES.md: {titulo}"
@@ -114,14 +114,14 @@ echo "[PASS] PREREQUISITES.md «{titulo}»: build completa ($(ls -l build/dist/p
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--listar", action="store_true")
-    g.add_argument("--comprobar", action="store_true")
-    g.add_argument("--guion", metavar="SECCION")
+    g.add_argument("--list", action="store_true")
+    g.add_argument("--check", action="store_true")
+    g.add_argument("--script", metavar="SECCION")
     a = ap.parse_args()
-    if a.guion:
-        sys.stdout.write(guion(a.guion))
+    if a.script:
+        sys.stdout.write(guion(a.script))
         return 0
-    if a.listar:
+    if a.list:
         mat = matriz()
         for titulo, cuerpo in secciones(GUIA.read_text(encoding="utf-8")).items():
             print(f"{titulo:45} {estado(cuerpo):11} {', '.join(mat.get(titulo, ['-']))}")

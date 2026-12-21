@@ -8,12 +8,12 @@ un commit propio, con «nightly» en el mensaje y la suite completa (`[suite com
 
 Uso:
   python3 scripts/toolchain.py               imprime el canal (p. ej. nightly-2026-12-15)
-  python3 scripts/toolchain.py --comprobar   falla si algo del repo pide otro nightly
-  python3 scripts/toolchain.py --comprobar-push
+  python3 scripts/toolchain.py --check   falla si algo del repo pide otro nightly
+  python3 scripts/toolchain.py --check-push
       en la CI: con la lista de commits del push en COMMITS_JSON (toJSON(github.event.commits))
       y el mensaje del último en MENSAJE_HEAD, falla si un commit cambia rust-toolchain.toml sin
       ser un commit propio de nightly o sin la suite completa.
-  python3 scripts/toolchain.py --instalar
+  python3 scripts/toolchain.py --install
       instala el nightly fijado con sus componentes y comprueba que quedó entero; si la descarga
       falla o deja un toolchain a medias («missing manifest», T-259), lo desinstala y lo reintenta
       (3 intentos). Lo usan todos los jobs de la CI que compilan Rust.
@@ -183,7 +183,7 @@ def main(argv: list[str]) -> int:
     if not argv:
         print(canal())
         return 0
-    if argv == ["--comprobar"]:
+    if argv == ["--check"]:
         fallos = problemas()
         for f in fallos:
             print(f"[FAIL] {f}")
@@ -191,7 +191,7 @@ def main(argv: list[str]) -> int:
             return 1
         print(f"[PASS] Nightly fijado: {canal()} en {FICHERO}, y nada pide otro")
         return 0
-    if argv == ["--comprobar-push"]:
+    if argv == ["--check-push"]:
         commits = json.loads(os.environ.get("COMMITS_JSON") or "[]") or []
         fallos = problemas_push(commits, os.environ.get("MENSAJE_HEAD", ""))
         for f in fallos:
@@ -201,7 +201,7 @@ def main(argv: list[str]) -> int:
             return 1
         print(f"[PASS] {len(commits)} commit(s) del push: ningún cambio de nightly mezclado ni sin la suite completa")
         return 0
-    if argv == ["--instalar"]:
+    if argv == ["--install"]:
         if install():
             return 0
         if os.environ.get("GITHUB_ACTIONS") == "true":

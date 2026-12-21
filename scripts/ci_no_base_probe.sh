@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# [T-248] El escritorio de la imagen sin base (build.py --sin-base) en la CI (RFC-0015).
+# [T-248] El escritorio de la imagen sin base (build.py --no-base) en la CI (RFC-0015).
 #
 #   scripts/ci_no_base_probe.sh LIMITE      p. ej.: scripts/ci_no_base_probe.sh 40m
 #
-# Arranca build/dist/portix.img (construida con --sin-base) con KVM y mide con
+# Arranca build/dist/portix.img (construida con --no-base) con KVM y mide con
 # scripts/probe_no_base.py que la Terminal abre /bin/sh, que una orden no sale repetida,
 # que una línea de 300 caracteres llega entera y que `pkg deb-add bash nano`, la orden que
 # da el aviso, funciona en esa Terminal y deja bash. Capturas, serie y log en
@@ -16,7 +16,7 @@ mkdir -p "$out_dir"
 log="$out_dir/sonda.log"
 timeout --signal=INT --kill-after=60s "$limit" \
   python3 -u scripts/probe_no_base.py --img build/dist/portix.img \
-  --cache-local --evidencias "$out_dir" 2>&1 | tee "$log"
+  --cache-local --evidence "$out_dir" 2>&1 | tee "$log"
 rc=${PIPESTATUS[0]}
 [ "$rc" = 124 ] && echo "::error title=sonda sin base::cortada por el límite de $limit"
 clean=$(sed 's/\x1b\[[0-9;]*m//g' "$log")

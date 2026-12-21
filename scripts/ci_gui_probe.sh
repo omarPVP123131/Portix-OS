@@ -21,7 +21,7 @@ log="$salida/sonda.log"
 echo "::notice title=sonda gui::límite $limite; imagen build/dist/portix.img"
 timeout --signal=INT --kill-after=60s "$limite" \
   python3 -u scripts/probe_gui_linux_ecosystem.py --img build/dist/portix.img \
-  --cache-local --evidencias build/sonda-gui 2>&1 | tee "$log"
+  --cache-local --evidence build/sonda-gui 2>&1 | tee "$log"
 rc=${PIPESTATUS[0]}
 [ "$rc" = 124 ] && echo "::error title=sonda gui::cortada por el límite de $limite"
 

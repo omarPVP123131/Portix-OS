@@ -22,7 +22,7 @@ prepara una vez (sin el asistente de primer arranque y con la consola serie
 entrando como root) con `debugfs`, sin montar nada.
 
 Uso:
-  python3 scripts/baseline.py [--sistemas portix,portix-no-traces,alpine,debian] [--ms 300]
+  python3 scripts/baseline.py [--systems portix,portix-no-traces,alpine,debian] [--ms 300]
           [--reps 5] [--accel auto|kvm|tcg] [--img build/dist/portix.img]
 Deja build/baseline/resultados.json y la tabla en Markdown (también en
 build/baseline/tabla.md).
@@ -195,7 +195,7 @@ class VM:
                "-display", "none", *console, "-monitor", "none", *accel, *extra]
         self.t0 = time.monotonic()
         # [2.2.0] (fin del trozo en `buf`, hora de reloj de pared al llegar): con la
-        # consola por virtio, `--accesos` separa las fases por la hora de llegada
+        # consola por virtio, `--accesses` separa las fases por la hora de llegada
         # de cada línea BANCO (ver `horas_banco`).
         self.llegadas = []
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -355,9 +355,9 @@ def medir_debian(base, disco, accel, ms, reps, espera, tmp):
     return res
 
 
-# Registro serie de Portix durante px-bench (lo fija main con --salida).
+# Registro serie de Portix durante px-bench (lo fija main con --output).
 SALIDA_SERIE = None
-# --accesos: traza de QEMU con los accesos a dispositivos (sólo Portix; frena la VM).
+# --accesses: traza de QEMU con los accesos a dispositivos (sólo Portix; frena la VM).
 ACCESOS = False
 # [T-220] Límite global (time.monotonic() en que se acaba; None = sin límite). Toda
 # espera de la consola se recorta a él: al agotarse, el sistema en curso sale con
@@ -390,7 +390,7 @@ _TRAZA_ACCESO = re.compile(r"(?:\d+@(\d+\.\d+):)?memory_region_ops_(read|write) 
 
 def accesos_por_op(lineas, marcas=None):
     """Accesos a dispositivos por operación de cada medida, a partir de la traza
-    `memory_region_ops_read/write` de QEMU (``--accesos``). Con KVM cada acceso a
+    `memory_region_ops_read/write` de QEMU (``--accesses``). Con KVM cada acceso a
     un dispositivo emulado en QEMU es una salida de la VM, que es lo que cuesta.
 
     Las fases se separan por las líneas BANCO. Con `marcas` ([(hora, medida,
@@ -573,35 +573,35 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--sistemas", default="portix,portix-no-traces,alpine,debian")
+    ap.add_argument("--systems", default="portix,portix-no-traces,alpine,debian")
     ap.add_argument("--img", type=Path, default=RAIZ / "build" / "dist" / "portix.img")
     ap.add_argument("--ms", type=int, default=300, help="milisegundos por repetición de cada medida")
     ap.add_argument("--reps", type=int, default=5, help="repeticiones de cada medida (se da la mediana)")
     ap.add_argument("--accel", choices=["auto", "kvm", "tcg"], default="auto")
-    ap.add_argument("--espera", type=float, default=15.0, help="segundos en reposo tras arrancar")
-    ap.add_argument("--salida", type=Path, default=SALIDA)
+    ap.add_argument("--wait", type=float, default=15.0, help="segundos en reposo tras arrancar")
+    ap.add_argument("--output", type=Path, default=SALIDA)
     ap.add_argument("--ci", action="store_true",
                     help="GitHub Actions: tabla en el resumen del job y en una anotación; cada error, "
                          "una anotación ::error (sale 1 si alguno falla)")
-    ap.add_argument("--accesos", action="store_true",
+    ap.add_argument("--accesses", action="store_true",
                     help="cuenta los accesos a dispositivos por operación (traza de QEMU; las medidas salen más lentas)")
-    ap.add_argument("--tabla", type=Path, help="sólo redibuja la tabla de un resultados.json ya medido")
-    ap.add_argument("--limite", type=float, default=0,
+    ap.add_argument("--table", type=Path, help="sólo redibuja la tabla de un resultados.json ya medido")
+    ap.add_argument("--limit", type=float, default=0,
                     help="segundos para todo (0 = sin límite): al agotarse se corta lo que esté en "
                          "marcha, se publica lo medido y cada sistema sin terminar sale como error")
     args = ap.parse_args()
-    if args.tabla:
-        print(tabla_markdown(json.loads(args.tabla.read_text())["resultados"]), end="")
+    if args.table:
+        print(tabla_markdown(json.loads(args.table.read_text())["resultados"]), end="")
         return 0
-    sistemas = [s.strip() for s in args.sistemas.split(",") if s.strip()]
+    sistemas = [s.strip() for s in args.systems.split(",") if s.strip()]
     accel, nombre_accel = aceleracion(args.accel)
-    args.salida.mkdir(parents=True, exist_ok=True)
+    args.output.mkdir(parents=True, exist_ok=True)
     global SALIDA_SERIE, ACCESOS, LIMITE_FIN
-    if args.limite > 0:
-        LIMITE_FIN = time.monotonic() + args.limite
-    SALIDA_SERIE = args.salida / "portix_serial.log"
-    ACCESOS = args.accesos
-    binario = args.salida / "px-bench"
+    if args.limit > 0:
+        LIMITE_FIN = time.monotonic() + args.limit
+    SALIDA_SERIE = args.output / "portix_serial.log"
+    ACCESOS = args.accesses
+    binario = args.output / "px-bench"
     sha, gcc = compilar_banco(binario)
     log(f"px-bench {binario.stat().st_size} B sha256={sha[:16]}… ({gcc}); aceleración {nombre_accel}")
     resultados = []
@@ -611,26 +611,26 @@ def main():
             log(f"=== {s} ===")
             t0 = time.monotonic()
             if tiempo_agotado():
-                r = {"sistema": s, "error": f"sin medir: límite global de {args.limite:.0f} s agotado"}
+                r = {"sistema": s, "error": f"sin medir: límite global de {args.limit:.0f} s agotado"}
                 log(f"{s}: {r['error']}")
                 resultados.append(r)
                 continue
             if s in ("portix", "portix-no-traces"):
-                r = medir_portix(args.img, binario, accel, args.ms, args.reps, args.espera, tmp,
+                r = medir_portix(args.img, binario, accel, args.ms, args.reps, args.wait, tmp,
                                  traces=(s == "portix"))
             elif s == "alpine":
                 disco_banco(binario, disco)
-                r = medir_alpine(descargar(ALPINE, "sha256"), disco, accel, args.ms, args.reps, args.espera)
+                r = medir_alpine(descargar(ALPINE, "sha256"), disco, accel, args.ms, args.reps, args.wait)
             elif s == "debian":
                 disco_banco(binario, disco)
                 base = preparar_debian(descargar(DEBIAN, "sha512"))
-                r = medir_debian(base, disco, accel, args.ms, args.reps, args.espera, tmp)
+                r = medir_debian(base, disco, accel, args.ms, args.reps, args.wait, tmp)
             else:
                 raise SystemExit(f"[linea-base] sistema desconocido: {s}")
             if r.get("sha256_invitado") and r["sha256_invitado"] != sha:
                 r["error"] = f"el binario del invitado no es el compilado ({r['sha256_invitado'][:16]}…)"
             if tiempo_agotado():
-                r["error"] = (f"límite global de {args.limite:.0f} s agotado durante la medida"
+                r["error"] = (f"límite global de {args.limit:.0f} s agotado durante la medida"
                               + (f" ({r['error']})" if r.get("error") else ""))
             r["duracion_s"] = round(time.monotonic() - t0, 1)
             log(f"{s}: arranque {r.get('arranque_s', 0):.1f} s, {len(r.get('banco', {}))} medidas"
@@ -642,9 +642,9 @@ def main():
              "anfitrion_cpu": next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo")
                                     if l.startswith("model name")), ""),
              "px_bench_sha256": sha, "gcc": gcc, "ms": args.ms, "reps": args.reps, "resultados": resultados}
-    (args.salida / "resultados.json").write_text(json.dumps(datos, indent=2, ensure_ascii=False) + "\n")
+    (args.output / "resultados.json").write_text(json.dumps(datos, indent=2, ensure_ascii=False) + "\n")
     tabla = tabla_markdown(resultados)
-    (args.salida / "tabla.md").write_text(tabla)
+    (args.output / "tabla.md").write_text(tabla)
     print(tabla, flush=True)
     disco = texto_disco(resultados)
     if disco:

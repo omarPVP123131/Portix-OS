@@ -5,7 +5,7 @@
 ## Uso
 
 ```sh
-python3 scripts/build.py [--no-run] [--no-iso] [--no-vm] [--sin-base] [--mode=MODO] [--vga=TIPO] [--display=MODO]
+python3 scripts/build.py [--no-run] [--no-iso] [--no-vm] [--no-base] [--mode=MODO] [--vga=TIPO] [--display=MODO]
 python3 scripts/build.py --help     # ayuda completa, sin construir
 ```
 
@@ -18,7 +18,7 @@ final (si no se pasa `--no-run`).
 | `--no-run` | Construye sin arrancar QEMU (lo que usa la CI) |
 | `--no-iso` | Omite `portix.iso` |
 | `--no-vm` | Omite las conversiones VDI/VMDK |
-| `--sin-base` | No inyecta GNU bash/nano de Debian en la raíz ext2 |
+| `--no-base` | No inyecta GNU bash/nano de Debian en la raíz ext2 |
 | `--no-silicon` | No añade a QEMU los discos NVMe/AHCI/xHCI ni el audio HDA |
 | `--mode=MODO` | `raw` (defecto: `portix.img` en BIOS), `uefi` (`portix.img` con OVMF), `iso` (`portix.iso` en BIOS) o `iso-uefi` |
 | `--vga=TIPO` | Valor de `-vga` que se pasa a QEMU tal cual (`std` por defecto; p. ej. `virtio`) |
@@ -31,8 +31,8 @@ Variables de entorno:
 | Variable | Efecto |
 |---|---|
 | `PORTIX_JOBS` | trabajos paralelos de cargo para el userland (defecto 2) |
-| `PORTIX_EXIGIR_BASE=1` | si la inyección de bash/nano falla, la build falla |
-| `PORTIX_EXIGIR_FIRMA=1` | exige `gpgv` y firma válida del `InRelease` de Debian |
+| `PORTIX_REQUIRE_BASE=1` | si la inyección de bash/nano falla, la build falla |
+| `PORTIX_REQUIRE_SIGNATURE=1` | exige `gpgv` y firma válida del `InRelease` de Debian |
 | `PORTIX_CACHE_BASE` | caché de `.deb` del sistema base (defecto `build/cache-base/`) |
 
 ---
@@ -45,7 +45,7 @@ Variables de entorno:
                              qemu-img, xorriso / genisoimage y OVMF. mke2fs/debugfs
                              y zstd no se comprueban aquí: sin los primeros falla
                              create_raw(); sin zstd la imagen sale sin el sistema
-                             base (con PORTIX_EXIGIR_BASE=1, falla)
+                             base (con PORTIX_REQUIRE_BASE=1, falla)
 2.  assemble_boot()          nasm boot.asm / isr.asm
 3.  build_kernel_y_stage2()  cargo +<nightly fijado> -Z build-std --target x86_64-portix.json
                              -> kernel.elf (con símbolos) y kernel.bin; nasm stage2.asm
@@ -74,7 +74,7 @@ Variables de entorno:
 8.  run_qemu()               sólo sin --no-run
 ```
 
-Para publicar, `scripts/package_release.py --salida DIR` comprime los
+Para publicar, `scripts/package_release.py --output DIR` comprime los
 `.img` con xz, copia ISO/VDI/VMDK, añade el código fuente (`git archive`) y
 `SHA256SUMS`. Lo ejecuta la CI (`.github/workflows/build.yml`) en cada push y
 en cada tag `v*`.

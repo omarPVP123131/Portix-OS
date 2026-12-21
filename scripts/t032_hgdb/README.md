@@ -36,12 +36,12 @@ Use a new evidence label each time. The image must be a disposable image under
 python3 scripts/probe_t032_hgdb.py \
   --img build/dist/t032-ab-v3.img \
   --sha256 672d51a6da199dbcc10e23aacfa1701d183d7cd96b33d9fa27b75c56fd1dc7a8 \
-  --etiqueta reproducible-v3 \
-  --inyeccion firma-atapi
+  --label reproducible-v3 \
+  --injection atapi-signature
 ```
 
-`--inyeccion race` artificially delays the SRST callback until eight device
-selections or premature IDENTIFY. `--inyeccion firma-atapi` additionally seeds
+`--injection race` artificially delays the SRST callback until eight device
+selections or premature IDENTIFY. `--injection atapi-signature` additionally seeds
 a stale ATAPI signature in the selected absent slave; it is a deliberately
 adversarial simulation of stale taskfile state, not evidence that real hardware
 has that state. If QEMU is extracted rather than installed, set `T032_QEMU_BIN`

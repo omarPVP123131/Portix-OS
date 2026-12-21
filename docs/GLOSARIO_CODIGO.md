@@ -22,9 +22,10 @@ congelados en `scripts/names_debt.txt` y salen cuando su zona se renombra.
   la suite y las sondas las buscan literalmente. Son cadenas y el comprobador no las mira.
 - **Textos de pantalla** (consola, menús, ayuda, mensajes de error): RFC-0015.
 - *(Ya no.)* Los nombres de programa, las órdenes de la consola y sus subórdenes **sí** pasan al inglés desde
-  el 2026-12-21 (T-282, petición del usuario); hasta que T-282 termine, los que quedan siguen en la deuda.
+  el 2026-12-21 (T-282, petición del usuario).
 - **La ABI**: números de llamada, estructuras de Linux con sus nombres de Linux (`st_ino`, `sa_handler`).
-- **Las opciones de los guiones** (`--comprobar`, `--actualizar-deuda`): son interfaz, como los textos.
+- *(Ya no.)* Las opciones de los guiones del anfitrión, sus valores y las variables de entorno que se les dan
+  (`--check`, `--update-debt`, `PORTIX_KEEP_IMG`) **sí** van en inglés desde T-284, sin alias en español.
 - **Las evidencias de tickets cerrados**: son históricas.
 
 ## Reglas de estilo

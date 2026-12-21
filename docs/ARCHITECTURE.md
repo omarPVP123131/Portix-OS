@@ -176,10 +176,10 @@ python3 scripts/build.py --no-run
 python3 scripts/ci_boot.py
 python3 scripts/headless_runner.py --img build/dist/portix.img
 # La suite rápida desde la ISO (T-245): la CI la pasa en cada push y la release la exige
-python3 scripts/headless_runner.py --iso --rapida
+python3 scripts/headless_runner.py --iso --quick
 
 # Fuzzer de syscalls (T-225): 5 minutos, informe en build/logs/fuzz-informe.json
-python3 scripts/fuzz_syscalls.py --minutos 5
+python3 scripts/fuzz_syscalls.py --minutes 5
 ```
 
 El fuzzer corre en la CI (trabajo `fuzz`): 5 minutos con `[suite completa]`, en los tags y a mano,

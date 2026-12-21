@@ -87,7 +87,7 @@ def comprobar_bucle(reg, memoria, imagen, serie, dispositivos):
 
 
 def ejecutar(imagen, esperado, modo, etiqueta, espera=12, plazo=30):
-    if modo not in ("control", "secundario") or not re.fullmatch(r"[a-z0-9-]{1,40}", etiqueta):
+    if modo not in ("control", "secondary") or not re.fullmatch(r"[a-z0-9-]{1,40}", etiqueta):
         raise ValueError("modo o etiqueta inválidos")
     if not (5 <= espera <= 30 and 10 <= plazo <= 45):
         raise ValueError("plazo o espera fuera de rango")
@@ -104,7 +104,7 @@ def ejecutar(imagen, esperado, modo, etiqueta, espera=12, plazo=30):
     r = None; serie = ""; ok = False; detalle = "no ejecutado"
     try:
         r = hr.PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, conservar=False)
-        if modo == "secundario":
+        if modo == "secondary":
             original = hr.subprocess.Popen
             def lanzar(cmd, *a, **kw):
                 return original(cambiar_slot(cmd), *a, **kw)
@@ -167,12 +167,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--img", type=Path, required=True)
     ap.add_argument("--sha256", required=True)
-    ap.add_argument("--modo", choices=("control", "secundario"), required=True)
-    ap.add_argument("--etiqueta", required=True)
-    ap.add_argument("--espera", type=float, default=12)
-    ap.add_argument("--plazo", type=float, default=30)
+    ap.add_argument("--mode", choices=("control", "secondary"), required=True)
+    ap.add_argument("--label", required=True)
+    ap.add_argument("--wait", type=float, default=12)
+    ap.add_argument("--timeout", type=float, default=30)
     args = ap.parse_args()
-    try: ok, datos = ejecutar(args.img, args.sha256, args.modo, args.etiqueta, args.espera, args.plazo)
+    try: ok, datos = ejecutar(args.img, args.sha256, args.mode, args.label, args.wait, args.timeout)
     except Exception as e: print(f"[FAIL] {type(e).__name__}: {e}"); return 1
     print(json.dumps(datos, ensure_ascii=False, indent=2))
     return 0 if ok else 1

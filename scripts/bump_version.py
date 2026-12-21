@@ -2,8 +2,8 @@
 """Cambia la versión de Portix en el código (núcleo, userland y scripts).
 
     python3 scripts/bump_version.py 2.1.1            # aplica
-    python3 scripts/bump_version.py 2.1.1 --simular  # sólo enseña qué cambiaría
-    python3 scripts/bump_version.py --comprobar      # ¿queda algún sello viejo?
+    python3 scripts/bump_version.py 2.1.1 --dry-run  # sólo enseña qué cambiaría
+    python3 scripts/bump_version.py --check      # ¿queda algún sello viejo?
     python3 scripts/bump_version.py --alpha          # siguiente preversión (T-232)
 
 La versión de referencia es `kernel/src/version.rs`. Un «sello» es la versión
@@ -15,13 +15,13 @@ No toca la documentación: README, CHANGELOG, ROADMAP y docs/ se revisan a mano
 (scripts/check_changelog.py comprueba el CHANGELOG). `headless_runner.py`
 lee la versión de `version.rs`, así que no lleva sellos.
 
-Freno de versiones (RFC-0003, T-142), también con --simular:
+Freno de versiones (RFC-0003, T-142), también con --dry-run:
 
 - **Menor** (2.2.0 → 2.3.0): solo si están en «Hecho» todos los tickets de las etapas que cierra esa
   versión (`ETAPAS_DE_VERSION`). Una menor que no cierra etapa es una línea de producto: hay que
-  decir cuál con `--producto NNNN`; la etapa B tiene que estar cerrada y todos los tickets de esa RFC
+  decir cuál con `--product NNNN`; la etapa B tiene que estar cerrada y todos los tickets de esa RFC
   hechos.
-- **Mayor** (2.x → 3.0.0): además de lo anterior, `--rompe NNNN` con una RFC aprobada que justifique
+- **Mayor** (2.x → 3.0.0): además de lo anterior, `--breaking NNNN` con una RFC aprobada que justifique
   romper la ABI nativa o el formato en disco. La ABI de Linux no se rompe nunca.
 - **Parche** (2.2.0 → 2.2.1): sin freno; solo lleva arreglos.
 - **Preversión** (`2.2.0-alpha.N`, `2.2.0-rc.N`; T-232): sin freno de etapa. Cada ticket que cierra
@@ -29,7 +29,7 @@ Freno de versiones (RFC-0003, T-142), también con --simular:
   siguiente: desde una final, la primera alpha de `version_en_desarrollo` de `docs/estado.json`).
   El freno se aplica al pasar a la versión final. Orden de SemVer: alpha < rc < final.
 
-    python3 scripts/bump_version.py 2.2.0 --simular    # dice qué tickets faltan
+    python3 scripts/bump_version.py 2.2.0 --dry-run    # dice qué tickets faltan
 """
 import argparse
 import importlib.util
@@ -128,13 +128,13 @@ def freno(actual: str, nueva: str, tickets, rfcs, producto=None, rompe=None, pub
         if n[1] != 0 or n[2] != 0:
             motivos.append(f"una versión mayor empieza en {n[0]}.0.0")
         if not rompe:
-            motivos.append("una versión mayor exige --rompe NNNN: la RFC aprobada que rompe la ABI nativa o el formato en disco")
+            motivos.append("una versión mayor exige --breaking NNNN: la RFC aprobada que rompe la ABI nativa o el formato en disco")
         elif not aprobada.get(rompe):
             motivos.append(f"RFC-{rompe} no existe o no está aprobada")
     elif n[2] != 0:
         motivos.append(f"una versión menor empieza en {n[0]}.{n[1]}.0")
     if pre_nueva:
-        return motivos  # preversión: solo la forma (y --rompe en una mayor); la etapa frena a la final
+        return motivos  # preversión: solo la forma (y --breaking en una mayor); la etapa frena a la final
     etapas = ETAPAS_DE_VERSION.get(f"{n[0]}.{n[1]}")
     if etapas:
         faltan = abiertos(etapas)
@@ -143,7 +143,7 @@ def freno(actual: str, nueva: str, tickets, rfcs, producto=None, rompe=None, pub
                            + ", ".join(faltan))
     elif not producto:
         motivos.append(f"la {nueva} no cierra ninguna etapa (ETAPAS_DE_VERSION): si es una línea de producto, "
-                       "dila con --producto NNNN")
+                       "dila con --product NNNN")
     else:
         if abiertos(["B"]):
             motivos.append("una línea de producto sale después de cerrar la etapa B y B tiene tickets abiertos")
@@ -233,13 +233,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("nueva", nargs="?", help="versión nueva (X.Y.Z, X.Y.Z-alpha.N o X.Y.Z-rc.N)")
     ap.add_argument("--alpha", action="store_true", help="sube a la siguiente preversión alpha (T-232)")
-    ap.add_argument("--simular", action="store_true", help="no escribe nada")
-    ap.add_argument("--comprobar", action="store_true", help="falla si queda un sello de otra versión 2.x")
-    ap.add_argument("--producto", metavar="NNNN", help="RFC de la línea de producto que justifica una menor sin etapa")
-    ap.add_argument("--rompe", metavar="NNNN", help="RFC aprobada que justifica una versión mayor")
+    ap.add_argument("--dry-run", action="store_true", help="no escribe nada")
+    ap.add_argument("--check", action="store_true", help="falla si queda un sello de otra versión 2.x")
+    ap.add_argument("--product", metavar="NNNN", help="RFC de la línea de producto que justifica una menor sin etapa")
+    ap.add_argument("--breaking", metavar="NNNN", help="RFC aprobada que justifica una versión mayor")
     a = ap.parse_args()
     actual = version_actual()
-    if a.comprobar:
+    if a.check:
         # Cualquier sello de una versión 2.x distinta de la actual es sospechoso.
         malos = []
         candidatas = set()
@@ -270,15 +270,15 @@ def main():
         print(f"el código ya es {actual}; nada que cambiar")
         return 0
     tab = _tablero()
-    motivos = freno(actual, a.nueva, tab.tickets(), tab.rfcs(), a.producto, a.rompe, estado["version_publicada"])
+    motivos = freno(actual, a.nueva, tab.tickets(), tab.rfcs(), a.product, a.breaking, estado["version_publicada"])
     if motivos:
         for m in motivos:
             print(f"[FRENO] {m}")
         print(f"[FAIL] no se sube {actual} -> {a.nueva} (RFC-0003)")
         return 1
-    n = aplicar(actual, a.nueva, a.simular)
-    print(f"{'[SIMULADO] ' if a.simular else ''}{actual} -> {a.nueva}: {n} líneas")
-    if not a.simular:
+    n = aplicar(actual, a.nueva, a.dry_run)
+    print(f"{'[SIMULADO] ' if a.dry_run else ''}{actual} -> {a.nueva}: {n} líneas")
+    if not a.dry_run:
         print("Siguiente: compilar (actualiza los Cargo.lock), CHANGELOG y documentación.")
     return 0
 

@@ -5,7 +5,7 @@ Carga `t_spawn_stress` (estático, compilado en el anfitrión) en el invitado y 
 ejecuta N veces seguidas bajo afinidad multi-CPU. Criterio de cierre: las N
 pasadas terminan con «T-SPAWN-FIN ... TODO-OK» y cero «T-SPAWN-FALLO».
 
-Uso: python3 -u scripts/probe_spawn_close.py --img build/dist/portix.img [--vueltas 20]
+Uso: python3 -u scripts/probe_spawn_close.py --img build/dist/portix.img [--rounds 20]
 """
 import argparse
 import os
@@ -22,8 +22,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--img", type=Path, default=RAIZ / "build/dist/portix.img")
-    ap.add_argument("--vueltas", type=int, default=20)
-    ap.add_argument("--hilos", type=int, default=2)
+    ap.add_argument("--rounds", type=int, default=20)
+    ap.add_argument("--threads", type=int, default=2)
     ap.add_argument("--spawns", type=int, default=250)
     args = ap.parse_args()
 
@@ -50,22 +50,22 @@ def main() -> int:
         r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=60)
 
         verdes = 0
-        for v in range(1, args.vueltas + 1):
+        for v in range(1, args.rounds + 1):
             idx = r.get_log_len()
-            r.send_command(f"run /tmp/t_spawn_stress {args.hilos} {args.spawns}")
+            r.send_command(f"run /tmp/t_spawn_stress {args.threads} {args.spawns}")
             ok, _ = r.wait_for_pattern("T-SPAWN-FIN", start_idx=idx, timeout=600)
             with r.log_lock:
                 t = r.log[idx:]
             todo_ok = ok and "TODO-OK" in t and "T-SPAWN-FALLO" not in t
             verdes += 1 if todo_ok else 0
             fin = [l for l in t.splitlines() if "T-SPAWN-FIN" in l]
-            print(f"[VUELTA {v}/{args.vueltas}] ok={todo_ok} {fin[-1].strip() if fin else '(sin FIN)'}",
+            print(f"[VUELTA {v}/{args.rounds}] ok={todo_ok} {fin[-1].strip() if fin else '(sin FIN)'}",
                   flush=True)
             r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=120)
 
-        print(f"[RESUMEN SPAWN] verdes={verdes}/{args.vueltas} "
-              f"{'CIERRE-OK' if verdes == args.vueltas else 'SIN-CIERRE'}", flush=True)
-        return 0 if verdes == args.vueltas else 3
+        print(f"[RESUMEN SPAWN] verdes={verdes}/{args.rounds} "
+              f"{'CIERRE-OK' if verdes == args.rounds else 'SIN-CIERRE'}", flush=True)
+        return 0 if verdes == args.rounds else 3
     finally:
         try:
             r.close()

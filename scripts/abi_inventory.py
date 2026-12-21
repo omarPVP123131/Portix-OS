@@ -8,7 +8,7 @@ de Linux del anfitrión para poner nombres a los números.
 
 Uso:
     python3 scripts/abi_inventory.py            # resumen
-    python3 scripts/abi_inventory.py --tablas    # tablas markdown
+    python3 scripts/abi_inventory.py --tables    # tablas markdown
     python3 scripts/abi_inventory.py --json      # datos para otros scripts
 """
 import argparse
@@ -151,14 +151,14 @@ def inventario():
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--json", action="store_true", help="volcado completo en JSON")
-    ap.add_argument("--tablas", action="store_true", help="tablas markdown")
+    ap.add_argument("--tables", action="store_true", help="tablas markdown")
     args = ap.parse_args()
     inv = inventario()
     if args.json:
         print(json.dumps(inv, ensure_ascii=False))
         return 0
     nat, lin = inv["nativa"], inv["linux"]
-    if args.tablas:
+    if args.tables:
         pares = sorted(nat["constantes"].items(), key=lambda x: x[1])
         for k in range(0, len(pares), 4):
             print("| " + " | ".join(f"`{n:3d}` {c.replace('SYS_', '')}"

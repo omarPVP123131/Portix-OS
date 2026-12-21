@@ -12,7 +12,7 @@ subsistema: `[TEST N] SIN-SUSTRATO (T-NNN): ...`. Este guion falla si:
   - la tabla de `docs/PRUEBAS_PENDIENTES_TEST_POSIX.md` no da el mismo número de pruebas
     `SIN-SUSTRATO` que hay en el código.
 
-Uso: python3 scripts/check_no_substrate.py [--resumen]
+Uso: python3 scripts/check_no_substrate.py [--summary]
 """
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ def comprobar(raiz: Path = RAIZ) -> list[str]:
 
 def main() -> int:
     errores = comprobar()
-    if "--resumen" in sys.argv:
+    if "--summary" in sys.argv:
         por_test, _ = duenos(RAIZ)
         c = Counter(t for ts in por_test.values() for t in ts)
         for t, k in sorted(c.items()):

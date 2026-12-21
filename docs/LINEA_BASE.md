@@ -46,15 +46,15 @@ miden:
 
 `build/baseline/resultados.json` guarda los datos completos: versiones,
 núcleo, `meminfo`, mínimos y máximos, y los bytes de trazas serie de Portix.
-`--tabla resultados.json` vuelve a dibujar la tabla. En la CI, el job
+`--table resultados.json` vuelve a dibujar la tabla. En la CI, el job
 `imagenes` la ejecuta con KVM en cada suite completa: deja la tabla en el
 resumen del job y en una anotación, y no hace fallar el run.
 
 Desde T-220 tampoco puede fallar en silencio:
 
-- `--limite SEG` acota todo. Cada espera se recorta a ese límite; al agotarse se
+- `--limit SEG` acota todo. Cada espera se recorta a ese límite; al agotarse se
   corta lo que esté en marcha, los sistemas que faltan salen como «sin medir» y
-  la tabla se publica con lo medido. La CI usa `--limite 1800` dentro de su
+  la tabla se publica con lo medido. La CI usa `--limit 1800` dentro de su
   `timeout 2100`, y anota la salida 124 si aun así salta;
 - cada sistema con error da una anotación `::error` y el script sale 1, también
   con `--ci`: el paso queda en rojo (no frena la release, que sigue con
@@ -278,7 +278,7 @@ y vuelta antes de tocar nada.
 ## Por qué con KVM va más lento que con TCG (medido)
 
 Con KVM, `fork`, los hilos, crear/borrar y `fsync` salen peor que con TCG, al
-revés de lo esperable. `baseline.py --accesos` traza con QEMU cada acceso a
+revés de lo esperable. `baseline.py --accesses` traza con QEMU cada acceso a
 un dispositivo emulado (`memory_region_ops_read/write`) y lo reparte por
 medida: con KVM cada uno es una salida de la VM al proceso de QEMU. Accesos
 por operación (TCG, misma imagen que el run 47241759999), y el coste de cada
@@ -354,7 +354,7 @@ Desde la TEST 4940 la consola del núcleo sale por un virtio-console cuando
 QEMU lo ofrece (`scripts/qemu_console.py`): las trazas son las mismas, pero
 van en una notificación por línea en vez de una salida de la VM por byte. Con
 virtio activo, el UART sólo se lee una vez por tick si está vacío (antes, en
-cada vuelta de los bucles de lectura). `baseline.py --accesos` separa ahora
+cada vuelta de los bucles de lectura). `baseline.py --accesses` separa ahora
 las fases por la hora de llegada de cada línea `BANCO`. Las notificaciones
 virtio no salen en la traza: QEMU las atiende por ioeventfd y, con KVM, no
 llegan al proceso de QEMU.

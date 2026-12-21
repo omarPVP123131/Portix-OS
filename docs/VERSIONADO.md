@@ -18,8 +18,8 @@ certificado están en [`estado.json`](estado.json).
 | Preversión (`-alpha.N`) | un ticket cierra con la suite completa en verde (T-232) |
 
 `scripts/bump_version.py` aplica el freno: se niega a subir la menor si quedan tickets abiertos en
-sus etapas, y la mayor si no se nombra una RFC aprobada que rompa la ABI (`--rompe NNNN`).
-`--simular` también frena. El freno es para la versión **final** y se mide desde la publicada
+sus etapas, y la mayor si no se nombra una RFC aprobada que rompa la ABI (`--breaking NNNN`).
+`--dry-run` también frena. El freno es para la versión **final** y se mide desde la publicada
 (`estado.json`). Las preversiones solo se comprueban por forma.
 
 ### Preversiones por ticket (T-232)
@@ -52,7 +52,7 @@ Muchos programas imprimen además su versión (`httpd --version`, `pkg`,
 `uname`…). **No se cambian a mano:** `python3 scripts/bump_version.py X.Y.Z`
 sustituye todos los sellos del código (núcleo, userland, `Cargo.toml` y
 `Cargo.lock`, `build.py`) y respeta las menciones históricas («[2.1.0]»,
-«desde 2.1.0»); `--simular` enseña qué cambiaría y `--comprobar` falla si queda
+«desde 2.1.0»); `--dry-run` enseña qué cambiaría y `--check` falla si queda
 algún sello de una versión anterior (lo ejecutan la CI y `check_repo.py`).
 `headless_runner.py` lee la versión de `version.rs`. La suite comprueba que
 todo coincide (`uname`, `run uname`, `cat /etc/os-release` y el TEST 2651 de

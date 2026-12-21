@@ -119,7 +119,7 @@ def ejecutar_java(r, comando, modo, limite, progreso=False):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--img", required=True, type=Path, help="imagen detenida y verificada bajo build/dist")
-    ap.add_argument("--clase-primero", action="store_true", help="probar antes la clase con hilos, sin alterar los límites")
+    ap.add_argument("--class-first", action="store_true", help="probar antes la clase con hilos, sin alterar los límites")
     args = ap.parse_args()
     imagen = args.img.resolve()
     if not dentro_de_dist(imagen) or not imagen.is_file():
@@ -150,7 +150,7 @@ def main():
             return 1
         print(f"[INFO] Páginas antes de Java: {antes}", flush=True)
         inicio_java = r.get_log_len()
-        ordenes = ordenes_java(args.clase_primero)
+        ordenes = ordenes_java(args.class_first)
         print("[INFO] Orden: " + ", ".join(modo for _, modo, _ in ordenes), flush=True)
         for comando, modo, limite in ordenes:
             ok, disponible, _ = ejecutar_java(r, comando, modo, limite)

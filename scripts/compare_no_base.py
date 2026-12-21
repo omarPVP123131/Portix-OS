@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""T-248: la imagen sin base (`build.py --sin-base`) es la completa menos bash y nano, byte a byte.
+"""T-248: la imagen sin base (`build.py --no-base`) es la completa menos bash y nano, byte a byte.
 
 Las dos imágenes salen del mismo commit en el mismo job de la CI (la sin base sólo la
 construye la CI). Se exige:
@@ -8,10 +8,10 @@ construye la CI). Se exige:
      tabla de particiones) es idéntico byte a byte.
   2. La raíz de la imagen completa es la de la sin base más el sistema base: el árbol de la
      sin base, con `base_packages.inyectar` aplicado en el anfitrión (lo mismo que hace
-     build.py sin --sin-base), tiene los mismos ficheros, enlaces y directorios que el de la
+     build.py sin --no-base), tiene los mismos ficheros, enlaces y directorios que el de la
      completa, y cada fichero tiene los mismos bytes y el mismo modo.
 
-    python3 scripts/compare_no_base.py --completa build/completa.img --sin-base build/dist/portix.img
+    python3 scripts/compare_no_base.py --full build/completa.img --no-base build/dist/portix.img
 
 Sale con != 0 y dice la primera diferencia si algo no cuadra.
 """
@@ -97,8 +97,8 @@ def fingerprint(root: Path) -> dict[str, tuple[str, int, str]]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--completa", dest="full", type=Path, required=True)
-    ap.add_argument("--sin-base", dest="without_base", type=Path, required=True)
+    ap.add_argument("--full", dest="full", type=Path, required=True)
+    ap.add_argument("--no-base", dest="without_base", type=Path, required=True)
     a = ap.parse_args()
     ok = True
 

@@ -21,7 +21,7 @@ Cada fallo sale como `fichero:línea: regla: texto`. El código de terceros (`us
 se mide y se informa pero no hace fallar; `EXCEPCIONES` lista, con su motivo, lo que se admite.
 
 Uso: python3 scripts/c_rules.py           # mide; sale con 1 si hay un fallo fuera de terceros
-     python3 scripts/c_rules.py --todo    # lista también lo admitido (terceros y excepciones)
+     python3 scripts/c_rules.py --all    # lista también lo admitido (terceros y excepciones)
 """
 from __future__ import annotations
 
@@ -253,7 +253,7 @@ def comprobar_excepciones(raiz: Path = RAIZ, fallos: list[Fallo] | None = None) 
 
 
 def main(argv: list[str]) -> int:
-    todo = "--todo" in argv
+    todo = "--all" in argv
     fs, fallos = medir()
     malos = [f for f in fallos if not admitido(f)]
     obsoletas = comprobar_excepciones(fallos=fallos)

@@ -31,7 +31,7 @@ class Sellos(unittest.TestCase):
         self.assertFalse(sv.es_sello("libc 12.1.0", "2.1.0"))
 
     def test_arbol_sin_sellos_viejos(self):
-        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "bump_version.py"), "--comprobar"],
+        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "bump_version.py"), "--check"],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
@@ -63,14 +63,14 @@ class Freno(unittest.TestCase):
 
     def test_mayor_exige_rfc_aprobada(self):
         ts = [_t("T-001", "E", "Hecho")]
-        self.assertTrue(any("--rompe" in m for m in sv.freno("2.5.0", "3.0.0", ts, RFCS)))
+        self.assertTrue(any("--breaking" in m for m in sv.freno("2.5.0", "3.0.0", ts, RFCS)))
         self.assertTrue(any("no está aprobada" in m for m in sv.freno("2.5.0", "3.0.0", ts, RFCS, rompe="0099")))
         self.assertEqual(sv.freno("2.5.0", "3.0.0", ts, RFCS, rompe="0009"), [])
         self.assertTrue(any("tickets sin" in m for m in sv.freno("2.5.0", "3.0.0", [_t("T-1", "E", "Listo")], RFCS, rompe="0009")))
 
     def test_menor_sin_etapa_es_linea_de_producto(self):
         ts = [_t("T-001", "B", "Hecho"), _t("T-114", "producto", "Hecho", "0016")]
-        self.assertTrue(any("--producto" in m for m in sv.freno("3.0.0", "3.1.0", ts, RFCS)))
+        self.assertTrue(any("--product" in m for m in sv.freno("3.0.0", "3.1.0", ts, RFCS)))
         self.assertEqual(sv.freno("3.0.0", "3.1.0", ts, RFCS, producto="0016"), [])
         ts.append(_t("T-002", "B", "Listo"))
         self.assertTrue(any("etapa B" in m for m in sv.freno("3.0.0", "3.1.0", ts, RFCS, producto="0016")))
@@ -85,7 +85,7 @@ class Freno(unittest.TestCase):
         if not (actual == "2.1.1" or (sv.base(actual) == (2, 2, 0) and sv.partes(actual)[3])):
             self.skipTest("el código ya no es 2.1.1 ni una preversión de la 2.2.0")
         abiertos = [t for t in sv._tablero().tickets() if t["Etapa"] in ("0", "A") and t["Estado"] != "Hecho"]
-        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "bump_version.py"), "2.2.0", "--simular"],
+        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "bump_version.py"), "2.2.0", "--dry-run"],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 1 if abiertos else 0, r.stdout + r.stderr)
         self.assertEqual("[FRENO]" in r.stdout, bool(abiertos))
@@ -125,7 +125,7 @@ class Preversiones(unittest.TestCase):
         self.assertTrue(sv.freno("2.2.0-alpha.2", "2.2.0-alpha.2", [], RFCS))
         self.assertTrue(sv.freno("2.2.0-rc.1", "2.2.0-alpha.9", [], RFCS))
         self.assertTrue(any("empieza en" in x for x in sv.freno("2.1.1", "2.2.1-alpha.1", [], RFCS)))
-        self.assertTrue(any("--rompe" in x for x in sv.freno("2.5.0", "3.0.0-alpha.1", [], RFCS)))
+        self.assertTrue(any("--breaking" in x for x in sv.freno("2.5.0", "3.0.0-alpha.1", [], RFCS)))
         self.assertEqual(sv.freno("2.5.0", "3.0.0-alpha.1", [_t("T-1", "E", "Listo")], RFCS, rompe="0009"), [])
 
     def test_sellos_con_preversion(self):

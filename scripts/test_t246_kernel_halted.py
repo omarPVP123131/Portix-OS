@@ -3,7 +3,7 @@
 
 Las muestras imitan `info registers -a` de QEMU: el bucle de #PF de T-244 (IF=0, RIP en
 `isr_14`, sin `hlt`), `cli; hlt` tras un #GP del núcleo, y un núcleo vivo con una CPU en
-`hlt` con IF=1. La prueba con QEMU es la ISO de la alpha.14 con `--iso --rapida`, que ahora
+`hlt` con IF=1. La prueba con QEMU es la ISO de la alpha.14 con `--iso --quick`, que ahora
 acaba en minutos con rc 1 (ver docs/evidencias/informe-iso/hallazgo.md).
 """
 from __future__ import annotations

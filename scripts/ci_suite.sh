@@ -3,8 +3,8 @@
 # paso, anotaciones y build/logs/. Lo usan el paso de la rápida y cada trozo.
 #
 #   scripts/ci_suite.sh NOMBRE LIMITE [argumentos de headless_runner.py]
-#   p. ej.: scripts/ci_suite.sh rapida 40m --rapida
-#           scripts/ci_suite.sh "trozo ecosistema" 60m --trozo ecosistema
+#   p. ej.: scripts/ci_suite.sh rapida 40m --quick
+#           scripts/ci_suite.sh "trozo ecosystem" 60m --chunk ecosystem
 #
 # GitHub admite unas 10 anotaciones de cada nivel por paso, así que se reparten:
 # notice = resumen y progreso, warning = cola del runner, error = cada fallo con

@@ -4,9 +4,9 @@
 Lo usa la CI (.github/workflows/build.yml) y sirve igual en local:
 
     python3 scripts/build.py --no-run
-    python3 scripts/package_release.py --salida /tmp/portix-release
+    python3 scripts/package_release.py --output /tmp/portix-release
 
-Qué produce en --salida (fuera del repositorio):
+Qué produce en --output (fuera del repositorio):
 
   * portix.img.xz       disco crudo BIOS+UEFI comprimido: el .img es de 2 GB casi
                         vacío y GitHub limita cada asset a 2 GiB. Rufus/Etcher
@@ -81,12 +81,12 @@ def git(*args: str) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Empaqueta imágenes y código fuente de Portix OS")
-    ap.add_argument("--salida", required=True, type=Path, help="directorio de salida (fuera del repo)")
-    ap.add_argument("--etiqueta", help="nombre de la versión en los ficheros (defecto: versión del núcleo + commit)")
-    ap.add_argument("--permitir-faltantes", action="store_true", help="no fallar si falta alguna imagen")
+    ap.add_argument("--output", required=True, type=Path, help="directorio de salida (fuera del repo)")
+    ap.add_argument("--label", help="nombre de la versión en los ficheros (defecto: versión del núcleo + commit)")
+    ap.add_argument("--allow-missing", action="store_true", help="no fallar si falta alguna imagen")
     a = ap.parse_args()
 
-    salida: Path = a.salida.resolve()
+    salida: Path = a.output.resolve()
     dentro_repo = salida == RAIZ or RAIZ in salida.parents
     dentro_build = salida == RAIZ / "build" or (RAIZ / "build") in salida.parents
     if dentro_repo and not dentro_build:
@@ -95,7 +95,7 @@ def main() -> int:
     salida.mkdir(parents=True, exist_ok=True)
 
     commit = git("rev-parse", "--short=12", "HEAD")
-    etiqueta = a.etiqueta or f"{version()}-{commit}"
+    etiqueta = a.label or f"{version()}-{commit}"
     log(f"versión {version()}, commit {commit}, etiqueta '{etiqueta}'")
 
     faltan = []
@@ -115,7 +115,7 @@ def main() -> int:
             shutil.copy2(origen, destino)
         filas.append((destino.name, destino.stat().st_size, desc))
 
-    if faltan and not a.permitir_faltantes:
+    if faltan and not a.allow_missing:
         print(f"[EMPAQUETAR] ERROR: build.py no generó: {', '.join(faltan)}", file=sys.stderr)
         return 1
 

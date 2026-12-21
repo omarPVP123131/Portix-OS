@@ -36,20 +36,20 @@ class Ensayo(unittest.TestCase):
         self.assertFalse(s.verificar_salida("control", BUENA.replace("pri/master", "sec/master"), HITS_CONTROL)[0])
 
     def test_fallo_inyectado_no_es_exito_del_arranque(self):
-        self.assertTrue(s.verificar_salida("inyectar", DEGRADADA, HITS_INYECCION)[0])
+        self.assertTrue(s.verificar_salida("inject", DEGRADADA, HITS_INYECCION)[0])
         self.assertFalse(s.clasificar_arranque(DEGRADADA)[0])
-        self.assertFalse(s.verificar_salida("inyectar", BUENA, HITS_INYECCION)[0])
-        self.assertFalse(s.verificar_salida("inyectar", DEGRADADA + BUENA, HITS_INYECCION)[0])
-        self.assertFalse(s.verificar_salida("inyectar", DEGRADADA.replace("dev0_kind=0", "dev0_kind=1"), HITS_INYECCION)[0])
-        self.assertFalse(s.verificar_salida("inyectar", DEGRADADA.replace("mount_ok=0", "mount_ok=1"), HITS_INYECCION)[0])
+        self.assertFalse(s.verificar_salida("inject", BUENA, HITS_INYECCION)[0])
+        self.assertFalse(s.verificar_salida("inject", DEGRADADA + BUENA, HITS_INYECCION)[0])
+        self.assertFalse(s.verificar_salida("inject", DEGRADADA.replace("dev0_kind=0", "dev0_kind=1"), HITS_INYECCION)[0])
+        self.assertFalse(s.verificar_salida("inject", DEGRADADA.replace("mount_ok=0", "mount_ok=1"), HITS_INYECCION)[0])
 
     def test_exige_los_dos_slots_y_el_estado_real(self):
-        self.assertFalse(s.verificar_salida("inyectar", DEGRADADA, HITS_INYECCION[:1])[0])
-        self.assertFalse(s.verificar_salida("inyectar", DEGRADADA, list(reversed(HITS_INYECCION)))[0])
+        self.assertFalse(s.verificar_salida("inject", DEGRADADA, HITS_INYECCION[:1])[0])
+        self.assertFalse(s.verificar_salida("inject", DEGRADADA, list(reversed(HITS_INYECCION)))[0])
         copia = [dict(x) for x in HITS_INYECCION]; copia[0]["al_real"] = 0
-        self.assertFalse(s.verificar_salida("inyectar", DEGRADADA, copia)[0])
+        self.assertFalse(s.verificar_salida("inject", DEGRADADA, copia)[0])
         copia = [dict(x) for x in HITS_INYECCION]; copia[1]["al_despues"] = 0x58
-        self.assertFalse(s.verificar_salida("inyectar", DEGRADADA, copia)[0])
+        self.assertFalse(s.verificar_salida("inject", DEGRADADA, copia)[0])
         self.assertFalse(s.verificar_salida("otro", DEGRADADA, HITS_INYECCION)[0])
 
     def test_compresion_es_sin_perdida_y_no_pisa_archivo(self):

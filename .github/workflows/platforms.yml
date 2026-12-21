@@ -1,11 +1,11 @@
 # Plataformas de PREREQUISITES.md (T-192).
 #
 # Cada sección de sistema que la guía da por probada se ejecuta aquí tal cual: el
-# bloque ```bash de la sección (sacado con scripts/check_prerequisites.py --guion)
+# bloque ```bash de la sección (sacado con scripts/check_prerequisites.py --script)
 # en un contenedor limpio de ese sistema, o en un runner de macOS, y después
 # `scripts/build.py --no-run` y la comprobación de kernel.elf, portix.img y
 # portix.iso. La matriz de abajo es la lista de secciones probadas:
-# `check_prerequisites.py --comprobar` (en check_repo) falla si la guía y la matriz
+# `check_prerequisites.py --check` (en check_repo) falla si la guía y la matriz
 # no dicen lo mismo. No arranca Portix: eso lo hace «Imagenes y release».
 #
 # Los logs de los jobs sólo los ven los administradores: un fallo sale además como
@@ -65,7 +65,7 @@ jobs:
           SECCION: ${{ matrix.seccion }}
           ENTORNO: ${{ matrix.entorno }}
         run: |
-          python3 scripts/check_prerequisites.py --guion "$SECCION" > "$RUNNER_TEMP/guion.sh"
+          python3 scripts/check_prerequisites.py --script "$SECCION" > "$RUNNER_TEMP/guion.sh"
           set +e
           docker run --rm -v "$GITHUB_WORKSPACE:/src" -v "$RUNNER_TEMP/guion.sh:/guion.sh:ro" -w /src "$ENTORNO" \
             sh -c 'if command -v bash >/dev/null 2>&1; then exec bash /guion.sh; else exec sh /guion.sh; fi' \
@@ -94,7 +94,7 @@ jobs:
 
       - name: Sección de la guía en macOS
         run: |
-          python3 scripts/check_prerequisites.py --guion "${{ matrix.seccion }}" > "$RUNNER_TEMP/guion.sh"
+          python3 scripts/check_prerequisites.py --script "${{ matrix.seccion }}" > "$RUNNER_TEMP/guion.sh"
           set +e
           bash "$RUNNER_TEMP/guion.sh" 2>&1 | tee "$RUNNER_TEMP/salida.log"
           rc=${PIPESTATUS[0]}

@@ -9,7 +9,7 @@ como éxito. RC 2 = condiciones fallidas; RC 1 = fallo del arnés.
 
 Las imágenes y la serie completa se crean en --work-dir, fuera del repo. El
 JSON resultante es compacto y puede copiarse al expediente persistente.
---pausa-qemu-iter/--pausa-qemu-s añaden una prueba de causalidad SIGSTOP/SIGCONT;
+--qemu-pause-iter/--qemu-pause-s añaden una prueba de causalidad SIGSTOP/SIGCONT;
 esa demora inducida se etiqueta aparte y nunca cuenta como reproducción espontánea.
 """
 from __future__ import annotations
@@ -67,7 +67,7 @@ class Sonda:
         self.late = late
         self.pausa_iter = pausa_iter  # 1-based; 0 = sin inyección
         self.pausa_s = pausa_s
-        self.iteraciones: list[dict[str, object]] = []
+        self.iterations: list[dict[str, object]] = []
         self.epoch_anterior: int | None = None
 
     def _pausar_qemu(self, inicio: int) -> dict[str, object]:
@@ -221,7 +221,7 @@ class Sonda:
         self.c.prompt(inicio, 20)
         for numero in range(cantidad):
             item = self.iteracion(numero)
-            self.iteraciones.append(item)
+            self.iterations.append(item)
             print(json.dumps(item, sort_keys=True), flush=True)
             if not item.get("ok"):
                 break
@@ -231,19 +231,19 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--image", type=Path, required=True)
     ap.add_argument("--work-dir", type=Path, required=True)
-    ap.add_argument("--iteraciones", type=int, default=20)
+    ap.add_argument("--iterations", type=int, default=20)
     ap.add_argument("--timeout", type=float, default=60.0)
     ap.add_argument("--late", type=float, default=65.0)
-    ap.add_argument("--pausa-qemu-iter", type=int, default=0,
+    ap.add_argument("--qemu-pause-iter", type=int, default=0,
                     help="iteración 1-based donde inyectar SIGSTOP/SIGCONT; 0 = desactivado")
-    ap.add_argument("--pausa-qemu-s", type=float, default=0.0,
+    ap.add_argument("--qemu-pause-s", type=float, default=0.0,
                     help="segundos de pausa inducida; no es una reproducción espontánea")
     args = ap.parse_args()
     pausa_valida = (
-        (args.pausa_qemu_iter == 0 and args.pausa_qemu_s == 0)
-        or (1 <= args.pausa_qemu_iter <= args.iteraciones and args.pausa_qemu_s > 0)
+        (args.qemu_pause_iter == 0 and args.qemu_pause_s == 0)
+        or (1 <= args.qemu_pause_iter <= args.iterations and args.qemu_pause_s > 0)
     )
-    if (args.iteraciones < 1 or args.iteraciones > 1000 or args.timeout <= 0
+    if (args.iterations < 1 or args.iterations > 1000 or args.timeout <= 0
             or args.late < 0 or not pausa_valida):
         print("parámetros inválidos", file=sys.stderr)
         return 1
@@ -256,26 +256,26 @@ def main() -> int:
     imagen = work / "sonda-t024.img"
     copiar_disperso(origen, imagen)
     consola = Consola(imagen, work / "serial.log")
-    sonda = Sonda(consola, args.timeout, args.late, args.pausa_qemu_iter, args.pausa_qemu_s)
+    sonda = Sonda(consola, args.timeout, args.late, args.qemu_pause_iter, args.qemu_pause_s)
     resultado: dict[str, object] = {
         "image": str(origen),
         "image_sha256": sha256_archivo(origen),
         "timeout_s": args.timeout,
         "late_window_s": args.late,
-        "pausa_qemu_iter": args.pausa_qemu_iter,
-        "pausa_qemu_s": args.pausa_qemu_s,
-        "pausa_inducida_no_espontanea": args.pausa_qemu_iter != 0,
-        "iteraciones_solicitadas": args.iteraciones,
-        "iteraciones": sonda.iteraciones,
+        "pausa_qemu_iter": args.qemu_pause_iter,
+        "pausa_qemu_s": args.qemu_pause_s,
+        "pausa_inducida_no_espontanea": args.qemu_pause_iter != 0,
+        "iteraciones_solicitadas": args.iterations,
+        "iteraciones": sonda.iterations,
         "ok": False,
     }
     rc = 1
     try:
-        sonda.ejecutar(args.iteraciones)
-        aceptadas = [i for i in sonda.iteraciones if i.get("accept_dentro_plazo") or i.get("accept_tardio")]
+        sonda.ejecutar(args.iterations)
+        aceptadas = [i for i in sonda.iterations if i.get("accept_dentro_plazo") or i.get("accept_tardio")]
         resultado["max_accept_s"] = max((float(i["accept_s"]) for i in aceptadas), default=None)
-        resultado["ok"] = len(sonda.iteraciones) == args.iteraciones and all(
-            i.get("ok") for i in sonda.iteraciones
+        resultado["ok"] = len(sonda.iterations) == args.iterations and all(
+            i.get("ok") for i in sonda.iterations
         )
         rc = 0 if resultado["ok"] else 2
     except BaseException as exc:
@@ -294,7 +294,7 @@ def main() -> int:
             pass
         print(json.dumps({
             "ok": resultado["ok"], "return_code": rc,
-            "iteraciones": len(sonda.iteraciones),
+            "iteraciones": len(sonda.iterations),
             "max_accept_s": resultado.get("max_accept_s"),
             "harness_error": resultado.get("harness_error"),
             "guest_boot_failed": resultado.get("guest_boot_failed"),

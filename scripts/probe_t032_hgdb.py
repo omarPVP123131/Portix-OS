@@ -80,25 +80,25 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--img", type=Path, required=True)
     ap.add_argument("--sha256", required=True)
-    ap.add_argument("--etiqueta", required=True, help="sufijo único y seguro para las evidencias")
-    ap.add_argument("--inyeccion", choices=("race", "firma-atapi"), default="race")
-    ap.add_argument("--plazo", type=float, default=35)
+    ap.add_argument("--label", required=True, help="sufijo único y seguro para las evidencias")
+    ap.add_argument("--injection", choices=("race", "atapi-signature"), default="race")
+    ap.add_argument("--timeout", type=float, default=35)
     args = ap.parse_args(argv)
     image = args.img.resolve()
     if (not dentro_de_dist(image) or not image.is_file() or len(args.sha256) != 64
             or any(c not in "0123456789abcdef" for c in args.sha256)
-            or not args.etiqueta or len(args.etiqueta) > 48
-            or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in args.etiqueta)
-            or not 5 <= args.plazo <= 45):
+            or not args.label or len(args.label) > 48
+            or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in args.label)
+            or not 5 <= args.timeout <= 45):
         ap.error("imagen, SHA, etiqueta o plazo inválido")
     actual = sonda.sha256(image)
     if actual != args.sha256:
         print(f"[FAIL] SHA de imagen {actual} != {args.sha256}; no se lanza la inyección")
         return 1
-    variant = "firma_atapi" if args.inyeccion == "firma-atapi" else "race"
-    serial = ROOT / f"docs/evidencias/b203/t032-hgdb-{variant}-{args.etiqueta}.log"
+    variant = "firma_atapi" if args.injection == "atapi-signature" else "race"
+    serial = ROOT / f"docs/evidencias/b203/t032-hgdb-{variant}-{args.label}.log"
     trace = serial.with_name(serial.stem + "-ide.log")
-    gdb_log = ROOT / f"docs/evidencias/t032/continuacion/hgdb-{variant}-{args.etiqueta}.gdb.log"
+    gdb_log = ROOT / f"docs/evidencias/t032/continuacion/hgdb-{variant}-{args.label}.gdb.log"
     if any(p.exists() for p in (serial, trace, gdb_log)):
         print("[FAIL] Evidencia ya existe; no se sobrescribe", flush=True)
         return 1
@@ -106,11 +106,11 @@ def main(argv=None):
     gdb_log.parent.mkdir(parents=True, exist_ok=True)
     before = os.environ.get("PATH", "")
     os.environ["PATH"] = str(WRAPPER_DIR) + os.pathsep + before
-    os.environ["T032_HGDB_SCRIPT"] = "injection_atapi_signature.gdb" if args.inyeccion == "firma-atapi" else "injection.gdb"
+    os.environ["T032_HGDB_SCRIPT"] = "injection_atapi_signature.gdb" if args.injection == "atapi-signature" else "injection.gdb"
     os.environ["T032_HGDB_LOG"] = str(gdb_log)
     sonda.PortixHeadlessRunner = RunnerQmpQuit
-    print(f"[INFO] imagen_sha={actual}; inyección={args.inyeccion}; evidencia={serial.name}", flush=True)
-    ok, detail, duration = sonda.pasada(image, serial, args.plazo, trace)
+    print(f"[INFO] imagen_sha={actual}; inyección={args.injection}; evidencia={serial.name}", flush=True)
+    ok, detail, duration = sonda.pasada(image, serial, args.timeout, trace)
     after = sonda.sha256(image)
     evidencia_ok, evidencia_detail = validar_evidencia_inyeccion(gdb_log, trace, variant)
     print(f"[{'PASS' if ok else 'OBSERVACIÓN'}] arranque={ok}; {detail}; duración={duration:.2f}s")

@@ -135,7 +135,7 @@ class IntegracionEjecutor(unittest.TestCase):
     def ejecutor(log, solo=None, seccion="Java"):
         r = PortixHeadlessRunner.__new__(PortixHeadlessRunner)
         r.log, r.log_lock, r.results = log, threading.Lock(), {}
-        r.solo, r.seccion_actual = solo, seccion
+        r.only, r.seccion_actual = solo, seccion
         r.omitidas, r._tramos = 0, []
         return r
 

@@ -144,9 +144,9 @@ def main() -> int:
         if not dentro_de_dist(destino) or destino.exists():
             print("[FAIL] --preserve debe ser una ruta nueva dentro de build/dist", flush=True)
             return 1
-        os.environ["PORTIX_CONSERVAR_IMG"] = str(destino)
+        os.environ["PORTIX_KEEP_IMG"] = str(destino)
     else:
-        os.environ.pop("PORTIX_CONSERVAR_IMG", None)
+        os.environ.pop("PORTIX_KEEP_IMG", None)
 
     print(f"[INFO] {cliente_nombre} sha256={sha256(cliente)}", flush=True)
     if args.update_compositor:

@@ -74,8 +74,8 @@ env:
   CARGO_TERM_COLOR: always
   PORTIX_JOBS: "4"
   # La CI nunca publica una imagen sin bash ni con un índice de Debian sin firma válida.
-  PORTIX_EXIGIR_BASE: "1"
-  PORTIX_EXIGIR_FIRMA: "1"
+  PORTIX_REQUIRE_BASE: "1"
+  PORTIX_REQUIRE_SIGNATURE: "1"
   # Sin búfer: las líneas de build.py salen en orden con las de cargo.
   PYTHONUNBUFFERED: "1"
 
@@ -97,7 +97,7 @@ jobs:
       # antes, rustup lo bajaba por su cuenta en la primera prueba; si la descarga se cortaba,
       # quedaba sin manifiesto y fallaban todas («missing manifest», 3 de 10 runs).
       - name: Rust nightly fijado (con reintentos, T-259)
-        run: python3 scripts/toolchain.py --instalar
+        run: python3 scripts/toolchain.py --install
       - name: check_repo.py
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
@@ -112,7 +112,7 @@ jobs:
         env:
           COMMITS_JSON: ${{ toJSON(github.event.commits) }}
           MENSAJE_HEAD: ${{ github.event.head_commit.message }}
-        run: python3 scripts/toolchain.py --comprobar-push
+        run: python3 scripts/toolchain.py --check-push
 
   imagenes:
     name: Construir imágenes
@@ -133,7 +133,7 @@ jobs:
       - name: Versión del tag = versión del código
         run: |
           ETIQUETA="${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}"
-          python3 scripts/bump_version.py --comprobar
+          python3 scripts/bump_version.py --check
           if [ -n "$ETIQUETA" ]; then
             CODIGO="$(sed -n 's/^pub const PORTIX_VERSION: &str = "\(.*\)";/\1/p' kernel/src/version.rs)"
             if [ "${ETIQUETA#v}" != "$CODIGO" ]; then
@@ -170,7 +170,7 @@ jobs:
       # VM con el mismo binario estático (scripts/baseline.py, docs/LINEA_BASE.md).
       # Sólo con la suite completa; informa (resumen del job y una anotación).
       # [T-220] No frena la release (continue-on-error), pero tampoco calla: el
-      # límite propio (--limite 1800) corta a tiempo y publica lo medido; un
+      # límite propio (--limit 1800) corta a tiempo y publica lo medido; un
       # sistema sin terminar o con error sale como ::error y deja el paso en rojo,
       # y si aun así salta el timeout de fuera (124), también lo dice.
       - name: Caché de las imágenes de Alpine y Debian
@@ -190,7 +190,7 @@ jobs:
           PORTIX_CACHE_BASE: ${{ runner.temp }}/linea-base
         run: |
           rc=0
-          timeout 2100 python3 -u scripts/baseline.py --ci --limite 1800 || rc=$?
+          timeout 2100 python3 -u scripts/baseline.py --ci --limit 1800 || rc=$?
           if [ "$rc" = 124 ]; then
             echo "::error title=linea base::timeout 2100 agotado (salida 124): la línea base no terminó ni con su límite de 1800 s"
           fi
@@ -225,8 +225,8 @@ jobs:
             case "$VERSION_CODIGO" in *-alpha.*|*-rc.*) ETIQUETA="v$VERSION_CODIGO" ;; esac
           fi
           ARGS=()
-          if [ -n "$ETIQUETA" ]; then ARGS+=(--etiqueta "${ETIQUETA#v}"); fi
-          python3 scripts/package_release.py --salida "$RUNNER_TEMP/release" "${ARGS[@]}"
+          if [ -n "$ETIQUETA" ]; then ARGS+=(--label "${ETIQUETA#v}"); fi
+          python3 scripts/package_release.py --output "$RUNNER_TEMP/release" "${ARGS[@]}"
           ls -la "$RUNNER_TEMP/release"
           echo "dir=$RUNNER_TEMP/release" >> "$GITHUB_OUTPUT"
 
@@ -305,7 +305,7 @@ jobs:
 
       - name: Suite rápida (trozo ${{ matrix.trozo }})
         timeout-minutes: 45
-        run: scripts/ci_suite.sh "rapida ${{ matrix.trozo }}" 40m --rapida --trozo ${{ matrix.trozo }}
+        run: scripts/ci_suite.sh "rapida ${{ matrix.trozo }}" 40m --quick --chunk ${{ matrix.trozo }}
 
       - name: Serie del núcleo (si la suite falla)
         if: failure()
@@ -315,7 +315,7 @@ jobs:
         if: always()
         run: scripts/ci_timings.sh "rapida ${{ matrix.trozo }}"
 
-  # [T-245] Suite rápida arrancando desde la ISO (`--iso --rapida`), en cada push, PR,
+  # [T-245] Suite rápida arrancando desde la ISO (`--iso --quick`), en cada push, PR,
   # tag y nocturna. La ISO de la alpha.14, la 15 y la 16 se publicó rota (T-244: se caía
   # al ejecutar el primer programa) porque la CI solo arrancaba la imagen de disco. Las
   # comprobaciones que solo tienen sentido en el disco miran en la ISO su contrato (raíz
@@ -336,7 +336,7 @@ jobs:
 
       - name: Suite rápida desde la ISO
         timeout-minutes: 45
-        run: scripts/ci_suite.sh "rapida iso" 40m --iso --rapida
+        run: scripts/ci_suite.sh "rapida iso" 40m --iso --quick
 
       - name: Serie del núcleo (si la suite falla)
         if: failure()
@@ -346,13 +346,13 @@ jobs:
         if: always()
         run: scripts/ci_timings.sh "rapida iso"
 
-  # [T-248] La imagen sin base (`build.py --sin-base`: sin bash ni nano) sólo la construye
+  # [T-248] La imagen sin base (`build.py --no-base`: sin bash ni nano) sólo la construye
   # la CI, aquí, en cada push, PR, tag y nocturna. Tiene que ser la completa menos el
   # sistema base, byte a byte (scripts/compare_no_base.py), y su escritorio tiene que
   # funcionar igual: la Terminal abre /bin/sh y la orden que da para instalar bash y nano
   # funciona en ella (scripts/probe_no_base.py). No se publica; sin ella en verde no hay release.
   sin-base:
-    name: Imagen sin base (--sin-base)
+    name: Imagen sin base (--no-base)
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
@@ -367,12 +367,12 @@ jobs:
       - name: Construir la imagen sin base
         run: |
           mv build/dist/portix.img build/completa.img
-          python3 scripts/build.py --no-run --sin-base > "$RUNNER_TEMP/build-sin-base.out" 2>&1 || { tail -n 60 "$RUNNER_TEMP/build-sin-base.out"; exit 1; }
+          python3 scripts/build.py --no-run --no-base > "$RUNNER_TEMP/build-sin-base.out" 2>&1 || { tail -n 60 "$RUNNER_TEMP/build-sin-base.out"; exit 1; }
           grep -a "sin-base\|\[ERROR\]" "$RUNNER_TEMP/build-sin-base.out" | head -n 5
 
       - name: La sin base es la completa menos bash y nano, byte a byte
         run: |
-          python3 scripts/compare_no_base.py --completa build/completa.img --sin-base build/dist/portix.img | tee "$RUNNER_TEMP/comparar.out"
+          python3 scripts/compare_no_base.py --full build/completa.img --no-base build/dist/portix.img | tee "$RUNNER_TEMP/comparar.out"
           rc=${PIPESTATUS[0]}
           grep -a "^\[SIN-BASE\]" "$RUNNER_TEMP/comparar.out" | head -n 12 | while IFS= read -r l; do echo "::notice title=sin base (bytes)::${l:0:400}"; done
           rm -f build/completa.img
@@ -398,7 +398,7 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
-  # [2.1.1] Suite completa en trozos (headless_runner.py --trozo): cada uno
+  # [2.1.1] Suite completa en trozos (headless_runner.py --chunk): cada uno
   # construye y arranca su propia VM con KVM, en paralelo con `imagenes`.
   # [2.2.0] Seis trozos repartidos con los tiempos medidos con KVM (ver TROZOS
   # en headless_runner.py) y los target/ de cargo en caché: cada trozo recompila
@@ -411,7 +411,7 @@ jobs:
     strategy:
       fail-fast: false        # un trozo que falla no debe esconder los demás
       matrix:
-        trozo: [base, ring3, ecosistema, rust-hilos, lenguajes, python-java]
+        trozo: [base, ring3, ecosystem, rust-threads, languages, python-java]
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -432,7 +432,7 @@ jobs:
 
       - name: Suite (trozo ${{ matrix.trozo }})
         timeout-minutes: 100
-        run: scripts/ci_suite.sh "trozo ${{ matrix.trozo }}" 90m --trozo ${{ matrix.trozo }}
+        run: scripts/ci_suite.sh "trozo ${{ matrix.trozo }}" 90m --chunk ${{ matrix.trozo }}
 
       - name: Serie del núcleo (si la suite falla)
         if: failure()
@@ -478,7 +478,7 @@ jobs:
 
       - name: Fuzzer (60 min de noche, 5 min con la suite completa)
         timeout-minutes: 80
-        run: python3 -u scripts/fuzz_syscalls.py --minutos ${{ github.event_name == 'schedule' && '60' || '5' }}
+        run: python3 -u scripts/fuzz_syscalls.py --minutes ${{ github.event_name == 'schedule' && '60' || '5' }}
 
       - name: Logs del fuzzer
         if: always()

@@ -25,7 +25,7 @@ PATRON_ATA = re.compile(r"^ATA \[(pri/master|pri/slave |sec/master|sec/slave )\]
 
 # El valor de index es la posición IDE estándar: pri master/slave, sec master/slave.
 CASOS = {
-    "solo-primario": (None, None, {"pri/master": "ATA"}),
+    "primary-only": (None, None, {"pri/master": "ATA"}),
     "pri-slave-ata": (1, "ata", {"pri/master": "ATA", "pri/slave": "ATA"}),
     "pri-slave-atapi": (1, "atapi", {"pri/master": "ATA", "pri/slave": "ATAPI"}),
     "sec-master-ata": (2, "ata", {"pri/master": "ATA", "sec/master": "ATA"}),
@@ -89,17 +89,17 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--img", type=Path, required=True)
     ap.add_argument("--sha256", required=True)
-    ap.add_argument("--etiqueta", required=True)
-    ap.add_argument("--casos", default=",".join(CASOS), help="nombres separados por coma")
-    ap.add_argument("--plazo", type=float, default=30)
-    ap.add_argument("--traza", action="store_true")
+    ap.add_argument("--label", required=True)
+    ap.add_argument("--cases", default=",".join(CASOS), help="nombres separados por coma")
+    ap.add_argument("--timeout", type=float, default=30)
+    ap.add_argument("--trace", action="store_true")
     args = ap.parse_args()
     imagen = args.img.resolve()
-    casos = args.casos.split(",")
+    casos = args.cases.split(",")
     if (not dentro_de_dist(imagen) or not imagen.is_file()
             or not re.fullmatch(r"[0-9a-f]{64}", args.sha256)
-            or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", args.etiqueta)
-            or not 5 <= args.plazo <= 45
+            or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", args.label)
+            or not 5 <= args.timeout <= 45
             or not casos or any(c not in CASOS for c in casos) or len(set(casos)) != len(casos)):
         ap.error("imagen, SHA, etiqueta, casos o plazo inválido")
     if sonda.sha256(imagen) != args.sha256:
@@ -112,7 +112,7 @@ def main():
     for caso in casos:
         try:
             ok, detalle, duracion, observado, esperado, salida = ejecutar_caso(
-                imagen, args.etiqueta, caso, args.plazo, args.traza)
+                imagen, args.label, caso, args.timeout, args.trace)
             resultados.append(ok)
             print(f"[{'PASS' if ok else 'FAIL'}] {caso} {duracion:.2f}s "
                   f"observado={observado} esperado={esperado}; {detalle}; {salida.name}", flush=True)

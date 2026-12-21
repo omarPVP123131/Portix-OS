@@ -76,7 +76,7 @@ class Pruebas(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "entrada.dat"
             p.touch()
-            args = ["sonda", "--img", str(p), "--sha256", "a" * 64, "--etiqueta", "test", "--repeticiones", "2"]
+            args = ["sonda", "--img", str(p), "--sha256", "a" * 64, "--label", "test", "--repetitions", "2"]
             flujo = io.StringIO()
             with patch.object(sonda, "EVIDENCIA", Path(d)), patch.object(sonda, "dentro_de_dist", return_value=True), \
                  patch.object(sonda, "sha256", side_effect=["a" * 64, "b" * 64]), \

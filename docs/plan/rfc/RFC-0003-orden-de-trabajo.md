@@ -84,7 +84,7 @@ que ahora solo describe cómo se hace:
 
 1. **La versión vive en un sitio por lado:** `kernel/src/version.rs` (la referencia) y
    `userland/crates/portix-rt/src/version.rs`. Solo la cambia `scripts/bump_version.py`, que aplica el
-   freno; `--comprobar` falla en la CI y en `check_repo.py` si queda un sello viejo.
+   freno; `--check` falla en la CI y en `check_repo.py` si queda un sello viejo.
 2. **Una release es un tag `vX.Y.Z` igual a `version.rs`.** La CI construye las imágenes, las arranca
    en QEMU (`scripts/ci_boot.py`, BIOS y UEFI), pasa la suite completa y solo con la certificación
    en verde las publica, con `SHA256SUMS` y atestación de procedencia (Sigstore).

@@ -87,9 +87,9 @@ commit propio:
 - la primera línea del mensaje dice «nightly» y el commit lleva `[suite completa]`, por ejemplo
   `Nightly: 2026-12-15 → 2027-01-10 [suite completa]`.
 
-La CI lo comprueba en cada push (`scripts/toolchain.py --comprobar-push`), y `check_repo.py` falla si
-algo del repo pide otro nightly (`scripts/toolchain.py --comprobar`).
-Cada job de la CI que compila Rust lo instala con `scripts/toolchain.py --instalar`. Esa orden
+La CI lo comprueba en cada push (`scripts/toolchain.py --check-push`), y `check_repo.py` falla si
+algo del repo pide otro nightly (`scripts/toolchain.py --check`).
+Cada job de la CI que compila Rust lo instala con `scripts/toolchain.py --install`. Esa orden
 comprueba que el toolchain quedó entero y, si no, lo desinstala y lo reintenta hasta 3 veces (T-259).
 
 ### Compilar y probar
@@ -216,7 +216,7 @@ Las reglas que se exigen a cada cambio están en
 - Sin `unwrap`/`expect` alcanzables desde un programa: el calendario lo fija RFC-0006.
 - Explica cada `unsafe` con un comentario `// SAFETY:`: es obligatorio en el código nuevo y en el que toques (RFC-0024); `scripts/check_rules.py` falla si no (T-214).
 - El C compila con `-Wall -Wextra -Werror`; un `.c` nuevo va al inventario de `scripts/repo_c.py`, que falla si no (T-216).
-- Los nombres del código van en inglés; los comentarios, la documentación y los textos de pantalla, en español (regla 12 de RFC-0024). La traducción de cada término está en el [glosario](docs/GLOSARIO_CODIGO.md). Ningún fichero pasa de 800 líneas. `scripts/code_order.py` falla con un identificador nuevo en español o con un fichero que crece por encima del tope; lo que ya había está congelado en `scripts/names_debt.txt` y `scripts/size_debt.txt` y sale de ahí cuando su zona se reordena, con `--actualizar-deuda` (RFC-0026, T-260).
+- Los nombres del código van en inglés; los comentarios, la documentación y los textos de pantalla, en español (regla 12 de RFC-0024). La traducción de cada término está en el [glosario](docs/GLOSARIO_CODIGO.md). Ningún fichero pasa de 800 líneas. `scripts/code_order.py` falla con un identificador nuevo en español o con un fichero que crece por encima del tope; lo que ya había está congelado en `scripts/names_debt.txt` y `scripts/size_debt.txt` y sale de ahí cuando su zona se reordena, con `--update-debt` (RFC-0026, T-260).
 
 ### Zonas críticas: pregunta antes
 

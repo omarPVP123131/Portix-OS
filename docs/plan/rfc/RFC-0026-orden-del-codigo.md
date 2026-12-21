@@ -42,8 +42,9 @@ ficheros de código, *crates* y etiquetas de ensamblador. **No cambian:** los co
 (español, regla 12), los textos que ve el usuario (consola, menús, ayuda: RFC-0015), las trazas por la serie y
 las etiquetas de las comprobaciones (la suite y las sondas las buscan literalmente), los números de llamada y la
 ABI. **Las órdenes que escribe el usuario** (nombres de programa, órdenes de la consola, subórdenes, rutas como
-`/dev/recuperacion` y valores de configuración) también pasan al inglés desde el 2026-12-21 (T-282); los textos que
-ve siguen en español.
+`/dev/recuperacion` y valores de configuración) también pasan al inglés desde el 2026-12-21 (T-282), y con ellas
+las opciones, los valores y las variables de entorno de los guiones del anfitrión (T-284); los textos que ve siguen
+en español.
 
 **2. Organización (código limpio).**
 
@@ -62,7 +63,7 @@ apunta como ticket aparte. Se exige:
 
 - la suite completa verde con el mismo número de comprobaciones (`ESPERADAS` no cambia);
 - `check_repo`, `clippy_safety` y `check_rules` en verde. La deuda de `// SAFETY:` no sube; las entradas se
-  mueven con `--actualizar-deuda`;
+  mueven con `--update-debt`;
 - las trazas y las etiquetas de la suite, byte a byte iguales;
 - los documentos vigentes que citan una ruta movida, corregidos (`check_semantics`). Las evidencias de
   tickets cerrados son históricas y no se tocan.
@@ -77,7 +78,7 @@ más de 800 líneas (`scripts/size_debt.txt`, 41), y falla con un identificador 
 congelado en ningún fichero o con un fichero que pasa del tope o de su tamaño congelado. Así da lo mismo de
 dónde venga el cambio (un commit, un PR, una rama larga), y una línea nueva puede llamar a una función en
 español de una zona que aún no se ha renombrado. El léxico (`scripts/spanish_words.txt`) y el
-[glosario](../../GLOSARIO_CODIGO.md) dicen qué es español. Las deudas solo bajan: `--actualizar-deuda` quita lo
+[glosario](../../GLOSARIO_CODIGO.md) dicen qué es español. Las deudas solo bajan: `--update-debt` quita lo
 arreglado y nunca añade.
 
 **5. Troceado: un ticket P1 por zona, en partes.** Cada parte es un commit con `[suite completa]`. El orden va
@@ -104,6 +105,7 @@ del núcleo hacia fuera, y el runner al final, para no mover la red de seguridad
 | T-280 | Nombres de fichero y de directorio en inglés: el comprobador los mira y congela los que había |
 | T-281 | `userland/c_linux/` y `userland/linux-gui/`, que no estaban en ninguna zona |
 | T-282 | Las órdenes que escribe el usuario: programas, órdenes de la consola, subórdenes, `/dev/recuperacion` y los valores de `/etc/portix/abi` |
+| T-284 | Las opciones de los guiones del anfitrión, sus valores y las variables de entorno que se les dan |
 
 **6. Después, la arquitectura.** Con el código ordenado, T-273 propone el orden para adelantar lo que ya
 está aprobado en D y E y que saca piezas del núcleo o quita el cerrojo grande: T-073 … T-075 (objetos y

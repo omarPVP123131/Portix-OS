@@ -178,7 +178,7 @@ class Check(unittest.TestCase):
         names, sizes = co.reduced_debt(result, names_debt, size_debt)
         self.assertEqual(sizes, {"kernel/big.rs": 850})
         self.assertNotIn("kernel/big.rs", {rel for rel, found in names.items() if found})
-        self.assertEqual(names["kernel/a.rs"], {"hijo"}, "--actualizar-deuda no añade lo nuevo (`tabla`)")
+        self.assertEqual(names["kernel/a.rs"], {"hijo"}, "--update-debt no añade lo nuevo (`tabla`)")
 
     def test_update_moves_a_frozen_name_with_its_code(self):
         root = self.frozen_tree({"kernel/big.rs": "fn leer_tabla() {}\nfn hijo() {}\n", "kernel/c.rs": "fn run() {}\n"})

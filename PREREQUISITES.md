@@ -8,7 +8,7 @@
 > ([`.github/workflows/platforms.yml`](.github/workflows/platforms.yml)) pega su
 > bloque tal cual en un contenedor limpio de ese sistema (o en un runner de macOS) y
 > construye Portix con `scripts/build.py --no-run`. Corre en cada cambio de esta guía
-> y cada semana; `scripts/check_prerequisites.py --comprobar` (en `check_repo`) falla si
+> y cada semana; `scripts/check_prerequisites.py --check` (en `check_repo`) falla si
 > una sección dice «probada» y el job no la prueba, o al revés. Windows y Gentoo se
 > retiraron: ver [Sistemas retirados](#sistemas-retirados).
 
@@ -48,7 +48,7 @@
 | **zstd** | — | descomprimir los `.deb` del sistema base (`data.tar.zst`) |
 | **qemu-utils** (`qemu-img`) | 7.0+ | convertir a VDI/VMDK |
 | **gpgv** | — | verificar la firma de Debian al inyectar bash/nano (sin él sólo se avisa; la CI lo exige) |
-| **Red** | — | la primera build descarga ~16 MB de `deb.debian.org` (25 paquetes: bash, nano, coreutils, grep, sed, findutils, diffutils, less y sus bibliotecas; ~61 MB instalados); `--sin-base` lo omite |
+| **Red** | — | la primera build descarga ~16 MB de `deb.debian.org` (25 paquetes: bash, nano, coreutils, grep, sed, findutils, diffutils, less y sus bibliotecas; ~61 MB instalados); `--no-base` lo omite |
 
 > Las dependencias de Python van en un entorno virtual `.venv` en la raíz del clon: los
 > sistemas actuales no dejan instalar con `pip` en el Python del sistema (PEP 668). Incluye

@@ -1,5 +1,5 @@
 # Deuda congelada de nombres de fichero en español (T-280, RFC-0026). Una línea por fichero:
 # «ruta: palabras». Solo baja: un fichero nuevo, o renombrado, con una palabra en español en su nombre o
-# en el de sus directorios hace fallar scripts/code_order.py. Salen con --actualizar-deuda cuando su zona
+# en el de sus directorios hace fallar scripts/code_order.py. Salen con --update-debt cuando su zona
 # los renombra (T-266, T-269 … T-272, T-281). No se edita a mano para añadir.
 

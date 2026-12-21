@@ -19,7 +19,7 @@ Esta sonda hace lo mismo que haría el usuario, sobre la imagen recién construi
 Nada se da por bueno sin su medición impresa ([MEDICION n]); un fallo sale con != 0.
 Con KVM (la CI) tarda unos minutos; con TCG, bastante más.
 
-    python3 scripts/probe_doom.py --img build/dist/portix.img --cache-local --evidencias build/sonda-doom
+    python3 scripts/probe_doom.py --img build/dist/portix.img --cache-local --evidence build/sonda-doom
 """
 from __future__ import annotations
 
@@ -83,8 +83,8 @@ def main() -> int:
     ap.add_argument("--img", type=Path, default=ROOT / "build/dist/portix.img")
     ap.add_argument("--cache-local", action="store_true",
                     help="los .deb se sirven y guardan en el anfitrión (build/cache-pkgs)")
-    ap.add_argument("--evidencias", type=Path, default=ROOT / "build/sonda-doom")
-    ap.add_argument("--timeout-instalacion", type=float, default=2400.0)
+    ap.add_argument("--evidence", type=Path, default=ROOT / "build/sonda-doom")
+    ap.add_argument("--install-timeout", type=float, default=2400.0)
     ap.add_argument("--timeout-timedemo", type=float, default=900.0)
     args = ap.parse_args()
 
@@ -93,8 +93,8 @@ def main() -> int:
         print("[FAIL] --img debe apuntar a un archivo existente en build/dist", flush=True)
         return 1
     print(f"[IMG-SHA256] {imagen} {sha256_de(imagen)}", flush=True)
-    os.environ.pop("PORTIX_CONSERVAR_IMG", None)
-    evid = args.evidencias.resolve()
+    os.environ.pop("PORTIX_KEEP_IMG", None)
+    evid = args.evidence.resolve()
     evid.mkdir(parents=True, exist_ok=True)
     serial_path = evid / "SONDA-DOOM.serial.log"
 
@@ -141,9 +141,9 @@ def main() -> int:
         # ── 2. pkg deb-add chocolate-doom freedoom ───────────────────────────
         t0 = time.monotonic()
         inst = esperar_deb_add(r, f"run pkg deb-add {PKGS_DOOM}", "chocolate-doom + Freedoom",
-                               args.timeout_instalacion)
+                               args.install_timeout)
         inst_gl = inst and esperar_deb_add(r, f"run pkg deb-add {PKGS_DOOM_GL}", "EGL/GLES2 de Mesa",
-                                           args.timeout_instalacion)
+                                           args.install_timeout)
         dt_inst = time.monotonic() - t0
         t_ls = run_espera(r, f"run /bin/busybox ls -l {DOOM_BIN} /usr/share/games/doom/ {' '.join(LIBS_GL)}", 30)
         v["2_instalado_dentro"] = (inst and inst_gl and DOOM_BIN in t_ls and "freedoom1.wad" in t_ls

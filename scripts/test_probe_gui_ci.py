@@ -119,7 +119,7 @@ class FlujoDeLaCI(unittest.TestCase):
         self.assertTrue(os.access(GUION, os.X_OK), "ci_gui_probe.sh debe ser ejecutable")
         t = GUION.read_text(encoding="utf-8")
         self.assertIn("probe_gui_linux_ecosystem.py", t)
-        self.assertIn("--evidencias build/sonda-gui", t)
+        self.assertIn("--evidence build/sonda-gui", t)
         self.assertIn("capture_png.py build/sonda-gui", t)
         self.assertIn("exit", t)
 

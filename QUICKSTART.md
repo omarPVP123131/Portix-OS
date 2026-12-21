@@ -80,7 +80,7 @@ python3 scripts/build.py --no-run
 La construcción descarga de `deb.debian.org` el sistema base (GNU bash, nano,
 coreutils, grep, sed, findutils, diffutils, less y sus bibliotecas: 25
 paquetes, ~16 MB de descarga y ~61 MB instalados, firma y SHA-256 verificados) y los instala en la raíz ext2; la caché
-queda en `build/cache-base/`. Sin red, o con `--sin-base`, la imagen sale sin
+queda en `build/cache-base/`. Sin red, o con `--no-base`, la imagen sale sin
 bash (`docs/BASH_Y_TERMINAL.md`).
 
 Los artefactos se escriben en `build/dist/`. El directorio `build/` es generado y no debe versionarse. Según el modo elegido encontrarás:
@@ -163,10 +163,10 @@ python3 scripts/headless_runner.py --img build/dist/portix.img
 Estas suites son más lentas que `check_repo.py` y algunas necesitan red. Para desarrollo puedes seleccionar secciones:
 
 ```bash
-python3 scripts/headless_runner.py --img build/dist/portix.img --solo T-005
+python3 scripts/headless_runner.py --img build/dist/portix.img --only T-005
 ```
 
-Una ejecución con `--solo` no certifica el sistema completo.
+Una ejecución con `--only` no certifica el sistema completo.
 
 ## 7. Limpiar
 

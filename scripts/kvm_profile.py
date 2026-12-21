@@ -19,7 +19,7 @@ no pasa al anfitrión los FLUSH CACHE del invitado (``cache.no-flush``) y el
 publica cada carga como una anotación (los logs no se leen sin token).
 
     python3 scripts/kvm_profile.py                 # todas las cargas
-    python3 scripts/kvm_profile.py --carga bench   # una sola
+    python3 scripts/kvm_profile.py --load bench   # una sola
 """
 from __future__ import annotations
 
@@ -51,25 +51,25 @@ BANCO_INVITADO = "/root/px-bench"
 # de final se teclea además un Intro vacío: la consola lo atiende (y escribe el
 # prompt) sólo cuando la orden ha terminado.
 CARGAS = [
-    ("reposo", None, None, 5),
+    ("idle", None, None, 5),
     ("help", "help", None, 60),
     ("ls_bin", "run /usr/bin/ls /usr/bin", None, 120),
     ("elf_echo", "run echo hola-perfil", None, 120),
     ("bench", "bench", None, 300),
     # [2.2.0] 2000 idas y vueltas de 1 byte entre dos procesos: salidas por vuelta.
-    ("tuberia", f"run portix-bench pipe {2000}", "[TUBERIA", 300),
+    ("pipe", f"run portix-bench pipe {2000}", "[TUBERIA", 300),
     # [2.2.0] La misma con un aviso a virtio-console por línea (como antes de
     # agrupar, /proc/sys/portix/console_batch_us = 0): 2 trazas SCHED por vuelta.
-    ("tuberia_sin_agrupar",
+    ("pipe_unbatched",
      "run sh -c 'echo 0 > /proc/sys/portix/console_batch_us && /bin/portix-bench pipe 2000; "
      "echo 1000 > /proc/sys/portix/console_batch_us'", "[TUBERIA", 300),
     # [2.2.0] La misma, con cada proceso fijado a una CPU: cada espera era un
     # `hlt` despertado por IPI (lo que acababa haciendo px-bench en la línea base).
     # Sin y con el sondeo antes de dormir (/proc/sys/portix/pipe_poll_us), en la
     # misma VM: la CI alterna Intel y AMD y sólo así la comparación es justa.
-    ("tuberia_cruzada_sin_sondeo",
+    ("pipe_cross_no_poll",
      "run sh -c 'echo 0 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench pipe 2000 cross'", "[TUBERIA", 300),
-    ("tuberia_cruzada",
+    ("pipe_cross",
      "run sh -c 'echo 100 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench pipe 2000 cross'", "[TUBERIA", 300),
     # [2.2.0] fork + execve + waitpid con el reparto de execve por fases
     # (/proc/exec_profile): primero /bin/true (9 KiB) y luego el px-bench de la
@@ -80,12 +80,12 @@ CARGAS = [
     # [2.2.0] La misma, larga, con muestras del RIP de las dos CPU por el monitor
     # (`info registers -a` cada ~2 ms): en qué función se va la vida de px-bench
     # (código de usuario sin syscalls ni fallos de página) con KVM.
-    ("forkexec_muestras", f"run portix-bench forkexec 1500 {BANCO_INVITADO} --noop", "[FORKEXEC-", 300),
+    ("forkexec_samples", f"run portix-bench forkexec 1500 {BANCO_INVITADO} --noop", "[FORKEXEC-", 300),
     ("test_posix", "run test_posix", "ALL POSIX TESTS COMPLETED", 900),
     # [2.2.0] Escalado con dos CPU (cómputo, getppid, stat y fallos de página):
     # uno solo frente a dos a la vez y esperas del cerrojo grande del núcleo.
     # Va en el aviso de `syscall` (cupo de 10 avisos por paso), justo antes.
-    ("escala", "run portix-bench scale 200000", "[ESCALA] fin", 300),
+    ("scale", "run portix-bench scale 200000", "[ESCALA] fin", 300),
     # [2.2.0] munmap y fork+exit del mismo proceso antes y después de 130 000
     # páginas de mmap/munmap de 1 MiB: deben quedarse planos (antes crecían con
     # las tablas vacías que munmap no liberaba). También en el aviso de `syscall`.
@@ -93,7 +93,7 @@ CARGAS = [
     # [2.2.0] fork de un proceso con 1, 16 y 64 MiB de memoria anónima tocada:
     # fork + exit, escribir con el hijo vivo y tras salir, y que cada proceso
     # vea sólo lo suyo. También en el aviso de `syscall`.
-    ("bifurcar", "run portix-bench scale 200000 fork", "[ESCALA] fin", 300),
+    ("fork", "run portix-bench scale 200000 fork", "[ESCALA] fin", 300),
     # [2.2.0] Desglose de una syscall vacía (hardware, marco, Rust, envoltura,
     # cuerpo): de dónde salen los ~950 ciclos de getppid en Intel. Va la última:
     # en AMD (run 47468269066) no terminó y dejó una CPU con el GS cambiado.
@@ -101,26 +101,26 @@ CARGAS = [
     # [2.2.0] stat, open+close y crear+borrar (las filas de metadatos de la
     # línea base, ×2,5–×3,5 en Intel), con muestras del RIP: en qué funciones
     # del núcleo se va el tiempo.
-    ("meta_muestras", "run portix-bench meta 200000 /root", "[META] ciclos", 300),
-    # Lo mismo de una en una (sólo en local: `--carga meta_stat` etc.).
-    ("meta_stat_muestras", "run portix-bench meta 2000000 /root stat", "[META] ciclos", 300),
-    ("meta_abrir_muestras", "run portix-bench meta 1000000 /root open", "[META] ciclos", 300),
-    ("meta_crear_muestras", "run portix-bench meta 20000 /root create", "[META] ciclos", 300),
+    ("meta_samples", "run portix-bench meta 200000 /root", "[META] ciclos", 300),
+    # Lo mismo de una en una (sólo en local: `--load meta_stat_samples` etc.).
+    ("meta_stat_samples", "run portix-bench meta 2000000 /root stat", "[META] ciclos", 300),
+    ("meta_open_samples", "run portix-bench meta 1000000 /root open", "[META] ciclos", 300),
+    ("meta_create_samples", "run portix-bench meta 20000 /root create", "[META] ciclos", 300),
     # [2.2.0] munmap del padre antes y después de unos fork (sólo en local).
-    ("munmap_muestras", "run portix-bench scale 200000 munmap", "[ESCALA] fin", 300),
-    # Va en el aviso de `fichero` (cupo de 10 avisos por paso).
+    ("munmap_samples", "run portix-bench scale 200000 munmap", "[ESCALA] fin", 300),
+    # Va en el aviso de `file` (cupo de 10 avisos por paso).
     # [2.2.0] 16 MiB en bloques de 64 KiB + fsync (lo que mide px-bench), con el
     # reparto del tiempo entre el ext2 y el IDE (/proc/disk_profile).
-    ("fichero", "run portix-bench file 16 2", "[FICHERO] fin", 300),
+    ("file", "run portix-bench file 16 2", "[FICHERO] fin", 300),
 ]
 # Cargas cortas que van juntas en un solo aviso de la CI (la última lo emite).
-CARGAS_BASICAS = ("reposo", "help", "ls_bin", "elf_echo", "bench")
-# Cargas que sólo corren si se piden con --carga (la CI no las lanza).
-LOCAL_ONLY_LOADS = ("meta_stat_muestras", "meta_abrir_muestras", "meta_crear_muestras", "munmap_muestras")
+CARGAS_BASICAS = ("idle", "help", "ls_bin", "elf_echo", "bench")
+# Cargas que sólo corren si se piden con --load (la CI no las lanza).
+LOCAL_ONLY_LOADS = ("meta_stat_samples", "meta_open_samples", "meta_create_samples", "munmap_samples")
 # Cargas cuyo aviso se guarda y sale con el de la carga indicada.
 # Cargas adjuntas de las que la anotación sólo lleva las líneas con este prefijo.
-CARGAS_COMPACTAS = {"bifurcar": "[ESCALA] bifurcar", "escala": "[ESCALA]"}
-CARGAS_ADJUNTAS = {"forkexec_true": "forkexec", "meta_muestras": "fichero", "escala": "syscall", "munmap": "syscall", "bifurcar": "syscall"}
+CARGAS_COMPACTAS = {"fork": "[ESCALA] bifurcar", "scale": "[ESCALA]"}
+CARGAS_ADJUNTAS = {"forkexec_true": "forkexec", "meta_samples": "file", "scale": "syscall", "munmap": "syscall", "fork": "syscall"}
 
 
 def particion_raiz(img: Path) -> int | None:
@@ -471,7 +471,7 @@ def analizar(traza: Path, desde: int) -> tuple[collections.Counter, collections.
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--carga", action="append", choices=[c[0] for c in CARGAS])
+    ap.add_argument("--load", action="append", choices=[c[0] for c in CARGAS])
     a = ap.parse_args()
     if not IMG.exists() or not shutil.which("qemu-system-x86_64"):
         print(f"[PERFIL] falta {IMG} o qemu-system-x86_64", file=sys.stderr)
@@ -484,7 +484,7 @@ def main() -> int:
     # [2.2.0] Como baseline.py: copia dispersa, caché writeback, flush real.
     disco = tmp / "portix.img"
     subprocess.run(["cp", "--sparse=always", str(IMG), str(disco)], check=True)
-    if not a.carga or any(c.startswith("forkexec") for c in a.carga):
+    if not a.load or any(c.startswith("forkexec") for c in a.load):
         print(f"[PERFIL] {inyectar_banco(disco, tmp)}", flush=True)
     vm = Vm(traza, hmp, disco)
     informe = []
@@ -517,15 +517,15 @@ def main() -> int:
         print(f"[PERFIL] prompt en {time.monotonic() - t0:.1f} s", flush=True)
         time.sleep(3)
         for nombre, orden, fin, plazo in CARGAS:
-            if a.carga and nombre not in a.carga:
+            if a.load and nombre not in a.load:
                 continue
-            if not a.carga and nombre in LOCAL_ONLY_LOADS:
+            if not a.load and nombre in LOCAL_ONLY_LOADS:
                 continue
             tam = traza.stat().st_size if traza.exists() else 0
             k0 = leer_kvm_stats() if acel == "kvm" else None
             hist_ok = acel == "kvm" and kvm_histograms(True) is not None
-            vm.trazar(not nombre.endswith("_muestras"))
-            muestreo = Muestreo(hmp) if nombre.endswith("_muestras") else None
+            vm.trazar(not nombre.endswith("_samples"))
+            muestreo = Muestreo(hmp) if nombre.endswith("_samples") else None
             if muestreo:
                 muestreo.empezar()
             ini = vm.largo()
@@ -556,7 +556,7 @@ def main() -> int:
                 dif = {s: k1.get(s, 0) - k0.get(s, 0) for s in KVM_STATS if s in k1}
                 lineas.append("KVM: " + ", ".join(f"{s}={v}" for s, v in dif.items() if v))
             # [2.2.0] Por motivo y por MSR; en la tubería, también por ida y vuelta.
-            vueltas = 2000 if nombre.startswith("tuberia") else 0
+            vueltas = 2000 if nombre.startswith("pipe") else 0
             for ev, titulo in (("kvm_exit", "motivos"), ("kvm_msr", "MSR"), ("kvm_pio", "puertos (KVM)")):
                 c = (hist or {}).get(ev)
                 if c:
@@ -565,9 +565,9 @@ def main() -> int:
             if muestreo:
                 usuario_elf = tmp / "px-bench" if nombre.startswith("forkexec") else RAIZ / "build" / "rootfs-ext2" / "bin" / "portix-bench"
                 lineas += informe_muestras(muestreo.muestras, usuario_elf, RAIZ / "build" / "dist" / "kernel.elf")
-            if nombre.startswith(("tuberia", "forkexec", "meta")) or nombre in ("syscall", "fichero", "escala", "munmap", "munmap_muestras", "bifurcar"):
+            if nombre.startswith(("pipe", "forkexec", "meta")) or nombre in ("syscall", "file", "scale", "munmap", "munmap_samples", "fork"):
                 for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC|META|ESCALA)[^\n]*", vm.texto(ini)):
-                    lineas.append(m.group(0).strip()[:420 if nombre in ("fichero", "forkexec", "forkexec_true") else 300])
+                    lineas.append(m.group(0).strip()[:420 if nombre in ("file", "forkexec", "forkexec_true") else 300])
             # [2.2.0] Lo que diga el núcleo de un GS cambiado, y el final de la
             # consola si la carga no terminó: sin eso no se sabe dónde se quedó.
             lineas += ["gs: " + m.group(0).strip()[:300]
@@ -588,9 +588,9 @@ def main() -> int:
                     anotar(nombre, lineas, "warning")
                 elif nombre in CARGAS_ADJUNTAS and nombre in CARGAS_COMPACTAS:
                     # Sólo sus líneas de resultado y al principio de la anotación
-                    # (que se corta a 3500 caracteres): detrás de `escala` y
+                    # (que se corta a 3500 caracteres): detrás de `scale` y
                     # `munmap` no llegaba a verse.
-                    # (`escala` sin las líneas de diagnóstico de tablas ni las de
+                    # (`scale` sin las líneas de diagnóstico de tablas ni las de
                     # «uno tras los fork»: no caben).
                     compactas = lineas[:1] + [x for x in lineas if x.lstrip().startswith(CARGAS_COMPACTAS[nombre])
                                               and " tablas: " not in x and " uno tras los fork: " not in x]

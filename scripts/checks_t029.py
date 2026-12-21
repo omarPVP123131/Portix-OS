@@ -45,7 +45,7 @@ def salida_busybox(texto, linea_esperada):
 
 
 def registrar_paquete_busybox(runner, inicio, etiqueta):
-    """Registra el predicado de instalación sin inventar PASS en --solo."""
+    """Registra el predicado de instalación sin inventar PASS en --only."""
     if hasattr(runner, "_seccion_activa") and not runner._seccion_activa():
         runner.omitidas += 1
         return True

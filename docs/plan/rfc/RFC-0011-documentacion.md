@@ -55,7 +55,7 @@ propagan, sin cabecera de estado, texto aspiracional, comprobaciones solo de for
   - Las 22 RFC pasan a la **plantilla v2** de `rfc/README.md`: ficha con fechas y commit de la
     última revisión, resumen de tres líneas, evidencia con `fichero:línea` o run de la CI, registro
     de decisiones que solo se amplía y nunca se reescribe, e historial de cambios. `plan_board.py
-    --comprobar` falla si a una RFC le falta una sección obligatoria (T-141).
+    --check` falla si a una RFC le falta una sección obligatoria (T-141).
 - **2026-12-07 · `ROADMAP.md` escrito a mano y comprobado**, no generado. Lo vigila `check_state.py`
   y un comprobador semántico de todos los `.md` vigentes (T-148). El tablero no guarda copias del
   Excel: cada sincronización añade una fila a la pestaña «Historial», y el historial completo es git.
@@ -94,7 +94,7 @@ propagan, sin cabecera de estado, texto aspiracional, comprobaciones solo de for
   Ubuntu 26.04, Fedora, Arch, openSUSE Tumbleweed, Alpine) o en `macos-latest`, hasta
   `build.py --no-run` y las tres imágenes; los siete pasaron en la run 50234429496. Se probaron en vez de
   retirar todo lo que no fuera Debian/Ubuntu porque probar costaba un job y no cambiaba la guía. Windows nativo y Gentoo se retiran (WSL 2 con la sección Debian/Ubuntu).
-  `check_prerequisites.py --comprobar` mantiene guía y matriz iguales.
+  `check_prerequisites.py --check` mantiene guía y matriz iguales.
 ## Criterio de aceptación
 
 Ningún documento vigente contradice al plan maestro; `check_repo.py` falla si la versión o

@@ -106,9 +106,9 @@ def main() -> int:
         dest = args.preserve.resolve()
         if not dentro_de_dist(dest) or dest.exists():
             return 1
-        os.environ["PORTIX_CONSERVAR_IMG"] = str(dest)
+        os.environ["PORTIX_KEEP_IMG"] = str(dest)
     else:
-        os.environ.pop("PORTIX_CONSERVAR_IMG", None)
+        os.environ.pop("PORTIX_KEEP_IMG", None)
     r = None
     idx = 0
     try:

@@ -139,23 +139,23 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--img", type=Path, required=True)
     ap.add_argument("--sha256", required=True)
-    ap.add_argument("--sha-binario", required=True)
-    ap.add_argument("--modos", default="", help="lista separada por comas; por defecto todos")
-    ap.add_argument("--limite", type=int, default=15, choices=range(1, 31), metavar="1..30")
+    ap.add_argument("--binary-sha", required=True)
+    ap.add_argument("--modes", default="", help="lista separada por comas; por defecto todos")
+    ap.add_argument("--limit", type=int, default=15, choices=range(1, 31), metavar="1..30")
     args = ap.parse_args()
     try:
-        modos = seleccionar_modos(args.modos)
+        modos = seleccionar_modos(args.modes)
     except ValueError as e:
         print(f"[FAIL] {e}", flush=True)
         return 1
     imagen = args.img.resolve()
     if (not dentro_de_dist(imagen) or not imagen.is_file() or not BINARIO.is_file() or not FUENTE.is_file()
         or not re.fullmatch(r"[0-9a-f]{64}", args.sha256)
-        or not re.fullmatch(r"[0-9a-f]{64}", args.sha_binario)):
+        or not re.fullmatch(r"[0-9a-f]{64}", args.binary_sha)):
         print("[FAIL] Imagen, fixture, fuente o hashes inválidos", flush=True)
         return 1
     img_sha, bin_sha, fuente_sha = sha256(imagen), sha256(BINARIO), sha256(FUENTE)
-    if img_sha != args.sha256 or bin_sha != args.sha_binario:
+    if img_sha != args.sha256 or bin_sha != args.binary_sha:
         print(f"[FAIL] Hash distinto: imagen={img_sha} binario={bin_sha}", flush=True)
         return 1
     print(f"[INFO] Diagnóstico BIOS; imagen SHA-256={img_sha}; ELF={bin_sha}; fuente={fuente_sha}; modos={','.join(modos)}", flush=True)
@@ -166,7 +166,7 @@ def main():
         r = PortixHeadlessRunner(str(imagen), verbose=True, silicon=True, conservar=False)
         r.start_http_server(port=8000)
         r.start_qemu()
-        resultados, descargado = ejecutar_en_vm(r, modos, args.limite)
+        resultados, descargado = ejecutar_en_vm(r, modos, args.limit)
         if descargado and r.proc is not None:
             if r.proc.poll() is None:
                 r.proc.terminate()

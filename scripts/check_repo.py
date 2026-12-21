@@ -12,12 +12,12 @@ RAIZ = Path(__file__).resolve().parents[1]
 PYTHON = sys.executable
 COMPROBACIONES = [
     ("Pruebas unitarias del anfitrión", [PYTHON, "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py"]),
-    ("Auditoría estricta de test_posix", [PYTHON, "scripts/audit_tests.py", "--estricto"]),
+    ("Auditoría estricta de test_posix", [PYTHON, "scripts/audit_tests.py", "--strict"]),
     ("Cada SIN-SUSTRATO de test_posix con un ticket abierto", [PYTHON, "scripts/check_no_substrate.py"]),
     ("Estructura y enlaces del changelog", [PYTHON, "scripts/check_changelog.py"]),
     ("Enlaces de la documentación", [PYTHON, "scripts/check_links.py"]),
-    ("Sellos de versión en el código", [PYTHON, "scripts/bump_version.py", "--comprobar"]),
-    ("Plan: tickets, RFC y plantilla", [PYTHON, "scripts/plan_board.py", "--comprobar"]),
+    ("Sellos de versión en el código", [PYTHON, "scripts/bump_version.py", "--check"]),
+    ("Plan: tickets, RFC y plantilla", [PYTHON, "scripts/plan_board.py", "--check"]),
     ("Estado único: versión, etapa y total certificado", [PYTHON, "scripts/check_state.py"]),
     ("Coherencia de los documentos con el plan", [PYTHON, "scripts/check_semantics.py"]),
     ("Reglas de código de RFC-0024 (cero avisos)", [PYTHON, "scripts/check_rules.py"]),
@@ -25,9 +25,9 @@ COMPROBACIONES = [
     ("Reglas de C medidas: cadenas con límite, malloc con free, guardas, stdint (RFC-0024, regla 10)", [PYTHON, "scripts/c_rules.py"]),
     ("Código vivo: cada .rs con su mod, cada guion en la CI (RFC-0024, regla 11)", [PYTHON, "scripts/live_code.py"]),
     ("Orden del código: nombres nuevos en inglés y ficheros de 800 líneas como mucho (RFC-0026, T-260)", [PYTHON, "scripts/code_order.py"]),
-    ("Tabla de nombres de syscalls de Linux", [PYTHON, "scripts/generate_linux_names.py", "--comprobar"]),
-    ("Nightly de Rust fijado (T-219)", [PYTHON, "scripts/toolchain.py", "--comprobar"]),
-    ("PREREQUISITES.md: cada sistema probado por el job Plataformas o dice que no (T-192)", [PYTHON, "scripts/check_prerequisites.py", "--comprobar"]),
+    ("Tabla de nombres de syscalls de Linux", [PYTHON, "scripts/generate_linux_names.py", "--check"]),
+    ("Nightly de Rust fijado (T-219)", [PYTHON, "scripts/toolchain.py", "--check"]),
+    ("PREREQUISITES.md: cada sistema probado por el job Plataformas o dice que no (T-192)", [PYTHON, "scripts/check_prerequisites.py", "--check"]),
 ]
 
 

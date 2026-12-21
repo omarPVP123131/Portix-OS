@@ -17,11 +17,11 @@ Regla 7, `// SAFETY:` en lo nuevo y en lo que se toque (T-214; la deuda, T-215).
     lista de deuda (`scripts/safety_debt.txt`). Un bloque se identifica por el hash de su texto:
     uno nuevo, o uno de la lista al que se le cambia algo, ya no está en ella y falla;
   - la lista solo baja: si tiene entradas que ya no son deuda (documentadas o borradas), falla
-    hasta que se quitan con `--actualizar-deuda`, que nunca añade;
+    hasta que se quitan con `--update-debt`, que nunca añade;
   - `clippy::undocumented_unsafe_blocks` está en `deny` exactamente en los módulos sin deuda
     (el módulo y sus submódulos): la CI pasa clippy con ese lint (`scripts/clippy_safety.py`).
 
-Uso: python3 scripts/check_rules.py [--actualizar-deuda]
+Uso: python3 scripts/check_rules.py [--update-debt]
 """
 from __future__ import annotations
 
@@ -94,8 +94,8 @@ _CABECERA = """# Deuda de `// SAFETY:` en kernel/src (RFC-0024, regla 7; T-214 l
 # Un bloque `unsafe` sin `// SAFETY:` encima por línea: huella del texto del bloque, fichero y su
 # primera línea. Solo puede bajar: scripts/check_rules.py falla si aparece un bloque sin
 # documentar que no está aquí (nuevo o modificado) y si queda aquí uno que ya no es deuda.
-# Para quitar lo pagado: python3 scripts/check_rules.py --actualizar-deuda (nunca añade).
-# Solo cuenta la huella; fichero:línea es orientativo y se refresca con --actualizar-deuda.
+# Para quitar lo pagado: python3 scripts/check_rules.py --update-debt (nunca añade).
+# Solo cuenta la huella; fichero:línea es orientativo y se refresca con --update-debt.
 """
 
 
@@ -131,7 +131,7 @@ def comprobar_safety(raiz: Path) -> list[str]:
     sobran = sum(quedan.values())
     if sobran:
         errores.append(f"{DEUDA}: {sobran} entradas ya no son deuda (documentadas, cambiadas o "
-                       "borradas); quítalas con python3 scripts/check_rules.py --actualizar-deuda")
+                       "borradas); quítalas con python3 scripts/check_rules.py --update-debt")
     errores += comprobar_niveles(raiz, {b.fichero for b in pendientes})
     return errores
 
@@ -189,7 +189,7 @@ def comprobar(raiz: Path = RAIZ) -> list[str]:
 
 
 def main() -> int:
-    if "--actualizar-deuda" in sys.argv[1:]:
+    if "--update-debt" in sys.argv[1:]:
         return actualizar_deuda()
     errores = comprobar()
     for e in errores:

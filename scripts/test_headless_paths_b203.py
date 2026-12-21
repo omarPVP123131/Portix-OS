@@ -40,7 +40,7 @@ class RutasHeadless(unittest.TestCase):
         copia.write_bytes(b"MODIFICADA")
         self.assertEqual(self.origen.read_bytes(), b"PORTIX-TEST-ORIGINAL")
         with mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(io.StringIO()):
-            os.environ.pop("PORTIX_CONSERVAR_IMG", None)
+            os.environ.pop("PORTIX_KEEP_IMG", None)
             r.close()
         self.assertFalse(copia.exists())
         self.assertTrue(self.origen.exists())
@@ -59,7 +59,7 @@ class RutasHeadless(unittest.TestCase):
         b = self.crear_ejecutor()
         self.assertNotEqual(a.img_path, b.img_path)
         with mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(io.StringIO()):
-            os.environ.pop("PORTIX_CONSERVAR_IMG", None)
+            os.environ.pop("PORTIX_KEEP_IMG", None)
             a.close()
             self.assertTrue(Path(b.img_path).exists())
             b.close()
@@ -77,7 +77,7 @@ class RutasHeadless(unittest.TestCase):
         self.assertFalse(fuera.exists())
         r = self.crear_ejecutor()
         copia = Path(r.img_path)
-        with mock.patch.dict(os.environ, {"PORTIX_CONSERVAR_IMG": str(fuera)}), contextlib.redirect_stdout(io.StringIO()):
+        with mock.patch.dict(os.environ, {"PORTIX_KEEP_IMG": str(fuera)}), contextlib.redirect_stdout(io.StringIO()):
             r.close()
         self.assertFalse(fuera.exists())
         self.assertTrue(copia.exists())  # conservada para recuperación tras el error
@@ -87,7 +87,7 @@ class RutasHeadless(unittest.TestCase):
     def test_conservar_dentro_de_dist(self):
         destino = self.dir / "conservada.img"
         r = self.crear_ejecutor()
-        with mock.patch.dict(os.environ, {"PORTIX_CONSERVAR_IMG": str(destino)}), contextlib.redirect_stdout(io.StringIO()):
+        with mock.patch.dict(os.environ, {"PORTIX_KEEP_IMG": str(destino)}), contextlib.redirect_stdout(io.StringIO()):
             r.close()
         self.assertEqual(destino.read_bytes(), b"PORTIX-TEST-ORIGINAL")
         self.assertNotIn(False, r.results.values())
@@ -97,7 +97,7 @@ class RutasHeadless(unittest.TestCase):
         destino.write_bytes(b"DATOS AJENOS")
         r = self.crear_ejecutor()
         copia = Path(r.img_path)
-        with mock.patch.dict(os.environ, {"PORTIX_CONSERVAR_IMG": str(destino)}), contextlib.redirect_stdout(io.StringIO()):
+        with mock.patch.dict(os.environ, {"PORTIX_KEEP_IMG": str(destino)}), contextlib.redirect_stdout(io.StringIO()):
             r.close()
         self.assertEqual(destino.read_bytes(), b"DATOS AJENOS")
         self.assertTrue(copia.exists())
@@ -118,7 +118,7 @@ class RutasHeadless(unittest.TestCase):
         self.assertNotEqual(copia, base)
         self.assertEqual(copia.read_bytes(), b"DISCO ORIGINAL")
         with mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(io.StringIO()):
-            os.environ.pop("PORTIX_CONSERVAR_IMG", None)
+            os.environ.pop("PORTIX_KEEP_IMG", None)
             r.close()
         self.assertFalse(copia.exists())
         self.assertEqual(base.read_bytes(), b"DISCO ORIGINAL")
@@ -137,7 +137,7 @@ class RutasHeadless(unittest.TestCase):
                 acciones.append("wait")
         r.proc = Proceso()
         with mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(io.StringIO()):
-            os.environ.pop("PORTIX_CONSERVAR_IMG", None)
+            os.environ.pop("PORTIX_KEEP_IMG", None)
             r.close()
         self.assertEqual(acciones, ["terminate", "wait"])
         self.assertFalse(copia.exists())
@@ -145,7 +145,7 @@ class RutasHeadless(unittest.TestCase):
     def test_cierre_es_idempotente(self):
         r = self.crear_ejecutor()
         with mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(io.StringIO()):
-            os.environ.pop("PORTIX_CONSERVAR_IMG", None)
+            os.environ.pop("PORTIX_KEEP_IMG", None)
             r.close()
             r.close()
         self.assertNotIn(False, r.results.values())
@@ -155,7 +155,7 @@ class RutasHeadless(unittest.TestCase):
         copia = Path(r.img_path)
         with mock.patch.object(r, "run_tests", side_effect=KeyboardInterrupt), \
              mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(io.StringIO()):
-            os.environ.pop("PORTIX_CONSERVAR_IMG", None)
+            os.environ.pop("PORTIX_KEEP_IMG", None)
             with self.assertRaises(KeyboardInterrupt):
                 ejecutar_con_limpieza(r)
         self.assertFalse(copia.exists())
@@ -166,7 +166,7 @@ class RutasHeadless(unittest.TestCase):
         copia = Path(r.img_path)
         with mock.patch.object(r, "run_tests", side_effect=RuntimeError("fallo de prueba")), \
              mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(io.StringIO()):
-            os.environ.pop("PORTIX_CONSERVAR_IMG", None)
+            os.environ.pop("PORTIX_KEEP_IMG", None)
             with self.assertRaisesRegex(RuntimeError, "fallo de prueba"):
                 ejecutar_con_limpieza(r)
         self.assertFalse(copia.exists())
@@ -175,7 +175,7 @@ class RutasHeadless(unittest.TestCase):
         r = self.crear_ejecutor()
         destino = self.dir / "interrumpida.img"
         with mock.patch.object(r, "run_tests", side_effect=KeyboardInterrupt), \
-             mock.patch.dict(os.environ, {"PORTIX_CONSERVAR_IMG": str(destino)}), contextlib.redirect_stdout(io.StringIO()):
+             mock.patch.dict(os.environ, {"PORTIX_KEEP_IMG": str(destino)}), contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaises(KeyboardInterrupt):
                 ejecutar_con_limpieza(r)
         self.assertEqual(destino.read_bytes(), b"PORTIX-TEST-ORIGINAL")
@@ -186,7 +186,7 @@ class RutasHeadless(unittest.TestCase):
         r = self.crear_ejecutor()
         self.assertEqual(r._silicon_args(), [])
         with mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(io.StringIO()):
-            os.environ.pop("PORTIX_CONSERVAR_IMG", None)
+            os.environ.pop("PORTIX_KEEP_IMG", None)
             r.close()
 
 

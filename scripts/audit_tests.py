@@ -15,7 +15,7 @@ Una prueba que no puede fallar no es una prueba. Este guion recorre cada bloque
 
 Uso:
   python3 scripts/audit_tests.py            # resumen + listado
-  python3 scripts/audit_tests.py --estricto # código de salida 1 si hay hallazgos
+  python3 scripts/audit_tests.py --strict # código de salida 1 si hay hallazgos
   python3 scripts/audit_tests.py --json out.json
 """
 import re, sys, json, os
@@ -110,7 +110,7 @@ def clasificar(n, cuerpo):
     return "OK", ""
 
 def main():
-    estricto = "--estricto" in sys.argv
+    estricto = "--strict" in sys.argv
     salida_json = None
     if "--json" in sys.argv:
         salida_json = sys.argv[sys.argv.index("--json") + 1]

@@ -136,16 +136,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--img", type=Path, required=True)
     ap.add_argument("--sha256", required=True)
-    ap.add_argument("--sha-binario", required=True)
+    ap.add_argument("--binary-sha", required=True)
     args = ap.parse_args()
     imagen = args.img.resolve()
     if (not dentro_de_dist(imagen) or not imagen.is_file() or not BINARIO.is_file() or not FUENTE.is_file()
         or not re.fullmatch(r"[0-9a-f]{64}", args.sha256)
-        or not re.fullmatch(r"[0-9a-f]{64}", args.sha_binario)):
+        or not re.fullmatch(r"[0-9a-f]{64}", args.binary_sha)):
         print("[FAIL] Imagen, binario, fuente o hashes inválidos", flush=True)
         return 1
     img_sha, bin_sha, fuente_sha = sha256(imagen), sha256(BINARIO), sha256(FUENTE)
-    if img_sha != args.sha256 or bin_sha != args.sha_binario:
+    if img_sha != args.sha256 or bin_sha != args.binary_sha:
         print(f"[FAIL] Hash distinto: imagen={img_sha} binario={bin_sha}", flush=True)
         return 1
     print(f"[INFO] Sólo diagnóstico BIOS; imagen SHA-256={img_sha}; ELF SHA-256={bin_sha}; fuente SHA-256={fuente_sha}", flush=True)

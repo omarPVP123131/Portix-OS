@@ -34,7 +34,7 @@ Opciones:
   --persistence[=MB]     Crea o reutiliza build/dist/portix-persistent.img, un
                          disco de persistencia para la ISO (defecto 2304 MB),
                          y lo conecta a QEMU. Ver docs/BOOT.md.
-  --sin-base             No inyecta bash/nano de Debian en la raiz ext2
+  --no-base             No inyecta bash/nano de Debian en la raiz ext2
                          (por defecto se inyectan; requiere red la 1.a vez).
 
 Ejemplos:

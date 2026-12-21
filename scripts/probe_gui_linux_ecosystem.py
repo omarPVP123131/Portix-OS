@@ -198,7 +198,7 @@ def main() -> int:
     ap.add_argument("--preserve", type=Path,
                     help="guarda la imagen resultante dentro de build/dist")
     ap.add_argument("--cache-local", action="store_true")
-    ap.add_argument("--evidencias", type=Path,
+    ap.add_argument("--evidence", type=Path,
                     default=ROOT / "docs/evidencias/ecosistema-gui-linux")
     args = ap.parse_args()
 
@@ -220,12 +220,12 @@ def main() -> int:
         if not dentro_de_dist(destino) or destino.exists():
             print("[FAIL] --preserve debe ser una ruta nueva dentro de build/dist", flush=True)
             return 1
-        os.environ["PORTIX_CONSERVAR_IMG"] = str(destino)
+        os.environ["PORTIX_KEEP_IMG"] = str(destino)
     else:
-        os.environ.pop("PORTIX_CONSERVAR_IMG", None)
+        os.environ.pop("PORTIX_KEEP_IMG", None)
 
     preparar_paquetes_http()
-    evid_dir = args.evidencias.resolve()
+    evid_dir = args.evidence.resolve()
     evid_dir.mkdir(parents=True, exist_ok=True)
     serial_path = evid_dir / "SONDA-ECOSISTEMA-GUI-LINUX.serial.log"
 

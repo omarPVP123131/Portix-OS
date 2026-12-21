@@ -24,11 +24,11 @@ ticket (RFC-0006). El informe queda en build/logs/fuzz-informe.json y cada
 arranque en build/logs/fuzz-<n>.log.
 
     python3 scripts/fuzz_syscalls.py                    # 5 min (lo de la suite completa)
-    python3 scripts/fuzz_syscalls.py --minutos 60       # la nocturna
-    python3 scripts/fuzz_syscalls.py --semilla 0x1234   # reproduce: la 1.ª ronda usa esa semilla
+    python3 scripts/fuzz_syscalls.py --minutes 60       # la nocturna
+    python3 scripts/fuzz_syscalls.py --seed 0x1234   # reproduce: la 1.ª ronda usa esa semilla
 
 Sale con 0 aunque haya paradas (sólo se informan: «cero paradas» es el criterio
-de T-065); `--estricto` sale con 1 si hay alguna. Sale con 1 si Portix no llega
+de T-065); `--strict` sale con 1 si hay alguna. Sale con 1 si Portix no llega
 a PID 1 o portix-fuzz no arranca el estrés (fallo de la prueba, no del núcleo).
 """
 from __future__ import annotations
@@ -207,22 +207,22 @@ def run_boot(boot: int, seed: int, end: float, args: argparse.Namespace) -> Boot
     ci_boot.LOGS.mkdir(parents=True, exist_ok=True)
     log = ci_boot.LOGS / f"fuzz-{boot}.log"
     result = BootResult(boot=boot, seed=f"{seed:#018x}", log=str(log.relative_to(ROOT)), outcome="plazo")
-    command = qemu_command(args.img, args.memoria, args.cpus)
+    command = qemu_command(args.img, args.memory, args.cpus)
     print(f"[FUZZ] arranque {boot}: semilla {seed:#018x}: {' '.join(command)}", flush=True)
     console = install_check._SerialConsole(command, log)
     try:
         found = console.wait_for((install_check.READY_MARKER, *KERNEL_FAILURE_MARKERS),
-                                 time.monotonic() + args.plazo_arranque)
+                                 time.monotonic() + args.boot_timeout)
         if found != install_check.READY_MARKER:
             result.outcome = "sin-pid1"
             return result
         time.sleep(2)
-        seconds = max(args.ronda, int(end - time.monotonic()))
-        start = console.send(fuzz_command(seed, seconds, args.hilos, args.ronda))
+        seconds = max(args.round, int(end - time.monotonic()))
+        start = console.send(fuzz_command(seed, seconds, args.threads, args.round))
         if console.wait_for((START_MARKER,), time.monotonic() + START_TIMEOUT_SECONDS, start) is None:
             result.outcome = "sin-estres"
             return result
-        result.outcome = watch(console, start, seconds, args.ronda)
+        result.outcome = watch(console, start, seconds, args.round)
         if result.outcome == "colgado":
             console.send_raw(SMP_DUMP_KEY)
             time.sleep(15)
@@ -307,7 +307,7 @@ def publish(summary: dict) -> None:
     for group in distinct[:MAX_ANNOTATIONS]:
         print(f"::warning title=fuzzer de syscalls (parada)::{group['firma']} — x{group['veces']}, "
               f"semilla {group['semilla']} ronda {group['ronda']}, {group['log']}. "
-              f"Reproducir: python3 scripts/fuzz_syscalls.py --semilla {group['semilla']} --minutos 2")
+              f"Reproducir: python3 scripts/fuzz_syscalls.py --seed {group['semilla']} --minutes 2")
     step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if step_summary:
         rows = "".join(f"| {g['veces']} | `{g['firma']}` | `{g['semilla']}` | {g['ronda']} |\n" for g in distinct)
@@ -319,18 +319,18 @@ def publish(summary: dict) -> None:
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--minutos", type=float, default=5.0, help="tiempo total de estrés (def. 5)")
-    parser.add_argument("--semilla", type=lambda s: int(s, 0), help="semilla de la 1.ª ronda (def. al azar)")
-    parser.add_argument("--hilos", type=int, default=4, help="hilos de llamadas por ronda, 1-8 (def. 4)")
-    parser.add_argument("--ronda", type=int, default=3, help="segundos por ronda (def. 3)")
+    parser.add_argument("--minutes", type=float, default=5.0, help="tiempo total de estrés (def. 5)")
+    parser.add_argument("--seed", type=lambda s: int(s, 0), help="semilla de la 1.ª ronda (def. al azar)")
+    parser.add_argument("--threads", type=int, default=4, help="hilos de llamadas por ronda, 1-8 (def. 4)")
+    parser.add_argument("--round", type=int, default=3, help="segundos por ronda (def. 3)")
     parser.add_argument("--cpus", type=int, default=4, help="CPU de la VM (def. 4)")
-    parser.add_argument("--memoria", default="1G", help="RAM de la VM (def. 1G)")
+    parser.add_argument("--memory", default="1G", help="RAM de la VM (def. 1G)")
     parser.add_argument("--img", type=Path, default=ci_boot.DIST / "portix.img")
-    parser.add_argument("--plazo-arranque", type=float, default=300.0, help="segundos hasta PID 1")
-    parser.add_argument("--estricto", action="store_true", help="salir con 1 si hay paradas")
+    parser.add_argument("--boot-timeout", type=float, default=300.0, help="segundos hasta PID 1")
+    parser.add_argument("--strict", action="store_true", help="salir con 1 si hay paradas")
     args = parser.parse_args(argv)
-    if not 1 <= args.hilos <= 8 or not 1 <= args.ronda <= 60:
-        parser.error("--hilos va de 1 a 8 y --ronda de 1 a 60")
+    if not 1 <= args.threads <= 8 or not 1 <= args.round <= 60:
+        parser.error("--threads va de 1 a 8 y --round de 1 a 60")
     return args
 
 
@@ -339,10 +339,10 @@ def main(argv: list[str] | None = None) -> int:
     if not args.img.is_file():
         print(f"::error title=fuzzer de syscalls::no existe {args.img} (python3 scripts/build.py --no-run)")
         return 1
-    master = args.semilla if args.semilla is not None else secrets.randbits(64)
-    end = time.monotonic() + args.minutos * 60
-    print(f"[FUZZ] semilla maestra {master:#018x}: {args.minutos} min, {args.hilos} hilos, "
-          f"rondas de {args.ronda} s, {args.cpus} CPU", flush=True)
+    master = args.seed if args.seed is not None else secrets.randbits(64)
+    end = time.monotonic() + args.minutes * 60
+    print(f"[FUZZ] semilla maestra {master:#018x}: {args.minutes} min, {args.threads} hilos, "
+          f"rondas de {args.round} s, {args.cpus} CPU", flush=True)
     boots: list[BootResult] = []
     while not boots or end - time.monotonic() >= MIN_RUN_SECONDS:
         result = run_boot(len(boots), boot_seed(master, len(boots)), end, args)
@@ -352,13 +352,13 @@ def main(argv: list[str] | None = None) -> int:
         if result.infrastructure_failed:
             why = "no llegó a PID 1" if result.outcome == "sin-pid1" else "portix-fuzz no arrancó el estrés"
             print(f"::error title=fuzzer de syscalls::el arranque {result.boot} {why} ({result.log})")
-            publish(report(master, args.minutos, boots))
+            publish(report(master, args.minutes, boots))
             return 1
         if result.outcome == "plazo":
             break
-    summary = report(master, args.minutos, boots)
+    summary = report(master, args.minutes, boots)
     publish(summary)
-    return 1 if args.estricto and summary["paradas"] else 0
+    return 1 if args.strict and summary["paradas"] else 0
 
 
 if __name__ == "__main__":

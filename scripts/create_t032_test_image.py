@@ -237,11 +237,11 @@ def main():
     ap.add_argument("--sh", type=Path, required=True)
     ap.add_argument("--sha-sh", required=True)
     ap.add_argument("--output", type=Path, required=True)
-    ap.add_argument("--raiz-mib", type=int, choices=(64, 2048), default=64,
+    ap.add_argument("--root-mib", type=int, choices=(64, 2048), default=64,
                     help="64 MiB para control ligero; 2048 MiB iguala la geometría v52, no su contenido")
     args = ap.parse_args()
     try:
-        crear(args.payload, args.init, args.sha_init, args.sh, args.sha_sh, args.output, args.raiz_mib)
+        crear(args.payload, args.init, args.sha_init, args.sh, args.sha_sh, args.output, args.root_mib)
     except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as e:
         print(f"[FAIL] {type(e).__name__}: {e}", flush=True)
         return 1

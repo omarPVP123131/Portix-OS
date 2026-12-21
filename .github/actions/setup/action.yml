@@ -79,7 +79,7 @@ runs:
         # #![deny(warnings)], un lint nuevo rompería el build sin cambiar el código.
         # [T-259] Con reintentos: una descarga cortada deja el toolchain sin manifiesto.
         CANAL="$(python3 scripts/toolchain.py)"
-        python3 scripts/toolchain.py --instalar
+        python3 scripts/toolchain.py --install
         rustc "+$CANAL" -V
         cargo "+$CANAL" -V
         echo "::notice title=nightly (T-219)::$CANAL: $(rustc "+$CANAL" -V)"
@@ -133,9 +133,9 @@ runs:
       shell: bash
       run: |
         t=$(date +%s)
-        python3 scripts/ci_source_cache.py restaurar
+        python3 scripts/ci_source_cache.py restore
         python3 scripts/build.py --no-run 2>&1 | tee "$RUNNER_TEMP/build.out"
-        python3 scripts/ci_source_cache.py guardar
+        python3 scripts/ci_source_cache.py save
         echo "::notice title=build.py (fases más lentas)::$(python3 scripts/ci_build_phases.py "$RUNNER_TEMP/build.out" 5)"
         echo "::notice title=preparar (tiempos)::apt ${PREPARAR_APT} s · rust, python y cachés $(( t - PREPARAR_T0 - PREPARAR_APT )) s · build.py $(( $(date +%s) - t )) s ($(python3 scripts/ci_build_phases.py "$RUNNER_TEMP/build.out" --cargo); $(grep -ao 'userland: [0-9]* crates compilados' "$RUNNER_TEMP/build.out" || echo 'userland: ?')) · registro de cargo en ${CARGO_HOME:-$HOME/.cargo}: $(du -sh "${CARGO_HOME:-$HOME/.cargo}/registry" 2>/dev/null | cut -f1) · total $(( $(date +%s) - PREPARAR_T0 )) s · $(grep -o 'liberar disco: [0-9]* s' "$RUNNER_TEMP/liberar.log" || echo 'liberar disco: aún en curso')"
 

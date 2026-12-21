@@ -2,8 +2,8 @@
 # Un bloque `unsafe` sin `// SAFETY:` encima por línea: huella del texto del bloque, fichero y su
 # primera línea. Solo puede bajar: scripts/check_rules.py falla si aparece un bloque sin
 # documentar que no está aquí (nuevo o modificado) y si queda aquí uno que ya no es deuda.
-# Para quitar lo pagado: python3 scripts/check_rules.py --actualizar-deuda (nunca añade).
-# Solo cuenta la huella; fichero:línea es orientativo y se refresca con --actualizar-deuda.
+# Para quitar lo pagado: python3 scripts/check_rules.py --update-debt (nunca añade).
+# Solo cuenta la huella; fichero:línea es orientativo y se refresca con --update-debt.
 f0e037497621c0d9	kernel/src/arch/bkl.rs:63	unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rflags, options(nomem, preserves_flag
 68086ce295b86ecf	kernel/src/arch/bkl.rs:65	if if_cleared { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }
 692437ee30908223	kernel/src/arch/bkl.rs:71	if if_cleared { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }

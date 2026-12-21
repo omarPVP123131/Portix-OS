@@ -177,7 +177,7 @@ def verificar_salida(modo, serie, hits):
         if not (ok and concluido):
             return False, f"control no arrancó: {detalle}"
         return True, "control sin inyección: ATA primario + ext2 + PID 1"
-    if modo != "inyectar":
+    if modo != "inject":
         return False, "modo desconocido"
     s = serie.replace("\r", "")
     condiciones = (
@@ -196,7 +196,7 @@ def verificar_salida(modo, serie, hits):
 
 
 def ejecutar(imagen, sha_esperado, modo, etiqueta, plazo=30):
-    if modo not in ("control", "inyectar") or not re.fullmatch(r"[a-z0-9-]{1,40}", etiqueta):
+    if modo not in ("control", "inject") or not re.fullmatch(r"[a-z0-9-]{1,40}", etiqueta):
         raise ValueError("modo o etiqueta inválidos")
     if not 10 <= plazo <= 45:
         raise ValueError("plazo fuera de 10–45 s")
@@ -212,7 +212,7 @@ def ejecutar(imagen, sha_esperado, modo, etiqueta, plazo=30):
         raise FileExistsError("la etiqueta ya tiene evidencia; no se sobrescribe")
     datos = {"modo": modo, "imagen": str(imagen), "sha256_imagen": sha_esperado,
              "sha256_kernel_v52": KERNEL_SHA256, "direccion_test": f"0x{BP:016x}",
-             "naturaleza": "pausas de GDB" + (" y AL forzado; NO es fallo natural" if modo == "inyectar" else " sin inyección"),
+             "naturaleza": "pausas de GDB" + (" y AL forzado; NO es fallo natural" if modo == "inject" else " sin inyección"),
              "hits": [], "resultado_experimento": "FAIL", "resultado_arranque": "desconocido"}
     r = None
     g = None
@@ -256,8 +256,8 @@ def ejecutar(imagen, sha_esperado, modo, etiqueta, plazo=30):
                     raise RuntimeError(f"breakpoint fuera del slot esperado: rip={rip:x} base={r12:x} ctrl={rbp:x} slot={slot_real}")
                 if slot == 0 and rax & 0xff != 0x58:
                     raise RuntimeError(f"estado real master inesperado: AL={rax & 0xff:02x}")
-                despues = rax & ~0xff if modo == "inyectar" else rax
-                if modo == "inyectar":
+                despues = rax & ~0xff if modo == "inject" else rax
+                if modo == "inject":
                     g.escribir_rax(despues)
                 if g.comando(f"z0,{BP:x},1") != "OK":
                     raise RuntimeError("no se pudo retirar breakpoint para single-step")
@@ -287,7 +287,7 @@ def ejecutar(imagen, sha_esperado, modo, etiqueta, plazo=30):
                 ok, concluido, _ = clasificar_arranque(serie)
                 if modo == "control" and ok and concluido:
                     break
-                if modo == "inyectar" and "[MODO DEGRADADO] raiz ext2 no montada o sin /bin/init: sin PID 1" in serie:
+                if modo == "inject" and "[MODO DEGRADADO] raiz ext2 no montada o sin /bin/init: sin PID 1" in serie:
                     break
                 if r.proc.poll() is not None:
                     raise RuntimeError("QEMU terminó antes del resultado esperado")
@@ -295,7 +295,7 @@ def ejecutar(imagen, sha_esperado, modo, etiqueta, plazo=30):
             else:
                 raise RuntimeError(f"agotado el plazo de {plazo:g} s")
             completo, detalle = verificar_salida(modo, serie, datos["hits"])
-            datos["resultado_arranque"] = "PASS" if ok else "FAIL_DELIBERADO" if modo == "inyectar" else "FAIL"
+            datos["resultado_arranque"] = "PASS" if ok else "FAIL_DELIBERADO" if modo == "inject" else "FAIL"
         except Exception as e:
             detalle = f"{type(e).__name__}: {e}"
         finally:
@@ -349,12 +349,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--img", type=Path, required=True)
     ap.add_argument("--sha256", required=True)
-    ap.add_argument("--modo", required=True, choices=("control", "inyectar"))
-    ap.add_argument("--etiqueta", required=True)
-    ap.add_argument("--plazo", type=float, default=30)
+    ap.add_argument("--mode", required=True, choices=("control", "inject"))
+    ap.add_argument("--label", required=True)
+    ap.add_argument("--timeout", type=float, default=30)
     args = ap.parse_args()
     try:
-        ok, datos = ejecutar(args.img, args.sha256, args.modo, args.etiqueta, args.plazo)
+        ok, datos = ejecutar(args.img, args.sha256, args.mode, args.label, args.timeout)
     except Exception as e:
         print(f"[FAIL] {type(e).__name__}: {e}")
         return 1

@@ -155,20 +155,20 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--img", type=Path, required=True)
     ap.add_argument("--sha256", required=True)
-    ap.add_argument("--etiqueta", required=True, help="etiqueta nueva para logs, p. ej. base118")
-    ap.add_argument("--repeticiones", type=int, default=4, choices=range(1, 6))
-    ap.add_argument("--plazo", type=float, default=30.0, help="segundos máximos por VM; entre 5 y 45")
-    ap.add_argument("--traza-ata", action="store_true", help="guardar eventos IDE seleccionados de QEMU")
+    ap.add_argument("--label", required=True, help="etiqueta nueva para logs, p. ej. base118")
+    ap.add_argument("--repetitions", type=int, default=4, choices=range(1, 6))
+    ap.add_argument("--timeout", type=float, default=30.0, help="segundos máximos por VM; entre 5 y 45")
+    ap.add_argument("--ata-trace", action="store_true", help="guardar eventos IDE seleccionados de QEMU")
     args = ap.parse_args()
     img = args.img.resolve()
-    if not dentro_de_dist(img) or not img.is_file() or not 5 <= args.plazo <= 45:
+    if not dentro_de_dist(img) or not img.is_file() or not 5 <= args.timeout <= 45:
         print("[FAIL] Imagen o plazo inválidos; la imagen debe estar en build/dist", flush=True)
         return 1
-    if not re.fullmatch(r"[a-z0-9-]{1,40}", args.etiqueta) or not re.fullmatch(r"[0-9a-f]{64}", args.sha256):
+    if not re.fullmatch(r"[a-z0-9-]{1,40}", args.label) or not re.fullmatch(r"[0-9a-f]{64}", args.sha256):
         print("[FAIL] Etiqueta o SHA-256 inválidos", flush=True)
         return 1
-    salidas = [EVIDENCIA / f"t032-{args.etiqueta}-{n:02}.log" for n in range(1, args.repeticiones + 1)]
-    trazas = [p.with_name(p.stem + "-ide.log") for p in salidas] if args.traza_ata else [None] * len(salidas)
+    salidas = [EVIDENCIA / f"t032-{args.label}-{n:02}.log" for n in range(1, args.repetitions + 1)]
+    trazas = [p.with_name(p.stem + "-ide.log") for p in salidas] if args.ata_trace else [None] * len(salidas)
     if any(p.exists() for p in salidas + [p for p in trazas if p is not None]):
         print("[FAIL] Ya existen registros para esa etiqueta; no se sobrescriben", flush=True)
         return 1
@@ -177,10 +177,10 @@ def main():
     if antes != args.sha256:
         print(f"[FAIL] SHA-256 de la imagen no coincide: {antes}", flush=True)
         return 1
-    print(f"[INFO] Imagen verificada: {antes}; {len(salidas)} arranques en serie; límite VM {args.plazo:g} s", flush=True)
+    print(f"[INFO] Imagen verificada: {antes}; {len(salidas)} arranques en serie; límite VM {args.timeout:g} s", flush=True)
     fallos_arranque = 0
     for n, (salida, traza) in enumerate(zip(salidas, trazas), 1):
-        ok, detalle, duracion = pasada(img, salida, args.plazo, traza)
+        ok, detalle, duracion = pasada(img, salida, args.timeout, traza)
         fallos_arranque += not ok
         print(f"[{'PASS' if ok else 'FAIL'}] T-032 arranque {n}/{len(salidas)}: {detalle}; {duracion:.1f} s; {salida.name}", flush=True)
     despues = sha256(img)

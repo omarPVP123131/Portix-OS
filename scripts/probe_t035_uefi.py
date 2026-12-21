@@ -6,7 +6,7 @@ OVMF, ejecuta los modos del fixture por la consola serie y los valida con los
 MISMOS predicados que la sonda BIOS. El ELF se escribe en la partición GPT+ext2
 con `debugfs` sobre una COPIA PRIVADA (nunca sobre la imagen de build/dist).
 
-Transporte por defecto: inyección directa. `--transporte red` usa `curl` dentro
+Transporte por defecto: inyección directa. `--transport network` usa `curl` dentro
 del invitado, que es una ruta distinta y puede fallar por defecto propios.
 
 Si falta OVMF o la imagen, FALLA: no se finge una prueba UEFI.
@@ -153,14 +153,14 @@ def probar(vm, modo, limite):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--modos", default="guarded-materialized,guarded-stack,fork,"
+    ap.add_argument("--modes", default="guarded-materialized,guarded-stack,fork,"
                                        "lazy,control-lazy-unmapped,growing-stack")
-    ap.add_argument("--limite", type=int, default=25)
-    ap.add_argument("--transporte", choices=("inyeccion", "red"), default="inyeccion")
+    ap.add_argument("--limit", type=int, default=25)
+    ap.add_argument("--transport", choices=("injection", "network"), default="injection")
     ap.add_argument("--firmware", choices=("uefi", "bios"), default="uefi",
                     help="misma batería sobre OVMF (uefi) o BIOS legacy (bios)")
     args = ap.parse_args()
-    modos = tuple(args.modos.split(","))
+    modos = tuple(args.modes.split(","))
     if not modos or len(set(modos)) != len(modos) or any(m not in MODOS for m in modos):
         print("[FAIL] modos inválidos o duplicados", flush=True)
         return 2
@@ -174,7 +174,7 @@ def main():
         print(f"SONDA {ETQ} T-035: 0 casos PASS", flush=True)
         return 1
     print(f"[INFO] {ETQ}={imagen.name} SHA-256={sha256(imagen)}; OVMF={firmware}; "
-          f"ELF={sha256(BINARIO)}; fuente={sha256(FUENTE)}; transporte={args.transporte}; "
+          f"ELF={sha256(BINARIO)}; fuente={sha256(FUENTE)}; transporte={args.transport}; "
           f"modos={','.join(modos)}", flush=True)
 
     copia = copia_privada(imagen)
@@ -188,7 +188,7 @@ def main():
         # `localizar_ext2` ya devuelve BYTES de desplazamiento.
         offset, _tam = localizar_ext2(copia.open("rb").read(512), copia.stat().st_size)
     print(f"[INFO] ext2 {'GPT' if es_uefi else 'MBR'} en offset {offset} de la copia privada", flush=True)
-    if args.transporte == "inyeccion":
+    if args.transport == "injection":
         ext2_debugfs(copia, offset, f"write {BINARIO} {NOMBRE}")
         estado = subprocess.run([DEBUGFS, "-R", f"stat {NOMBRE}",
                                  f"{copia}?offset={offset}"],
@@ -215,13 +215,13 @@ def main():
         else:
             print(f"[INFO] {ETQ}: el prompt no se reimprimió sin entrada; se sigue "
                   "enviando comandos por consola serie", flush=True)
-        if args.transporte == "red":
+        if args.transport == "network":
             vm.enviar(f"run curl -o {NOMBRE} http://10.0.2.2:8000/{BINARIO.name}")
             if not vm.esperar(f"guardado exitosamente en '{NOMBRE}' "
                               f"\\({BINARIO.stat().st_size} bytes\\)", 90):
                 print(f"[FAIL] {ETQ}: curl no descargó el fixture", flush=True)
                 return 1
-        resultados = [probar(vm, m, args.limite) for m in modos]
+        resultados = [probar(vm, m, args.limit) for m in modos]
     finally:
         vm.detener()
 

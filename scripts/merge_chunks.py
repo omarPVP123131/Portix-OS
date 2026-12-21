@@ -2,20 +2,20 @@
 """Une los resultados de los trozos de la suite completa y decide si certifican.
 
 La CI reparte la suite completa en trozos paralelos (``headless_runner.py
---trozo NOMBRE``); cada uno deja ``build/resultados.json``. Este script los junta:
+--chunk NOMBRE``); cada uno deja ``build/resultados.json``. Este script los junta:
 
 * tienen que estar TODOS los trozos de ``TROZOS``, cada uno una sola vez;
 * una comprobación que aparezca en varios trozos (arranque, cierre) tiene que
   pasar en todos;
 * el número de comprobaciones distintas tiene que ser exactamente el esperado
-  (``--esperadas``, por defecto el de la completa).
+  (``--expected``, por defecto el de la completa).
 
-``--reparto`` comprueba sin ejecutar nada que cada sección "[*] Validating" del
+``--coverage`` comprueba sin ejecutar nada que cada sección "[*] Validating" del
 runner cae en algún trozo: una sección nueva sin trozo no se ejecutaría nunca.
 
 Uso:
-    python3 scripts/merge_chunks.py --reparto
-    python3 scripts/merge_chunks.py trozo-*/resultados.json [--esperadas 3106]
+    python3 scripts/merge_chunks.py --coverage
+    python3 scripts/merge_chunks.py trozo-*/resultados.json [--expected 3106]
 Sale 0 sólo si certifica.
 """
 import argparse
@@ -304,13 +304,13 @@ def agregar(rutas, esperadas, trozos):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("resultados", nargs="*", help="build/resultados.json de cada trozo")
-    ap.add_argument("--esperadas", type=int, default=ESPERADAS)
-    ap.add_argument("--reparto", action="store_true", help="sólo comprobar que cada sección tiene trozo")
+    ap.add_argument("--expected", type=int, default=ESPERADAS)
+    ap.add_argument("--coverage", action="store_true", help="sólo comprobar que cada sección tiene trozo")
     a = ap.parse_args()
     trozos = cargar_trozos()
     ok = comprobar_reparto(trozos) and comprobar_rapida()
-    if not a.reparto:
-        ok = agregar(a.resultados, a.esperadas, trozos) and ok
+    if not a.coverage:
+        ok = agregar(a.resultados, a.expected, trozos) and ok
     sys.exit(0 if ok else 1)
 
 

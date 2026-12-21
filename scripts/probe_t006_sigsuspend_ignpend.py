@@ -16,7 +16,7 @@ OLD={'multi':('[T006-SIGSUSPEND-IGM-OLD] dos ignoradas interrumpieron antes de S
      'rtqueue':('[T006-SIGSUSPEND-IGRT-OLD] instancias ignoradas ocuparon cola',62)}
 
 def evaluar(case:str,text:str,console:bool,profile:str)->tuple[bool,str]:
-    if case not in OK or profile not in ('v49','v50a','actual') or (case=='all' and profile!='actual'):
+    if case not in OK or profile not in ('v49','v50a','current') or (case=='all' and profile!='current'):
         return False,'caso/perfil inválido'
     old=case in OLD and (profile=='v49' or (profile=='v50a' and case=='rtqueue'))
     marker,code=OLD[case] if old else (OK[case],0)
@@ -32,11 +32,11 @@ def evaluar(case:str,text:str,console:bool,profile:str)->tuple[bool,str]:
 
 def main()->int:
     ap=argparse.ArgumentParser(); ap.add_argument('--img',type=Path,required=True); ap.add_argument('--serial',type=Path)
-    ap.add_argument('--perfil',choices=('v49','v50a','actual'),default='actual'); ap.add_argument('--cases')
+    ap.add_argument('--profile',choices=('v49','v50a','current'),default='current'); ap.add_argument('--cases')
     args=ap.parse_args(); img=args.img.resolve()
     if not dentro_de_dist(img) or not img.is_file() or not BIN.is_file(): return 1
-    cases=args.cases.split(',') if args.cases else (['multi','rtqueue','all'] if args.perfil=='actual' else ['multi','rtqueue'])
-    if len(cases)!=len(set(cases)) or any(x not in OK or (x=='all' and args.perfil!='actual') for x in cases): return 1
+    cases=args.cases.split(',') if args.cases else (['multi','rtqueue','all'] if args.profile=='current' else ['multi','rtqueue'])
+    if len(cases)!=len(set(cases)) or any(x not in OK or (x=='all' and args.profile!='current') for x in cases): return 1
     r=None; first=0
     try:
         r=PortixHeadlessRunner(str(img),verbose=False,silicon=True,conservar=True); r.start_http_server(port=8000); r.start_qemu()
@@ -50,10 +50,10 @@ def main()->int:
             with r.log_lock: text=r.log[idx:]
             for line in text.splitlines():
                 if 'T006-SIGSUSPEND-IG' in line or 'PROC: exit' in line: print(line,flush=True)
-            ok,detail=evaluar(case,text,console,args.perfil)
+            ok,detail=evaluar(case,text,console,args.profile)
             if not ok: print(f'[FAIL] {case}: {detail}\n'+text[-5000:],flush=True); return 2
             print(f'[PASS] {case}: {detail}',flush=True)
-        print(f'[PASS] ignoradas pendientes perfil={args.perfil}',flush=True); return 0
+        print(f'[PASS] ignoradas pendientes perfil={args.profile}',flush=True); return 0
     finally:
         if r is not None:
             if args.serial:

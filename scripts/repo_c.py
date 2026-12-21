@@ -13,7 +13,7 @@ lista de lo que queda fuera con su motivo. `comprobar()`:
    de Python usan `AVISOS` de aquí).
 
 Uso: python3 scripts/repo_c.py            # comprueba (en check_repo.py)
-     python3 scripts/repo_c.py --avisos   # sin -Werror: lista los avisos de cada fichero
+     python3 scripts/repo_c.py --warnings   # sin -Werror: lista los avisos de cada fichero
 """
 from __future__ import annotations
 
@@ -209,7 +209,7 @@ def comprobar(raiz: Path = RAIZ) -> list[str]:
 
 
 def main() -> int:
-    if "--avisos" in sys.argv[1:]:
+    if "--warnings" in sys.argv[1:]:
         gcc = shutil.which("gcc")
         total = 0
         for v, av in _pasadas(("-Wall", "-Wextra")):

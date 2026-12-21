@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""T-248 (RFC-0015): el escritorio de una imagen sin bash ni nano (`build.py --sin-base`).
+"""T-248 (RFC-0015): el escritorio de una imagen sin bash ni nano (`build.py --no-base`).
 
 La imagen sin base sólo la construye la CI (job «Imagen sin base» de build.yml). Esta
 sonda la arranca como un usuario y comprueba, con lo que portix-wm escribe en la serie
@@ -14,7 +14,7 @@ escritorio dice se puede hacer en la ventana que tiene el foco:
 
 Capturas comprobadas (scripts/capture_png.py) de cada paso. Un fallo sale con != 0.
 
-    python3 scripts/probe_no_base.py --img build/dist/portix.img --cache-local --evidencias build/sonda-sin-base
+    python3 scripts/probe_no_base.py --img build/dist/portix.img --cache-local --evidence build/sonda-sin-base
 """
 from __future__ import annotations
 
@@ -92,8 +92,8 @@ def main() -> int:
     ap.add_argument("--img", type=Path, default=ROOT / "build/dist/portix.img")
     ap.add_argument("--cache-local", action="store_true",
                     help="los .deb se sirven y guardan en el anfitrión (build/cache-pkgs)")
-    ap.add_argument("--evidencias", dest="evidence_dir", type=Path, default=ROOT / "build/sonda-sin-base")
-    ap.add_argument("--timeout-instalacion", dest="install_timeout", type=float, default=1500.0)
+    ap.add_argument("--evidence", dest="evidence_dir", type=Path, default=ROOT / "build/sonda-sin-base")
+    ap.add_argument("--install-timeout", dest="install_timeout", type=float, default=1500.0)
     args = ap.parse_args()
 
     image = args.img.resolve()
@@ -101,7 +101,7 @@ def main() -> int:
         print("[FAIL] --img debe apuntar a un archivo existente en build/dist", flush=True)
         return 1
     print(f"[IMG-SHA256] {image} {sha256_de(image)}", flush=True)
-    os.environ.pop("PORTIX_CONSERVAR_IMG", None)
+    os.environ.pop("PORTIX_KEEP_IMG", None)
     evidence = args.evidence_dir.resolve()
     evidence.mkdir(parents=True, exist_ok=True)
     v: dict[str, bool] = {}

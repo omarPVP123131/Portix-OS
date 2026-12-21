@@ -128,10 +128,10 @@ def _inyectar_sistema_base():
     terminfo de Debian trixie (firmados y con SHA-256) en la raiz ext2, para que
     el icono Terminal del escritorio abra bash. Ver scripts/base_packages.py.
 
-    --sin-base lo omite. Sin red el build sigue (aviso) salvo con
-    PORTIX_EXIGIR_BASE=1, que la CI activa para no publicar imagenes sin bash."""
-    if arg("--sin-base"):
-        log("[INFO]  --sin-base: la raiz ext2 NO lleva bash/nano")
+    --no-base lo omite. Sin red el build sigue (aviso) salvo con
+    PORTIX_REQUIRE_BASE=1, que la CI activa para no publicar imagenes sin bash."""
+    if arg("--no-base"):
+        log("[INFO]  --no-base: la raiz ext2 NO lleva bash/nano")
         return
     step("SISTEMA BASE (bash + nano de Debian trixie)")
     sys.path.insert(0, str(ROOT / "scripts"))
@@ -139,7 +139,7 @@ def _inyectar_sistema_base():
         import base_packages
         base_packages.inyectar(EXT2_STAGING)
     except (Exception, SystemExit) as e:
-        if os.environ.get("PORTIX_EXIGIR_BASE") == "1":
+        if os.environ.get("PORTIX_REQUIRE_BASE") == "1":
             log(f"[ERROR] sistema base: {e}")
             sys.exit(1)
         log(f"[WARN]  sistema base no inyectado ({e}); la imagen arrancara sin bash."

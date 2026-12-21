@@ -569,7 +569,7 @@ no es un bug de comportamiento: es una llamada que no existe.
 
 ```bash
 python3 scripts/abi_inventory.py                 # resumen (los números de esta página)
-python3 scripts/abi_inventory.py --tablas        # tablas markdown desde el código
+python3 scripts/abi_inventory.py --tables        # tablas markdown desde el código
 python3 -m unittest scripts.test_abi_inventory   # el documento no se ha desviado del código
 ```
 

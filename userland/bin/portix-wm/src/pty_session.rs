@@ -261,7 +261,7 @@ impl PtySession {
     }
 }
 
-// ── [T-248] Imágenes sin bash ni nano (`build.py --sin-base`) ────────────────────
+// ── [T-248] Imágenes sin bash ni nano (`build.py --no-base`) ────────────────────
 /// Lo que dice portix-wm donde faltan bash o nano: una orden que funciona en la Terminal, que
 /// entonces es la /bin/sh de Portix (`pkg` es /bin/pkg, en su PATH).
 pub const INSTALL_BASE: &str = "pkg deb-add bash nano";

@@ -22,8 +22,8 @@ disco vacío y se ejecuta `install N confirm` por el puerto serie
 portix.img, y después ese disco arranca en BIOS y en UEFI como los demás casos.
 
     python3 scripts/ci_boot.py                  # los ocho casos
-    python3 scripts/ci_boot.py --caso iso-uefi  # uno solo
-    python3 scripts/ci_boot.py --plazo 600      # sin KVM (TCG) va más lento
+    python3 scripts/ci_boot.py --case iso-uefi  # uno solo
+    python3 scripts/ci_boot.py --timeout 600      # sin KVM (TCG) va más lento
 
 Lo usa la CI (.github/workflows/build.yml) tras construir; en local sirve igual
 después de `python3 scripts/build.py --no-run`. Los logs quedan en
@@ -204,26 +204,26 @@ def install_from_iso(plazo: float, memoria: str) -> install_check.InstallResult:
 def main() -> int:
     casos = ["img-bios", "img-uefi", "iso-bios", "iso-uefi", "inst-bios", "inst-uefi", "vbox-bios", "vbox-uefi"]
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--caso", action="append", choices=casos, help="caso a probar (repetible; defecto: todos)")
-    ap.add_argument("--plazo", type=float, default=None, help="segundos por caso (defecto: 240 con KVM, 600 sin)")
-    ap.add_argument("--memoria", default="1G", help="RAM de la VM (defecto 1G)")
+    ap.add_argument("--case", action="append", choices=casos, help="caso a probar (repetible; defecto: todos)")
+    ap.add_argument("--timeout", type=float, default=None, help="segundos por caso (defecto: 240 con KVM, 600 sin)")
+    ap.add_argument("--memory", default="1G", help="RAM de la VM (defecto 1G)")
     a = ap.parse_args()
     if not shutil.which("qemu-system-x86_64"):
         print("[ARRANQUE] falta qemu-system-x86_64", file=sys.stderr)
         return 2
-    if any(c.startswith("iso") for c in a.caso or casos) and not check_single_rootfs_copy(DIST / "portix.iso"):
+    if any(c.startswith("iso") for c in a.case or casos) and not check_single_rootfs_copy(DIST / "portix.iso"):
         return 1
-    plazo = a.plazo or (240.0 if "kvm" in acelerador() else 600.0)
-    print(f"[ARRANQUE] acelerador: {acelerador()[1]}, plazo {plazo:.0f} s, RAM {a.memoria}", flush=True)
+    plazo = a.timeout or (240.0 if "kvm" in acelerador() else 600.0)
+    print(f"[ARRANQUE] acelerador: {acelerador()[1]}, plazo {plazo:.0f} s, RAM {a.memory}", flush=True)
     resultados = []
     instalacion = None
-    for caso in a.caso or casos:
+    for caso in a.case or casos:
         if caso.startswith("inst"):
-            instalacion = instalacion or install_from_iso(plazo, a.memoria)
+            instalacion = instalacion or install_from_iso(plazo, a.memory)
             if not instalacion.ok:
                 resultados.append((caso, False, f"sin disco instalado: {instalacion.reason}", 0.0))
                 continue
-        ok, motivo, t = probar(caso, plazo, a.memoria)
+        ok, motivo, t = probar(caso, plazo, a.memory)
         resultados.append((caso, ok, motivo, t))
         print(f"[ARRANQUE] {'OK  ' if ok else 'FALLO'} {caso} en {t:.0f} s: {motivo}", flush=True)
         # [T-025] Núcleos y DMA de cada caso como aviso (la API pública lee
@@ -257,7 +257,7 @@ def main() -> int:
     sin_disco = instalacion is not None and not instalacion.ok    # [T-238] no hay disco que repetir
     fallido = next((c for c, ok, _, _ in resultados if not ok and not (sin_disco and c.startswith("inst"))), None)
     if fallido and "kvm" in acelerador():
-        for etiqueta, mem, cpu in (("512M", "512M", None), ("sin-xsave", a.memoria, "host,-xsave")):
+        for etiqueta, mem, cpu in (("512M", "512M", None), ("sin-xsave", a.memory, "host,-xsave")):
             ok, motivo, t = probar(fallido, min(plazo, 120.0), mem, cpu, f"-{etiqueta}")
             ultimas = ""
             log_v = LOGS / f"arranque-{fallido}-{etiqueta}.log"

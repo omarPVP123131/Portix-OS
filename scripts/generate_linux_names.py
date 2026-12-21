@@ -8,7 +8,7 @@ llega por cada ABI; con esta tabla, las llamadas de los programas de Linux
 salen con su nombre de Linux y no con el de la ABI nativa.
 
     python3 scripts/generate_linux_names.py             # escribe el fichero
-    python3 scripts/generate_linux_names.py --comprobar  # ¿está al día?
+    python3 scripts/generate_linux_names.py --check  # ¿está al día?
 """
 import re
 import sys
@@ -49,7 +49,7 @@ def generar() -> str:
 
 def main() -> int:
     texto = generar()
-    if "--comprobar" in sys.argv:
+    if "--check" in sys.argv:
         if not DESTINO.exists() or DESTINO.read_text() != texto:
             print(f"[FAIL] {DESTINO.relative_to(RAIZ)} no está al día: python3 scripts/generate_linux_names.py")
             return 1

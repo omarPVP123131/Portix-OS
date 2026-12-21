@@ -5,7 +5,7 @@ El repo es la fuente de verdad: este script lee `docs/plan/TICKETS.md` y las
 cabeceras de `docs/plan/rfc/RFC-*.md` y escribe `build/tablero/tickets.csv` y
 `build/tablero/rfc.csv`, que son los que se cargan en la hoja de Google Sheets.
 Con `--json` imprime las filas en JSON (para subirlas por la API de Sheets).
-Con `--comprobar` solo valida: cada ticket con una RFC existente y un estado
+Con `--check` solo valida: cada ticket con una RFC existente y un estado
 válido, y que una RFC no aprobada no tenga tickets «Listo»/«En curso».
 """
 import csv, json, re, sys
@@ -168,10 +168,10 @@ def historial(ts, rs):
                            capture_output=True, text=True).stdout.strip()
     cuenta = lambda e: sum(1 for t in ts if t["Estado"] == e)  # noqa: E731
     # La fecha es la del calendario del usuario (America/Mexico_City, RFC-0001), no la del reloj
-    # en UTC de la máquina que sincroniza; PORTIX_FECHA la fija a mano si hace falta.
+    # en UTC de la máquina que sincroniza; PORTIX_DATE la fija a mano si hace falta.
     import os
     from zoneinfo import ZoneInfo
-    fecha = os.environ.get("PORTIX_FECHA") or datetime.datetime.now(ZoneInfo(USER_TIMEZONE)).date().isoformat()
+    fecha = os.environ.get("PORTIX_DATE") or datetime.datetime.now(ZoneInfo(USER_TIMEZONE)).date().isoformat()
     return [fecha, commit + ("+cambios" if sucio else ""), len(ts),
             cuenta("Hecho"), cuenta("Listo"), cuenta("En espera"), cuenta("Usuario"),
             sum(1 for r in rs if r["Estado"].startswith("Aprobada"))]
@@ -180,7 +180,7 @@ def historial(ts, rs):
 def main():
     ts, rs = tickets(), rfcs()
     errores = comprobar(ts, rs)
-    if "--comprobar" in sys.argv:
+    if "--check" in sys.argv:
         for e in errores:
             print("[FAIL]", e)
         print("[PASS] Plan: %d tickets y %d RFC coherentes" % (len(ts), len(rs)) if not errores else "")

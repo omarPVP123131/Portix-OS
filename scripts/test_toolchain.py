@@ -176,7 +176,7 @@ class _Result:
 
 
 class Instalar(ArbolTemporal):
-    """--instalar (T-259): reintenta y no da por bueno un toolchain sin manifiesto."""
+    """--install (T-259): reintenta y no da por bueno un toolchain sin manifiesto."""
 
     def instalar(self, fake: FakeRustup):
         waits, lines = [], []
@@ -233,12 +233,12 @@ class Repositorio(unittest.TestCase):
     def test_la_accion_de_la_ci_instala_el_fijado(self):
         texto = (RAIZ / ".github/actions/setup/action.yml").read_text(encoding="utf-8")
         self.assertIn('CANAL="$(python3 scripts/toolchain.py)"', texto)
-        self.assertIn("python3 scripts/toolchain.py --instalar", texto)
+        self.assertIn("python3 scripts/toolchain.py --install", texto)
 
     def test_las_comprobaciones_instalan_antes_de_check_repo(self):
         texto = (RAIZ / ".github/workflows/build.yml").read_text(encoding="utf-8")
         job = texto[texto.index("  repositorio:"):texto.index("  imagenes:")]
-        self.assertLess(job.index("python3 scripts/toolchain.py --instalar"), job.index("scripts/check_repo.py"))
+        self.assertLess(job.index("python3 scripts/toolchain.py --install"), job.index("scripts/check_repo.py"))
 
     def test_build_y_clippy_usan_el_fijado(self):
         build = "".join(p.read_text(encoding="utf-8") for p in sorted((RAIZ / "scripts/builder").glob("*.py")))
@@ -247,11 +247,11 @@ class Repositorio(unittest.TestCase):
 
     def test_el_workflow_comprueba_cada_push(self):
         texto = (RAIZ / ".github/workflows/build.yml").read_text(encoding="utf-8")
-        self.assertIn("python3 scripts/toolchain.py --comprobar-push", texto)
+        self.assertIn("python3 scripts/toolchain.py --check-push", texto)
         self.assertIn("COMMITS_JSON: ${{ toJSON(github.event.commits) }}", texto)
 
     def test_check_repo_lo_ejecuta(self):
-        self.assertIn('"scripts/toolchain.py", "--comprobar"',
+        self.assertIn('"scripts/toolchain.py", "--check"',
                       (RAIZ / "scripts/check_repo.py").read_text(encoding="utf-8"))
 
 

@@ -182,7 +182,7 @@ interpreta distinto.
 
    | Capa | En Linux | En Portix |
    |---|---|---|
-   | Qué se compila en el núcleo | `Kconfig` / `.config` (`defconfig`, `tinyconfig`) | *features* de Cargo agrupadas en perfiles: `build.py --perfil servidor\|desarrollo` |
+   | Qué se compila en el núcleo | `Kconfig` / `.config` (`defconfig`, `tinyconfig`) | *features* de Cargo agrupadas en perfiles: `build.py --profile server\|development` |
    | Qué arranca el sistema | objetivos de systemd (`multi-user.target`, `graphical.target`) | objetivo de arranque `consola` o `grafico` (línea de arranque o `/etc/portix/objetivo`); un núcleo `desarrollo` puede arrancar en `consola` |
    | Qué software trae la imagen | metapaquetes y `tasksel` de Debian | metapaquetes `portix-servidor` y `portix-escritorio` en `pkg`; una imagen por perfil |
 

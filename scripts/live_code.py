@@ -24,7 +24,7 @@ Fuera de las dos: `legacy/` (archivo, con su README), `userland/linux-gui/` (có
 `docs/` (evidencias: reproducen una medida citada en un documento; no son código del sistema).
 
 Uso: python3 scripts/live_code.py             # comprueba (en check_repo.py)
-     python3 scripts/live_code.py --informe   # además, qué alcanza qué
+     python3 scripts/live_code.py --report   # además, qué alcanza qué
 """
 from __future__ import annotations
 
@@ -384,7 +384,7 @@ def comprobar(informe: bool = False) -> list[str]:
 
 
 def main() -> int:
-    informe = "--informe" in sys.argv
+    informe = "--report" in sys.argv
     errores = comprobar(informe)
     for e in errores:
         print(f"[FAIL] {e}")

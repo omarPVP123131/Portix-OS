@@ -146,8 +146,21 @@ el guion:
 
 ## Prueba
 
-PENDIENTE_PRUEBA
+- La imagen se construye (`build.py --no-run`, rc 0) y lleva los nombres nuevos: en `kernel.bin` están `test_console`,
+  `drop-rx `, `stale-ts `, `/etc/portix/debug`, `disk_profile` y `mount_reason`; se recompilan `recuperacion`, `init`,
+  `portix-wm`, `portix-bench`, `abi-linux` y `test_posix`.
+- `check_repo` pasa: 913 pruebas del anfitrión (6 saltadas por falta de un registro de la serie en el entorno), entre
+  ellas `test_t058_border_host`, `test_t229_keyboard_host`, `test_t238_boot_zone`, `test_no_false_banners`,
+  `test_baseline` y `test_t112_console_host`, que leen los nombres nuevos.
+- Suite completa en la CI: **3305/3305/0**, run 50871996944, `02ab35f`, con todos los jobs al primer intento. La suite escribe las órdenes nuevas
+  (`test_console`, `desktop`, `tcp drop-tx 12`, `tcp stale-ts 10`, `tcp drop-rx 6`, `persistence` en la consola de
+  recuperación, `cat /proc/smp_stress`), `test_posix` escribe `persistence`, `help` e `install 99 confirm` en
+  `/dev/recuperacion` (TEST 5030) y lee `/proc/self/mount_reason` (TEST 5009), y `abi-linux frontera` pone `watch` y
+  `strict` (T-058).
 
 ## Resultado
 
-PENDIENTE_RESULTADO
+- La consola del núcleo, `/dev/recuperacion`, `/proc` y `/etc/portix` solo aceptan nombres en inglés.
+- Mismo número de comprobaciones (ESPERADAS 3305), todas en verde.
+- Queda la parte 2: los programas de `userland/` y sus subórdenes, `paralelo` → `parallel`, `recuperacion` →
+  `recovery` (con `/dev/recuperacion`), `init --teclado`, el alias `ayuda` y los ficheros del invitado de `scripts/`.

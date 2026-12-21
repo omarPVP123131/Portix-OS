@@ -35,7 +35,7 @@ pub fn dispatch(
     let _flush = FlushOnExit;
     match cmd {
         // ── Ayuda ────────────────────────────────────────────────────────────
-        b"help" | b"ayuda" | b"?" | b"h"
+        b"help" | b"?" | b"h"
             => system::cmd_help(t),
 
         // ── Información del sistema ──────────────────────────────────────────
@@ -57,7 +57,7 @@ pub fn dispatch(
         // montado bajo el contrato FileSystem (ext2: mapas de bits,
         // contadores, arbol de directorios y enlaces). Imprime una linea por
         // montaje: LIMPIO o INCOHERENTE con el detalle.
-        b"fsverify" | b"verificar-fs" => {
+        b"fsverify" => {
             let reports = crate::drivers::storage::vfs::verify_all();
             if reports.is_empty() {
                 t.write_line("  [FSVERIFY] sin sistemas de ficheros bajo contrato", LineColor::Error);
@@ -72,7 +72,7 @@ pub fn dispatch(
                 }
             }
         },
-        b"asistente" | b"welcome" => {
+        b"welcome" => {
             t.write_line("  [ASISTENTE] Asistente de Inicio y Centro de Bienvenida Activo", LineColor::Success);
             t.write_line("  - Todo el software integrado esta disponible desde el Segundo Uno", LineColor::Normal);
             t.write_line("  - Compatibilidad binaria Linux (ELF x86-64, musl; glibc en curso): ver `pkg`", LineColor::Normal);
@@ -96,16 +96,16 @@ pub fn dispatch(
         },
         // [T-112] La consola de texto del núcleo (sustituye a `test_ui`, que recorría el
         // escritorio del núcleo, borrado: el escritorio es portix-wm).
-        b"test_consola" => console_test::cmd_test_console(t),
+        b"test_console" => console_test::cmd_test_console(t),
         // [T-112 L2] Volver al escritorio que lanza init, o pedirle que lo abra otra vez.
-        b"escritorio" => console_test::cmd_desktop(t),
+        b"desktop" => console_test::cmd_desktop(t),
         b"usb" | b"xhci" => {
             let rep = crate::drivers::bus::xhci::XHCI_DEV.lock().generate_telemetry();
             for l in rep.lines() {
                 t.write_line(l, LineColor::Info);
             }
         },
-        b"silicio" | b"silicon" | b"hwprobe" => {
+        b"silicon" | b"hwprobe" => {
             // `silicio` muestra el informe de los cuatro controladores;
             // `silicio test` vuelve a ejecutar el ensayo sobre el hardware vivo.
             let reensayar = core::str::from_utf8(args).unwrap_or("").trim() == "test";
@@ -221,7 +221,7 @@ pub fn dispatch(
                 }
             }
         },
-        b"profiler" | b"perfil" | b"perf" => {
+        b"profiler" | b"perf" => {
             let arg = core::str::from_utf8(args).unwrap_or("").trim();
             if arg.is_empty() {
                 let rep = crate::system::devsuite::get_profiler_report();
@@ -260,13 +260,13 @@ pub fn dispatch(
                 t.write_line(line, LineColor::Info);
             }
         },
-        b"abicoverage" | b"cobertura" => {
+        b"abicoverage" => {
             let rep = crate::system::devsuite::get_linux_coverage_report();
             for line in rep.split('\n') {
                 t.write_line(line, LineColor::Info);
             }
         },
-        b"certify" | b"autocomprobacion" => {
+        b"certify" => {
             let rep = crate::system::self_check::get_certification_report();
             for line in rep.split('\n') {
                 t.write_line(line, LineColor::Success);
@@ -304,7 +304,7 @@ pub fn dispatch(
             => system::cmd_ver(t),
         b"uptime" | b"time"
             => system::cmd_uptime(t),
-        b"date" | b"fecha"
+        b"date"
             => system::cmd_date(t),
         b"ticks"
             => system::cmd_ticks(t),
@@ -329,7 +329,7 @@ pub fn dispatch(
             }
         }
         b"smp" => {
-            // [T-025 E3c] `smp on|off|estado`: planificación de procesos en los AP.
+            // [T-025 E3c] `smp on|off` (sin argumento, el estado): planificación de procesos en los AP.
             let a = args.trim_ascii();
             if a == b"on" { crate::arch::smp::set_smp_scheduling(true); }
             else if a == b"off" { crate::arch::smp::set_smp_scheduling(false); }
@@ -368,20 +368,20 @@ pub fn dispatch(
                 t.write_line(&st, LineColor::Success);
             }
         }
-        b"tcp" | b"conexiones" => {
-            // [PRUEBA DE FALLOS] `tcp perder-rx N` / `tcp perder-tx N`
+        b"tcp" => {
+            // [PRUEBA DE FALLOS] `tcp drop-rx N` / `tcp drop-tx N` / `tcp stale-ts N`
             let a = core::str::from_utf8(args).unwrap_or("").trim();
-            if let Some(n) = a.strip_prefix("perder-rx ").and_then(|v| v.trim().parse::<u32>().ok()) {
+            if let Some(n) = a.strip_prefix("drop-rx ").and_then(|v| v.trim().parse::<u32>().ok()) {
                 crate::net::tcp::DROP_RX.store(n, core::sync::atomic::Ordering::Relaxed);
                 t.write_line(&alloc::format!("[TCP-PRUEBA] se descartara adrede el segmento de datos entrante numero {} de la proxima transferencia", n), LineColor::Info);
                 return;
             }
-            if let Some(n) = a.strip_prefix("perder-tx ").and_then(|v| v.trim().parse::<u32>().ok()) {
+            if let Some(n) = a.strip_prefix("drop-tx ").and_then(|v| v.trim().parse::<u32>().ok()) {
                 crate::net::tcp::DROP_TX.store(n, core::sync::atomic::Ordering::Relaxed);
                 t.write_line(&alloc::format!("[TCP-PRUEBA] no se enviara adrede el segmento de datos saliente numero {} de la proxima transferencia", n), LineColor::Info);
                 return;
             }
-            if let Some(n) = a.strip_prefix("ts-vieja ").and_then(|v| v.trim().parse::<u32>().ok()) {
+            if let Some(n) = a.strip_prefix("stale-ts ").and_then(|v| v.trim().parse::<u32>().ok()) {
                 crate::net::tcp::STALE_TS.store(n, core::sync::atomic::Ordering::Relaxed);
                 t.write_line(&alloc::format!("[TCP-PRUEBA] antes del segmento de datos saliente numero {} se emitira un duplicado con marca de tiempo antigua (PAWS)", n), LineColor::Info);
                 return;
@@ -452,11 +452,11 @@ pub fn dispatch(
         }
 
         // ── Terminal ─────────────────────────────────────────────────────────
-        b"clear" | b"cls" | b"limpiar"
+        b"clear" | b"cls"
             => t.clear_history(),
         b"echo" | b"print"
             => t.write_bytes(args, LineColor::Normal),
-        b"history" | b"historial"
+        b"history"
             => system::cmd_history(t),
 
         // ── Cálculo y conversión ─────────────────────────────────────────────
@@ -481,40 +481,40 @@ pub fn dispatch(
         b"outb"    => debug::cmd_outb(t, args),
 
         // ── Navegación del sistema de archivos (estilo Unix) ─────────────────
-        b"ls" | b"dir" | b"listar"
+        b"ls" | b"dir"
             => disk::cmd_ls(t, args),
         b"cd" | b"chdir"
             => disk::cmd_cd(t, args),
-        b"pwd" | b"ruta"
+        b"pwd"
             => disk::cmd_pwd(t),
-        b"tree" | b"arbol"
+        b"tree"
             => disk::cmd_tree(t, args),
 
         // ── Archivos ─────────────────────────────────────────────────────────
 
         // ── Instalación (CD → HDD) ────────────────────────────────────────
-        b"install" | b"instalar"
+        b"install"
             => install::cmd_install(t, args),
-        b"persistencia" | b"persistence"
+        b"persistence"
             => install::cmd_persistence(t, args),
         b"dmesg"
             => install::cmd_lines(t, crate::system::dmesg::dmesg_command(core::str::from_utf8(args).unwrap_or(""))),
-        b"depuracion"
+        b"debug"
             => install::cmd_lines(t, crate::system::dmesg::debug_command(core::str::from_utf8(args).unwrap_or(""))),
 
 b"cat" | b"type"
     => disk::cmd_cat(t, args),
-        b"touch" | b"nuevo"
+        b"touch"
             => disk::cmd_touch(t, args),
-        b"write" | b"escribir"
+        b"write"
             => disk::cmd_write(t, args),
         b"mkdir" | b"md"
             => disk::cmd_mkdir(t, args),
-        b"rm" | b"del" | b"eliminar"
+        b"rm" | b"del"
             => disk::cmd_rm(t, args),
-        b"mv" | b"ren" | b"renombrar"
+        b"mv" | b"ren"
             => disk::cmd_mv(t, args),
-        b"stat" | b"info_archivo"
+        b"stat"
             => disk::cmd_stat(t, args),
         b"edit" | b"nano" | b"editor"
             => disk::cmd_edit(t, args),
@@ -535,7 +535,7 @@ b"cat" | b"type"
 
         // ── Entretenimiento ──────────────────────────────────────────────────
         b"beep"    => fun::cmd_beep(t, args),
-        b"colors" | b"palette" | b"colores"
+        b"colors" | b"palette"
             => fun::cmd_colors(t),
         b"ascii" | b"art"
             => fun::cmd_ascii_art(t),
@@ -546,11 +546,11 @@ b"cat" | b"type"
             => fun::cmd_scrolltest(t),
 
         // ── Energía ──────────────────────────────────────────────────────────
-        b"poweroff" | b"shutdown" | b"apagar" => {
+        b"poweroff" | b"shutdown" => {
             t.write_line("  Apagando el sistema...", LineColor::Warning);
             crate::drivers::bus::acpi::poweroff();
         }
-        b"reboot" | b"restart" | b"reiniciar" => {
+        b"reboot" | b"restart" => {
             t.write_line("  Reiniciando...", LineColor::Warning);
             crate::drivers::bus::acpi::reboot();
         }

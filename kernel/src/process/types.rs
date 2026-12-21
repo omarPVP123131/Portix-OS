@@ -95,7 +95,7 @@ pub enum ProcFileType {
     Mounts,
     /// `/proc/self/mountinfo` (GNU df, findmnt).
     MountInfo,
-    /// [T-090] `/proc/<pid>/motivo_montaje`: resultado y motivo del último
+    /// [T-090] `/proc/<pid>/mount_reason`: resultado y motivo del último
     /// `mount`/`umount2` de ese proceso.
     MountReason(u64),
     Modules,
@@ -114,7 +114,7 @@ pub enum ProcFileType {
     /// [2.2.0] /proc/virtio_console: estado y contadores de la consola virtio.
     VirtioConsole,
     DiskProfile,
-    /// [2.2.0] /proc/perfil_exec: reparto de execve/fork por fases.
+    /// [2.2.0] /proc/exec_profile: reparto de execve/fork por fases.
     ExecProfile,
     /// [2.2.0] /proc/diskstats: órdenes y sectores por disco, como Linux.
     Diskstats,
@@ -126,9 +126,9 @@ pub enum ProcFileType {
     /// [2.2.0] /proc/sys/portix/pipe_poll_us: tope del sondeo de una tubería
     /// vacía antes de dormir (0 = sin sondeo).
     PipePollUs,
-    /// [T-229] /proc/sys/portix/teclado: distribución del teclado (us, es o latam).
+    /// [T-229] /proc/sys/portix/keyboard: distribución del teclado (us, es o latam).
     Keymap,
-    /// [T-058] /proc/sys/portix/abi: modo de la frontera entre ABI (vigilar o estricto).
+    /// [T-058] /proc/sys/portix/abi: modo de la frontera entre ABI (watch o strict).
     AbiMode,
     /// [2.2.0] /proc/sys/portix/bkl_free: 1 = las syscalls que sólo
     /// leen datos del propio proceso no toman el cerrojo grande (0 = todas).
@@ -137,7 +137,7 @@ pub enum ProcFileType {
     /// avisos de la consola virtio (0 = un aviso por línea).
     ConsoleBatchUs,
     /// [2.2.0] /proc/sys/portix/perfil_vida: 1 = reparto por syscall de la
-    /// "vida" de los procesos en /proc/perfil_exec (cuesta en cada syscall).
+    /// "vida" de los procesos en /proc/exec_profile (cuesta en cada syscall).
     LifeProfile,
     /// [T-023] 0 = /proc/sys; 1 = /proc/sys/portix; 2 = /proc/net; 3 = /proc/sys/vm.
     SysDirectory(u8),

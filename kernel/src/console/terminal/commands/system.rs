@@ -18,7 +18,7 @@ pub fn cmd_help(t: &mut Terminal) {
     t.write_line("    Ctrl+Alt+F1   Escritorio (portix-wm, lo abre init al arrancar)", LineColor::Normal);
     t.write_line("    Ctrl+Alt+F2   Esta consola de texto",                       LineColor::Normal);
     t.write_line("    Ctrl+Alt+T    GNU bash sobre la consola",                   LineColor::Normal);
-    t.write_line("    escritorio    Volver al escritorio, o abrirlo si se cerro", LineColor::Normal);
+    t.write_line("    desktop       Volver al escritorio, o abrirlo si se cerro", LineColor::Normal);
     t.write_empty();
 
     t.write_line("  INFORMACION DEL SISTEMA:", LineColor::Info);
@@ -33,8 +33,8 @@ pub fn cmd_help(t: &mut Terminal) {
     t.write_empty();
 
     t.write_line("  DISCO ATA:", LineColor::Info);
-    t.write_line("    install N [confirmar]     Instalar PORTIX (BIOS+UEFI) en el disco N", LineColor::Normal);
-    t.write_line("    persistencia [crear N]    Guardar los cambios de la ISO en un disco", LineColor::Normal);
+    t.write_line("    install N [confirm]       Instalar PORTIX (BIOS+UEFI) en el disco N", LineColor::Normal);
+    t.write_line("    persistence [create N]    Guardar los cambios de la ISO en un disco", LineColor::Normal);
     t.write_line("    mkfs [dev]                Formatear dispositivo con FAT32", LineColor::Normal);
     t.write_line("    diskinfo                  Listar drives ATA detectados",    LineColor::Normal);
     t.write_line("    diskread [lba] [drive]    Hexdump de sector (sin editar)",  LineColor::Normal);
@@ -45,7 +45,7 @@ pub fn cmd_help(t: &mut Terminal) {
 
     t.write_line("  HARDWARE Y DEPURACION:", LineColor::Info);
     t.write_line("    dmesg [N|-g TEXTO]     Registro del nucleo (tambien /var/log/dmesg)", LineColor::Normal);
-    t.write_line("    depuracion on|off      Trazas detalladas (fijo: /etc/portix/depuracion)", LineColor::Normal);
+    t.write_line("    debug on|off           Trazas detalladas (fijo: /etc/portix/debug)", LineColor::Normal);
     t.write_line("    hexdump <dir> [bytes]  Volcado hexadecimal de memoria",     LineColor::Normal);
     t.write_line("    peek <dir>             Leer 8 bytes en direccion fisica",   LineColor::Normal);
     t.write_line("    poke <dir> <val>       Escribir byte en direccion fisica",  LineColor::Normal);

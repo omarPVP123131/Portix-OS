@@ -114,12 +114,12 @@ class NoteSources(unittest.TestCase):
 
 
 SERIAL = """[T058] pids a=40 b=41 c=43 d=44 e=42
-[ABI] aviso: pid=40 (/bin/abi-linux) personalidad portix uso la puerta syscall (nr 39): permitida (modo vigilar)
-[ABI] aviso: pid=41 (/tmp/frontera-li) personalidad linux uso la puerta int 0x80 (nr 2): permitida (modo vigilar)
-[ABI] aviso: pid=43 (/bin/abi-linux) personalidad portix uso la puerta syscall (nr 39): ENOSYS (modo estricto)
-[ABI] aviso: pid=44 (/tmp/frontera-li) personalidad linux uso la puerta int 0x80 (nr 2): ENOSYS (modo estricto)
+[ABI] aviso: pid=40 (/bin/abi-linux) personalidad portix uso la puerta syscall (nr 39): permitida (modo watch)
+[ABI] aviso: pid=41 (/tmp/frontera-li) personalidad linux uso la puerta int 0x80 (nr 2): permitida (modo watch)
+[ABI] aviso: pid=43 (/bin/abi-linux) personalidad portix uso la puerta syscall (nr 39): ENOSYS (modo strict)
+[ABI] aviso: pid=44 (/tmp/frontera-li) personalidad linux uso la puerta int 0x80 (nr 2): ENOSYS (modo strict)
 """
-REPORT = """    Modo de la frontera        : vigilar
+REPORT = """    Modo de la frontera        : watch
     Cruces syscall desde portix: 812 (rechazados 1)
     Cruces int 0x80 desde linux: 2 (rechazados 1)
     Procesos que cruzaron      : 31
@@ -130,13 +130,13 @@ class SuiteDecisions(unittest.TestCase):
     def test_warnings(self):
         pids = border_check.PIDS_RE.search(SERIAL).groups()
         self.assertTrue(border_check.warnings_ok(pids, SERIAL)[0])
-        wrong = SERIAL.replace("ENOSYS (modo estricto)\n[ABI] aviso: pid=44", "permitida (modo vigilar)\n[ABI] aviso: pid=44")
+        wrong = SERIAL.replace("ENOSYS (modo strict)\n[ABI] aviso: pid=44", "permitida (modo watch)\n[ABI] aviso: pid=44")
         self.assertFalse(border_check.warnings_ok(pids, wrong)[0])
         self.assertFalse(border_check.warnings_ok(pids, SERIAL.splitlines()[0])[0])
 
     def test_report(self):
         self.assertTrue(border_check.report_ok(REPORT)[0])
-        self.assertFalse(border_check.report_ok(REPORT.replace(": vigilar", ": estricto"))[0])
+        self.assertFalse(border_check.report_ok(REPORT.replace(": watch", ": strict"))[0])
         self.assertFalse(border_check.report_ok(REPORT.replace("(rechazados 1)\n    Procesos", "(rechazados 0)\n    Procesos"))[0])
 
 

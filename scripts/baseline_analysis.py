@@ -54,7 +54,7 @@ CAMPOS_STAT_BLOQUE = ("lect_ios", "lect_fusiones", "lect_sectores", "lect_ms", "
 
 
 def analizar_perfil_disco(texto):
-    """Contadores `clave valor` de /proc/perfil_disco de Portix."""
+    """Contadores `clave valor` de /proc/disk_profile de Portix."""
     return {k: int(v) for k, v in _RE_CLAVE_VALOR.findall(texto)}
 
 
@@ -62,7 +62,7 @@ _RE_FSYNC = re.compile(r"^fsync (\d+) (\d+) (\d+)\r*$", re.M)
 
 
 def analizar_fsyncs(texto):
-    """Líneas `fsync <tsc al entrar> <ciclos> <ciclos del vaciado>` de /proc/perfil_disco."""
+    """Líneas `fsync <tsc al entrar> <ciclos> <ciclos del vaciado>` de /proc/disk_profile."""
     return [tuple(int(x) for x in m) for m in _RE_FSYNC.findall(texto)]
 
 
@@ -113,7 +113,7 @@ def disco_por_ciclo(r):
     """Lo que hizo el disco durante px-bench, por cada ciclo de «escribir 16 MiB
     + fsync» (casi toda la E/S de px-bench es ésa): vaciados de la caché del
     disco y lo que tardaron, y lo escrito y lo que tardó. Portix lo cuenta en
-    /proc/perfil_disco; Linux, en /sys/block/<dev>/stat. `None` si no hay datos."""
+    /proc/disk_profile; Linux, en /sys/block/<dev>/stat. `None` si no hay datos."""
     medida = r.get("banco", {}).get("escribir_fichero_fsync", {})
     ops = medida.get("ops", 0)
     ciclos = ops / 256 if ops else 0

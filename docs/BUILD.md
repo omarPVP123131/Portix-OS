@@ -111,7 +111,7 @@ Gentoo se retiraron (en Windows, WSL 2 con la sección Debian/Ubuntu).
 > alternativa). La ISO lleva la raíz empaquetada (`rootfs.pxr`, sólo los
 > bloques con datos de la ext2); el cargador la copia a RAM en 0x6000000 y el
 > núcleo la monta como disco en RAM. Es escribible y, si hay un disco de
-> persistencia (`persistencia crear N` o `--persistence`), los cambios se
+> persistencia (`persistence create N` o `--persistence`), los cambios se
 > guardan en él. Desde la ISO, `install N` instala Portix en un disco.
 
 ---

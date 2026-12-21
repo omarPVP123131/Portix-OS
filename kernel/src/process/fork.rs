@@ -13,7 +13,7 @@ pub fn process_fork(parent_rsp: u64) -> Option<u64> {
 pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
                                set_child_tid: usize, clear_child_tid: usize,
                                tls: Option<u64>) -> Option<u64> {
-    // [2.2.0] /proc/perfil_exec: ciclos de los forks completados.
+    // [2.2.0] /proc/exec_profile: ciclos de los forks completados.
     let t0 = crate::syscall::exec_profile::tsc();
     let r = process_fork_with_stack_inner(parent_rsp, child_stack, set_child_tid, clear_child_tid, tls);
     if let Some(child) = r {

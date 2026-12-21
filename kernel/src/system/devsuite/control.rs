@@ -76,7 +76,7 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
             }
             _ => -22,
         },
-        // [2.2.0] Reparto por syscall de la "vida" en /proc/perfil_exec (0/1).
+        // [2.2.0] Reparto por syscall de la "vida" en /proc/exec_profile (0/1).
         ("perfil_vida", c @ ("0" | "1")) => {
             crate::syscall::exec_profile::LIFE_ACTIVE.store(c == "1", Ordering::Relaxed);
             data.len() as i64

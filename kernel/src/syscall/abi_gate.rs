@@ -5,9 +5,9 @@
 //! `fork`/`clone` la heredan. La puerta válida de un nativo es `int 0x80`; la de Linux,
 //! `syscall`. Usar la otra es un cruce de la frontera:
 //!
-//! - modo `vigilar` (el de partida, RFC-0005): se permite, se cuenta y deja un aviso en
+//! - modo `watch` (el de partida, RFC-0005): se permite, se cuenta y deja un aviso en
 //!   `dmesg` la primera vez que lo hace cada proceso;
-//! - modo `estricto`: devuelve `-ENOSYS` con el mismo aviso.
+//! - modo `strict`: devuelve `-ENOSYS` con el mismo aviso.
 //!
 //! El modo sale de `/etc/portix/abi` al montar la raíz y se cambia en caliente (root) en
 //! `/proc/sys/portix/abi`. Los contadores y los últimos procesos que cruzaron están en
@@ -36,7 +36,7 @@ pub const ABI_PORTIX: u8 = 1;
 pub const NOTE_NAME: &[u8] = b"Portix\0";
 pub const NOTE_TYPE: u32 = 1;
 
-/// Fichero con el modo que se aplica al montar la raíz («vigilar» o «estricto»).
+/// Fichero con el modo que se aplica al montar la raíz («watch» o «strict»).
 pub const CONFIG_PATH: &str = "/etc/portix/abi";
 
 const MODE_WATCH: u8 = 0;
@@ -45,7 +45,7 @@ static MODE: AtomicU8 = AtomicU8::new(MODE_WATCH);
 
 /// Cruces por puerta: [0] `syscall` desde un nativo, [1] `int 0x80` desde Linux.
 static CROSSINGS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
-/// De ellos, los rechazados con `ENOSYS` (modo `estricto`).
+/// De ellos, los rechazados con `ENOSYS` (modo `strict`).
 static DENIED: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 /// Procesos distintos que han cruzado (uno por aviso).
 static WARNED: AtomicU64 = AtomicU64::new(0);
@@ -68,7 +68,7 @@ pub fn strict() -> bool {
 }
 
 fn mode_name() -> &'static str {
-    if strict() { "estricto" } else { "vigilar" }
+    if strict() { "strict" } else { "watch" }
 }
 
 /// Versión de la ABI nativa que pide la nota «Portix» de un ELF (`None` sin nota).
@@ -159,8 +159,8 @@ pub fn proc_write(data: &[u8]) -> i64 {
 
 fn set_mode(text: &str) -> bool {
     let mode = match text {
-        "vigilar" => MODE_WATCH,
-        "estricto" => MODE_STRICT,
+        "watch" => MODE_WATCH,
+        "strict" => MODE_STRICT,
         _ => return false,
     };
     if MODE.swap(mode, Ordering::Relaxed) != mode {
@@ -180,7 +180,7 @@ pub fn apply_config_file() {
     let Ok(n) = crate::drivers::storage::vfs::read_fs(CONFIG_PATH, 0, &mut buf) else { return };
     let text = core::str::from_utf8(&buf[..n]).unwrap_or("").trim();
     if !set_mode(text) {
-        serial::line(format_args!("[ABI] {}: modo desconocido \"{}\" (vigilar o estricto)\n", CONFIG_PATH, text));
+        serial::line(format_args!("[ABI] {}: modo desconocido \"{}\" (watch o strict)\n", CONFIG_PATH, text));
     }
 }
 

@@ -25,7 +25,7 @@ static DMA_STATE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::n
 static DMA_BM_BASE: core::sync::atomic::AtomicU16 = core::sync::atomic::AtomicU16::new(0);
 static DMA_COMMANDS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
-/// [2.2.0] Contadores acumulados del IDE para /proc/perfil_disco (de dónde
+/// [2.2.0] Contadores acumulados del IDE para /proc/disk_profile (de dónde
 /// sale el tiempo de un `fsync`): órdenes, sectores y ciclos TSC.
 pub mod profile {
     use core::sync::atomic::{AtomicU64, Ordering};

@@ -5,7 +5,7 @@ Compila `kernel/src/drivers/input/keymap.rs` y `keyboard.rs` (los mismos fichero
 núcleo) con un arnés de `#[test]` que les da scancodes del conjunto 1, como la IRQ1. Cubre las
 tablas (ñ, ¿, ¡, AltGr), las teclas muertas (á, ü, ^ solo, ´ y luego una letra que no se compone),
 Ctrl+letra igual en las tres distribuciones (Ctrl+Alt+T abre bash), el UTF-8 que llega a Ring 3 y
-el nodo /proc/sys/portix/teclado.
+el nodo /proc/sys/portix/keyboard.
 """
 from __future__ import annotations
 

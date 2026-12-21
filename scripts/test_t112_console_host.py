@@ -12,7 +12,7 @@ con un arnés de `#[test]`. Son las cuatro pruebas que T-105 L6 borró porque so
   * 4024  Borrado de pantalla `CSI 2J` y de línea `CSI K`.
 
 Y el repintado por diferencias del que depende que la consola no frene la salida de los programas.
-`test_consola`, en el núcleo, repite lo esencial sobre la consola que está en la pantalla.
+`test_console`, en el núcleo, repite lo esencial sobre la consola que está en la pantalla.
 """
 from __future__ import annotations
 

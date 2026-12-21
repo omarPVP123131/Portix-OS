@@ -153,7 +153,7 @@ En orden, en `kmain`:
     `drivers/storage/registry.rs:111`);
   - `sys/vm/dirty_expire_centisecs` y `sys/vm/drop_caches`. Este último descarta las cachés limpias
     (T-179, `drivers/storage/vfs/flush.rs:55-61`).
-  - `self/motivo_montaje`: el motivo del último `mount` o `umount2` del proceso
+  - `self/mount_reason`: el motivo del último `mount` o `umount2` del proceso
     (`drivers/storage/procfs.rs:169`, `syscall/mount.rs:74`);
   - `nvme`: la telemetría del controlador NVMe, con sus namespaces y la traducción a 512 B
     (`drivers/storage/procfs/content.rs:376-377`).
@@ -205,7 +205,7 @@ En orden, en `kmain`:
 ## Persistencia, A/B e instalador
 
 - **Persistencia** (`drivers/storage/persistence.rs:1-24`). Un disco preparado con
-  `persistencia crear` guarda cada bloque cambiado de la raíz en RAM. Al arrancar desde la misma ISO,
+  `persistence create` guarda cada bloque cambiado de la raíz en RAM. Al arrancar desde la misma ISO,
   esos bloques se cargan encima antes de montar (`drivers/storage/persistence.rs:113`,
   `drivers/storage/ramdisk.rs:323`). El formato es de correspondencia directa, sin registro que
   compactar.
@@ -226,7 +226,7 @@ En orden, en `kmain`:
   `EINVAL` (T-212). Con `ext2` (o `ext4`) resuelve el origen, que puede ser una ruta, `UUID=…` o
   `LABEL=…` (`syscall/mount.rs:97`), y monta una ext2 sobre esa partición con `MS_RDONLY` o la
   solo lectura automática (`syscall/mount.rs:191`). Cada resultado deja su motivo para
-  `/proc/self/motivo_montaje` y la serie (`syscall/mount.rs:57`). Si falla, no queda entrada.
+  `/proc/self/mount_reason` y la serie (`syscall/mount.rs:57`). Si falla, no queda entrada.
 - `umount2` (`syscall/mount.rs:234`) exige root, no desmonta `/` y, si un proceso tiene un fichero
   abierto o el directorio de trabajo dentro, da `EBUSY` con su PID (`process/fd.rs:131`).
 - `sync`, `fsync` y `syncfs` están en `syscall/file_io.rs:214`, `syscall/file_io.rs:7` y

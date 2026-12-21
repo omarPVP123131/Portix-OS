@@ -21,7 +21,7 @@
 //
 // Propio de Portix: el errno solo no explica nada (EINVAL vale para «no hay
 // ext2» y para «es ext4»). Cada `mount`/`umount2` deja su resultado y su
-// motivo en `/proc/self/motivo_montaje` del proceso que llama (y en la serie,
+// motivo en `/proc/self/mount_reason` del proceso que llama (y en la serie,
 // `[MONTAJE]`), en vez de en dmesg para todos como Linux.
 
 // Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
@@ -71,7 +71,7 @@ fn record(operation: &str, e: i32, reason: &str) -> i32 {
     -e
 }
 
-/// Contenido de `/proc/<pid>/motivo_montaje`: el último `mount`/`umount2` de
+/// Contenido de `/proc/<pid>/mount_reason`: el último `mount`/`umount2` de
 /// ese proceso, o nada si no ha montado.
 pub fn reason_of(pid: u64) -> String {
     REASONS.lock().iter().find(|(p, _)| *p == pid).map(|(_, l)| l.clone()).unwrap_or_default()

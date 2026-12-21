@@ -1,4 +1,4 @@
-//! Lectura de ficheros de ext2 con la caché de indirectos y el reparto de `/proc/perfil_disco`.
+//! Lectura de ficheros de ext2 con la caché de indirectos y el reparto de `/proc/disk_profile`.
 //!
 //! Separado de `fs/ext2.rs` sin cambios en el código (T-264).
 
@@ -20,7 +20,7 @@ pub(super) struct CacheInd {
     pub(super) mid: [(u32, u32, u32); 2],
 }
 
-// [2.2.0] Cuerpo de `leer`, con el reparto de /proc/perfil_disco.
+// [2.2.0] Cuerpo de `leer`, con el reparto de /proc/disk_profile.
 impl Ext2 {
     /// Copia a `dst` los bloques físicos `phys` (enteros y seguidos en `dst`)
     /// que estén en la caché, hasta el primero que falte o que esté sucio en el

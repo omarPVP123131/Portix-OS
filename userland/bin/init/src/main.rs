@@ -18,7 +18,7 @@
 //!     desde cero.
 //!
 //! [T-229] Antes de abrir el escritorio aplica la distribución de teclado guardada
-//! (`/etc/portix/teclado`, la que se elige en la barra de portix-wm). `init --teclado`
+//! (`/etc/portix/keyboard`, la que se elige en la barra de portix-wm). `init --teclado`
 //! hace solo ese paso y sale: 0 si la aplicó.
 //!
 //! Solo escribe en la consola en esos casos (una línea): el resto del tiempo
@@ -58,8 +58,8 @@ extern "C" fn on_child_exit(_signal: u64) {}
 extern "C" fn on_retry(_signal: u64) { REINTENTAR.store(true, Ordering::Release); }
 
 /// [T-229] La distribución guardada y el nodo del núcleo que la aplica.
-const SAVED_LAYOUT: &str = "/etc/portix/teclado";
-const LAYOUT_NODE: &str = "/proc/sys/portix/teclado";
+const SAVED_LAYOUT: &str = "/etc/portix/keyboard";
+const LAYOUT_NODE: &str = "/proc/sys/portix/keyboard";
 
 /// Aplica la distribución guardada, si la hay. Un nombre que el núcleo no conoce da EINVAL y
 /// deja la que había.
@@ -133,7 +133,7 @@ impl Watchdog {
     fn child_exited(&mut self, status: i32) -> bool {
         self.pid = -1;
         if wifexited(status) && wexitstatus(status) == 0 {
-            notice("init: el escritorio se cerro. Escribe 'escritorio' para abrirlo otra vez.\n");
+            notice("init: el escritorio se cerro. Escribe 'desktop' para abrirlo otra vez.\n");
             return false;
         }
         let t = now_ms();
@@ -146,7 +146,7 @@ impl Watchdog {
         let recent = self.failures[..self.n_failures].iter().filter(|&&f| t.wrapping_sub(f) < FAILURE_WINDOW_MS).count();
         if recent >= MAX_FAILURES {
             notice_status("init: el escritorio fallo 3 veces en un minuto (estado ", status,
-                         "). Escribe 'escritorio' para intentarlo otra vez.\n");
+                         "). Escribe 'desktop' para intentarlo otra vez.\n");
             return false;
         }
         notice_status("init: el escritorio termino de forma inesperada (estado ", status, "); se abre otra vez.\n");

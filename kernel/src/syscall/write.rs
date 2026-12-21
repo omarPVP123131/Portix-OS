@@ -291,7 +291,7 @@ pub(super) fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                         return -14; // -EFAULT
                     }
                     // [T-229] La distribución del teclado no es un nodo de la suite.
-                    let res = if node == "teclado" {
+                    let res = if node == "keyboard" {
                         crate::drivers::input::keymap::proc_write(&kbuf[..to_copy])
                     } else if node == "abi" {
                         crate::syscall::abi_gate::proc_write(&kbuf[..to_copy]) // [T-058]

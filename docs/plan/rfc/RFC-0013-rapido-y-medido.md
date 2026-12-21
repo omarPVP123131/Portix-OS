@@ -47,7 +47,7 @@ Ninguna abierta.
     rutas y la etiqueta la resuelve mount(8) con libblkid; FreeBSD sí da nombres estables desde el
     núcleo (`/dev/gptid`).
   - El errno es el de Linux (`ENOENT`, `ENOTBLK`, `EINVAL`), y además el proceso lee el motivo de
-    su último fallo en `/proc/self/motivo_montaje` (Linux lo deja en dmesg, que lee root).
+    su último fallo en `/proc/self/mount_reason` (Linux lo deja en dmesg, que lee root).
   - `MS_RDONLY` real. Características `ro_compat` desconocidas montan de solo lectura sin pedirlo,
     con el motivo en `mountinfo` (Linux rechaza el montaje de escritura). El mismo volumen dos veces
     da `EBUSY`: dos instancias de ext2 sobre un disco lo corromperían. `umount2` ocupado da `EBUSY`

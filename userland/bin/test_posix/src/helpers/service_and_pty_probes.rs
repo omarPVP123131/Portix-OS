@@ -711,9 +711,9 @@ pub(crate) fn t111_recovery_commands() -> Result<String, String> {
     let fd = sc::sys_open(T111_RECOVERY.as_ptr(), 2) as i32;
     if fd < 0 { return Err(format!("open /dev/recuperacion como root rc={}", fd)); }
     let r = (|| -> Result<String, String> {
-        let p = t111_command(fd, "persistencia")?;
+        let p = t111_command(fd, "persistence")?;
         if !p.contains("Discos:") || !(p.contains("persisten") || p.contains("ersistencia")) {
-            return Err(format!("persistencia devolvio {:?}", &p[..p.len().min(200)]));
+            return Err(format!("persistence devolvio {:?}", &p[..p.len().min(200)]));
         }
         let lines_p = p.lines().count();
         let mut b = [0u8; 16];
@@ -721,24 +721,24 @@ pub(crate) fn t111_recovery_commands() -> Result<String, String> {
         if another != 0 { return Err(format!("leer otra vez tras vaciarla dio {} (esperado 0, sin bloquear)", another)); }
         let d = t111_command(fd, "dmesg 3")?;
         if d.lines().count() == 0 { return Err(String::from("dmesg 3 no devolvio lineas")); }
-        let a = t111_command(fd, "ayuda")?;
-        if !a.contains("install") || !a.contains("depuracion") { return Err(format!("ayuda devolvio {:?}", a)); }
+        let a = t111_command(fd, "help")?;
+        if !a.contains("install") || !a.contains("debug") { return Err(format!("help devolvio {:?}", a)); }
         let x = t111_command(fd, "nadadeesto")?;
         if !x.starts_with("Orden desconocida: nadadeesto") { return Err(format!("una orden desconocida devolvio {:?}", x)); }
-        // install con confirmar en un disco que no existe: se niega sin tocar nada.
-        let i = t111_command(fd, "install 99 confirmar")?;
+        // install con confirm en un disco que no existe: se niega sin tocar nada.
+        let i = t111_command(fd, "install 99 confirm")?;
         if !i.contains("install: no existe el dispositivo 99") {
-            return Err(format!("install 99 confirmar devolvio {:?}", i));
+            return Err(format!("install 99 confirm devolvio {:?}", i));
         }
         // La salida es del sistema: la lee otra apertura (echo > ...; cat ...).
-        let w = sc::sys_write(fd, "ayuda".as_ptr(), 5);
-        if w != 5 { return Err(format!("write ayuda rc={}", w)); }
+        let w = sc::sys_write(fd, "help".as_ptr(), 4);
+        if w != 4 { return Err(format!("write help rc={}", w)); }
         let fd2 = sc::sys_open(T111_RECOVERY.as_ptr(), 0) as i32;
         if fd2 < 0 { return Err(format!("segunda apertura rc={}", fd2)); }
         let via_other = t111_drain(fd2);
         let _ = sc::sys_close(fd2);
         if via_other != a { return Err(format!("otra apertura leyo {:?}", via_other)); }
-        Ok(format!("persistencia ({} lineas, con Discos:), dmesg 3 ({} lineas), ayuda, orden desconocida e \"install 99 confirmar\" -> \"no existe el dispositivo 99\"; leer vacio da 0 sin bloquear; otra apertura lee la salida",
+        Ok(format!("persistence ({} lineas, con Discos:), dmesg 3 ({} lineas), help, orden desconocida e \"install 99 confirm\" -> \"no existe el dispositivo 99\"; leer vacio da 0 sin bloquear; otra apertura lee la salida",
                    lines_p, d.lines().count()))
     })();
     let _ = sc::sys_close(fd);
@@ -762,7 +762,7 @@ pub(crate) fn t111_recovery_root_only() -> Result<String, String> {
         if sc::sys_fstat(fd, &mut fst as *mut _ as *mut u8) != 0 || fst.st_mode != 0o020600 { sc::sys_exit(11); }
         if sc::sys_setresuid(1001, 1001, 1001) != 0 { sc::sys_exit(12); }
         if sc::sys_open(T111_RECOVERY.as_ptr(), 2) != -13 { sc::sys_exit(13); }
-        if sc::sys_write(fd, "ayuda".as_ptr(), 5) != -1 { sc::sys_exit(14); }
+        if sc::sys_write(fd, "help".as_ptr(), 4) != -1 { sc::sys_exit(14); }
         let mut b = [0u8; 8];
         if sc::sys_read(fd, b.as_mut_ptr(), b.len()) != -1 { sc::sys_exit(15); }
         sc::sys_exit(0);

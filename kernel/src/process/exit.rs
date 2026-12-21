@@ -61,7 +61,7 @@ fn release_mm(m: &DetachedMm) -> u64 {
     // Marcos devueltos por ESTA CPU (con el BKL y sin ceder la CPU): la
     // diferencia del contador global mezclaba lo que asignaban las demás.
     let before = crate::mem::frame_alloc::FREED_TOTAL.of_this_cpu();
-    let t_lib = crate::syscall::exec_profile::tsc(); // [2.2.0] /proc/perfil_exec
+    let t_lib = crate::syscall::exec_profile::tsc(); // [2.2.0] /proc/exec_profile
     if m.us_phys != 0 {
         paging::free_user_frames_contiguous(m.us_phys, USER_STACK_SIZE / PAGE_SIZE);
     }

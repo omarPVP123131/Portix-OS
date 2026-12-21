@@ -246,7 +246,7 @@ pub(super) fn fork_cow(n: u64) -> i32 {
     if failures > 0 { 1 } else { 0 }
 }
 
-/// [2.2.0] Claves de /proc/perfil_exec, en el orden en que se guardan.
+/// [2.2.0] Claves de /proc/exec_profile, en el orden en que se guardan.
 const EXEC_KEYS: [&str; 42] = [
     "tsc_hz", "exec_llamadas", "exec_ciclos", "exec_bytes_abiertos",
     "exec_ciclos_ruta", "exec_ciclos_abrir", "exec_ciclos_elf", "exec_ciclos_espacio",
@@ -264,11 +264,11 @@ const EXEC_KEYS: [&str; 42] = [
     "imagenes_aciertos", "imagenes_fallos",
 ];
 
-/// [2.2.0] Lee /proc/perfil_exec entero (las líneas `vida_sc` lo alargan).
+/// [2.2.0] Lee /proc/exec_profile entero (las líneas `vida_sc` lo alargan).
 fn read_exec_profile() -> Vec<u8> {
     use portix_rt::syscall::{sys_open, sys_read, sys_close};
     let mut buf = alloc::vec![0u8; 16384];
-    let fd = sys_open(b"/proc/perfil_exec\0".as_ptr(), 0) as i32;
+    let fd = sys_open(b"/proc/exec_profile\0".as_ptr(), 0) as i32;
     if fd < 0 { return Vec::new(); }
     let mut n = 0usize;
     while n < buf.len() {
@@ -281,7 +281,7 @@ fn read_exec_profile() -> Vec<u8> {
     buf
 }
 
-/// Líneas `vida_sc <num> <n> <ciclos>` de /proc/perfil_exec.
+/// Líneas `vida_sc <num> <n> <ciclos>` de /proc/exec_profile.
 fn lifetime_syscalls(text: &[u8]) -> Vec<(u64, u64, u64)> {
     let mut v = Vec::new();
     for line in core::str::from_utf8(text).unwrap_or("").lines() {
@@ -353,7 +353,7 @@ pub(super) fn forkexec_stress(cycles: u64, argv_prog: *const *const u8, nargs: u
     // [2.2.0] El reparto de la vida por syscall cuesta en cada syscall: el
     // núcleo sólo lo hace mientras alguien lo lee.
     lifetime_profile(true);
-    let p0 = read_keys(b"/proc/perfil_exec\0", &EXEC_KEYS);
+    let p0 = read_keys(b"/proc/exec_profile\0", &EXEC_KEYS);
     let sc0 = lifetime_syscalls(&read_exec_profile());
     let (mut fork_failures, mut wait_failures, mut odd_exits) = (0u64, 0u64, 0u64);
     let (mut tsc_min, mut tsc_max, mut tsc_total) = (u64::MAX, 0u64, 0u64);
@@ -382,7 +382,7 @@ pub(super) fn forkexec_stress(cycles: u64, argv_prog: *const *const u8, nargs: u
     }
     let media = tsc_total / cycles.max(1);
     println!("[FORKEXEC] latencia por ciclo (TSC): min={} media={} max={}", tsc_min, media, tsc_max);
-    let p1 = read_keys(b"/proc/perfil_exec\0", &EXEC_KEYS);
+    let p1 = read_keys(b"/proc/exec_profile\0", &EXEC_KEYS);
     let sc1 = lifetime_syscalls(&read_exec_profile());
     lifetime_profile(false);
     let hz = p1[0].max(1);

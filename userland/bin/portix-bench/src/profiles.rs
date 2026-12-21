@@ -213,7 +213,7 @@ pub(super) fn syscall_breakdown(n: u64) -> i32 {
     0
 }
 
-/// [2.2.0] Claves de /proc/perfil_disco, en el orden en que se guardan.
+/// [2.2.0] Claves de /proc/disk_profile, en el orden en que se guardan.
 const DISK_KEYS: [&str; 34] = [
     "tsc_hz", "ext2_escrituras", "ext2_ciclos_escritura", "ext2_ciclos_asignar", "ext2_ciclos_truncar",
     "ext2_vaciados_lote", "ext2_bloques_volcados", "ext2_tramos", "ext2_ciclos_vaciar_lote",
@@ -232,7 +232,7 @@ const DISK_KEYS: [&str; 34] = [
 fn read_disk_profile() -> [u64; 34] {
     use portix_rt::syscall::{sys_open, sys_read, sys_close};
     let mut v = [0u64; 34];
-    let fd = sys_open(b"/proc/perfil_disco\0".as_ptr(), 0) as i32;
+    let fd = sys_open(b"/proc/disk_profile\0".as_ptr(), 0) as i32;
     if fd < 0 { return v; }
     let mut buf = [0u8; 2048];
     let mut n = 0usize;
@@ -253,7 +253,7 @@ fn read_disk_profile() -> [u64; 34] {
 
 /// [2.2.0] Escribe `mib` MiB en bloques de 64 KiB + fsync (como px-bench en la
 /// línea base) y reparte el tiempo: cada fase medida desde Ring 3 y, dentro de
-/// ella, los contadores del ext2 y del IDE (/proc/perfil_disco).
+/// ella, los contadores del ext2 y del IDE (/proc/disk_profile).
 pub(super) fn file_write_breakdown(mib: usize, rounds: u32) -> i32 {
     use portix_rt::syscall::{sys_open, sys_read, sys_write, sys_close, sys_fsync, sys_unlink};
     const BLOCK: usize = 64 << 10;

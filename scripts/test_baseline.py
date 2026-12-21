@@ -34,7 +34,7 @@ class Analisis(unittest.TestCase):
         self.assertEqual(br.analizar_info("nada"), {})
 
     def test_disco_portix(self):
-        antes = br.analizar_perfil_disco("cat /proc/perfil_disco\r\ntsc_hz 1000000000\r\nata_vaciados_cache 1\r\n"
+        antes = br.analizar_perfil_disco("cat /proc/disk_profile\r\ntsc_hz 1000000000\r\nata_vaciados_cache 1\r\n"
                                          "ata_ciclos_vaciado_cache 0\r\nata_sectores_escritos 0\r\n")
         despues = br.analizar_perfil_disco("tsc_hz 1000000000\nata_vaciados_cache 6\nata_ciclos_vaciado_cache 250000000\n"
                                            "ata_sectores_escritos 163840\nata_ordenes_escritura 100\n")

@@ -8,7 +8,7 @@
 //   * `guardar_arranque`    al terminar el arranque escribe /var/log/dmesg en
 //                           la raíz (desde bash: `less /var/log/dmesg`).
 //   * modo de depuración    trazas detalladas ([SYS], [RAMFS], SCHED…) desde
-//                           el arranque si existe /etc/portix/depuracion en la
+//                           el arranque si existe /etc/portix/debug en la
 //                           raíz, o en caliente con `depuracion on|off`.
 
 // Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
@@ -21,7 +21,7 @@ use crate::drivers::serial;
 use crate::drivers::storage::vfs;
 
 pub const LOG_PATH: &str = "/var/log/dmesg";
-pub const SWITCH_PATH: &str = "/etc/portix/depuracion";
+pub const SWITCH_PATH: &str = "/etc/portix/debug";
 
 fn lines() -> Vec<String> {
     let raw = serial::kmsg_copy();
@@ -59,11 +59,11 @@ pub fn dmesg_command(args: &str) -> Vec<String> {
 
 pub fn debug_command(args: &str) -> Vec<String> {
     match args.trim() {
-        "on" | "si" | "1" => { serial::set_trace(true); alloc::vec![String::from("Trazas detalladas ACTIVADAS (dmesg / puerto serie).")] }
+        "on" | "1" => { serial::set_trace(true); alloc::vec![String::from("Trazas detalladas ACTIVADAS (dmesg / puerto serie).")] }
         "off" | "no" | "0" => { serial::set_trace(false); alloc::vec![String::from("Trazas detalladas desactivadas.")] }
         _ => alloc::vec![
             alloc::format!("Trazas detalladas: {}", if serial::trace_enabled() { "ACTIVADAS" } else { "desactivadas" }),
-            String::from("Uso: depuracion on|off"),
+            String::from("Uso: debug on|off"),
             alloc::format!("Para activarlas desde el arranque: crea {} (p. ej. `touch` en bash).", SWITCH_PATH),
         ],
     }
@@ -74,7 +74,7 @@ pub fn apply_switch() {
     crate::syscall::abi_gate::apply_config_file(); // [T-058] /etc/portix/abi
     if vfs::tam_fs(SWITCH_PATH).is_some() {
         serial::set_trace(true);
-        serial::write_str("[DEPURACION] /etc/portix/depuracion presente: trazas detalladas activadas\n");
+        serial::write_str("[DEPURACION] /etc/portix/debug presente: trazas detalladas activadas\n");
     }
 }
 

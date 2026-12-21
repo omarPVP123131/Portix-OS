@@ -2,7 +2,7 @@
 //
 // La raíz que trae la ISO vive en RAM (`ramdisk.rs`): sin esto, todo lo que el
 // usuario escribe se pierde al apagar. Un DISCO DE PERSISTENCIA es un disco (o
-// una imagen de VM) que el usuario prepara una vez con `persistencia crear N`;
+// una imagen de VM) que el usuario prepara una vez con `persistence create N`;
 // desde entonces cada bloque que cambia en la raíz en RAM se escribe también en
 // él, y en el siguiente arranque desde la misma ISO esos bloques se cargan
 // encima del blob antes de montar la raíz.

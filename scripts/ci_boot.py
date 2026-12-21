@@ -17,7 +17,7 @@ VirtualBox del informe (3.5 GiB, 6 CPU, PCnet): las tablas ACPI quedan por
 encima del mapa directo y en BIOS el log tiene que decir que se leyeron así.
 
 [T-238] Antes de los casos `inst-bios` e `inst-uefi`, la ISO se arranca con un
-disco vacío y se ejecuta `install N confirmar` por el puerto serie
+disco vacío y se ejecuta `install N confirm` por el puerto serie
 (scripts/install_check.py); la zona de arranque del disco tiene que ser la de
 portix.img, y después ese disco arranca en BIOS y en UEFI como los demás casos.
 

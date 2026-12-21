@@ -1,5 +1,5 @@
 //! [2.2.0] Reparto del tiempo de `execve` (ciclos TSC acumulados, sólo de las
-//! llamadas que terminan bien) para /proc/perfil_exec. Fases en el orden de `PHASES`.
+//! llamadas que terminan bien) para /proc/exec_profile. Fases en el orden de `PHASES`.
 //!
 //! Separado de `syscall/mod.rs` sin cambios en el código (T-076).
 

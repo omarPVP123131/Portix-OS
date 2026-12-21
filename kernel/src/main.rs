@@ -346,7 +346,7 @@ unsafe {
 
     let mut term = console::terminal::Terminal::new();
     term.write_line("PORTIX v2.2.0-alpha.19  Kernel Bare-Metal (Experimental)", LineColor::Header);
-    term.write_line("Escribe 'ayuda' para comandos.", LineColor::Info);
+    term.write_line("Escribe 'help' para comandos.", LineColor::Info);
     term.write_empty();
 
     // [T-158] /proc y /dev, montajes del núcleo, con id antes que el resto.
@@ -525,7 +525,7 @@ unsafe {
                         match ui::desktop::to_desktop() {
                             Ok(()) => {}
                             Err(ui::desktop::Missing::Session) => term.write_line(
-                                "  No hay escritorio abierto. Escribe 'escritorio' para abrirlo.", LineColor::Warning),
+                                "  No hay escritorio abierto. Escribe 'desktop' para abrirlo.", LineColor::Warning),
                             Err(ui::desktop::Missing::Screen) => term.write_line(
                                 "  Otro programa tiene la pantalla.", LineColor::Warning),
                         }

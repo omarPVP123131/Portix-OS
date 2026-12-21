@@ -116,7 +116,7 @@ pub(super) fn proc_net_dev() -> String {
     out
 }
 
-/// [2.2.0] /proc/perfil_exec: reparto acumulado de `execve` por fases
+/// [2.2.0] /proc/exec_profile: reparto acumulado de `execve` por fases
 /// (`exec_ciclos_<fase>`), más fork y la liberación del espacio al salir.
 pub(super) fn exec_profile() -> String {
     use core::sync::atomic::Ordering::Relaxed;
@@ -154,7 +154,7 @@ pub(super) fn exec_profile() -> String {
     s
 }
 
-/// [2.2.0] /proc/perfil_disco: contadores acumulados del ext2 y del IDE
+/// [2.2.0] /proc/disk_profile: contadores acumulados del ext2 y del IDE
 /// (`clave valor`, ciclos TSC). Quien mide resta dos lecturas.
 pub(super) fn disk_profile() -> String {
     use core::sync::atomic::Ordering::Relaxed;

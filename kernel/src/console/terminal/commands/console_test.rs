@@ -1,4 +1,4 @@
-// console/terminal/commands/consola.rs — `test_consola`: la consola de texto del núcleo (T-112).
+// console/terminal/commands/console_test.rs — `test_console`: la consola de texto del núcleo (T-112).
 //
 // Sustituye a `test_ui`, que recorría el escritorio del núcleo (borrado en T-112: el escritorio es
 // portix-wm). Cada paso mira algo que puede fallar, sobre la consola de verdad (la que está en la
@@ -17,7 +17,7 @@ use crate::ui::vt_screen::{Op, Screen};
 use crate::ui::terminal_r3;
 use crate::ui::vt::{Vt, BG_DEF, FG_DEF, MAX_COLS, MAX_ROWS, PALETTE16};
 
-/// `PASOS_CONSOLA[n - 1]` es el paso `n`: `test_consola` lo usa para decir cuál falló.
+/// `PASOS_CONSOLA[n - 1]` es el paso `n`: `test_console` lo usa para decir cuál falló.
 pub const CONSOLE_STEPS: [&str; 12] = [
     "la consola cubre la pantalla entera",
     "colores SGR 30-37 y 40-47",
@@ -174,7 +174,7 @@ fn verify(t: &mut Terminal) -> Result<(), u8> {
     Ok(())
 }
 
-/// `test_consola`: cada línea sale sólo si pasaron los pasos que describe.
+/// `test_console`: cada línea sale sólo si pasaron los pasos que describe.
 pub fn cmd_test_console(t: &mut Terminal) {
     let r = verify(t);
     let passed: u8 = match r { Ok(()) => u8::MAX, Err(p) => p.saturating_sub(1) };

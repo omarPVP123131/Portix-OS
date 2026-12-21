@@ -266,7 +266,7 @@ pub static DIRTY_BYTES: core::sync::atomic::AtomicU64 = core::sync::atomic::Atom
 
 /// [2.2.0] Los últimos `FSYNCS_N` `fsync` sobre un sistema de ficheros:
 /// (TSC al entrar, ciclos dentro, ciclos del vaciado de la caché del disco).
-/// /proc/perfil_disco los lista (`fsync <t0> <ciclos> <vaciado>`) para ver el
+/// /proc/disk_profile los lista (`fsync <t0> <ciclos> <vaciado>`) para ver el
 /// ritmo de un bucle de escribir + `fsync` desde fuera (la línea base).
 pub const FSYNCS_N: usize = 128;
 pub static FSYNCS: crate::arch::spinlock::Spinlock<([(u64, u64, u64); FSYNCS_N], usize)> =
@@ -287,7 +287,7 @@ pub static GENERATION: core::sync::atomic::AtomicU64 = core::sync::atomic::Atomi
 /// [2.2.0] Volcados hechos por plazo vencido (no por `fsync`/`sync`).
 pub static DEFERRED_FLUSHES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
-/// [2.2.0] Contadores acumulados para /proc/perfil_disco: de dónde sale el
+/// [2.2.0] Contadores acumulados para /proc/disk_profile: de dónde sale el
 /// tiempo de escribir un fichero y de su `fsync` (ciclos TSC).
 pub mod profile {
     use core::sync::atomic::AtomicU64;

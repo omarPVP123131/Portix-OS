@@ -42,7 +42,7 @@ const BAR_FG: u32 = 0x00FF_FFFF;
 const PAINT_EVERY: u64 = 20;
 
 /// Título de la consola. Sin acentos: la fuente del framebuffer es ASCII.
-const CONSOLE_TITLE: &str = "Portix OS - consola de texto    Ctrl+Alt+F1 escritorio    Ctrl+Alt+T bash    'ayuda' lista las ordenes";
+const CONSOLE_TITLE: &str = "Portix OS - consola de texto    Ctrl+Alt+F1 escritorio    Ctrl+Alt+T bash    'help' lista las ordenes";
 
 /// ¿Hay un programa en primer plano con el teclado (sesión de `sesion`)?
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -203,7 +203,7 @@ pub fn release_screen(pid: u64) {
 /// ¿Tiene un programa la pantalla en modo gráfico?
 pub fn in_graphics_mode() -> bool { GRAPHICS.load(Ordering::Acquire) }
 
-/// Lectura del estado de la consola para `test_consola` (rejilla, cursor y lo pintado).
+/// Lectura del estado de la consola para `test_console` (rejilla, cursor y lo pintado).
 pub fn with_state<R>(f: impl FnOnce(&Vt, &Screen) -> R) -> Option<R> {
     let g = STATE.lock();
     g.as_ref().map(|c| f(&c.vt, &c.screen))

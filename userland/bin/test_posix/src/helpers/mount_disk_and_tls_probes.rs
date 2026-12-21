@@ -22,7 +22,7 @@ fn t090_mount(source: &str, point: &str, kind: &str, flags: u64) -> i32 {
     portix_rt::syscall::sys_mount(t090_cstr(source).as_ptr(), t090_cstr(point).as_ptr(), t090_cstr(kind).as_ptr(), flags, 0)
 }
 fn t090_umount(point: &str) -> i32 { portix_rt::syscall::sys_umount2(t090_cstr(point).as_ptr(), 0) }
-fn t090_reason() -> String { read_text_file("/proc/self/motivo_montaje") }
+fn t090_reason() -> String { read_text_file("/proc/self/mount_reason") }
 /// La línea de /proc/self/mountinfo del punto, si está montado.
 fn t090_line(point: &str) -> Option<String> {
     read_text_file("/proc/self/mountinfo").lines()
@@ -148,7 +148,7 @@ pub(crate) fn t090_mount_test() -> Result<String, String> {
 }
 
 /// TEST 5009 (T-090): cada error con su errno y su motivo en
-/// /proc/self/motivo_montaje, y nunca una entrada vacía: nodo inexistente
+/// /proc/self/mount_reason, y nunca una entrada vacía: nodo inexistente
 /// ENOENT, de caracteres o fichero ENOTBLK, ext4 con extents EINVAL, vfat
 /// sobre un dispositivo EINVAL (T-212), etiqueta desconocida ENOENT.
 pub(crate) fn t090_errors() -> Result<String, String> {

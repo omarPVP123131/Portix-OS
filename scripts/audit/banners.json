@@ -128,7 +128,7 @@
  "nota_reales": "Tokens *PASS* que se emiten solo tras una comprobacion; test_no_false_banners.py exige que cada uno vaya tras un if/match.",
  "rotulos_runner": {
   "revisado": "2026-12-08 (T-106)",
-  "nota": "Comprobaciones del runner que esperan un rotulo PASS/OK de un programa propio, o una linea de la salida de test_consola. Cada una dice por que el rotulo no basta por si solo para mentir. 'condicional': el emisor (seccion 'emisores') solo lo imprime tras una de sus guardas, en la misma linea o en las 10 anteriores. {'valores': n}: el runner lee ademas al menos n lineas con valores desde el indice tomado justo antes. {'efecto': t}: la comprobacion siguiente del runner espera t, el efecto observable. 'real': token de la lista 'reales'. 'dato': el texto es el dato que viaja por el nucleo y el emisor solo lo tiene en 'solo_en'. test_no_false_banners.py (RotulosDelRunner) lo hace cumplir.",
+  "nota": "Comprobaciones del runner que esperan un rotulo PASS/OK de un programa propio, o una linea de la salida de test_console. Cada una dice por que el rotulo no basta por si solo para mentir. 'condicional': el emisor (seccion 'emisores') solo lo imprime tras una de sus guardas, en la misma linea o en las 10 anteriores. {'valores': n}: el runner lee ademas al menos n lineas con valores desde el indice tomado justo antes. {'efecto': t}: la comprobacion siguiente del runner espera t, el efecto observable. 'real': token de la lista 'reales'. 'dato': el texto es el dato que viaja por el nucleo y el emisor solo lo tiene en 'solo_en'. test_no_false_banners.py (RotulosDelRunner) lo hace cumplir.",
   "emisores": {
    "ARG-AL-BORDE-OK": {
     "fichero": "userland/bin/forkargs/src/main.rs",
@@ -409,7 +409,7 @@
    "Store: reinstalacion real desde la tienda (ciclo completo)": "condicional",
    "Kernel: execve copia argv al borde de pagina del heap (regresion fork+exec)": "dato",
    "Kernel: waitpid entrega estado POSIX (WIFEXITED/WEXITSTATUS)": "condicional",
-   "Consola de texto: los 12 pasos de test_consola (T-112)": "condicional",
+   "Consola de texto: los 12 pasos de test_console (T-112)": "condicional",
    "Consola de texto: cubre la pantalla entera": "condicional",
    "Consola de texto: colores SGR 30-37 y 40-47": "condicional",
    "Consola de texto: cursor CSI fila;col H y relativos": "condicional",

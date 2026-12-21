@@ -1805,9 +1805,9 @@ class PortixHeadlessRunner:
                            "WM: la fila Consola de recuperacion del menu abre /bin/recuperacion en su pty",
                            start_idx=idx, timeout=15.0, motivo=lambda: self._motivo_recuperacion(idx, fallo_menu or ""))
         idx_o = self.get_log_len()
-        self.send_raw("persistencia\r")
+        self.send_raw("persistence\r")
         self.check_pattern("[WM-RECUPERACION] > Discos:",
-                           "WM: la consola de recuperacion ejecuta la orden por /dev/recuperacion (persistencia lista los discos)",
+                           "WM: la consola de recuperacion ejecuta la orden por /dev/recuperacion (persistence lista los discos)",
                            start_idx=idx_o, timeout=15.0, motivo=lambda: self._motivo_recuperacion(idx_o))
         self.send_raw("salir\r")
         self.wait_for_pattern("[WM-RECUPERACION] consola de recuperacion termino por su cuenta", start_idx=idx_o, timeout=10.0)
@@ -1901,12 +1901,12 @@ class PortixHeadlessRunner:
         sin_otra = "[ESCRITORIO] sesion de escritorio pid=" not in tramo
         self._anotar("Escritorio: tras 3 fallos en un minuto, init para y la consola avisa", rendido and sin_otra,
                      "sin el aviso de init" if not rendido else "init lo abrio una cuarta vez")
-        # `escritorio` en la consola: init lo intenta otra vez.
+        # `desktop` en la consola: init lo intenta otra vez.
         idx = self.get_log_len()
-        self.send_command("escritorio")
+        self.send_command("desktop")
         abriendo, _ = self.wait_for_pattern("Abriendo el escritorio...", start_idx=idx, timeout=5.0)
         otra = self._sesion_escritorio(idx, timeout=40.0) if abriendo else None
-        self._anotar("Escritorio: la orden escritorio lo abre otra vez", bool(abriendo and otra),
+        self._anotar("Escritorio: la orden desktop lo abre otra vez", bool(abriendo and otra),
                      "la consola no lo pidio" if not abriendo else "init no lo abrio")
         if otra:
             self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx, timeout=30.0)
@@ -3054,15 +3054,15 @@ class PortixHeadlessRunner:
         # ── [TRIGÉSIMA CUARTA] SACK (RFC 2018), cola fuera de orden, MSS IPv6 y pérdidas inyectadas ──
         self.execute_and_verify("run curl --con-servidor-local=8452 https://[::1]:8452/blob", "[TCP-SACK] el par acepta SACK (SACK-Permitted en el SYN-ACK)", "SACK negociado en el apreton de manos (opcion 4 en SYN y SYN-ACK)", timeout=60.0)
         self.execute_and_verify("run curl --con-servidor-local=8452 https://[::1]:8452/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Transferencia grande por bucle local IPv6 (64 KiB en HTTPS entre dos procesos): MSS efectivo 1440 sobre IPv6 (antes 1460 -> trama de 1534 B descartada y RTO infinito)", timeout=60.0)
-        self.execute_and_verify("tcp perder-tx 12", "[TCP-PRUEBA] no se enviara adrede el segmento de datos saliente numero 12", "Inyeccion de fallo: el emisor omitira un segmento de datos (queda en la cola de retransmision)", timeout=5.0)
+        self.execute_and_verify("tcp drop-tx 12", "[TCP-PRUEBA] no se enviara adrede el segmento de datos saliente numero 12", "Inyeccion de fallo: el emisor omitira un segmento de datos (queda en la cola de retransmision)", timeout=5.0)
         self.execute_and_verify("run curl --con-servidor-local=8453 https://[::1]:8453/blob", "[TCP-SACK] hueco cerrado: ", "Con el segmento perdido: bloques SACK en los ACK, retransmision solo del hueco y fusion de la cola fuera de orden", timeout=60.0)
-        self.execute_and_verify("tcp perder-tx 12", "[TCP-PRUEBA] no se enviara adrede", "Inyeccion de fallo (segunda vez) para verificar la integridad del cuerpo", timeout=5.0)
+        self.execute_and_verify("tcp drop-tx 12", "[TCP-PRUEBA] no se enviara adrede", "Inyeccion de fallo (segunda vez) para verificar la integridad del cuerpo", timeout=5.0)
         self.execute_and_verify("run curl --con-servidor-local=8454 https://[::1]:8454/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Cuerpo integro (64 KiB) pese al segmento perdido: recuperacion real por SACK", timeout=60.0)
         # ── [TRIGÉSIMA NOVENA-B] recuperacion guiada por SACK (RFC 6675) y PAWS dirigida (RFC 7323 5.3) ──
-        self.execute_and_verify("tcp perder-tx 12", "[TCP-PRUEBA] no se enviara adrede", "Inyeccion de fallo (tercera vez) para la retransmision selectiva", timeout=5.0)
+        self.execute_and_verify("tcp drop-tx 12", "[TCP-PRUEBA] no se enviara adrede", "Inyeccion de fallo (tercera vez) para la retransmision selectiva", timeout=5.0)
         self.execute_and_verify("run curl --con-servidor-local=8457 https://[::1]:8457/blob", "[TCP-SACK] retransmision selectiva del hueco (seq=", "Recuperacion guiada por SACK (RFC 6675): con 3 segmentos posteriores confirmados selectivamente se retransmite SOLO el hueco, antes que el conteo de ACK duplicados", timeout=60.0)
         self.execute_and_verify("run curl --con-servidor-local=8458 https://[::1]:8458/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Cuerpo integro tras la retransmision selectiva", timeout=60.0)
-        self.execute_and_verify("tcp ts-vieja 10", "[TCP-PRUEBA] antes del segmento de datos saliente numero 10 se emitira un duplicado con marca de tiempo antigua (PAWS)", "Inyeccion de fallo: duplicado con TSval antiguo (segmento rezagado de otra encarnacion)", timeout=5.0)
+        self.execute_and_verify("tcp stale-ts 10", "[TCP-PRUEBA] antes del segmento de datos saliente numero 10 se emitira un duplicado con marca de tiempo antigua (PAWS)", "Inyeccion de fallo: duplicado con TSval antiguo (segmento rezagado de otra encarnacion)", timeout=5.0)
         self.execute_and_verify("run curl --con-servidor-local=8459 https://[::1]:8459/blob", "[TCP-7323] PAWS: segmento con marca de tiempo antigua descartado (seq=", "PAWS dirigida: el receptor descarta el segmento con TSval antiguo y repite el ACK; el segmento legitimo se acepta", timeout=60.0)
         self.execute_and_verify("run curl --con-servidor-local=8460 https://[::1]:8460/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Cuerpo integro (64 KiB) pese al duplicado con marca antigua", timeout=60.0)
         self.execute_and_verify("tcp", "descartes PAWS=1", "Contador RFC 7323 de descartes PAWS = 1 (antes siempre 0: sin inyector)", timeout=10.0)
@@ -3075,7 +3075,7 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run curl --con-servidor-local=8456 https://[::1]:8456/blob", "[TCP-7323] cierre con marcas de tiempo verificadas: ", "RTT medido por TSecr en cada ACK (sin la restriccion de Karn) y ventana del par leida con escala; el cuerpo de 64 KiB llega integro con MSS reducido en 12 B por la opcion", timeout=60.0)
         self.execute_and_verify("tcp", "[TCP-7323] escalado de ventana: factor local 2^1 (bufer 128 KiB), conexiones con WS=", "Contadores RFC 7323 en 'tcp' (conexiones con WS/TS, muestras RTT por TSecr, descartes PAWS)", timeout=10.0)
         self.execute_and_verify("tcp", "[TCP-SACK] fuera de orden guardados=", "Contadores SACK reales en 'tcp' (guardados, huecos cerrados, ACK con SACK enviados/recibidos, confirmados por SACK)", timeout=10.0)
-        self.execute_and_verify("tcp perder-rx 6", "[TCP-PRUEBA] se descartara adrede el segmento de datos entrante numero 6", "Inyeccion de fallo: se descartara un segmento entrante de la proxima transferencia", timeout=5.0)
+        self.execute_and_verify("tcp drop-rx 6", "[TCP-PRUEBA] se descartara adrede el segmento de datos entrante numero 6", "Inyeccion de fallo: se descartara un segmento entrante de la proxima transferencia", timeout=5.0)
         self.execute_and_verify("run curl http://10.0.2.2:8000/gcc-toolchain.pkg", "[TCP-OOO] hueco de 1440 bytes: segmento fuera de orden guardado", "Perdida con un par sin SACK (slirp): los segmentos posteriores se guardan fuera de orden en vez de descartarse", timeout=40.0)
         tam_pkg = os.path.getsize(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "packages", "gcc-toolchain.pkg"))
         self.execute_and_verify("run curl http://10.0.2.2:8000/gcc-toolchain.pkg", f"[CURL] cuerpo completo: {tam_pkg}/{tam_pkg} bytes", "Descarga integra tras la perdida: ACK duplicados -> retransmision del par -> hueco cerrado y fusion de la cola", timeout=40.0)
@@ -3497,7 +3497,7 @@ class PortixHeadlessRunner:
         # contador bajo Spinlock; después TLB shootdown con acuse. Sin cerrojo el contador sale corto
         # (comprobado: 8247 de 16000 -> FALLO).
         idx_e2 = self.get_log_len()
-        self.execute_and_verify("cat /proc/smp_estres", "resultado: OK", f"T-025 E2: estres concurrente en {n_smp} nucleos sin invariante rota (marcos, monticulo, contador, TLB)", timeout=30.0)
+        self.execute_and_verify("cat /proc/smp_stress", "resultado: OK", f"T-025 E2: estres concurrente en {n_smp} nucleos sin invariante rota (marcos, monticulo, contador, TLB)", timeout=30.0)
         self.check_pattern(f"nucleos: {n_smp} rondas: 4000", f"T-025 E2: participaron los {n_smp} nucleos en linea", start_idx=idx_e2, timeout=2.0)
         self.check_pattern(f"contador: {4000*n_smp} esperado: {4000*n_smp}", "T-025 E2: contador bajo cerrojo exacto (ningun incremento perdido entre nucleos)", start_idx=idx_e2, timeout=2.0)
         self.check_pattern("tlb_shootdown: acusado", "T-025 E2: TLB shootdown por IPI 0xF1 acusado por todos los AP", start_idx=idx_e2, timeout=2.0)
@@ -4009,12 +4009,12 @@ class PortixHeadlessRunner:
               f"[{'PASS' if yield_ok else 'FAIL'}] ({yield_cycles if yield_cycles is not None else 'sin medida en 30 s'} ciclos/cesion)")
 
         # [T-112] La consola de texto del núcleo (VT a pantalla completa). Sustituye a `test_ui`, que
-        # recorría el escritorio del núcleo, borrado (el escritorio es portix-wm). `test_consola` se
+        # recorría el escritorio del núcleo, borrado (el escritorio es portix-wm). `test_console` se
         # lanza UNA vez y cada línea se lee de esa salida: sólo sale si su paso pasó.
         print("\n[*] Validating Consola de texto del nucleo (VT a pantalla completa):")
         self.verificar_consola_anfitrion()  # [T-112] TEST 3181, 4021, 4023 y 4024
         idx_ui = self.get_log_len()
-        self.execute_and_verify("test_consola", "Consola de texto del nucleo (VT a pantalla completa): 100% PASS", "Consola de texto: los 12 pasos de test_consola (T-112)")
+        self.execute_and_verify("test_console", "Consola de texto del nucleo (VT a pantalla completa): 100% PASS", "Consola de texto: los 12 pasos de test_console (T-112)")
         self.check_pattern("Pantalla: la consola cubre la pantalla entera", "Consola de texto: cubre la pantalla entera", start_idx=idx_ui, timeout=2.0)
         self.check_pattern("Colores: SGR 30-37 (texto) y 40-47 (fondo) con la paleta xterm", "Consola de texto: colores SGR 30-37 y 40-47", start_idx=idx_ui, timeout=2.0)
         self.check_pattern("Cursor: CSI fila;col H y movimientos relativos A B C D", "Consola de texto: cursor CSI fila;col H y relativos", start_idx=idx_ui, timeout=2.0)
@@ -7737,7 +7737,7 @@ class PortixHeadlessRunner:
         ("[TEST 5006] SIGSTOP detiene en el acto a un proceso que siempre cede la CPU y SIGCONT lo reanuda", "TEST 5006: SIGSTOP detiene sin volver a Ring 3 a un proceso que vuelve por cambio de contexto y SIGCONT lo reanuda (T-211)"),
         ("[TEST 5007] los nodos de bloque salen del registro de discos y de la MBR", "TEST 5007: /dev/sdX y /dev/sdXN son nodos de bloque reales (8:16n+p) que leen su particion (T-090)"),
         ("[TEST 5008] mount monta la ext2 de la particion pedida y umount2 la vuelca y la suelta", "TEST 5008: mount monta la ext2 pedida por nodo, LABEL= y UUID=, y umount2 vuelca y suelta (T-090)"),
-        ("[TEST 5009] cada error de mount con su errno y su motivo, sin entrada vacia", "TEST 5009: ENOENT, ENOTBLK y EINVAL de mount con motivo en /proc/self/motivo_montaje y sin entrada vacia (T-090)"),
+        ("[TEST 5009] cada error de mount con su errno y su motivo, sin entrada vacia", "TEST 5009: ENOENT, ENOTBLK y EINVAL de mount con motivo en /proc/self/mount_reason y sin entrada vacia (T-090)"),
         ("[TEST 5010] MS_RDONLY no escribe nada y una ro_compat desconocida monta de solo lectura", "TEST 5010: MS_RDONLY da EROFS sin escribir ningun sector y huge_file monta de solo lectura con motivo (T-090)"),
         ("[TEST 5011] un volumen se monta una vez y umount2 ocupado da EBUSY nombrando el PID", "TEST 5011: doble mount EBUSY y umount2 ocupado EBUSY con el PID en el motivo (T-090)"),
         ("[TEST 5012] los namespaces NVMe son discos con nodos nvme<c>n<n>, menores fijos y diskstats", "TEST 5012: los namespaces NVMe son discos: nvme0n1, nvme0n2 y nvme0n2p1 S_IFBLK 259 con menores fijos, en /dev y en diskstats (T-209)"),
@@ -7758,7 +7758,7 @@ class PortixHeadlessRunner:
         ("[TEST 5027] un cliente Wayland parado no frena el bucle del WM", "TEST 5027: con un cliente parado por SIGSTOP, otro cliente de portix-wl --simular-wm hace viajes wl_display.sync de menos de 500 ms, el servidor corta al parado por cola de salida llena y sigue atendiendo (T-249)"),
         ("[TEST 5028] cada pty guarda su tamano de ventana", "TEST 5028: TIOCSWINSZ en el maestro lo lee el esclavo, otro pty no cambia y el grupo en primer plano recibe SIGWINCH (T-111)"),
         ("[TEST 5029] OPOST y ONLCR en la salida del pty", "TEST 5029: con OPOST|ONLCR el salto de linea y el eco canonico salen como CR+LF; sin OPOST pasan tal cual (T-111)"),
-        ("[TEST 5030] /dev/recuperacion ejecuta la orden escrita y devuelve su salida", "TEST 5030: root escribe en /dev/recuperacion persistencia, dmesg 3, ayuda, una orden desconocida e install 99 confirmar (no existe) y lee cada salida; leer vacio da 0 y otra apertura lee la salida (T-111)"),
+        ("[TEST 5030] /dev/recuperacion ejecuta la orden escrita y devuelve su salida", "TEST 5030: root escribe en /dev/recuperacion persistence, dmesg 3, help, una orden desconocida e install 99 confirm (no existe) y lee cada salida; leer vacio da 0 y otra apertura lee la salida (T-111)"),
         ("[TEST 5031] /dev/recuperacion solo para root", "TEST 5031: /dev/recuperacion es crw------- de root; uid 1001 no lo abre (EACCES) y con el descriptor heredado no escribe ni lee (EPERM) (T-111)"),
         ("[TEST 4947] un solo nombre de dominio", "TEST 4947: uname y getdomainname con la misma fuente (T-103)"),
         ("[TEST 4948] ptrace con credenciales", "TEST 4948: ptrace solo sobre descendientes propios, PR_SET_PTRACER o root (T-159)"),

@@ -354,7 +354,7 @@ pub fn cmd_install_with(args: &str, output: &mut dyn FnMut(String), yield_now: &
     let mut l = Vec::new();
     let parts: Vec<&str> = args.split_whitespace().collect();
     let Some(dest) = parts.first().and_then(|p| number(p)) else {
-        l.push(String::from("Uso: install N [confirmar]"));
+        l.push(String::from("Uso: install N [confirm]"));
         l.push(String::from("Instala Portix (BIOS y UEFI, con la raiz actual) en el disco N."));
         match plan() {
             Ok((sec, source)) => l.push(alloc::format!("Necesita {} MiB. Origen: {}.", (sec + 2047) / 2048, source)),
@@ -365,12 +365,12 @@ pub fn cmd_install_with(args: &str, output: &mut dyn FnMut(String), yield_now: &
         l.into_iter().for_each(&mut *output);
         return;
     };
-    if parts.get(1) != Some(&"confirmar") {
+    if parts.get(1) != Some(&"confirm") {
         match plan() {
             Ok((sec, source)) => {
                 l.push(alloc::format!("Se BORRARA todo el disco {} y se instalara Portix ({} MiB, {}).",
                     dest, (sec + 2047) / 2048, source));
-                l.push(alloc::format!("Para continuar: install {} confirmar", dest));
+                l.push(alloc::format!("Para continuar: install {} confirm", dest));
             }
             Err(e) => l.push(alloc::format!("install: {}", e)),
         }
@@ -391,17 +391,17 @@ pub fn cmd_persistence(args: &str) -> Vec<String> {
     let mut l = Vec::new();
     let parts: Vec<&str> = args.split_whitespace().collect();
     match parts.as_slice() {
-        ["crear", n, "confirmar"] => match number(n) {
+        ["create", n, "confirm"] => match number(n) {
             Some(d) => match p::create(d) {
                 Ok(m) => l.push(m),
-                Err(e) => l.push(alloc::format!("persistencia: {}", e)),
+                Err(e) => l.push(alloc::format!("persistence: {}", e)),
             },
-            None => l.push(String::from("persistencia: numero de disco invalido")),
+            None => l.push(String::from("persistence: numero de disco invalido")),
         },
-        ["crear", n] => {
+        ["create", n] => {
             l.push(alloc::format!("Se BORRARA todo el disco {} para guardar en el los cambios", n));
             l.push(String::from("de la raiz en RAM de la ISO."));
-            l.push(alloc::format!("Para continuar: persistencia crear {} confirmar", n));
+            l.push(alloc::format!("Para continuar: persistence create {} confirm", n));
         }
         _ => {
             match p::state() {
@@ -414,7 +414,7 @@ pub fn cmd_persistence(args: &str) -> Vec<String> {
                 None => {
                     l.push(String::from("Sin persistencia: los cambios se pierden al apagar."));
                     if let Some(a) = p::notice() { l.push(alloc::format!("Motivo: {}.", a)); }
-                    l.push(String::from("Uso: persistencia crear N   (prepara el disco N)"));
+                    l.push(String::from("Uso: persistence create N   (prepara el disco N)"));
                 }
             }
             l.push(String::from("Discos:"));

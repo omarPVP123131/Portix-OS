@@ -65,7 +65,7 @@ fn error_message(e: i64) -> String {
 /// ¿La orden tarda (copia un disco)? Entonces la escribe un hijo.
 fn is_long(command: &str) -> bool {
     let p: Vec<&str> = command.split_whitespace().collect();
-    matches!(p.as_slice(), ["install" | "instalar", _, "confirmar"] | ["persistencia" | "persistence", "crear", _, "confirmar"])
+    matches!(p.as_slice(), ["install", _, "confirm"] | ["persistence", "create", _, "confirm"])
 }
 
 /// Ejecuta `orden`. Devuelve su salida y si se ejecutó (`Err` = no llegó al núcleo). Con
@@ -186,7 +186,7 @@ fn install_wizard(fd: i32) -> i32 {
         return 0;
     }
     println!("Instalando. No apagues el equipo ni guardes ficheros hasta que termine.");
-    match run_command(fd, &alloc::format!("install {} confirmar", disk), true) {
+    match run_command(fd, &alloc::format!("install {} confirm", disk), true) {
         Ok(s) if s.contains("Instalacion completada") => 0,
         Ok(_) => 1,
         Err(e) => { println!("recuperacion: {}", e); 1 }
@@ -212,7 +212,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         Some("instalar") if args.len() == 1 => install_wizard(fd),
         Some("-h") | Some("--help") => {
             println!("Uso: recuperacion [instalar | ORDEN [ARGUMENTOS]]");
-            let _ = run_command(fd, "ayuda", true);
+            let _ = run_command(fd, "help", true);
             0
         }
         Some(_) => {

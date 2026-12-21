@@ -1,10 +1,10 @@
 """[T-229] Comprobación de la suite: distribución española del teclado con teclas reales.
 
-Pone `es` en /proc/sys/portix/teclado (y comprueba que un nombre desconocido no la cambia), lanza
+Pone `es` en /proc/sys/portix/keyboard (y comprueba que un nombre desconocido no la cambia), lanza
 `portix-bench wm-teclado` (el WM de T-247 con un lector de stdin bloqueado) y teclea por el 8042
 emulado (`sendkey` de QEMU, scancodes de un teclado físico) un texto con teclas muertas, ñ, ¿ y ¡.
 La Terminal del WM debe quedarse con el texto exacto en su línea pendiente. Después, con el ratón,
-pulsa el botón de la barra (es → latam), que la aplica y la guarda en /etc/portix/teclado; y, ya
+pulsa el botón de la barra (es → latam), que la aplica y la guarda en /etc/portix/keyboard; y, ya
 fuera del WM, `init --teclado` (el paso que init da al arrancar) devuelve `latam` aunque se haya
 puesto `us`. Al final vuelve a `us` y borra lo guardado: las comprobaciones de después teclean con
 nombres de teclas de un teclado estadounidense.
@@ -16,11 +16,11 @@ from __future__ import annotations
 import re
 import time
 
-NODE = "/proc/sys/portix/teclado"
-PROC_LABEL = "T-229: /proc/sys/portix/teclado cambia a es y rechaza un nombre desconocido"
-CLICK_LABEL = "T-229: el boton de la barra de portix-wm pasa de es a latam, la aplica y la guarda en /etc/portix/teclado"
+NODE = "/proc/sys/portix/keyboard"
+PROC_LABEL = "T-229: /proc/sys/portix/keyboard cambia a es y rechaza un nombre desconocido"
+CLICK_LABEL = "T-229: el boton de la barra de portix-wm pasa de es a latam, la aplica y la guarda en /etc/portix/keyboard"
 BOOT_LABEL = "T-229: init --teclado (lo que init hace al arrancar) aplica la distribucion guardada (latam tras poner us)"
-SAVED = "/etc/portix/teclado"
+SAVED = "/etc/portix/keyboard"
 TEXT_LABEL = "T-229: con la distribucion es, portix-wm recibe del 8042 teclas muertas, ñ, ¿ y ¡ (¿Qué? ñandú, pingüino ¡sí!)"
 
 TYPED_TEXT = "¿Qué? ñandú, pingüino ¡sí!"

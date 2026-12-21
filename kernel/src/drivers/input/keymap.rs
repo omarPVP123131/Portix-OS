@@ -25,7 +25,7 @@ pub enum Layout {
 impl Layout {
     pub const ALL: [Layout; 3] = [Layout::Us, Layout::Es, Layout::Latam];
 
-    /// Nombre que se escribe en `/proc/sys/portix/teclado` y en la orden `teclado`.
+    /// Nombre que se escribe en `/proc/sys/portix/keyboard` y en la orden `teclado`.
     pub fn name(self) -> &'static str {
         match self {
             Layout::Us => "us",
@@ -58,7 +58,7 @@ pub fn set_active(layout: Layout) {
     ACTIVE.store(layout as u8, Ordering::Relaxed);
 }
 
-/// Contenido de `/proc/sys/portix/teclado`.
+/// Contenido de `/proc/sys/portix/keyboard`.
 pub fn proc_text() -> &'static str {
     match active() {
         Layout::Us => "us\n",
@@ -67,7 +67,7 @@ pub fn proc_text() -> &'static str {
     }
 }
 
-/// Escritura en `/proc/sys/portix/teclado`: `us`, `es` o `latam` (con o sin salto de línea).
+/// Escritura en `/proc/sys/portix/keyboard`: `us`, `es` o `latam` (con o sin salto de línea).
 /// Devuelve los bytes aceptados o -EINVAL.
 pub fn proc_write(data: &[u8]) -> i64 {
     let name = match core::str::from_utf8(data) {

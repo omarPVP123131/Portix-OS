@@ -90,7 +90,7 @@ Los artefactos se escriben en `build/dist/`. El directorio `build/` es generado 
   un USB.
 - `portix.iso`: ISO híbrida BIOS+UEFI, si no usaste `--no-iso`. Carga la raíz en
   RAM (la VM necesita 256 MB o más). Puede guardar los cambios en un disco de
-  persistencia (`persistencia crear N`) e instalar Portix en un disco
+  persistencia (`persistence create N`) e instalar Portix en un disco
   (`install N`).
 - `portix.vdi` y `portix.vmdk`: `portix.img` convertida para VirtualBox y
   VMware, si no usaste `--no-vm`.

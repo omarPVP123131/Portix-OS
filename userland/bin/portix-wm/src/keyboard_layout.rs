@@ -1,6 +1,6 @@
 //! [T-229] La distribución del teclado en la barra: un botón (US, ES o LA) a la izquierda del
 //! reloj. Cada clic pasa a la siguiente (us → es → latam → us), la escribe en
-//! `/proc/sys/portix/teclado` y la guarda en `/etc/portix/teclado`, que `init` aplica al
+//! `/proc/sys/portix/keyboard` y la guarda en `/etc/portix/keyboard`, que `init` aplica al
 //! arrancar (`init --teclado` hace solo ese paso).
 
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -10,8 +10,8 @@ use portix_rt::{println, Framebuffer};
 
 use super::font;
 
-pub(super) const NODE: &str = "/proc/sys/portix/teclado";
-pub(super) const SAVED: &str = "/etc/portix/teclado";
+pub(super) const NODE: &str = "/proc/sys/portix/keyboard";
+pub(super) const SAVED: &str = "/etc/portix/keyboard";
 
 /// Nombres que entiende el núcleo, en el orden en que rota el botón, y su etiqueta.
 const LAYOUTS: [(&str, &str); 3] = [("us", "US"), ("es", "ES"), ("latam", "LA")];

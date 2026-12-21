@@ -11,7 +11,7 @@ Qué comprueba:
      FALLA (obliga a decidir si es real o es banner).
   2. `headless_runner.py` no acepta como PASS ningún token marcado como banner.
   3. [T-106] Toda comprobación del runner que espera un rótulo PASS/OK de un
-     programa propio (o una línea de `test_consola`) está revisada en la sección
+     programa propio (o una línea de `test_console`) está revisada en la sección
      `rotulos_runner` de `banners.json` y cumple su clase: el emisor lo imprime
      tras una guarda, el runner lee además valores, verifica el efecto, etc.
 
@@ -162,7 +162,7 @@ METODOS_RUNNER = {"execute_and_verify", "check_pattern", "wait_for_pattern"}
 EN_ALCANCE = re.compile(r"PASS\b|[-_]OK\b")
 # Órdenes que imprimen un bloque de líneas tras una sola verificación: cada
 # línea que el runner lee de su salida entra en el alcance.
-ORDENES_DE_BLOQUE = {"test_consola", "test_gui"}
+ORDENES_DE_BLOQUE = {"test_console", "test_gui"}
 ROTULO = re.compile(r"\[[A-Z0-9][A-Z0-9_-]*\]|[A-Z0-9][A-Z0-9-]*-(?:PASS|OK)\b")
 VENTANA_GUARDA = 10
 COMENTARIO = re.compile(r"^\s*(//|/\*|\*|#|;)")
@@ -334,7 +334,7 @@ class RotulosDelRunner(unittest.TestCase):
         "        self.execute_and_verify('run a', '[A-PASS] todo', 'A: termina')\n"
         "        self.check_pattern('a=1', 'A: valor', start_idx=idx_a)\n"
         "        idx_ui = self.get_log_len()\n"
-        "        self.execute_and_verify('test_consola', 'UI: 100% PASS', 'UI: todo')\n"
+        "        self.execute_and_verify('test_console', 'UI: 100% PASS', 'UI: todo')\n"
         "        self.check_pattern('Menu: abre', 'UI: menu', start_idx=idx_ui)\n"
     )
 

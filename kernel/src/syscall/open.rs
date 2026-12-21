@@ -234,7 +234,7 @@ pub(super) fn sys_read_ramfile(fd: i32, buf: usize, count: usize, info: &process
     r
 }
 
-/// [2.2.0] Cuerpo de `sys_read_ramfile`, con el reparto de /proc/perfil_disco.
+/// [2.2.0] Cuerpo de `sys_read_ramfile`, con el reparto de /proc/disk_profile.
 fn sys_read_ramfile_timed(fd: i32, buf: usize, count: usize, info: &process::FsFileInfo, t0: u64) -> (i64, u64) {
     use crate::drivers::storage::ata::profile::{tsc, add};
     use crate::fs::ext2::profile as pf;

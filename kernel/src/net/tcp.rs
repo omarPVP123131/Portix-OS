@@ -137,12 +137,12 @@ fn sack_stat(i: usize) { let mut st = SACK_STATS.lock(); st[i] = st[i].saturatin
 
 /// [PRUEBA DE FALLOS] Descarte deliberado de un segmento de datos para
 /// ejercitar la recuperación real (SACK, cola fuera de orden, retransmisión
-/// selectiva). `perder-rx N` descarta el N-ésimo segmento de datos entrante en
-/// orden; `perder-tx N` omite el envío del N-ésimo segmento de datos saliente
+/// selectiva). `tcp drop-rx N` descarta el N-ésimo segmento de datos entrante en
+/// orden; `tcp drop-tx N` omite el envío del N-ésimo segmento de datos saliente
 /// (queda en la cola de retransmisión). Son contadores de un solo uso.
 pub static DROP_RX: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 pub static DROP_TX: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-/// `tcp ts-vieja N`: antes del N-ésimo segmento de datos saliente se emite un
+/// `tcp stale-ts N`: antes del N-ésimo segmento de datos saliente se emite un
 /// duplicado con TSval antiguo (como un segmento rezagado de otra encarnación)
 /// para ejercitar el descarte PAWS real del receptor (RFC 7323 §5.3).
 pub static STALE_TS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);

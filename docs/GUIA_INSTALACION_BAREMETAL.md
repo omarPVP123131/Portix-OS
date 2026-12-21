@@ -79,7 +79,7 @@ Rufus o balenaEtcher en modo **DD / imagen** con `portix.img`.
 
 Ventoy arranca `portix.iso`. La ISO lleva la raíz (bash, nano, coreutils) y la
 carga en RAM. Para conservar los cambios, conecta otro disco y ejecuta
-`persistencia` (lista los discos) y `persistencia crear N confirmar` en la
+`persistence` (lista los discos) y `persistence create N confirm` en la
 consola del núcleo: **borra ese disco** y desde el siguiente arranque la
 ISO guarda en él lo que escribas. Para un sistema persistente sin ISO, graba
 `portix.img` directamente.
@@ -114,14 +114,14 @@ núcleo instala Portix en otro disco ATA/IDE o SATA:
 
 ```text
 install                  # lista los discos
-install 1 confirmar      # BORRA el disco 1 y escribe Portix (BIOS + UEFI)
+install 1 confirm        # BORRA el disco 1 y escribe Portix (BIOS + UEFI)
 ```
 
 En el escritorio `portix-wm`, el menú de inicio tiene **«Instalar en un disco»**:
 un asistente que lista los discos, pide el número y que escribas `confirmar`, e
 instala mientras el escritorio sigue respondiendo. **«Consola de recuperación»**
 abre `recuperacion`, donde se escriben las mismas órdenes (`install`,
-`persistencia`, `dmesg`, `depuracion`; `ayuda` las lista). Las dos usan
+`persistence`, `dmesg`, `debug`; `help` las lista). Las dos usan
 `/dev/recuperacion` y son solo para root.
 
 Copia el área de arranque, la ESP y la raíz viva (con tus cambios). No hay
@@ -150,7 +150,7 @@ screen /dev/ttyUSB0 115200
 ```
 
 Sin cable serie, el mismo registro está en la consola del núcleo (`dmesg`,
-`dmesg -g error`) y, una vez arrancado, en `/var/log/dmesg`. `depuracion on`
+`dmesg -g error`) y, una vez arrancado, en `/var/log/dmesg`. `debug on`
 añade trazas detalladas.
 
 Si lo pruebas en hardware real, abre un issue con el modelo del equipo y el

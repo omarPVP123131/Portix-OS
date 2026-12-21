@@ -9,8 +9,8 @@
 //   coinciden (cruce permitido), 1 si `int 0x80` dio -ENOSYS (rechazado) y 2 si otra cosa.
 // - `/tmp/frontera-nueva`, con la nota pidiendo la ABI 65535: `execve` tiene que dar ENOEXEC.
 //
-// En modo `vigilar` (a) este proceso nativo usa `syscall` y pasa, (b) el ELF de Linux usa
-// `int 0x80` y pasa. En `estricto` (c) un hijo nativo con `syscall` y (d) el ELF de Linux
+// En modo `watch` (a) este proceso nativo usa `syscall` y pasa, (b) el ELF de Linux usa
+// `int 0x80` y pasa. En `strict` (c) un hijo nativo con `syscall` y (d) el ELF de Linux
 // con `int 0x80` reciben -ENOSYS. Cada uno deja su aviso en dmesg (lo cruza la suite con
 // los pids que se imprimen) y el modo vuelve al de antes.
 
@@ -124,15 +124,15 @@ fn field<'a>(text: &'a str, key: &str) -> &'a str {
 pub fn check(envp: *const *const u8) -> i32 {
     let mut prev = [0u8; 16];
     let n = read_file(MODE_PATH, &mut prev);
-    let prev_mode = match prev[..n].trim_ascii() { b"estricto" => &b"estricto"[..], _ => &b"vigilar"[..] };
+    let prev_mode = match prev[..n].trim_ascii() { b"strict" => &b"strict"[..], _ => &b"watch"[..] };
     let mut elf = [0u8; 512];
     let len = tiny_elf(&mut elf, None);
     let files = write_file(LINUX_PATH, &elf[..len], 0x241, 0o755);
     let len = tiny_elf(&mut elf, Some(0xFFFF));
     let files = files && write_file(NEWER_PATH, &elf[..len], 0x241, 0o755);
 
-    // vigilar: los dos cruces pasan
-    let watch = set_mode(b"vigilar");
+    // watch: los dos cruces pasan
+    let watch = set_mode(b"watch");
     let me = sys_getpid() as i64;
     let via_linux = unsafe { crate::linux_syscall(39, 0, 0, 0) };
     let mut st = [0u8; 2048];
@@ -142,8 +142,8 @@ pub fn check(envp: *const *const u8) -> i32 {
     let (pid_b, code_b) = run(LINUX_PATH, envp);
     let (pid_e, code_e) = run(NEWER_PATH, envp);
 
-    // estricto: los dos cruces dan ENOSYS
-    let strict = set_mode(b"estricto");
+    // strict: los dos cruces dan ENOSYS
+    let strict = set_mode(b"strict");
     let pid_c = sys_fork();
     if pid_c == 0 {
         let r = unsafe { crate::linux_syscall(39, 0, 0, 0) };

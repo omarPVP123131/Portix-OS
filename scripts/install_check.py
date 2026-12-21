@@ -2,7 +2,7 @@
 
 `scripts/ci_boot.py` arranca la ISO (BIOS) con un disco IDE vacío del tamaño
 que pide `install`, escribe por el puerto serie `install` (para ver el número del
-disco) e `install N confirmar`, y espera «Instalacion completada». Después
+disco) e `install N confirm`, y espera «Instalacion completada». Después
 comprueba en el anfitrión que la zona de arranque del disco es, byte a byte, la de
 `portix.img` (la compuso el núcleo con las piezas de la raíz, T-238) y que la ext2
 tiene su firma, y arranca ese disco en BIOS y en UEFI (casos `inst-bios` e
@@ -131,7 +131,7 @@ class _SerialConsole:
 
 def install_from_iso(base_command: list[str], iso: Path, image: Path, disk: Path, log: Path,
                      timeout: float, failure_markers: tuple[str, ...]) -> InstallResult:
-    """Arranca la ISO con `disk` vacío, ejecuta `install N confirmar` y comprueba el disco."""
+    """Arranca la ISO con `disk` vacío, ejecuta `install N confirm` y comprueba el disco."""
     started = time.monotonic()
     deadline = started + timeout
     disk.unlink(missing_ok=True)
@@ -154,7 +154,7 @@ def install_from_iso(base_command: list[str], iso: Path, image: Path, disk: Path
         target = pick_target_disk(console.text(start))
         if target is None:
             return InstallResult(False, "`install` no lista un único disco libre", time.monotonic() - started)
-        start = console.send(f"install {target} confirmar")
+        start = console.send(f"install {target} confirm")
         found = console.wait_for((DONE_MARKER, ERROR_MARKER, *failure_markers), deadline, start)
         if found != DONE_MARKER:
             detail = next((l.strip() for l in console.text(start).splitlines() if ERROR_MARKER in l), found)

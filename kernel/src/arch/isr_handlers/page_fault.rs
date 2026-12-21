@@ -34,7 +34,7 @@ fn count_file_fault() {
 
 #[no_mangle]
 extern "C" fn isr_page_fault(ec: u64) -> u64 {
-    // [2.2.0] /proc/perfil_exec: fallos de página y ciclos en el manejador
+    // [2.2.0] /proc/exec_profile: fallos de página y ciclos en el manejador
     // (los que terminan matando al proceso no vuelven y no se cuentan).
     let t0 = crate::syscall::exec_profile::tsc();
     let r = isr_page_fault_body(ec);

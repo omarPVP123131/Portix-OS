@@ -537,7 +537,7 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
             # Entre la marca y el valor pueden ir trazas del núcleo ([PROCFS] OPEN …).
             if i < 0 or not re.search(r"^0\r*$", t[i + 7:], re.M) or re.search(r"^1\r*$", t[i + 7:], re.M):
                 return {**res, "error": "no se pudo poner process_traces a 0: " + t[-300:]}
-        _, t0 = consola("cat /proc/perfil_disco", "ext2_bloques_directos", 60)
+        _, t0 = consola("cat /proc/disk_profile", "ext2_bloques_directos", 60)
         inicio_banco = vm.largo()
         log(f"{res['sistema']}: px-bench en marcha")
         # [T-220] También BANCO-ERROR: px-bench sale al primer fallo, y esperar sólo
@@ -545,7 +545,7 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
         ok, t = consola(f"run /root/px-bench /root {ms} {reps}", ("BANCO-FIN", "BANCO-ERROR"), 3600)
         log(f"{res['sistema']}: px-bench " + ("terminó" if "BANCO-FIN" in t else "falló o no terminó"))
         if ok and "BANCO-FIN" in t:
-            _, t1 = consola("cat /proc/perfil_disco", "ext2_bloques_directos", 60)
+            _, t1 = consola("cat /proc/disk_profile", "ext2_bloques_directos", 60)
             antes, despues = analizar_perfil_disco(t0), analizar_perfil_disco(t1)
             res["tsc_hz"] = despues.get("tsc_hz", 0)
             res["perfil_disco"] = diferencia(antes, despues)

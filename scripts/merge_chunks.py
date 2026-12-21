@@ -189,7 +189,7 @@ ESPERADAS = 3305  # comprobaciones de la suite completa (la release exige todas)
 #   abre, Ctrl+Alt+F2 lo para y deja la consola, Ctrl+Alt+F1 lo reanuda, la serie sigue en la consola,
 #   init lo reabre si muere, tras 3 fallos en un minuto se rinde y avisa, `escritorio` lo reabre) (+7).
 # 3293 -> 3295: T-229 L1, teclado `es` con teclas reales (scripts/keyboard_layout_check.py):
-#   /proc/sys/portix/teclado cambia y rechaza un nombre malo, y portix-wm recibe del 8042 teclas
+#   /proc/sys/portix/keyboard cambia y rechaza un nombre malo, y portix-wm recibe del 8042 teclas
 #   muertas, ñ, ¿ y ¡ (+2).
 # 3295 -> 3297: T-229 L2, el botón de la barra de portix-wm cambia la distribución y la guarda, e
 #   `init --teclado` (lo que init hace al arrancar) aplica la guardada (+2).

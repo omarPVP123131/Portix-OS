@@ -55,7 +55,7 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "sys/portix/pipe_poll_us" {
         return Some((ProcFileType::PipePollUs, false));
     }
-    if rel == "sys/portix/teclado" {
+    if rel == "sys/portix/keyboard" {
         return Some((ProcFileType::Keymap, false));
     }
     if rel == "sys/portix/abi" {
@@ -97,16 +97,16 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "smp" {
         return Some((ProcFileType::Smp, false));
     }
-    if rel == "smp_estres" {
+    if rel == "smp_stress" {
         return Some((ProcFileType::SmpStress, false));
     }
     if rel == "virtio_console" {
         return Some((ProcFileType::VirtioConsole, false));
     }
-    if rel == "perfil_disco" {
+    if rel == "disk_profile" {
         return Some((ProcFileType::DiskProfile, false));
     }
-    if rel == "perfil_exec" {
+    if rel == "exec_profile" {
         return Some((ProcFileType::ExecProfile, false));
     }
     if rel == "diskstats" {
@@ -172,7 +172,7 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "self/mountinfo" {
         return Some((ProcFileType::MountInfo, false));
     }
-    if rel == "self/motivo_montaje" {
+    if rel == "self/mount_reason" {
         return Some((ProcFileType::MountReason(process::current_pid()), false));
     }
     if rel == "self/cmdline" {
@@ -195,7 +195,7 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
             "maps" => Some((ProcFileType::ProcessMaps(pid), false)),
             "mounts" => Some((ProcFileType::Mounts, false)),
             "mountinfo" => Some((ProcFileType::MountInfo, false)),
-            "motivo_montaje" => Some((ProcFileType::MountReason(pid), false)),
+            "mount_reason" => Some((ProcFileType::MountReason(pid), false)),
             "symbols" | "symtab" => Some((ProcFileType::ProcessSymbols(pid), false)),
             _ => None,
         }
@@ -218,7 +218,7 @@ pub fn node_name(ft: ProcFileType) -> &'static str {
         ProcFileType::DirtyExpire => "dirty_expire_centisecs",
         ProcFileType::DropCaches => "drop_caches",
         ProcFileType::PipePollUs => "pipe_poll_us",
-        ProcFileType::Keymap => "teclado",
+        ProcFileType::Keymap => "keyboard",
         ProcFileType::AbiMode => "abi",
         ProcFileType::BklFree => "bkl_free",
         ProcFileType::ConsoleBatchUs => "console_batch_us",
@@ -243,12 +243,12 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("meminfo"), false));
         entries.push((String::from("cpuinfo"), false));
         entries.push((String::from("smp"), false));
-        entries.push((String::from("smp_estres"), false));
+        entries.push((String::from("smp_stress"), false));
         entries.push((String::from("loadavg"), false));
         entries.push((String::from("virtio_console"), false));
         entries.push((String::from("diskstats"), false));
-        entries.push((String::from("perfil_disco"), false));
-        entries.push((String::from("perfil_exec"), false));
+        entries.push((String::from("disk_profile"), false));
+        entries.push((String::from("exec_profile"), false));
         entries.push((String::from("mounts"), false));
         entries.push((String::from("modules"), false));
         entries.push((String::from("stat"), false));
@@ -287,7 +287,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("bkl_free"), false));
         entries.push((String::from("console_batch_us"), false));
         entries.push((String::from("perfil_vida"), false));
-        entries.push((String::from("teclado"), false));
+        entries.push((String::from("keyboard"), false));
         entries.push((String::from("abi"), false));
     } else if p == "/proc/sys/vm" {
         entries.push((String::from("."), true));
@@ -313,7 +313,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
             entries.push((String::from("symbols"), false));
             entries.push((String::from("mounts"), false));
             entries.push((String::from("mountinfo"), false));
-            entries.push((String::from("motivo_montaje"), false));
+            entries.push((String::from("mount_reason"), false));
         }
     }
     entries

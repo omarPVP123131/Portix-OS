@@ -2,13 +2,13 @@
 
 Corren detrás de las del CSPRNG (`random_check.run` en `headless_runner.py`):
 
-1. `run abi-linux frontera` (prueba de armonía 5): en modo `vigilar` un nativo que usa `syscall`
-   y un ELF de Linux hecho a mano que usa `int 0x80` pasan; en `estricto` los dos reciben
+1. `run abi-linux frontera` (prueba de armonía 5): en modo `watch` un nativo que usa `syscall`
+   y un ELF de Linux hecho a mano que usa `int 0x80` pasan; en `strict` los dos reciben
    `-ENOSYS`; un ELF cuya nota «Portix» pide una ABI más nueva da `ENOEXEC` en `execve`. La
    línea `Abi:` de `/proc/self/status` dice `portix` con un cruce contado.
 2. Cada uno de los cuatro procesos deja un aviso en dmesg, con su pid, la puerta y el modo
-   (`permitida` en vigilar, `ENOSYS` en estricto).
-3. `/proc/abi` vuelve a estar en `vigilar` y cuenta los cruces de las dos puertas, con al menos
+   (`permitida` en watch, `ENOSYS` en strict).
+3. `/proc/abi` vuelve a estar en `watch` y cuenta los cruces de las dos puertas, con al menos
    un rechazo en cada una.
 
 Fuera de `headless_runner.py` porque ese fichero está en la deuda de tamaño (T-260).
@@ -27,7 +27,7 @@ CHECKS = 3
 PIDS_RE = re.compile(r"\[T058\] pids a=(\d+) b=(\d+) c=(\d+) d=(\d+) e=(\d+)")
 WARNING_RE = re.compile(
     r"\[ABI\] aviso: pid=(\d+) \([^)]*\) personalidad (portix|linux) uso la puerta (syscall|int 0x80) "
-    r"\(nr \d+\): (permitida|ENOSYS) \(modo (vigilar|estricto)\)")
+    r"\(nr \d+\): (permitida|ENOSYS) \(modo (watch|strict)\)")
 COUNT_RE = re.compile(r"Cruces (syscall desde portix|int 0x80 desde linux): (\d+) \(rechazados (\d+)\)")
 MODE_RE = re.compile(r"Modo de la frontera\s*: (\w+)")
 
@@ -36,10 +36,10 @@ def expected_warnings(pids: tuple[str, ...]) -> dict[str, tuple[str, str, str, s
     """Aviso que tiene que dejar cada pid: (personalidad, puerta, resultado, modo)."""
     a, b, c, d = pids[:4]
     return {
-        a: ("portix", "syscall", "permitida", "vigilar"),
-        b: ("linux", "int 0x80", "permitida", "vigilar"),
-        c: ("portix", "syscall", "ENOSYS", "estricto"),
-        d: ("linux", "int 0x80", "ENOSYS", "estricto"),
+        a: ("portix", "syscall", "permitida", "watch"),
+        b: ("linux", "int 0x80", "permitida", "watch"),
+        c: ("portix", "syscall", "ENOSYS", "strict"),
+        d: ("linux", "int 0x80", "ENOSYS", "strict"),
     }
 
 
@@ -53,7 +53,7 @@ def warnings_ok(pids: tuple[str, ...], text: str) -> tuple[bool, str]:
 def report_ok(text: str) -> tuple[bool, str]:
     counts = {k: (int(n), int(r)) for k, n, r in COUNT_RE.findall(text)}
     mode = MODE_RE.search(text)
-    ok = (mode is not None and mode.group(1) == "vigilar" and len(counts) == 2
+    ok = (mode is not None and mode.group(1) == "watch" and len(counts) == 2
           and all(n >= 2 and r >= 1 for n, r in counts.values()))
     return ok, f"modo {mode.group(1) if mode else '?'}; " + "; ".join(f"{k}: {n} ({r} rechazados)" for k, (n, r) in counts.items())
 

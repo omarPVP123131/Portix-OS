@@ -209,14 +209,14 @@ los cambios se pierden al apagar.
 **Persistencia opcional.** Un disco sin particiones cuyo sector 0 lleva la
 firma `PXPERS01` guarda los bloques modificados de la raíz
 (`kernel/src/drivers/storage/persistence.rs`). Se crea desde el propio sistema
-con `persistencia crear N confirmar` (N = número de disco de `persistencia`) o
+con `persistence create N confirm` (N = número de disco de `persistence`) o
 en QEMU con `build.py --mode=iso --persistence`. En cada arranque de la ISO el
 núcleo lo detecta y recupera los bloques (`[PERSIST] ... N bloques
 recuperados`). Formato: cabecera en el sector 0 (firma, versión, bloque de
 4096, bloques lógicos, suma, presentes), mapa de bits desde el sector 8 y el
 bloque N en el sector 2048 + N×8.
 
-**Instalación.** `install N confirmar` escribe en el disco ATA o SATA N el
+**Instalación.** `install N confirm` escribe en el disco ATA o SATA N el
 mismo diseño que `portix.img`: el área de arranque (MBR, stage2, núcleo y ESP)
 y la raíz ext2 copiada de la raíz viva, con los cambios persistentes incluidos.
 El área de arranque se compone con piezas de `/usr/lib/portix` (T-238):
@@ -234,8 +234,8 @@ a escribir en el disco de la raíz o en el de persistencia.
 - `dmesg [N | -g TEXTO]` en la consola del núcleo muestra el registro del
   núcleo (anillo de 128 KiB; funciona sin puerto serie). Al llegar a PID 1 se
   guarda en `/var/log/dmesg`.
-- `depuracion on` activa las trazas detalladas; para tenerlas desde el
-  arranque, crea `/etc/portix/depuracion`.
+- `debug on` activa las trazas detalladas; para tenerlas desde el
+  arranque, crea `/etc/portix/debug`.
 - `build/dist/kernel.elf` (también en cada release como `kernel.elf.xz`) tiene
   las tablas de líneas: `addr2line -f -e kernel.elf <RIP>` traduce el RIP de un
   `#PF` o de un pánico; con `qemu ... -s -S` se puede usar `gdb kernel.elf`.

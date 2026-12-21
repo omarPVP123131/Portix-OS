@@ -15,7 +15,7 @@ y línea base sin retrocesos ([RFC-0003](docs/plan/rfc/RFC-0003-orden-de-trabajo
 | Etapa | Qué | Versión |
 |---|---|---|
 | **0. Plan** | Plan maestro, RFC, tickets y documentación en orden | 2.2.0 |
-| **A. Cerrar agujeros** | Llamadas privilegiadas solo para root, ABI por proceso en modo `vigilar`, aleatoriedad criptográfica | 2.2.0 |
+| **A. Cerrar agujeros** | Llamadas privilegiadas solo para root, ABI por proceso en modo `watch`, aleatoriedad criptográfica | 2.2.0 |
 | **B. Sin paradas** | Copias de memoria de usuario recuperables, `UserPtr`, ningún pánico alcanzable desde usuario, fuzzer en la CI | 2.3.0 |
 | **C. Protecciones** | SMEP, SMAP, UMIP, W^X, guardas de pila, ASLR, siempre activas donde la CPU lo necesite; línea base rehecha con todo activo; solo módulos firmados | 2.4.0 |
 | **D. Optimización por diseño** | Descriptor → fichero abierto → inodo, cerrojo por VMA, modelo propio de reclamación, fin del cerrojo grande, diseño de componentes intercambiables | 2.5.0 |

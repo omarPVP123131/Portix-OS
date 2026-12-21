@@ -15,7 +15,7 @@
 //     progreso comparten lo mismo. Escribir una orden nueva descarta lo no leído de la anterior.
 //   * Leer no bloquea nunca: devuelve lo que haya, o 0. `recuperacion` (userland) sabe si la
 //     orden sigue en marcha por su hijo.
-//   * `install N confirmar` vuelca antes el ext2 diferido (la copia es en crudo) y suelta el
+//   * `install N confirm` vuelca antes el ext2 diferido (la copia es en crudo) y suelta el
 //     cerrojo grande un tick por MiB copiado: el escritorio sigue pintando y el padre puede leer
 //     el progreso. Lo que se escriba en la raíz mientras copia puede no llegar a la copia
 //     (como un `dd` de un sistema montado): el instalador avisa de no usarla mientras tanto.
@@ -101,18 +101,18 @@ pub fn write(bytes: &[u8]) -> i64 {
         serial::write_str("\n");
     }
     match name {
-        "install" | "instalar" => {
+        "install" => {
             // La copia lee la raíz en crudo: primero, lo diferido del ext2 al disco.
-            if args.split_whitespace().nth(1) == Some("confirmar") {
+            if args.split_whitespace().nth(1) == Some("confirm") {
                 let _ = crate::drivers::storage::vfs::sync_all();
             }
             crate::drivers::storage::installer::cmd_install_with(args, &mut |l| push_output(&l), &mut yield_cpu);
         }
-        "persistencia" | "persistence" =>
+        "persistence" =>
             crate::drivers::storage::installer::cmd_persistence(args).iter().for_each(|l| push_output(l)),
         "dmesg" => crate::system::dmesg::dmesg_command(args).iter().for_each(|l| push_output(l)),
-        "depuracion" | "debug" => crate::system::dmesg::debug_command(args).iter().for_each(|l| push_output(l)),
-        "ayuda" | "help" => help().iter().for_each(|l| push_output(l)),
+        "debug" => crate::system::dmesg::debug_command(args).iter().for_each(|l| push_output(l)),
+        "help" => help().iter().for_each(|l| push_output(l)),
         other => {
             push_output(&alloc::format!("Orden desconocida: {}", other));
             help().iter().for_each(|l| push_output(l));
@@ -125,9 +125,9 @@ pub fn write(bytes: &[u8]) -> i64 {
 fn help() -> Vec<&'static str> {
     alloc::vec![
         "Ordenes:",
-        "  install [N [confirmar]]          instalar Portix en el disco N",
-        "  persistencia [crear N [confirmar]] guardar los cambios de la ISO en un disco",
+        "  install [N [confirm]]            instalar Portix en el disco N",
+        "  persistence [create N [confirm]] guardar los cambios de la ISO en un disco",
         "  dmesg [N | -g TEXTO]             registro del nucleo",
-        "  depuracion [on | off]            trazas detalladas",
+        "  debug [on | off]                 trazas detalladas",
     ]
 }

@@ -33,7 +33,7 @@ consola; `cd` lleva a `/root` (`$HOME`).
 
 > La **ISO** (`portix.iso`) lleva la raíz con bash, nano y coreutils y el
 > cargador la deja en RAM (BIOS y UEFI). Lo que escribas se pierde al apagar
-> salvo que tengas un disco de persistencia (`persistencia crear N confirmar`
+> salvo que tengas un disco de persistencia (`persistence create N confirm`
 > en la consola del núcleo o en la Consola de recuperación del escritorio; ver
 > `docs/BOOT.md`). Si la RAM no basta, el sistema arranca en MODO DEGRADADO y la
 > consola lo explica. `portix.img`,

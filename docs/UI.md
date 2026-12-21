@@ -16,7 +16,7 @@ Las reglas del escritorio están en [RFC-0015](plan/rfc/RFC-0015-escritorio-unic
 Una rejilla de celdas de 8×16 sobre todo el framebuffer (128×47 en 1024×768) y una barra de título arriba, que recuerda las teclas: `Portix OS - consola de texto    Ctrl+Alt+F1 escritorio    Ctrl+Alt+T bash    'ayuda' lista las ordenes`. Muestra:
 
 - los mensajes del arranque;
-- la consola del núcleo (`root@portix:…#`), con sus órdenes: `help`, `run`, `escritorio`, `install`, `persistencia`, `ps`, `free`…;
+- la consola del núcleo (`root@portix:…#`), con sus órdenes: `help`, `run`, `desktop`, `install`, `persistence`, `ps`, `free`…;
 - la salida de los programas que se lanzan con `run`.
 
 Se escribe con el teclado PS/2 o por el puerto serie. Las dos entradas van a la misma línea, y lo que imprime la consola sale por los dos sitios. Las líneas del núcleo llevan color: verde si algo salió bien, ámbar para los avisos, rojo para los errores y cian para la información. **Ctrl+Alt+T** abre GNU bash en primer plano sobre la consola; `exit` vuelve a ella. Las órdenes `edit` y `hexedit` abren el editor del núcleo a pantalla completa, y al cerrarlo la consola se repinta.
@@ -30,16 +30,16 @@ La consola interpreta la salida como xterm: colores SGR (16, 256 y 24 bits), cur
 `init` abre `portix-wm --sesion` al arrancar, y el núcleo apunta ese proceso como **la sesión de escritorio** (`[ESCRITORIO] sesion de escritorio pid=N al frente` en la serie).
 
 - **Ctrl+Alt+F2** para la sesión con SIGSTOP y le quita el teclado. En cuanto deja de correr, la consola se repinta entera (`[ESCRITORIO] consola al frente; sesion pid=N parada`). Parada no gasta CPU.
-- **Ctrl+Alt+F1** le devuelve la pantalla y el teclado y la reanuda con SIGCONT. `portix-wm` repinta todo al reanudarse. Si no hay sesión, la consola lo dice y sugiere `escritorio`.
-- **Si la sesión muere**, la consola queda delante e `init` la abre otra vez (`init: el escritorio termino de forma inesperada …`). Tras **3 fallos en un minuto** deja de intentarlo y avisa: `init: el escritorio fallo 3 veces en un minuto … Escribe 'escritorio' para intentarlo otra vez.`
-- **La orden `escritorio`** en la consola pone la sesión delante, como Ctrl+Alt+F1. Si no hay sesión, se la pide a `init` (SIGUSR1), que la abre de nuevo y olvida los fallos.
-- **Si sale bien** (F12 o «Salir» del menú), `init` no la reabre: la consola dice cómo volver con `escritorio`.
+- **Ctrl+Alt+F1** le devuelve la pantalla y el teclado y la reanuda con SIGCONT. `portix-wm` repinta todo al reanudarse. Si no hay sesión, la consola lo dice y sugiere `desktop`.
+- **Si la sesión muere**, la consola queda delante e `init` la abre otra vez (`init: el escritorio termino de forma inesperada …`). Tras **3 fallos en un minuto** deja de intentarlo y avisa: `init: el escritorio fallo 3 veces en un minuto … Escribe 'desktop' para intentarlo otra vez.`
+- **La orden `desktop`** en la consola pone la sesión delante, como Ctrl+Alt+F1. Si no hay sesión, se la pide a `init` (SIGUSR1), que la abre de nuevo y olvida los fallos.
+- **Si sale bien** (F12 o «Salir» del menú), `init` no la reabre: la consola dice cómo volver con `desktop`.
 - **Si otro programa mapea el framebuffer** (`run portix-wm`, DOOM o un cliente Wayland lanzados desde la consola), la sesión se para mientras ese programa tiene la pantalla. Ctrl+Alt+F1 la recupera cuando el otro programa termina. Los programas que abre el propio escritorio (sus hijos) pintan con él y no lo paran.
 - **Sin raíz** (modo degradado) no hay `init` ni escritorio: solo la consola.
 
 La serie siempre es de la consola, esté delante quien esté. Las teclas del PS/2 son de quien está delante.
 
-`test_consola` comprueba todo esto sobre la consola que está en la pantalla (12 pasos, ver [`ESCRITORIO.md`](ESCRITORIO.md), sección 4). El intérprete y el repintado también se prueban en el anfitrión: `scripts/test_t112_console_host.py` cubre los TEST 3181, 4021, 4023 y 4024.
+`test_console` comprueba todo esto sobre la consola que está en la pantalla (12 pasos, ver [`ESCRITORIO.md`](ESCRITORIO.md), sección 4). El intérprete y el repintado también se prueban en el anfitrión: `scripts/test_t112_console_host.py` cubre los TEST 3181, 4021, 4023 y 4024.
 
 ## Escritorio (`portix-wm`)
 
@@ -56,7 +56,7 @@ La **Ayuda** se abre sola solo en la sesión que lanza `init` (`portix-wm --sesi
 | `kernel/src/ui/terminal_r3.rs` | La consola a pantalla completa: el estado (`Vt` + `Screen`), el pintado en el framebuffer, los dueños gráficos (`hand_over_screen`/`release_screen`) y la sesión de Ctrl+Alt+T |
 | `kernel/src/console/terminal/mod.rs` | La consola del núcleo: cada línea va a la serie, al anillo de `dmesg` y a la pantalla con su color; el prompt y el eco |
 | `kernel/src/ui/desktop.rs` | La sesión de escritorio de `init`: Ctrl+Alt+F1/F2, la parada mientras otro programa tiene la pantalla y el final de la sesión |
-| `kernel/src/console/terminal/commands/console_test.rs` | `test_consola` y la orden `escritorio` |
+| `kernel/src/console/terminal/commands/console_test.rs` | `test_console` y la orden `desktop` |
 | `userland/bin/init/` | Abre la sesión, la vuelve a abrir si muere y se rinde tras 3 fallos en un minuto |
 | `userland/bin/portix-wm/` | El escritorio |
 

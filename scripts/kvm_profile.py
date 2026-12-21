@@ -72,7 +72,7 @@ CARGAS = [
     ("tuberia_cruzada",
      "run sh -c 'echo 100 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench tuberia 2000 cruzada'", "[TUBERIA", 300),
     # [2.2.0] fork + execve + waitpid con el reparto de execve por fases
-    # (/proc/perfil_exec): primero /bin/true (9 KiB) y luego el px-bench de la
+    # (/proc/exec_profile): primero /bin/true (9 KiB) y luego el px-bench de la
     # línea base (estático de glibc, ~900 KiB), que se copia en /root de la
     # copia del disco (T-029: no va en la imagen). Las dos van en un aviso.
     ("forkexec_true", "run portix-bench forkexec 200", "[FORKEXEC-", 300),
@@ -110,7 +110,7 @@ CARGAS = [
     ("munmap_muestras", "run portix-bench escala 200000 munmap", "[ESCALA] fin", 300),
     # Va en el aviso de `fichero` (cupo de 10 avisos por paso).
     # [2.2.0] 16 MiB en bloques de 64 KiB + fsync (lo que mide px-bench), con el
-    # reparto del tiempo entre el ext2 y el IDE (/proc/perfil_disco).
+    # reparto del tiempo entre el ext2 y el IDE (/proc/disk_profile).
     ("fichero", "run portix-bench fichero 16 2", "[FICHERO] fin", 300),
 ]
 # Cargas cortas que van juntas en un solo aviso de la CI (la última lo emite).

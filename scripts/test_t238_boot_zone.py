@@ -131,7 +131,7 @@ class BootZoneWithoutKernelCopiesTest(unittest.TestCase):
                                                      {boot_zone.KERNEL_IN_ROOT: kernel}), zone)
 
     def test_ci_picks_the_free_disk_and_compares_the_boot_zone(self):
-        listing = ("Uso: install N [confirmar]\nDiscos:\n  0     2100 MiB  QEMU HARDDISK  [raiz]\n"
+        listing = ("Uso: install N [confirm]\nDiscos:\n  0     2100 MiB  QEMU HARDDISK  [raiz]\n"
                    "  1     2100 MiB  QEMU HARDDISK\n")
         self.assertEqual(install_check.pick_target_disk(listing), 1)
         self.assertIsNone(install_check.pick_target_disk("Discos:\n  (no hay discos ATA/SATA; anade uno a la VM)\n"))

@@ -403,7 +403,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 crate::process::release_mm_on_exit(pid);
                 // If it has a parent, mark it as Zombie so parent can reap via waitpid()
                 (*cur).state = ProcessState::Zombie;
-                // [2.2.0] /proc/perfil_exec: fin del programa (tramo "vida") y
+                // [2.2.0] /proc/exec_profile: fin del programa (tramo "vida") y
                 // marca para el tramo "recoger".
                 crate::syscall::exec_profile::bucket(Some((&crate::syscall::exec_profile::EXEC_MARK, 1)), pid,
                                                    Some(&crate::syscall::exec_profile::ZOMBIE_MARK));

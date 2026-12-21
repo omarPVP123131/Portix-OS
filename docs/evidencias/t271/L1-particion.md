@@ -119,7 +119,7 @@ usa. `test_linea_base.py` prueba esas funciones en el módulo nuevo y el resto, 
   crates que cargo recompila.
 - `check_repo.py` en verde, con las pruebas del anfitrión, `code_order.py`, `codigo_vivo.py`,
   `toolchain.py --comprobar` y `verificar_semantica.py`.
-- La suite completa, en la CI, con `[suite completa]`.
+- Suite completa en la CI: **3305/3305/0**, run 50756044107, `075c93f`, con todos los jobs al primer intento.
 
 ## Resultado
 

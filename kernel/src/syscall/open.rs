@@ -549,7 +549,7 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
         "null" => process::DeviceType::Null,
         "udmabuf" => process::DeviceType::Null, // stub: open OK, ioctl ENOTTY
         "zero" => process::DeviceType::Zero,
-        "urandom" => process::DeviceType::Urandom,
+        "urandom" | "random" => process::DeviceType::Urandom, // [T-059] mismo CSPRNG, como Linux 5.6+
         "tty" => process::DeviceType::Tty,
         "recuperacion" => {
             if !crate::system::recuperacion::es_root() { return -13; } // EACCES: crw------- root

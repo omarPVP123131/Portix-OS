@@ -206,6 +206,7 @@ fn devfs_identity(st: &mut Stat, name: &str) {
     let (larger, smaller): (u64, u64) = match name {
         "null" | "udmabuf" => (1, 3),
         "zero" => (1, 5),
+        "random" => (1, 8),
         "urandom" => (1, 9),
         "tty" => (5, 0),
         "ptmx" => (5, 2),

@@ -248,26 +248,21 @@ pub(super) fn sys_getrandom(buf_ptr: usize, buflen: usize, flags: u32) -> i64 {
     if !verify_user_buffer(buf_ptr, buflen) {
         return -14; // -EFAULT
     }
-    let mut kbuf = [0u8; 128];
+    // [T-059, RFC-0007] Del CSPRNG del núcleo (RDSEED/RDRAND + jitter, ChaCha20); antes, un
+    // xorshift sembrado con `rdtsc`. GRND_RANDOM y GRND_NONBLOCK no cambian nada: el
+    // generador está sembrado desde la primera llamada y nunca bloquea (como Linux 5.6+).
+    let mut kbuf = [0u8; crate::util::random::MAX_REQUEST];
     let mut total = 0usize;
-    let mut state: u64 = crate::time::pit::read_tsc_now() ^ 0x517cc1b727220a95 ^ (crate::time::pit::ticks() << 16);
-
     while total < buflen {
-        let chunk_size = (buflen - total).min(128);
-        for chunk in kbuf[..chunk_size].chunks_mut(8) {
-            state ^= state >> 12;
-            state ^= state << 25;
-            state ^= state >> 27;
-            let val = state.wrapping_mul(0x2545F4914F6CDD1D);
-            let bytes = val.to_ne_bytes();
-            let clen = chunk.len();
-            chunk.copy_from_slice(&bytes[..clen]);
-        }
+        let chunk_size = (buflen - total).min(kbuf.len());
+        crate::util::random::fill(&mut kbuf[..chunk_size]);
         if paging::copy_to_user(buf_ptr + total, &kbuf[..chunk_size]).is_err() {
+            kbuf.fill(0);
             return -14;
         }
         total += chunk_size;
     }
+    kbuf.fill(0);
     total as i64
 }
 

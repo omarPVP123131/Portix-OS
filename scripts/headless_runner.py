@@ -27,7 +27,7 @@ import socket
 import threading
 import argparse
 
-import qemu_console, keyboard_layout_check, font_check  # [2.2.0] consola por virtio-console (o UART); [T-229] teclado es; [T-227] fuente
+import qemu_console, keyboard_layout_check, font_check, random_check  # [2.2.0] consola por virtio-console (o UART); [T-229] teclado es; [T-227] fuente; [T-059] CSPRNG
 
 # Versión de referencia: la del núcleo. Las comprobaciones que esperan la
 # versión impresa por un programa la toman de aquí (scripts/subir_version.py).
@@ -3304,7 +3304,7 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run abi-linux", "[LINUX-ABI-PASS]", "ABI Linux: 7/7 llamadas (incl. 999 -> ENOSYS) desde Ring 3", timeout=10.0)
         # [T-056, RFC-0004] Un binario de Linux sin privilegios no llega al hardware por int 0x80.
         self.execute_and_verify("run abi-linux privilegiadas", "[LINUX-ABI-HW-PASS]", "ABI Linux: sin root, EPERM en las llamadas nativas de hardware (T-056)", timeout=10.0)
-        self.execute_and_verify("run abi-linux hora", "[LINUX-ABI-HORA-PASS]", "ABI Linux: sin root, EPERM en settimeofday (164) y clock_settime (227) (T-103)", timeout=10.0)
+        self.execute_and_verify("run abi-linux hora", "[LINUX-ABI-HORA-PASS]", "ABI Linux: sin root, EPERM en settimeofday (164) y clock_settime (227) (T-103)", timeout=10.0); random_check.run(self)  # [T-059] CSPRNG (3)
         self.execute_and_verify("cat /proc/abi", "Numeros sin traduccion vistos : 999", "ABI Linux: fallback medido en /proc/abi (999 contabilizado)", timeout=10.0)
         # [2.2.0] vDSO (AT_SYSINFO_EHDR): clock_gettime/gettimeofday/time sin
         # syscall, entre dos lecturas del syscall, sin retroceder al cambiar de

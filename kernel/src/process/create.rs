@@ -2,6 +2,9 @@
 //!
 //! Separado de `process/mod.rs` en T-261, sin cambiar lo que hace.
 
+// Sin deuda de `// SAFETY:` desde T-059: clippy vigila que siga así (RFC-0024, regla 7).
+#![deny(clippy::undocumented_unsafe_blocks)]
+
 use super::*;
 
 pub fn process_by_pid(pid: u64) -> Option<&'static mut Process> {
@@ -57,6 +60,12 @@ pub fn process_create_into_args_auxv(
 
     // Set up initial user stack with argc, argv, envp, and auxv conforming to AMD64 ABI
     let us_top_phys = us_base + USER_STACK_SIZE;
+    // SAFETY: `us_base` son USER_STACK_SIZE bytes de marcos recién reservados y propios, a los que
+    // el núcleo llega por su dirección física (mapa de identidad); todo lo que se escribe (cadenas,
+    // AT_RANDOM, punteros y auxv: la línea de órdenes y el entorno fijo, unos cientos de bytes)
+    // cae entre `us_base` y `us_top_phys`. El hueco `slot` lo reservó `alloc_slot_and_pid` para
+    // este proceso y nadie más lo toca hasta que pasa a Ready: por eso la referencia que
+    // devuelve el bloque sobrevive al cerrojo.
     let (user_rsp_va, proc) = unsafe {
         let mut sp = us_top_phys;
 
@@ -103,10 +112,9 @@ pub fn process_create_into_args_auxv(
         // Push 16 pseudo-random bytes for AT_RANDOM
         sp -= 16;
         let random_va = (us_vaddr + (sp - us_base)) as u64;
+        // [T-059] Del CSPRNG: antes salían del pid.
         let rand_slice = core::slice::from_raw_parts_mut(sp as *mut u8, 16);
-        for (i, b) in rand_slice.iter_mut().enumerate() {
-            *b = (pid as u8).wrapping_mul(37).wrapping_add(i as u8).wrapping_mul(73) ^ 0xA5;
-        }
+        rand_slice.copy_from_slice(&crate::util::random::at_random());
 
         // [T-004] Base alineada a 16 (ABI AMD64: RSP % 16 == 0 en _start); la
         // paridad de palabras de abajo sólo lo garantiza partiendo de 16.

@@ -356,10 +356,9 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     }
     
     // [CICLO 49 / T1] 16 bytes para AT_RANDOM (musl/glibc los leen en el arranque)
+    // [T-059] Del CSPRNG: antes salían del contador del PIT y el canario se adivinaba.
     sp = sp.wrapping_sub(16);
-    for i in 0..16 {
-        stack_slice[sp + i] = (crate::time::pit::ticks() as u8).wrapping_mul(29).wrapping_add(i as u8).wrapping_mul(53) ^ 0x5A;
-    }
+    stack_slice[sp..sp + 16].copy_from_slice(&crate::util::random::at_random());
     let random_va = (us_vaddr + sp) as u64;
 
     // [T-004] Base alineada a 16: la paridad de palabras de abajo sólo garantiza

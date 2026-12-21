@@ -23,7 +23,9 @@ pub const DEVFS_ENTRIES: &[&str] = &[
     // pila grafica. Abrirlo como dispositivo Null (ioctl falla limpio)
     // desvia el camino que terminaba en un #PF (CR2=0x1B) cuando open()
     // devolvia ENOENT.
-    "udmabuf"
+    "udmabuf",
+    // [T-059] Mismo CSPRNG que /dev/urandom; al final, para no mover los inodos de los demás.
+    "random"
 ];
 
 /// Check if a devfs path is valid and return the device name (static)

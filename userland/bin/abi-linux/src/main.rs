@@ -13,6 +13,8 @@
 
 use portix_rt::println;
 
+mod random;
+
 /// Invoca una llamada al sistema por la puerta `syscall` (ABI Linux x86_64).
 ///
 /// Convención del ABI Linux: número en RAX, argumentos en RDI, RSI, RDX,
@@ -114,7 +116,7 @@ fn hora() -> i32 {
 }
 
 #[no_mangle]
-pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
+pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8) -> i32 {
     if argc >= 2 {
         // SAFETY: el núcleo deja en argv `argc` punteros a cadenas terminadas en 0.
         let a1 = unsafe {
@@ -125,6 +127,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         };
         if a1 == b"privilegiadas" { return privilegiadas(); }
         if a1 == b"hora" { return hora(); }
+        if a1 == b"azar" { return random::check(envp); }
+        if a1 == b"azar-hijo" { return random::child(envp); }
     }
     println!("=== Verificador de ABI Linux (puerta SYSCALL / MSR LSTAR) ===");
 

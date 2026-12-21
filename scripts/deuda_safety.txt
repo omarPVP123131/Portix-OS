@@ -434,7 +434,6 @@ e2d39c0a778233c0	kernel/src/process/access.rs:164	unsafe {
 70858d23fe6a8d7a	kernel/src/process/access.rs:183	unsafe {
 bf8e299b2bf62141	kernel/src/process/access.rs:239	unsafe {
 005d2c6f63c3a655	kernel/src/process/access.rs:259	unsafe {
-e40db2588e883a37	kernel/src/process/create.rs:60	let (user_rsp_va, proc) = unsafe {
 0f7b65500643e4c3	kernel/src/process/credentials.rs:208	unsafe {
 e8552ee26a612463	kernel/src/process/credentials.rs:226	unsafe {
 a95affe6206f7a9d	kernel/src/process/credentials.rs:238	unsafe {

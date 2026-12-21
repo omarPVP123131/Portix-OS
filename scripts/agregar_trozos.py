@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3299  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3302  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -195,6 +195,9 @@ ESPERADAS = 3299  # comprobaciones de la suite completa (la release exige todas)
 #   `init --teclado` (lo que init hace al arrancar) aplica la guardada (+2).
 # 3297 -> 3299: T-227, portix-wm pinta con DejaVu Sans Mono en celdas de 8 px y su Terminal
 #   guarda y devuelve ñ, ú, ¿, € y la raya (scripts/font_check.py) (+2).
+# 3299 -> 3302: T-059, CSPRNG del núcleo (scripts/random_check.py): getrandom, /dev/urandom y
+#   /dev/random no se repiten, AT_RANDOM distinto en cada execve y la semilla sale de RDSEED/RDRAND
+#   cuando la CPU los tiene (+3).
 
 
 def cargar_tablas():

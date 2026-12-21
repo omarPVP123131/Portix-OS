@@ -3,9 +3,9 @@
 - **Estado:** Aprobada (2026-12-19: decisiones del usuario; etapa R en curso tras cerrar T-112)
 - **Etapa:** R
 - **Depende de:** RFC-0024 (regla 12 y pregunta 6), RFC-0003 (orden de trabajo), RFC-0008 (objetos y concurrencia)
-- **Tickets:** T-259 … T-273, T-280, T-281, T-076 (orden: T-112, T-259, T-260, T-261, T-076, T-262 … T-268, T-280, T-269 … T-272, T-281, T-273)
+- **Tickets:** T-259 … T-273, T-280 … T-282, T-076 (orden: T-112, T-259, T-260, T-261, T-076, T-262 … T-268, T-280, T-269, T-270, T-281, T-271, T-282, T-272, T-273)
 - **Sustituye / absorbe:** la pregunta 6 de RFC-0024 (la regla 12 en el código que ya existe); T-076 (dividir `syscall/mod.rs`), que pasa de la etapa D a la R
-- **Creada:** 2026-12-19 · **Última revisión:** 2026-12-20
+- **Creada:** 2026-12-19 · **Última revisión:** 2026-12-21
 
 ## Resumen
 
@@ -41,7 +41,9 @@ Decidida por el usuario el 2026-12-19 (ver «Decisiones»).
 ficheros de código, *crates* y etiquetas de ensamblador. **No cambian:** los comentarios y la documentación
 (español, regla 12), los textos que ve el usuario (consola, menús, ayuda: RFC-0015), las trazas por la serie y
 las etiquetas de las comprobaciones (la suite y las sondas las buscan literalmente), los números de llamada y la
-ABI, ni los nombres de los programas que el usuario escribe (`recuperacion`, `escritorio`…).
+ABI. **Las órdenes que escribe el usuario** (nombres de programa, órdenes de la consola, subórdenes, rutas como
+`/dev/recuperacion` y valores de configuración) también pasan al inglés desde el 2026-12-21 (T-282); los textos que
+ve siguen en español.
 
 **2. Organización (código limpio).**
 
@@ -101,6 +103,7 @@ del núcleo hacia fuera, y el runner al final, para no mover la red de seguridad
 | T-273 | Adelantar la arquitectura: qué sale primero del núcleo |
 | T-280 | Nombres de fichero y de directorio en inglés: el comprobador los mira y congela los que había |
 | T-281 | `userland/c_linux/` y `userland/linux-gui/`, que no estaban en ninguna zona |
+| T-282 | Las órdenes que escribe el usuario: programas, órdenes de la consola, subórdenes, `/dev/recuperacion` y los valores de `/etc/portix/abi` |
 
 **6. Después, la arquitectura.** Con el código ordenado, T-273 propone el orden para adelantar lo que ya
 está aprobado en D y E y que saca piezas del núcleo o quita el cerrojo grande: T-073 … T-075 (objetos y
@@ -143,6 +146,7 @@ Ninguna abierta. T-273 traerá la pregunta del orden de la arquitectura cuando l
 |---|---|
 | — | RFC nueva y aprobada con las decisiones del usuario del 2026-12-19; tickets T-259 … T-273 y T-076 |
 | — | 2026-12-20, petición del usuario: también los nombres de fichero en inglés; T-280 (comprobador y deuda) y T-281 (`c_linux/` y `linux-gui/`, sin zona) |
+| — | 2026-12-21, petición del usuario: también las órdenes que escribe el usuario en inglés (antes quedaban fuera, §1); T-282, después de T-271 |
 | — | T-260 hecho: `scripts/code_order.py`, glosario y las dos deudas congeladas (nombres y tamaño) |
 | `b30a25a` | T-261, parte 1: `process/` partido en módulos de menos de 800 líneas, sin cambiar lo que hace |
 | `ce65c88` | T-259 hecho: «Comprobaciones del repositorio» en verde en tres runs seguidas |

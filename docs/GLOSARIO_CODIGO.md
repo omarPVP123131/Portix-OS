@@ -21,8 +21,8 @@ congelados en `scripts/deuda_nombres.txt` y salen cuando su zona se renombra.
 - **Trazas por la serie** y **etiquetas de las comprobaciones** (`[T249-COLA-LLENA]`, «Escritorio: …»):
   la suite y las sondas las buscan literalmente. Son cadenas y el comprobador no las mira.
 - **Textos de pantalla** (consola, menús, ayuda, mensajes de error): RFC-0015.
-- **Nombres de programas** que el usuario escribe (`recuperacion`, `escritorio`, `paralelo`…) y las
-  órdenes de la consola.
+- *(Ya no.)* Los nombres de programa, las órdenes de la consola y sus subórdenes **sí** pasan al inglés desde
+  el 2026-12-21 (T-282, petición del usuario); hasta que T-282 termine, los que quedan siguen en la deuda.
 - **La ABI**: números de llamada, estructuras de Linux con sus nombres de Linux (`st_ino`, `sa_handler`).
 - **Las opciones de los guiones** (`--comprobar`, `--actualizar-deuda`): son interfaz, como los textos.
 - **Las evidencias de tickets cerrados**: son históricas.

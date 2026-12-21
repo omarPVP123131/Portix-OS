@@ -15,8 +15,8 @@
 //
 // USO
 //   portix-bus                 arranca el bus en /tmp/dbus-0
-//   portix-bus --busca         solo comprueba si ya hay bus (rc 0 si hay)
-//   portix-bus --ruta /tmp/x   cambia la direccion
+//   portix-bus --check         solo comprueba si ya hay bus (rc 0 si hay)
+//   portix-bus --path /tmp/x   cambia la direccion
 
 #![no_std]
 #![no_main]
@@ -175,11 +175,11 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     let mut i = 1usize;
     while i < args.len() {
         let a = unsafe { cstr(args[i]) };
-        if a == b"--busca" {
+        if a == b"--check" {
             check_only = true;
         } else if a == b"--export" {
             export = true;
-        } else if a == b"--ruta" && i + 1 < args.len() {
+        } else if a == b"--path" && i + 1 < args.len() {
             i += 1;
             path = unsafe { cstr(args[i]) };
         }

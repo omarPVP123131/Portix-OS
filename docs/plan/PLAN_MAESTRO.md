@@ -74,7 +74,7 @@ Aprobada (RFC-0011):
 | **D. Optimización por diseño** | objetos, cerrojo por VMA, reclamación propia; fin del cerrojo grande; diseño de componentes intercambiables | 0008, 0013, 0017, 0023 | T-073…T-075, T-077, T-080…T-089, T-102, T-143, T-204, T-212, T-213 (T-090 pasó a la etapa 0) | aprobado, en espera |
 | **E. Lo propio** | ABI nativa nueva (permisos por recurso primero), concesión de dispositivos, aislar por defecto, `pxc`, drivers en Ring 3 reemplazables en caliente, A/B | 0004, 0009, 0010, 0020, 0021, 0023 | T-078, T-079, T-201, T-139, T-131, T-008, T-009, T-144, T-145, T-205 | aprobado, en espera |
 | **F. Estabilizar a fondo** | dos ABI en armonía, LTP, distribuciones, hardware físico | 0012, 0019, 0022, 0023 | T-118…T-121, T-128…T-130, T-195…T-200, T-202, T-203, T-007, T-032, T-132, T-146 | aprobado, en espera |
-| **R. Orden del código** | nombres del código en inglés, ficheros partidos en módulos con una responsabilidad, comprobador de nombres y de tamaño; después, adelantar la arquitectura (D y E) | 0026 | T-259 … T-273, T-280 … T-282, T-076 | **en curso** (2026-12-19, decisión del usuario): va antes de A–F y del producto; un ticket P1 por zona con la suite completa en cada uno |
+| **R. Orden del código** | nombres del código en inglés, ficheros partidos en módulos con una responsabilidad, comprobador de nombres y de tamaño; después, adelantar la arquitectura (D y E) | 0026 | T-259 … T-273, T-280 … T-282, T-284, T-076 | **en curso** (2026-12-19, decisión del usuario): va antes de A–F y del producto; un ticket P1 por zona con la suite completa en cada uno |
 | **Producto** | escritorio único, DOOM, perfiles, escritorios de Linux | 0015…0018 | T-111…T-117, T-122, T-123, T-006, T-125…T-127, T-194, T-226 … T-231, T-182 … T-184, T-234, T-248 … T-250 | aprobado; T-226 (DOOM de Debian) adelantado; escritorio (`portix-wm`) y DOOM, justo después de las preocupaciones de la etapa 0; hechos T-111 (`portix-wm` iguala al escritorio del núcleo) y T-112 (`init` lo abre y el núcleo solo tiene la consola de texto); el resto, al cerrar B |
 
 ## 4. RFC
@@ -108,7 +108,7 @@ Aprobada (RFC-0011):
 | [0025](rfc/RFC-0025-credenciales.md) | Credenciales en las llamadas que actúan sobre otros (urgente) | **Aprobada** | 0 |
 | [0026](rfc/RFC-0026-orden-del-codigo.md) | Orden del código: nombres en inglés, módulos pequeños y después la arquitectura | **Aprobada** | R |
 
-**Tickets:** 240 en [`TICKETS.md`](TICKETS.md): 127 hechos, 25 listos, 85 en espera de su etapa,
+**Tickets:** 241 en [`TICKETS.md`](TICKETS.md): 127 hechos, 26 listos, 85 en espera de su etapa,
 3 del usuario y ninguno bloqueado (las 26 RFC están aprobadas).
 
 ## 5. Decisiones

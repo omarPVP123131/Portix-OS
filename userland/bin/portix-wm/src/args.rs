@@ -1,4 +1,4 @@
-//! Lectura de los argumentos de la línea de órdenes (`--wayland-*`, `--sesion`).
+//! Lectura de los argumentos de la línea de órdenes (`--wayland-*`, `--session`).
 //!
 //! Separado de `main.rs` sin cambios en el código (T-268).
 

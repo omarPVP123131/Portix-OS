@@ -94,7 +94,7 @@ pub(super) fn metadata_ops(n: u64, dir: &str, only: &str) -> i32 {
         }
         Some(best)
     };
-    // `solo` (stat, abrir o crear) mide sólo una: así las muestras del RIP son
+    // `solo` (stat, open o create) mide sólo una: así las muestras del RIP son
     // de esa operación.
     let selected = |o: &str| only.is_empty() || only == o;
     // Reservas del montículo del núcleo por operación (100 de cada una).
@@ -114,11 +114,11 @@ pub(super) fn metadata_ops(n: u64, dir: &str, only: &str) -> i32 {
     });
     println!("[META] reservas del monticulo por op: stat={} open+close={} crear+borrar={}", allocs_stat, allocs_open, allocs_create);
     let stat = if !selected("stat") { Some(0) } else { measure(&mut || linux_syscall3(4, fixed.as_ptr() as u64, st.as_mut_ptr() as u64, 0) == 0) };
-    let open = if !selected("abrir") { Some(0) } else { measure(&mut || {
+    let open = if !selected("open") { Some(0) } else { measure(&mut || {
         let fd = linux_syscall3(2, fixed.as_ptr() as u64, 0, 0);
         fd >= 0 && linux_syscall3(3, fd as u64, 0, 0) == 0
     }) };
-    let create = if !selected("crear") { Some(0) } else { measure(&mut || {
+    let create = if !selected("create") { Some(0) } else { measure(&mut || {
         let fd = linux_syscall3(2, tmp.as_ptr() as u64, 0x241, 0o644);
         fd >= 0 && linux_syscall3(3, fd as u64, 0, 0) == 0 && linux_syscall3(87, tmp.as_ptr() as u64, 0, 0) == 0
     }) };

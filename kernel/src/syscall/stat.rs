@@ -198,9 +198,9 @@ pub(super) fn sys_stat(path_ptr: usize, statbuf_ptr: usize) -> i32 {
 /// «mismo fichero» para fstat, y GNU grep, que trata `> /dev/null` como `-q`
 /// comparando dev+ino, no imprimía nada en la terminal (`grep x f` salía mudo).
 const DEVFS_ST_DEV: u64 = 5;
-/// Modo de un nodo de /dev: crw-rw-rw- salvo /dev/recuperacion, crw------- de root (T-111 L3).
+/// Modo de un nodo de /dev: crw-rw-rw- salvo /dev/recovery, crw------- de root (T-111 L3).
 fn devfs_mode(name: &str) -> u32 {
-    if name == "recuperacion" { 0o020600 } else { 0o020666 }
+    if name == "recovery" { 0o020600 } else { 0o020666 }
 }
 fn devfs_identity(st: &mut Stat, name: &str) {
     let (larger, smaller): (u64, u64) = match name {
@@ -214,7 +214,7 @@ fn devfs_identity(st: &mut Stat, name: &str) {
         "kbd" => (13, 64),
         "dsp" | "audio" => (14, 3),
         "dri/card0" => (226, 0),
-        "recuperacion" => (10, 240), // misc, menor libre
+        "recovery" => (10, 240), // misc, menor libre
         _ => (1, 0),
     };
     st.st_dev = DEVFS_ST_DEV;
@@ -300,7 +300,7 @@ pub(super) fn fstat_inner(fd: i32) -> Result<Stat, i32> {
                 D::Kbd => "kbd", D::Null => "null",
                 D::Zero => "zero", D::Urandom => "urandom", D::Dsp => "dsp",
                 D::Drm => "dri/card0", D::Tty => "tty",
-                D::Recovery => "recuperacion",
+                D::Recovery => "recovery",
                 D::Block(c) => {
                     match crate::drivers::storage::blocks::by_code(c) {
                         Some(n) => block_identity(&mut st, &n),

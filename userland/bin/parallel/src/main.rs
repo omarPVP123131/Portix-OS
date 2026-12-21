@@ -1,6 +1,6 @@
 #![no_std]
 #![no_main]
-//! paralelo — [T-025 E3c] medición REAL del paralelismo entre núcleos.
+//! parallel — [T-025 E3c] medición REAL del paralelismo entre núcleos.
 //!
 //! Lanza N hijos (fork) que hacen el mismo trabajo de CPU (sin syscalls en el
 //! bucle) y mide con CLOCK_MONOTONIC cuánto tardan todos en acabar; antes mide
@@ -9,7 +9,7 @@
 //! Con la planificación SMP apagada la aceleración debe rondar 1,0 (control
 //! negativo: la medida no se inventa); con 2 núcleos debe superar 1,3.
 //!
-//! Uso: paralelo [hijos=2] [millones_de_iteraciones=40]
+//! Uso: parallel [hijos=2] [millones_de_iteraciones=40]
 
 use portix_rt::println;
 use portix_rt::syscall::{sys_fork, sys_waitpid, sys_exit, sys_clock_gettime, sys_getcpu, Timespec};

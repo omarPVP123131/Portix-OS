@@ -4,11 +4,11 @@
 
 use super::*;
 
-/// [2.2.0] `portix-bench tuberia N [cruzada]`: N idas y vueltas de 1 byte
+/// [2.2.0] `portix-bench pipe N [cross]`: N idas y vueltas de 1 byte
 /// entre dos procesos por dos tuberías (como `tuberia_ida_vuelta` de
 /// px-bench). Para el perfil con KVM (`scripts/kvm_profile.py`), que reparte las
 /// salidas de la VM entre las N vueltas; imprime ciclos TSC, no tiempo.
-/// `cruzada`: el padre fijado a la CPU 0 y el hijo a la 1, el caso en que cada
+/// `cross`: el padre fijado a la CPU 0 y el hijo a la 1, el caso en que cada
 /// espera era un `hlt` despertado por IPI (lo que px-bench acababa haciendo en
 /// la línea base). El hijo contesta con su número de CPU para comprobarlo.
 pub(super) fn pipe_round_trips(n: u64, cross: bool) -> i32 {
@@ -80,11 +80,11 @@ pub(super) fn pipe_round_trips(n: u64, cross: bool) -> i32 {
 
 /// [2.2.0] Número que sigue a `clave` en /proc/smp, buscando desde donde
 /// aparece `desde` (0 si no está).
-/// Búfer de `smp_number`, fuera del montículo: `bifurcar` mueve el `brk` a
+/// Búfer de `smp_number`, fuera del montículo: `scale N fork` mueve el `brk` a
 /// mano y el asignador de portix-rt, que guarda su propio fin de arena, al
 /// crecer lo devolvía dentro de las páginas de la prueba (las pisaba).
 static mut BUF_SMP: [u8; 16384] = [0; 16384];
-/// [2.2.0] Búfer de `escala abrir_leer` (estático: cada proceso de `escala` es un fork).
+/// [2.2.0] Búfer de `scale` (op abrir_leer; estático: cada proceso de `scale` es un fork).
 static mut READ_BUF: [u8; 4096] = [0; 4096];
 
 /// [2.2.0] Hilo de `fallos_hilos`: comparte el espacio de direcciones con el
@@ -138,7 +138,7 @@ pub(super) fn smp_number(from: &str, key: &str) -> u64 {
     use portix_rt::syscall::{sys_open, sys_read, sys_close};
     let fd = sys_open(b"/proc/smp\0".as_ptr(), 0) as i32;
     if fd < 0 { return 0; }
-    // Un solo hilo por proceso usa el búfer (los procesos de `escala` son fork).
+    // Un solo hilo por proceso usa el búfer (los procesos de `scale` son fork).
     let buf = unsafe { &mut *core::ptr::addr_of_mut!(BUF_SMP) };
     let mut n = 0usize;
     while n < buf.len() {
@@ -174,7 +174,7 @@ pub(super) fn fault_phases() -> [u64; 3] {
     [f(0), f(1), f(2)]
 }
 
-/// [2.2.0] Una ronda de la operación `op` de `escala` (n repeticiones).
+/// [2.2.0] Una ronda de la operación `op` de `scale` (n repeticiones).
 pub(super) fn scale_op(op: &str, n: u64) {
     match op {
         "cpu" => { core::hint::black_box(quemar_fnv(n * 64, 7)); }

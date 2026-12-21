@@ -46,7 +46,7 @@ pub enum DeviceType {
     Drm,
     /// `/dev/tty`: terminal de control del proceso (lee stdin, escribe stdout).
     Tty,
-    /// [T-111 L3] `/dev/recuperacion`: órdenes de mantenimiento (system/recuperacion.rs).
+    /// [T-111 L3] `/dev/recovery`: órdenes de mantenimiento (system/recovery.rs).
     Recovery,
 }
 
@@ -106,7 +106,7 @@ pub enum ProcFileType {
     IpcStatus,
     SignalsStatus,
     SyscallTrace,
-    /// [T-023] /proc/sys/portix/traza: trazas serie voluminosas.
+    /// [T-023] /proc/sys/portix/serial_trace: trazas serie voluminosas.
     SerialTrace,
     /// [2.2.0] /proc/sys/portix/process_traces: 1 = las trazas del ciclo de vida
     /// de los procesos salen por la serie (por defecto); 0 = sólo a dmesg.
@@ -136,7 +136,7 @@ pub enum ProcFileType {
     /// [2.2.0] /proc/sys/portix/console_batch_us: ventana de agrupación de
     /// avisos de la consola virtio (0 = un aviso por línea).
     ConsoleBatchUs,
-    /// [2.2.0] /proc/sys/portix/perfil_vida: 1 = reparto por syscall de la
+    /// [2.2.0] /proc/sys/portix/life_profile: 1 = reparto por syscall de la
     /// "vida" de los procesos en /proc/exec_profile (cuesta en cada syscall).
     LifeProfile,
     /// [T-023] 0 = /proc/sys; 1 = /proc/sys/portix; 2 = /proc/net; 3 = /proc/sys/vm.

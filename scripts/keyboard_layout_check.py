@@ -1,11 +1,11 @@
 """[T-229] Comprobación de la suite: distribución española del teclado con teclas reales.
 
 Pone `es` en /proc/sys/portix/keyboard (y comprueba que un nombre desconocido no la cambia), lanza
-`portix-bench wm-teclado` (el WM de T-247 con un lector de stdin bloqueado) y teclea por el 8042
+`portix-bench wm-keyboard` (el WM de T-247 con un lector de stdin bloqueado) y teclea por el 8042
 emulado (`sendkey` de QEMU, scancodes de un teclado físico) un texto con teclas muertas, ñ, ¿ y ¡.
 La Terminal del WM debe quedarse con el texto exacto en su línea pendiente. Después, con el ratón,
 pulsa el botón de la barra (es → latam), que la aplica y la guarda en /etc/portix/keyboard; y, ya
-fuera del WM, `init --teclado` (el paso que init da al arrancar) devuelve `latam` aunque se haya
+fuera del WM, `init --keyboard` (el paso que init da al arrancar) devuelve `latam` aunque se haya
 puesto `us`. Al final vuelve a `us` y borra lo guardado: las comprobaciones de después teclean con
 nombres de teclas de un teclado estadounidense.
 
@@ -19,7 +19,7 @@ import time
 NODE = "/proc/sys/portix/keyboard"
 PROC_LABEL = "T-229: /proc/sys/portix/keyboard cambia a es y rechaza un nombre desconocido"
 CLICK_LABEL = "T-229: el boton de la barra de portix-wm pasa de es a latam, la aplica y la guarda en /etc/portix/keyboard"
-BOOT_LABEL = "T-229: init --teclado (lo que init hace al arrancar) aplica la distribucion guardada (latam tras poner us)"
+BOOT_LABEL = "T-229: init --keyboard (lo que init hace al arrancar) aplica la distribucion guardada (latam tras poner us)"
 SAVED = "/etc/portix/keyboard"
 TEXT_LABEL = "T-229: con la distribucion es, portix-wm recibe del 8042 teclas muertas, ñ, ¿ y ¡ (¿Qué? ñandú, pingüino ¡sí!)"
 
@@ -48,7 +48,7 @@ def run(runner) -> None:
     runner.wait_for_pattern("root@portix:", start_idx=idx + 1, timeout=10.0)
     try:
         idx = runner.get_log_len()
-        runner.send_command("run portix-bench wm-teclado")
+        runner.send_command("run portix-bench wm-keyboard")
         ready, _ = runner.wait_for_pattern("Servidor de ventanas listo", start_idx=idx, timeout=15.0)
         if ready:
             for name in KEYS:
@@ -64,7 +64,7 @@ def run(runner) -> None:
                              timeout=30.0, motivo=lambda: _seen_line(runner, idx, ready))
         runner._esperar_shell_tras("[T247-RESULTADO]", idx, timeout=10.0)
         idx = runner.get_log_len()
-        runner.send_command(f"run sh -c 'echo us > {NODE}; /bin/init --teclado; cat {NODE}; echo T229-INIT'")
+        runner.send_command(f"run sh -c 'echo us > {NODE}; /bin/init --keyboard; cat {NODE}; echo T229-INIT'")
         runner.wait_for_pattern(r"\nT229-INIT", start_idx=idx, timeout=10.0, regex=True)
         _check_proc_value(runner, idx, BOOT_LABEL, "latam")
         runner.wait_for_pattern("root@portix:", start_idx=idx + 1, timeout=10.0)

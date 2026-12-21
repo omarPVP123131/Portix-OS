@@ -11,7 +11,7 @@
 //     SIGSEGV);
 // e informa del coste por llamada frente al syscall.
 //
-// [T-103] `vdso-check ajuste` (como root): mueve CLOCK_REALTIME con las
+// [T-103] `vdso-check adjust` (como root): mueve CLOCK_REALTIME con las
 // llamadas de Linux 227 (clock_settime, +3600,75 s) y 164 (settimeofday, para
 // volver), y comprueba que el vDSO sigue la hora nueva con la fracción de
 // segundo (la época viaja empaquetada en segundos y nanosegundos).
@@ -149,7 +149,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         let p = *argv.add(1);
         let mut n = 0usize;
         while !p.is_null() && *p.add(n) != 0 { n += 1; }
-        !p.is_null() && core::slice::from_raw_parts(p, n) == b"ajuste"
+        !p.is_null() && core::slice::from_raw_parts(p, n) == b"adjust"
     };
     println!("=== Verificador del vDSO (clock_gettime sin syscall) ===");
     let eh = unsafe { auxv_lookup(envp, AT_SYSINFO_EHDR) } as usize;

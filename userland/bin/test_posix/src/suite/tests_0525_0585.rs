@@ -73,7 +73,7 @@ pub(crate) fn run(my_pid: u64) {
     // 531. [T-103] sys_clock_settime mueve CLOCK_REALTIME de verdad (root):
     // 531. [T-103] sys_clock_settime sin root (esta parte de la suite corre con uid 1001):
     // -EPERM y CLOCK_REALTIME no se mueve. Antes devolvia 0 sin cambiar nada. El
-    // camino de root lo comprueban la TEST 4944 y `vdso-check ajuste`.
+    // camino de root lo comprueban la TEST 4944 y `vdso-check adjust`.
     {
         use portix_rt::syscall as sc;
         let mut a = sc::Timespec::default();

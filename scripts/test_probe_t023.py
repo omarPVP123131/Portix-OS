@@ -19,7 +19,7 @@ class SondaT023(unittest.TestCase):
         self.assertEqual(conteos(texto), {"[SYS]": 2, "[RAMFS]": 1, "SCHED:": 1})
 
     def test_valor_nodo_exige_linea_independiente(self):
-        self.assertEqual(valor_nodo("cat /proc/sys/portix/traza\r\n0\r\nT023\r\n"), "0")
+        self.assertEqual(valor_nodo("cat /proc/sys/portix/serial_trace\r\n0\r\nT023\r\n"), "0")
         self.assertEqual(valor_nodo("cat nodo\r\r\n0\r\r\n"), "0")
         self.assertEqual(valor_nodo("prompt$ echo 1\r\n1\r\n"), "1")
         self.assertIsNone(valor_nodo("echo 1\r\nno existe\r\n"))
@@ -53,11 +53,11 @@ class SondaT023(unittest.TestCase):
         syscall = rust_source.read_module(ROOT / "kernel/src/syscall/mod.rs")  # T-076: partido en submódulos
         devsuite = rust_source.read_module(ROOT / "kernel/src/system/devsuite.rs")  # T-266: partido en submódulos
         serial = (ROOT / "kernel/src/drivers/serial.rs").read_text(encoding="utf-8")
-        self.assertIn('rel == "sys/portix/traza"', procfs)
-        self.assertIn("ProcFileType::SerialTrace => \"traza\"", procfs)
+        self.assertIn('rel == "sys/portix/serial_trace"', procfs)
+        self.assertIn("ProcFileType::SerialTrace => \"serial_trace\"", procfs)
         self.assertIn("process::ProcFileType::SerialTrace", syscall)
-        self.assertIn('("traza", "on")', devsuite)
-        self.assertIn('("traza", "off")', devsuite)
+        self.assertIn('("serial_trace", "on")', devsuite)
+        self.assertIn('("serial_trace", "off")', devsuite)
         self.assertIn("TRACE_ENABLED: AtomicBool = AtomicBool::new(false)", serial)
 
     def test_runner_acota_todos_los_consumidores_de_mmap(self):

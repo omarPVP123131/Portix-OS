@@ -1,6 +1,6 @@
 // userland/bin/abi-linux/src/border.rs — [T-058] prueba de armonía 5 de RFC-0012 §9
 //
-// `abi-linux frontera`: la frontera entre las dos ABI con la personalidad por proceso.
+// `abi-linux border`: la frontera entre las dos ABI con la personalidad por proceso.
 // Este programa es nativo (lleva la nota «Portix» del linker.ld común). Escribe en /tmp
 // dos ELF mínimos hechos a mano y los lanza con fork+execve:
 //

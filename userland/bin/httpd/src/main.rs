@@ -576,7 +576,7 @@ fn serve_https(port: u16, max_conn: u32, wait_s: i64, mtls: bool, ident: &str) -
     let mut cfg = match load_tls_config(cp, kp) {
         Ok(c) => c, Err(e) => { println!("[HTTPD-TLS-FAIL] {}", e); return 1; }
     };
-    if ident == "todas" {
+    if ident == "all" {
         // Tres identidades: P-256 (principal) + RSA + Ed25519; se elige por signature_algorithms del cliente
         for (c2, k2) in [("/etc/ssl/certs/server.crt", "/etc/ssl/private/server.key"), ("/etc/ssl/certs/ed-server.crt", "/etc/ssl/private/ed-server.key")] {
             let pem = portix_rt::fs::read_to_string(c2).unwrap_or_default(); let kpem = portix_rt::fs::read_to_string(k2).unwrap_or_default();

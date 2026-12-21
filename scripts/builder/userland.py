@@ -86,8 +86,8 @@ def _compile_userland_rust(fs):
         "git", "dbg", "mount", "umount", "ln", "telnetd",
         "fdisk", "mkfs_fat", "mkfs_ext2", "fsck",
         "portix-wl", "machine-id", "portix-bus", "portix-fuzz", "portix-bench",
-        "abi-linux", "vdso-check", "wp-demo", "forkargs", "paralelo",
-        "recuperacion",  # [T-111 L3] consola de recuperacion (/dev/recuperacion)
+        "abi-linux", "vdso-check", "wp-demo", "forkargs", "parallel",
+        "recovery",  # [T-111 L3] consola de recuperacion (/dev/recovery)
     ]
     portix_note.check_binaries([target_dir / b for b in bins + ["gcc", "portix-cc", "rustc", "cargo-portix", "make"]])
 

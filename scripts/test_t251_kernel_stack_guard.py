@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """[T-251] Veredicto de la prueba de desbordamiento de la pila de núcleo.
 
-El runner arranca Portix aparte, escribe `desbordar_pila` en /proc/dbg y juzga la serie
+El runner arranca Portix aparte, escribe `overflow_stack` en /proc/dbg y juzga la serie
 con `kernel_stack_overflow_verdict`. Las muestras imitan esa serie: la buena (la recursión
 acaba en la guarda de su pila por #DF), la de un núcleo sin guarda (sin `[PILA-DESBORDADA]`),
 una guarda ajena, un CR2 fuera de la guarda y una excepción anterior a la guarda.

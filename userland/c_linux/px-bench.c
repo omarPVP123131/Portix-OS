@@ -155,7 +155,7 @@ static void op_fork_exec(void) {
     pid_t p = fork();
     if (p < 0) die("fork");
     if (p == 0) {
-        char *argv[] = { self_path, "--nada", NULL };
+        char *argv[] = { self_path, "--noop", NULL };
         char *envp[] = { NULL };
         execve(self_path, argv, envp);
         /* [T-220] El errno del hijo: el padre sólo ve el 127. */
@@ -267,7 +267,7 @@ static void measure_file(void) {
 }
 
 int main(int argc, char **argv) {
-    if (argc >= 2 && strcmp(argv[1], "--nada") == 0) return 0;
+    if (argc >= 2 && strcmp(argv[1], "--noop") == 0) return 0;
     if (argc < 2) {
         fprintf(stderr, "uso: %s <directorio_de_trabajo> [ms_por_repeticion] [repeticiones]\n", argv[0]);
         return 2;

@@ -160,7 +160,7 @@ class Sonda:
     def iteracion(self, numero: int) -> dict[str, object]:
         puerto = 18450 + numero
         comando = (
-            f"run curl --con-servidor-local={puerto} "
+            f"run curl --with-local-server={puerto} "
             f"https://[::1]:{puerto}/api/status"
         )
         inicio = self.c.orden(comando)

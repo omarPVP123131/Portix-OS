@@ -8,7 +8,7 @@ use super::*;
 //  Control de la suite desde espacio de usuario (escritura a /proc/*)
 // ─────────────────────────────────────────────────────────────────────────────
 /// Aplica un comando de control escrito en `/proc/syscalls`, `/proc/profiler`,
-/// `/proc/dbg` o `/proc/sys/portix/traza`. Devuelve bytes o un error negativo.
+/// `/proc/dbg` o `/proc/sys/portix/serial_trace`. Devuelve bytes o un error negativo.
 pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
     let cmd = match core::str::from_utf8(data) {
         Ok(s) => s.trim(),
@@ -17,10 +17,10 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
     match (file_name, cmd) {
         ("syscalls", "on") | ("syscalls", "1") => { set_tracing(true); data.len() as i64 }
         ("syscalls", "off") | ("syscalls", "0") => { set_tracing(false); data.len() as i64 }
-        ("traza", "on") | ("traza", "1") => {
+        ("serial_trace", "on") | ("serial_trace", "1") => {
             crate::drivers::serial::set_trace(true); data.len() as i64
         }
-        ("traza", "off") | ("traza", "0") => {
+        ("serial_trace", "off") | ("serial_trace", "0") => {
             crate::drivers::serial::set_trace(false); data.len() as i64
         }
         // [2.2.0] Trazas del ciclo de vida de los procesos: serie+dmesg o sólo dmesg.
@@ -58,12 +58,12 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
         ("bkl_free", "1") => { crate::syscall::BKL_FREE.store(true, Ordering::Relaxed); data.len() as i64 }
         ("bkl_free", _) => -22,
         // [T-186] Prueba de la IPC en contexto de interrupción (TEST 4983).
-        ("ipc", "irq1_con_cerrojo") => match crate::ipc::irq1_test_with_lock() {
+        ("ipc", "irq1_with_lock") => match crate::ipc::irq1_test_with_lock() {
             0 => data.len() as i64,
             e => e,
         },
         // [T-191] La IRQ 1 sin ruta con la tabla de procesos ocupada (TEST 4986).
-        ("ipc", "irq1_con_tabla") => match crate::ipc::irq1_test_with_table() {
+        ("ipc", "irq1_with_table") => match crate::ipc::irq1_test_with_table() {
             0 => data.len() as i64,
             e => e,
         },
@@ -77,11 +77,11 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
             _ => -22,
         },
         // [2.2.0] Reparto por syscall de la "vida" en /proc/exec_profile (0/1).
-        ("perfil_vida", c @ ("0" | "1")) => {
+        ("life_profile", c @ ("0" | "1")) => {
             crate::syscall::exec_profile::LIFE_ACTIVE.store(c == "1", Ordering::Relaxed);
             data.len() as i64
         }
-        ("perfil_vida", _) => -22,
+        ("life_profile", _) => -22,
         ("syscalls", c) if c.starts_with("pid ") => {
             match c[4..].trim().parse::<u64>() {
                 Ok(pid) => { TRACE_FILTER_PID.store(pid, Ordering::Relaxed); data.len() as i64 }
@@ -111,7 +111,7 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
         }
         // [T-251] Desborda a propósito la pila de núcleo de quien escribe (no vuelve si la
         // guarda funciona). Solo root abre `/proc/dbg` para escribir (T-163).
-        ("dbg", "desbordar_pila") => crate::process::kernel_stack::exhaust_for_test(),
+        ("dbg", "overflow_stack") => crate::process::kernel_stack::exhaust_for_test(),
         ("dbg", "trace on") => { set_tracing(true); data.len() as i64 }
         ("dbg", "trace off") => { set_tracing(false); data.len() as i64 }
         _ => -22,

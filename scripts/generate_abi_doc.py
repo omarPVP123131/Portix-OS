@@ -262,7 +262,7 @@ binarios de distro».
 | Herramienta | Qué da | Activación |
 |---|---|---|
 | `[ABI] syscall Linux sin traduccion nr=N -> ENOSYS` | el número exacto que falta | siempre, en consola serie |
-| `[SYS]` / `[RAMFS]` / `SCHED:` | trazas voluminosas de llamadas, VFS y planificador | `echo 1 > /proc/sys/portix/traza` (apagadas por defecto) |
+| `[SYS]` / `[RAMFS]` / `SCHED:` | trazas voluminosas de llamadas, VFS y planificador | `echo 1 > /proc/sys/portix/serial_trace` (apagadas por defecto) |
 | `STRACE_PREFIJO` (`kernel/src/syscall/linux/dispatch.rs`) | nr, a1..a3 y valor devuelto **para un binario concreto** | compilar con `Some("/usr/bin/…")` |
 | `abicoverage` / `/proc/abi` | contador y mapa de bits de números sin traducir vistos **en la sesión** | comando de consola |
 | `[EFAULT] nr=… pid=… cpu=…` | quién provocó un `EFAULT` | siempre |

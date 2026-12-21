@@ -1,10 +1,10 @@
-// kernel/src/system/recuperacion.rs — /dev/recuperacion (T-111 L3, RFC-0015)
+// kernel/src/system/recovery.rs — /dev/recovery (T-111 L3, RFC-0015)
 //
-// Las órdenes de mantenimiento de la consola del núcleo (`install`, `persistencia`, `dmesg`,
-// `depuracion`) desde Ring 3, sin una syscall nueva: se escribe la orden en /dev/recuperacion y
+// Las órdenes de mantenimiento de la consola del núcleo (`install`, `persistence`, `dmesg`,
+// `debug`) desde Ring 3, sin una syscall nueva: se escribe la orden en /dev/recovery y
 // se lee la salida del mismo dispositivo, línea a línea.
 //
-//   # echo persistencia > /dev/recuperacion; cat /dev/recuperacion
+//   # echo persistence > /dev/recovery; cat /dev/recovery
 //
 // Reglas:
 //   * Sólo root (euid 0): al abrir (EACCES) y en cada lectura y escritura (EPERM), por si el descriptor
@@ -13,7 +13,7 @@
 //   * La salida es una sola, del sistema (no de cada apertura): así funciona `echo … >` seguido
 //     de `cat`, y un hijo que ejecuta `install` (bloqueado en su `write`) y su padre que lee el
 //     progreso comparten lo mismo. Escribir una orden nueva descarta lo no leído de la anterior.
-//   * Leer no bloquea nunca: devuelve lo que haya, o 0. `recuperacion` (userland) sabe si la
+//   * Leer no bloquea nunca: devuelve lo que haya, o 0. `recovery` (userland) sabe si la
 //     orden sigue en marcha por su hijo.
 //   * `install N confirm` vuelca antes el ext2 diferido (la copia es en crudo) y suelta el
 //     cerrojo grande un tick por MiB copiado: el escritorio sigue pintando y el padre puede leer

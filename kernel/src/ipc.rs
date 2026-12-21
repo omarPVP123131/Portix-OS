@@ -399,7 +399,7 @@ static NOTIFICATIONS_LOST: AtomicU64 = AtomicU64::new(0);
 /// Entregas que el tick aplazó porque la IPC o la tabla estaban ocupadas.
 static NOTIFICATION_RETRIES: AtomicU64 = AtomicU64::new(0);
 
-/// [T-186] Gancho de prueba (root escribe «irq1_con_cerrojo» en /proc/ipc,
+/// [T-186] Gancho de prueba (root escribe «irq1_with_lock» en /proc/ipc,
 /// TEST 4983): con el cerrojo de la IPC tomado en ESTA CPU, mete un byte en el
 /// i8042 (0xD2 + 0xAA) y no suelta el cerrojo hasta que otra CPU ha atendido la
 /// IRQ 1 (su contador sube) o pasan 20 ticks. Debe llamarse fuera de la CPU 0,
@@ -439,7 +439,7 @@ pub fn irq1_test_with_lock() -> i64 {
     0
 }
 
-/// [T-191] Gancho de prueba (root escribe «irq1_con_tabla» en /proc/ipc,
+/// [T-191] Gancho de prueba (root escribe «irq1_with_table» en /proc/ipc,
 /// TEST 4986): como `irq1_test_with_lock`, pero con la TABLA DE PROCESOS
 /// tomada en esta CPU y una tecla Intro (0x1C) en el i8042, sin ruta: no la
 /// suelta hasta que el manejador de la IRQ 1 de la otra CPU ha TERMINADO

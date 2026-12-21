@@ -59,7 +59,7 @@ ESPERADAS = 3305  # comprobaciones de la suite completa (la release exige todas)
 # 3108 -> 3109: trazas del nucleo de varias escrituras en una sola linea de la serie
 #   (`serial::bloque`), con la guarda del cierre que revisa el registro entero (+1).
 # 3109 -> 3110: cerrojo del anillo de la terminal entre CPUs, con la guarda de la rafaga
-#   de 2000 bytes leida desde la CPU 1 (`portix-bench teclas`) (+1).
+#   de 2000 bytes leida desde la CPU 1 (`portix-bench keys`) (+1).
 # 3110 -> 3111: el planificador desaloja los bucles de syscalls, dormir no cuenta como CPU
 #   y sched_yield cede (TEST 4932) (+1).
 # 3111 -> 3112: contabilidad real de CPU y memoria: getrusage, relojes CPUTIME, wait4 con
@@ -97,10 +97,10 @@ ESPERADAS = 3305  # comprobaciones de la suite completa (la release exige todas)
 # 3123 -> 3124: T-097: /proc sin nodos inventados; los que quedaban leen datos reales y la
 #   TEST 4942 comprueba que ebpf, portix_dfs y release dan ENOENT y que todo lo listado existe (+1).
 # 3124 -> 3126: T-056/T-057 (RFC-0004): las llamadas nativas de hardware solo para root y
-#   BLOCK_READ retirada; TEST 4943 (nativa) y `abi-linux privilegiadas` (ABI Linux) (+2).
+#   BLOCK_READ retirada; TEST 4943 (nativa) y `abi-linux privileged` (ABI Linux) (+2).
 # 3126 -> 3103: T-103: stubs nativos reales o retirados con ENOSYS. Se borran 29 TEST de
 #   test_posix que comprobaban el detalle de las simulaciones (-29); TEST 4944-4947 (+4);
-#   `abi-linux hora` y `vdso-check ajuste` (+2).
+#   `abi-linux clock` y `vdso-check adjust` (+2).
 # 3103 -> 3106: T-159/T-160 (RFC-0025): ptrace, pidfd_getfd y kcmp con credenciales y POKE en
 #   una copia privada; TEST 4948, 4949 y 4950 (+3). 2966 y 2973 se reescriben (sin cambio).
 # 3106 -> 3108: T-161 (RFC-0025): mount y umount2 solo con root; tipo desconocido ENODEV.
@@ -177,7 +177,7 @@ ESPERADAS = 3305  # comprobaciones de la suite completa (la release exige todas)
 # 3263 -> 3270: T-111 L2, la Terminal de portix-wm es bash en un pty: TEST 5028 (tamaño por pty y
 #   SIGWINCH) y 5029 (OPOST|ONLCR), y las 3 comprobaciones de la terminal /bin/sh -c pasan a 8 (bash
 #   en el pty, rc, stty size, la q, la flecha arriba, nano guarda, cierre y SIGHUP) (+7).
-# 3270 -> 3278: T-111 L3, /dev/recuperacion y las filas del menú de portix-wm: TEST 5030 (órdenes y
+# 3270 -> 3278: T-111 L3, /dev/recovery y las filas del menú de portix-wm: TEST 5030 (órdenes y
 #   salida) y 5031 (sólo root), 3 comprobaciones del WM (la consola abre y ejecuta una orden, el
 #   asistente lista y se cancela) y 3 del arranque aparte con un disco vacío (instala, el escritorio
 #   responde mientras copia, zona de arranque y e2fsck del disco instalado) (+8).
@@ -192,7 +192,7 @@ ESPERADAS = 3305  # comprobaciones de la suite completa (la release exige todas)
 #   /proc/sys/portix/keyboard cambia y rechaza un nombre malo, y portix-wm recibe del 8042 teclas
 #   muertas, ñ, ¿ y ¡ (+2).
 # 3295 -> 3297: T-229 L2, el botón de la barra de portix-wm cambia la distribución y la guarda, e
-#   `init --teclado` (lo que init hace al arrancar) aplica la guardada (+2).
+#   `init --keyboard` (lo que init hace al arrancar) aplica la guardada (+2).
 # 3297 -> 3299: T-227, portix-wm pinta con DejaVu Sans Mono en celdas de 8 px y su Terminal
 #   guarda y devuelve ñ, ú, ¿, € y la raya (scripts/font_check.py) (+2).
 # 3299 -> 3302: T-059, CSPRNG del núcleo (scripts/random_check.py): getrandom, /dev/urandom y

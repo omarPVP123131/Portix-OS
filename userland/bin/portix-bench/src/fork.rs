@@ -318,17 +318,17 @@ fn read_keys<const N: usize>(path: &[u8], keys: &[&str; N]) -> [u64; N] {
     v
 }
 
-/// [2.2.0] Enciende o apaga /proc/sys/portix/perfil_vida.
+/// [2.2.0] Enciende o apaga /proc/sys/portix/life_profile.
 fn lifetime_profile(si: bool) {
     use portix_rt::syscall::{sys_open, sys_write, sys_close};
-    let fd = sys_open(b"/proc/sys/portix/perfil_vida\0".as_ptr(), 1) as i32; // O_WRONLY
-    if fd < 0 { println!("[FORKEXEC] aviso: sin /proc/sys/portix/perfil_vida ({})", fd); return; }
+    let fd = sys_open(b"/proc/sys/portix/life_profile\0".as_ptr(), 1) as i32; // O_WRONLY
+    if fd < 0 { println!("[FORKEXEC] aviso: sin /proc/sys/portix/life_profile ({})", fd); return; }
     let _ = sys_write(fd, if si { b"1".as_ptr() } else { b"0".as_ptr() }, 1);
     let _ = sys_close(fd);
 }
 
 /// [2.2.0] `forkexec [N] [ruta [args...]]`: por defecto /bin/true; con ruta se
-/// ejecuta ese binario (p. ej. `/root/px-bench --nada`, lo que mide la línea
+/// ejecuta ese binario (p. ej. `/root/px-bench --noop`, lo que mide la línea
 /// base contra Alpine). Al final, el reparto medio de cada fase del núcleo.
 pub(super) fn forkexec_stress(cycles: u64, argv_prog: *const *const u8, nargs: usize) -> i32 {
     let mut path_v: Vec<u8> = Vec::new();

@@ -133,7 +133,7 @@ fn list_processes() -> Vec<(u64, String)> {
 ///                   —el proceso más antiguo y por tanto el más estable— y
 ///                   descartando al propio depurador.
 fn parse_pid(s: &str) -> Option<u64> {
-    if s == "self" || s == "propio" { return Some(portix_rt::syscall::sys_getpid()); }
+    if s == "self" { return Some(portix_rt::syscall::sys_getpid()); }
     if let Some(p) = parse_u64(s) { return Some(p); }
     let owned = portix_rt::syscall::sys_getpid();
     let mut best: Option<u64> = None;
@@ -348,7 +348,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     }
 
     // Inspección de un proceso por PID, `self` o NOMBRE
-    if args[1] == "self" || args[1] == "propio" || args[1].parse::<u64>().is_err() {
+    if args[1] == "self" || args[1].parse::<u64>().is_err() {
         if let Some(pid) = parse_pid(&args[1]) {
             let what = if args.len() >= 3 { args[2].as_str() } else { "all" };
             let extra: Vec<String> = args.iter().skip(3).cloned().collect();

@@ -61,7 +61,7 @@ unsafe fn native(n: u64, a1: u64, a2: u64, a3: u64, a4: u64) -> i64 {
     ret
 }
 
-/// [T-056, RFC-0004] `abi-linux privilegiadas`: un programa que habla la ABI de Linux
+/// [T-056, RFC-0004] `abi-linux privileged`: un programa que habla la ABI de Linux
 /// baja a uid 1001 con el setresuid de Linux (117, puerta SYSCALL) y prueba las seis
 /// llamadas nativas de hardware por `int 0x80`. Hoy la ABI se elige por instrucción,
 /// así que cualquier binario de Linux puede llegar a ellas: sin root tienen que dar
@@ -91,7 +91,7 @@ fn privileged() -> i32 {
     }
 }
 
-/// [T-103] `abi-linux hora`: un binario de Linux sin privilegios no cambia la
+/// [T-103] `abi-linux clock`: un binario de Linux sin privilegios no cambia la
 /// hora. settimeofday (164) y clock_settime (227) se traducen desde T-103 y
 /// dan EPERM sin root; la hora no se mueve.
 fn clock() -> i32 {
@@ -126,11 +126,11 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
             while !p.is_null() && *p.add(n) != 0 { n += 1; }
             if p.is_null() { &[][..] } else { core::slice::from_raw_parts(p, n) }
         };
-        if a1 == b"privilegiadas" { return privileged(); }
-        if a1 == b"hora" { return clock(); }
-        if a1 == b"azar" { return random::check(envp); }
-        if a1 == b"azar-hijo" { return random::child(envp); }
-        if a1 == b"frontera" { return border::check(envp); }
+        if a1 == b"privileged" { return privileged(); }
+        if a1 == b"clock" { return clock(); }
+        if a1 == b"random" { return random::check(envp); }
+        if a1 == b"random-child" { return random::child(envp); }
+        if a1 == b"border" { return border::check(envp); }
     }
     println!("=== Verificador de ABI Linux (puerta SYSCALL / MSR LSTAR) ===");
 

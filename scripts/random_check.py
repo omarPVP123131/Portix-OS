@@ -1,8 +1,8 @@
 """[T-059] Comprobaciones de la suite: el CSPRNG del núcleo (RFC-0007, etapa A).
 
-Corren detrás de las de la ABI de Linux (`abi-linux hora` en `headless_runner.py`):
+Corren detrás de las de la ABI de Linux (`abi-linux clock` en `headless_runner.py`):
 
-1. `run abi-linux azar` lee 64 bytes cinco veces (getrandom con y sin GRND_RANDOM,
+1. `run abi-linux random` lee 64 bytes cinco veces (getrandom con y sin GRND_RANDOM,
    /dev/urandom dos veces y /dev/random): ninguna lectura se repite ni es todo ceros, y la
    proporción de unos es la del azar. El hijo que lanza con fork+execve también sale bien.
 2. `AT_RANDOM` distinto en cada `execve`: se lanza dos veces y se juntan los cuatro valores (dos
@@ -22,7 +22,7 @@ import time
 READS_LABEL = "T-059: getrandom, /dev/urandom y /dev/random dan bytes del CSPRNG que no se repiten"
 AT_RANDOM_LABEL = "T-059: AT_RANDOM distinto en cada execve (cuatro procesos, por run y por execve)"
 SEED_LABEL = "T-059: el CSPRNG se siembra con RDSEED o RDRAND si la CPU los tiene (si no, jitter del TSC)"
-COMMAND = "run abi-linux azar"
+COMMAND = "run abi-linux random"
 CHECKS = 3
 
 AT_RANDOM_RE = re.compile(r"\[T059\] AT_RANDOM=([0-9a-f]{32}) pid=\d+ via=(create|execve)")

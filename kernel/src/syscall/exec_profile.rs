@@ -54,7 +54,7 @@ pub static LIFE_SYS_CYCLES: AtomicU64 = AtomicU64::new(0);
 pub static LIFE_BKL_CYCLES: AtomicU64 = AtomicU64::new(0);
 pub static LIFE_EXIT_N: AtomicU64 = AtomicU64::new(0);
 pub static LIFE_EXIT_CYCLES: AtomicU64 = AtomicU64::new(0);
-/// [2.2.0] /proc/sys/portix/perfil_vida. El reparto por syscall cuesta en
+/// [2.2.0] /proc/sys/portix/life_profile. El reparto por syscall cuesta en
 /// CADA syscall Linux tres `rdtsc` y tres sumas atómicas (con KVM en Intel,
 /// buena parte de los ~300 ciclos de la envoltura de getppid): sólo lo
 /// enciende quien lo va a leer (`portix-bench forkexec`).

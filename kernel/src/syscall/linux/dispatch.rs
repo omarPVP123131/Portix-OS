@@ -54,7 +54,7 @@ pub extern "C" fn linux_syscall_dispatch(
     // [T-058, RFC-0012 §3] Frontera: un proceso nativo por la puerta de Linux.
     if !abi_gate::check(abi_gate::ABI_LINUX, num) { return SyscallResult(-38i64 as u64, 0); }
     if let Some(r) = try_bkl_free_syscall(num, a1, a2, a3, a4, a5, current_rsp) { return r; }
-    // [2.2.0] Reparto del tramo "vida": sólo con /proc/sys/portix/perfil_vida.
+    // [2.2.0] Reparto del tramo "vida": sólo con /proc/sys/portix/life_profile.
     let life = exec_profile::life_active();
     let t_life0 = if life { exec_profile::tsc() } else { 0 };
     // [Trazador] Trazador de llamadas al sistema (ABI Linux x86_64).

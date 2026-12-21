@@ -41,14 +41,14 @@ fn competitor(mode: &str, ini: u64, ms: u64) -> i32 {
     let mut h = 0x9e3779b97f4a7c15u64;
     // Huecos entre dos lecturas del reloj: tiempo que A pasó fuera de la CPU.
     let (mut prev, mut max_gap, mut outside, mut gaps) = (ini, 0u64, 0u64, 0u64);
-    // "lectura": read de 256 KB de /dev/zero, casi todo el tiempo dentro del núcleo.
-    let fd = if mode == "lectura" { portix_rt::syscall::sys_open(b"/dev/zero\0".as_ptr(), 0) as i32 } else { -1 };
-    let mut buf: Vec<u8> = if mode == "lectura" { alloc::vec![1u8; 256 * 1024] } else { Vec::new() };
+    // "read": read de 256 KB de /dev/zero, casi todo el tiempo dentro del núcleo.
+    let fd = if mode == "read" { portix_rt::syscall::sys_open(b"/dev/zero\0".as_ptr(), 0) as i32 } else { -1 };
+    let mut buf: Vec<u8> = if mode == "read" { alloc::vec![1u8; 256 * 1024] } else { Vec::new() };
     loop {
-        if mode == "lectura" {
+        if mode == "read" {
             let _ = portix_rt::syscall::sys_read(fd, buf.as_mut_ptr(), buf.len());
             rounds += 1;
-        } else if mode == "calculo" {
+        } else if mode == "compute" {
             // Mira el reloj cada 2^14 vueltas: casi todo el tiempo en anillo 3.
             for _ in 0..(1u64 << 14) { h = core::hint::black_box(h.rotate_left(5) ^ rounds); rounds += 1; }
         } else {
@@ -122,14 +122,14 @@ pub(super) fn measure_preemption(mode: &str, meter: &str) -> i32 {
     let t_ini = mono_ms();
     let mut children = [0i64; 2];
     let mut k = 0;
-    if mode != "nada" {
+    if mode != "none" {
         let a = sys_fork();
         if a == 0 { sys_exit(competitor(mode, t_ini, 3000)); }
         let _ = portix_rt::syscall::sys_sched_setaffinity(a, 8, &mascara);
         children[k] = a; k += 1;
     }
     let b = sys_fork();
-    if b == 0 { sys_exit(if meter == "activo" { busy_meter(t_ini, 3000) } else { wakeup_meter(100, 10, t_ini) }); }
+    if b == 0 { sys_exit(if meter == "busy" { busy_meter(t_ini, 3000) } else { wakeup_meter(100, 10, t_ini) }); }
     let _ = portix_rt::syscall::sys_sched_setaffinity(b, 8, &mascara);
     children[k] = b; k += 1;
     for i in 0..k {

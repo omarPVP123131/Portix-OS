@@ -57,43 +57,43 @@ CARGAS = [
     ("elf_echo", "run echo hola-perfil", None, 120),
     ("bench", "bench", None, 300),
     # [2.2.0] 2000 idas y vueltas de 1 byte entre dos procesos: salidas por vuelta.
-    ("tuberia", f"run portix-bench tuberia {2000}", "[TUBERIA", 300),
+    ("tuberia", f"run portix-bench pipe {2000}", "[TUBERIA", 300),
     # [2.2.0] La misma con un aviso a virtio-console por línea (como antes de
     # agrupar, /proc/sys/portix/console_batch_us = 0): 2 trazas SCHED por vuelta.
     ("tuberia_sin_agrupar",
-     "run sh -c 'echo 0 > /proc/sys/portix/console_batch_us && /bin/portix-bench tuberia 2000; "
+     "run sh -c 'echo 0 > /proc/sys/portix/console_batch_us && /bin/portix-bench pipe 2000; "
      "echo 1000 > /proc/sys/portix/console_batch_us'", "[TUBERIA", 300),
     # [2.2.0] La misma, con cada proceso fijado a una CPU: cada espera era un
     # `hlt` despertado por IPI (lo que acababa haciendo px-bench en la línea base).
     # Sin y con el sondeo antes de dormir (/proc/sys/portix/pipe_poll_us), en la
     # misma VM: la CI alterna Intel y AMD y sólo así la comparación es justa.
     ("tuberia_cruzada_sin_sondeo",
-     "run sh -c 'echo 0 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench tuberia 2000 cruzada'", "[TUBERIA", 300),
+     "run sh -c 'echo 0 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench pipe 2000 cross'", "[TUBERIA", 300),
     ("tuberia_cruzada",
-     "run sh -c 'echo 100 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench tuberia 2000 cruzada'", "[TUBERIA", 300),
+     "run sh -c 'echo 100 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench pipe 2000 cross'", "[TUBERIA", 300),
     # [2.2.0] fork + execve + waitpid con el reparto de execve por fases
     # (/proc/exec_profile): primero /bin/true (9 KiB) y luego el px-bench de la
     # línea base (estático de glibc, ~900 KiB), que se copia en /root de la
     # copia del disco (T-029: no va en la imagen). Las dos van en un aviso.
     ("forkexec_true", "run portix-bench forkexec 200", "[FORKEXEC-", 300),
-    ("forkexec", f"run portix-bench forkexec 200 {BANCO_INVITADO} --nada", "[FORKEXEC-", 300),
+    ("forkexec", f"run portix-bench forkexec 200 {BANCO_INVITADO} --noop", "[FORKEXEC-", 300),
     # [2.2.0] La misma, larga, con muestras del RIP de las dos CPU por el monitor
     # (`info registers -a` cada ~2 ms): en qué función se va la vida de px-bench
     # (código de usuario sin syscalls ni fallos de página) con KVM.
-    ("forkexec_muestras", f"run portix-bench forkexec 1500 {BANCO_INVITADO} --nada", "[FORKEXEC-", 300),
+    ("forkexec_muestras", f"run portix-bench forkexec 1500 {BANCO_INVITADO} --noop", "[FORKEXEC-", 300),
     ("test_posix", "run test_posix", "ALL POSIX TESTS COMPLETED", 900),
     # [2.2.0] Escalado con dos CPU (cómputo, getppid, stat y fallos de página):
     # uno solo frente a dos a la vez y esperas del cerrojo grande del núcleo.
     # Va en el aviso de `syscall` (cupo de 10 avisos por paso), justo antes.
-    ("escala", "run portix-bench escala 200000", "[ESCALA] fin", 300),
+    ("escala", "run portix-bench scale 200000", "[ESCALA] fin", 300),
     # [2.2.0] munmap y fork+exit del mismo proceso antes y después de 130 000
     # páginas de mmap/munmap de 1 MiB: deben quedarse planos (antes crecían con
     # las tablas vacías que munmap no liberaba). También en el aviso de `syscall`.
-    ("munmap", "run portix-bench escala 200000 munmap", "[ESCALA] fin", 300),
+    ("munmap", "run portix-bench scale 200000 munmap", "[ESCALA] fin", 300),
     # [2.2.0] fork de un proceso con 1, 16 y 64 MiB de memoria anónima tocada:
     # fork + exit, escribir con el hijo vivo y tras salir, y que cada proceso
     # vea sólo lo suyo. También en el aviso de `syscall`.
-    ("bifurcar", "run portix-bench escala 200000 bifurcar", "[ESCALA] fin", 300),
+    ("bifurcar", "run portix-bench scale 200000 fork", "[ESCALA] fin", 300),
     # [2.2.0] Desglose de una syscall vacía (hardware, marco, Rust, envoltura,
     # cuerpo): de dónde salen los ~950 ciclos de getppid en Intel. Va la última:
     # en AMD (run 47468269066) no terminó y dejó una CPU con el GS cambiado.
@@ -104,14 +104,14 @@ CARGAS = [
     ("meta_muestras", "run portix-bench meta 200000 /root", "[META] ciclos", 300),
     # Lo mismo de una en una (sólo en local: `--carga meta_stat` etc.).
     ("meta_stat_muestras", "run portix-bench meta 2000000 /root stat", "[META] ciclos", 300),
-    ("meta_abrir_muestras", "run portix-bench meta 1000000 /root abrir", "[META] ciclos", 300),
-    ("meta_crear_muestras", "run portix-bench meta 20000 /root crear", "[META] ciclos", 300),
+    ("meta_abrir_muestras", "run portix-bench meta 1000000 /root open", "[META] ciclos", 300),
+    ("meta_crear_muestras", "run portix-bench meta 20000 /root create", "[META] ciclos", 300),
     # [2.2.0] munmap del padre antes y después de unos fork (sólo en local).
-    ("munmap_muestras", "run portix-bench escala 200000 munmap", "[ESCALA] fin", 300),
+    ("munmap_muestras", "run portix-bench scale 200000 munmap", "[ESCALA] fin", 300),
     # Va en el aviso de `fichero` (cupo de 10 avisos por paso).
     # [2.2.0] 16 MiB en bloques de 64 KiB + fsync (lo que mide px-bench), con el
     # reparto del tiempo entre el ext2 y el IDE (/proc/disk_profile).
-    ("fichero", "run portix-bench fichero 16 2", "[FICHERO] fin", 300),
+    ("fichero", "run portix-bench file 16 2", "[FICHERO] fin", 300),
 ]
 # Cargas cortas que van juntas en un solo aviso de la CI (la última lo emite).
 CARGAS_BASICAS = ("reposo", "help", "ls_bin", "elf_echo", "bench")

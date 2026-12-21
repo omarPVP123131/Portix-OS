@@ -1,7 +1,7 @@
-// userland/bin/abi-linux/src/random.rs — `abi-linux azar`: el CSPRNG del núcleo visto desde un binario de Linux.
+// userland/bin/abi-linux/src/random.rs — `abi-linux random`: el CSPRNG del núcleo visto desde un binario de Linux.
 //
 // [T-059, RFC-0007] Imprime su AT_RANDOM (lo puso `process_create`, el camino de `run`) y
-// lanza con fork+execve un hijo, `abi-linux azar-hijo`, que imprime el suyo (lo pone
+// lanza con fork+execve un hijo, `abi-linux random-child`, que imprime el suyo (lo pone
 // `execve`). Lee 64 bytes cinco veces, por getrandom (318, con y sin GRND_RANDOM),
 // /dev/urandom dos veces y /dev/random: no se repite ninguna lectura, ninguna es todo
 // ceros y la proporción de unos es la de bytes al azar. También dice si la CPU tiene
@@ -75,12 +75,12 @@ fn read_device(path: &[u8], buf: &mut [u8]) -> i64 {
     n
 }
 
-/// `abi-linux azar-hijo`: el hijo que lanzó `check` con execve.
+/// `abi-linux random-child`: el hijo que lanzó `check` con execve.
 pub fn child(envp: *const *const u8) -> i32 {
     if print_at_random(envp, "execve") { 0 } else { 1 }
 }
 
-/// `abi-linux azar`.
+/// `abi-linux random`.
 pub fn check(envp: *const *const u8) -> i32 {
     let own = print_at_random(envp, "create");
     let leaf1 = core::arch::x86_64::__cpuid(1);
@@ -112,7 +112,7 @@ pub fn check(envp: *const *const u8) -> i32 {
 
     // El hijo: fork y execve de este mismo programa (el camino de exec.rs).
     let path = b"/bin/abi-linux\0";
-    let arg1 = b"azar-hijo\0";
+    let arg1 = b"random-child\0";
     let argv = [path.as_ptr(), arg1.as_ptr(), core::ptr::null()];
     let pid = unsafe { linux_syscall(57, 0, 0, 0) };
     if pid == 0 {

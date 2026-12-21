@@ -312,7 +312,7 @@ pub(crate) fn t163_probe_credentials(_r: i32) -> u32 {
 pub(crate) fn t163_probe_proc(_r: i32) -> u32 {
     use portix_rt::syscall as sc;
     let mut f = 0u32;
-    let nodes: [&[u8]; 4] = [b"/proc/syscalls\0", b"/proc/sys/portix/traza\0", b"/proc/profiler\0", b"/proc/dbg\0"];
+    let nodes: [&[u8]; 4] = [b"/proc/syscalls\0", b"/proc/sys/portix/serial_trace\0", b"/proc/profiler\0", b"/proc/dbg\0"];
     let mut res = [0i64; 4];
     for (i, n) in nodes.iter().enumerate() {
         res[i] = sc::sys_open(n.as_ptr(), 1); // O_WRONLY

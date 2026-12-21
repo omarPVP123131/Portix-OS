@@ -134,7 +134,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         // sin contarlo, así que un proceso que vive en syscalls (un bucle de
         // `clock_gettime`, `read` de /dev/zero) casi nunca agotaba su rodaja y
         // dejaba sin CPU a los demás de la misma CPU: medido con
-        // `portix-bench desalojo` y TEST 4932, el otro proceso no corría hasta
+        // `portix-bench preemption` y TEST 4932, el otro proceso no corría hasta
         // que el bucle terminaba (2 s de espera). Ahora cuenta (tiempo de sistema) y, agotada la rodaja,
         // se marca `replanificar`: aquí no se puede cambiar de proceso, pero el
         // retorno de la syscall cede la CPU.

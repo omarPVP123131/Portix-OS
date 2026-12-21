@@ -8,17 +8,17 @@
 //! `SigCgt`), en que los huérfanos desaparecen y en que, mientras espera, no
 //! gasta CPU (TEST 4999 y 5018).
 //!
-//! [T-112 L2] Además abre el escritorio: lanza `/bin/portix-wm --sesion` y lo
+//! [T-112 L2] Además abre el escritorio: lanza `/bin/portix-wm --session` y lo
 //! vigila.
 //!   * Si se cierra a propósito (sale con 0, por ejemplo con «Salir»), no lo
 //!     vuelve a abrir: queda la consola de texto del núcleo con un aviso.
 //!   * Si muere de otra forma, lo abre otra vez. Tras 3 fallos en un minuto deja
 //!     de intentarlo y avisa por la consola.
-//!   * La orden `escritorio` de la consola le manda SIGUSR1: vuelve a intentarlo
+//!   * La orden `desktop` de la consola le manda SIGUSR1: vuelve a intentarlo
 //!     desde cero.
 //!
 //! [T-229] Antes de abrir el escritorio aplica la distribución de teclado guardada
-//! (`/etc/portix/keyboard`, la que se elige en la barra de portix-wm). `init --teclado`
+//! (`/etc/portix/keyboard`, la que se elige en la barra de portix-wm). `init --keyboard`
 //! hace solo ese paso y sale: 0 si la aplicó.
 //!
 //! Solo escribe en la consola en esos casos (una línea): el resto del tiempo
@@ -42,7 +42,7 @@ const ANY_CHILD: i32 = -1;
 /// El escritorio y sus argumentos.
 const DESKTOP_BIN: &[u8] = b"/bin/portix-wm\0";
 const ARG0: &[u8] = b"portix-wm\0";
-const ARG_SESSION: &[u8] = b"--sesion\0";
+const ARG_SESSION: &[u8] = b"--session\0";
 /// Fallos seguidos que se reintentan dentro de `FAILURE_WINDOW_MS`; al llegar a este número, se para.
 const MAX_FAILURES: usize = 3;
 const FAILURE_WINDOW_MS: u64 = 60_000;
@@ -72,12 +72,12 @@ fn apply_saved_layout() -> bool {
     }
 }
 
-/// ¿Es `--teclado` el primer argumento?
+/// ¿Es `--keyboard` el primer argumento?
 fn layout_only(argc: i32, argv: *const *const u8) -> bool {
     if argc < 2 || argv.is_null() { return false; }
     let arg = unsafe { *argv.add(1) };
     if arg.is_null() { return false; }
-    let expected = b"--teclado\0";
+    let expected = b"--keyboard\0";
     (0..expected.len()).all(|i| unsafe { *arg.add(i) } == expected[i])
 }
 

@@ -115,7 +115,7 @@ fn response_complete(r: &[u8]) -> bool {
     match cl { Some(n) => r.len() >= sep + 4 + n, None => false }
 }
 
-/// `--udp-eco-local=PUERTO`: un datagrama a 127.0.0.1:PUERTO y otro a [::1]:PUERTO desde el
+/// `--udp-local-echo=PUERTO`: un datagrama a 127.0.0.1:PUERTO y otro a [::1]:PUERTO desde el
 /// mismo socket ligado a PUERTO; ambos deben volver por el bucle local del nucleo con su origen real.
 fn udp_eco_local(port: u16) -> i32 {
     use portix_rt::net::UdpSocket;
@@ -152,22 +152,22 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
 fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
     let mut raw_url = "http://10.0.2.2/";
     let mut out_file: Option<String> = None;
-    // [TLS-RESUMED] `--reanudar`: tras la descarga, segunda conexion con el
-    // ticket PSK recibido. `--tls-eco`: prueba de KeyUpdate contra un servidor
+    // [TLS-RESUMED] `--resume`: tras la descarga, segunda conexion con el
+    // ticket PSK recibido. `--tls-echo`: prueba de KeyUpdate contra un servidor
     // TLS 1.3 de eco (sin HTTP).
     let mut resume = false;
     let mut tls_eco = false;
-    // mTLS: `--cert-cliente` presenta /etc/ssl/certs/client.crt + /etc/ssl/private/client.key
+    // mTLS: `--client-cert` presenta /etc/ssl/certs/client.crt + /etc/ssl/private/client.key
     let mut client_cert = false;
     let mut local_server_ident: &str = "p256";
-    // `--cert-cliente=rsa|ed25519` elige otra identidad (/etc/ssl/certs/client-rsa.crt, client-ed25519.crt)
+    // `--client-cert=rsa|ed25519` elige otra identidad (/etc/ssl/certs/client-rsa.crt, client-ed25519.crt)
     let mut cert_kind: &str = "p256";
-    // `--pausa-ms N`: tras conectar, espera N ms antes de enviar (permite al
+    // `--pause-ms N`: tras conectar, espera N ms antes de enviar (permite al
     // banco de pruebas retener la red y observar la retransmision TCP real).
     let mut pause_ms: u64 = 0;
     // `-6`: resolver por AAAA (UDP/IPv6 a fec0::3) y conectar por TCP/IPv6
     let mut v6_only = false;
-    // `--con-servidor-local=PUERTO`: lanza (fork+execve) `/bin/httpd --https PUERTO 1 20`
+    // `--with-local-server=PUERTO`: lanza (fork+execve) `/bin/httpd --https PUERTO 1 20`
     // como hijo y, tras 1,5 s, hace la peticion de la URL contra el; al final waitpid.
     let mut local_server: u16 = 0;
     let mut slow_reader = false;
@@ -194,18 +194,18 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
                                     }
                                 }
                             }
-                        } else if trimmed == "--reanudar" { resume = true;
-                        } else if trimmed == "--tls-eco" { tls_eco = true;
-                        } else if trimmed == "--cert-cliente" { client_cert = true;
-                        } else if let Some(t) = trimmed.strip_prefix("--cert-cliente=") { client_cert = true; cert_kind = if t == "rsa" { "rsa" } else if t == "ed25519" { "ed25519" } else { "p256" };
+                        } else if trimmed == "--resume" { resume = true;
+                        } else if trimmed == "--tls-echo" { tls_eco = true;
+                        } else if trimmed == "--client-cert" { client_cert = true;
+                        } else if let Some(t) = trimmed.strip_prefix("--client-cert=") { client_cert = true; cert_kind = if t == "rsa" { "rsa" } else if t == "ed25519" { "ed25519" } else { "p256" };
                         } else if trimmed == "-6" { v6_only = true;
-                        } else if let Some(v) = trimmed.strip_prefix("--con-servidor-local=") {
+                        } else if let Some(v) = trimmed.strip_prefix("--with-local-server=") {
                             // PUERTO[:p256|rsa|ed25519] — identidad TLS del servidor local
                             let (pv, iv) = match v.find(':') { Some(i) => (&v[..i], &v[i + 1..]), None => (v, "p256") };
                             local_server = pv.parse().unwrap_or(0); local_server_ident = if iv == "rsa" { "rsa" } else if iv == "ed25519" { "ed25519" } else { "p256" };
-                        } else if trimmed == "--lector-lento" { slow_reader = true;
-                        } else if let Some(v) = trimmed.strip_prefix("--udp-eco-local=") { return udp_eco_local(v.parse().unwrap_or(0));
-                        } else if let Some(v) = trimmed.strip_prefix("--pausa-ms=") { pause_ms = v.parse().unwrap_or(0);
+                        } else if trimmed == "--slow-reader" { slow_reader = true;
+                        } else if let Some(v) = trimmed.strip_prefix("--udp-local-echo=") { return udp_eco_local(v.parse().unwrap_or(0));
+                        } else if let Some(v) = trimmed.strip_prefix("--pause-ms=") { pause_ms = v.parse().unwrap_or(0);
                         } else if !trimmed.starts_with('-') {
                             raw_url = trimmed;
                         }

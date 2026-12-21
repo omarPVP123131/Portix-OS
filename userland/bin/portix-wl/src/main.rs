@@ -25,7 +25,7 @@ fn usage() {
     println!("  --once    termina cuando se cierra el primer cliente");
     println!("  --client  lanza el cliente de prueba interno");
     println!("  --exec    lanza <ruta> como cliente");
-    println!("  --simular-wm  bucle del WM sin pantalla (prueba T-249)");
+    println!("  --simulate-wm  bucle del WM sin pantalla (prueba T-249)");
 }
 
 #[no_mangle]
@@ -51,7 +51,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
             b"--gl" => gl = true,
             b"--once" => once = true,
             b"--client" => client = true,
-            b"--simular-wm" => simulate_wm = true,
+            b"--simulate-wm" => simulate_wm = true,
             b"--exec" => {
                 index += 1;
                 while index < argc {

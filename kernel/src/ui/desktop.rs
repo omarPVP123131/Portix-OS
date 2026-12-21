@@ -1,7 +1,7 @@
 // ui/escritorio.rs — La sesión de escritorio que lanza `init` y el cambio entre ella y la
 // consola de texto (T-112, parte 2).
 //
-// `init` lanza `portix-wm --sesion` al arrancar. Cuando ese proceso (hijo de init) mapea el
+// `init` lanza `portix-wm --session` al arrancar. Cuando ese proceso (hijo de init) mapea el
 // framebuffer, queda registrado aquí como «la sesión»:
 //
 //   * Ctrl+Alt+F2 (o un programa que toma la pantalla desde la consola): la sesión se para con

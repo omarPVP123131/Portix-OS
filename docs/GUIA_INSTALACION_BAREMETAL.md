@@ -104,7 +104,7 @@ ISO guarda en él lo que escribas. Para un sistema persistente sin ISO, graba
 2. En la VM de referencia (QEMU sin KVM) el escritorio está listo en unos 40 s.
 3. **Ctrl+Alt+F2** pasa a la consola de texto (prompt `root@portix:`) y
    **Ctrl+Alt+F1** vuelve al escritorio. En la consola, **Ctrl+Alt+T** abre GNU
-   bash 5.2 a pantalla completa y `ayuda` da la lista de órdenes. Detalles en
+   bash 5.2 a pantalla completa y `portix-help` da la lista de órdenes. Detalles en
    [`BASH_Y_TERMINAL.md`](BASH_Y_TERMINAL.md).
 
 ### Instalar en un disco
@@ -118,11 +118,11 @@ install 1 confirm        # BORRA el disco 1 y escribe Portix (BIOS + UEFI)
 ```
 
 En el escritorio `portix-wm`, el menú de inicio tiene **«Instalar en un disco»**:
-un asistente que lista los discos, pide el número y que escribas `confirmar`, e
+un asistente que lista los discos, pide el número y que escribas `confirm`, e
 instala mientras el escritorio sigue respondiendo. **«Consola de recuperación»**
-abre `recuperacion`, donde se escriben las mismas órdenes (`install`,
+abre `recovery`, donde se escriben las mismas órdenes (`install`,
 `persistence`, `dmesg`, `debug`; `help` las lista). Las dos usan
-`/dev/recuperacion` y son solo para root.
+`/dev/recovery` y son solo para root.
 
 Copia el área de arranque, la ESP y la raíz viva (con tus cambios). No hay
 gestor de dual-boot: **el disco entero se borra**. Mientras copia, no guardes

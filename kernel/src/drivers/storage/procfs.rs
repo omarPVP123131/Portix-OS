@@ -67,7 +67,7 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "sys/portix/console_batch_us" {
         return Some((ProcFileType::ConsoleBatchUs, false));
     }
-    if rel == "sys/portix/perfil_vida" {
+    if rel == "sys/portix/life_profile" {
         return Some((ProcFileType::LifeProfile, false));
     }
     if rel == "net/tcp" {
@@ -76,7 +76,7 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "net/dev" {
         return Some((ProcFileType::NetDev, false));
     }
-    if rel == "sys/portix/traza" {
+    if rel == "sys/portix/serial_trace" {
         return Some((ProcFileType::SerialTrace, false));
     }
     if rel == "sys/portix/process_traces" {
@@ -213,7 +213,7 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
 pub fn node_name(ft: ProcFileType) -> &'static str {
     match ft {
         ProcFileType::SyscallTrace => "syscalls",
-        ProcFileType::SerialTrace => "traza",
+        ProcFileType::SerialTrace => "serial_trace",
         ProcFileType::ProcessTraces => "process_traces",
         ProcFileType::DirtyExpire => "dirty_expire_centisecs",
         ProcFileType::DropCaches => "drop_caches",
@@ -222,7 +222,7 @@ pub fn node_name(ft: ProcFileType) -> &'static str {
         ProcFileType::AbiMode => "abi",
         ProcFileType::BklFree => "bkl_free",
         ProcFileType::ConsoleBatchUs => "console_batch_us",
-        ProcFileType::LifeProfile => "perfil_vida",
+        ProcFileType::LifeProfile => "life_profile",
         ProcFileType::CpuProfiler => "profiler",
         ProcFileType::Frames => "frames",
         ProcFileType::DebugChannel => "dbg",
@@ -281,12 +281,12 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
     } else if p == "/proc/sys/portix" {
         entries.push((String::from("."), true));
         entries.push((String::from(".."), true));
-        entries.push((String::from("traza"), false));
+        entries.push((String::from("serial_trace"), false));
         entries.push((String::from("process_traces"), false));
         entries.push((String::from("pipe_poll_us"), false));
         entries.push((String::from("bkl_free"), false));
         entries.push((String::from("console_batch_us"), false));
-        entries.push((String::from("perfil_vida"), false));
+        entries.push((String::from("life_profile"), false));
         entries.push((String::from("keyboard"), false));
         entries.push((String::from("abi"), false));
     } else if p == "/proc/sys/vm" {

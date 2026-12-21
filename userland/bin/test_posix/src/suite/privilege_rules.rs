@@ -1,4 +1,4 @@
-//! Planificación, montajes, discos NVMe, AF_UNIX, atributos extendidos, Wayland, pty, /dev/recuperacion y kill con la regla de Linux (TEST 4945 a 4955, 4987, 4988 y 5007 a 5031).
+//! Planificación, montajes, discos NVMe, AF_UNIX, atributos extendidos, Wayland, pty, /dev/recovery y kill con la regla de Linux (TEST 4945 a 4955, 4987, 4988 y 5007 a 5031).
 //!
 //! Separado de `main.rs` sin cambios en el código (T-270).
 
@@ -677,20 +677,20 @@ pub(crate) fn run() {
         Ok(r) => println!("[TEST 5029] OPOST y ONLCR en la salida del pty: {}", r),
         Err(e) => println!("[TEST 5029] FAIL: {}", e),
     }
-    // [T-111 L3, RFC-0015] TEST 5030: /dev/recuperacion. root escribe una orden
-    // (persistencia, dmesg, ayuda, una desconocida, install en un disco que no
+    // [T-111 L3, RFC-0015] TEST 5030: /dev/recovery. root escribe una orden
+    // (persistence, dmesg, help, una desconocida, install en un disco que no
     // existe) y lee su salida del mismo dispositivo; la salida es del sistema
-    // (otra apertura la lee: `echo … > /dev/recuperacion; cat /dev/recuperacion`)
+    // (otra apertura la lee: `echo … > /dev/recovery; cat /dev/recovery`)
     // y leer no bloquea. Antes esas órdenes sólo existían en la consola del núcleo.
     match t111_recovery_commands() {
-        Ok(r) => println!("[TEST 5030] /dev/recuperacion ejecuta la orden escrita y devuelve su salida: {}", r),
+        Ok(r) => println!("[TEST 5030] /dev/recovery ejecuta la orden escrita y devuelve su salida: {}", r),
         Err(e) => println!("[TEST 5030] FAIL: {}", e),
     }
-    // [T-111 L3, RFC-0015] TEST 5031: /dev/recuperacion es sólo de root:
+    // [T-111 L3, RFC-0015] TEST 5031: /dev/recovery es sólo de root:
     // crw------- en stat; otro usuario no lo abre (EACCES) y un descriptor
     // heredado tras bajar a uid 1001 no escribe ni lee (EPERM).
     match t111_recovery_root_only() {
-        Ok(r) => println!("[TEST 5031] /dev/recuperacion solo para root: {}", r),
+        Ok(r) => println!("[TEST 5031] /dev/recovery solo para root: {}", r),
         Err(e) => println!("[TEST 5031] FAIL: {}", e),
     }
 

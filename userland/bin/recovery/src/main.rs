@@ -1,14 +1,14 @@
-// recuperacion — consola de recuperación de Portix (T-111 L3, RFC-0015)
+// recovery — consola de recuperación de Portix (T-111 L3, RFC-0015)
 //
 // Las órdenes de mantenimiento del núcleo (instalar en un disco, persistencia, registro del
-// núcleo, trazas) desde una terminal, por /dev/recuperacion (sólo root): se escribe la orden y se
+// núcleo, trazas) desde una terminal, por /dev/recovery (sólo root): se escribe la orden y se
 // lee la salida del mismo dispositivo.
 //
-//   recuperacion                 consola: una orden por línea («ayuda», «salir»)
-//   recuperacion instalar        asistente: elige el disco, confirma e instala
-//   recuperacion ORDEN [ARGS]    una sola orden (p. ej. `recuperacion dmesg -g ext2`)
+//   recovery                     consola: una orden por línea («help», «exit»)
+//   recovery install             asistente: elige el disco, confirma e instala
+//   recovery ORDEN [ARGS]        una sola orden (p. ej. `recovery dmesg -g ext2`)
 //
-// Las órdenes largas (`install N confirmar`, `persistencia crear N confirmar`) las escribe un
+// Las órdenes largas (`install N confirm`, `persistence create N confirm`) las escribe un
 // proceso hijo, que se queda en su `write` mientras dura la copia; el padre va leyendo el
 // progreso del dispositivo y lo pinta. El núcleo suelta su cerrojo grande cada MiB copiado: la
 // terminal y el escritorio siguen respondiendo.
@@ -23,7 +23,7 @@ use alloc::vec::Vec;
 use portix_rt::syscall as sc;
 use portix_rt::{eprintln, print, println};
 
-const DEVICE: &[u8] = b"/dev/recuperacion\0";
+const DEVICE: &[u8] = b"/dev/recovery\0";
 const O_RDWR: u32 = 2;
 const WNOHANG: i32 = 1;
 
@@ -32,8 +32,8 @@ fn open_device() -> Result<i32, String> {
     match fd {
         f if f >= 0 => Ok(f as i32),
         -13 | -1 => Err(String::from("hace falta ser root (Administrador) para usar la recuperacion")),
-        -2 => Err(String::from("este nucleo no tiene /dev/recuperacion")),
-        e => Err(alloc::format!("no se pudo abrir /dev/recuperacion (error {})", e)),
+        -2 => Err(String::from("este nucleo no tiene /dev/recovery")),
+        e => Err(alloc::format!("no se pudo abrir /dev/recovery (error {})", e)),
     }
 }
 
@@ -84,7 +84,7 @@ fn run_command(fd: i32, command: &str, show: bool) -> Result<String, String> {
     if pid == 0 {
         let r = sc::sys_write(fd, command.as_ptr(), command.len());
         if r < 0 {
-            eprintln!("recuperacion: {}", error_message(r));
+            eprintln!("recovery: {}", error_message(r));
             sc::sys_exit(1);
         }
         sc::sys_exit(0);
@@ -135,14 +135,14 @@ fn ask(text: &str) -> Option<String> {
 /// La consola: una orden por línea.
 fn console(fd: i32) -> i32 {
     println!("Consola de recuperacion de Portix");
-    println!("Escribe una orden (\"ayuda\" para verlas, \"salir\" para terminar).");
+    println!("Escribe una orden (\"help\" para verlas, \"exit\" para terminar).");
     loop {
-        let Some(line) = ask("recuperacion> ") else { println!(); return 0; };
+        let Some(line) = ask("recovery> ") else { println!(); return 0; };
         match line.as_str() {
             "" => continue,
-            "salir" | "exit" | "quit" => return 0,
-            "instalar" => { install_wizard(fd); }
-            command => if let Err(e) = run_command(fd, command, true) { println!("recuperacion: {}", e); },
+            "exit" | "quit" => return 0,
+            "install" => { install_wizard(fd); }
+            command => if let Err(e) = run_command(fd, command, true) { println!("recovery: {}", e); },
         }
     }
 }
@@ -154,7 +154,7 @@ fn install_wizard(fd: i32) -> i32 {
     println!();
     let list = match run_command(fd, "install", false) {
         Ok(s) => s,
-        Err(e) => { println!("recuperacion: {}", e); return 1; }
+        Err(e) => { println!("recovery: {}", e); return 1; }
     };
     for l in list.lines() {
         if l.starts_with("Uso:") || l.starts_with("Instala Portix") { continue; }
@@ -173,15 +173,15 @@ fn install_wizard(fd: i32) -> i32 {
     }
     let notice = match run_command(fd, &alloc::format!("install {}", disk), false) {
         Ok(s) => s,
-        Err(e) => { println!("recuperacion: {}", e); return 1; }
+        Err(e) => { println!("recovery: {}", e); return 1; }
     };
     if !notice.contains("Para continuar") {
         print!("{}", notice);
         return 1;
     }
     for l in notice.lines().filter(|l| !l.starts_with("Para continuar")) { println!("{}", l); }
-    let Some(si) = ask(&alloc::format!("Escribe confirmar para borrar el disco {} e instalar (Intro para cancelar): ", disk)) else { return 1; };
-    if si != "confirmar" {
+    let Some(si) = ask(&alloc::format!("Escribe confirm para borrar el disco {} e instalar (Intro para cancelar): ", disk)) else { return 1; };
+    if si != "confirm" {
         println!("Cancelado: no se ha tocado ningun disco.");
         return 0;
     }
@@ -189,7 +189,7 @@ fn install_wizard(fd: i32) -> i32 {
     match run_command(fd, &alloc::format!("install {} confirm", disk), true) {
         Ok(s) if s.contains("Instalacion completada") => 0,
         Ok(_) => 1,
-        Err(e) => { println!("recuperacion: {}", e); 1 }
+        Err(e) => { println!("recovery: {}", e); 1 }
     }
 }
 
@@ -205,13 +205,13 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     let args: Vec<String> = (1..argc.max(1) as usize).map(|i| unsafe { argument(argv, i) }).collect();
     let fd = match open_device() {
         Ok(fd) => fd,
-        Err(e) => { eprintln!("recuperacion: {}", e); return 1; }
+        Err(e) => { eprintln!("recovery: {}", e); return 1; }
     };
     let code = match args.first().map(|s| s.as_str()) {
         None => console(fd),
-        Some("instalar") if args.len() == 1 => install_wizard(fd),
+        Some("install") if args.len() == 1 => install_wizard(fd),
         Some("-h") | Some("--help") => {
-            println!("Uso: recuperacion [instalar | ORDEN [ARGUMENTOS]]");
+            println!("Uso: recovery [install | ORDEN [ARGUMENTOS]]");
             let _ = run_command(fd, "help", true);
             0
         }
@@ -220,7 +220,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             match run_command(fd, &command, true) {
                 Ok(s) if s.starts_with("Orden desconocida") || s.contains("install: ") => 1,
                 Ok(_) => 0,
-                Err(e) => { eprintln!("recuperacion: {}", e); 1 }
+                Err(e) => { eprintln!("recovery: {}", e); 1 }
             }
         }
     };

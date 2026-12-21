@@ -40,7 +40,7 @@ pub const BOOT_PIECES_PATH: &str = "/usr/lib/portix/arranque.piezas";
 const BOOT_PIECES_MAX_SIZE: usize = 4096;
 const SECTOR: usize = 512;
 const SPAN: usize = 64 * 1024;
-/// [T-111 L3] Cada cuántos tramos (1 MiB) se llama a `ceder`: desde /dev/recuperacion suelta el
+/// [T-111 L3] Cada cuántos tramos (1 MiB) se llama a `ceder`: desde /dev/recovery suelta el
 /// cerrojo grande un tick para que el escritorio siga pintando durante los ~9 s de la copia.
 const SPANS_PER_YIELD: u32 = 16;
 
@@ -199,7 +199,7 @@ pub fn plan() -> Result<(u64, String), String> {
 }
 
 /// Instala en `destino`. `notify` recibe el progreso (una línea por paso); `ceder` se llama cada
-/// MiB copiado (la consola del núcleo no cede; /dev/recuperacion suelta el cerrojo grande).
+/// MiB copiado (la consola del núcleo no cede; /dev/recovery suelta el cerrojo grande).
 pub fn install(dest: usize, notify: &mut dyn FnMut(String), yield_now: &mut dyn FnMut()) -> Result<(), String> {
     let mut yielder = Yielder { yield_now, spans: 0, times: 0 };
     let (needed, source) = plan()?;
@@ -349,7 +349,7 @@ pub fn cmd_install(args: &str) -> Vec<String> {
 }
 
 /// [T-111 L3] `cmd_install` con la salida línea a línea (`salida`, según se produce: el
-/// progreso de la copia sale mientras dura) y `ceder` para `install`. Lo usa /dev/recuperacion.
+/// progreso de la copia sale mientras dura) y `ceder` para `install`. Lo usa /dev/recovery.
 pub fn cmd_install_with(args: &str, output: &mut dyn FnMut(String), yield_now: &mut dyn FnMut()) {
     let mut l = Vec::new();
     let parts: Vec<&str> = args.split_whitespace().collect();

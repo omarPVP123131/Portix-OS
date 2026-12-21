@@ -48,21 +48,21 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let seconds = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(2) } else { 2 };
         return cpu_load(seconds.clamp(1, 30));
     }
-    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "desalojo" {
+    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "preemption" {
         let mode = if _argc >= 3 { arg_str(_argv, 2) } else { "syscall" };
-        let meter = if _argc >= 4 { arg_str(_argv, 3) } else { "dormido" };
+        let meter = if _argc >= 4 { arg_str(_argv, 3) } else { "sleeping" };
         return measure_preemption(mode, meter);
     }
-    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "teclas" {
+    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "keys" {
         let n = if _argc >= 3 { arg_str(_argv, 2).parse::<usize>().unwrap_or(512) } else { 512 };
         return key_burst(n.clamp(1, 8192));
     }
-    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "wm-teclado" {
+    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "wm-keyboard" {
         return wm_keyboard_with_stdin_reader();
     }
-    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "tuberia" {
+    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "pipe" {
         let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(2000) } else { 2000 };
-        let cross = _argc >= 4 && arg_str(_argv, 3) == "cruzada";
+        let cross = _argc >= 4 && arg_str(_argv, 3) == "cross";
         return pipe_round_trips(n.clamp(1, 1_000_000), cross);
     }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "syscall" {
@@ -75,15 +75,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let only = if _argc >= 5 { arg_str(_argv, 4) } else { "" };
         return metadata_ops(n.clamp(5, 10_000_000), dir, only);
     }
-    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "fichero" {
+    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "file" {
         let mib = if _argc >= 3 { arg_str(_argv, 2).parse::<usize>().unwrap_or(16) } else { 16 };
         let rounds = if _argc >= 4 { arg_str(_argv, 3).parse::<u32>().unwrap_or(3) } else { 3 };
         return file_write_breakdown(mib.clamp(1, 256), rounds.clamp(1, 20));
     }
-    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "escala" {
+    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "scale" {
         let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(200_000) } else { 200_000 };
         if _argc >= 4 && arg_str(_argv, 3) == "munmap" { return munmap_after_fork(n.clamp(1000, 10_000_000)); }
-        if _argc >= 4 && arg_str(_argv, 3) == "bifurcar" { return fork_cow(n.clamp(1000, 10_000_000)); }
+        if _argc >= 4 && arg_str(_argv, 3) == "fork" { return fork_cow(n.clamp(1000, 10_000_000)); }
         return scalability(n.clamp(1000, 10_000_000));
     }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "forkexec" {
@@ -101,7 +101,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ─────────────────────────────────────────────────────────────────────
     println!("======================================================================");
     println!("  PORTIX-BENCH — mediciones TSC desde Ring 3 (sin estimaciones)");
-    println!("  modos: portix-bench [cpu [s]] [forkexec [N] [ruta [args]]] [teclas [N]] [wm-teclado] [tuberia [N] [cruzada]] [syscall [N]] [meta [N] [dir] [stat|abrir|crear]] [fichero [MiB] [vueltas]] [escala [N]]");
+    println!("  modos: portix-bench [cpu [s]] [forkexec [N] [ruta [args]]] [keys [N]] [wm-keyboard] [pipe [N] [cross]] [syscall [N]] [meta [N] [dir] [stat|open|create]] [file [MiB] [vueltas]] [scale [N] [munmap|fork]] [preemption [syscall|read|compute|none] [sleeping|busy]]");
     println!("======================================================================\n");
 
     // 1. Ida y vuelta de syscall (100 000 getpid)

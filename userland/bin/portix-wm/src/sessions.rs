@@ -15,7 +15,7 @@ pub const CEL_TEXT_Y: usize = 4;
 pub(super) struct Sessions {
     pub(super) terminal: Option<pty_session::PtySession>,
     pub(super) editor: Option<pty_session::PtySession>,
-    /// [T-111 L3] /bin/recuperacion (consola o asistente de instalación).
+    /// [T-111 L3] /bin/recovery (consola o asistente de instalación).
     pub(super) recovery: Option<pty_session::PtySession>,
     /// Entorno del gestor, que heredan bash y nano.
     pub(super) envp: *const *const u8,
@@ -51,17 +51,17 @@ impl Sessions {
         }
     }
 
-    /// Abre /bin/recuperacion en su ventana: la consola o, con `instalar`, el asistente. Con una
+    /// Abre /bin/recovery en su ventana: la consola o, con `install`, el asistente. Con una
     /// abierta no lanza otra (la instalación en marcha no se corta).
     pub(super) fn open_recovery(&mut self, win: &Window, install: bool) {
         if let Some(s) = self.recovery.as_mut().filter(|s| s.alive) {
             println!("[WM-RECUPERACION] ya hay una abierta: se muestra esa");
-            if install { s.notice("Ya hay una consola de recuperacion abierta: escribe instalar en ella."); }
+            if install { s.notice("Ya hay una consola de recuperacion abierta: escribe install en ella."); }
             return;
         }
         if let Some(mut old) = self.recovery.take() { old.terminate(); }
         let (rows, cols) = grid_size(win);
-        let args: [&[u8]; 2] = [b"/bin/recuperacion\0", b"instalar"];
+        let args: [&[u8]; 2] = [b"/bin/recovery\0", b"install"];
         let n = if install { 2 } else { 1 };
         let name = if install { "asistente de instalacion" } else { "consola de recuperacion" };
         match pty_session::PtySession::spawn("WM-RECUPERACION", name, &args[..n], self.envp, rows, cols) {

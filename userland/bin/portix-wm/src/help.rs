@@ -22,7 +22,7 @@ pub(super) const HELP_TEXT: &[&str] = &[
     "",
     "Instalar Portix en un disco",
     "  Botón PORTIX OS > Instalar en un disco: eliges el disco y,",
-    "  si escribes confirmar, se BORRA y se instala Portix en él.",
+    "  si escribes confirm, se BORRA y se instala Portix en él.",
     "",
     "Si algo falla",
     "  Botón PORTIX OS > Consola de recuperación. Si el escritorio no",
@@ -40,7 +40,7 @@ pub(super) extern "C" fn on_resume(_signal: u64) {
     RESUMED.store(true, core::sync::atomic::Ordering::Release);
 }
 
-/// ¿Se abre sola la Ayuda? Sólo en la sesión que lanza `init` (`--sesion`), si nunca se cerró
+/// ¿Se abre sola la Ayuda? Sólo en la sesión que lanza `init` (`--session`), si nunca se cerró
 /// (la marca no existe) y hay un /var donde dejarla. Un `run portix-wm` de la suite o con
 /// clientes Wayland no la abre: taparía la Terminal a la que se teclea.
 pub(super) fn first_boot_help(session: bool) -> bool {

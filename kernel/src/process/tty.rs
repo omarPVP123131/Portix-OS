@@ -36,7 +36,7 @@ static TTY_SIG_PENDING: core::sync::atomic::AtomicU32 = core::sync::atomic::Atom
 // desde la CPU del lector) y puede tener varios consumidores, y su `cli` sólo
 // protegía la CPU local. Con el lector en un AP los dos productores escribían
 // el mismo `TTY_RX[h]` y el mismo `TTY_HEAD`: se perdían bytes y otros se
-// releían de vueltas anteriores (`portix-bench teclas`: 7 de 9 ráfagas mal en
+// releían de vueltas anteriores (`portix-bench keys`: 7 de 9 ráfagas mal en
 // TCG). El temporizador sólo lo INTENTA (si está tomado, otro ya vacía la
 // UART); `tty_read_byte` espera, con IF=0, lo que dura un drenado.
 static TTY_LOCK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);

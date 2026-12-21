@@ -56,14 +56,14 @@ const IDX_WL0: usize = 6; // primera de las cuatro ranuras Wayland (ids 11-14)
 const IDX_TERMINAL: usize = 1;
 /// [T-111 L2] Editor de texto (id 7): nano en su pty. Va detrás de las ranuras Wayland.
 const IDX_EDITOR: usize = 10;
-/// [T-111 L3] Consola de recuperación (id 8): /bin/recuperacion en su pty (/dev/recuperacion).
+/// [T-111 L3] Consola de recuperación (id 8): /bin/recovery en su pty (/dev/recovery).
 const IDX_RECOVERY: usize = 11;
 /// Fila del menú que abre la recuperación con el asistente de instalación.
 const MENU_INSTALL: &str = "Instalar en un disco";
 /// [T-112] La Ayuda (ventana 15), que antes era del escritorio del núcleo.
 const IDX_HELP: usize = 12;
 /// Existe en cuanto se cierra la Ayuda: desde entonces no vuelve a abrirse sola.
-const HELP_SEEN_MARK: &str = "/var/lib/portix/ayuda-vista";
+const HELP_SEEN_MARK: &str = "/var/lib/portix/help-seen";
 
 /// Aplicaciones del menú de inicio, en orden, con el índice de su ventana en `wins`.
 const MENU_APPS: [(&str, u32, usize); 10] = [
@@ -210,9 +210,9 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     for w in wins.iter_mut() { w.active = false; }
     if wins[1].visible { window_logic::focus(&mut wins, 1, &mut z_counter); }
     // [T-112] La Ayuda del primer arranque, encima de todo (la única que se abre sola).
-    // [T-112 L2] `--sesion`: lo lanza init. No se cierra por inactividad, no lee la serie (eso lo
+    // [T-112 L2] `--session`: lo lanza init. No se cierra por inactividad, no lee la serie (eso lo
     // decide el núcleo) y, cuando vuelve de la consola (Ctrl+Alt+F1, SIGCONT), se repinta entero.
-    let is_session = argument_present(argc, argv, b"--sesion");
+    let is_session = argument_present(argc, argv, b"--session");
     if is_session {
         if portix_rt::process::install_handler(portix_rt::syscall::SIGCONT, on_resume).is_err() {
             println!("[PORTIX-WM] aviso: sin manejador de SIGCONT; al volver de la consola no se repintara");
@@ -685,7 +685,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
             if store.poll() { needs_redraw = true; }
             if store.busy { user_active = true; }
             // [T-111 L3] Con la recuperación abierta el escritorio no se cierra por inactividad: el
-            // cierre mandaría SIGHUP a `recuperacion` a mitad de una instalación (como la Store con pkg).
+            // cierre mandaría SIGHUP a `recovery` a mitad de una instalación (como la Store con pkg).
             if sessions.recovery.as_ref().map(|s| s.alive).unwrap_or(false) { user_active = true; }
 
             // [2.2.0 etapa 2] Fuera la «auto-interaccion demostrativa»: cada vez

@@ -44,7 +44,7 @@ consola; `cd` lleva a `/root` (`$HOME`).
 ## 2. Qué se puede hacer
 
 ```text
-root@portix:~# ayuda                       # chuleta de Portix
+root@portix:~# portix-help                 # chuleta de Portix
 root@portix:~# nano hola.c                 # editor con resaltado de sintaxis
 root@portix:~# pkg deb-update              # índice firmado de Debian 13
 root@portix:~# pkg deb-add tcc libc6-dev   # compilador C + cabeceras de glibc
@@ -92,7 +92,7 @@ ejecutan: Portix lo avisa en cada paquete.
 25 paquetes: unos 16 MB de descarga y unos 61 MB instalados (medido en
 `99a44b4`). Además genera:
 
-- `/etc/bash.bashrc` (prompt con colores, `PATH`, alias `ayuda`) y `/etc/profile`.
+- `/etc/bash.bashrc` (prompt con colores, `PATH`, alias `portix-help`) y `/etc/profile`.
 - `/etc/shells` y la shell de `root` y `user` en `/etc/passwd` a `/bin/bash`.
 - Raíz *merged-/usr* (`/lib64`, `/lib/x86_64-linux-gnu` → `/usr/...`).
 - Los avisos de licencia `usr/share/doc/<paquete>/copyright` (el resto de

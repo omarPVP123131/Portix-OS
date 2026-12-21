@@ -148,7 +148,7 @@ pub fn report_overflow(source: &str, fault_addr: u64, rip: u64, rsp: u64) {
 }
 
 /// [T-251] Prueba: recursión sin fin sobre la pila de núcleo del proceso que escribe
-/// `desbordar_pila` en `/proc/dbg` (solo root). Con la guarda acaba en `[PILA-DESBORDADA]` y
+/// `overflow_stack` en `/proc/dbg` (solo root). Con la guarda acaba en `[PILA-DESBORDADA]` y
 /// el núcleo se para; sin ella escribe debajo de la pila (lo que pasó en T-244). La usa una
 /// arrancada aparte del runner, nunca la suite principal.
 pub fn exhaust_for_test() -> i64 {

@@ -176,7 +176,7 @@ PS1='\[\e[1;32m\]\u@portix\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
 alias ll='ls -l'
 alias la='ls -la'
 
-portix_ayuda() {
+portix_help() {
     cat <<'EOF'
 Portix OS - terminal GNU bash
   nano archivo.c                editar (Ctrl+O guarda, Ctrl+X sale)
@@ -188,7 +188,7 @@ Portix OS - terminal GNU bash
   exit                          cerrar la terminal y volver al escritorio
 EOF
 }
-alias ayuda=portix_ayuda
+alias portix-help=portix_help
 
 [ -r "$HOME/.bashrc" ] && [ "$HOME/.bashrc" != /etc/bash.bashrc ] && . "$HOME/.bashrc"
 """

@@ -1,4 +1,4 @@
-//! Sondas del subreaper (T-208), pkg (T-177), atributos extendidos, enlaces de ramfs (T-257), httpd (T-258), Wayland (T-249) y el pty y /dev/recuperacion (T-111).
+//! Sondas del subreaper (T-208), pkg (T-177), atributos extendidos, enlaces de ramfs (T-257), httpd (T-258), Wayland (T-249) y el pty y /dev/recovery (T-111).
 //!
 //! Separado de `main.rs` sin cambios en el código (T-270).
 
@@ -400,7 +400,7 @@ fn t249_window(fd: i32) -> Result<(), String> {
     Ok(())
 }
 
-/// TEST 5027. `portix-wl --serve --simular-wm` corre el bucle del WM
+/// TEST 5027. `portix-wl --serve --simulate-wm` corre el bucle del WM
 /// (WaylandServer) y mueve el puntero sobre cada ventana en cada vuelta. El
 /// cliente A abre una ventana y se para con SIGSTOP: deja de leer y el
 /// servidor sigue mandandole el puntero. Mientras, el cliente B hace viajes
@@ -416,7 +416,7 @@ pub(crate) fn t249_stopped_client() -> Result<String, String> {
     if server == 0 {
         let a0 = b"/bin/portix-wl\0";
         let a1 = b"--serve\0";
-        let a2 = b"--simular-wm\0";
+        let a2 = b"--simulate-wm\0";
         let argv: [*const u8; 4] = [a0.as_ptr(), a1.as_ptr(), a2.as_ptr(), core::ptr::null()];
         let r = sc::sys_execve(a0.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
         sc::sys_exit((100 - r) as i32);
@@ -520,7 +520,7 @@ pub(crate) fn t249_stopped_client() -> Result<String, String> {
     }
     let detail = r?;
     if !exited || st & 0x7f != 0 || (st >> 8) & 0xff != 0 {
-        return Err(alloc::format!("portix-wl --simular-wm no termino con 0 (salio={}, estado={:#x}; {})", exited, st, detail));
+        return Err(alloc::format!("portix-wl --simulate-wm no termino con 0 (salio={}, estado={:#x}; {})", exited, st, detail));
     }
     Ok(detail)
 }
@@ -682,9 +682,9 @@ pub(crate) fn t111_onlcr() -> Result<String, String> {
     r
 }
 
-// ── [T-111 L3] /dev/recuperacion ────────────────────────────────────────────
+// ── [T-111 L3] /dev/recovery ────────────────────────────────────────────
 
-pub(crate) const T111_RECOVERY: &[u8] = b"/dev/recuperacion\0";
+pub(crate) const T111_RECOVERY: &[u8] = b"/dev/recovery\0";
 
 /// Escribe `orden` en `fd` y lee la salida hasta que no queda nada.
 fn t111_command(fd: i32, order: &str) -> Result<String, String> {
@@ -709,7 +709,7 @@ pub(crate) fn t111_recovery_commands() -> Result<String, String> {
     use portix_rt::syscall as sc;
     use alloc::format;
     let fd = sc::sys_open(T111_RECOVERY.as_ptr(), 2) as i32;
-    if fd < 0 { return Err(format!("open /dev/recuperacion como root rc={}", fd)); }
+    if fd < 0 { return Err(format!("open /dev/recovery como root rc={}", fd)); }
     let r = (|| -> Result<String, String> {
         let p = t111_command(fd, "persistence")?;
         if !p.contains("Discos:") || !(p.contains("persisten") || p.contains("ersistencia")) {

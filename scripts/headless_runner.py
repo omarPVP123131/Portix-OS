@@ -1183,7 +1183,7 @@ class PortixHeadlessRunner:
         """[T-023] Interruptor sólo para las secciones que exigen [SYS]/[RAMFS]."""
         valor = "1" if activa else "0"
         marcador = "T023-SUITE-ON" if activa else "T023-SUITE-OFF"
-        cmd = f"run sh -c 'echo {valor} > /proc/sys/portix/traza; echo {marcador}'"
+        cmd = f"run sh -c 'echo {valor} > /proc/sys/portix/serial_trace; echo {marcador}'"
         ok, _ = self._comando_marcado(cmd, marcador)
         return ok
 
@@ -1311,7 +1311,7 @@ class PortixHeadlessRunner:
         if not self._seccion_activa():
             self.omitidas += 6
             return
-        nodo = "/proc/sys/portix/traza"
+        nodo = "/proc/sys/portix/serial_trace"
         prefijos = ("[SYS]", "[RAMFS]", "SCHED:")
 
         def registrar(label, ok, detalle=""):
@@ -1324,7 +1324,7 @@ class PortixHeadlessRunner:
 
         cmd = f"run sh -c 'cat {nodo}; echo T023-DEFAULT'"
         ok, tail = self._comando_marcado(cmd, "T023-DEFAULT")
-        registrar("T-023: /proc/sys/portix/traza inicia apagado", ok and valor(tail, "0"))
+        registrar("T-023: /proc/sys/portix/serial_trace inicia apagado", ok and valor(tail, "0"))
         registrar("T-023: no emite SYS/RAMFS/SCHED por defecto", ok and not any(p in tail for p in prefijos))
 
         self.traza_serie(True)
@@ -1578,7 +1578,7 @@ class PortixHeadlessRunner:
             return
         idx = self.get_log_len()
         self._tramos.append((idx, etiqueta))
-        self.send_command(f"run portix-bench teclas {n}")
+        self.send_command(f"run portix-bench keys {n}")
         listo, _ = self.wait_for_pattern("[TECLAS] listo", start_idx=idx, timeout=30.0)
         if listo:
             self.send_raw("".join(self._PATRON_TECLAS[i % len(self._PATRON_TECLAS)] for i in range(n)))
@@ -1632,7 +1632,7 @@ class PortixHeadlessRunner:
             self.omitidas += 2
             return
         idx = self.get_log_len()
-        self.send_command("run portix-bench wm-teclado")
+        self.send_command("run portix-bench wm-keyboard")
         ready, _ = self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx, timeout=15.0)
         if ready:
             self._type_on_ps2_keyboard(self.WM_TYPED_TEXT)
@@ -1789,8 +1789,8 @@ class PortixHeadlessRunner:
 
     def _recuperacion_del_wm(self):
         """[T-111 L3] Las dos filas nuevas del menú de portix-wm, con el ratón de verdad:
-        «Consola de recuperación» abre /bin/recuperacion en su pty y ejecuta una orden por
-        /dev/recuperacion; «Instalar en un disco» abre el asistente, que lista los discos y se
+        «Consola de recuperación» abre /bin/recovery en su pty y ejecuta una orden por
+        /dev/recovery; «Instalar en un disco» abre el asistente, que lista los discos y se
         cancela con Intro sin tocar ninguno (instalar de verdad va en un arranque aparte con un
         disco vacío: check_instalar_desde_escritorio)."""
         if not self._seccion_activa():
@@ -1802,14 +1802,14 @@ class PortixHeadlessRunner:
         self.wait_for_pattern("[WM-PTY] bash listo", start_idx=idx, timeout=20.0)
         fallo_menu = self._menu_wm(idx, "Consola de recuperaci")
         self.check_pattern("[WM-RECUPERACION] consola de recuperacion listo",
-                           "WM: la fila Consola de recuperacion del menu abre /bin/recuperacion en su pty",
+                           "WM: la fila Consola de recuperacion del menu abre /bin/recovery en su pty",
                            start_idx=idx, timeout=15.0, motivo=lambda: self._motivo_recuperacion(idx, fallo_menu or ""))
         idx_o = self.get_log_len()
         self.send_raw("persistence\r")
         self.check_pattern("[WM-RECUPERACION] > Discos:",
-                           "WM: la consola de recuperacion ejecuta la orden por /dev/recuperacion (persistence lista los discos)",
+                           "WM: la consola de recuperacion ejecuta la orden por /dev/recovery (persistence lista los discos)",
                            start_idx=idx_o, timeout=15.0, motivo=lambda: self._motivo_recuperacion(idx_o))
-        self.send_raw("salir\r")
+        self.send_raw("exit\r")
         self.wait_for_pattern("[WM-RECUPERACION] consola de recuperacion termino por su cuenta", start_idx=idx_o, timeout=10.0)
         idx_i = self.get_log_len()
         fallo_menu = self._menu_wm(idx, "Instalar en un disco")
@@ -1857,7 +1857,7 @@ class PortixHeadlessRunner:
         pid = self.escritorio_al_arrancar
         with self.log_lock:
             arranque = self.log[:]
-        self._anotar("Escritorio: init lo abre al arrancar (portix-wm --sesion)",
+        self._anotar("Escritorio: init lo abre al arrancar (portix-wm --session)",
                      bool(pid) and "[PORTIX-WM] sesion de escritorio de init" in arranque,
                      "no aparecio [ESCRITORIO] sesion de escritorio" if not pid else "portix-wm no dijo que era la sesion")
         self._anotar("Escritorio: Ctrl+Alt+F2 lo para y la consola vuelve a la pantalla",
@@ -1917,23 +1917,23 @@ class PortixHeadlessRunner:
 
     def _ayuda_del_wm(self):
         """[T-112] La Ayuda, que era del escritorio del núcleo, ahora es de portix-wm: la sesión que
-        lanza init (`--sesion`) la abre sola mientras no exista /var/lib/portix/ayuda-vista; cerrarla
+        lanza init (`--session`) la abre sola mientras no exista /var/lib/portix/help-seen; cerrarla
         con el círculo rojo (ventana en x 120, y 60: el botón en +8..24, +6..22) crea la marca, y la
         sesión siguiente ya no la abre."""
         if not self._seccion_activa():
             self.omitidas += 3
             return
         # Sin la marca (otra pasada de la suite sobre la misma imagen pudo dejarla).
-        self.send_command("rm /var/lib/portix/ayuda-vista")
+        self.send_command("rm /var/lib/portix/help-seen")
         time.sleep(1.0)
         idx = self.get_log_len()
-        self.send_command("run portix-wm --sesion")
+        self.send_command("run portix-wm --session")
         self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx, timeout=12.0)
         self.wait_for_pattern("[WM-PTY] bash listo", start_idx=idx, timeout=20.0)
         self.check_pattern("[PORTIX-WM] Ayuda de primer arranque abierta", "WM: la Ayuda se abre sola en la primera sesion (T-112)",
                            start_idx=idx, timeout=5.0)
         self._raton_clic(120 + 16, 60 + 14)
-        self.check_pattern("[PORTIX-WM] Ayuda vista: /var/lib/portix/ayuda-vista", "WM: cerrar la Ayuda crea la marca ayuda-vista (T-112)",
+        self.check_pattern("[PORTIX-WM] Ayuda vista: /var/lib/portix/help-seen", "WM: cerrar la Ayuda crea la marca help-seen (T-112)",
                            start_idx=idx, timeout=8.0)
         idx_f = self.get_log_len()
         self.qmp("human-monitor-command", {"command-line": "sendkey f12"})
@@ -1941,7 +1941,7 @@ class PortixHeadlessRunner:
         self._esperar_shell_tras("Sesion grafica finalizada", idx_f)
         # La sesión siguiente, con la marca, no la abre.
         idx2 = self.get_log_len()
-        self.send_command("run portix-wm --sesion")
+        self.send_command("run portix-wm --session")
         listo, _ = self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx2, timeout=12.0)
         self.wait_for_pattern("[WM-PTY] bash listo", start_idx=idx2, timeout=20.0)
         idx_f = self.get_log_len()
@@ -2330,7 +2330,7 @@ class PortixHeadlessRunner:
 
     def check_kernel_stack_guard(self):
         """[T-251] En una arrancada aparte (la prueba deja el núcleo parado), un proceso de root
-        escribe `desbordar_pila` en /proc/dbg: el núcleo recursa sobre la pila de núcleo de ese
+        escribe `overflow_stack` en /proc/dbg: el núcleo recursa sobre la pila de núcleo de ese
         proceso hasta desbordarla. Pasa si el primer acceso fuera de la pila es a su guarda:
         `[PILA-DESBORDADA]` con CR2 dentro de la página de guarda de la MISMA pila que anunció
         `[PILA-PRUEBA]` (base y tope), y ninguna otra excepción entre las dos líneas (otra
@@ -2352,7 +2352,7 @@ class PortixHeadlessRunner:
             time.sleep(2.0)
             with probe.log_lock:
                 idx = len(probe.log)
-            command = "run sh -c 'echo desbordar_pila > /proc/dbg'"
+            command = "run sh -c 'echo overflow_stack > /proc/dbg'"
             probe.send_command(command)
             probe.wait_for_pattern("[PILA-DESBORDADA]", start_idx=idx, timeout=30.0, ignorar_eco=command)
             time.sleep(1.0)
@@ -2409,7 +2409,7 @@ class PortixHeadlessRunner:
     def check_instalar_desde_escritorio(self):
         """[T-111 L3] En una arrancada aparte con un disco IDE vacío: la fila «Instalar en un
         disco» del menú abre el asistente; se elige el único disco libre, se confirma y se
-        instala. El hijo de `recuperacion` se queda en su `write` a /dev/recuperacion y el núcleo
+        instala. El hijo de `recovery` se queda en su `write` a /dev/recovery y el núcleo
         suelta el cerrojo grande cada MiB: un clic en el botón de inicio durante la copia tiene
         que abrir el menú ANTES de que el núcleo diga «[INSTALAR] completado» (si el WM estuviera
         congelado, su «[WM-MENU] abierto» saldría después). Al final, en el anfitrión: la zona de
@@ -2461,7 +2461,7 @@ class PortixHeadlessRunner:
             probe._raton_mover(60, alto - 25)
             idx_c = probe.get_log_len()
             t0 = time.monotonic()
-            probe.send_raw("confirmar\r")
+            probe.send_raw("confirm\r")
             probe.wait_for_pattern("[WM-RECUPERACION] > [1/3]", start_idx=idx_c, timeout=30.0)
             idx_r = probe.get_log_len()
             probe._raton_pulsar()
@@ -2476,7 +2476,7 @@ class PortixHeadlessRunner:
                 res[e_inst] = (True, f"disco {destino} en {dur:.1f} s; progreso en la ventana: {' / '.join(p.strip() for p in progreso)}")
             else:
                 res[e_inst] = (False, self._motivo_de(probe, idx_c))
-            # Posiciones en el registro desde «confirmar»: el clic es posterior a «[1/3]» en la ventana.
+            # Posiciones en el registro desde «confirm»: el clic es posterior a «[1/3]» en la ventana.
             desde = len(tramo_c) - len(tramo_r)
             p_menu = tramo_r.find("[WM-MENU] abierto")
             p_menu = desde + p_menu if p_menu >= 0 else -1
@@ -2887,7 +2887,7 @@ class PortixHeadlessRunner:
                 self.close()
                 return False
         print(f"{GREEN}[ OK ] Portix kernel booted successfully!{RESET}")
-        # [T-112 L2] init abre el escritorio (portix-wm --sesion) al arrancar. La suite habla con
+        # [T-112 L2] init abre el escritorio (portix-wm --session) al arrancar. La suite habla con
         # la consola del núcleo: Ctrl+Alt+F2 la pone al frente y el escritorio queda parado (sin
         # teclado ni CPU) hasta que `_escritorio_de_init` lo prueba.
         self.escritorio_al_arrancar = None
@@ -2959,7 +2959,7 @@ class PortixHeadlessRunner:
         _n0 = int(os.environ.get("PORTIX_SMP", "2"))
         print("\n[*] Validating T-025 85a (planificacion SMP encendida por defecto, sin `smp on`):")
         if self.smp_on_global:
-            self.execute_and_verify("smp estado", "[SMP] planificacion_en_ap=on nucleos_en_linea=%d nproc=%d" % (_n0, _n0),
+            self.execute_and_verify("smp", "[SMP] planificacion_en_ap=on nucleos_en_linea=%d nproc=%d" % (_n0, _n0),
                 "T-025 85a: el nucleo arranca con planificacion_en_ap=on y nproc=%d SIN que nadie mande `smp on`" % _n0, timeout=5.0)
             self.execute_and_verify("run nproc", "%d" % _n0, "T-025 85a: /bin/nproc (binario sin modificar) ve %d CPU al arrancar" % _n0, timeout=10.0)
         else:
@@ -3008,13 +3008,13 @@ class PortixHeadlessRunner:
         # syscalls bloqueantes (accept/recv) cedan la CPU: antes monopolizaban el nucleo y esto era imposible.
         self.execute_and_verify("ping6 ::1", "[PING6] 3 paquetes transmitidos, 3 recibidos, 0% perdidos", "Bucle local IPv6: ICMPv6 Echo a ::1 entregado por la cola diferida del nucleo (sin salir por el e1000)", timeout=12.0)
         self.execute_and_verify("ping 127.0.0.1", "[PING] 3 paquetes transmitidos, 3 recibidos, 0% perdidos", "Bucle local IPv4: ICMP Echo a 127.0.0.1 con origen 127.0.0.1 (antes se perdia el 100 %)", timeout=12.0)
-        self.execute_and_verify("run curl --con-servidor-local=8450 https://[::1]:8450/api/status", "[HTTPD-TLS] conexion TCP aceptada de [::1]:", "Servidor TCP/IPv6: accept4() devuelve sockaddr_in6 (28 B) con el par [::1]:puerto real", timeout=60.0, telemetria="t024-accept4")
-        self.execute_and_verify("run curl --con-servidor-local=8450 https://[::1]:8450/api/status", f"[CURL] HTTP/1.1 200 OK (Content-Length: {_LONGITUD_API_STATUS})", "HTTPS por bucle local IPv6: httpd (hijo fork+execve) y curl en Ring 3 a la vez; SAN IP:::1 del certificado validado", timeout=60.0)
-        self.execute_and_verify("run curl --con-servidor-local=8450 https://[::1]:8450/api/status", "[HTTPD-TLS-RESUMEN] atendidas=1 ", "Servidor HTTPS en el invitado atendio 1 conexion real y curl lo recogio con waitpid", timeout=60.0)
-        self.execute_and_verify("run curl --con-servidor-local=8451 https://127.0.0.1:8451/api/status", "[HTTPD-TLS] conexion TCP aceptada de 127.0.0.1:", "Servidor TCP por bucle local IPv4: accept() con el par 127.0.0.1:puerto real", timeout=60.0)
-        self.execute_and_verify("run curl --con-servidor-local=8451 https://127.0.0.1:8451/api/status", f"[CURL] HTTP/1.1 200 OK (Content-Length: {_LONGITUD_API_STATUS})", "HTTPS por bucle local IPv4 (127.0.0.1) entre dos procesos de usuario concurrentes", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8450 https://[::1]:8450/api/status", "[HTTPD-TLS] conexion TCP aceptada de [::1]:", "Servidor TCP/IPv6: accept4() devuelve sockaddr_in6 (28 B) con el par [::1]:puerto real", timeout=60.0, telemetria="t024-accept4")
+        self.execute_and_verify("run curl --with-local-server=8450 https://[::1]:8450/api/status", f"[CURL] HTTP/1.1 200 OK (Content-Length: {_LONGITUD_API_STATUS})", "HTTPS por bucle local IPv6: httpd (hijo fork+execve) y curl en Ring 3 a la vez; SAN IP:::1 del certificado validado", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8450 https://[::1]:8450/api/status", "[HTTPD-TLS-RESUMEN] atendidas=1 ", "Servidor HTTPS en el invitado atendio 1 conexion real y curl lo recogio con waitpid", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8451 https://127.0.0.1:8451/api/status", "[HTTPD-TLS] conexion TCP aceptada de 127.0.0.1:", "Servidor TCP por bucle local IPv4: accept() con el par 127.0.0.1:puerto real", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8451 https://127.0.0.1:8451/api/status", f"[CURL] HTTP/1.1 200 OK (Content-Length: {_LONGITUD_API_STATUS})", "HTTPS por bucle local IPv4 (127.0.0.1) entre dos procesos de usuario concurrentes", timeout=60.0)
         # [T-105, lote 4] RFC 6066: una IP literal no va en el SNI (antes curl mandaba 127.0.0.1 y ::1).
-        self.execute_and_verify("run curl --con-servidor-local=8451 https://127.0.0.1:8451/api/status", "SNI='' handshake completo", "TLS 1.3: curl no manda una IP literal en el SNI (RFC 6066) (T-105)", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8451 https://127.0.0.1:8451/api/status", "SNI='' handshake completo", "TLS 1.3: curl no manda una IP literal en el SNI (RFC 6066) (T-105)", timeout=60.0)
         # ── [TRIGÉSIMA TERCERA] DAD, UDP por bucle local, ventana de recepción real y red viva en reposo ──
         self.execute_and_verify("ip6", "| global SLAAC: verificada: NS sin respuesta en ", "IPv6 DAD (RFC 4862): NS con origen :: por la direccion SLAAC tentativa; 1000 ms sin NA/NS conflictivos -> preferida", timeout=12.0)
         # ── [TRIGÉSIMA SEXTA] DAD de la dirección de enlace fe80::/64 (RFC 4862 §5.4) ──
@@ -3046,33 +3046,33 @@ class PortixHeadlessRunner:
                 with self.log_lock: print(f"    [DEBUG FAIL LOG]: {repr(self.log[idx:][-1500:])}")
         self.execute_and_verify("ip6", "duplicados=1", "Contador de duplicados de DAD = 1 tras la inyeccion; las direcciones de enlace y SLAAC originales siguen preferidas", timeout=12.0)
         self.execute_and_verify("ip6", "fec0::5054:ff:fe12:3456/64", "La direccion SLAAC original (fec0::/64 de slirp) no se vio afectada por el duplicado del otro prefijo", timeout=12.0)
-        self.execute_and_verify("run curl --udp-eco-local=9700", "[CURL-UDP-LOOP] recibido 'PORTIX-UDP-LOOP-V4' de 127.0.0.1:9700", "UDP por bucle local IPv4: sendto 127.0.0.1 vuelve por la cola diferida con origen 127.0.0.1", timeout=15.0)
-        self.execute_and_verify("run curl --udp-eco-local=9701", "[CURL-UDP-LOOP] recibido 'PORTIX-UDP-LOOP-V6' de [::1]:9701", "UDP por bucle local IPv6: sendto ::1 desde el mismo socket, recvfrom con sockaddr_in6", timeout=15.0)
-        self.execute_and_verify("run curl --lector-lento http://10.0.2.2:8000/prueba-ventana.bin", "[CURL] cuerpo completo: 262144/262144 bytes", "Control de flujo TCP: lector dormido 1,5 s con bufer de 128 KiB y 256 KiB entrantes; nada se pierde (ventana anunciada = espacio libre real)", timeout=40.0)
+        self.execute_and_verify("run curl --udp-local-echo=9700", "[CURL-UDP-LOOP] recibido 'PORTIX-UDP-LOOP-V4' de 127.0.0.1:9700", "UDP por bucle local IPv4: sendto 127.0.0.1 vuelve por la cola diferida con origen 127.0.0.1", timeout=15.0)
+        self.execute_and_verify("run curl --udp-local-echo=9701", "[CURL-UDP-LOOP] recibido 'PORTIX-UDP-LOOP-V6' de [::1]:9701", "UDP por bucle local IPv6: sendto ::1 desde el mismo socket, recvfrom con sockaddr_in6", timeout=15.0)
+        self.execute_and_verify("run curl --slow-reader http://10.0.2.2:8000/prueba-ventana.bin", "[CURL] cuerpo completo: 262144/262144 bytes", "Control de flujo TCP: lector dormido 1,5 s con bufer de 128 KiB y 256 KiB entrantes; nada se pierde (ventana anunciada = espacio libre real)", timeout=40.0)
         self.execute_and_verify("tcp", "[TCP-RWND] control de flujo", "Ventana de recepcion dinamica: bajo de 1 MSS, el emisor se detuvo y se reabrio al leer; bytes recortados=0", timeout=10.0)
         self.execute_and_verify("tcp", "bytes recortados=0", "Receptor TCP sin descartes silenciosos: solo se acusa lo que cabe en el bufer", timeout=10.0)
         # ── [TRIGÉSIMA CUARTA] SACK (RFC 2018), cola fuera de orden, MSS IPv6 y pérdidas inyectadas ──
-        self.execute_and_verify("run curl --con-servidor-local=8452 https://[::1]:8452/blob", "[TCP-SACK] el par acepta SACK (SACK-Permitted en el SYN-ACK)", "SACK negociado en el apreton de manos (opcion 4 en SYN y SYN-ACK)", timeout=60.0)
-        self.execute_and_verify("run curl --con-servidor-local=8452 https://[::1]:8452/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Transferencia grande por bucle local IPv6 (64 KiB en HTTPS entre dos procesos): MSS efectivo 1440 sobre IPv6 (antes 1460 -> trama de 1534 B descartada y RTO infinito)", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8452 https://[::1]:8452/blob", "[TCP-SACK] el par acepta SACK (SACK-Permitted en el SYN-ACK)", "SACK negociado en el apreton de manos (opcion 4 en SYN y SYN-ACK)", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8452 https://[::1]:8452/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Transferencia grande por bucle local IPv6 (64 KiB en HTTPS entre dos procesos): MSS efectivo 1440 sobre IPv6 (antes 1460 -> trama de 1534 B descartada y RTO infinito)", timeout=60.0)
         self.execute_and_verify("tcp drop-tx 12", "[TCP-PRUEBA] no se enviara adrede el segmento de datos saliente numero 12", "Inyeccion de fallo: el emisor omitira un segmento de datos (queda en la cola de retransmision)", timeout=5.0)
-        self.execute_and_verify("run curl --con-servidor-local=8453 https://[::1]:8453/blob", "[TCP-SACK] hueco cerrado: ", "Con el segmento perdido: bloques SACK en los ACK, retransmision solo del hueco y fusion de la cola fuera de orden", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8453 https://[::1]:8453/blob", "[TCP-SACK] hueco cerrado: ", "Con el segmento perdido: bloques SACK en los ACK, retransmision solo del hueco y fusion de la cola fuera de orden", timeout=60.0)
         self.execute_and_verify("tcp drop-tx 12", "[TCP-PRUEBA] no se enviara adrede", "Inyeccion de fallo (segunda vez) para verificar la integridad del cuerpo", timeout=5.0)
-        self.execute_and_verify("run curl --con-servidor-local=8454 https://[::1]:8454/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Cuerpo integro (64 KiB) pese al segmento perdido: recuperacion real por SACK", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8454 https://[::1]:8454/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Cuerpo integro (64 KiB) pese al segmento perdido: recuperacion real por SACK", timeout=60.0)
         # ── [TRIGÉSIMA NOVENA-B] recuperacion guiada por SACK (RFC 6675) y PAWS dirigida (RFC 7323 5.3) ──
         self.execute_and_verify("tcp drop-tx 12", "[TCP-PRUEBA] no se enviara adrede", "Inyeccion de fallo (tercera vez) para la retransmision selectiva", timeout=5.0)
-        self.execute_and_verify("run curl --con-servidor-local=8457 https://[::1]:8457/blob", "[TCP-SACK] retransmision selectiva del hueco (seq=", "Recuperacion guiada por SACK (RFC 6675): con 3 segmentos posteriores confirmados selectivamente se retransmite SOLO el hueco, antes que el conteo de ACK duplicados", timeout=60.0)
-        self.execute_and_verify("run curl --con-servidor-local=8458 https://[::1]:8458/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Cuerpo integro tras la retransmision selectiva", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8457 https://[::1]:8457/blob", "[TCP-SACK] retransmision selectiva del hueco (seq=", "Recuperacion guiada por SACK (RFC 6675): con 3 segmentos posteriores confirmados selectivamente se retransmite SOLO el hueco, antes que el conteo de ACK duplicados", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8458 https://[::1]:8458/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Cuerpo integro tras la retransmision selectiva", timeout=60.0)
         self.execute_and_verify("tcp stale-ts 10", "[TCP-PRUEBA] antes del segmento de datos saliente numero 10 se emitira un duplicado con marca de tiempo antigua (PAWS)", "Inyeccion de fallo: duplicado con TSval antiguo (segmento rezagado de otra encarnacion)", timeout=5.0)
-        self.execute_and_verify("run curl --con-servidor-local=8459 https://[::1]:8459/blob", "[TCP-7323] PAWS: segmento con marca de tiempo antigua descartado (seq=", "PAWS dirigida: el receptor descarta el segmento con TSval antiguo y repite el ACK; el segmento legitimo se acepta", timeout=60.0)
-        self.execute_and_verify("run curl --con-servidor-local=8460 https://[::1]:8460/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Cuerpo integro (64 KiB) pese al duplicado con marca antigua", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8459 https://[::1]:8459/blob", "[TCP-7323] PAWS: segmento con marca de tiempo antigua descartado (seq=", "PAWS dirigida: el receptor descarta el segmento con TSval antiguo y repite el ACK; el segmento legitimo se acepta", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8460 https://[::1]:8460/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Cuerpo integro (64 KiB) pese al duplicado con marca antigua", timeout=60.0)
         self.execute_and_verify("tcp", "descartes PAWS=1", "Contador RFC 7323 de descartes PAWS = 1 (antes siempre 0: sin inyector)", timeout=10.0)
         # ── [TRIGÉSIMA OCTAVA] httpd con identidad de servidor RSA-PSS y Ed25519 (firmante en Ring 3, verificado por curl) ──
-        self.execute_and_verify("run curl --con-servidor-local=8461:rsa https://[::1]:8461/api/status", "[CURL-TLS-OK] canal TLS 1.3 verificado: TLS_CHACHA20_POLY1305_SHA256 / rsa_pss_rsae_sha256 / raiz 'Portix Repo CA'", "httpd HTTPS con certificado RSA 2048 ('Portix Repo CA'): CertificateVerify rsa_pss_rsae_sha256 firmado en el servidor y verificado por curl", timeout=60.0)
-        self.execute_and_verify("run curl --con-servidor-local=8462:ed25519 https://[::1]:8462/api/status", "[CURL-TLS-OK] canal TLS 1.3 verificado: TLS_CHACHA20_POLY1305_SHA256 / ed25519 / raiz 'Portix EC CA'", "httpd HTTPS con certificado Ed25519 ('ed.portix.local'): CertificateVerify ed25519 firmado en el servidor y verificado por curl (cadena X.509 Ed25519 -> EC CA)", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8461:rsa https://[::1]:8461/api/status", "[CURL-TLS-OK] canal TLS 1.3 verificado: TLS_CHACHA20_POLY1305_SHA256 / rsa_pss_rsae_sha256 / raiz 'Portix Repo CA'", "httpd HTTPS con certificado RSA 2048 ('Portix Repo CA'): CertificateVerify rsa_pss_rsae_sha256 firmado en el servidor y verificado por curl", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8462:ed25519 https://[::1]:8462/api/status", "[CURL-TLS-OK] canal TLS 1.3 verificado: TLS_CHACHA20_POLY1305_SHA256 / ed25519 / raiz 'Portix EC CA'", "httpd HTTPS con certificado Ed25519 ('ed.portix.local'): CertificateVerify ed25519 firmado en el servidor y verificado por curl (cadena X.509 Ed25519 -> EC CA)", timeout=60.0)
         self.execute_and_verify("tcp", "TimeWait", "Cierre en cuatro pasos completo por el bucle local: el extremo que cerro primero queda en TIME-WAIT (antes, al cerrar en CLOSE-WAIT no se enviaba FIN y el par quedaba en FIN-WAIT-2 para siempre, agotando las 16 ranuras)", timeout=10.0)
         # ── [TRIGÉSIMA QUINTA] RFC 7323: escalado de ventana, marcas de tiempo (RTTM) y PAWS ──
-        self.execute_and_verify("run curl --con-servidor-local=8455 https://[::1]:8455/blob", "[TCP-7323] el par acepta escalado de ventana (factor del par 2^1, local 2^1) marcas de tiempo (RTTM+PAWS)", "RFC 7323 negociado en el SYN/SYN-ACK: opcion 3 (escala 2^1, bufer 128 KiB) y opcion 8 (marcas de tiempo)", timeout=60.0)
-        self.execute_and_verify("run curl --con-servidor-local=8456 https://[::1]:8456/blob", "[TCP-7323] cierre con marcas de tiempo verificadas: ", "RTT medido por TSecr en cada ACK (sin la restriccion de Karn) y ventana del par leida con escala; el cuerpo de 64 KiB llega integro con MSS reducido en 12 B por la opcion", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8455 https://[::1]:8455/blob", "[TCP-7323] el par acepta escalado de ventana (factor del par 2^1, local 2^1) marcas de tiempo (RTTM+PAWS)", "RFC 7323 negociado en el SYN/SYN-ACK: opcion 3 (escala 2^1, bufer 128 KiB) y opcion 8 (marcas de tiempo)", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8456 https://[::1]:8456/blob", "[TCP-7323] cierre con marcas de tiempo verificadas: ", "RTT medido por TSecr en cada ACK (sin la restriccion de Karn) y ventana del par leida con escala; el cuerpo de 64 KiB llega integro con MSS reducido en 12 B por la opcion", timeout=60.0)
         self.execute_and_verify("tcp", "[TCP-7323] escalado de ventana: factor local 2^1 (bufer 128 KiB), conexiones con WS=", "Contadores RFC 7323 en 'tcp' (conexiones con WS/TS, muestras RTT por TSecr, descartes PAWS)", timeout=10.0)
         self.execute_and_verify("tcp", "[TCP-SACK] fuera de orden guardados=", "Contadores SACK reales en 'tcp' (guardados, huecos cerrados, ACK con SACK enviados/recibidos, confirmados por SACK)", timeout=10.0)
         self.execute_and_verify("tcp drop-rx 6", "[TCP-PRUEBA] se descartara adrede el segmento de datos entrante numero 6", "Inyeccion de fallo: se descartara un segmento entrante de la proxima transferencia", timeout=5.0)
@@ -3085,7 +3085,7 @@ class PortixHeadlessRunner:
         # (filter-buffer de QEMU) justo antes del GET; el RTO vence, Portix
         # retransmite, se libera la red y la descarga termina bien.
         idx = self.get_log_len()
-        self.send_command("run curl --pausa-ms=1500 http://10.0.2.2:8000/index.txt")
+        self.send_command("run curl --pause-ms=1500 http://10.0.2.2:8000/index.txt")
         found, _ = self.wait_for_pattern("[CURL-PAUSA]", start_idx=idx, timeout=15.0)
         if found:
             self.retener_red(True)
@@ -3176,11 +3176,11 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run curl https://10.0.2.2:8445/index.txt", "[CURL-TLS-OK] canal TLS 1.3 verificado: TLS_CHACHA20_POLY1305_SHA256 / ecdsa_secp256r1_sha256 / raiz 'Portix EC CA'", "ELF: /bin/curl HTTPS con servidor ECDSA P-256: CertificateVerify y cadena X.509 EC verificados (sin crates)", timeout=30.0)
         self.execute_and_verify("run curl https://10.0.2.2:8444/index.txt", "[TLS-X509-FAIL] emisor de '10.0.2.2' no esta en la cadena ni en el almacen de raices", "ELF: /bin/curl HTTPS con certificado NO confiable: rechazado por la cadena X.509", timeout=30.0)
         # ── [TLS 1.3 avanzado] reanudacion PSK, KeyUpdate, servidor HTTPS de Portix ──
-        self.execute_and_verify("run curl --reanudar https://10.0.2.2:8445/index.txt", "[TLS-RESUMED] segunda conexion reanudada con PSK (ticket de ", "TLS 1.3: reanudacion por ticket PSK (psk_dhe_ke) contra OpenSSL", timeout=40.0)
+        self.execute_and_verify("run curl --resume https://10.0.2.2:8445/index.txt", "[TLS-RESUMED] segunda conexion reanudada con PSK (ticket de ", "TLS 1.3: reanudacion por ticket PSK (psk_dhe_ke) contra OpenSSL", timeout=40.0)
         self.start_tls_echo_server(port=8446)
         time.sleep(0.8)
         self.tls_echo_send_fin(delay=5.0)
-        self.execute_and_verify("run curl --tls-eco 10.0.2.2:8446", "[TLS-KEYUPDATE-OK] rotacion de claves verificada en ambos sentidos: KeyUpdate tx=1 rx=1", "TLS 1.3: KeyUpdate bidireccional contra openssl s_server", timeout=40.0)
+        self.execute_and_verify("run curl --tls-echo 10.0.2.2:8446", "[TLS-KEYUPDATE-OK] rotacion de claves verificada en ambos sentidos: KeyUpdate tx=1 rx=1", "TLS 1.3: KeyUpdate bidireccional contra openssl s_server", timeout=40.0)
         idx_sni_openssl = self.get_log_len()
         self.https_client_to_portix(port=18443, delay=2.5)
         self.execute_and_verify("run httpd --https 8443 2 60", "[HTTPD-TLS-RESUMEN] atendidas=2 reanudadas=1 keyupdate_cliente=2", "httpd HTTPS real: 2 conexiones OpenSSL->Portix (ECDSA P-256 + reanudacion PSK + KeyUpdate)", timeout=90.0)
@@ -3224,7 +3224,7 @@ class PortixHeadlessRunner:
             self.s_client_to_portix(["-sigalgs", "ECDSA+SHA256"], "sig-p256")
         if self._seccion_activa():  # [2.1.1] sección omitida: sin clientes contra el invitado
             threading.Thread(target=_sig_go, daemon=True).start()
-        self.execute_and_verify("run httpd --https 8443 3 60 - todas", "[HTTPD-TLS-RESUMEN] atendidas=3 ", "httpd con tres identidades (P-256 principal + RSA + Ed25519): tres clientes openssl con sigalgs distintos atendidos", timeout=90.0)
+        self.execute_and_verify("run httpd --https 8443 3 60 - all", "[HTTPD-TLS-RESUMEN] atendidas=3 ", "httpd con tres identidades (P-256 principal + RSA + Ed25519): tres clientes openssl con sigalgs distintos atendidos", timeout=90.0)
         for _ in range(100):
             if len(getattr(self, "s_client_results", [])) >= 3: break
             time.sleep(0.1)
@@ -3240,16 +3240,16 @@ class PortixHeadlessRunner:
             if not ok: print(f"    [DEBUG s_client {key}]: {res.get(key, '')[-700:]!r}")
         self.start_mtls_echo_server(port=8447)
         time.sleep(0.8)
-        self.execute_and_verify("run curl --cert-cliente https://10.0.2.2:8447/", "[CURL-TLS-OK] canal TLS 1.3 verificado: TLS_CHACHA20_POLY1305_SHA256 / ecdsa_secp256r1_sha256 / raiz 'Portix EC CA' / cliente autenticado (mTLS, ecdsa_secp256r1_sha256)",
+        self.execute_and_verify("run curl --client-cert https://10.0.2.2:8447/", "[CURL-TLS-OK] canal TLS 1.3 verificado: TLS_CHACHA20_POLY1305_SHA256 / ecdsa_secp256r1_sha256 / raiz 'Portix EC CA' / cliente autenticado (mTLS, ecdsa_secp256r1_sha256)",
                                 "curl mTLS: Certificate + CertificateVerify de cliente (P-256) aceptados por openssl s_server -Verify", timeout=40.0)
         self.execute_and_verify("run curl https://10.0.2.2:8447/", "[TLS-ALERT] alerta fatal del par: certificate_required (116)",
                                 "curl sin certificado contra s_server -Verify: alerta certificate_required mostrada (sin fingir respuesta)", timeout=40.0)
         # ── [TRIGÉSIMA SÉPTIMA] mTLS con identidades RSA-PSS y Ed25519 (firmantes reales en Ring 3) ──
         self.start_mtls_echo_server(port=8448, naccept=2)
         time.sleep(0.8)
-        self.execute_and_verify("run curl --cert-cliente=rsa https://10.0.2.2:8448/", "/ raiz 'Portix EC CA' / cliente autenticado (mTLS, rsa_pss_rsae_sha256)",
+        self.execute_and_verify("run curl --client-cert=rsa https://10.0.2.2:8448/", "/ raiz 'Portix EC CA' / cliente autenticado (mTLS, rsa_pss_rsae_sha256)",
                                 "curl mTLS RSA: CertificateVerify rsa_pss_rsae_sha256 (RSA 2048 por CRT, PSS con sal aleatoria) aceptado por openssl s_server -Verify", timeout=60.0)
-        self.execute_and_verify("run curl --cert-cliente=ed25519 https://10.0.2.2:8448/", "/ raiz 'Portix EC CA' / cliente autenticado (mTLS, ed25519)",
+        self.execute_and_verify("run curl --client-cert=ed25519 https://10.0.2.2:8448/", "/ raiz 'Portix EC CA' / cliente autenticado (mTLS, ed25519)",
                                 "curl mTLS Ed25519: CertificateVerify ed25519 (RFC 8032, firma pura) aceptado por openssl s_server -Verify", timeout=60.0)
         self.execute_and_verify("run python --version", f"portix-python {VERSION}", "ELF: /bin/python Toolchain Identity")
         self.execute_and_verify("run python /usr/src/demo.py", "Python 3 estandar ejecutado con exito", "ELF: /bin/python Standard Script Execution")
@@ -3303,8 +3303,8 @@ class PortixHeadlessRunner:
         # [FRENTE C-5] Fallback del traductor ABI Linux medido: ENOSYS real.
         self.execute_and_verify("run abi-linux", "[LINUX-ABI-PASS]", "ABI Linux: 7/7 llamadas (incl. 999 -> ENOSYS) desde Ring 3", timeout=10.0)
         # [T-056, RFC-0004] Un binario de Linux sin privilegios no llega al hardware por int 0x80.
-        self.execute_and_verify("run abi-linux privilegiadas", "[LINUX-ABI-HW-PASS]", "ABI Linux: sin root, EPERM en las llamadas nativas de hardware (T-056)", timeout=10.0)
-        self.execute_and_verify("run abi-linux hora", "[LINUX-ABI-HORA-PASS]", "ABI Linux: sin root, EPERM en settimeofday (164) y clock_settime (227) (T-103)", timeout=10.0); random_check.run(self); border_check.run(self)  # [T-059] CSPRNG (3); [T-058] frontera de ABI (3)
+        self.execute_and_verify("run abi-linux privileged", "[LINUX-ABI-HW-PASS]", "ABI Linux: sin root, EPERM en las llamadas nativas de hardware (T-056)", timeout=10.0)
+        self.execute_and_verify("run abi-linux clock", "[LINUX-ABI-HORA-PASS]", "ABI Linux: sin root, EPERM en settimeofday (164) y clock_settime (227) (T-103)", timeout=10.0); random_check.run(self); border_check.run(self)  # [T-059] CSPRNG (3); [T-058] frontera de ABI (3)
         self.execute_and_verify("cat /proc/abi", "Numeros sin traduccion vistos : 999", "ABI Linux: fallback medido en /proc/abi (999 contabilizado)", timeout=10.0)
         # [2.2.0] vDSO (AT_SYSINFO_EHDR): clock_gettime/gettimeofday/time sin
         # syscall, entre dos lecturas del syscall, sin retroceder al cambiar de
@@ -3312,7 +3312,7 @@ class PortixHeadlessRunner:
         # datos no se puede escribir desde Ring 3.
         idx_vdso = self.get_log_len()
         self.execute_and_verify("run vdso-check", "[VDSO-PASS]", "vDSO: clock_gettime/gettimeofday/time sin syscall, coherentes con el nucleo y entre CPUs", timeout=60.0)
-        self.execute_and_verify("run vdso-check ajuste", "[VDSO-AJUSTE-PASS]", "vDSO: la hora ajustada por la ABI de Linux (227/164) se ve con su fraccion de segundo (T-103)", timeout=60.0)
+        self.execute_and_verify("run vdso-check adjust", "[VDSO-AJUSTE-PASS]", "vDSO: la hora ajustada por la ABI de Linux (227/164) se ve con su fraccion de segundo (T-103)", timeout=60.0)
         self.check_pattern("[VDSO-RO-PASS]", "vDSO: pagina de datos de solo lectura (escribir da SIGSEGV)", start_idx=idx_vdso, timeout=2.0)
         # [FRENTE C-3] El top de simbolos del profiler nombra funciones reales
         # del ELF y su reparto coincide con el medido por TSC (+-12 puntos).
@@ -3459,7 +3459,7 @@ class PortixHeadlessRunner:
         self.check_pattern(f"nucleos_en_linea: {n_smp}", f"T-025: {n_smp} nucleos en linea (BSP + AP arrancados de verdad)", start_idx=idx_smp, timeout=2.0)
         # [2.2.0] Caché activa en todas las CPU: un AP sale de INIT-SIPI con CR0.CD y
         # CR0.NW puestos y, hasta que el trampolín los limpió, corría sin caché (con
-        # KVM, la vida de px-bench --nada en un AP costaba ~760 µs). /proc/smp da el
+        # KVM, la vida de px-bench --noop en un AP costaba ~760 µs). /proc/smp da el
         # CR0 de cada CPU y marca "(SIN CACHE)" si quedó alguno de los dos bits.
         # Cada CR0 entero (8 cifras) con PG=1 y CD=NW=0, es decir, empezando por 8 o 9,
         # sin "(SIN CACHE)" ni otra CPU detrás. No se ancla al fin de línea: la CI
@@ -3534,7 +3534,7 @@ class PortixHeadlessRunner:
             for l in aps:
                 m = _re.search(r"ticks_lapic (\d+) pit (\d+) tsc (\d+) pit_perdidos (\d+)", l)
                 if m: print(f"    [E3b] medido: lapic={m.group(1)} pit={m.group(2)} tsc={m.group(3)} pit_perdidos={m.group(4)}")
-        # [T-025 E3c] Procesos en los AP, medidos: `paralelo` lanza 2 hijos de CPU pura y compara con el
+        # [T-025 E3c] Procesos en los AP, medidos: `parallel` lanza 2 hijos de CPU pura y compara con el
         # mismo trabajo en serie. Con `smp off` (por defecto en 3c) la aceleracion debe rondar 1,0 (control
         # negativo: la medida no se inventa); con `smp on` y 2 vCPU debe superar 1,25 y algun hijo debe
         # terminar en la CPU 1 (getcpu real). Luego se apaga y se comprueba que GS sigue intacto.
@@ -3546,9 +3546,9 @@ class PortixHeadlessRunner:
                 return (int(m.group(1)) + int(m.group(2)) / 100.0, m.group(3) == m.group(4) and m.group(5).lower() == "true")
             if getattr(self, "smp_on_global", False):
                 self.execute_and_verify("smp off", "[SMP] planificacion_en_ap=off", "T-025 E3d: `smp off` para el control negativo (la suite corre con smp on)", timeout=5.0)
-            self.execute_and_verify("smp estado", "[SMP] planificacion_en_ap=off nucleos_en_linea=%d nproc=1" % n_smp, "T-025 E3c: planificacion en los AP apagada (por defecto en 3c) y nproc=1 (sin prometer paralelo que no se usa)", timeout=5.0)
+            self.execute_and_verify("smp", "[SMP] planificacion_en_ap=off nucleos_en_linea=%d nproc=1" % n_smp, "T-025 E3c: planificacion en los AP apagada (por defecto en 3c) y nproc=1 (sin prometer paralelo que no se usa)", timeout=5.0)
             idx_p0 = self.get_log_len()
-            self.execute_and_verify("run paralelo 2 40", "[PARALELO] serie=", "T-025 E3c: `paralelo` (fork x2, 40M iteraciones por hijo) termina con smp off", timeout=120.0)
+            self.execute_and_verify("run parallel 2 40", "[PARALELO] serie=", "T-025 E3c: `parallel` (fork x2, 40M iteraciones por hijo) termina con smp off", timeout=120.0)
             with self.log_lock: t0 = self.log[idx_p0:]
             a0 = _acel(t0)
             lab = "T-025 E3c: control negativo: con smp off la aceleracion medida ronda 1,0 (<= 1,25) y los hijos devuelven el resultado correcto"
@@ -3556,7 +3556,7 @@ class PortixHeadlessRunner:
             self.results[lab] = ok0; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (aceleracion={a0[0] if a0 else '?'})" if ok0 else f"  {RED}✗{RESET} {lab:42} [FAIL] (aceleracion={a0[0] if a0 else '?'})")
             self.execute_and_verify("smp on", "[SMP] planificacion_en_ap=on nucleos_en_linea=%d nproc=%d" % (n_smp, n_smp), f"T-025 E3c: `smp on` -> nproc={n_smp} (cpu_count real = nucleos en linea)", timeout=5.0)
             idx_p1 = self.get_log_len()
-            self.execute_and_verify("run paralelo 2 40", "[PARALELO] serie=", "T-025 E3c: `paralelo` termina con smp on (hijos repartidos entre BSP y AP)", timeout=120.0)
+            self.execute_and_verify("run parallel 2 40", "[PARALELO] serie=", "T-025 E3c: `parallel` termina con smp on (hijos repartidos entre BSP y AP)", timeout=120.0)
             with self.log_lock: t1 = self.log[idx_p1:]
             a1 = _acel(t1)
             lab = "T-025 E3c: PARALELISMO MEDIDO: 2 hijos en 2 nucleos -> aceleracion >= 1,25 frente al mismo trabajo en serie"
@@ -3569,7 +3569,7 @@ class PortixHeadlessRunner:
             cpus = sorted({b for m in _mascaras for b in range(64) if m >> b & 1})
             okc = len(_mascaras) >= 2 and 1 in cpus and all(c < n_smp for c in cpus)
             self.results[lab] = okc; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (cpus={cpus})" if okc else f"  {RED}✗{RESET} {lab:42} [FAIL] (cpus={cpus})")
-            self.execute_and_verify("smp estado", "arrancados=", "T-025 E3c: el AP contabiliza procesos arrancados desde su bucle ocioso", timeout=5.0)
+            self.execute_and_verify("smp", "arrancados=", "T-025 E3c: el AP contabiliza procesos arrancados desde su bucle ocioso", timeout=5.0)
             if self._seccion_activa():
                 with self.log_lock: tro = self.log[idx_p1:]
                 m = _re.search(r"nucleo1: arrancados=(\d+) vueltas_ocioso=(\d+)", tro)
@@ -7755,11 +7755,11 @@ class PortixHeadlessRunner:
         ("[TEST 5024] execve rechaza cabeceras ELF malas con ENOEXEC", "TEST 5024: execve da ENOEXEC con texto sin #!, 40 bytes, ELFCLASS32, e_machine ARM y ET_REL; la copia intacta de /bin/true sale con 0 (T-105)"),
         ("[TEST 5025] stat sigue los enlaces simbolicos de ramfs", "TEST 5025: stat de un enlace de /tmp da el modo, tamano e inodo del destino (relativo, en cadena, a ext2, a un directorio, con ..), roto ENOENT, en bucle ELOOP; lstat ve el enlace; getxattr lee el destino (T-257)"),
         ("[TEST 5026] /api/uptime de httpd da el tiempo encendido", "TEST 5026: /api/uptime de httpd cae entre dos lecturas de /proc/uptime y dos respuestas separadas por 2 s difieren en lo medido por CLOCK_MONOTONIC (T-258)"),
-        ("[TEST 5027] un cliente Wayland parado no frena el bucle del WM", "TEST 5027: con un cliente parado por SIGSTOP, otro cliente de portix-wl --simular-wm hace viajes wl_display.sync de menos de 500 ms, el servidor corta al parado por cola de salida llena y sigue atendiendo (T-249)"),
+        ("[TEST 5027] un cliente Wayland parado no frena el bucle del WM", "TEST 5027: con un cliente parado por SIGSTOP, otro cliente de portix-wl --simulate-wm hace viajes wl_display.sync de menos de 500 ms, el servidor corta al parado por cola de salida llena y sigue atendiendo (T-249)"),
         ("[TEST 5028] cada pty guarda su tamano de ventana", "TEST 5028: TIOCSWINSZ en el maestro lo lee el esclavo, otro pty no cambia y el grupo en primer plano recibe SIGWINCH (T-111)"),
         ("[TEST 5029] OPOST y ONLCR en la salida del pty", "TEST 5029: con OPOST|ONLCR el salto de linea y el eco canonico salen como CR+LF; sin OPOST pasan tal cual (T-111)"),
-        ("[TEST 5030] /dev/recuperacion ejecuta la orden escrita y devuelve su salida", "TEST 5030: root escribe en /dev/recuperacion persistence, dmesg 3, help, una orden desconocida e install 99 confirm (no existe) y lee cada salida; leer vacio da 0 y otra apertura lee la salida (T-111)"),
-        ("[TEST 5031] /dev/recuperacion solo para root", "TEST 5031: /dev/recuperacion es crw------- de root; uid 1001 no lo abre (EACCES) y con el descriptor heredado no escribe ni lee (EPERM) (T-111)"),
+        ("[TEST 5030] /dev/recovery ejecuta la orden escrita y devuelve su salida", "TEST 5030: root escribe en /dev/recovery persistence, dmesg 3, help, una orden desconocida e install 99 confirm (no existe) y lee cada salida; leer vacio da 0 y otra apertura lee la salida (T-111)"),
+        ("[TEST 5031] /dev/recovery solo para root", "TEST 5031: /dev/recovery es crw------- de root; uid 1001 no lo abre (EACCES) y con el descriptor heredado no escribe ni lee (EPERM) (T-111)"),
         ("[TEST 4947] un solo nombre de dominio", "TEST 4947: uname y getdomainname con la misma fuente (T-103)"),
         ("[TEST 4948] ptrace con credenciales", "TEST 4948: ptrace solo sobre descendientes propios, PR_SET_PTRACER o root (T-159)"),
         ("[TEST 4949] pidfd_getfd y kcmp con credenciales", "TEST 4949: pidfd_getfd con la regla de ptrace y kcmp con la de lectura (T-159)"),

@@ -148,7 +148,7 @@ pub fn wake_stdin_from_tick() {
     if !try_wake_stdin() { STDIN_WAKEUP_PENDING.store(true, Ordering::Release); }
 }
 
-/// [T-191] Manejadores de la IRQ 1 terminados (gancho «irq1_con_tabla» de
+/// [T-191] Manejadores de la IRQ 1 terminados (gancho «irq1_with_table» de
 /// /proc/ipc: sabe así que la IRQ acabó, no sólo que entró).
 pub static IRQ1_COMPLETED: AtomicU64 = AtomicU64::new(0);
 /// [T-191] Despertares del lector del teclado que la IRQ (o el bombeo del

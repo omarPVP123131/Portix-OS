@@ -5,7 +5,7 @@
 Desde T-112 (2026-12-19) el núcleo **no tiene ventanas ni iconos**. La pantalla tiene dos dueños posibles:
 
 - **La consola de texto del núcleo**, a pantalla completa, como una VT de Linux. Muestra los mensajes del arranque y queda detrás del escritorio.
-- **`portix-wm`**, el escritorio. Es un programa de Ring 3 que `init` abre al arrancar (`portix-wm --sesion`). Mientras está delante, la pantalla y el teclado son suyos.
+- **`portix-wm`**, el escritorio. Es un programa de Ring 3 que `init` abre al arrancar (`portix-wm --session`). Mientras está delante, la pantalla y el teclado son suyos.
 
 **Ctrl+Alt+F1** pone el escritorio delante y **Ctrl+Alt+F2** la consola, como las VT de Linux. Ver «Cambiar entre el escritorio y la consola» más abajo.
 
@@ -27,7 +27,7 @@ La consola interpreta la salida como xterm: colores SGR (16, 256 y 24 bits), cur
 
 ## Cambiar entre el escritorio y la consola
 
-`init` abre `portix-wm --sesion` al arrancar, y el núcleo apunta ese proceso como **la sesión de escritorio** (`[ESCRITORIO] sesion de escritorio pid=N al frente` en la serie).
+`init` abre `portix-wm --session` al arrancar, y el núcleo apunta ese proceso como **la sesión de escritorio** (`[ESCRITORIO] sesion de escritorio pid=N al frente` en la serie).
 
 - **Ctrl+Alt+F2** para la sesión con SIGSTOP y le quita el teclado. En cuanto deja de correr, la consola se repinta entera (`[ESCRITORIO] consola al frente; sesion pid=N parada`). Parada no gasta CPU.
 - **Ctrl+Alt+F1** le devuelve la pantalla y el teclado y la reanuda con SIGCONT. `portix-wm` repinta todo al reanudarse. Si no hay sesión, la consola lo dice y sugiere `desktop`.
@@ -45,7 +45,7 @@ La serie siempre es de la consola, esté delante quien esté. Las teclas del PS/
 
 Una barra de tareas abajo con el botón **PORTIX OS** y las ventanas abiertas. El menú de inicio tiene: **Terminal** (GNU bash en un pty), **Archivos**, **Editor de texto** (nano), **Portix-Store**, **Visor de texto**, **Calculadora**, **Monitor del Sistema**, **Consola de recuperación**, **Instalar en un disco** y **Ayuda**. Las ventanas se arrastran por el título y tienen cerrar, minimizar y maximizar. F5–F8 cambian de escritorio, F9 activa el mosaico, F11 pasa a la siguiente ventana y F12 sale. Uso de la Terminal y sus límites en [`BASH_Y_TERMINAL.md`](BASH_Y_TERMINAL.md).
 
-La **Ayuda** se abre sola solo en la sesión que lanza `init` (`portix-wm --sesion`), y solo mientras no exista `/var/lib/portix/ayuda-vista`. Al cerrarla se crea ese fichero y no vuelve a abrirse sola. Desde el menú se puede abrir siempre.
+La **Ayuda** se abre sola solo en la sesión que lanza `init` (`portix-wm --session`), y solo mientras no exista `/var/lib/portix/help-seen`. Al cerrarla se crea ese fichero y no vuelve a abrirse sola. Desde el menú se puede abrir siempre.
 
 ## Código
 

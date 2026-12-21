@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sonda A/B de T-023: trazas serie desactivadas y controlables en runtime.
 
-Mide arranque + ``ls`` y ejerce ``/proc/sys/portix/traza``. El control antiguo
+Mide arranque + ``ls`` y ejerce ``/proc/sys/portix/serial_trace``. El control antiguo
 termina con código 2 porque no cumple las condiciones; código 1 significa un
 fallo del arnés. Todos los artefactos deben permanecer fuera del repositorio.
 """
@@ -21,7 +21,7 @@ else:
     from probe_t021_namespace import Consola
 
 REPO = Path(__file__).resolve().parents[1]
-NODO = "/proc/sys/portix/traza"
+NODO = "/proc/sys/portix/serial_trace"
 PREFIJOS = ("[SYS]", "[RAMFS]", "SCHED:")
 
 

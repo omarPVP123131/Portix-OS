@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-12-19: decisiones del usuario; etapa R en curso tras cerrar T-112)
 - **Etapa:** R
 - **Depende de:** RFC-0024 (regla 12 y pregunta 6), RFC-0003 (orden de trabajo), RFC-0008 (objetos y concurrencia)
-- **Tickets:** T-259 … T-273, T-280 … T-282, T-076 (orden: T-112, T-259, T-260, T-261, T-076, T-262 … T-268, T-280, T-269, T-270, T-281, T-271, T-282, T-272, T-273)
+- **Tickets:** T-259 … T-273, T-280 … T-282, T-284, T-076 (orden: T-112, T-259, T-260, T-261, T-076, T-262 … T-268, T-280, T-269, T-270, T-281, T-271, T-282, T-284, T-272, T-273)
 - **Sustituye / absorbe:** la pregunta 6 de RFC-0024 (la regla 12 en el código que ya existe); T-076 (dividir `syscall/mod.rs`), que pasa de la etapa D a la R
 - **Creada:** 2026-12-19 · **Última revisión:** 2026-12-21
 
@@ -174,3 +174,4 @@ Ninguna abierta. T-273 traerá la pregunta del orden de la arquitectura cuando l
 | `075c93f` | T-271, parte 1: `scripts/build.py` (3 143 líneas) partido en 15 módulos de `scripts/builder/` y `linea_base.py` (928, hoy `baseline.py`) en dos, con `scripts/baseline_analysis.py`; `build.py` se queda como punto de entrada. Ningún fichero de la zona pasa de 800 líneas y `kernel.elf` y `portix.img` salen idénticos; certificada con 3305/3305/0 (run 50756044107) |
 | `35c980e` | T-271, parte 2: 173 ficheros y directorios de `scripts/` y 3 de `.github/` con nombre en inglés (`plan_board.py`, `check_*`, `probe_*`, `merge_chunks.py`, `environment.sh`, `names_debt.txt`), con todas sus citas; los del invitado pasan con T-282. La deuda de nombres de fichero baja de 192 a 29 y `kernel.bin` sale idéntico; certificada con 3305/3305/0 (run 50863370789) |
 | `02ab35f` | T-282, parte 1: las órdenes que se escriben al núcleo en inglés, sin alias en español: 24 nombres españoles fuera de la consola, `test_console`, `desktop` y `debug`; `install N confirm`, `persistence create N`, `tcp drop-rx`/`drop-tx`/`stale-ts`; `/dev/recuperacion` solo con nombres ingleses; `/proc/disk_profile`, `/proc/exec_profile`, `/proc/smp_stress`, `mount_reason`, `/proc/sys/portix/keyboard`, `/etc/portix/keyboard` y `/etc/portix/debug`; los modos de la frontera `watch` y `strict`. Cambian a la vez la suite, las sondas, `test_posix` y los programas que las escriben; certificada con 3305/3305/0 (run 50871996944) |
+| — | T-282, parte 2: los programas y sus argumentos en inglés: `parallel`, `recovery` y `/dev/recovery`; `init --keyboard`, `--session`, `portix-wl --simulate-wm`, `portix-bus --check`/`--path`, `px-bench --noop` y siete opciones de `curl`; las subórdenes de `portix-bench`, `abi-linux`, `vdso-check` y `httpd`; `/proc/sys/portix/serial_trace` y `life_profile`, `irq1_with_lock`/`irq1_with_table`, `overflow_stack`; `portix-help` y `/var/lib/portix/help-seen` |

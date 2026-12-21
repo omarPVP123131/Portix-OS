@@ -289,7 +289,7 @@ pub(crate) fn t186_probe_self_check() -> u32 {
 }
 
 /// TEST 4983: este proceso (root) va en la CPU 1 y enruta la IRQ 1 a si
-/// mismo. En cada ronda escribe «irq1_con_cerrojo» en /proc/ipc: el nucleo
+/// mismo. En cada ronda escribe «irq1_with_lock» en /proc/ipc: el nucleo
 /// toma el cerrojo de la IPC, inyecta un byte en el i8042 y no lo suelta hasta
 /// que la CPU 0 ha atendido la IRQ 1. Despues, tras un par de ticks, debe
 /// haber un aviso en el buzon y el byte debe seguir en el i8042 (OBF del 0x64:
@@ -313,7 +313,7 @@ pub(crate) fn t186_probe_busy_path() -> u32 {
         let _ = t186_drain_mailbox();
         let fd = sc::sys_open(b"/proc/ipc\0".as_ptr(), 1);
         if fd < 0 { bad_mounts += 1; hook = fd as i64; continue; }
-        let order = b"irq1_con_cerrojo";
+        let order = b"irq1_with_lock";
         let w = sc::sys_write(fd as i32, order.as_ptr(), order.len());
         let _ = sc::sys_close(fd as i32);
         if w != order.len() as i64 { bad_mounts += 1; hook = w as i64; continue; }
@@ -518,7 +518,7 @@ pub(crate) fn t191_probe_lockless() -> u32 {
     f
 }
 
-/// TEST 4986: este proceso (CPU 1) escribe 4 veces «irq1_con_tabla» en
+/// TEST 4986: este proceso (CPU 1) escribe 4 veces «irq1_with_table» en
 /// /proc/ipc con el lector ya bloqueado en /dev/tty. Bits: 0 el gancho no vio
 /// terminar la IRQ con la tabla ocupada, 1 el lector no desperto solo, 2
 /// `despertares_teclado_aplazados` no subio, 3 sin montaje. No se exigen 4
@@ -555,7 +555,7 @@ pub(crate) fn t191_probe_busy_table() -> u32 {
         t186_drain_8042();
         let fd = sc::sys_open(b"/proc/ipc\0".as_ptr(), 1);
         if fd < 0 { bad_mounts += 1; hook = fd as i64; continue; }
-        let order = b"irq1_con_tabla";
+        let order = b"irq1_with_table";
         let w = sc::sys_write(fd as i32, order.as_ptr(), order.len());
         let _ = sc::sys_close(fd as i32);
         if w == -62 { unfinished += 1; hook = w as i64; }

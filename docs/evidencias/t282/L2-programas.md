@@ -147,4 +147,4 @@ CHANGELOG y la fila de RFC-0026. `code_order.py --actualizar-deuda` baja la deud
 - Los programas de `userland/`, sus subórdenes y opciones, `/dev/recovery` y los nodos de control del núcleo solo
   aceptan nombres en inglés.
 - Mismo número de comprobaciones (ESPERADAS 3305). La run de la parte 2 dio 3304/3305 por T-275; la certificación
-  es la de la parte 3.
+  es la de la parte 3: **3305/3305/0** en la run 50889197422 (`c754fe7`).

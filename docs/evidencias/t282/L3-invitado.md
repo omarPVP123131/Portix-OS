@@ -105,8 +105,15 @@ vacía la deuda de nombres de fichero.
   objeto y el ejecutable que el gcc de Alpine compila de `/usr/src/test_tcc.c`. Los dos llevan el nombre del fuente
   en la tabla de símbolos y con `test_tcc.c`, 2 bytes más corto que `prueba_tcc.c`, miden 8 bytes menos: 3544 y 18600
   bytes en vez de 3552 y 18608. El commit siguiente pone las medidas nuevas en la suite y en sus dos etiquetas.
-PENDIENTE_CI
+- Suite completa en la CI: **3305/3305/0**, run 50889197422, `c754fe7`; la certificación pasa al primer intento y la suite rápida de la ISO falla por azar en la TEST 4058 (T-277, 2891/2892), que no entra en la certificación. La suite escribe los nombres nuevos:
+  `/usr/src/test_t1.sh` … `test_t004c.sh`, `portix-cc /usr/src/test_pcc.c -o /tmp/test_pcc`, `tcc … /usr/src/test_tcc.c`,
+  descarga `t005_threads`, `t015_sleep`, `t017_exec_thread` y `t028_clock`, y llama `t028 clock 20`,
+  `t031 direct 42`, `asleep 7`, `wait-asleep 7`, `sigkill-threads`, `invalid-mode` y `t237 full`.
+- Esta run contiene también el código de la parte 2 y la certifica.
 
 ## Resultado
 
-PENDIENTE_RESULTADO
+- Los ficheros del invitado de `scripts/` y los modos de las sondas están en inglés; `scripts/file_name_debt.txt`
+  queda vacía: ningún fichero del repo tiene nombre en español.
+- Mismo número de comprobaciones (ESPERADAS 3305), todas en verde.
+- Con las partes 1 y 2, T-282 queda hecho: lo que el usuario escribe a Portix está en inglés y sin alias.

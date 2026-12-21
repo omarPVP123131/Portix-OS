@@ -99,4 +99,5 @@ Muestra de la tabla (la completa está en `notas/t272/mapa_l2.py`, fuera del rep
 - `code_order.py`: la deuda de nombres baja de 4 042 a 3 595 entradas, y de 2 628 a 2 413 nombres
   distintos. En el paquete solo quedan los 21 nombres ajenos. Ningún fichero pasa de 800 líneas
   (el mayor tiene 767). La deuda de tamaño sigue vacía.
-- **Suite completa en la CI:** pendiente.
+- **Suite completa en la CI:** **3305/3305/0**, run 50914589245, `539e34f`, con todos los jobs al primer intento. Con las partes 1 y 2,
+  T-272 queda hecho.

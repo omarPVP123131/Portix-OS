@@ -225,7 +225,7 @@ def ejecutar(imagen, sha_esperado, modo, etiqueta, plazo=30):
     with tempfile.TemporaryDirectory(prefix="portix-t032-gdb-") as temporal:
         sock = Path(temporal) / "gdb.sock"
         try:
-            r = PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, conservar=False)
+            r = PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, keep=False)
             r.start_qemu(qemu_args=argumentos_traza(traza) + ["-gdb", f"unix:{sock},server=on,wait=off"])
             datos["qemu"] = r.proc.args
             if not r.wait_for_pattern("[ INF ] HW", timeout=15)[0]:

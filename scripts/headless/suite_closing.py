@@ -12,33 +12,33 @@ class ClosingSuiteMixin:
     def _close_and_report(self):
         """Sección «cierre» de la suite."""
         # Phase 5: Kernel Memory Integrity & Silent Fault Scan
-        self.seccion_actual = "cierre"  # [--only] el cierre (anomalias, ext2, resumen) siempre se ejecuta
+        self.current_section = "cierre"  # [--only] el cierre (anomalias, ext2, resumen) siempre se ejecuta
         print("\n[*] Kernel Memory Integrity & Silent Fault Scan:")
         # [T-025 E3a] tras TODA la suite (miles de syscalls, señales, hilos, excepciones, reinicios) el
         # contador de lecturas con GS inválido sigue a cero: ningún camino rompió el invariante swapgs.
         self.execute_and_verify("cat /proc/smp", "gs_invalido: 0 ", "T-025 E3a: invariante swapgs/GS por CPU intacto al final de la suite (gs_invalido: 0)", timeout=5.0)
-        self._verificar_lineas_serie_enteras()
+        self._check_whole_serial_lines()
         # Un #PF no es una anomalía por sí mismo: la suite provoca fallos de
         # página a propósito (copy-on-write, paginación por demanda, swap-in) y
         # también entrega SIGSEGV a manejadores de usuario. Son anomalía sólo
         # los fallos que NADIE atiende.
         _pf_log = self.log
-        _pf_atendidos, _pf_no_resueltos = [], []
+        _pf_handled, _pf_unresolved = [], []
         _pos = _pf_log.find("#PF CR2=")
         while _pos != -1:
-            _fin = _pf_log.find("#PF CR2=", _pos + 1)
-            if _fin == -1:
-                _fin = _pos + 3000
-            _ventana = _pf_log[_pos:min(_fin, _pos + 3000)]
-            _atendido = ("Page Fault resuelto exitosamente" in _ventana
-                         or "[SIG] " in _ventana
-                         or "[R3-EXC]" in _ventana
-                         or "pagina de pila extendida mapeada" in _ventana  # [b190] crecimiento de pila bajo demanda (CPython con hilos); [b201] la línea lleva el #PF CR2= delante
-                         or "#PF recovered" in _ventana)
-            (_pf_atendidos if _atendido else _pf_no_resueltos).append(_pos)
+            _end = _pf_log.find("#PF CR2=", _pos + 1)
+            if _end == -1:
+                _end = _pos + 3000
+            _window = _pf_log[_pos:min(_end, _pos + 3000)]
+            _handled = ("Page Fault resuelto exitosamente" in _window
+                         or "[SIG] " in _window
+                         or "[R3-EXC]" in _window
+                         or "pagina de pila extendida mapeada" in _window  # [b190] crecimiento de pila bajo demanda (CPython con hilos); [b201] la línea lleva el #PF CR2= delante
+                         or "#PF recovered" in _window)
+            (_pf_handled if _handled else _pf_unresolved).append(_pos)
             _pos = _pf_log.find("#PF CR2=", _pos + 1)
-        if _pf_atendidos:
-            print(f"  {GREEN}\u2713{RESET} Fallos de p\u00e1gina de usuario ATENDIDOS por el n\u00facleo (COW/demanda/swap/se\u00f1al): {len(_pf_atendidos)}")
+        if _pf_handled:
+            print(f"  {GREEN}\u2713{RESET} Fallos de p\u00e1gina de usuario ATENDIDOS por el n\u00facleo (COW/demanda/swap/se\u00f1al): {len(_pf_handled)}")
         anomalies = [
             ("#GP General", "General Protection Fault (#GP)"),
             ("#UD Invalid", "Invalid Opcode (#UD)"),
@@ -49,25 +49,25 @@ class ClosingSuiteMixin:
         ]
         all_logs = self.log
         has_anomaly = False
-        hallazgos = []
-        if _pf_no_resueltos:
-            anomalies.insert(0, ("#PF CR2=", f"Page Fault SIN ATENDER ({len(_pf_no_resueltos)})"))
+        findings = []
+        if _pf_unresolved:
+            anomalies.insert(0, ("#PF CR2=", f"Page Fault SIN ATENDER ({len(_pf_unresolved)})"))
         for pattern, name in anomalies:
             if pattern in all_logs:
-                pos = _pf_no_resueltos[0] if pattern == "#PF CR2=" else all_logs.find(pattern)
-                tramo = self._tramo_de(pos)
-                frag = self._limpiar_ansi(all_logs[max(0, pos - 400):pos + 900])
-                hallazgos.append((name, pattern, pos, tramo, frag))
-                print(f"  {RED}\u2717 ANOMALY DETECTED:{RESET} {name}  (tramo: {tramo}, offset: {pos})")
+                pos = _pf_unresolved[0] if pattern == "#PF CR2=" else all_logs.find(pattern)
+                span = self._span_of(pos)
+                frag = self._strip_ansi(all_logs[max(0, pos - 400):pos + 900])
+                findings.append((name, pattern, pos, span, frag))
+                print(f"  {RED}\u2717 ANOMALY DETECTED:{RESET} {name}  (tramo: {span}, offset: {pos})")
                 has_anomaly = True
-        if hallazgos:
+        if findings:
             os.makedirs("build", exist_ok=True)
             try:
                 with open("build/scan_anomaly.log", "w", encoding="utf-8") as fh:
                     fh.write("=== ANOMAL\u00cdAS DETECTADAS POR LA SUPERVISI\u00d3N DE MEMORIA ===\n")
                     fh.write(f"log acumulado: {len(all_logs)} bytes\n\n")
-                    for name, pattern, pos, tramo, frag in hallazgos:
-                        fh.write(f"[{name}] patr\u00f3n={pattern!r} offset={pos} tramo={tramo}\n")
+                    for name, pattern, pos, span, frag in findings:
+                        fh.write(f"[{name}] patr\u00f3n={pattern!r} offset={pos} tramo={span}\n")
                         fh.write(frag + "\n" + "-" * 72 + "\n")
                 print(f"    contexto volcado en build/scan_anomaly.log")
             except Exception as exc:
@@ -81,22 +81,22 @@ class ClosingSuiteMixin:
         #    `e2fsck -fn` debe salir con 0 y `debugfs cat` debe devolver la huella
         #    exacta que escribio la prueba 4912 desde Portix.
         self.execute_and_verify("fsverify", "/ (ext2)", "L3: verificador interno ext2 ejecutado sobre la RAIZ /", timeout=20.0)
-        self.check_pattern("/ (ext2) -> LIMPIO", "L3: raiz ext2 LIMPIA segun el verificador interno (mapas, contadores, arbol, enlaces)", start_idx=self._tramos[-1][0] if self._tramos else 0, timeout=3.0)
+        self.check_pattern("/ (ext2) -> LIMPIO", "L3: raiz ext2 LIMPIA segun el verificador interno (mapas, contadores, arbol, enlaces)", start_idx=self._spans[-1][0] if self._spans else 0, timeout=3.0)
         if self.is_iso:
             # [T-245] En la ISO no hay /boot montado y la raíz sale del ramdisk. La ausencia
             # se mira cuando /proc/mounts ya respondió: para entonces fsverify terminó.
-            fsverify_start = self._tramos[-1][0] if self._tramos else 0
+            fsverify_start = self._spans[-1][0] if self._spans else 0
             self.execute_and_verify("cat /proc/mounts", "/dev/ram0 / ext2 ", "L3c (ISO): /proc/mounts da la raiz en /dev/ram0 (el ext2 de la ISO)", timeout=8.0)
             self.check_absent(" /boot ", "L3c (ISO): ni fsverify ni /proc/mounts ven /boot (la ISO no trae FAT de arranque)", start_idx=fsverify_start)
-            # Las cuatro de `verificar_ext2_anfitrion` (e2fsck, huella, T-001 con debugfs y L2b)
+            # Las cuatro de `check_ext2_on_host` (e2fsck, huella, T-001 con debugfs y L2b)
             # leen la raíz del disco desde el anfitrión; en la ISO la raíz está en RAM y se pierde
             # al apagar: no hay nada que leer.
             print(f"  {YELLOW}[ISO] omitidas: L2 e2fsck, huella, T-001 debugfs y L2b (la raiz de la ISO vive en RAM; las cubre la suite del disco){RESET}")
             self.omitidas += 4
         else:
-            self.check_pattern("/boot (fat32-ro) -> LIMPIO", "L3c: /boot (FAT32 de arranque, solo lectura) montable y con kernel.bin segun el verificador", start_idx=self._tramos[-1][0] if self._tramos else 0, timeout=3.0)
+            self.check_pattern("/boot (fat32-ro) -> LIMPIO", "L3c: /boot (FAT32 de arranque, solo lectura) montable y con kernel.bin segun el verificador", start_idx=self._spans[-1][0] if self._spans else 0, timeout=3.0)
             self.execute_and_verify("ls /boot", "kernel.bin", "L3c: ls /boot lista el nucleo desde la FAT de arranque por el contrato", timeout=8.0)
-            self.verificar_ext2_anfitrion()
+            self.check_ext2_on_host()
 
         label_scan = "Zero Kernel Panics, Faults & Double-Frees"
         if not has_anomaly:
@@ -112,46 +112,46 @@ class ClosingSuiteMixin:
         # Se arranca OTRA vez, ahora SIN los dispositivos: el kernel debe
         # declarar [SILICIO-AUSENTE] y no puede imprimir ningún [SILICIO-PASS].
         # Así un "PASS" sin hardware es imposible.
-        etiqueta_neg = "Silicio negativo: [SILICIO-AUSENTE] sin hardware (sin PASS falso)"
+        negative_label = "Silicio negativo: [SILICIO-AUSENTE] sin hardware (sin PASS falso)"
         print(f"\n[*] Prueba negativa de silicio (arranque sin NVMe/SATA/USB/HDA):")
-        sin_hw = None
+        no_hw = None
         try:
             # Se parte de la imagen ORIGINAL: la copia privada de la VM principal ya se borro en close().
             from .runner import PortixHeadlessRunner  # [T-272] runner.py importa esta parte
-            sin_hw = PortixHeadlessRunner(self._img_original, is_iso=self.is_iso,
-                                          timeout=self.timeout, verbose=False, silicon=False, conservar=False)
-            sin_hw.start_qemu()
+            no_hw = PortixHeadlessRunner(self._img_original, is_iso=self.is_iso,
+                                          timeout=self.timeout, verbose=False, silicon=False, keep=False)
+            no_hw.start_qemu()
             # [CICLO 50] se espera al VEREDICTO ([SILICIO-AUSENTE] o [SILICIO-PASS]), no a la cabecera
             # "[SILICIO] =====": con la VM principal aun viva, 2 s tras la cabecera no bastaban (carrera).
             t_lim = time.monotonic() + 120.0
             while time.monotonic() < t_lim:
-                with sin_hw.log_lock:
-                    log_neg = sin_hw.log
+                with no_hw.log_lock:
+                    log_neg = no_hw.log
                 if "[SILICIO-AUSENTE]" in log_neg or "[SILICIO-PASS]" in log_neg:
                     break
                 time.sleep(0.5)
             time.sleep(1.0)
-            with sin_hw.log_lock:
-                log_neg = sin_hw.log
-            rc_neg = sin_hw.proc.poll() if getattr(sin_hw, "proc", None) else "sin-proceso"
+            with no_hw.log_lock:
+                log_neg = no_hw.log
+            rc_neg = no_hw.proc.poll() if getattr(no_hw, "proc", None) else "sin-proceso"
             if not (("[SILICIO-AUSENTE]" in log_neg) and ("[SILICIO-PASS]" not in log_neg)):
                 print(f"    [DEBUG FAIL LOG]: qemu rc={rc_neg} bytes={len(log_neg)} cola={log_neg[-1200:]!r}")
-            sin_hw.close()
+            no_hw.close()
             ok_neg = ("[SILICIO-AUSENTE]" in log_neg) and ("[SILICIO-PASS]" not in log_neg)
         except Exception as exc:
             print(f"    --> excepción en la prueba negativa: {exc}")
             ok_neg = False
         finally:
-            if sin_hw is not None:
-                sin_hw.close()
-        if sin_hw is not None and any(v is False for v in sin_hw.results.values()):
+            if no_hw is not None:
+                no_hw.close()
+        if no_hw is not None and any(v is False for v in no_hw.results.values()):
             ok_neg = False
         if ok_neg:
-            print(f"  {GREEN}✓{RESET} {etiqueta_neg} [PASS]")
-            self.results[etiqueta_neg] = True
+            print(f"  {GREEN}✓{RESET} {negative_label} [PASS]")
+            self.results[negative_label] = True
         else:
-            print(f"  {RED}✗{RESET} {etiqueta_neg} [FAIL]")
-            self.results[etiqueta_neg] = False
+            print(f"  {RED}✗{RESET} {negative_label} [FAIL]")
+            self.results[negative_label] = False
 
         self.check_degraded_root()  # [T-001]; [T-245] omitida en la ISO
 
@@ -166,10 +166,10 @@ class ClosingSuiteMixin:
         # cubre install_check en la CI) y sólo en el trozo base (o sin trozos).
         if not self.is_iso and self.chunk in (None, "base"):
             # Con --chunk base, solo son las secciones del trozo: el filtro es sólo para --only.
-            if self.chunk or not self.only or any(p in self.INSTALAR_SECCION for p in self.only):
-                self.check_instalar_desde_escritorio()
+            if self.chunk or not self.only or any(p in self.INSTALL_SECTION for p in self.only):
+                self.check_install_from_desktop()
             else:
-                self.omitidas += len(self.INSTALAR_ETIQUETAS)
+                self.omitidas += len(self.INSTALL_LABELS)
 
         # ── [T-209] ARRANQUE CON LA RAÍZ EN NVMe ───────────────────────────
         # Copia de portix.img SOLO en un NVMe (sin disco IDE ni el resto del
@@ -178,7 +178,7 @@ class ClosingSuiteMixin:
         # Ahora la raíz ext2 se monta desde /dev/nvme0n1p3, PID 1 sale de
         # ella y la consola responde. Sólo en el trozo base (o sin trozos).
         if not self.is_iso and self.chunk in (None, "base"):
-            self._probar_raiz_nvme()
+            self._try_nvme_root()
 
         failed_list = [k for k, v in self.results.items() if not v]
         with open("build/failed_tests.txt", "w") as f:
@@ -188,7 +188,7 @@ class ClosingSuiteMixin:
         # sección. Es lo que juntará el job final cuando la completa vaya en trozos.
         try:
             import json as _json, re as _re  # `re` es local más abajo en esta función
-            _secc = lambda k: _re.sub(r"\x1b\[[0-9;]*m", "", self.seccion_de.get(k, "")).strip().removeprefix("[*] Validating ").rstrip(":")
+            _secc = lambda k: _re.sub(r"\x1b\[[0-9;]*m", "", self.section_of.get(k, "")).strip().removeprefix("[*] Validating ").rstrip(":")
             with open("build/resultados.json.tmp", "w", encoding="utf-8") as f:
                 _json.dump({
                     "modo": "rapida" if self.quick else ("trozo" if self.chunk else ("solo" if self.only else "completa")),
@@ -197,7 +197,7 @@ class ClosingSuiteMixin:
                     "total": len(self.results),
                     "pasan": sum(1 for v in self.results.values() if v),
                     "omitidas": self.omitidas,
-                    "pendientes": len(getattr(self, "pendientes", [])),
+                    "pendientes": len(getattr(self, "pending", [])),
                     "comprobaciones": [{"nombre": k, "ok": bool(v), "seccion": _secc(k)} for k, v in self.results.items()],
                 }, f, ensure_ascii=False, indent=0)
             os.replace("build/resultados.json.tmp", "build/resultados.json")  # nunca a medias
@@ -224,10 +224,10 @@ class ClosingSuiteMixin:
             print(f"  {YELLOW}SUITE RAPIDA: {total} comprobaciones de las secciones rapidas ({self.omitidas} omitidas). Sirve para cada push; NO certifica: la release exige la suite completa.{RESET}")
         elif self.only:
             print(f"  {YELLOW}--only {','.join(self.only)}: {self.omitidas} comprobaciones OMITIDAS. Resultado parcial, NO certificable: la suite completa es obligatoria antes de cerrar.{RESET}")
-        _pend = len(getattr(self, "pendientes", []))
+        _pend = len(getattr(self, "pending", []))
         if _pend:
             print(f"  {YELLOW}PENDIENTES (no verificadas, fuera del computo): {_pend}{RESET}  -> ver [TEST n] PENDIENTE/SIN-SUSTRATO/RESUMEN-DE-EPOCA en build/posix_log.txt")
-            _d = ", ".join(f"{k}: {v}" for k, v in sorted(getattr(self, "pendientes_cat", {}).items()))
+            _d = ", ".join(f"{k}: {v}" for k, v in sorted(getattr(self, "pending_by_category", {}).items()))
             if _d: print(f"  {YELLOW}  desglose -> {_d}{RESET}")
         print(f"{BOLD}{CYAN}======================================================================{RESET}\n")
 

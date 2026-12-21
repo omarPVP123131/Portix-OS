@@ -101,7 +101,7 @@ def main() -> int:
     r = None
     v: dict[str, bool] = {}
     try:
-        r = PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, conservar=True)
+        r = PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, keep=True)
         r.start_https_server(port=8443)
         r.start_http_server(port=8000)
         r.start_qemu()

@@ -37,7 +37,7 @@ def main():
     if not dentro_de_dist(img) or not img.is_file() or not BIN.is_file(): return 1
     r=None; first=0
     try:
-        r=PortixHeadlessRunner(str(img),verbose=False,silicon=True,conservar=True); r.start_http_server(port=8000); r.start_qemu()
+        r=PortixHeadlessRunner(str(img),verbose=False,silicon=True,keep=True); r.start_http_server(port=8000); r.start_qemu()
         if not r.wait_for_pattern('init process PID=1 registered',timeout=90)[0]: print('[FAIL] no arrancó init'); return 1
         if not r.execute_and_verify(f'run curl -o {NAME} http://10.0.2.2:8000/{BIN.name}',
              f"guardado exitosamente en '{NAME}' ({BIN.stat().st_size} bytes)",'T-006: sonda RT ignorada al llegar',timeout=60): return 1

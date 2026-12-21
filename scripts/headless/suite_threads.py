@@ -44,9 +44,9 @@ class ThreadSuiteMixin:
         self.check_pattern("T005-6: ok (el hilo sobrevive al pthread_exit de main)", "T-005: el proceso termina con el ultimo hilo, no con main", start_idx=idx_t005, timeout=2.0)
         self.check_pattern("termina: *tid=0 y futex despertado (1)", "T-005: CLONE_CHILD_CLEARTID: el nucleo pone *tid=0 y despierta al que hace join", start_idx=idx_t005, timeout=2.0)
         _lbl_t005_abi = "T-005: ninguna syscall Linux sin traducir durante la prueba de hilos"
-        _sin_abi_t005 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t005:]
-        self.results[_lbl_t005_abi] = _sin_abi_t005
-        print(f"  {GREEN}✓{RESET} {_lbl_t005_abi} [PASS]" if _sin_abi_t005 else f"  {RED}✗{RESET} {_lbl_t005_abi} [FAIL]")
+        _no_abi_t005 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t005:]
+        self.results[_lbl_t005_abi] = _no_abi_t005
+        print(f"  {GREEN}✓{RESET} {_lbl_t005_abi} [PASS]" if _no_abi_t005 else f"  {RED}✗{RESET} {_lbl_t005_abi} [FAIL]")
         self.execute_and_verify("run /bin/true", "name='/bin/true' code=0", "T-005: la consola vuelve y lanza otro proceso tras cerrar el grupo de hilos", timeout=20.0)
 
     def _validate_t017_exec_from_thread(self):
@@ -69,7 +69,7 @@ class ThreadSuiteMixin:
         self.execute_and_verify("run curl -o /usr/local/t017 http://10.0.2.2:8000/t017_exec_thread", "guardado exitosamente en '/usr/local/t017'", "T-017: binario de la sonda descargado al ext2", timeout=60.0)
         # [T-189] curl deja el fichero 0644 (como en Linux) y la sonda hace execve de
         # si misma: execve exige el bit x, asi que chmod 755 como se haria en Linux.
-        self._comando_marcado("run chmod 755 /usr/local/t017", "PROC: exit PID=", timeout=15.0)
+        self._marked_command("run chmod 755 /usr/local/t017", "PROC: exit PID=", timeout=15.0)
         # [T-017] La suite #1 de 90569def agotó 60 s aquí bajo la carga de arranque de la
         # pila de red (WireGuard/DHCP en la serie de esos segundos) mientras el resto de
         # comprobaciones del mismo bloque pasaban: era un plazo del fixture, no un fallo de
@@ -119,7 +119,7 @@ class ThreadSuiteMixin:
         #     `rt_sigsuspend` rebobinado lo repetía y el shell dormía para siempre).
         print("\n[*] Validating T-015/T-028 (el reloj de las esperas: despertador en cada tick, sueños exactos, FIFO+wait sin cuelgues):")
         _base_dir = os.path.dirname(SCRIPTS_DIR)
-        def _leer_huecos() -> int:
+        def _read_gaps() -> int:
             """Lee `huecos_20` (contador aditivo) de /proc/smp, o -1 si no está."""
             _i = self.get_log_len()
             self.send_command("cat /proc/smp")
@@ -131,28 +131,28 @@ class ThreadSuiteMixin:
                 if not _m:
                     # [2.2.0] Que el «medidos -1» diga qué vio la consola en vez
                     # de /proc/smp (run 47016717290: sin explicación).
-                    _visto = self._limpiar_ansi(self.log[_i:]).replace("\r", "").strip()
-                    _fallos_huecos.append(f"cat /proc/smp sin huecos_20 en 20 s; la consola mostro: {_visto[-160:]!r}")
+                    _seen = self._strip_ansi(self.log[_i:]).replace("\r", "").strip()
+                    _gap_failures.append(f"cat /proc/smp sin huecos_20 en 20 s; la consola mostro: {_seen[-160:]!r}")
             return (int(_m.group(1)), int(_m.group(2))) if _m else (-1, -1)
 
         import re as _re_h
-        _fallos_huecos = []
-        _huecos0 = _leer_huecos()
+        _gap_failures = []
+        _gaps0 = _read_gaps()
         _idx_proc = self.get_log_len()
         self.execute_and_verify("cat /proc/smp", "suenos: totales ",
                                 "T-015/T-028: /proc/smp publica el reloj y los sueños del núcleo", timeout=20.0)
         self.check_pattern("reloj: ticks ", "T-028: /proc/smp publica el reloj y el despertador (medible desde fuera)", start_idx=_idx_proc, timeout=2.0)
         self.check_pattern("suenos: totales ", "T-015: /proc/smp publica la contabilidad de sueños, retornos cortos incluidos", start_idx=_idx_proc, timeout=2.0)
-        for _nombre, _src, _dst, _size_lbl in (
+        for _name, _src, _dst, _size_lbl in (
                 ("t015_sleep", os.path.join(_base_dir, "scripts", "guest_probes", "t015_sleep.rs"), "t015_sleep", "/usr/local/t015"),
                 ("t028_clock", os.path.join(_base_dir, "scripts", "guest_probes", "t028_clock.rs"), "t028_clock", "/usr/local/t028")):
             _bin = os.path.join(_base_dir, "build", "packages", _dst)
             try:
-                _cc = self._rustc_sonda(_nombre)  # [2.1.1] precompilada en segundo plano
+                _cc = self._probe_rustc(_name)  # [2.1.1] precompilada en segundo plano
                 _ok_cc = _cc.returncode == 0 and os.path.isfile(_bin)
             except Exception:
                 _ok_cc = False
-            _lbl = f"T-015: {_nombre}.rs compilado por rustc del anfitrion (+crt-static)"
+            _lbl = f"T-015: {_name}.rs compilado por rustc del anfitrion (+crt-static)"
             self.results[_lbl] = _ok_cc
             print(f"  {GREEN}✓{RESET} {_lbl} [PASS]" if _ok_cc else f"  {RED}✗{RESET} {_lbl} [FAIL]")
         _idx_t015 = self.get_log_len()
@@ -177,8 +177,8 @@ class ThreadSuiteMixin:
         self.send_command("run /bin/busybox true")
         self.wait_for_pattern("ejecutable no encontrado|code=0", start_idx=_idx_bb, timeout=20, regex=True)
         with self.log_lock:
-            _falta_bb = "ejecutable no encontrado" in self.log[_idx_bb:]
-        if _falta_bb:
+            _missing_bb = "ejecutable no encontrado" in self.log[_idx_bb:]
+        if _missing_bb:
             # [2.1.1] Preparación, no comprobación: sólo pasa si T-029 no corrió antes
             # (--only, --chunk). Puntuarla hacía que el número de comprobaciones
             # dependiera del reparto. Si falla, el guion FIFO de abajo falla igual.
@@ -192,15 +192,15 @@ class ThreadSuiteMixin:
                                 "T-015/T-254: el paso FIFO de T-001 (cat fifo & + wait) repetido 60 veces, con 4 huérfanos muriendo, sin cuelgue", timeout=120.0)
         # El peor hueco se lee al final: es un máximo acumulado y crece con la carga.
         import re as _re_t015
-        _idx_hueco = self.get_log_len()
+        _idx_gap = self.get_log_len()
         self.send_command("cat /proc/smp")
-        self.wait_for_pattern("reloj: ticks ", start_idx=_idx_hueco, timeout=20)
+        self.wait_for_pattern("reloj: ticks ", start_idx=_idx_gap, timeout=20)
         with self.log_lock:
-            _m_reloj = _re_t015.findall(r"reloj: ticks \d+ ultimo_barrido \d+ llamadas \d+ sin_cerrojo \d+ seguidos_sin_cerrojo \d+ despertados \d+ atascada \d+ peor_seguidos (\d+) peor_hueco (\d+)", self.log[_idx_hueco:])
-        _peor_hueco = max((int(h) for _, h in _m_reloj), default=10**6)
-        _huecos1 = _leer_huecos()
-        _d20 = _huecos1[0] - _huecos0[0] if _huecos0[0] >= 0 and _huecos1[0] >= 0 else -1
-        _d100 = _huecos1[1] - _huecos0[1] if _huecos0[1] >= 0 and _huecos1[1] >= 0 else -1
+            _m_clock = _re_t015.findall(r"reloj: ticks \d+ ultimo_barrido \d+ llamadas \d+ sin_cerrojo \d+ seguidos_sin_cerrojo \d+ despertados \d+ atascada \d+ peor_seguidos (\d+) peor_hueco (\d+)", self.log[_idx_gap:])
+        _worst_gap = max((int(h) for _, h in _m_clock), default=10**6)
+        _gaps1 = _read_gaps()
+        _d20 = _gaps1[0] - _gaps0[0] if _gaps0[0] >= 0 and _gaps1[0] >= 0 else -1
+        _d100 = _gaps1[1] - _gaps0[1] if _gaps0[1] >= 0 and _gaps1[1] >= 0 else -1
         # Dos criterios, y cada uno dice qué mide:
         #  (a) DURANTE esta sección no puede haber ni un hueco de más de 20 ticks
         #      (200 ms). Es aditivo, así que no arrastra la carga de la JVM.
@@ -210,12 +210,12 @@ class ThreadSuiteMixin:
         _lbl_sec = f"T-028: durante la sección no hay ni un hueco de barrido > 20 ticks (medidos {_d20})"
         _ok_sec = _d20 == 0
         self.results[_lbl_sec] = _ok_sec
-        _por_que = f" ({' | '.join(_fallos_huecos)})" if _fallos_huecos else ""
-        print(f"  {GREEN}✓{RESET} {_lbl_sec} [PASS]" if _ok_sec else f"  {RED}✗{RESET} {_lbl_sec} [FAIL]{_por_que}")
-        _lbl_hueco = f"T-028: el máximo de la sesión se queda muy por debajo de la regresión de 150 ticks (peor {_peor_hueco}, huecos>100={_d100})"
-        _ok_hueco = _peor_hueco < 150
-        self.results[_lbl_hueco] = _ok_hueco
-        print(f"  {GREEN}✓{RESET} {_lbl_hueco} [PASS]" if _ok_hueco else f"  {RED}✗{RESET} {_lbl_hueco} [FAIL]")
+        _why = f" ({' | '.join(_gap_failures)})" if _gap_failures else ""
+        print(f"  {GREEN}✓{RESET} {_lbl_sec} [PASS]" if _ok_sec else f"  {RED}✗{RESET} {_lbl_sec} [FAIL]{_why}")
+        _gap_label = f"T-028: el máximo de la sesión se queda muy por debajo de la regresión de 150 ticks (peor {_worst_gap}, huecos>100={_d100})"
+        _ok_gap = _worst_gap < 150
+        self.results[_gap_label] = _ok_gap
+        print(f"  {GREEN}✓{RESET} {_gap_label} [PASS]" if _ok_gap else f"  {RED}✗{RESET} {_gap_label} [FAIL]")
 
     def _validate_t018_futex_pi(self):
         """Sección «T-018 (FUTEX_WAKE_OP y mutex PI: LOCK_PI bloquea, UNLOCK_PI traspasa, TRYLOCK_PI -> EBUSY)» de la suite."""
@@ -260,7 +260,7 @@ class ThreadSuiteMixin:
         _t031_bin = os.path.join(os.path.dirname(SCRIPTS_DIR), "build", "packages", "t034_exit_group")
         _ok_t031_cc = False
         try:
-            _r031 = self._rustc_sonda("t034_exit_group")  # [2.1.1] precompilada en segundo plano
+            _r031 = self._probe_rustc("t034_exit_group")  # [2.1.1] precompilada en segundo plano
             _ok_t031_cc = _r031.returncode == 0 and os.path.isfile(_t031_bin)
         except Exception:
             _ok_t031_cc = False

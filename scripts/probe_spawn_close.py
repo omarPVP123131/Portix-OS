@@ -33,7 +33,7 @@ def main() -> int:
         return 2
 
     r = PortixHeadlessRunner(str(args.img.resolve()), verbose=False,
-                             silicon=True, conservar=True)
+                             silicon=True, keep=True)
     try:
         r.start_http_server(port=8000)
         r.start_qemu()

@@ -103,7 +103,7 @@ def ejecutar(imagen, esperado, modo, etiqueta, espera=12, plazo=30):
              "resultado_experimento": "FAIL", "resultado_arranque": "desconocido"}
     r = None; serie = ""; ok = False; detalle = "no ejecutado"
     try:
-        r = hr.PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, conservar=False)
+        r = hr.PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, keep=False)
         if modo == "secondary":
             original = hr.subprocess.Popen
             def lanzar(cmd, *a, **kw):

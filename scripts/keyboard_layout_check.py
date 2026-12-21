@@ -38,7 +38,7 @@ def as_serial_log(text: str) -> str:
 
 
 def run(runner) -> None:
-    if not runner._seccion_activa():
+    if not runner._section_active():
         runner.omitidas += 4
         return
     idx = runner.get_log_len()
@@ -56,13 +56,13 @@ def run(runner) -> None:
                 time.sleep(0.15)
             # El botón (keyboard_layout.rs): 40 px a 172 de la derecha de la barra, que va de
             # x=8 a ancho-8 y de alto-46 a alto-4.
-            width, height = runner._pantalla_wm(idx)
-            runner._raton_clic(width - 160, height - 25)
+            width, height = runner._wm_screen(idx)
+            runner._mouse_click(width - 160, height - 25)
         runner.check_pattern("[WM-TECLADO] distribucion=latam aplicada=si guardada=si", CLICK_LABEL,
                              start_idx=idx, timeout=10.0)
         runner.check_pattern(f"linea_pendiente='{as_serial_log(TYPED_TEXT)}'", TEXT_LABEL, start_idx=idx,
-                             timeout=30.0, motivo=lambda: _seen_line(runner, idx, ready))
-        runner._esperar_shell_tras("[T247-RESULTADO]", idx, timeout=10.0)
+                             timeout=30.0, reason=lambda: _seen_line(runner, idx, ready))
+        runner._wait_shell_after("[T247-RESULTADO]", idx, timeout=10.0)
         idx = runner.get_log_len()
         runner.send_command(f"run sh -c 'echo us > {NODE}; /bin/init --keyboard; cat {NODE}; echo T229-INIT'")
         runner.wait_for_pattern(r"\nT229-INIT", start_idx=idx, timeout=10.0, regex=True)
@@ -85,7 +85,7 @@ def _check_proc_value(runner, idx: int, label: str, expected: str) -> None:
         tail = runner.log[idx:]
     seen = [line.strip() for line in tail.split("\n") if line.strip() in ("us", "es", "latam", "fr")]
     ok = bool(seen) and seen[-1] == expected
-    runner._tramos.append((idx, label))
+    runner._spans.append((idx, label))
     runner.results[label] = ok
     if not ok:
         runner._fail_if_kernel_halted(label)

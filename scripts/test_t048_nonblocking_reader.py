@@ -1,6 +1,6 @@
 """T-048: el hilo lector de la serie no puede quedarse bloqueado en un borde de 64 KiB.
 
-El defecto medido: `_consumir_salida` hace `os.read(fd, 1 << 16)` en bucle y sólo sale
+El defecto medido: `_consume_output` hace `os.read(fd, 1 << 16)` en bucle y sólo sale
 cuando la lectura es MENOR que 65536 bytes. Con el pipe bloqueante que entrega
 `subprocess.PIPE`, una ráfaga de exactamente 65536 bytes hace que la lectura los
 devuelva todos, la condición no se cumpla y la siguiente `os.read` se duerma para
@@ -52,9 +52,9 @@ def _runner_minimo(proc):
     r.log = ""
     r.log_lock = threading.Lock()
     r.verbose = False
-    r._reader_lecturas = 0
+    r._reader_reads = 0
     r._reader_bytes = 0
-    r._reader_ultima = 0.0
+    r._reader_last = 0.0
     return r
 
 

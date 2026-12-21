@@ -34,7 +34,7 @@ def main() -> int:
 
     runner = None
     try:
-        runner = PortixHeadlessRunner(str(image), verbose=False, silicon=True, conservar=False)
+        runner = PortixHeadlessRunner(str(image), verbose=False, silicon=True, keep=False)
         runner.start_http_server(8000)
         runner.start_qemu()
         boot, _ = runner.wait_for_pattern("init process PID=1 registered", timeout=90)
@@ -55,7 +55,7 @@ def main() -> int:
             "process_exit without exclusive retirement or stack handoff",
             start_idx=start,
             timeout=30,
-            ignorar_eco=f"run {destino} exit-contract",
+            ignore_echo=f"run {destino} exit-contract",
         )
         with runner.log_lock:
             text = runner.log[start:]

@@ -4,7 +4,7 @@
 La CI reparte la suite completa en trozos paralelos (``headless_runner.py
 --chunk NOMBRE``); cada uno deja ``build/resultados.json``. Este script los junta:
 
-* tienen que estar TODOS los trozos de ``TROZOS``, cada uno una sola vez;
+* tienen que estar TODOS los trozos de ``CHUNKS``, cada uno una sola vez;
 * una comprobación que aparezca en varios trozos (arranque, cierre) tiene que
   pasar en todos;
 * el número de comprobaciones distintas tiene que ser exactamente el esperado
@@ -214,7 +214,7 @@ def cargar_tablas():
     with open(TABLES_FILE, encoding="utf-8") as f:
         fuente = f.read()
     ns = {}
-    for nombre in ("SECCIONES_RAPIDAS", "SECCIONES_RING3", "TROZOS", "RAPIDA_TROZOS"):
+    for nombre in ("QUICK_SECTIONS", "RING3_SECTIONS", "CHUNKS", "QUICK_CHUNKS"):
         m = re.search(rf"^{nombre} = ([\[{{].*?^[\]}}])", fuente, re.S | re.M)
         if not m:
             raise SystemExit(f"no encuentro {nombre} en {TABLES_FILE}")
@@ -223,25 +223,25 @@ def cargar_tablas():
 
 
 def cargar_trozos():
-    """TROZOS del runner sin importarlo (no arrastra QEMU ni sus dependencias)."""
-    return cargar_tablas()["TROZOS"]
+    """CHUNKS del runner sin importarlo (no arrastra QEMU ni sus dependencias)."""
+    return cargar_tablas()["CHUNKS"]
 
 
 def comprobar_rapida():
-    """[2.2.0] Los trozos de la rápida, unidos, son SECCIONES_RAPIDAS sin repetir."""
+    """[2.2.0] Los trozos de la rápida, unidos, son QUICK_SECTIONS sin repetir."""
     t = cargar_tablas()
-    union = [p for secc in t["RAPIDA_TROZOS"].values() for p in secc]
-    faltan = sorted(set(t["SECCIONES_RAPIDAS"]) - set(union))
-    sobran = sorted(set(union) - set(t["SECCIONES_RAPIDAS"]))
+    union = [p for secc in t["QUICK_CHUNKS"].values() for p in secc]
+    faltan = sorted(set(t["QUICK_SECTIONS"]) - set(union))
+    sobran = sorted(set(union) - set(t["QUICK_SECTIONS"]))
     repetidas = sorted({p for p in union if union.count(p) > 1})
     for p in faltan:
         print(f"[FALTA] la rápida no ejecuta {p!r} en ningún trozo")
     for p in sobran:
-        print(f"[FALTA] {p!r} está en un trozo de la rápida pero no en SECCIONES_RAPIDAS")
+        print(f"[FALTA] {p!r} está en un trozo de la rápida pero no en QUICK_SECTIONS")
     for p in repetidas:
         print(f"[FALTA] {p!r} está en varios trozos de la rápida")
     ok = not (faltan or sobran or repetidas)
-    print(f"[{'PASS' if ok else 'FAIL'}] rápida: {len(union)} secciones en {len(t['RAPIDA_TROZOS'])} trozos")
+    print(f"[{'PASS' if ok else 'FAIL'}] rápida: {len(union)} secciones en {len(t['QUICK_CHUNKS'])} trozos")
     return ok
 
 
@@ -255,7 +255,7 @@ def comprobar_reparto(trozos):
                  if not any(p in t.lower() for tr in trozos.values() for p in tr["secciones"])]
     for t in huerfanas:
         print(f"[FALTA] sección sin trozo: {t}")
-    # Un patrón que no casa con ninguna sección es una errata en TROZOS.
+    # Un patrón que no casa con ninguna sección es una errata en CHUNKS.
     titulos = [t.lower() for t in secciones_del_runner()]
     sueltos = [(n, p) for n, tr in trozos.items() for p in tr["secciones"] if not any(p in t for t in titulos)]
     for n, p in sueltos:

@@ -1,6 +1,6 @@
 """PortixHeadlessRunner: une las partes del paquete y ordena la suite (T-272). Cada parte es una clase
 de métodos en su módulo; aquí quedan el constructor y run_tests, que arranca la máquina, valida el
-arranque y llama a las secciones en el orden de siempre. DIST_IMAGENES se lee de este módulo: las
+arranque y llama a las secciones en el orden de siempre. DIST_IMAGES se lee de este módulo: las
 pruebas lo parchean en PortixHeadlessRunner.__module__.
 """
 
@@ -8,7 +8,7 @@ import os
 import threading
 import time
 
-from .common import BOLD, DIST_IMAGENES, GREEN, RED, RESET, SCRIPTS_DIR, YELLOW, copia_privada, print_banner
+from .common import BOLD, DIST_IMAGES, GREEN, RED, RESET, SCRIPTS_DIR, YELLOW, copia_privada, print_banner
 from .servers import ServersMixin
 from .machine import MachineMixin
 from .serial_io import SerialMixin
@@ -30,10 +30,10 @@ class PortixHeadlessRunner(
         ServersMixin, MachineMixin, SerialMixin, InteractiveMixin, DesktopMixin, HostChecksMixin,
         ShutdownMixin, ShellSuiteMixin, PackageSuiteMixin, GlibcSuiteMixin, ConsoleSuiteMixin,
         ThreadSuiteMixin, LanguageSuiteMixin, PosixSuiteMixin, ClosingSuiteMixin):
-    def __init__(self, img_path, is_iso=False, timeout=30, verbose=False, silicon=True, conservar=True):
+    def __init__(self, img_path, is_iso=False, timeout=30, verbose=False, silicon=True, keep=True):
         self.img_path = img_path
         self._img_original = img_path
-        self.conservar = conservar
+        self.keep = keep
         # [T-246] Estado de `wait_for_pattern` para no muestrear QMP dos veces por el
         # mismo silencio ni por una excepción de la que el núcleo ya se recuperó.
         self._halt_checked_at = -1
@@ -42,25 +42,25 @@ class PortixHeadlessRunner(
         # aísla ese disco, mientras la ISO se monta sólo como CD-ROM.
         if is_iso and not os.path.isfile(img_path):
             raise RuntimeError(f"no existe la ISO: {img_path}")
-        origen_disco = os.path.join(DIST_IMAGENES, "portix.img") if is_iso else img_path
+        disk_source = os.path.join(DIST_IMAGES, "portix.img") if is_iso else img_path
         try:
-            copia = str(copia_privada(origen_disco))
+            copy = str(copia_privada(disk_source))
         except (OSError, ValueError) as e:
             raise RuntimeError(f"no se pudo copiar la imagen a build/dist: {e}") from e
         # Sincronizar antes de QEMU evita atribuir al invitado el vaciado de la
         # caché de la copia en el primer fdatasync.
         _t_sync = time.monotonic()
         try:
-            with open(copia, "rb") as _fh:
+            with open(copy, "rb") as _fh:
                 os.fsync(_fh.fileno())
         except OSError:
             pass
         print(f"[*] copia de la imagen sincronizada en el anfitrion: {time.monotonic() - _t_sync:.1f} s")
-        self._img_copia = copia
+        self._img_copy = copy
         if is_iso:
-            self._disco_iso = copia
+            self._iso_disk = copy
         else:
-            self.img_path = copia
+            self.img_path = copy
         self.is_iso = is_iso
         self.timeout = timeout
         self.verbose = verbose
@@ -77,11 +77,11 @@ class PortixHeadlessRunner(
         # obligatoria antes de cerrar un lote.
         self.only = None
         self.quick = False  # [2.1.1] --quick: lista fija de secciones rápidas para cada push
-        self.chunk = None    # [2.1.1] --chunk: parte de la completa (ver TROZOS)
+        self.chunk = None    # [2.1.1] --chunk: parte de la completa (ver CHUNKS)
         # Omitir las comprobaciones que dependen de secciones que no corren aquí
         # (rápida y trozos sin "dependientes"): ni PASS ni FAIL, cuentan como omitidas.
-        self.omitir_dependientes = False
-        self.seccion_actual = "arranque"
+        self.skip_dependents = False
+        self.current_section = "arranque"
         self.omitidas = 0
         # [CICLO 50] Tamaño y número de paquetes del índice REAL del repo servido
         # (build/packages/index.txt): las pruebas exigen el valor exacto, no una cifra congelada.
@@ -91,41 +91,41 @@ class PortixHeadlessRunner(
         except OSError:
             _idx = b""
         self.idx_len = len(_idx)
-        _nombres_idx = [l.split()[0] for l in _idx.decode("utf-8", "replace").splitlines() if l.strip()]
-        self.idx_paquetes = len(_nombres_idx)
+        _idx_names = [l.split()[0] for l in _idx.decode("utf-8", "replace").splitlines() if l.strip()]
+        self.idx_packages = len(_idx_names)
         # Fila de make-utils en la Portix-Store (tecla 1-9, en el orden del índice).
-        self.fila_make_utils = str(_nombres_idx.index("make-utils") + 1) if "make-utils" in _nombres_idx else "0"
-        self._tramos = []   # (offset en self.log, etiqueta) por comprobación
+        self.make_utils_row = str(_idx_names.index("make-utils") + 1) if "make-utils" in _idx_names else "0"
+        self._spans = []   # (offset en self.log, etiqueta) por comprobación
         self.log_lock = threading.Lock()
         # [2.1.1] El lector avisa al llegar datos: las esperas despiertan al
         # instante en vez de sondear cada 0,05 s (~0,1 s por orden de la suite).
         self.log_cond = threading.Condition(self.log_lock)
         # [T-024] Latido del lector para distinguir pipe sin datos de lector
         # bloqueado. Son diagnósticos, no alteran ningún plazo ni veredicto.
-        self._reader_lecturas = 0
+        self._reader_reads = 0
         self._reader_bytes = 0
-        self._reader_ultima = time.monotonic()
+        self._reader_last = time.monotonic()
         self.stop_thread = False
         self.reader_thread = None
         # [b188] En modo --only, las secciones omitidas no registran resultados (ni PASS ni
         # FAIL): algunas comprobaciones del anfitrion escriben self.results[...] directamente.
         _runner = self
-        class _Resultados(dict):
+        class _Results(dict):
             def __setitem__(self, k, v):
-                if not _runner._seccion_activa():
+                if not _runner._section_active():
                     _runner.omitidas += 1; return
                 # [2.1.1] sección en la que se registró cada comprobación (para
                 # build/resultados.json y el reparto de la suite en trozos)
-                _runner.seccion_de.setdefault(k, _runner.seccion_actual)
+                _runner.section_of.setdefault(k, _runner.current_section)
                 super().__setitem__(k, v)
-        self.seccion_de = {}
-        self.results = _Resultados()
+        self.section_of = {}
+        self.results = _Results()
         self.httpd = None
         self.http_thread = None
         self.httpsds = []
         self.mtls_servers = []
         self.dns6 = None
-        self._cerrado = False
+        self._closed = False
 
     def run_tests(self):
         print_banner()
@@ -148,25 +148,25 @@ class PortixHeadlessRunner(
         # [b192 / T-016] `present done` NO es el final del arranque: init (PID 1) se carga desde la
         # raíz ext2 después. Si se mandaban órdenes antes, `certify` veía 0 procesos y fallaban el
         # selftest IPC y el trazador (intermitente según la carga del anfitrión).
-        listo_init, _ = self.wait_for_pattern("init process PID=1 registered", timeout=30.0)
-        if not listo_init:
-            degradado, _ = self.wait_for_pattern("[MODO DEGRADADO]", timeout=1.0)
-            if not degradado:
+        init_ready, _ = self.wait_for_pattern("init process PID=1 registered", timeout=30.0)
+        if not init_ready:
+            degraded, _ = self.wait_for_pattern("[MODO DEGRADADO]", timeout=1.0)
+            if not degraded:
                 print(f"{RED}[FAIL] El arranque no llego a PID 1 ni declaro [MODO DEGRADADO].{RESET}")
                 self.close()
                 return False
         print(f"{GREEN}[ OK ] Portix kernel booted successfully!{RESET}")
         # [T-112 L2] init abre el escritorio (portix-wm --session) al arrancar. La suite habla con
         # la consola del núcleo: Ctrl+Alt+F2 la pone al frente y el escritorio queda parado (sin
-        # teclado ni CPU) hasta que `_escritorio_de_init` lo prueba.
-        self.escritorio_al_arrancar = None
-        self.consola_al_arrancar = False
-        if listo_init:
-            self.escritorio_al_arrancar = self._sesion_escritorio(0, timeout=60.0)
-            if self.escritorio_al_arrancar:
+        # teclado ni CPU) hasta que `_init_desktop` lo prueba.
+        self.desktop_at_boot = None
+        self.console_at_boot = False
+        if init_ready:
+            self.desktop_at_boot = self._desktop_session(0, timeout=60.0)
+            if self.desktop_at_boot:
                 self.wait_for_pattern("Servidor de ventanas listo", timeout=30.0)
-                self.consola_al_arrancar = self._consola_al_frente()
-            if not self.consola_al_arrancar:
+                self.console_at_boot = self._console_in_front()
+            if not self.console_at_boot:
                 print(f"{YELLOW}[WARN] El escritorio de init no aparecio o Ctrl+Alt+F2 no dejo la consola al frente.{RESET}")
         # [b188] Cache local de paquetes (ver start_http_server). Activa salvo PORTIX_NO_CACHE=1.
         # `pkg deb-add hello` (T-004) se ejecuta SIN cache: es la prueba de red real de extremo a extremo.

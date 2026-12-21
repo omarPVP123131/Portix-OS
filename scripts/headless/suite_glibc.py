@@ -47,9 +47,9 @@ class GlibcSuiteMixin:
         self.execute_and_verify("run pkg deb-add hello", r"\[DEB-OK\] instalados: gcc-14-base_[^ ]+ libgcc-s1_[^ ]+ libc6_[^ ]+ hello_2.10-5", "T-004: pkg deb-add hello (4 .deb de deb.debian.org, orden topologico)", timeout=400.0, regex=True)
         self.check_pattern("[DEB] cache sin .deb", "T-021: cache sin .deb despues de instalar todo el plan", start_idx=idx_deb, timeout=2.0)
         if getattr(self, "cache_pkgs", False):
-            _sin_cache = "servido por la cache local" not in self.log[idx_deb:]
-            self.results["T-004: deb-add hello bajo de la red real (sin cache local)"] = _sin_cache
-            print(f"  {GREEN}✓{RESET} T-004: los 4 .deb de hello bajaron de deb.debian.org (ninguna linea 'servido por la cache') [PASS]" if _sin_cache else f"  {RED}✗{RESET} T-004: deb-add hello debia bajar de la red real y uso la cache [FAIL]")
+            _no_cache = "servido por la cache local" not in self.log[idx_deb:]
+            self.results["T-004: deb-add hello bajo de la red real (sin cache local)"] = _no_cache
+            print(f"  {GREEN}✓{RESET} T-004: los 4 .deb de hello bajaron de deb.debian.org (ninguna linea 'servido por la cache') [PASS]" if _no_cache else f"  {RED}✗{RESET} T-004: deb-add hello debia bajar de la red real y uso la cache [FAIL]")
             self.send_command("write /etc/pkg/cache-local http://10.0.2.2:8000/cache?u=")
             time.sleep(0.3)
         print(f"    [T-004] medido: pkg deb-add hello = {time.monotonic() - _t0_deb:.1f} s de pared")
@@ -168,10 +168,10 @@ class GlibcSuiteMixin:
         print(f"    [T-005b] medido: rustc hola.rs = {time.monotonic() - _t1_t005b:.1f} s de pared")
         self.execute_and_verify("run /usr/local/hola a b", "T005B fib=[0, 1, 1, 2, 3, 5, 8, 13, 21, 34] argc=3 hilo=7", "T-005b: el binario compilado por rustc corre: Vec, iteradores, args y un hilo con join", timeout=60.0)
         _lbl_t005b_abi = "T-005b: ninguna syscall Linux sin traducir durante rustc"
-        _sin_abi_t005b = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t005b2:]
-        self.results[_lbl_t005b_abi] = _sin_abi_t005b
-        print(f"  {GREEN}✓{RESET} {_lbl_t005b_abi} [PASS]" if _sin_abi_t005b else f"  {RED}✗{RESET} {_lbl_t005b_abi} [FAIL]")
+        _no_abi_t005b = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t005b2:]
+        self.results[_lbl_t005b_abi] = _no_abi_t005b
+        print(f"  {GREEN}✓{RESET} {_lbl_t005b_abi} [PASS]" if _no_abi_t005b else f"  {RED}✗{RESET} {_lbl_t005b_abi} [FAIL]")
         _lbl_t005b_heap = "T-005b: salida de hilos sin double-free del allocator"
-        _sin_double_free = "double-free detected" not in self.log[idx_t005b_version:]
-        self.results[_lbl_t005b_heap] = _sin_double_free
-        print(f"  {GREEN}✓{RESET} {_lbl_t005b_heap} [PASS]" if _sin_double_free else f"  {RED}✗{RESET} {_lbl_t005b_heap} [FAIL]")
+        _no_double_free = "double-free detected" not in self.log[idx_t005b_version:]
+        self.results[_lbl_t005b_heap] = _no_double_free
+        print(f"  {GREEN}✓{RESET} {_lbl_t005b_heap} [PASS]" if _no_double_free else f"  {RED}✗{RESET} {_lbl_t005b_heap} [FAIL]")

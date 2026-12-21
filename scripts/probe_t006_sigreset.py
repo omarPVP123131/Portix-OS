@@ -66,7 +66,7 @@ def main() -> int:
         print("[FAIL] imagen o ELF de sonda ausente", flush=True); return 1
     runner = None; first = 0
     try:
-        runner = PortixHeadlessRunner(str(image), verbose=False, silicon=True, conservar=True)
+        runner = PortixHeadlessRunner(str(image), verbose=False, silicon=True, keep=True)
         runner.start_http_server(port=8000); runner.start_qemu()
         if not runner.wait_for_pattern("init process PID=1 registered", timeout=90)[0]:
             print("[FAIL] no arrancó init; el fixture no se ejecutó", flush=True); return 1

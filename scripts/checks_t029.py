@@ -46,7 +46,7 @@ def salida_busybox(texto, linea_esperada):
 
 def registrar_paquete_busybox(runner, inicio, etiqueta):
     """Registra el predicado de instalación sin inventar PASS en --only."""
-    if hasattr(runner, "_seccion_activa") and not runner._seccion_activa():
+    if hasattr(runner, "_section_active") and not runner._section_active():
         runner.omitidas += 1
         return True
     with runner.log_lock:
@@ -59,13 +59,13 @@ def registrar_paquete_busybox(runner, inicio, etiqueta):
 
 def ejecutar_busybox(runner, enviar, comando, linea_esperada, etiqueta, timeout=15.0):
     """Envía una orden y exige línea exacta y salida 0 del PID del ELF externo."""
-    if hasattr(runner, "_seccion_activa") and not runner._seccion_activa():
+    if hasattr(runner, "_section_active") and not runner._section_active():
         runner.omitidas += 1
         return True
     with runner.log_lock:
         inicio = len(runner.log)
-    if hasattr(runner, "_tramos"):
-        runner._tramos.append((inicio, etiqueta))
+    if hasattr(runner, "_spans"):
+        runner._spans.append((inicio, etiqueta))
     enviar(comando)
     limite = time.monotonic() + timeout
     ok = False

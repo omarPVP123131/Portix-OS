@@ -214,7 +214,7 @@ def main():
     resultados = []
     descargado = inspeccion = cierre_bien = False
     try:
-        r = PortixHeadlessRunner(str(imagen), verbose=True, silicon=True, conservar=False)
+        r = PortixHeadlessRunner(str(imagen), verbose=True, silicon=True, keep=False)
         r.start_http_server(port=8000)
         r.start_qemu()
         resultados, descargado = ejecutar_en_vm(r)

@@ -40,7 +40,7 @@ def main() -> int:
 
     runner = None
     try:
-        runner = PortixHeadlessRunner(str(image), verbose=False, silicon=True, conservar=False)
+        runner = PortixHeadlessRunner(str(image), verbose=False, silicon=True, keep=False)
         runner.start_http_server(8000)
         runner.start_qemu()
         boot, _ = runner.wait_for_pattern("init process PID=1 registered", timeout=90)

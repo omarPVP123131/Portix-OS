@@ -526,7 +526,7 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
         if not traces:
             # Sólo dmesg para las trazas de procesos; se comprueba leyendo el nodo.
             # Se sincroniza con la línea de salida "\nTRAZAS", no con el eco de la orden
-            # (como _comando_marcado del runner), y después con el prompt.
+            # (como _marked_command del runner), y después con el prompt.
             desde = vm.largo()
             vm.enviar("run sh -c 'echo 0 > /proc/sys/portix/process_traces; echo TRAZAS; "
                       "cat /proc/sys/portix/process_traces'\r", pausa=0.01)

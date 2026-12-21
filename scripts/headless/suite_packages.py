@@ -17,7 +17,7 @@ class PackageSuiteMixin:
         # [FRENTE B] Repositorio real: indice por HTTP, descarga automatica por
         # TCP desde `pkg` (fork+execve de curl), SHA-256 verificado, prueba
         # negativa con un paquete corrupto y desinstalacion que borra de verdad.
-        n_pkgs = self.idx_paquetes
+        n_pkgs = self.idx_packages
         self.execute_and_verify("run pkg update", f"[PKG-UPDATE-OK] indice con {n_pkgs} paquetes (SHA-256 por paquete)", "PKG: indice del repositorio descargado por HTTPS (TLS 1.3 real)", timeout=20.0)
         # La imagen FAT conserva /var/pkg/installed.db entre ejecuciones de la
         # suite: se desinstala primero (tolerante) para que cada install sea una
@@ -28,7 +28,7 @@ class PackageSuiteMixin:
         self.execute_and_verify("run pkg install gcc-toolchain", "[PKG-SHA256-MISMATCH] 'gcc-toolchain' rechazado", "PKG: paquete corrupto RECHAZADO por SHA-256 real", timeout=20.0)
         self.execute_and_verify("run pkg remove gcc-toolchain", "eliminado /bin/gcc", "PKG: remove gcc-toolchain borra /bin/gcc", timeout=15.0)
         self.execute_and_verify("run pkg install gcc-toolchain", "[+] SHA-256 verificado: ", "PKG: gcc-toolchain descargado por HTTPS y SHA-256 verificado", timeout=40.0)
-        self.check_pattern("[+] Paquete conservado en /usr/local/pkg/cache/gcc-toolchain.pkg (ext2, ", "L2b: paquete verificado conservado en el almacen ext2 /usr/local/pkg/cache", start_idx=self._tramos[-1][0] if self._tramos else 0, timeout=3.0)
+        self.check_pattern("[+] Paquete conservado en /usr/local/pkg/cache/gcc-toolchain.pkg (ext2, ", "L2b: paquete verificado conservado en el almacen ext2 /usr/local/pkg/cache", start_idx=self._spans[-1][0] if self._spans else 0, timeout=3.0)
         self.execute_and_verify("run pkg list", "gcc-toolchain", "PKG: gcc-toolchain figura instalado", timeout=10.0)
         # [CICLO 44] gcc ya no es un binario de identidad: es el controlador real de portix-cc
         self.execute_and_verify("run gcc -v", f"controlador {VERSION} -> compilador real: portix-cc", "ELF: /bin/gcc = controlador real de portix-cc")
@@ -94,7 +94,7 @@ class PackageSuiteMixin:
             va_main, pa_main, pa_trad = (int(m_hh.group(i), 16) for i in (3, 4, 5))
             hh_ok = (va_main - 0xFFFFFFFF80000000 == pa_main) and (0x200000 <= pa_main < 0x600000) and (pa_trad == pa_main)
         lbl_hh = "HH: la imagen sigue cargada fisicamente en 0x200000 (rust_main VMA-0xFFFFFFFF80000000 == fisico == traducido, < 0x600000)"
-        self._tramos.append((0, lbl_hh))
+        self._spans.append((0, lbl_hh))
         print(f"  {GREEN if hh_ok else RED}{'✓' if hh_ok else '✗'}{RESET} {lbl_hh:42} [{'PASS' if hh_ok else 'FAIL'}]")
         if not hh_ok:
             print(f"    [DEBUG FAIL LOG]: linea [HH] = {m_hh.group(0) if m_hh else 'ausente'}")
@@ -106,9 +106,9 @@ class PackageSuiteMixin:
         # de un ELF C REAL de Alpine, sin modificar. --only T-029 incluye su
         # descarga: omitir otra sección no puede fabricar un PASS.
         print("\n[*] Validating T-029 (BusyBox de Alpine descargado y ejecutado sin modificar):")
-        idx_paquete_t029 = self.get_log_len()
+        idx_t029_package = self.get_log_len()
         self.execute_and_verify("run pkg install busybox-static", "[+] SHA-256 verificado: ", "T1: busybox-static de Alpine descargado por HTTPS y verificado por SHA-256", timeout=60.0)
-        registrar_paquete_busybox(self, idx_paquete_t029, "T-029: descarga HTTPS, SHA-256 completo e instalación de BusyBox Alpine")
+        registrar_paquete_busybox(self, idx_t029_package, "T-029: descarga HTTPS, SHA-256 completo e instalación de BusyBox Alpine")
         ejecutar_busybox(self, self.send_command, "run /bin/busybox echo HOLA-MUNDO-ALPINE", "HOLA-MUNDO-ALPINE", "T-029: ELF C externo imprime saludo y sale 0")
         ejecutar_busybox(self, self.send_command, "run /bin/busybox expr 45 + 55", "100", "T-029: ELF C externo calcula 45 + 55 = 100 y sale 0")
 
@@ -154,21 +154,21 @@ class PackageSuiteMixin:
             self.check_pattern("ipi_prueba 1 -> 2 OK", "T-025: IPI 0xF0 atendida por el AP (contador 1 -> 2)", start_idx=idx_smp, timeout=2.0)
             idx_smp2 = self.get_log_len()
             self.execute_and_verify("cat /proc/smp", "ipi_prueba 2 -> 3 OK", "T-025: segunda IPI, el contador del AP avanza otra vez (2 -> 3)", timeout=5.0)
-            if self._seccion_activa():
+            if self._section_active():
                 with self.log_lock:
-                    trozo = self.log[idx_smp2:]
+                    chunk = self.log[idx_smp2:]
                 # Solo cuenta si la salida de /proc/smp llego de verdad (si no, es FAIL, no PASS vacio).
                 # [T-027] La prueba mide IPIs: el desvío del temporizador LAPIC
                 # publica `reloj fuera` y NO debe hacerla fallar. Sigue fallando
                 # si hay una IPI realmente sin respuesta (ipi_prueba ... FALLO),
                 # un tr de AP incorrecto o si no llegó la salida.
                 import re as _re
-                ipi_mal = _re.search(r"ipi_prueba \d+ -> \d+ FALLO", trozo) is not None
-                tr_mal = _re.search(r" tr 0x[0-9a-f]+ FALLO", trozo) is not None
-                fallo = ipi_mal or tr_mal or ("nucleos_en_linea" not in trozo)
+                bad_ipi = _re.search(r"ipi_prueba \d+ -> \d+ FALLO", chunk) is not None
+                bad_frame = _re.search(r" tr 0x[0-9a-f]+ FALLO", chunk) is not None
+                fail = bad_ipi or bad_frame or ("nucleos_en_linea" not in chunk)
                 label_f = "T-025: ninguna IPI sin respuesta (sin FALLO en /proc/smp)"
-                self.results[label_f] = not fallo
-                print(f"  {GREEN}✓{RESET} {label_f:42} [PASS]" if not fallo else f"  {RED}✗{RESET} {label_f:42} [FAIL]")
+                self.results[label_f] = not fail
+                print(f"  {GREEN}✓{RESET} {label_f:42} [PASS]" if not fail else f"  {RED}✗{RESET} {label_f:42} [FAIL]")
         else:
             self.check_pattern("un_nucleo: la MADT solo lista un procesador", "T-025: con una sola LAPIC el nucleo lo declara (sin inventar nucleos)", start_idx=idx_smp, timeout=2.0)
         # [T-025 E2] Estrés concurrente real de los cerrojos del núcleo: todos los núcleos en línea
@@ -191,21 +191,21 @@ class PackageSuiteMixin:
         #  - direcciones de TSS distintas por nucleo (una TSS por CPU, no la del BSP compartida).
         #  - `reloj OK`: ticks del LAPIC del AP a 100 Hz frente al PIT del BSP desde su arranque, en [0,85, 1,15]
         #    (si el temporizador no dispara, ticks_lapic=0 -> FALLO).
-        if self._seccion_activa():
+        if self._section_active():
             import re as _re
             with self.log_lock:
-                trozo = self.log[idx_e3b:]
-            lineas = [l for l in trozo.splitlines() if l.startswith("nucleo ") and " tss 0x" in l]
-            aps = [l for l in lineas if " en_linea " in l]
-            tss = [_re.search(r" tss (0x[0-9a-f]+)", l).group(1) for l in lineas if _re.search(r" tss (0x[0-9a-f]+)", l)]
+                chunk = self.log[idx_e3b:]
+            lines = [l for l in chunk.splitlines() if l.startswith("nucleo ") and " tss 0x" in l]
+            aps = [l for l in lines if " en_linea " in l]
+            tss = [_re.search(r" tss (0x[0-9a-f]+)", l).group(1) for l in lines if _re.search(r" tss (0x[0-9a-f]+)", l)]
             ok_tr = len(aps) == n_smp - 1 and all(" tr 0x28 OK" in l for l in aps)
             ok_tss = len(tss) == n_smp and len(set(tss)) == n_smp
-            ok_reloj = len(aps) == n_smp - 1 and all(" reloj OK" in l for l in aps) and not any(" reloj FALLO" in l for l in aps)
+            ok_clock = len(aps) == n_smp - 1 and all(" reloj OK" in l for l in aps) and not any(" reloj FALLO" in l for l in aps)
             if n_smp < 2:
-                ok_tr = ok_reloj = ("nucleo 0 apic" in trozo); ok_tss = len(tss) == 1
+                ok_tr = ok_clock = ("nucleo 0 apic" in chunk); ok_tss = len(tss) == 1
             for lab, ok in ((f"T-025 E3b: cada AP tiene su TSS cargada (`str` ejecutado en el AP = 0x28) [{len(aps)} AP]", ok_tr),
                             (f"T-025 E3b: {n_smp} TSS distintas, una por CPU (direcciones diferentes en /proc/smp)", ok_tss),
-                            ("T-025 E3b: temporizador LAPIC de cada AP a 100 Hz frente al PIT del BSP (reloj OK, tolerancia 15 %)", ok_reloj)):
+                            ("T-025 E3b: temporizador LAPIC de cada AP a 100 Hz frente al PIT del BSP (reloj OK, tolerancia 15 %)", ok_clock)):
                 self.results[lab] = bool(ok)
                 print(f"  {GREEN}✓{RESET} {lab:42} [PASS]" if ok else f"  {RED}✗{RESET} {lab:42} [FAIL]")
             # [85ª] Medida publicada (T-011): ticks del PIT que el BSP perdio frente al TSC desde que
@@ -219,8 +219,8 @@ class PackageSuiteMixin:
         # terminar en la CPU 1 (getcpu real). Luego se apaga y se comprueba que GS sigue intacto.
         if n_smp >= 2:
             import re as _re
-            def _acel(trozo):
-                m = _re.search(r"aceleracion=(\d+)\.(\d+) hijos_correctos=(\d+)/(\d+) serie_correcta=(\w+)", trozo)
+            def _acel(chunk):
+                m = _re.search(r"aceleracion=(\d+)\.(\d+) hijos_correctos=(\d+)/(\d+) serie_correcta=(\w+)", chunk)
                 if not m: return None
                 return (int(m.group(1)) + int(m.group(2)) / 100.0, m.group(3) == m.group(4) and m.group(5).lower() == "true")
             if getattr(self, "smp_on_global", False):
@@ -244,12 +244,12 @@ class PackageSuiteMixin:
             lab = "T-025 E3c: algun hijo corrio en la CPU 1 (getcpu muestreado 64 veces desde el bucle) y ninguno en una CPU inexistente"
             # [b198] Un hijo puede migrar al BSP justo antes de terminar: se usa la máscara de
             # CPUs observadas durante el bucle (`cpus_vistas`), no sólo la última.
-            _mascaras = [int(x, 16) for x in _re.findall(r"\[PARALELO-HIJO\] k=\d+ cpu=\d+ cpus_vistas=0x([0-9a-fA-F]+)", t1)]
-            cpus = sorted({b for m in _mascaras for b in range(64) if m >> b & 1})
-            okc = len(_mascaras) >= 2 and 1 in cpus and all(c < n_smp for c in cpus)
+            _masks = [int(x, 16) for x in _re.findall(r"\[PARALELO-HIJO\] k=\d+ cpu=\d+ cpus_vistas=0x([0-9a-fA-F]+)", t1)]
+            cpus = sorted({b for m in _masks for b in range(64) if m >> b & 1})
+            okc = len(_masks) >= 2 and 1 in cpus and all(c < n_smp for c in cpus)
             self.results[lab] = okc; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (cpus={cpus})" if okc else f"  {RED}✗{RESET} {lab:42} [FAIL] (cpus={cpus})")
             self.execute_and_verify("smp", "arrancados=", "T-025 E3c: el AP contabiliza procesos arrancados desde su bucle ocioso", timeout=5.0)
-            if self._seccion_activa():
+            if self._section_active():
                 with self.log_lock: tro = self.log[idx_p1:]
                 m = _re.search(r"nucleo1: arrancados=(\d+) vueltas_ocioso=(\d+)", tro)
                 lab = "T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0)"
@@ -279,15 +279,15 @@ class PackageSuiteMixin:
             # con símbolos: el hueco de 499 ms de la pasada anterior ocurrió en el
             # `sti; hlt; cli` de `ipv6::ping6_rtt`, no en un tramo `cli`).
             _md = _re.search(r"irq0_hueco_dentro: (\S+) irq0_hueco_ventana_us: (\d+)", _tr)
-            _dentro = _md.group(1) if _md else "sin_medir"
+            _inside = _md.group(1) if _md else "sin_medir"
             _vent = _re.search(r"ventanas_if0: abiertas (\d+) peor_us (\d+) pid (\d+) abi (\w+) nr (\d+)", _tr)
             if _vent: print(f"    [T-026] ventanas IF=0: abiertas={_vent.group(1)} peor_us={_vent.group(2)} pid={_vent.group(3)} abi={_vent.group(4)} nr={_vent.group(5)}")
-            print(f"    [T-026] atribucion del peor hueco: dentro_if0={_dentro}" + (" (externo: el BSP no retenia IF=0)" if _dentro == "0" else ""))
+            print(f"    [T-026] atribucion del peor hueco: dentro_if0={_inside}" + (" (externo: el BSP no retenia IF=0)" if _inside == "0" else ""))
             lab = "T-026: el BSP no retiene IF=0 mas de 200 ms (huecos con dentro_if0=0 se informan como del anfitrion)"
-            _hueco = int(_m.group(2)) if _m else 0
-            okh = _m is not None and (_hueco < 200_000 or _dentro == "0")
+            _gap = int(_m.group(2)) if _m else 0
+            okh = _m is not None and (_gap < 200_000 or _inside == "0")
             self.results[lab] = okh
-            _det = f"peor_hueco_us={_m.group(2) if _m else '?'} dentro_if0={_dentro}"
+            _det = f"peor_hueco_us={_m.group(2) if _m else '?'} dentro_if0={_inside}"
             # Sitio del hueco y la peor ventana IF=0 en el motivo: en la CI sólo
             # llega a las anotaciones la línea del FAIL (los logs piden token).
             if _m: _det += f" sitio=pid {_m.group(3)} syscall {_m.group(4)} rip {_m.group(5)}"
@@ -334,7 +334,7 @@ class PackageSuiteMixin:
         self.check_pattern("[ELF] PT_INTERP requested: /lib/ld-musl-x86_64.so.1", "T1b: el nucleo honra PT_INTERP y carga el interprete de la distro", start_idx=idx_ldso, timeout=1.0)
         self.check_pattern("[ELF] Dynamic linker mapped @ 0x0000700000000000", "T1b: ld-musl mapeado en INTERP_LOAD_BASE (sesgo correcto)", start_idx=idx_ldso, timeout=1.0)
         # [T-023] Esta sección sí necesita la traza concreta de mmap.
-        self.traza_serie(True)
+        self.serial_trace(True)
         idx_t1b = self.get_log_len()
         self.execute_and_verify("run /bin/busybox-dyn sh /usr/src/test_t1b.sh", "[T1B-PASS] busybox musl DINAMICO (PIE + ld-musl de Alpine): pipes, subshells, bucles, redireccion", "T1b: guion de ash dinamico completo (cada execve pasa por el cargador dinamico)", timeout=90.0)
         self.check_pattern("T1b pipeline: HOLA", "T1b: tuberia entre dos procesos dinamicos (fork hereda el interprete con COW)", start_idx=idx_t1b, timeout=2.0)
@@ -345,7 +345,7 @@ class PackageSuiteMixin:
         self.check_pattern("T1b redireccion: 33 bytes", "T1b: redireccion > a /tmp y lectura posterior", start_idx=idx_t1b, timeout=2.0)
         self.check_pattern("T1b ldso: VIA-LDSO", "T1b: ld-musl como programa carga busybox desde usuario (mmap fd+offset+MAP_FIXED) y el hermano sobrevive (FS_BASE en exit)", start_idx=idx_t1b, timeout=2.0)
         self.check_pattern("[SYS] MMAP perezoso addr=0x0000300000006000 pages=154 prot=5 fd=3 off=0x0000000000006000", "T1b: mmap(fd, offset=0x6000, MAP_FIXED) del segmento de texto de busybox por ld-musl (perezoso desde b201, offset real)", start_idx=idx_t1b, timeout=2.0)
-        self.traza_serie(False)
+        self.serial_trace(False)
 
     def _validate_t1c_tcc(self):
         """Sección «T1c (tcc de Alpine compilando y ejecutando C dentro de Portix)» de la suite."""
@@ -359,11 +359,11 @@ class PackageSuiteMixin:
         # [T-001] medida real (no umbral inventado): tiempo de pared de descargar + escribir 222 ficheros en ext2.
         print(f"    [T-001] medido: pkg install musl-dev = {time.monotonic() - _t0_musl:.1f} s de pared (descarga local + 222 ficheros en ext2)")
         # [T-023] Activación acotada para observar libtcc.so; se apaga al terminar.
-        self.traza_serie(True)
+        self.serial_trace(True)
         idx_tcc = self.get_log_len()
         self.execute_and_verify("run /usr/bin/tcc -v", "tcc version 0.9.28rc (x86_64 Linux)", "T1c: tcc arranca: ld-musl carga libtcc.so como biblioteca compartida (mmap fd+offset)", timeout=30.0)
         self.check_pattern("[SYS] MMAP perezoso addr=0x0000300000007000 pages=41 prot=5 fd=3 off=0x0000000000007000", "T1c: libtcc.so mapeada por segmentos con offset real (texto en off=0x7000; perezoso desde b201)", start_idx=idx_tcc, timeout=2.0)
-        self.traza_serie(False)
+        self.serial_trace(False)
         self.execute_and_verify("run /usr/bin/tcc -run /usr/src/test_tcc.c a b", "[TCC-RUN] fib(20)=6765 strlen=6 argc=3", "T1c: tcc -run compila y ejecuta C en memoria dentro de Portix (fib(20)=6765, argc=3)", timeout=60.0)
         self.execute_and_verify("run /usr/bin/tcc -Wl,-Ttext=0x800000 -o /tmp/test_tcc /usr/src/test_tcc.c", "name='/usr/bin/tcc' code=0", "T1c: tcc -o enlaza un ejecutable dinamico contra libc.so + crt1.o de musl-dev (rc=0 real)", timeout=60.0)
         self.execute_and_verify("run /tmp/test_tcc x", "[TCC-RUN] fib(20)=6765 strlen=6 argc=2", "T1c: el ejecutable compilado en Portix arranca via ld-musl (RELRO/mprotect real) e imprime", timeout=30.0)
@@ -400,7 +400,7 @@ class PackageSuiteMixin:
         import re as _re_apk
         _m_comm = _re_apk.search(r"indice v3\.22-community: firma RSA de 'alpine-devel@lists\.alpinelinux\.org-6165ee59\.rsa\.pub' verificada sobre (\d+) bytes comprimidos; (\d+) paquetes", self.log[idx_apk:]) if _ok_comm else None
         _ok_comm = bool(_m_comm) and int(_m_comm.group(1)) >= 1_500_000 and int(_m_comm.group(2)) >= 20_000
-        self._tramos.append((idx_apk, _et_comm))
+        self._spans.append((idx_apk, _et_comm))
         print(f"  {GREEN if _ok_comm else RED}{'✓' if _ok_comm else '✗'}{RESET} {_et_comm:42} [{'PASS' if _ok_comm else 'FAIL'}]" + (f"  ({_m_comm.group(1)} bytes, {_m_comm.group(2)} paquetes)" if _m_comm else ""))
         self.results[_et_comm] = _ok_comm
         self.check_pattern("[APK] plan (5): musl tcc-libs tcc tcc-libs-static musl-dev", "T-002: plan de dependencias en orden topologico", start_idx=idx_apk, timeout=2.0)
@@ -436,7 +436,7 @@ class PackageSuiteMixin:
         self.check_pattern("T003 enlazado: 18600 bytes", "T-003: collect2/ld enlazan el ejecutable dinamico (18600 bytes)", start_idx=idx_t003, timeout=2.0)
         self.check_pattern("[TCC-RUN] fib(20)=6765 strlen=6 argc=4", "T-003: el binario compilado por gcc corre via ld-musl e imprime", start_idx=idx_t003, timeout=2.0)
         self.check_pattern("T003 estatico OK", "T-003: gcc -static enlaza contra libc.a de musl-dev y el estatico corre", start_idx=idx_t003, timeout=2.0)
-        _sin_abi = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t003:]
+        _no_abi = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t003:]
         _lbl_abi = "T-003: ninguna syscall Linux sin traducir durante la compilacion (readv/umask/getrusage incluidas)"
-        print(f"  {GREEN}✓{RESET} {_lbl_abi:42} [PASS]" if _sin_abi else f"  {RED}✗{RESET} {_lbl_abi:42} [FAIL]")
-        self.results[_lbl_abi] = _sin_abi
+        print(f"  {GREEN}✓{RESET} {_lbl_abi:42} [PASS]" if _no_abi else f"  {RED}✗{RESET} {_lbl_abi:42} [FAIL]")
+        self.results[_lbl_abi] = _no_abi

@@ -6,35 +6,35 @@ import re
 import time
 
 from .common import (
-    GREEN, KERNEL_HALT_SILENCE_S, KernelHalted, RED, RESET, YELLOW, _lineas_parecidas,
+    GREEN, KERNEL_HALT_SILENCE_S, KernelHalted, RED, RESET, YELLOW, _similar_lines,
     kernel_halted_from_samples, parse_cpu_states, verificar_libstdcpp)
 
 
 class SerialMixin:
     """Parte de PortixHeadlessRunner (runner.py)."""
 
-    def wait_for_pattern(self, pattern, start_idx=0, timeout=12.0, ignorar_eco=None, regex=False):
-        if not self._seccion_activa():
+    def wait_for_pattern(self, pattern, start_idx=0, timeout=12.0, ignore_echo=None, regex=False):
+        if not self._section_active():
             return False, ""  # [--only] seccion omitida: no se espera nada
         deadline = time.monotonic() + timeout
-        visto = -1
+        seen = -1
         last_output = time.monotonic()
         while time.monotonic() < deadline:
             check_halt = False
             with self.log_lock:
                 # Sólo se vuelve a buscar si llegó salida nueva (el registro
-                # puede medir megabytes y _sin_eco lo recorre entero).
-                if len(self.log) != visto:
-                    visto = len(self.log)
+                # puede medir megabytes y _without_echo lo recorre entero).
+                if len(self.log) != seen:
+                    seen = len(self.log)
                     last_output = time.monotonic()
                     tail = self.log[start_idx:]
-                    limpio = self._sin_eco(tail, ignorar_eco)
-                    if (re.search(pattern, limpio) if regex else pattern in limpio):
+                    clean = self._without_echo(tail, ignore_echo)
+                    if (re.search(pattern, clean) if regex else pattern in clean):
                         return True, tail
-                elif time.monotonic() - last_output >= KERNEL_HALT_SILENCE_S and visto != self._halt_checked_at:
+                elif time.monotonic() - last_output >= KERNEL_HALT_SILENCE_S and seen != self._halt_checked_at:
                     # [T-246] Serie quieta tras una excepción nueva: se mira si el núcleo
                     # sigue vivo en vez de agotar el plazo (60 s en algunas pruebas).
-                    self._halt_checked_at = visto
+                    self._halt_checked_at = seen
                     check_halt = self.log.count("[EXCEPTION]") > self._exceptions_seen_alive
                 if self.proc.poll() is not None:
                     break
@@ -49,13 +49,13 @@ class SerialMixin:
         with self.log_lock:
             return False, self.log[start_idx:]
 
-    def _stdin_write(self, datos):
+    def _stdin_write(self, data):
         """[b190] Unica puerta hacia la consola serie del invitado. En modo --only una
-        seccion omitida no debe teclear NADA (antes `_teclear`/^Z/^C se colaban aunque
+        seccion omitida no debe teclear NADA (antes `_type_keys`/^Z/^C se colaban aunque
         `send_command` se hubiera saltado el `run sh`, y la consola quedaba ocupada por un
         proceso leyendo stdin: la siguiente seccion activa fallaba entera)."""
-        if not self._seccion_activa(): return
-        self.proc.stdin.write(datos)
+        if not self._section_active(): return
+        self.proc.stdin.write(data)
 
     def send_raw(self, text):
         """Envia bytes crudos por la consola serie (teclas sueltas para el WM)."""
@@ -63,70 +63,70 @@ class SerialMixin:
         self.proc.stdin.flush()
         time.sleep(0.05)
 
-    def _seccion_activa(self):
+    def _section_active(self):
         if not self.only: return True
-        t = self.seccion_actual.lower()
-        return self.seccion_actual in ("arranque", "cierre") or any(p in t for p in self.only)
+        t = self.current_section.lower()
+        return self.current_section in ("arranque", "cierre") or any(p in t for p in self.only)
 
     def send_command(self, cmd_str):
-        if not self._seccion_activa(): return
+        if not self._section_active(): return
         self._stdin_write(f"{cmd_str}\r\n".encode("utf-8"))
         self.proc.stdin.flush()
         time.sleep(0.05)
 
-    def send_command_paced(self, cmd_str, pausa=0.005):
+    def send_command_paced(self, cmd_str, pause=0.005):
         """Alimenta una línea larga sin desbordar la UART emulada (COM1, 115200 desde 2.2.0).
 
         El contenido y el CRLF final son idénticos a ``send_command``; sólo se
         pauta el transporte. Las aserciones de longitud y CRC no se relajan.
         """
-        if not self._seccion_activa(): return
-        self._teclear(f"{cmd_str}\r\n", pausa=pausa)
+        if not self._section_active(): return
+        self._type_keys(f"{cmd_str}\r\n", pause=pause)
         time.sleep(0.05)
 
-    def _comando_marcado(self, cmd_str, marcador, timeout=10.0):
+    def _marked_command(self, cmd_str, marker, timeout=10.0):
         """Ejecuta y sincroniza con una línea de salida, no con el eco del prompt."""
         idx = self.get_log_len()
-        self._tramos.append((idx, f"control de traza: {marcador}"))
+        self._spans.append((idx, f"control de traza: {marker}"))
         self.send_command(cmd_str)
         found, tail = self.wait_for_pattern(
-            "\n" + marcador, start_idx=idx, timeout=timeout, ignorar_eco=cmd_str,
+            "\n" + marker, start_idx=idx, timeout=timeout, ignore_echo=cmd_str,
         )
         if found:
-            pos = tail.rfind("\n" + marcador)
+            pos = tail.rfind("\n" + marker)
             self.wait_for_pattern(
-                "root@portix:", start_idx=idx + pos + len(marcador) + 1, timeout=5.0,
+                "root@portix:", start_idx=idx + pos + len(marker) + 1, timeout=5.0,
             )
             time.sleep(0.08)
         return found, tail
 
-    def traza_serie(self, activa):
+    def serial_trace(self, active):
         """[T-023] Interruptor sólo para las secciones que exigen [SYS]/[RAMFS]."""
-        valor = "1" if activa else "0"
-        marcador = "T023-SUITE-ON" if activa else "T023-SUITE-OFF"
-        cmd = f"run sh -c 'echo {valor} > /proc/sys/portix/serial_trace; echo {marcador}'"
-        ok, _ = self._comando_marcado(cmd, marcador)
+        value = "1" if active else "0"
+        marker = "T023-SUITE-ON" if active else "T023-SUITE-OFF"
+        cmd = f"run sh -c 'echo {value} > /proc/sys/portix/serial_trace; echo {marker}'"
+        ok, _ = self._marked_command(cmd, marker)
         return ok
 
-    def _tramo_de(self, idx):
+    def _span_of(self, idx):
         """Etiqueta de la comprobación durante la cual apareció la posición idx del log."""
-        etiqueta = "arranque / salida no etiquetada"
-        for ini, et in self._tramos:
+        label = "arranque / salida no etiquetada"
+        for ini, et in self._spans:
             if ini <= idx:
-                etiqueta = et
+                label = et
             else:
                 break
-        return etiqueta
+        return label
 
     @staticmethod
-    def _limpiar_ansi(t):
+    def _strip_ansi(t):
         import re
         t = re.sub(r"\x1b\][^\x07\x1b]*(\x07|\x1b\\)", "", t)
         t = re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", t)
         t = re.sub(r"\x1b[()#][A-Za-z0-9]", "", t)
         return re.sub(r"\x1b.", "", t)
 
-    def _marcos_rastreados(self):
+    def _tracked_frames(self):
         idx = self.get_log_len()
         self.send_command("cat /proc/frames")
         ok, tail = self.wait_for_pattern("[COW-REFCOUNT] marcos rastreados=", start_idx=idx, timeout=10.0)
@@ -134,7 +134,7 @@ class SerialMixin:
         self.wait_for_pattern("root@portix:", start_idx=idx + (tail.find("marcos rastreados=") if ok else 0) + 1, timeout=5.0)
         return int(m.group(1)) if m else None
 
-    def _verificar_top_simbolos(self):
+    def _check_top_symbols(self):
         label = "Profiler: top de simbolos reales (quemar_fnv/quemar_collatz) coincide con TSC"
         idx = self.get_log_len()
         self.send_command("run portix-bench cpu 2")
@@ -159,8 +159,8 @@ class SerialMixin:
         # (>=60 %); con ~200 muestras y 56 % reales el orden puede invertirse por azar
         # estadístico sin que el profiler mienta: lo que se exige siempre es que ambos
         # símbolos aparezcan y que la proporción muestreada coincida con la del TSC (±12).
-        orden_ok = (fnv > col) if share_tsc >= 60 else True
-        res = ok and ok2 and fnv > 0 and col > 0 and orden_ok and share_tsc >= 0 and abs(share_prof - share_tsc) <= 12
+        order_ok = (fnv > col) if share_tsc >= 60 else True
+        res = ok and ok2 and fnv > 0 and col > 0 and order_ok and share_tsc >= 0 and abs(share_prof - share_tsc) <= 12
         self.results[label] = res
         print(f"  {GREEN if res else RED}{'✓' if res else '✗'}{RESET} {label:42} [{'PASS' if res else 'FAIL'}] (muestreo {share_prof}% vs TSC {share_tsc}%, n={fnv}/{col})")
         self.wait_for_pattern("root@portix:", start_idx=self.get_log_len() - 1, timeout=5.0)
@@ -209,7 +209,7 @@ class SerialMixin:
         raise KernelHalted(reason)
 
     def execute_and_verify(self, cmd_str, pattern, label, timeout=3.0, _reintento=True, telemetria=None, regex=False):
-        if not self._seccion_activa():
+        if not self._section_active():
             self.omitidas += 1; return True
         if not pattern:
             # [CICLO 50] Un patron vacio siempre "aparece": la prueba no podria fallar.
@@ -217,21 +217,21 @@ class SerialMixin:
             print(f"  \x1b[31m✗\x1b[0m {label} [FAIL] (patron vacio: prueba tautologica prohibida)")
             return False
         idx = self.get_log_len()
-        self._tramos.append((idx, label))
+        self._spans.append((idx, label))
         _t_ini = time.monotonic()  # [b192 / T-024] reloj monotonico: un salto NTP no altera el plazo
-        _t024_contadores = None
+        _t024_counters = None
         if telemetria == "t024-accept4":
             with self.log_lock:
-                _t024_contadores = (self._reader_lecturas, self._reader_bytes)
+                _t024_counters = (self._reader_reads, self._reader_bytes)
         self.send_command(cmd_str)
-        found, tail = self.wait_for_pattern(pattern, start_idx=idx, timeout=timeout, ignorar_eco=cmd_str, regex=regex)
+        found, tail = self.wait_for_pattern(pattern, start_idx=idx, timeout=timeout, ignore_echo=cmd_str, regex=regex)
         # [b189] Si el propio kernel avisa de que el disco del anfitrion tarda
         # ("[ATA] el dispositivo tarda mas de lo habitual: se espera hasta 10 s")
         # la orden sigue en curso: se amplia el plazo UNA vez hasta 12 s. El
         # patron exigido no cambia, solo el tiempo; un fallo real sigue fallando.
         if not found and "[ATA] el dispositivo tarda mas de lo habitual" in tail:
             print(f"  {YELLOW}⏳{RESET} {label:42} [disco del anfitrion lento: plazo ampliado 12 s]")
-            found, tail = self.wait_for_pattern(pattern, start_idx=idx, timeout=12.0, ignorar_eco=cmd_str, regex=regex)
+            found, tail = self.wait_for_pattern(pattern, start_idx=idx, timeout=12.0, ignore_echo=cmd_str, regex=regex)
         # [CICLO 46] Si la orden llego corrupta por el puerto serie (eco distinto
         # de lo tecleado: "ciurl", "servdor"…) se repite UNA vez. Solo se
         # reintenta cuando el eco no coincide; un fallo real nunca se enmascara.
@@ -240,19 +240,19 @@ class SerialMixin:
             self._fail_if_kernel_halted(label)
         if not found and _reintento:
             eco = tail.replace("\r", "")
-            cmd_sin_eco = cmd_str not in eco
+            cmd_without_echo = cmd_str not in eco
             # [CICLO 47] Tambien cuando la corrupcion no produce "no encontrado"
             # (p. ej. un argumento mutilado: "--con-serv4idor-local=845"): el
             # eco de la orden no coincide con lo enviado => se repite una vez.
-            if cmd_sin_eco and len(cmd_str) > 8:
+            if cmd_without_echo and len(cmd_str) > 8:
                 print(f"  {YELLOW}↻{RESET} {label:42} [REINTENTO: la orden llego corrupta por el puerto serie]")
                 self.wait_for_pattern("root@portix:", start_idx=idx, timeout=5.0)
                 time.sleep(0.3)
                 return self.execute_and_verify(cmd_str, pattern, label, timeout=timeout, _reintento=False, telemetria=telemetria, regex=regex)
         if found:
-            _t024_pared = None
+            _t024_wall = None
             if telemetria == "t024-accept4":
-                _t024_pared = self._telemetria_t024_accept(idx, _t_ini, tail, _t024_contadores)
+                _t024_wall = self._telemetria_t024_accept(idx, _t_ini, tail, _t024_counters)
             print(f"  {GREEN}✓{RESET} {label:42} [PASS]")
             self.results[label] = True
             if regex:
@@ -266,12 +266,12 @@ class SerialMixin:
             idx_after = idx + pattern_pos + _plen
             self.wait_for_pattern("root@portix:", start_idx=idx_after, timeout=timeout)
             time.sleep(0.08)
-            if _t024_pared is not None:
-                self._telemetria_t024_epoch(idx, _t024_pared)
+            if _t024_wall is not None:
+                self._telemetria_t024_epoch(idx, _t024_wall)
         else:
             print(f"  {RED}✗{RESET} {label:42} [FAIL]")
             # [T-024] Capturar antes de ^]/QMP, cuya salida podría contaminar la medida.
-            self._diagnostico_transporte()
+            self._transport_diagnosis()
             # [T-025 E3d] ^] pide al nucleo un volcado SMP por serie (PID por CPU, ultima syscall,
             # dueno del cerrojo grande, estado de cada proceso): diagnostico de cuelgues con 2 CPUs.
             try:
@@ -333,22 +333,22 @@ class SerialMixin:
     def check_absent(self, text, label, start_idx=0):
         """[T-245] PASS si `text` no aparece en el registro desde `start_idx`. Solo sirve
         cuando lo que podría imprimirlo ya terminó (la orden siguiente ya respondió)."""
-        if not self._seccion_activa():
+        if not self._section_active():
             self.omitidas += 1
             return True
         with self.log_lock:
-            tramo = self.log[start_idx:]
-        position = tramo.find(text)
+            span = self.log[start_idx:]
+        position = span.find(text)
         ok = position < 0
         if ok:
             print(f"  {GREEN}✓{RESET} {label:42} [PASS]")
         else:
             print(f"  {RED}✗{RESET} {label:42} [FAIL] (aparece {text!r})")
-            print(f"    [DEBUG FAIL LOG]: {tramo[max(0, position - 300):position + 300]!r}")
+            print(f"    [DEBUG FAIL LOG]: {span[max(0, position - 300):position + 300]!r}")
         self.results[label] = ok
         return ok
 
-    def check_pattern(self, pattern, label, start_idx=0, timeout=3.0, regex=False, motivo=None):
+    def check_pattern(self, pattern, label, start_idx=0, timeout=3.0, regex=False, reason=None):
         """Comprueba un patron en el log sin enviar comando (sesiones interactivas como el WM).
 
         [T-027] `regex=True` para los casos en que el invitado intercala bytes entre
@@ -356,15 +356,15 @@ class SerialMixin:
         entre "T010-4:" y "ok"). Sin el flag el comportamiento es el de siempre
         (subcadena literal), así que las ~3800 llamadas existentes no cambian.
         """
-        if not self._seccion_activa():
+        if not self._section_active():
             self.omitidas += 1; return True
-        self._tramos.append((start_idx, label))
+        self._spans.append((start_idx, label))
         if regex:
             deadline = time.monotonic() + timeout
             found = False
             while time.monotonic() < deadline:
                 with self.log_lock:
-                    if re.search(pattern, self._sin_eco(self.log[start_idx:], None)):
+                    if re.search(pattern, self._without_echo(self.log[start_idx:], None)):
                         found = True
                         break
                 if self.proc.poll() is not None:
@@ -378,32 +378,32 @@ class SerialMixin:
             self._fail_if_kernel_halted(label)  # [T-246]
             # [2.2.0] `motivo`: función que explica el fallo con lo que ya está en
             # el registro; va en la misma línea, que es lo que llega a la anotación.
-            explicacion = ""
-            if motivo is not None:
+            explanation = ""
+            if reason is not None:
                 try:
-                    explicacion = f" ({motivo()})"
+                    explanation = f" ({reason()})"
                 except Exception as e:  # el diagnóstico nunca tumba la suite
-                    explicacion = f" (sin diagnostico: {e})"
-            print(f"  {RED}✗{RESET} {label:42} [FAIL]{explicacion}")
+                    explanation = f" (sin diagnostico: {e})"
+            print(f"  {RED}✗{RESET} {label:42} [FAIL]{explanation}")
             with self.log_lock:
-                tramo = self.log[start_idx:]
-                print(f"    [DEBUG FAIL LOG]: {repr(tramo[-1500:])}")
-                parecidas = _lineas_parecidas(pattern, tramo, regex)
-            if parecidas:
-                print(f"    [DEBUG PARECIDO]: {' ⏎ '.join(parecidas)}")
+                span = self.log[start_idx:]
+                print(f"    [DEBUG FAIL LOG]: {repr(span[-1500:])}")
+                similar = _similar_lines(pattern, span, regex)
+            if similar:
+                print(f"    [DEBUG PARECIDO]: {' ⏎ '.join(similar)}")
         self.results[label] = found
         return found
 
-    def verificar_libstdcpp_java(self):
+    def check_libstdcpp_java(self):
         """Comprueba evidencia completa de pkg en esta pasada, no sólo un nombre en una URL."""
-        if not self._seccion_activa():
+        if not self._section_active():
             self.omitidas += 1
             return True
         label = "Java: libstdc++6 de Debian verificada e instalada en esta pasada (por rustc o Java)"
         with self.log_lock:
-            ok, detalle = verificar_libstdcpp(self.log)
-        self._tramos.append((0, label))
+            ok, detail = verificar_libstdcpp(self.log)
+        self._spans.append((0, label))
         self.results[label] = ok
-        color, simbolo, estado = (GREEN, "✓", "PASS") if ok else (RED, "✗", "FAIL")
-        print(f"  {color}{simbolo}{RESET} {label} [{estado}] ({detalle})")
+        color, symbol, state = (GREEN, "✓", "PASS") if ok else (RED, "✗", "FAIL")
+        print(f"  {color}{symbol}{RESET} {label} [{state}] ({detail})")
         return ok

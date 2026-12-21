@@ -129,7 +129,7 @@ def main():
     r = None
     fallos = 0
     try:
-        r = PortixHeadlessRunner(str(imagen), verbose=True, silicon=True, conservar=False)
+        r = PortixHeadlessRunner(str(imagen), verbose=True, silicon=True, keep=False)
         r.start_qemu()
         init, _ = r.wait_for_pattern("init process PID=1 registered", timeout=40)
         if not init:

@@ -6,7 +6,7 @@ import subprocess
 import threading
 import time
 
-from .common import GREEN, RED, RESET, ROOT_PROYECTO, SHUTDOWN_S5_LABEL, conservar_exclusivo
+from .common import GREEN, RED, RESET, PROJECT_ROOT, SHUTDOWN_S5_LABEL, conservar_exclusivo
 
 
 class ShutdownMixin:
@@ -15,11 +15,11 @@ class ShutdownMixin:
     def close(self):
         # run_tests también cierra antes de las pruebas negativas; permite que
         # el manejador de interrupciones invoque close sin borrar dos veces.
-        if getattr(self, "_cerrado", False):
+        if getattr(self, "_closed", False):
             return
         self.stop_thread = True
         # Nunca copiar ni borrar el disco privado mientras QEMU siga vivo.
-        terminado = True
+        finished = True
         if self.proc:
             try:
                 if self.proc.poll() is None:
@@ -30,86 +30,86 @@ class ShutdownMixin:
                     self.proc.kill()
                     self.proc.wait(timeout=2)
                 except Exception as e:
-                    terminado = False
+                    finished = False
                     self.results["T-030: QEMU detenido antes de retirar imagen"] = False
                     print(f"[ERROR] QEMU no se detuvo; se conserva el disco privado: {e}")
         # [b190] Log serie completo para diagnóstico posterior.
         try:
             with self.log_lock:
-                _todo = self.log
-            with open(os.path.join(ROOT_PROYECTO, "build", "headless_serial.log"), "a", encoding="utf-8", errors="replace") as _fh:
+                _all = self.log
+            with open(os.path.join(PROJECT_ROOT, "build", "headless_serial.log"), "a", encoding="utf-8", errors="replace") as _fh:
                 _fh.write(f"\n===== pasada pid={os.getpid()} img={self.img_path} =====\n")
-                _fh.write(_todo)
+                _fh.write(_all)
         except Exception:
             pass
-        disco_t090 = getattr(self, "_disco_t090", None)
-        if disco_t090 and terminado:
+        t090_disk = getattr(self, "_t090_disk", None)
+        if t090_disk and finished:
             try:
-                os.unlink(disco_t090)
-                self._disco_t090 = None
+                os.unlink(t090_disk)
+                self._t090_disk = None
             except OSError:
                 pass
-        disco_t209 = getattr(self, "_disco_t209", None)
-        if disco_t209 and terminado:
+        t209_disk = getattr(self, "_t209_disk", None)
+        if t209_disk and finished:
             try:
-                os.unlink(disco_t209)
-                self._disco_t209 = None
+                os.unlink(t209_disk)
+                self._t209_disk = None
             except OSError:
                 pass
         gpt_disk = getattr(self, "_gpt_disk", None)
-        if gpt_disk and terminado:
+        if gpt_disk and finished:
             try:
                 os.unlink(gpt_disk)
                 self._gpt_disk = None
             except OSError:
                 pass
-        copia = getattr(self, "_img_copia", None)
-        retirar = terminado
-        if copia and terminado and self.conservar and os.environ.get("PORTIX_KEEP_IMG"):
-            destino = os.environ["PORTIX_KEEP_IMG"]
+        copy = getattr(self, "_img_copy", None)
+        remove = finished
+        if copy and finished and self.keep and os.environ.get("PORTIX_KEEP_IMG"):
+            destination = os.environ["PORTIX_KEEP_IMG"]
             try:
-                conservar_exclusivo(copia, destino)
-                print(f"[T-030] Imagen conservada en {destino}")
+                conservar_exclusivo(copy, destination)
+                print(f"[T-030] Imagen conservada en {destination}")
             except (OSError, ValueError) as e:
                 # No sobrescribir ni perder la imagen si no pudo conservarse.
-                print(f"[ERROR] No se pudo conservar la imagen ({e}); copia disponible en {copia}")
+                print(f"[ERROR] No se pudo conservar la imagen ({e}); copia disponible en {copy}")
                 self.results["T-030: imagen conservada correctamente"] = False
-                retirar = False
-        if copia and retirar:
+                remove = False
+        if copy and remove:
             try:
-                os.unlink(copia)
-                self._img_copia = None
+                os.unlink(copy)
+                self._img_copy = None
             except OSError as e:
                 self.results["T-030: limpieza de copia privada"] = False
-                print(f"[ERROR] No se pudo retirar {copia}: {e}")
+                print(f"[ERROR] No se pudo retirar {copy}: {e}")
         # Sólo servicios iniciados por este objeto; no matar procesos ajenos.
-        servidores = [getattr(self, "tls_echo", None), *getattr(self, "mtls_servers", [])]
-        for servidor in servidores:
-            if servidor is not None and servidor.poll() is None:
+        servers = [getattr(self, "tls_echo", None), *getattr(self, "mtls_servers", [])]
+        for server in servers:
+            if server is not None and server.poll() is None:
                 try:
-                    servidor.terminate()
-                    servidor.wait(timeout=3)
+                    server.terminate()
+                    server.wait(timeout=3)
                 except Exception:
                     try:
-                        servidor.kill()
-                        servidor.wait(timeout=3)
+                        server.kill()
+                        server.wait(timeout=3)
                     except Exception as e:
                         self.results["T-030: cierre de servidores de prueba"] = False
                         print(f"[ERROR] No se pudo detener servidor propio: {e}")
-        for servidor in [self.httpd, *getattr(self, "httpsds", [])]:
-            if servidor is not None:
-                errores = []
-                def apagar(servidor=servidor, errores=errores):
-                    try: servidor.shutdown()
-                    except Exception as exc: errores.append(exc)
-                hilo = threading.Thread(target=apagar, daemon=True)
-                hilo.start()
-                hilo.join(timeout=3)
-                try: servidor.server_close()
-                except Exception as exc: errores.append(exc)
-                if hilo.is_alive() or errores:
+        for server in [self.httpd, *getattr(self, "httpsds", [])]:
+            if server is not None:
+                errors = []
+                def power_off(server=server, errors=errors):
+                    try: server.shutdown()
+                    except Exception as exc: errors.append(exc)
+                thread = threading.Thread(target=power_off, daemon=True)
+                thread.start()
+                thread.join(timeout=3)
+                try: server.server_close()
+                except Exception as exc: errors.append(exc)
+                if thread.is_alive() or errors:
                     self.results["T-030: cierre de servidores de prueba"] = False
-                    print(f"[ERROR] Servidor propio no cerró en 3 s: {errores}")
+                    print(f"[ERROR] Servidor propio no cerró en 3 s: {errors}")
         dns = getattr(self, "dns6", None)
         if dns is not None and dns.poll() is None:
             try:
@@ -123,7 +123,7 @@ class ShutdownMixin:
                 print(f"[ERROR] No se pudo detener el DNS propio (pid={dns.pid}): {e}")
         # Si QEMU no terminó, puede volverse a intentar el cierre y se mantiene
         # intacta la copia. Los demás casos son idempotentes.
-        self._cerrado = terminado
+        self._closed = finished
 
     def _stop_tls_echo(self):
         p = getattr(self, "tls_echo", None)
@@ -131,17 +131,17 @@ class ShutdownMixin:
             try: p.kill()
             except Exception: pass
 
-    def _probar_raiz_nvme(self):
+    def _try_nvme_root(self):
         """[T-209] Arranque con portix.img sólo en un NVMe: raíz ext2 desde
         nvme0n1p3, PID 1 desde ella y la consola viva (ver la llamada)."""
-        etiqueta = "T-209 raiz en NVMe: portix.img solo en un NVMe -> ext2 de /dev/nvme0n1p3 en /, su FAT en /boot, PID 1 y consola viva"
+        label = "T-209 raiz en NVMe: portix.img solo en un NVMe -> ext2 de /dev/nvme0n1p3 en /, su FAT en /boot, PID 1 y consola viva"
         print(f"\n[*] Arranque con la raiz en NVMe (portix.img solo en un NVMe, sin IDE):")
         ok = False
         nv = None
         try:
             from .runner import PortixHeadlessRunner  # [T-272] runner.py importa esta parte
-            nv = PortixHeadlessRunner(self._img_original, is_iso=False, timeout=self.timeout, verbose=False, silicon=False, conservar=False)
-            nv.raiz_nvme = True
+            nv = PortixHeadlessRunner(self._img_original, is_iso=False, timeout=self.timeout, verbose=False, silicon=False, keep=False)
+            nv.nvme_root = True
             nv.start_qemu()
             t_lim = time.monotonic() + 180.0
             while time.monotonic() < t_lim:
@@ -154,12 +154,12 @@ class ShutdownMixin:
             with nv.log_lock:
                 idx = len(nv.log)
             nv.send_command("echo RAIZ-NVME-VIVA")
-            viva, _ = nv.wait_for_pattern("RAIZ-NVME-VIVA", start_idx=idx, timeout=15.0, ignorar_eco="echo RAIZ-NVME-VIVA")
+            alive, _ = nv.wait_for_pattern("RAIZ-NVME-VIVA", start_idx=idx, timeout=15.0, ignore_echo="echo RAIZ-NVME-VIVA")
             # [T-105, lote 5] Apagado ACPI S5 (antes marcador PENDIENTE 3249): `poweroff`
             # escribe SLP_EN en PM1a y QEMU sale por si solo con codigo 0. Esta maquina
             # no lleva -no-reboot: un triple fallo la reiniciaria y QEMU seguiria vivo.
             powered_off, shutdown_reason = False, "la consola no respondio antes del apagado"
-            if viva:
+            if alive:
                 with nv.log_lock:
                     idx = len(nv.log)
                 nv.send_command("poweroff")
@@ -179,14 +179,14 @@ class ShutdownMixin:
             nv.close()
             # QEMU pone por defecto un lector de CD (sr0, el disco 0): el NVMe
             # no tiene por qué ser el 0; se exige su nombre y el origen.
-            registrado = " nombre=nvme0n1 " in log_nv and "[NVME] namespace registrado como device=" in log_nv
-            raiz = "[EXT2] montado en / (raiz): device=" in log_nv and " origen=/dev/nvme0n1p3" in log_nv
+            registered = " nombre=nvme0n1 " in log_nv and "[NVME] namespace registrado como device=" in log_nv
+            root = "[EXT2] montado en / (raiz): device=" in log_nv and " origen=/dev/nvme0n1p3" in log_nv
             boot = "FAT de arranque montada en /boot" in log_nv
             pid1 = "PID=1 registered" in log_nv
-            degradado = "[MODO DEGRADADO]" in log_nv
-            ok = registrado and raiz and boot and pid1 and viva and not degradado
+            degraded = "[MODO DEGRADADO]" in log_nv
+            ok = registered and root and boot and pid1 and alive and not degraded
             if not ok:
-                print(f"    [DEBUG FAIL LOG]: registrado={registrado} raiz={raiz} boot={boot} pid1={pid1} viva={viva} degradado={degradado} cola={log_nv[-1500:]!r}")
+                print(f"    [DEBUG FAIL LOG]: registrado={registered} raiz={root} boot={boot} pid1={pid1} viva={alive} degradado={degraded} cola={log_nv[-1500:]!r}")
         except Exception as exc:
             print(f"    --> excepcion en el arranque con la raiz en NVMe: {exc}")
             ok = False
@@ -195,5 +195,5 @@ class ShutdownMixin:
                 nv.close()
         if nv is not None and any(v is False for v in nv.results.values()):
             ok = False
-        print(f"  {GREEN}✓{RESET} {etiqueta} [PASS]" if ok else f"  {RED}✗{RESET} {etiqueta} [FAIL]")
-        self.results[etiqueta] = ok
+        print(f"  {GREEN}✓{RESET} {label} [PASS]" if ok else f"  {RED}✗{RESET} {label} [FAIL]")
+        self.results[label] = ok

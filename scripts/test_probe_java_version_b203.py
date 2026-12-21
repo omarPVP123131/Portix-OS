@@ -20,7 +20,7 @@ class TrazaJavaVersion(unittest.TestCase):
         activaciones = [
             n.lineno for n in calls
             if isinstance(n.func, ast.Attribute)
-            and n.func.attr == "traza_serie"
+            and n.func.attr == "serial_trace"
             and len(n.args) == 1
             and isinstance(n.args[0], ast.Constant)
             and n.args[0].value is True
@@ -28,7 +28,7 @@ class TrazaJavaVersion(unittest.TestCase):
         desactivaciones = [
             n.lineno for n in calls
             if isinstance(n.func, ast.Attribute)
-            and n.func.attr == "traza_serie"
+            and n.func.attr == "serial_trace"
             and len(n.args) == 1
             and isinstance(n.args[0], ast.Constant)
             and n.args[0].value is False

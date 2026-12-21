@@ -63,10 +63,10 @@ def verificar_binario_en_disco_detenido(r, hash_esperado):
     La partición temporal también vive bajo build/dist y se elimina al terminar.
     Un fallo invalida la atribución de la prueba, no se trata como advertencia.
     """
-    if r.proc is None or r.proc.poll() is None or not r._img_copia:
+    if r.proc is None or r.proc.poll() is None or not r._img_copy:
         print("[FAIL] QEMU debe estar detenido antes de inspeccionar el disco", flush=True)
         return False
-    imagen = Path(r._img_copia)
+    imagen = Path(r._img_copy)
     debugfs = shutil.which("debugfs") or next((p for p in ("/usr/sbin/debugfs", "/sbin/debugfs") if Path(p).is_file()), None)
     if not dentro_de_dist(imagen) or not imagen.is_file() or not debugfs or not dentro_de_dist(RUN):
         print("[FAIL] No se puede inspeccionar la copia privada ext2", flush=True)
@@ -155,7 +155,7 @@ def main():
     inspeccion = False
     cierre_bien = False
     try:
-        r = PortixHeadlessRunner(str(imagen), verbose=True, silicon=True, conservar=False)
+        r = PortixHeadlessRunner(str(imagen), verbose=True, silicon=True, keep=False)
         r.start_http_server(port=8000)
         r.start_qemu()
         resultados, descargado = ejecutar_en_vm(r)

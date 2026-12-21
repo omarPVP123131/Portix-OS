@@ -135,22 +135,22 @@ class IntegracionEjecutor(unittest.TestCase):
     def ejecutor(log, solo=None, seccion="Java"):
         r = PortixHeadlessRunner.__new__(PortixHeadlessRunner)
         r.log, r.log_lock, r.results = log, threading.Lock(), {}
-        r.only, r.seccion_actual = solo, seccion
-        r.omitidas, r._tramos = 0, []
+        r.only, r.current_section = solo, seccion
+        r.omitidas, r._spans = 0, []
         return r
 
     def test_registra_exito_y_fallo_reales_del_predicado(self):
         for log, esperado in ((SERIE_BUENA, True), ("https://repo/libstdc++6_14.2.0-19.deb", False)):
             with self.subTest(esperado=esperado), contextlib.redirect_stdout(io.StringIO()):
                 r = self.ejecutor(log)
-                self.assertEqual(r.verificar_libstdcpp_java(), esperado)
+                self.assertEqual(r.check_libstdcpp_java(), esperado)
                 self.assertEqual(list(r.results.values()), [esperado])
-                self.assertEqual(len(r._tramos), 1)
+                self.assertEqual(len(r._spans), 1)
 
     def test_solo_salta_java_sin_falso_veredicto(self):
         with contextlib.redirect_stdout(io.StringIO()):
             r = self.ejecutor("", solo=["T-005b"])
-            self.assertTrue(r.verificar_libstdcpp_java())
+            self.assertTrue(r.check_libstdcpp_java())
             self.assertEqual(r.results, {})
             self.assertEqual(r.omitidas, 1)
 

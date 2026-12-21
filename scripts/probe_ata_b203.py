@@ -88,7 +88,7 @@ def pasada(imagen, salida, plazo, traza=None):
     try:
         # El runner crea una copia privada única bajo build/dist y la retira
         # sólo después de detener SU QEMU. No toca la imagen suministrada.
-        r = PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, conservar=False)
+        r = PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, keep=False)
         r.start_qemu(qemu_args=argumentos_traza(traza) if traza else ())
         cmd = repr(r.proc.args)
         t0 = time.monotonic()

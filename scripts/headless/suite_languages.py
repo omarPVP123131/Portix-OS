@@ -41,9 +41,9 @@ class LanguageSuiteMixin:
         self.check_pattern("T006-8: ok", "C++: thread_local con constructor/destructor: tid distinto por hilo", start_idx=idx_t006, timeout=2.0)
         self.check_pattern("[t006] destructor thread_local en tid=", "C++: los destructores thread_local corren al terminar cada hilo", start_idx=idx_t006, timeout=2.0)
         _lbl_t006_abi = "C++: ninguna syscall Linux sin traducir durante el programa C++"
-        _sin_abi_t006 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t006:]
-        self.results[_lbl_t006_abi] = _sin_abi_t006
-        print(f"  {GREEN}✓{RESET} {_lbl_t006_abi} [PASS]" if _sin_abi_t006 else f"  {RED}✗{RESET} {_lbl_t006_abi} [FAIL]")
+        _no_abi_t006 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t006:]
+        self.results[_lbl_t006_abi] = _no_abi_t006
+        print(f"  {GREEN}✓{RESET} {_lbl_t006_abi} [PASS]" if _no_abi_t006 else f"  {RED}✗{RESET} {_lbl_t006_abi} [FAIL]")
         self.execute_and_verify("run /bin/true", "name='/bin/true' code=0", "C++: la consola vuelve y lanza otro proceso tras el programa C++ con hilos")
 
     def _validate_rust_threads(self):
@@ -54,7 +54,7 @@ class LanguageSuiteMixin:
         _t007_src = os.path.join(os.path.dirname(SCRIPTS_DIR), "scripts", "guest_probes", "t007_rust.rs")
         _t007_bin = os.path.join(os.path.dirname(SCRIPTS_DIR), "build", "packages", "t007_rust")
         try:
-            _rc = self._rustc_sonda("t007_rust")  # [2.1.1] precompilada en segundo plano
+            _rc = self._probe_rustc("t007_rust")  # [2.1.1] precompilada en segundo plano
             _ok_rc = _rc.returncode == 0 and os.path.isfile(_t007_bin)
         except Exception:
             _ok_rc = False
@@ -75,9 +75,9 @@ class LanguageSuiteMixin:
         self.check_pattern("T007-8: ok", "Rust: thread_local! con Drop por hilo y nombres de hilo (PR_SET_NAME)", start_idx=idx_t007, timeout=2.0)
         self.check_pattern("panicked at", "Rust: el mensaje de panic del hilo sale por stderr del invitado", start_idx=idx_t007, timeout=2.0)
         _lbl_t007_abi = "Rust: ninguna syscall Linux sin traducir durante el programa Rust"
-        _sin_abi_t007 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t007:]
-        self.results[_lbl_t007_abi] = _sin_abi_t007
-        print(f"  {GREEN}✓{RESET} {_lbl_t007_abi} [PASS]" if _sin_abi_t007 else f"  {RED}✗{RESET} {_lbl_t007_abi} [FAIL]")
+        _no_abi_t007 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t007:]
+        self.results[_lbl_t007_abi] = _no_abi_t007
+        print(f"  {GREEN}✓{RESET} {_lbl_t007_abi} [PASS]" if _no_abi_t007 else f"  {RED}✗{RESET} {_lbl_t007_abi} [FAIL]")
         self.execute_and_verify("run /bin/true", "name='/bin/true' code=0", "Rust: la consola vuelve y lanza otro proceso tras el programa Rust con hilos")
 
     def _validate_nasm(self):
@@ -108,9 +108,9 @@ class LanguageSuiteMixin:
         self.check_pattern("T008-6: ok", "nasm: nanosleep(100 ms) medido con clock_gettime(CLOCK_MONOTONIC)", start_idx=idx_t008_run, timeout=2.0)
         self.execute_and_verify("run cat /usr/local/t008.txt", "Portix ABI desnuda desde nasm: 0123456789", "nasm: el fichero escrito por syscalls crudas persiste en ext2 y lo lee otro proceso")
         _lbl_t008_abi = "nasm: ninguna syscall Linux sin traducir durante el programa en ensamblador"
-        _sin_abi_t008 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t008:]
-        self.results[_lbl_t008_abi] = _sin_abi_t008
-        print(f"  {GREEN}✓{RESET} {_lbl_t008_abi} [PASS]" if _sin_abi_t008 else f"  {RED}✗{RESET} {_lbl_t008_abi} [FAIL]")
+        _no_abi_t008 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t008:]
+        self.results[_lbl_t008_abi] = _no_abi_t008
+        print(f"  {GREEN}✓{RESET} {_lbl_t008_abi} [PASS]" if _no_abi_t008 else f"  {RED}✗{RESET} {_lbl_t008_abi} [FAIL]")
 
     def _validate_python(self):
         """Sección «Python (CPython 3.13 de Debian via pkg deb-add: threading, subprocess, SIGALRM)» de la suite."""
@@ -148,9 +148,9 @@ class LanguageSuiteMixin:
         self.check_pattern("T009-7: ok", "Python: signal.setitimer -> SIGALRM entregada al hilo principal con otro hilo ocupado", start_idx=idx_t009b, timeout=2.0)
         self.check_pattern("T009-8: ok", "Python: json y excepcion capturada dentro de un hilo", start_idx=idx_t009b, timeout=2.0)
         _lbl_t009_abi = "Python: ninguna syscall Linux sin traducir durante el script"
-        _sin_abi_t009 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t009b:]
-        self.results[_lbl_t009_abi] = _sin_abi_t009
-        print(f"  {GREEN}✓{RESET} {_lbl_t009_abi} [PASS]" if _sin_abi_t009 else f"  {RED}✗{RESET} {_lbl_t009_abi} [FAIL]")
+        _no_abi_t009 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t009b:]
+        self.results[_lbl_t009_abi] = _no_abi_t009
+        print(f"  {GREEN}✓{RESET} {_lbl_t009_abi} [PASS]" if _no_abi_t009 else f"  {RED}✗{RESET} {_lbl_t009_abi} [FAIL]")
         self.execute_and_verify("run /usr/bin/python3 -c print(sum(range(1,1001)))", "500500", "Python: python3 -c de una linea (otro proceso tras la sonda)", timeout=30.0)
 
     def _validate_java(self):
@@ -174,19 +174,19 @@ class LanguageSuiteMixin:
         idx_t010 = self.get_log_len()
         # [b203] Lectura de /proc/smp ANTES de la JVM: `paginas_desde_fichero` es acumulado de toda la
         # pasada (rustc, que ahora va antes, materializa > 34389 páginas de .rlib/.so); T-014b mide el delta.
-        _ok_contador_antes = self.execute_and_verify("cat /proc/smp", "mmap_fichero_perezoso:", "T-014b: /proc/smp publica el contador de paginas desde fichero antes de la JVM", timeout=5.0)
-        with self.log_lock: _trj_antes = self.log[idx_t010:]
+        _ok_counter_before = self.execute_and_verify("cat /proc/smp", "mmap_fichero_perezoso:", "T-014b: /proc/smp publica el contador de paginas desde fichero antes de la JVM", timeout=5.0)
+        with self.log_lock: _trj_before = self.log[idx_t010:]
         # Si la línea está ausente, incompleta o duplicada, None obliga a FALLAR el delta.
-        _pag_antes = paginas_desde_fichero(_trj_antes)
+        _pages_before = paginas_desde_fichero(_trj_before)
         _t0_deb_jv = time.monotonic()
         self.execute_and_verify("run pkg deb-add openjdk-21-jre-headless", "openjdk-21-jre-headless_21.", "Java: pkg deb-add openjdk-21-jre-headless instala OpenJDK 21 de Debian trixie (41 .deb, 42 MB, SHA-256)", timeout=1200.0)
         print(f"    [Java] medido: deb-add openjdk-21-jre-headless = {time.monotonic() - _t0_deb_jv:.0f} s de pared")
         # [b203] La dependencia puede haberse instalado con rustc o con la JVM. Una URL no basta:
         # se exigen en orden la verificación informada por pkg, la instalación y el plan completado.
-        self.verificar_libstdcpp_java()
+        self.check_libstdcpp_java()
         # [T-023] T-014b comprueba los mmap perezosos de `modules` en este tramo.
         # Se activa antes de java -version y se apaga antes de la medida final.
-        self.traza_serie(True)
+        self.serial_trace(True)
         idx_t010v = self.get_log_len()
         _t0_jv = time.monotonic()
         self.execute_and_verify("run /usr/lib/jvm/java-21-openjdk-amd64/bin/java -version", "OpenJDK 64-Bit Server VM (build 21.", "Java: java -version arranca la JVM HotSpot (libjli via $ORIGIN, libjvm.so de 22 MB, 11 hilos)", timeout=120.0)
@@ -195,7 +195,7 @@ class LanguageSuiteMixin:
         # La sonda T010Java es CPU-pura (hilos, JIT, GC): con la traza de serie
         # activa cada cambio de contexto escribe por el UART emulado y la sonda
         # pasa de ~20 s a ~300 s, agotando su plazo. T-014b ya midio lo suyo.
-        self.traza_serie(False)
+        self.serial_trace(False)
         self.execute_and_verify("run curl -o /usr/local/T010Java.class http://10.0.2.2:8000/T010Java.class", "guardado exitosamente en '/usr/local/T010Java.class'", "Java: clase de la sonda descargada al ext2 del invitado", timeout=60.0)
         idx_t010b = self.get_log_len()
         _t0_t010 = time.monotonic()
@@ -222,15 +222,15 @@ class LanguageSuiteMixin:
         self.check_pattern("T010-8: ok", "Java: ClassCastException con traza de pila, getenv, user.dir", start_idx=idx_t010b, timeout=2.0)
         _lbl_t010_abi = "Java: ninguna syscall Linux sin traducir durante la sonda"
         _abi_t010 = sorted(set(l.strip() for l in self.log[idx_t010b:].splitlines() if "[ABI] syscall Linux sin traduccion" in l))
-        _sin_abi_t010 = not _abi_t010
-        self.results[_lbl_t010_abi] = _sin_abi_t010
-        print(f"  {GREEN}✓{RESET} {_lbl_t010_abi} [PASS]" if _sin_abi_t010 else f"  {RED}✗{RESET} {_lbl_t010_abi} [FAIL]")
+        _no_abi_t010 = not _abi_t010
+        self.results[_lbl_t010_abi] = _no_abi_t010
+        print(f"  {GREEN}✓{RESET} {_lbl_t010_abi} [PASS]" if _no_abi_t010 else f"  {RED}✗{RESET} {_lbl_t010_abi} [FAIL]")
         if _abi_t010:
             print(f"    [DEBUG FAIL LOG]: {_abi_t010[:8]!r}")  # [b191] que syscall falta, sin esperar al log serie
         # [86ª, T-026] Medida publicada tras la JVM (el peor caso conocido: `mmap` ansioso de `modules`, 134 MB).
-        self.traza_serie(False)
+        self.serial_trace(False)
         idx_t026j = self.get_log_len()
-        _ok_contador_despues = self.execute_and_verify("cat /proc/smp", "respiros: abiertos", "T-026: /proc/smp publica los respiros del nucleo tras la JVM", timeout=5.0)
+        _ok_counter_after = self.execute_and_verify("cat /proc/smp", "respiros: abiertos", "T-026: /proc/smp publica los respiros del nucleo tras la JVM", timeout=5.0)
         with self.log_lock: _trj = self.log[idx_t026j:]
         _mj = _re.search(r"irq0_perdidos: (\d+) irq0_peor_hueco_us: (\d+) irq0_sitio: pid (\d+) syscall (\d+) rip (0x[0-9a-f]+)", _trj)
         _rj = _re.search(r"respiros: abiertos (\d+) saltados_irqsave (\d+) peor_tramo_us (\d+) en (\S+) peor_intervalo_us (\d+)", _trj)
@@ -256,17 +256,17 @@ class LanguageSuiteMixin:
         # leen del fichero las páginas tocadas. Build 91: `[SYS] MMAP addr=… pages=34389 fd=` ansioso y sin la línea de /proc/smp.
         # Desde java -version hasta el final de la sonda: un mmap anterior de rustc
         # no puede hacer pasar por equivocación la prueba de la JVM.
-        with self.log_lock: _ser = self.log[idx_t010v:idx_t026j]
+        with self.log_lock: _serial = self.log[idx_t010v:idx_t026j]
         lab = "T-014b: el mapeo de fichero mas grande de la JVM (`modules`, >= 30000 paginas) es PEREZOSO y ningun mapeo de fichero >= 30000 paginas se copia ansioso"
-        okm, _max_per, _max_ans = verificar_mapeos_java(_ser)
+        okm, _max_per, _max_ans = verificar_mapeos_java(_serial)
         self.results[lab] = okm; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (perezoso max={_max_per}, ansioso max={_max_ans})" if okm else f"  {RED}✗{RESET} {lab:42} [FAIL] (perezoso max={_max_per}, ansioso max={_max_ans})")
         _mf = _re.search(r"mmap_fichero_perezoso: tramos_vivos (\d+) registrados (\d+) paginas_desde_fichero (\d+) bytes (\d+)", _trj)
-        _pag_despues = paginas_desde_fichero(_trj)
+        _pages_after = paginas_desde_fichero(_trj)
         lab = "T-014b: /proc/smp cuenta paginas materializadas desde fichero (>= 1000 tras la JVM) y menos de las 34389 de `modules`"
-        okf, _delta = verificar_delta(_pag_antes, _pag_despues)
-        okf = _ok_contador_antes and _ok_contador_despues and okf
-        _detalle = f"antes={_pag_antes if _pag_antes is not None else '?'}, despues={_pag_despues if _pag_despues is not None else '?'}, delta={_delta if _delta is not None else '?'}"
-        self.results[lab] = okf; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] ({_detalle})" if okf else f"  {RED}✗{RESET} {lab:42} [FAIL] ({_detalle})")
+        okf, _delta = verificar_delta(_pages_before, _pages_after)
+        okf = _ok_counter_before and _ok_counter_after and okf
+        _detail = f"antes={_pages_before if _pages_before is not None else '?'}, despues={_pages_after if _pages_after is not None else '?'}, delta={_delta if _delta is not None else '?'}"
+        self.results[lab] = okf; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] ({_detail})" if okf else f"  {RED}✗{RESET} {lab:42} [FAIL] ({_detail})")
         if _mf: print(f"    [T-014b] medido: {_mf.group(0)}")
         # [86ª, T-020] Las excepciones entregadas a un manejador de usuario ya no dejan una línea `[EXCEPTION] #PF`
         # cada una (7 691 por sonda): 3 líneas `[SIG]` por proceso y el total al salir. Build 91 falla las dos.

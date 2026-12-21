@@ -26,12 +26,12 @@ class Pruebas(unittest.TestCase):
             s.seleccionar_modos("fork,")
 
     def test_prohibe_inspeccionar_vm_activa(self):
-        r = SimpleNamespace(proc=SimpleNamespace(poll=lambda: None), _img_copia="no-abrir.img")
+        r = SimpleNamespace(proc=SimpleNamespace(poll=lambda: None), _img_copy="no-abrir.img")
         with patch("builtins.open", side_effect=AssertionError("no se debe abrir")):
             self.assertFalse(s.verificar_elf_disco_detenido(r, "0" * 64))
 
     def test_vm_sin_copia_no_pasa(self):
-        r = SimpleNamespace(proc=SimpleNamespace(poll=lambda: 0), _img_copia=None)
+        r = SimpleNamespace(proc=SimpleNamespace(poll=lambda: 0), _img_copy=None)
         self.assertFalse(s.verificar_elf_disco_detenido(r, "0" * 64))
 
 

@@ -52,7 +52,7 @@ def ejecutar_en_vm(r):
     # El predicado de mapeos consume líneas [SYS] MMAP, que el núcleo solo
     # emite cuando la traza está activa. Igual que la sección Java del runner,
     # activarla alrededor de la JVM evita un FAIL falso por falta de telemetría.
-    if not r.traza_serie(True):
+    if not r.serial_trace(True):
         print("[FAIL] no se pudo activar la traza de syscalls antes de Java", flush=True)
         return 1
     comienzo_java = r.get_log_len()
@@ -63,7 +63,7 @@ def ejecutar_en_vm(r):
         print("[INCOMPLETA] Contador final omitido: Java no terminó en la ventana diagnóstica", flush=True)
         return max(fallos, 1)
 
-    if not r.traza_serie(False):
+    if not r.serial_trace(False):
         print("[FAIL] no se pudo desactivar la traza de syscalls tras Java", flush=True)
         fallos += 1
     idx = r.get_log_len()
@@ -100,7 +100,7 @@ def main():
     r = None
     fallos = 1
     try:
-        r = PortixHeadlessRunner(str(imagen), verbose=True, silicon=True, conservar=False)
+        r = PortixHeadlessRunner(str(imagen), verbose=True, silicon=True, keep=False)
         r.start_qemu()
         fallos = ejecutar_en_vm(r)
     finally:

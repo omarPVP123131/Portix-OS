@@ -11,17 +11,17 @@ from pathlib import Path
 from unittest import mock
 
 if __package__:
-    from .headless_runner import (DIST_IMAGENES, ROOT_PROYECTO, RUN_IMAGENES,
-                                  PortixHeadlessRunner, ejecutar_con_limpieza, imagen_dentro_de_dist)
+    from .headless_runner import (DIST_IMAGES, PROJECT_ROOT, RUN_IMAGES,
+                                  PortixHeadlessRunner, run_with_cleanup, image_inside_dist)
 else:
-    from headless_runner import (DIST_IMAGENES, ROOT_PROYECTO, RUN_IMAGENES,
-                                 PortixHeadlessRunner, ejecutar_con_limpieza, imagen_dentro_de_dist)
+    from headless_runner import (DIST_IMAGES, PROJECT_ROOT, RUN_IMAGES,
+                                 PortixHeadlessRunner, run_with_cleanup, image_inside_dist)
 
 
 class RutasHeadless(unittest.TestCase):
     def setUp(self):
-        Path(RUN_IMAGENES).mkdir(parents=True, exist_ok=True)
-        self.temporal = tempfile.TemporaryDirectory(prefix="test-rutas-", dir=RUN_IMAGENES)
+        Path(RUN_IMAGES).mkdir(parents=True, exist_ok=True)
+        self.temporal = tempfile.TemporaryDirectory(prefix="test-rutas-", dir=RUN_IMAGES)
         self.addCleanup(self.temporal.cleanup)
         self.dir = Path(self.temporal.name)
         self.origen = self.dir / (self.dir.name + "-original.img")
@@ -35,7 +35,7 @@ class RutasHeadless(unittest.TestCase):
         r = self.crear_ejecutor()
         copia = Path(r.img_path)
         self.assertNotEqual(copia, self.origen)
-        self.assertTrue(imagen_dentro_de_dist(str(copia)))
+        self.assertTrue(image_inside_dist(str(copia)))
         self.assertEqual(copia.read_bytes(), self.origen.read_bytes())
         copia.write_bytes(b"MODIFICADA")
         self.assertEqual(self.origen.read_bytes(), b"PORTIX-TEST-ORIGINAL")
@@ -65,15 +65,15 @@ class RutasHeadless(unittest.TestCase):
             b.close()
 
     def test_solo_rutas_dentro_de_dist_y_sin_escape(self):
-        self.assertTrue(imagen_dentro_de_dist(str(self.dir / "imagen.img")))
-        self.assertFalse(imagen_dentro_de_dist(str(Path(ROOT_PROYECTO) / "build" / "fuera.img")))
-        self.assertFalse(imagen_dentro_de_dist(str(Path(DIST_IMAGENES) / ".." / "fuera.img")))
+        self.assertTrue(image_inside_dist(str(self.dir / "imagen.img")))
+        self.assertFalse(image_inside_dist(str(Path(PROJECT_ROOT) / "build" / "fuera.img")))
+        self.assertFalse(image_inside_dist(str(Path(DIST_IMAGES) / ".." / "fuera.img")))
         enlace = self.dir / "enlace-externo"
         enlace.symlink_to("/tmp", target_is_directory=True)
-        self.assertFalse(imagen_dentro_de_dist(str(enlace / "imagen.img")))
+        self.assertFalse(image_inside_dist(str(enlace / "imagen.img")))
 
     def test_conservar_fuera_se_rechaza_y_no_se_crea(self):
-        fuera = Path(ROOT_PROYECTO) / "build" / (self.dir.name + "-no-crear.img")
+        fuera = Path(PROJECT_ROOT) / "build" / (self.dir.name + "-no-crear.img")
         self.assertFalse(fuera.exists())
         r = self.crear_ejecutor()
         copia = Path(r.img_path)
@@ -111,9 +111,9 @@ class RutasHeadless(unittest.TestCase):
         iso.write_bytes(b"ISO")
         base.write_bytes(b"DISCO ORIGINAL")
         modulo = PortixHeadlessRunner.__module__
-        with mock.patch(modulo + ".DIST_IMAGENES", str(self.dir)), contextlib.redirect_stdout(io.StringIO()):
+        with mock.patch(modulo + ".DIST_IMAGES", str(self.dir)), contextlib.redirect_stdout(io.StringIO()):
             r = PortixHeadlessRunner(str(iso), is_iso=True, silicon=False)
-        copia = Path(r._disco_iso)
+        copia = Path(r._iso_disk)
         self.assertEqual(r.img_path, str(iso))
         self.assertNotEqual(copia, base)
         self.assertEqual(copia.read_bytes(), b"DISCO ORIGINAL")
@@ -157,7 +157,7 @@ class RutasHeadless(unittest.TestCase):
              mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(io.StringIO()):
             os.environ.pop("PORTIX_KEEP_IMG", None)
             with self.assertRaises(KeyboardInterrupt):
-                ejecutar_con_limpieza(r)
+                run_with_cleanup(r)
         self.assertFalse(copia.exists())
         self.assertTrue(self.origen.exists())
 
@@ -168,7 +168,7 @@ class RutasHeadless(unittest.TestCase):
              mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(io.StringIO()):
             os.environ.pop("PORTIX_KEEP_IMG", None)
             with self.assertRaisesRegex(RuntimeError, "fallo de prueba"):
-                ejecutar_con_limpieza(r)
+                run_with_cleanup(r)
         self.assertFalse(copia.exists())
 
     def test_interrupcion_conserva_solo_si_se_pide(self):
@@ -177,12 +177,12 @@ class RutasHeadless(unittest.TestCase):
         with mock.patch.object(r, "run_tests", side_effect=KeyboardInterrupt), \
              mock.patch.dict(os.environ, {"PORTIX_KEEP_IMG": str(destino)}), contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaises(KeyboardInterrupt):
-                ejecutar_con_limpieza(r)
+                run_with_cleanup(r)
         self.assertEqual(destino.read_bytes(), b"PORTIX-TEST-ORIGINAL")
 
     def test_discos_de_hardware_en_dist_y_sin_hardware_no_se_inventan(self):
-        for _, ruta, _, _ in PortixHeadlessRunner.SILICIO_DISCOS:
-            self.assertTrue(imagen_dentro_de_dist(str(Path(ROOT_PROYECTO) / ruta)))
+        for _, ruta, _, _ in PortixHeadlessRunner.SILICON_DISKS:
+            self.assertTrue(image_inside_dist(str(Path(PROJECT_ROOT) / ruta)))
         r = self.crear_ejecutor()
         self.assertEqual(r._silicon_args(), [])
         with mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(io.StringIO()):

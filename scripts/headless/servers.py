@@ -19,9 +19,9 @@ class ServersMixin:
         pkg_dir = os.path.join(base_dir, "build", "packages")
         os.makedirs(pkg_dir, exist_ok=True)
         # Fichero de 256 KiB (> bufer de recepcion de 128 KiB) para la prueba de control de flujo
-        ventana = os.path.join(pkg_dir, "prueba-ventana.bin")
-        if not os.path.exists(ventana) or os.path.getsize(ventana) != 262144:
-            with open(ventana, "wb") as f: f.write(bytes((i * 7 + (i >> 8)) & 0xFF for i in range(262144)))
+        window = os.path.join(pkg_dir, "prueba-ventana.bin")
+        if not os.path.exists(window) or os.path.getsize(window) != 262144:
+            with open(window, "wb") as f: f.write(bytes((i * 7 + (i >> 8)) & 0xFF for i in range(262144)))
         # [b188] Cache local de PAQUETES (.apk/.deb) para el desarrollo: GET /cache?u=<url real>
         # devuelve los bytes del espejo guardados en build/cache-pkgs/ (o los baja una vez).
         # El invitado los verifica igual (SHA-256 del indice firmado / firma RSA): si la cache
@@ -45,43 +45,43 @@ class ServersMixin:
                 # buzon del socket (unix stream) se lleno y el invitado no lo
                 # vacia. Se registra cada tramo enviado y cada espera.
                 try:
-                    _traza = open("/home/user/diag_http_socket.log", "a", buffering=1)
+                    _trace = open("/home/user/diag_http_socket.log", "a", buffering=1)
                 except OSError:
-                    _traza = None
+                    _trace = None
                 import urllib.request, urllib.parse, hashlib
                 url = urllib.parse.unquote(self.path[len("/cache?u="):])
                 if not (url.startswith("https://") or url.startswith("http://")) or not url.rsplit("/", 1)[-1].endswith((".apk", ".deb")):
                     self.send_error(403, "solo paquetes .apk/.deb"); return
-                nombre = hashlib.sha256(url.encode()).hexdigest()[:16] + "-" + url.rsplit("/", 1)[-1]
-                ruta = os.path.join(cache_dir, nombre)
-                if not os.path.exists(ruta):
+                name = hashlib.sha256(url.encode()).hexdigest()[:16] + "-" + url.rsplit("/", 1)[-1]
+                path = os.path.join(cache_dir, name)
+                if not os.path.exists(path):
                     try:
-                        with urllib.request.urlopen(url, timeout=120) as r, open(ruta + ".parcial", "wb") as f:
+                        with urllib.request.urlopen(url, timeout=120) as r, open(path + ".parcial", "wb") as f:
                             while True:
                                 t = r.read(1 << 20)
                                 if not t: break
                                 f.write(t)
-                        os.replace(ruta + ".parcial", ruta)
+                        os.replace(path + ".parcial", path)
                     except Exception as e:
-                        try: os.unlink(ruta + ".parcial")
+                        try: os.unlink(path + ".parcial")
                         except OSError: pass
                         self.send_error(502, f"espejo: {e}"); return
-                with open(ruta, "rb") as f: datos = f.read()
-                if _traza:
+                with open(path, "rb") as f: data = f.read()
+                if _trace:
                     import time as _t
-                    _traza.write(f"{_t.strftime('%H:%M:%S')} GET {url.rsplit('/',1)[-1]} {len(datos)} B\n")
+                    _trace.write(f"{_t.strftime('%H:%M:%S')} GET {url.rsplit('/',1)[-1]} {len(data)} B\n")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Content-Length", str(len(datos)))
+                self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 try:
-                    self.wfile.write(datos)
-                    if _traza:
+                    self.wfile.write(data)
+                    if _trace:
                         import time as _t
-                        _traza.write(f"{_t.strftime('%H:%M:%S')} SENT {len(datos)} B\n")
+                        _trace.write(f"{_t.strftime('%H:%M:%S')} SENT {len(data)} B\n")
                 except Exception as _e:
-                    if _traza:
-                        _traza.write(f"ERROR enviando: {_e!r}\n")
+                    if _trace:
+                        _trace.write(f"ERROR enviando: {_e!r}\n")
                     raise
         try:
             socketserver.TCPServer.allow_reuse_address = True
@@ -163,7 +163,7 @@ class ServersMixin:
         le pide KeyUpdate; el runner escribe 'fin' en su stdin y el servidor lo
         envia cifrado con la clave YA rotada. Sin este proceso la prueba falla."""
         import subprocess
-        if not self._seccion_activa(): return  # [--only] no dejar un s_server huerfano escuchando
+        if not self._section_active(): return  # [--only] no dejar un s_server huerfano escuchando
         base_dir = os.path.dirname(SCRIPTS_DIR)
         tls_dir = os.path.join(base_dir, "build", "packages", "tls")
         crt, key = os.path.join(tls_dir, "ec-server.crt"), os.path.join(tls_dir, "ec-server.key")
@@ -176,9 +176,9 @@ class ServersMixin:
         except Exception as e:
             print(f"[TLS-ECO] AVISO: no se pudo lanzar openssl s_server: {e}")
 
-    def tls_echo_send_fin(self, delay=4.0):
+    def tls_echo_send_end(self, delay=4.0):
         """Tras `delay` s escribe 'fin' en el s_server (hilo), para que llegue al cliente con la clave rotada."""
-        if not self._seccion_activa(): return
+        if not self._section_active(): return
         def _go():
             time.sleep(delay)
             try:
@@ -197,7 +197,7 @@ class ServersMixin:
         KeyUpdate iniciado por Portix se procesa y el cuerpo se descifra."""
         import ssl, socket
         self.https_portix_result = None
-        if not self._seccion_activa(): return
+        if not self._section_active(): return
         base_dir = os.path.dirname(SCRIPTS_DIR)
         cafile = os.path.join(base_dir, "build", "packages", "tls", "ec-ca.crt")
         self.https_portix_result = None
@@ -211,7 +211,7 @@ class ServersMixin:
                 sess = None; out = []
                 for i in range(2):
                     last = None
-                    for intento in range(20):
+                    for attempt in range(20):
                         try:
                             raw = socket.create_connection(("127.0.0.1", port), timeout=15)
                             break
@@ -264,7 +264,7 @@ class ServersMixin:
 
     def mtls_clients_to_portix(self, delay=2.5):
         """Hilo: 1) sin certificado (debe ser rechazado), 2) X448:X25519 → HRR + cert, 3) P-256 + cert."""
-        if not self._seccion_activa(): return  # [2.1.1] sección omitida: sin clientes contra el invitado
+        if not self._section_active(): return  # [2.1.1] sección omitida: sin clientes contra el invitado
         base_dir = os.path.dirname(SCRIPTS_DIR)
         T = os.path.join(base_dir, "build", "packages", "tls")
         cert = ["-cert", os.path.join(T, "client.crt"), "-key", os.path.join(T, "client.key")]
@@ -294,7 +294,7 @@ class ServersMixin:
 
     def start_mtls_echo_server(self, port=8447, naccept=2):
         """`openssl s_server -Verify 1 -www`: exige certificado de cliente firmado por 'Portix EC CA'."""
-        if not self._seccion_activa():
+        if not self._section_active():
             return
         base_dir = os.path.dirname(SCRIPTS_DIR)
         T = os.path.join(base_dir, "build", "packages", "tls")

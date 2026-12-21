@@ -109,7 +109,7 @@ class Pruebas(unittest.TestCase):
         self.assertEqual(probar.call_count, 4)
 
     def test_no_leer_disco_de_vm_activa(self):
-        r = SimpleNamespace(proc=Proceso(True), _img_copia="no-importa")
+        r = SimpleNamespace(proc=Proceso(True), _img_copy="no-importa")
         with patch.object(s.subprocess, "run") as ejecutar:
             self.assertFalse(s.verificar_binario_en_disco_detenido(r, "0" * 64))
         ejecutar.assert_not_called()
@@ -122,7 +122,7 @@ class Pruebas(unittest.TestCase):
             imagen.write_bytes(b"X" * 512 + b"part")
             binario = carpeta / "sonda.bin"
             binario.write_bytes(b"sonda-rust-original")
-            r = SimpleNamespace(proc=Proceso(False), _img_copia=str(imagen))
+            r = SimpleNamespace(proc=Proceso(False), _img_copy=str(imagen))
             fake = SimpleNamespace(returncode=retorno, stdout=datos)
             with patch.object(s, "BINARIO", binario), patch.object(s, "localizar_ext2", return_value=(512, 4)), \
                  patch.object(s.shutil, "which", return_value="debugfs"), patch.object(s.subprocess, "run", return_value=fake):

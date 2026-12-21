@@ -4,7 +4,7 @@ import threading
 import time
 
 from .common import (
-    GREEN, RED, RESET, SCRIPTS_DIR, VERSION, _LONGITUD_API_STATUS, _marca_cpu_esperada, border_check,
+    GREEN, RED, RESET, SCRIPTS_DIR, VERSION, _API_STATUS_LENGTH, _expected_cpu_brand, border_check,
     random_check)
 
 
@@ -18,7 +18,7 @@ class ShellSuiteMixin:
         self.execute_and_verify("uname", f"PORTIX {VERSION} x86_64", "Terminal 'uname' Command")
         # [2.1.1] Con KVM (-cpu host) el invitado ve la marca del procesador del
         # anfitrión, no "QEMU Virtual CPU": se exige la que toca en cada caso.
-        self.execute_and_verify("cpu", f"Modelo     : {_marca_cpu_esperada()}", "Terminal 'cpu' Command")
+        self.execute_and_verify("cpu", f"Modelo     : {_expected_cpu_brand()}", "Terminal 'cpu' Command")
         self.execute_and_verify("mem", "MEMORIA RAM", "Terminal 'mem' Command")
         self.execute_and_verify("disks", "QEMU HARDDISK", "Terminal 'disks' Command")
         self.execute_and_verify("uptime", "Ticks:", "Terminal 'uptime' Command")
@@ -57,10 +57,10 @@ class ShellSuiteMixin:
         self.execute_and_verify("ping6 ::1", "[PING6] 3 paquetes transmitidos, 3 recibidos, 0% perdidos", "Bucle local IPv6: ICMPv6 Echo a ::1 entregado por la cola diferida del nucleo (sin salir por el e1000)", timeout=12.0)
         self.execute_and_verify("ping 127.0.0.1", "[PING] 3 paquetes transmitidos, 3 recibidos, 0% perdidos", "Bucle local IPv4: ICMP Echo a 127.0.0.1 con origen 127.0.0.1 (antes se perdia el 100 %)", timeout=12.0)
         self.execute_and_verify("run curl --with-local-server=8450 https://[::1]:8450/api/status", "[HTTPD-TLS] conexion TCP aceptada de [::1]:", "Servidor TCP/IPv6: accept4() devuelve sockaddr_in6 (28 B) con el par [::1]:puerto real", timeout=60.0, telemetria="t024-accept4")
-        self.execute_and_verify("run curl --with-local-server=8450 https://[::1]:8450/api/status", f"[CURL] HTTP/1.1 200 OK (Content-Length: {_LONGITUD_API_STATUS})", "HTTPS por bucle local IPv6: httpd (hijo fork+execve) y curl en Ring 3 a la vez; SAN IP:::1 del certificado validado", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8450 https://[::1]:8450/api/status", f"[CURL] HTTP/1.1 200 OK (Content-Length: {_API_STATUS_LENGTH})", "HTTPS por bucle local IPv6: httpd (hijo fork+execve) y curl en Ring 3 a la vez; SAN IP:::1 del certificado validado", timeout=60.0)
         self.execute_and_verify("run curl --with-local-server=8450 https://[::1]:8450/api/status", "[HTTPD-TLS-RESUMEN] atendidas=1 ", "Servidor HTTPS en el invitado atendio 1 conexion real y curl lo recogio con waitpid", timeout=60.0)
         self.execute_and_verify("run curl --with-local-server=8451 https://127.0.0.1:8451/api/status", "[HTTPD-TLS] conexion TCP aceptada de 127.0.0.1:", "Servidor TCP por bucle local IPv4: accept() con el par 127.0.0.1:puerto real", timeout=60.0)
-        self.execute_and_verify("run curl --with-local-server=8451 https://127.0.0.1:8451/api/status", f"[CURL] HTTP/1.1 200 OK (Content-Length: {_LONGITUD_API_STATUS})", "HTTPS por bucle local IPv4 (127.0.0.1) entre dos procesos de usuario concurrentes", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8451 https://127.0.0.1:8451/api/status", f"[CURL] HTTP/1.1 200 OK (Content-Length: {_API_STATUS_LENGTH})", "HTTPS por bucle local IPv4 (127.0.0.1) entre dos procesos de usuario concurrentes", timeout=60.0)
         # [T-105, lote 4] RFC 6066: una IP literal no va en el SNI (antes curl mandaba 127.0.0.1 y ::1).
         self.execute_and_verify("run curl --with-local-server=8451 https://127.0.0.1:8451/api/status", "SNI='' handshake completo", "TLS 1.3: curl no manda una IP literal en el SNI (RFC 6066) (T-105)", timeout=60.0)
         # ── [TRIGÉSIMA TERCERA] DAD, UDP por bucle local, ventana de recepción real y red viva en reposo ──
@@ -71,24 +71,24 @@ class ShellSuiteMixin:
         # ── [TRIGÉSIMA NOVENA-B] DAD DUPLICADA con un inyector REAL de tramas (filter-redirector de QEMU) ──
         # Un router ficticio anuncia el prefijo 2001:db8:dad::/64 -> Portix forma la direccion SLAAC
         # tentativa y emite el NS de DAD; otro nodo ficticio responde con un NA reclamandola.
-        prefijo = bytes.fromhex("20010db80dad0000") + bytes(8)
-        objetivo = bytes.fromhex("20010db80dad0000") + bytes.fromhex("5054" "00ff" "fe12" "3456")
+        prefix = bytes.fromhex("20010db80dad0000") + bytes(8)
+        target = bytes.fromhex("20010db80dad0000") + bytes.fromhex("5054" "00ff" "fe12" "3456")
         idx = self.get_log_len()
         try:
-            self.inyectar_ra_prefijo(prefijo)
+            self.inject_ra_prefix(prefix)
             ok_ra, _ = self.wait_for_pattern("[IPV6] Router Advertisement de fe80::5eff:fe00:5301: SLAAC 2001:db8:dad:0:5054:ff:fe12:3456/64 (tentativa, DAD en curso)", start_idx=idx, timeout=8.0)
             ok_ns, _ = self.wait_for_pattern("[IPV6-DAD] Neighbor Solicitation (origen ::) por 2001:db8:dad:0:5054:ff:fe12:3456", start_idx=idx, timeout=8.0)
             if not ok_ns:
                 ok_ns, _ = self.wait_for_pattern("2001:db8:dad:0:5054:ff:fe12:3456", start_idx=idx, timeout=2.0)
             time.sleep(0.2)
-            self.inyectar_na_defensor(objetivo)
+            self.inject_defending_na(target)
             ok_dup, _ = self.wait_for_pattern("[IPV6-DAD] direccion DUPLICADA 2001:db8:dad:0:5054:ff:fe12:3456 (Neighbor Advertisement): descartada, no se configura", start_idx=idx, timeout=8.0)
         except Exception as e:
             print(f"    [INYECTOR] error: {e}"); ok_ra = ok_ns = ok_dup = False
         for ok, label in ((ok_ra, "Inyector de tramas real (filter-redirector QEMU): RA de un router ficticio recibida y analizada por Portix"),
                           (ok_ns, "SLAAC sobre el prefijo inyectado: direccion tentativa 2001:db8:dad::/64 formada y NS de DAD emitido"),
                           (ok_dup, "DAD DUPLICADA detectada por un NA de otro nodo: la direccion se descarta y no se configura (RFC 4862 5.4.4)")):
-            self._tramos.append((idx, label)); self.results[label] = ok
+            self._spans.append((idx, label)); self.results[label] = ok
             print(f"  {GREEN if ok else RED}{'✓' if ok else '✗'}{RESET} {label:42} [{'PASS' if ok else 'FAIL'}]")
             if not ok:
                 with self.log_lock: print(f"    [DEBUG FAIL LOG]: {repr(self.log[idx:][-1500:])}")
@@ -136,13 +136,13 @@ class ShellSuiteMixin:
         self.send_command("run curl --pause-ms=1500 http://10.0.2.2:8000/index.txt")
         found, _ = self.wait_for_pattern("[CURL-PAUSA]", start_idx=idx, timeout=15.0)
         if found:
-            self.retener_red(True)
-            threading.Timer(3.2, lambda: self.retener_red(False)).start()
+            self.hold_network(True)
+            threading.Timer(3.2, lambda: self.hold_network(False)).start()
         ok1, _ = self.wait_for_pattern("[TCP] datos retransmitidos por RTO (seq=", start_idx=idx, timeout=20.0)
         ok2, _ = self.wait_for_pattern("HTTP/1.0 200 OK (Content-Length: ", start_idx=idx, timeout=25.0)
         self.wait_for_pattern("root@portix:", start_idx=idx + 80, timeout=10.0)
         for ok, label in ((ok1, "TCP: datos retransmitidos por RTO con la red retenida (filter-buffer QEMU)"), (ok2, "TCP: descarga completada tras la retransmision (recuperacion real)")):
-            self._tramos.append((idx, label)); self.results[label] = ok
+            self._spans.append((idx, label)); self.results[label] = ok
             print(f"  {GREEN if ok else RED}{'✓' if ok else '✗'}{RESET} {label:42} [{'PASS' if ok else 'FAIL'}]")
             if not ok:
                 with self.log_lock: print(f"    [DEBUG FAIL LOG]: {repr(self.log[idx:][-1500:])}")
@@ -229,7 +229,7 @@ class ShellSuiteMixin:
         self.execute_and_verify("run curl --resume https://10.0.2.2:8445/index.txt", "[TLS-RESUMED] segunda conexion reanudada con PSK (ticket de ", "TLS 1.3: reanudacion por ticket PSK (psk_dhe_ke) contra OpenSSL", timeout=40.0)
         self.start_tls_echo_server(port=8446)
         time.sleep(0.8)
-        self.tls_echo_send_fin(delay=5.0)
+        self.tls_echo_send_end(delay=5.0)
         self.execute_and_verify("run curl --tls-echo 10.0.2.2:8446", "[TLS-KEYUPDATE-OK] rotacion de claves verificada en ambos sentidos: KeyUpdate tx=1 rx=1", "TLS 1.3: KeyUpdate bidireccional contra openssl s_server", timeout=40.0)
         idx_sni_openssl = self.get_log_len()
         self.https_client_to_portix(port=18443, delay=2.5)
@@ -240,7 +240,7 @@ class ShellSuiteMixin:
         r = self.https_portix_result or {"ok": False, "error": "sin resultado"}
         ok = r.get("ok") and len(r.get("conns", [])) == 2 and r["conns"][0][0] == "TLSv1.3" and (not r["conns"][0][2]) and r["conns"][1][2] and all(b'"os":"Portix OS"' in c[3] for c in r["conns"])
         label = "httpd HTTPS: cliente OpenSSL del host valida firma P-256 de Portix, reanuda sesion y descifra tras KeyUpdate"
-        self._tramos.append((self.get_log_len(), label))
+        self._spans.append((self.get_log_len(), label))
         self.results[label] = bool(ok)
         if ok: print(f"  {GREEN}✓{RESET} {label:42} [PASS]  ({r['conns'][0][1]}, reanudada={r['conns'][1][2]}, {len(r['conns'][1][3])} bytes)")
         else: print(f"  {RED}✗{RESET} {label:42} [FAIL]  {r}")
@@ -262,7 +262,7 @@ class ShellSuiteMixin:
         ]
         for key, pat, label in checks:
             ok = pat in res.get(key, "")
-            self._tramos.append((self.get_log_len(), label)); self.results[label] = ok
+            self._spans.append((self.get_log_len(), label)); self.results[label] = ok
             print(f"  {GREEN if ok else RED}{'✓' if ok else '✗'}{RESET} {label:42} [{'PASS' if ok else 'FAIL'}]")
             if not ok: print(f"    [DEBUG s_client {key}]: {res.get(key, '')[-700:]!r}")
         # ── [TRIGÉSIMA NOVENA] varias identidades de servidor: seleccion por signature_algorithms del cliente ──
@@ -272,7 +272,7 @@ class ShellSuiteMixin:
             self.s_client_to_portix(["-sigalgs", "ed25519"], "sig-ed25519"); time.sleep(0.5)
             self.s_client_to_portix(["-sigalgs", "rsa_pss_rsae_sha256"], "sig-rsa", cafile="ca.crt"); time.sleep(0.5)
             self.s_client_to_portix(["-sigalgs", "ECDSA+SHA256"], "sig-p256")
-        if self._seccion_activa():  # [2.1.1] sección omitida: sin clientes contra el invitado
+        if self._section_active():  # [2.1.1] sección omitida: sin clientes contra el invitado
             threading.Thread(target=_sig_go, daemon=True).start()
         self.execute_and_verify("run httpd --https 8443 3 60 - all", "[HTTPD-TLS-RESUMEN] atendidas=3 ", "httpd con tres identidades (P-256 principal + RSA + Ed25519): tres clientes openssl con sigalgs distintos atendidos", timeout=90.0)
         for _ in range(100):
@@ -285,7 +285,7 @@ class ShellSuiteMixin:
             ("sig-p256", "Peer signature type: ecdsa_secp256r1_sha256", "openssl s_client -sigalgs ECDSA+SHA256: identidad principal P-256"),
         ]:
             ok = pat in res.get(key, "") and "Verify return code: 0 (ok)" in res.get(key, "")
-            self._tramos.append((self.get_log_len(), label)); self.results[label] = ok
+            self._spans.append((self.get_log_len(), label)); self.results[label] = ok
             print(f"  {GREEN if ok else RED}{'✓' if ok else '✗'}{RESET} {label:42} [{'PASS' if ok else 'FAIL'}]")
             if not ok: print(f"    [DEBUG s_client {key}]: {res.get(key, '')[-700:]!r}")
         self.start_mtls_echo_server(port=8447)
@@ -343,13 +343,13 @@ class ShellSuiteMixin:
         self.execute_and_verify("cat /proc/frames", "[COW-REFCOUNT] marcos rastreados=", "VFS ProcFS: conteo de referencias de marcos COW (/proc/frames)")
         # [FRENTE C-4] Estres real fork -> execve -> waitpid desde Ring 3 y
         # comprobacion de que los marcos rastreados vuelven al valor previo.
-        marcos_antes = self._marcos_rastreados()
+        frames_before = self._tracked_frames()
         self.execute_and_verify("run portix-bench forkexec 100", "[FORKEXEC-PASS] ciclos=100 fallos_fork=0 fallos_wait=0 salidas_anomalas=0", "Procesos: 100 ciclos fork+execve+waitpid reales sin fallos", timeout=60.0)
-        marcos_despues = self._marcos_rastreados()
+        frames_after = self._tracked_frames()
         label = "Procesos: sin fuga de marcos tras 100 fork+exec (/proc/frames estable)"
-        ok = marcos_antes is not None and marcos_antes == marcos_despues
+        ok = frames_before is not None and frames_before == frames_after
         self.results[label] = ok
-        print(f"  {GREEN if ok else RED}{'✓' if ok else '✗'}{RESET} {label:42} [{'PASS' if ok else 'FAIL'}] (antes={marcos_antes} despues={marcos_despues})")
+        print(f"  {GREEN if ok else RED}{'✓' if ok else '✗'}{RESET} {label:42} [{'PASS' if ok else 'FAIL'}] (antes={frames_before} despues={frames_after})")
         # [FRENTE C-5] Fallback del traductor ABI Linux medido: ENOSYS real.
         self.execute_and_verify("run abi-linux", "[LINUX-ABI-PASS]", "ABI Linux: 7/7 llamadas (incl. 999 -> ENOSYS) desde Ring 3", timeout=10.0)
         # [T-056, RFC-0004] Un binario de Linux sin privilegios no llega al hardware por int 0x80.
@@ -366,7 +366,7 @@ class ShellSuiteMixin:
         self.check_pattern("[VDSO-RO-PASS]", "vDSO: pagina de datos de solo lectura (escribir da SIGSEGV)", start_idx=idx_vdso, timeout=2.0)
         # [FRENTE C-3] El top de simbolos del profiler nombra funciones reales
         # del ELF y su reparto coincide con el medido por TSC (+-12 puntos).
-        self._verificar_top_simbolos()
+        self._check_top_symbols()
         self.execute_and_verify("run dbg --buftest hello", "[SESSION-BUF-PASS]", "Debugger: bufer de 32 B repartido entre DR0-DR3 (atribucion por DR6 real)", timeout=90.0)
         self.execute_and_verify("run mount --version", f"mount de Portix {VERSION}", "ELF: /bin/mount Mount Utility Identity")
         self.execute_and_verify("run mount", "proc on /proc type proc", "ELF: /bin/mount lista los montajes reales (/proc/mounts)")
@@ -388,4 +388,4 @@ class ShellSuiteMixin:
         # 6,2-6,9 s con la cache write-through de ext2 (build 176). Limite 15 s.
         self.execute_and_verify("run portix-fuzz", "[PORTIX-FUZZ-PASS]", "ELF: /bin/portix-fuzz 10,000 Syscall Stress & Resilience Fuzzer", timeout=15.0)
         self.execute_and_verify("run portix-bench", "[PORTIX-BENCH-PASS]", "ELF: /bin/portix-bench mediciones TSC reales (syscall/alloc/yield)", timeout=12.0)
-        self.verificar_bench_real("bench", "[T-011] bench del nucleo: cifras medidas, no constantes", timeout=15.0)
+        self.check_real_bench("bench", "[T-011] bench del nucleo: cifras medidas, no constantes", timeout=15.0)

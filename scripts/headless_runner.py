@@ -24,18 +24,18 @@ suite y reexporta lo que importan las sondas y las pruebas.
 import subprocess  # noqa: F401  (las sondas parchean hr.subprocess.Popen)
 
 if __package__:
-    from .headless.common import (DIST_IMAGENES, ROOT_PROYECTO, RUN_IMAGENES, KernelHalted, copia_privada,
-                                  imagen_dentro_de_dist, kernel_halted_from_samples, parse_cpu_states)
+    from .headless.common import (DIST_IMAGES, PROJECT_ROOT, RUN_IMAGES, KernelHalted, copia_privada,
+                                  image_inside_dist, kernel_halted_from_samples, parse_cpu_states)
     from .headless.runner import PortixHeadlessRunner
-    from .headless.cli import ejecutar_con_limpieza, main
+    from .headless.cli import run_with_cleanup, main
 else:
-    from headless.common import (DIST_IMAGENES, ROOT_PROYECTO, RUN_IMAGENES, KernelHalted, copia_privada,
-                                 imagen_dentro_de_dist, kernel_halted_from_samples, parse_cpu_states)
+    from headless.common import (DIST_IMAGES, PROJECT_ROOT, RUN_IMAGES, KernelHalted, copia_privada,
+                                 image_inside_dist, kernel_halted_from_samples, parse_cpu_states)
     from headless.runner import PortixHeadlessRunner
-    from headless.cli import ejecutar_con_limpieza, main
+    from headless.cli import run_with_cleanup, main
 
-__all__ = ["DIST_IMAGENES", "ROOT_PROYECTO", "RUN_IMAGENES", "KernelHalted", "PortixHeadlessRunner",
-           "copia_privada", "ejecutar_con_limpieza", "imagen_dentro_de_dist", "kernel_halted_from_samples",
+__all__ = ["DIST_IMAGES", "PROJECT_ROOT", "RUN_IMAGES", "KernelHalted", "PortixHeadlessRunner",
+           "copia_privada", "run_with_cleanup", "image_inside_dist", "kernel_halted_from_samples",
            "main", "parse_cpu_states", "subprocess"]
 
 if __name__ == "__main__":

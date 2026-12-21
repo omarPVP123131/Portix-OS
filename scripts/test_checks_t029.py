@@ -100,10 +100,10 @@ class Integracion(unittest.TestCase):
             self.log = ""
             self.results = {}
             self.proc = Integracion.Proc()
-            self._tramos = []
+            self._spans = []
             self.omitidas = 0
             self.activa = True
-        def _seccion_activa(self): return self.activa
+        def _section_active(self): return self.activa
         def wait_for_pattern(self, *args, **kwargs): return True, "root@portix:"
 
     def test_ejecutor_registra_exito_real(self):

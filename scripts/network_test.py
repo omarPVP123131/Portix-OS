@@ -14,14 +14,14 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from headless_runner import PortixHeadlessRunner, DIST_IMAGENES  # noqa: E402
+from headless_runner import PortixHeadlessRunner, DIST_IMAGES  # noqa: E402
 
 MARCA = {"e1000": "e1000 initialized", "pcnet": "PCnet inicializada", "virtio-net-pci": "virtio-net inicializada"}
 
 
 def probar(nic: str) -> bool:
     os.environ["PORTIX_NIC"] = nic
-    r = PortixHeadlessRunner(os.path.join(DIST_IMAGENES, "portix.img"), silicon=False)
+    r = PortixHeadlessRunner(os.path.join(DIST_IMAGES, "portix.img"), silicon=False)
     try:
         r.start_http_server(port=8000)
         r.start_qemu()

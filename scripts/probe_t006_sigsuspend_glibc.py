@@ -53,7 +53,7 @@ def main()->int:
     print(f"[INFO] ELF glibc sha256={hashlib.sha256(BIN.read_bytes()).hexdigest()}",flush=True)
     r=None; first=0
     try:
-        r=PortixHeadlessRunner(str(img),verbose=False,silicon=True,conservar=True)
+        r=PortixHeadlessRunner(str(img),verbose=False,silicon=True,keep=True)
         r.start_http_server(port=8000); r.start_qemu()
         if not r.wait_for_pattern("init process PID=1 registered",timeout=90)[0]:
             print("[FAIL] no arrancó init",flush=True); return 1

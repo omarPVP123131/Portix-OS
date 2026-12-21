@@ -41,7 +41,7 @@ class TransporteSerieT022(unittest.TestCase):
         self.assertIn('self.send_command_paced("x" * 4100)', fuente)
         inicio = fuente.index("def send_command_paced(")
         fin = fuente.index("\n    def ", inicio + 1)
-        self.assertIn('self._teclear(f"{cmd_str}\\r\\n", pausa=pausa)', fuente[inicio:fin])
+        self.assertIn('self._type_keys(f"{cmd_str}\\r\\n", pause=pause)', fuente[inicio:fin])
 
 
 if __name__ == "__main__":

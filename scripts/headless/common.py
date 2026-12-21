@@ -1,5 +1,5 @@
 """Constantes, tablas de reparto y utilidades compartidas por el paquete de la suite (T-272).
-scripts/merge_chunks.py lee de aquí SECCIONES_RAPIDAS, SECCIONES_RING3, TROZOS y RAPIDA_TROZOS sin
+scripts/merge_chunks.py lee de aquí QUICK_SECTIONS, RING3_SECTIONS, CHUNKS y QUICK_CHUNKS sin
 importarlo. También importa una sola vez las dependencias de scripts/ que usan los demás módulos.
 """
 
@@ -21,7 +21,7 @@ def _version_portix():
 VERSION = _version_portix()
 # T-232: el JSON de /api/status de httpd lleva la versión dos veces («version» y «web_server»):
 # 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.19»).
-_LONGITUD_API_STATUS = 165 + 2 * len(VERSION)
+_API_STATUS_LENGTH = 165 + 2 * len(VERSION)
 # [T-105, lote 5] Comprobación del apagado ACPI S5 (en el arranque con la raíz en NVMe).
 SHUTDOWN_S5_LABEL = "Apagado ACPI S5: poweroff para la maquina y QEMU sale solo con codigo 0 (T-105)"
 # [T-255] Media de ciclos por sched_yield en portix-bench (normal ~16 000 en TCG; un
@@ -61,15 +61,15 @@ CYAN = "\033[36m"
 WHITE = "\033[37m"
 
 # [T-030] Toda imagen generada por este ejecutor vive bajo build/dist/.
-ROOT_PROYECTO = os.path.dirname(SCRIPTS_DIR)
-DIST_IMAGENES = os.path.join(ROOT_PROYECTO, "build", "dist")
-RUN_IMAGENES = os.path.join(DIST_IMAGENES, "pruebas", "run")
+PROJECT_ROOT = os.path.dirname(SCRIPTS_DIR)
+DIST_IMAGES = os.path.join(PROJECT_ROOT, "build", "dist")
+RUN_IMAGES = os.path.join(DIST_IMAGES, "pruebas", "run")
 
 
 # [2.1.1] Suite rápida (cada push): secciones que no descargan ni compilan
 # toolchains. Patrones como los de --only (subcadena del título, en minúsculas).
 # La certificación sigue siendo la suite completa.
-SECCIONES_RAPIDAS = [
+QUICK_SECTIONS = [
     "kernel boot", "t-025", "terminal built-in", "ring-3 elf binary loader",
     "real http ingest", "fat32 file persistence", "runtime loadable",
     "unified kernel shell", "ring-3 cli", "ring-3 interactive", "t-022", "t-023",
@@ -88,14 +88,14 @@ SECCIONES_RAPIDAS = [
 # cada uno). Base se parte en base + ring3 y languages en languages +
 # python-java; T-004 y T-005b no se pueden partir y marcan el mínimo.
 # Portix-Store va con ecosystem: lee el índice del `pkg update` de Real HTTP.
-SECCIONES_RING3 = [
+RING3_SECTIONS = [
     "ring-3 elf binary loader", "decoupled ring-3 window protocol",
     "ring-3 cli", "ring-3 interactive",
 ]
-TROZOS = {
-    "base": {"secciones": [p for p in SECCIONES_RAPIDAS
-                           if p != "posix conformance" and p not in SECCIONES_RING3], "dependientes": False},
-    "ring3": {"secciones": SECCIONES_RING3, "dependientes": False},
+CHUNKS = {
+    "base": {"secciones": [p for p in QUICK_SECTIONS
+                           if p != "posix conformance" and p not in RING3_SECTIONS], "dependientes": False},
+    "ring3": {"secciones": RING3_SECTIONS, "dependientes": False},
     "ecosystem": {"secciones": [
         "real http ingest", "t-029", "t1 y t-001", "t1b", "t1c", "fase b.1",
         "t-002", "t-003", "t-004", "posix conformance",
@@ -115,24 +115,24 @@ TROZOS = {
 }
 # [2.2.0] La suite RÁPIDA (cada push) también en trozos paralelos: en un solo
 # job tardaba 4,9 min detrás de la preparación, el arranque, el perfil y la red
-# (8,4 min el run). Unidos son exactamente SECCIONES_RAPIDAS. POSIX va detrás
+# (8,4 min el run). Unidos son exactamente QUICK_SECTIONS. POSIX va detrás
 # de Real HTTP porque usa el índice y los paquetes que esa sección instala, como
 # en ecosystem en la completa.
-RAPIDA_TROZOS = {
-    "base": [p for p in TROZOS["base"]["secciones"] if p != "real http ingest"],
-    "ring3": SECCIONES_RING3 + ["real http ingest", "posix conformance"],
+QUICK_CHUNKS = {
+    "base": [p for p in CHUNKS["base"]["secciones"] if p != "real http ingest"],
+    "ring3": RING3_SECTIONS + ["real http ingest", "posix conformance"],
 }
 # Pruebas de test_posix que comprueban gcc/make/DOOM instalados por secciones
 # lentas (T-003, T-004, DOOM...). En la suite rápida se omiten; en la completa cuentan.
 # Vacío desde la limpieza 2a: las nueve que había (2879, 2889, 2895, 2896, 2905,
 # 2946, 2950, 2955 y 3010) solo miraban si existía un fichero y ahora son
 # PENDIENTE o RESUMEN-DE-EPOCA, que no cuentan en ninguna suite.
-POSIX_REQUIEREN_TOOLCHAIN = set()
+POSIX_NEED_TOOLCHAIN = set()
 
 
-def imagen_dentro_de_dist(ruta):
+def image_inside_dist(path):
     """Rechaza rutas externas, '..' y enlaces que salgan de build/dist/."""
-    return dentro_de_dist(ruta)
+    return dentro_de_dist(path)
 
 
 class KernelHalted(Exception):
@@ -190,7 +190,7 @@ def print_banner():
 
 
 
-def _lineas_parecidas(patron, texto, regex=False, maximo=3):
+def _similar_lines(patron, text, regex=False, maximum=3):
     """[2.1.1] Diagnóstico de un check_pattern fallido: líneas del tramo que
     empiezan como el patrón esperado (su primer trozo literal, hasta el primer
     número). Distingue "no salió" de "salió distinto o partido" (p. ej. dos CPU
@@ -201,26 +201,26 @@ def _lineas_parecidas(patron, texto, regex=False, maximo=3):
     base = re.split(r"(?<![A-Za-z0-9])\d", base)[0].strip()
     if len(base) < 4:
         return []
-    lineas = texto.splitlines()
+    lines = text.splitlines()
     # Si nada empieza así, se acorta palabra a palabra («T004C ls: -rwx» →
     # «T004C ls:»): lo que salió en lugar de lo esperado también informa.
     while len(base) >= 4:
-        vistas = [l.strip()[:300] for l in lineas if base in l]
-        if vistas:
-            return vistas[-maximo:]
+        seen_lines = [l.strip()[:300] for l in lines if base in l]
+        if seen_lines:
+            return seen_lines[-maximum:]
         if " " not in base:
             break
         base = base.rsplit(" ", 1)[0].strip()
     return []
 
 
-def _marca_cpu_esperada():
+def _expected_cpu_brand():
     """[2.1.1] Lo que la orden `cpu` de Portix debe leer del CPUID: con TCG la
     CPU de QEMU; con KVM (-cpu host) la del anfitrión (/proc/cpuinfo), de la que
     se exigen los primeros 20 caracteres (Portix recorta la marca a 36)."""
     if os.environ.get("PORTIX_ACCEL") == "tcg-max":
         return "QEMU TCG CPU"
-    if _aceleracion():
+    if _acceleration():
         try:
             for l in open("/proc/cpuinfo", encoding="utf-8", errors="replace"):
                 if l.startswith("model name"):
@@ -230,14 +230,14 @@ def _marca_cpu_esperada():
     return "QEMU Virtual CPU"
 
 
-def _aceleracion():
+def _acceleration():
     """[2.1.1] KVM si el anfitrión lo ofrece (los runners Linux de GitHub lo
     tienen). PORTIX_ACCEL=tcg fuerza la emulación (lo único que había hasta la
     2.2.0-alpha.19). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
     probar sin KVM el camino que usan los binarios x86-64-v3."""
-    modo = os.environ.get("PORTIX_ACCEL", "auto")
-    if modo == "tcg-max":
+    mode = os.environ.get("PORTIX_ACCEL", "auto")
+    if mode == "tcg-max":
         return ["-cpu", "max"]
-    if modo != "tcg" and os.access("/dev/kvm", os.R_OK | os.W_OK):
+    if mode != "tcg" and os.access("/dev/kvm", os.R_OK | os.W_OK):
         return ["-accel", "kvm", "-cpu", "host"]
     return []

@@ -9,14 +9,14 @@ import threading
 import time
 
 from .common import (
-    DISCOS_SILICIO, SCRIPTS_DIR, _aceleracion, consultar_qmp, crear_disco_patron, crear_disco_t090,
+    DISCOS_SILICIO, SCRIPTS_DIR, _acceleration, consultar_qmp, crear_disco_patron, crear_disco_t090,
     crear_disco_t209, create_t105_gpt_disk, dns_suite, ntp_suite, qemu_console)
 
 
 class MachineMixin:
     """Parte de PortixHeadlessRunner (runner.py)."""
 
-    def _consumir_salida(self, fd):
+    def _consume_output(self, fd):
         """Lee TODO lo que haya en el pipe del puerto serie, en trozos de 64 KiB.
 
         [b204] `_reader` leía de 4 KiB en 4 KiB mientras el invitado escribía
@@ -38,9 +38,9 @@ class MachineMixin:
                 return
             text = data.decode("latin1", errors="replace")
             with self.log_lock:
-                self._reader_lecturas += 1
+                self._reader_reads += 1
                 self._reader_bytes += len(data)
-                self._reader_ultima = time.monotonic()
+                self._reader_last = time.monotonic()
                 self.log += text
                 self.log_cond.notify_all()
             if self.verbose:
@@ -51,7 +51,7 @@ class MachineMixin:
 
     def _reader(self):
         fd = self.proc.stdout.fileno()
-        # [T-048] El pipe de `subprocess.PIPE` sale BLOQUEANTE y `_consumir_salida`
+        # [T-048] El pipe de `subprocess.PIPE` sale BLOQUEANTE y `_consume_output`
         # hace `os.read` en bucle. Si una ráfaga deja justo 65536 bytes disponibles,
         # la lectura los devuelve todos, la condición `len(data) < 1<<16` es falsa y
         # el bucle repite: el segundo `os.read` se queda esperando datos que pueden
@@ -64,7 +64,7 @@ class MachineMixin:
         os.set_blocking(fd, False)
         while not self.stop_thread and self.proc and self.proc.poll() is None:
             try:
-                self._consumir_salida(fd)
+                self._consume_output(fd)
                 time.sleep(0.005)
             except Exception:
                 time.sleep(0.01)
@@ -73,21 +73,21 @@ class MachineMixin:
     # El kernel lee estos discos por DMA; el host escribe el patrón, así que una
     # lectura correcta en el invitado es evidencia de que el camino MMIO/DMA
     # funciona de verdad (no una tabla de constantes).
-    SILICIO_DISCOS = DISCOS_SILICIO
+    SILICON_DISKS = DISCOS_SILICIO
 
-    def _crear_disco_patron(self, ruta, mib: int, firma: bytes) -> None:
+    def _create_pattern_disk(self, path, mib: int, signature: bytes) -> None:
         """No sobrescribe discos existentes con contenido inesperado."""
-        crear_disco_patron(ruta, mib, firma)
-        self.silicon_discs[ruta] = mib * 1024 * 1024
+        crear_disco_patron(path, mib, signature)
+        self.silicon_discs[path] = mib * 1024 * 1024
 
     def _silicon_args(self):
         """Discos con patrón + controladores NMVe/AHCI/xHCI/HDA expuestos por QEMU."""
         if not self.silicon:
             return []
         args = []
-        for qid, ruta, mib, firma in self.SILICIO_DISCOS:
-            self._crear_disco_patron(ruta, mib, firma)
-            args += ["-drive", f"file={ruta},format=raw,if=none,id=drive-{qid}"]
+        for qid, path, mib, signature in self.SILICON_DISKS:
+            self._create_pattern_disk(path, mib, signature)
+            args += ["-drive", f"file={path},format=raw,if=none,id=drive-{qid}"]
         args += [
             # [T-209] El controlador con sus namespaces aparte: el 1 es el
             # disco de silicio (512 B); el 2, de 4096 B, se añade abajo.
@@ -104,25 +104,25 @@ class MachineMixin:
         # [T-090] Puerto 1 del AHCI: disco con MBR y tres particiones ext2/ext4
         # hechas con el mke2fs del anfitrion (el kernel lo ve como /dev/sdc).
         # Nuevo en cada pasada: las pruebas de mount(2) escriben en el.
-        if getattr(self, "_disco_t090", None) is None:
+        if getattr(self, "_t090_disk", None) is None:
             try:
-                self._disco_t090 = crear_disco_t090()
+                self._t090_disk = crear_disco_t090()
             except (OSError, ValueError, RuntimeError) as e:
                 print(f"[T-090] sin disco de prueba de mount: {e}")
-                self._disco_t090 = None
-        if self._disco_t090:
-            args += ["-drive", f"file={self._disco_t090},format=raw,if=none,id=drive-sata1",
+                self._t090_disk = None
+        if self._t090_disk:
+            args += ["-drive", f"file={self._t090_disk},format=raw,if=none,id=drive-sata1",
                      "-device", "ide-hd,bus=ahci.1,drive=drive-sata1"]
         # [T-209] Namespace 2 del NVMe, de bloques de 4096: MBR en bloques de
         # 4096 y una ext2 de 1 KiB (el kernel lo ve como /dev/nvme0n2p1).
-        if getattr(self, "_disco_t209", None) is None:
+        if getattr(self, "_t209_disk", None) is None:
             try:
-                self._disco_t209 = crear_disco_t209()
+                self._t209_disk = crear_disco_t209()
             except (OSError, ValueError, RuntimeError) as e:
                 print(f"[T-209] sin disco de 4 KiB: {e}")
-                self._disco_t209 = None
-        if self._disco_t209:
-            args += ["-drive", f"file={self._disco_t209},format=raw,if=none,id=drive-nvme1",
+                self._t209_disk = None
+        if self._t209_disk:
+            args += ["-drive", f"file={self._t209_disk},format=raw,if=none,id=drive-nvme1",
                      "-device", "nvme-ns,bus=nvme0,nsid=2,drive=drive-nvme1,"
                                 "logical_block_size=4096,physical_block_size=4096"]
         # [T-105, lote 5] Namespace 3 del NVMe: disco GPT con MBR protectora y
@@ -142,12 +142,12 @@ class MachineMixin:
         """Envía QMP correlacionando IDs; conserva la interfaz de bytes histórica."""
         import json
         try:
-            resultado = consultar_qmp(self.qmp_path, cmd, args)
-            return (json.dumps({"return": resultado}) + "\n").encode("utf-8")
+            result = consultar_qmp(self.qmp_path, cmd, args)
+            return (json.dumps({"return": result}) + "\n").encode("utf-8")
         except Exception as e:
             return f"ERR {e!r}".encode()
 
-    def inyectar_trama(self, trama):
+    def inject_frame(self, frame):
         """Entrega una trama Ethernet cruda al invitado por el filter-redirector de QEMU (cola RX)."""
         import socket, struct
         # Conexion persistente: al cerrar el socket el redirector retira su lector
@@ -156,7 +156,7 @@ class MachineMixin:
         if sk is None:
             sk = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); sk.settimeout(3); sk.connect(self.iny_path)
             self._iny_sock = sk; time.sleep(0.3)
-        sk.sendall(struct.pack(">I", len(trama)) + trama); time.sleep(0.05)
+        sk.sendall(struct.pack(">I", len(frame)) + frame); time.sleep(0.05)
 
     @staticmethod
     def _icmpv6_frame(src_mac, dst_mac, src6, dst6, icmp):
@@ -173,27 +173,27 @@ class MachineMixin:
         ip6 = struct.pack("!IHBB", 0x60000000, len(icmp), 58, 255) + src6 + dst6
         return dst_mac + src_mac + b"\x86\xdd" + ip6 + icmp
 
-    def inyectar_ra_prefijo(self, prefijo16):
+    def inject_ra_prefix(self, prefix16):
         """RA de un router ficticio (vida de router 0: no es pasarela) con prefijo autonomo /64."""
         import struct
         src_mac = bytes.fromhex("02005e005301"); src6 = bytes.fromhex("fe80000000000000") + bytes.fromhex("00005efffe005301")
         dst6 = bytes.fromhex("ff020000000000000000000000000001"); dst_mac = b"\x33\x33\x00\x00\x00\x01"
         icmp = struct.pack("!BBHBBHII", 134, 0, 0, 64, 0, 0, 0, 0)
         icmp += b"\x01\x01" + src_mac
-        icmp += struct.pack("!BBBBIII", 3, 4, 64, 0xC0, 86400, 14400, 0) + prefijo16
-        self.inyectar_trama(self._icmpv6_frame(src_mac, dst_mac, src6, dst6, icmp))
+        icmp += struct.pack("!BBBBIII", 3, 4, 64, 0xC0, 86400, 14400, 0) + prefix16
+        self.inject_frame(self._icmpv6_frame(src_mac, dst_mac, src6, dst6, icmp))
 
-    def inyectar_na_defensor(self, objetivo16):
+    def inject_defending_na(self, target16):
         """NA de OTRO nodo ficticio que reclama la direccion objetivo (defensa de DAD, RFC 4862 5.4.4)."""
         import struct
-        src_mac = bytes.fromhex("02005e005302"); src6 = objetivo16
+        src_mac = bytes.fromhex("02005e005302"); src6 = target16
         dst6 = bytes.fromhex("ff020000000000000000000000000001"); dst_mac = b"\x33\x33\x00\x00\x00\x01"
-        icmp = struct.pack("!BBHI", 136, 0, 0, 0x20000000) + objetivo16 + b"\x02\x01" + src_mac
-        self.inyectar_trama(self._icmpv6_frame(src_mac, dst_mac, src6, dst6, icmp))
+        icmp = struct.pack("!BBHI", 136, 0, 0, 0x20000000) + target16 + b"\x02\x01" + src_mac
+        self.inject_frame(self._icmpv6_frame(src_mac, dst_mac, src6, dst6, icmp))
 
-    def retener_red(self, activo):
+    def hold_network(self, active):
         """Activa/desactiva el filtro que retiene las tramas transmitidas por el invitado."""
-        return self.qmp("qom-set", {"path": "/objects/retenedor", "property": "status", "value": "on" if activo else "off"})
+        return self.qmp("qom-set", {"path": "/objects/retenedor", "property": "status", "value": "on" if active else "off"})
 
     def start_qemu(self, qemu_args=()):
         ntp_suite.iniciar()  # [2.1.1] NTP real para TEST 2754/2755 (antes del arranque)
@@ -215,33 +215,33 @@ class MachineMixin:
         # (el hostfwd fijo de Portix): jamás procesos ajenos.
         try:
             _s = socket.socket()
-            _ocupado = _s.connect_ex(("127.0.0.1", 18443)) == 0
+            _busy = _s.connect_ex(("127.0.0.1", 18443)) == 0
             _s.close()
         except Exception:
-            _ocupado = False
-        if _ocupado:
+            _busy = False
+        if _busy:
             import signal as _signal
-            _marca = "hostfwd=tcp:127.0.0.1:18443-10.0.2.15:8443"
+            _mark = "hostfwd=tcp:127.0.0.1:18443-10.0.2.15:8443"
             _ps = subprocess.run(["ps", "-eo", "pid=,args="], capture_output=True, text=True).stdout
-            _limpiados = []
-            for _linea in _ps.splitlines():
-                if "qemu-system" in _linea and _marca in _linea:
-                    _pid = int(_linea.split(None, 1)[0])
+            _cleaned = []
+            for _line in _ps.splitlines():
+                if "qemu-system" in _line and _mark in _line:
+                    _pid = int(_line.split(None, 1)[0])
                     try:
                         os.kill(_pid, _signal.SIGTERM)
-                        _limpiados.append(_pid)
+                        _cleaned.append(_pid)
                     except Exception:
                         pass
-            if _limpiados:
+            if _cleaned:
                 time.sleep(1.0)
-                for _pid in _limpiados:
+                for _pid in _cleaned:
                     try: os.kill(_pid, _signal.SIGKILL)
                     except Exception: pass
-                print(f"[RUNNER] QEMU huérfano(s) del arnés retirado(s) {_limpiados}: puerto 18443 libre")
+                print(f"[RUNNER] QEMU huérfano(s) del arnés retirado(s) {_cleaned}: puerto 18443 libre")
             else:
                 print("[RUNNER] AVISO: el puerto 18443 está ocupado por un proceso AJENO al arnés; el arranque puede fallar")
 
-        if getattr(self, "raiz_nvme", False):
+        if getattr(self, "nvme_root", False):
             # [T-209] portix.img sólo en un NVMe, sin disco IDE: la BIOS
             # arranca de él y el kernel monta la raíz ext2 desde nvme0n1p3.
             drive_args = [
@@ -250,7 +250,7 @@ class MachineMixin:
             ]
         elif self.is_iso:
             drive_args = [
-                "-drive", f"file={self._disco_iso},format=raw,index=0,media=disk",
+                "-drive", f"file={self._iso_disk},format=raw,index=0,media=disk",
                 "-cdrom", self.img_path,
                 "-boot", "d",
             ]
@@ -284,7 +284,7 @@ class MachineMixin:
             "-display", "none",
             # [2.2.0] UART y virtio-console en el mismo stdio (scripts/qemu_console.py).
             *qemu_console.console_args(),
-            *_aceleracion(),
+            *_acceleration(),
             *qemu_args,
         ]
 
@@ -301,7 +301,7 @@ class MachineMixin:
 
         self.reader_thread = threading.Thread(target=self._reader, daemon=True)
         self.reader_thread.start()
-        self._arrancar_vigilante_pausas()
+        self._start_pause_watcher()
 
     def get_log_len(self):
         with self.log_lock:
@@ -312,11 +312,11 @@ class MachineMixin:
     # tres primeros solo se volcaban AL FALLAR, que llega tarde: a los 60 s el
     # invitado ya se ha recuperado y todo parece normal. Este hilo muestrea
     # mientras ocurre y deja la evidencia fechada.
-    UMBRAL_PAUSA_S = 4.0    # silencio de serie que ya no se explica por una prueba
+    PAUSE_THRESHOLD_S = 4.0    # silencio de serie que ya no se explica por una prueba
     _vigilante = None
-    _pausas = None
+    _pauses = None
 
-    def _marca_relojes(self, etiqueta):
+    def _clock_mark(self, label):
         """Reloj del anfitrion y del invitado en el mismo instante.
 
         `INFO registers` de QMP no para la VM (a diferencia de `stop`, que
@@ -327,110 +327,110 @@ class MachineMixin:
         pipe quieto = el que no avanza es el lector.
         """
         import json
-        marca = {"t": time.monotonic(), "etiqueta": etiqueta}
+        mark = {"t": time.monotonic(), "etiqueta": label}
         # QEMU en x86 no imprime el TSC en `info registers`, pero sí el RIP de
         # cada CPU: si el invitado ejecuta, cambia. Junto con query-status (que
         # distingue "paused" de "running") basta para separar las dos hipotesis.
         try:
-            texto = self.qmp("human-monitor-command", {"command-line": "info registers"})
-            if isinstance(texto, bytes):
-                texto = texto.decode("utf-8", "replace")
-            elif not isinstance(texto, str):
-                texto = str(texto)
-            huellas = _re.findall(r"RIP=([0-9a-fA-F]+)", texto)
-            marca["rips"] = tuple(huellas)
+            text = self.qmp("human-monitor-command", {"command-line": "info registers"})
+            if isinstance(text, bytes):
+                text = text.decode("utf-8", "replace")
+            elif not isinstance(text, str):
+                text = str(text)
+            fingerprints = _re.findall(r"RIP=([0-9a-fA-F]+)", text)
+            mark["rips"] = tuple(fingerprints)
         except Exception as exc:
-            marca["rips"] = None
-            marca["registros_error"] = repr(exc)
+            mark["rips"] = None
+            mark["registros_error"] = repr(exc)
         try:
-            estado = self.qmp("query-status")
-            if isinstance(estado, bytes):
-                estado = estado.decode("utf-8", "replace")
+            state = self.qmp("query-status")
+            if isinstance(state, bytes):
+                state = state.decode("utf-8", "replace")
             # self.qmp() ya devuelve el objeto parseado y envuelto; si viniera en
             # texto, se acepta tambien (no se asume una sola forma).
-            if isinstance(estado, dict):
-                interno = estado.get("return", estado)
-                marca["estado"] = interno.get("status") if isinstance(interno, dict) else None
-            elif isinstance(estado, str):
-                interno = json.loads(estado).get("return") if estado.strip().startswith("{") else None
-                marca["estado"] = interno.get("status") if isinstance(interno, dict) else None
+            if isinstance(state, dict):
+                internal = state.get("return", state)
+                mark["estado"] = internal.get("status") if isinstance(internal, dict) else None
+            elif isinstance(state, str):
+                internal = json.loads(state).get("return") if state.strip().startswith("{") else None
+                mark["estado"] = internal.get("status") if isinstance(internal, dict) else None
             else:
-                marca["estado"] = None
+                mark["estado"] = None
         except Exception:
-            marca["estado"] = None
+            mark["estado"] = None
         with self.log_lock:
-            marca["bytes"] = self._reader_bytes
-            marca["lecturas"] = self._reader_lecturas
-            marca["ultima"] = self._reader_ultima
-        return marca
+            mark["bytes"] = self._reader_bytes
+            mark["lecturas"] = self._reader_reads
+            mark["ultima"] = self._reader_last
+        return mark
 
-    def _vigilar_pausas(self):
+    def _watch_pauses(self):
         """Hilo de fondo: detecta silencios anormales y los documenta en el acto."""
         while not self.stop_thread and self.proc is not None and self.proc.poll() is None:
             time.sleep(0.5)
             try:
                 with self.log_lock:
-                    ultima = self._reader_ultima
-                    bytes_ahora = self._reader_bytes
-                silencio = time.monotonic() - ultima
-                if silencio < self.UMBRAL_PAUSA_S:
+                    last = self._reader_last
+                    bytes_now = self._reader_bytes
+                silence = time.monotonic() - last
+                if silence < self.PAUSE_THRESHOLD_S:
                     # ¿Se acaba de cerrar una pausa abierta? Se informa su duracion
                     # real: un PASS tras 20 s de silencio no es un PASS normal.
-                    for clave, datos in list(self._pausas.items()):
-                        if "fin" not in datos:
-                            datos["fin"] = time.monotonic()
-                            print(f"    [T024-PAUSA-FIN] duro={datos['fin']-datos['inicio']:.1f}s "
-                                  f"bytes_tras_reanudar={bytes_ahora}")
+                    for key, data in list(self._pauses.items()):
+                        if "fin" not in data:
+                            data["fin"] = time.monotonic()
+                            print(f"    [T024-PAUSA-FIN] duro={data['fin']-data['inicio']:.1f}s "
+                                  f"bytes_tras_reanudar={bytes_now}")
                     continue
                 # Una misma pausa se identifica por los bytes acumulados: si no
                 # entran bytes nuevos, sigue siendo la misma y no se repite.
-                if bytes_ahora in self._pausas:
+                if bytes_now in self._pauses:
                     continue
-                self._pausas[bytes_ahora] = {"inicio": time.monotonic() - silencio}
+                self._pauses[bytes_now] = {"inicio": time.monotonic() - silence}
                 t0 = time.monotonic()
-                a = self._marca_relojes("inicio")
+                a = self._clock_mark("inicio")
                 time.sleep(1.0)
-                b = self._marca_relojes("un-segundo-despues")
+                b = self._clock_mark("un-segundo-despues")
                 # Veredicto del reloj: ¿avanzo el invitado mientras el pipe callaba?
                 if a.get("rips") is None or b.get("rips") is None:
-                    veredicto = "rip-no-disponible"
+                    verdict = "rip-no-disponible"
                 elif a["rips"] and b["rips"] and a["rips"] != b["rips"]:
-                    veredicto = "INVITADO-AVANZA (lector o consola, no la VM)"
+                    verdict = "INVITADO-AVANZA (lector o consola, no la VM)"
                 elif a["estado"] == "paused" or b["estado"] == "paused":
-                    veredicto = "QEMU-PAUSADO"
+                    verdict = "QEMU-PAUSADO"
                 else:
-                    veredicto = "INVITADO-QUIETO (VM o vCPU sin ejecutar)"
-                print(f"    [T024-PAUSA] silencio={silencio:.1f}s")
+                    verdict = "INVITADO-QUIETO (VM o vCPU sin ejecutar)"
+                print(f"    [T024-PAUSA] silencio={silence:.1f}s")
                 print(f"      canales: lecturas={a['lecturas']} bytes={a['bytes']} "
                       f"lector_vivo={self.reader_thread.is_alive()} qemu={a['estado']}")
                 print(f"      reloj: host=1.000s rip_inicio={a['rips']} rip_fin={b['rips']} "
-                      f"-> {veredicto}")
-                self._diagnostico_transporte()
+                      f"-> {verdict}")
+                self._transport_diagnosis()
             except Exception as exc:
                 print(f"    [T024-PAUSA] vigilante: {exc!r}")
                 time.sleep(1.0)
 
-    def _arrancar_vigilante_pausas(self):
-        self._pausas = {}
-        self._vigilante = threading.Thread(target=self._vigilar_pausas, daemon=True)
+    def _start_pause_watcher(self):
+        self._pauses = {}
+        self._vigilante = threading.Thread(target=self._watch_pauses, daemon=True)
         self._vigilante.start()
 
-    def _diagnostico_transporte(self):
+    def _transport_diagnosis(self):
         """[T-024] Inspecciona el pipe sin consumirlo ni alterar la prueba."""
         import select
         with self.log_lock:
-            lecturas = self._reader_lecturas
-            recibidos = self._reader_bytes
-            silencio = time.monotonic() - self._reader_ultima
+            reads = self._reader_reads
+            received = self._reader_bytes
+            silence = time.monotonic() - self._reader_last
         try:
-            pendiente = bool(select.select([self.proc.stdout.fileno()], [], [], 0)[0])
-            detalle_pipe = "si" if pendiente else "no"
+            pending_item = bool(select.select([self.proc.stdout.fileno()], [], [], 0)[0])
+            pipe_detail = "si" if pending_item else "no"
         except Exception as exc:
-            detalle_pipe = f"desconocido ({exc!r})"
-        vivo = self.reader_thread is not None and self.reader_thread.is_alive()
+            pipe_detail = f"desconocido ({exc!r})"
+        alive = self.reader_thread is not None and self.reader_thread.is_alive()
         print(
-            f"    [DEBUG TRANSPORTE]: lector_vivo={vivo} lecturas={lecturas} "
-            f"bytes={recibidos} sin_bytes={silencio:.1f}s pipe_con_datos={detalle_pipe}"
+            f"    [DEBUG TRANSPORTE]: lector_vivo={alive} lecturas={reads} "
+            f"bytes={received} sin_bytes={silence:.1f}s pipe_con_datos={pipe_detail}"
         )
         # Vivo no equivale a avanzando: la pila separa os.read, log_lock y una
         # escritura de stdout bloqueada. Es introspectiva y sólo se emite al FAIL.
@@ -439,16 +439,16 @@ class MachineMixin:
             ident = self.reader_thread.ident if self.reader_thread is not None else None
             frame = sys._current_frames().get(ident) if ident is not None else None
             if frame is None:
-                pila = "no disponible"
+                stack = "no disponible"
             else:
-                lineas = traceback.format_stack(frame, limit=8)
-                pila = " | ".join(linea.strip().replace("\n", " ; ") for linea in lineas[-4:])
-            print(f"    [DEBUG LECTOR PILA]: {pila}")
+                lines = traceback.format_stack(frame, limit=8)
+                stack = " | ".join(line.strip().replace("\n", " ; ") for line in lines[-4:])
+            print(f"    [DEBUG LECTOR PILA]: {stack}")
         except Exception as exc:
             print(f"    [DEBUG LECTOR PILA]: no disponible ({exc!r})")
 
     @staticmethod
-    def _sin_eco(tail, cmd_str):
+    def _without_echo(tail, cmd_str):
         """[CICLO 50] Devuelve `tail` sin las lineas que son eco de la orden
         tecleada (eco crudo del puerto serie y linea de prompt). Asi un patron
         que aparezca en la propia orden ("run grep portix ..." -> "portix") no
@@ -463,50 +463,50 @@ class MachineMixin:
     # ── [2.1.1] Sondas Rust que compila el rustc del anfitrión ───────────────
     # Se compilaban en serie, a mitad de la suite y con la VM parada esperando
     # (~80 s sólo t015/t028 en un anfitrión de 2 CPU), y también cuando su
-    # sección estaba omitida (--quick, --only). Ahora `precompilar_sondas`
+    # sección estaba omitida (--quick, --only). Ahora `precompile_probes`
     # lanza al empezar, en segundo plano, las de las secciones que van a
     # correr, y cada sección recoge su resultado. Mismos argumentos de rustc y
     # misma comprobación (código de salida y binario presente).
-    _SECCIONES_SONDA = {
+    _PROBE_SECTIONS = {
         "t015_sleep": "[*] Validating T-015/T-028 (el reloj de las esperas: despertador en cada tick, sueños exactos, FIFO+wait sin cuelgues):",
         "t028_clock": "[*] Validating T-015/T-028 (el reloj de las esperas: despertador en cada tick, sueños exactos, FIFO+wait sin cuelgues):",
         "t034_exit_group": "[*] Validating T-031 (exit_group y SIGKILL con el lider en espera, hilo en CPU 1):",
         "t007_rust": "[*] Validating Rust con hilos (rustc +crt-static: std::thread, Condvar, mpsc, scope, panic en hilo):",
     }
 
-    def _args_sonda(self, nombre):
+    def _probe_args(self, name):
         base = os.path.dirname(SCRIPTS_DIR)
-        src = os.path.join(base, "scripts", "guest_probes", nombre + ".rs")
-        out = os.path.join(base, "build", "packages", nombre)
-        if nombre in ("t015_sleep", "t028_clock"):
+        src = os.path.join(base, "scripts", "guest_probes", name + ".rs")
+        out = os.path.join(base, "build", "packages", name)
+        if name in ("t015_sleep", "t028_clock"):
             return ["rustc", "-O", "-C", "target-feature=+crt-static", "-C", "strip=symbols", src, "-o", out], 180
-        if nombre == "t034_exit_group":
+        if name == "t034_exit_group":
             return ["rustc", "-O", "-C", "target-feature=+crt-static", "-C", "strip=symbols", "-o", out, src], 300
         return ["rustc", "--edition", "2021", "-O", "-C", "target-feature=+crt-static", "-o", out, src], 300
 
-    def precompilar_sondas(self):
+    def precompile_probes(self):
         import concurrent.futures as _cf
         import shutil as _sh
-        self._rustc_futuros = {}
+        self._rustc_futures = {}
         if not _sh.which("rustc"):
             return
-        pendientes = [n for n, t in self._SECCIONES_SONDA.items()
+        pending = [n for n, t in self._PROBE_SECTIONS.items()
                       if not self.only or any(pat in t.lower() for pat in self.only)]
-        if not pendientes:
+        if not pending:
             return
         ex = _cf.ThreadPoolExecutor(max_workers=1)  # una CPU: no frenar a la VM
-        for n in pendientes:
-            args, plazo = self._args_sonda(n)
-            self._rustc_futuros[n] = ex.submit(subprocess.run, args, capture_output=True, text=True, timeout=plazo)
+        for n in pending:
+            args, deadline = self._probe_args(n)
+            self._rustc_futures[n] = ex.submit(subprocess.run, args, capture_output=True, text=True, timeout=deadline)
         ex.shutdown(wait=False)
 
-    def _rustc_sonda(self, nombre):
+    def _probe_rustc(self, name):
         """Resultado (CompletedProcess) de compilar la sonda; lanza la excepción
         de subprocess.run si la hubo, como antes. Sección omitida: no compila."""
-        if not self._seccion_activa():
+        if not self._section_active():
             raise RuntimeError("seccion omitida: la sonda no se compila")
-        fut = getattr(self, "_rustc_futuros", {}).pop(nombre, None)
+        fut = getattr(self, "_rustc_futures", {}).pop(name, None)
         if fut is not None:
             return fut.result()
-        args, plazo = self._args_sonda(nombre)
-        return subprocess.run(args, capture_output=True, text=True, timeout=plazo)
+        args, deadline = self._probe_args(name)
+        return subprocess.run(args, capture_output=True, text=True, timeout=deadline)

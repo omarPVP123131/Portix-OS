@@ -75,12 +75,12 @@ class SondaT023(unittest.TestCase):
                 j = fuente.index(fin, i)
                 antes = fuente[:i]
                 self.assertGreater(
-                    antes.rfind("self.traza_serie(True)"),
-                    antes.rfind("self.traza_serie(False)"),
+                    antes.rfind("self.serial_trace(True)"),
+                    antes.rfind("self.serial_trace(False)"),
                     f"la traza no esta activa al entrar en {inicio}",
                 )
                 self.assertIn(
-                    "self.traza_serie(False)", fuente[i:j],
+                    "self.serial_trace(False)", fuente[i:j],
                     f"la traza no se apaga al salir de {inicio}",
                 )
 

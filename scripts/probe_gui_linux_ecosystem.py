@@ -232,7 +232,7 @@ def main() -> int:
     r = None
     v: dict[str, bool] = {}
     try:
-        r = PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, conservar=True)
+        r = PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, keep=True)
         # Persistencia del serial cada 30 s: si el proceso muere (reinicio del
         # sandbox, OOM), el detalle del invitado no se pierde.
         import threading as _threading

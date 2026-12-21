@@ -45,14 +45,14 @@ def at_random_ok(values: list[tuple[str, str]]) -> bool:
 
 
 def _report(runner, idx: int, label: str, ok: bool, detail: str) -> None:
-    runner._tramos.append((idx, label))
+    runner._spans.append((idx, label))
     runner.results[label] = ok
     mark = "\033[32m✓\033[0m" if ok else "\033[31m✗\033[0m"
     print(f"  {mark} {label} [{'PASS' if ok else 'FAIL'}] ({detail})")
 
 
 def run(runner) -> None:
-    if not runner._seccion_activa():
+    if not runner._section_active():
         runner.omitidas += CHECKS
         return
     idx = runner.get_log_len()

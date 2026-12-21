@@ -1,6 +1,6 @@
 """[T-227] Comprobaciones de la suite: la fuente TrueType de portix-wm y los caracteres de la Terminal.
 
-Corren dentro de la prueba de la Terminal del WM (`_terminal_del_wm` de `headless_runner.py`), con
+Corren dentro de la prueba de la Terminal del WM (`_wm_terminal` de `headless_runner.py`), con
 bash ya listo en el pty:
 
 1. Al arrancar, el WM rasteriza DejaVu Sans Mono y lo dice por la serie: el tamaño y la celda.
@@ -38,7 +38,7 @@ def run(runner, start_idx: int) -> None:
     with runner.log_lock:
         tail = runner.log[start_idx:]
     seen = re.search(r"\[PORTIX-WM\] \[T-227\][^\r\n]*", tail)
-    runner._tramos.append((start_idx, FONT_LABEL))
+    runner._spans.append((start_idx, FONT_LABEL))
     ok = re.search(FONT_PATTERN, tail) is not None
     runner.results[FONT_LABEL] = ok
     mark = "\033[32m✓\033[0m" if ok else "\033[31m✗\033[0m"
@@ -46,7 +46,7 @@ def run(runner, start_idx: int) -> None:
     idx = runner.get_log_len()
     runner.send_raw(printf_command(SHOWN_TEXT) + "\r")
     runner.check_pattern(f"[WM-PTY] > {as_serial_log(EXPECTED_LINE)}", TEXT_LABEL, start_idx=idx, timeout=10.0,
-                         motivo=lambda: _last_line(runner, idx))
+                         reason=lambda: _last_line(runner, idx))
 
 
 def _last_line(runner, idx: int) -> str:

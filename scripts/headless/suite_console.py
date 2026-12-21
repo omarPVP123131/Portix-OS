@@ -41,7 +41,7 @@ class ConsoleSuiteMixin:
         # portix-wm, tal como lo pinta, ya no la lista.
         self.execute_and_verify("run portix-wm", r"\[PORTIX-WM\] Menu de inicio: Terminal, Archivos, Editor de texto, Portix-Store, Visor de texto, Calculadora, Monitor del Sistema, Consola de recuperaci.{1,2}n, Instalar en un disco, Ayuda\r?\n", "Ring-3 WM: menu de inicio sin la ventana Cliente externo (T-107)", regex=True)
         self.execute_and_verify("run portix-wm", "Sesion grafica finalizada", "Ring-3 Decoupled Window Server Clean Exit", timeout=12.0)
-        self.verificar_ventanas_anfitrion()  # [T-111] 15 títulos de la lógica de ventanas
+        self.check_windows_on_host()  # [T-111] 15 títulos de la lógica de ventanas
 
     def _validate_portix_store(self):
         """Sección «Portix-Store (tienda grafica real sobre /bin/pkg)» de la suite."""
@@ -50,13 +50,13 @@ class ConsoleSuiteMixin:
         # Se conduce por teclado: F8 (teclado PS/2, QMP) abre el escritorio 4, el de la
         # Store [T-111 L2: antes 'ws 4' en la terminal del WM, que ahora es bash];
         # por la serie, la tecla N instala/quita la fila N, la de make-utils
-        # según el orden del índice (self.fila_make_utils); 'u' = pkg update.
+        # según el orden del índice (self.make_utils_row); 'u' = pkg update.
         print("\n[*] Validating Portix-Store (tienda grafica real sobre /bin/pkg):")
         self.execute_and_verify("run pkg remove make-utils", "make-utils", "Store: estado previo limpio (pkg remove make-utils)", timeout=10.0)
         idx0 = self.get_log_len()
         self.send_command("run portix-wm")
-        self.check_pattern(f"Portix-Store: {self.idx_paquetes} paquetes en el indice (/var/pkg/index.txt (pkg update, HTTPS))", "Store: catalogo leido del indice HTTPS real (sin catalogo incrustado)", start_idx=idx0, timeout=12.0)
-        if self._seccion_activa():
+        self.check_pattern(f"Portix-Store: {self.idx_packages} paquetes en el indice (/var/pkg/index.txt (pkg update, HTTPS))", "Store: catalogo leido del indice HTTPS real (sin catalogo incrustado)", start_idx=idx0, timeout=12.0)
+        if self._section_active():
             # El WM se queda el teclado PS/2 en su primera lectura y descarta lo pulsado antes
             # (T-247): «bash listo» sale ya dentro del bucle, con el teclado tomado.
             self.wait_for_pattern("[WM-PTY] bash listo", start_idx=idx0, timeout=15.0)
@@ -64,40 +64,40 @@ class ConsoleSuiteMixin:
             self.qmp("human-monitor-command", {"command-line": "sendkey f8"})
             self.wait_for_pattern("[WM-ESCRITORIO] 4", start_idx=idx_f8, timeout=10.0)
         idx1 = self.get_log_len()
-        self.send_raw(self.fila_make_utils)
+        self.send_raw(self.make_utils_row)
         self.check_pattern("[+] SHA-256 verificado:", "Store: boton Instalar -> /bin/pkg descarga por TLS 1.3 y verifica SHA-256", start_idx=idx1, timeout=40.0)
         self.check_pattern("[STORE-OK] install make-utils (estado real: INSTALADO)", "Store: instalacion real reflejada desde /var/pkg/installed.db", start_idx=idx1, timeout=40.0)
         idx2 = self.get_log_len()
-        self.send_raw(self.fila_make_utils)
+        self.send_raw(self.make_utils_row)
         self.check_pattern("[STORE-OK] remove make-utils (estado real: NO instalado)", "Store: boton Quitar -> pkg remove real y estado releido", start_idx=idx2, timeout=40.0)
         idx2b = self.get_log_len()
-        self.send_raw(self.fila_make_utils)
+        self.send_raw(self.make_utils_row)
         self.check_pattern("[STORE-OK] install make-utils (estado real: INSTALADO)", "Store: reinstalacion real desde la tienda (ciclo completo)", start_idx=idx2b, timeout=40.0)
         idx3 = self.get_log_len()
         self.send_raw("u")
-        self.check_pattern(f"[STORE] pkg update -> rc=0 ({self.idx_paquetes} paquetes en el indice)", "Store: boton Actualizar -> pkg update por HTTPS (rc real del hijo)", start_idx=idx3, timeout=40.0)
+        self.check_pattern(f"[STORE] pkg update -> rc=0 ({self.idx_packages} paquetes en el indice)", "Store: boton Actualizar -> pkg update por HTTPS (rc real del hijo)", start_idx=idx3, timeout=40.0)
         self.check_pattern("Sesion grafica finalizada", "Store: sesion del WM cerrada limpiamente tras la interaccion", start_idx=idx3, timeout=15.0)
-        self._esperar_shell_tras("Sesion grafica finalizada", idx3)
+        self._wait_shell_after("Sesion grafica finalizada", idx3)
         # Regresión kernel: argumento de execve en los últimos bytes de la página del heap.
         self.execute_and_verify("run forkargs", "ARG-AL-BORDE-OK", "Kernel: execve copia argv al borde de pagina del heap (regresion fork+exec)", timeout=10.0)
         self.execute_and_verify("run forkargs", "[FORKARGS-DONE] hijo rc=0", "Kernel: forkargs hijo termina con rc=0", timeout=10.0)
         self.execute_and_verify("run forkargs", "[MUNMAP-TEXT-PROTEGIDO]", "Kernel: munmap sobre el texto del programa rechazado (EINVAL)", timeout=10.0)
         self.execute_and_verify("run forkargs", "[WAIT-STATUS-POSIX-OK]", "Kernel: waitpid entrega estado POSIX (WIFEXITED/WEXITSTATUS)", timeout=10.0)
-        self._rafaga_teclas_otra_cpu()
-        self._terminal_del_wm()
-        self._recuperacion_del_wm()  # [T-111 L3]
-        self._ayuda_del_wm()  # [T-112]
+        self._key_burst_other_cpu()
+        self._wm_terminal()
+        self._wm_recovery()  # [T-111 L3]
+        self._wm_help()  # [T-112]
         self._wm_keyboard_with_stdin_reader(); keyboard_layout_check.run(self)  # [T-229] es con teclas reales
         idx_b = self.get_log_len()
         self.execute_and_verify("run portix-bench alloc", "[BENCH 2/3] alloc+free x50000", "Ring 3: asignador con listas libres (portix-bench alloc)", timeout=30.0)
         import re as _re
         with self.log_lock:
             _m = _re.search(r"alloc\+free x50000: total=\d+ ciclos, media=(\d+) ciclos", self.log[idx_b:])
-        _ciclos = int(_m.group(1)) if _m else 10**9
+        _cycles = int(_m.group(1)) if _m else 10**9
         _label = "Ring 3: alloc+free < 5000 ciclos/op medidos por TSC (antes ~45 730)"
-        self._tramos.append((idx_b, _label))
-        self.results[_label] = _ciclos < 5000
-        print(f"  {GREEN if _ciclos < 5000 else RED}{'✓' if _ciclos < 5000 else '✗'}{RESET} {_label:42} [{'PASS' if _ciclos < 5000 else 'FAIL'}] ({_ciclos} ciclos/op)")
+        self._spans.append((idx_b, _label))
+        self.results[_label] = _cycles < 5000
+        print(f"  {GREEN if _cycles < 5000 else RED}{'✓' if _cycles < 5000 else '✗'}{RESET} {_label:42} [{'PASS' if _cycles < 5000 else 'FAIL'}] ({_cycles} ciclos/op)")
         # [T-255] Coste de sched_yield sin nadie más listo: unos 16 000 ciclos en TCG.
         # Con init aparcado como Running en la espera de rt_sigsuspend cada cesión le
         # daba la CPU hasta el siguiente tick (26 M ciclos de media: 10 000 cesiones
@@ -107,7 +107,7 @@ class ConsoleSuiteMixin:
             m_yield = _re.search(r"sched_yield x10000: total=\d+ ciclos, media=(\d+) ciclos/cesion", self.log[idx_b:])
         yield_cycles = int(m_yield.group(1)) if m_yield else None
         yield_ok = yield_cycles is not None and yield_cycles < MAX_YIELD_CYCLES
-        self._tramos.append((idx_b, YIELD_COST_LABEL))
+        self._spans.append((idx_b, YIELD_COST_LABEL))
         self.results[YIELD_COST_LABEL] = yield_ok
         print(f"  {GREEN if yield_ok else RED}{'✓' if yield_ok else '✗'}{RESET} {YIELD_COST_LABEL} "
               f"[{'PASS' if yield_ok else 'FAIL'}] ({yield_cycles if yield_cycles is not None else 'sin medida en 30 s'} ciclos/cesion)")
@@ -118,7 +118,7 @@ class ConsoleSuiteMixin:
         # recorría el escritorio del núcleo, borrado (el escritorio es portix-wm). `test_console` se
         # lanza UNA vez y cada línea se lee de esa salida: sólo sale si su paso pasó.
         print("\n[*] Validating Consola de texto del nucleo (VT a pantalla completa):")
-        self.verificar_consola_anfitrion()  # [T-112] TEST 3181, 4021, 4023 y 4024
+        self.check_console_on_host()  # [T-112] TEST 3181, 4021, 4023 y 4024
         idx_ui = self.get_log_len()
         self.execute_and_verify("test_console", "Consola de texto del nucleo (VT a pantalla completa): 100% PASS", "Consola de texto: los 12 pasos de test_console (T-112)")
         self.check_pattern("Pantalla: la consola cubre la pantalla entera", "Consola de texto: cubre la pantalla entera", start_idx=idx_ui, timeout=2.0)
@@ -133,7 +133,7 @@ class ConsoleSuiteMixin:
         self.check_pattern("Programas: la salida de /bin/uname llega a la pantalla", "Consola de texto: la salida de un programa llega a la pantalla", start_idx=idx_ui, timeout=2.0)
         self.check_pattern("Informes: CSI 6n responde la posicion del cursor", "Consola de texto: CSI 6n responde la posicion", start_idx=idx_ui, timeout=2.0)
         self.check_pattern("Autoajuste y tabulador OK", "Consola de texto: autoajuste y tabulador", start_idx=idx_ui, timeout=2.0)
-        self._escritorio_de_init()  # [T-112 L2] Ctrl+Alt+F1/F2, reinicios de init y `escritorio`
+        self._init_desktop()  # [T-112 L2] Ctrl+Alt+F1/F2, reinicios de init y `escritorio`
 
     def _validate_advanced_terminal(self):
         """Sección «Advanced Terminal Commands» de la suite."""
@@ -175,17 +175,17 @@ class ConsoleSuiteMixin:
     def _validate_t022_long_lines(self):
         """Sección «T-022 (lineas de 4 KiB y argumentos sin truncamiento)» de la suite."""
         print("\n[*] Validating T-022 (lineas de 4 KiB y argumentos sin truncamiento):")
-        self.t022_lineas_largas()
+        self.t022_long_lines()
 
     def _validate_t023_serial_traces(self):
         """Sección «T-023 (trazas serie apagadas y controlables en runtime)» de la suite."""
         print("\n[*] Validating T-023 (trazas serie apagadas y controlables en runtime):")
-        self.t023_control_trazas()
+        self.t023_trace_control()
 
         # [CICLO 41] Control de trabajos POSIX (grupos de procesos, &, jobs, wait, ^Z/fg)
         self.execute_and_verify("run sh -c 'sleep 1 & jobs ; wait ; echo fin-jobs'", "Hecho(0)", "Job control: sleep & / jobs / wait", timeout=8.0)
         self.execute_and_verify("run sh -c 'sleep 1 & jobs ; wait ; echo fin-jobs'", "fin-jobs", "Job control: wait reanuda al shell", timeout=8.0)
-        self.job_control_interactivo()
+        self.job_control_interactive()
         # [CICLO 44] SIGTTIN/SIGTTOU, sueño interrumpible y huérfanos detenidos
         self.job_control_ttin_ttou()
         self.sleep_interrumpible()

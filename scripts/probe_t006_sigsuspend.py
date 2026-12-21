@@ -95,7 +95,7 @@ def main() -> int:
         print("[FAIL] control-v49 no admite all", flush=True); return 1
     r = None; first = 0
     try:
-        r = PortixHeadlessRunner(str(image), verbose=False, silicon=True, conservar=True)
+        r = PortixHeadlessRunner(str(image), verbose=False, silicon=True, keep=True)
         r.start_http_server(port=8000); r.start_qemu()
         if not r.wait_for_pattern("init process PID=1 registered", timeout=90)[0]:
             print("[FAIL] no arrancó init; no se ejecutó el fixture", flush=True); return 1

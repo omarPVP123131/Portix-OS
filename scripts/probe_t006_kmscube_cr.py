@@ -112,7 +112,7 @@ def main() -> int:
     r = None
     idx = 0
     try:
-        r = PortixHeadlessRunner(str(image), verbose=False, silicon=True, conservar=True)
+        r = PortixHeadlessRunner(str(image), verbose=False, silicon=True, keep=True)
         r.start_http_server(port=8000)
         r.start_qemu()
         if not r.wait_for_pattern("init process PID=1 registered", timeout=90)[0]:

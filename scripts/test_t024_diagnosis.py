@@ -22,14 +22,14 @@ class DiagnosticoTransporteT024(unittest.TestCase):
             os.write(escritor, b"X")
             runner = PortixHeadlessRunner.__new__(PortixHeadlessRunner)
             runner.log_lock = threading.Lock()
-            runner._reader_lecturas = 7
+            runner._reader_reads = 7
             runner._reader_bytes = 123
-            runner._reader_ultima = time.monotonic()
+            runner._reader_last = time.monotonic()
             runner.reader_thread = threading.current_thread()
             runner.proc = SimpleNamespace(stdout=SimpleNamespace(fileno=lambda: lector))
             salida = io.StringIO()
             with contextlib.redirect_stdout(salida):
-                runner._diagnostico_transporte()
+                runner._transport_diagnosis()
             texto = salida.getvalue()
             self.assertIn("pipe_con_datos=si", texto)
             self.assertIn("[DEBUG LECTOR PILA]:", texto)
@@ -42,9 +42,9 @@ class DiagnosticoTransporteT024(unittest.TestCase):
     def test_telemetria_pass_mide_pared_y_deltas_del_lector(self):
         runner = PortixHeadlessRunner.__new__(PortixHeadlessRunner)
         runner.log_lock = threading.Lock()
-        runner._reader_lecturas = 15
+        runner._reader_reads = 15
         runner._reader_bytes = 150
-        runner._reader_ultima = 94.5
+        runner._reader_last = 94.5
         salida = io.StringIO()
         with mock.patch("time.monotonic", return_value=95.0), contextlib.redirect_stdout(salida):
             pared = runner._telemetria_t024_accept(0, 90.0, "abc", (10, 100))

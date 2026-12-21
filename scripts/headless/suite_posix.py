@@ -2,7 +2,7 @@
 """
 import os
 
-from .common import GREEN, POSIX_REQUIEREN_TOOLCHAIN, RED, RESET, YELLOW, dns_suite, ntp_suite
+from .common import GREEN, POSIX_NEED_TOOLCHAIN, RED, RESET, YELLOW, dns_suite, ntp_suite
 from .posix_checks_1 import POSIX_CHECKS_1
 from .posix_checks_2 import POSIX_CHECKS_2
 from .posix_checks_3 import POSIX_CHECKS_3
@@ -46,18 +46,18 @@ class PosixSuiteMixin:
         # [T-154] Las SIN-SUSTRATO llevan su ticket: "SIN-SUSTRATO (T-NNN):".
         for _n, _c in _re.findall(r'\[TEST (\d+)\] (PENDIENTE|SIN-SUSTRATO|RESUMEN-DE-EPOCA|NO-VERIFICADO)(?: \(T-\d+\))?:', posix_log):
             _cats[_n] = _c
-        _no_verificadas = set(_cats)
-        self.pendientes = getattr(self, "pendientes", [])
-        self.pendientes_cat = getattr(self, "pendientes_cat", {})
+        _unverified = set(_cats)
+        self.pending = getattr(self, "pending", [])
+        self.pending_by_category = getattr(self, "pending_by_category", {})
         for pattern, label in posix_checks:
             _m = _re.search(r'TEST (\d+)\]', pattern)
-            if self.omitir_dependientes and _m and int(_m.group(1)) in POSIX_REQUIEREN_TOOLCHAIN:
+            if self.skip_dependents and _m and int(_m.group(1)) in POSIX_NEED_TOOLCHAIN:
                 self.omitidas += 1  # necesitan gcc/make/DOOM de las secciones lentas
                 continue
-            if _m and _m.group(1) in _no_verificadas:
-                self.pendientes.append(label)
+            if _m and _m.group(1) in _unverified:
+                self.pending.append(label)
                 _c = _cats[_m.group(1)]
-                self.pendientes_cat[_c] = self.pendientes_cat.get(_c, 0) + 1
+                self.pending_by_category[_c] = self.pending_by_category.get(_c, 0) + 1
                 continue
             if pattern in posix_log and label.startswith("TEST 5023:"):
                 # [T-105, lote 6] portix-wl leyo los pixeles del cliente: su [T006-FRAME]
@@ -92,15 +92,15 @@ class PosixSuiteMixin:
                     if idx != -1:
                         # La línea entera (hasta 600): las de fallo llevan todas las
                         # medidas y con 120 caracteres no se veía cuál falló (4932, 4936).
-                        _fin = posix_log.find("\n", idx)
-                        _fin = len(posix_log) if _fin == -1 else _fin
-                        print(f"    --> ACTUAL LOG: {posix_log[idx:min(_fin, idx + 600)].strip()}")
+                        _end = posix_log.find("\n", idx)
+                        _end = len(posix_log) if _end == -1 else _end
+                        print(f"    --> ACTUAL LOG: {posix_log[idx:min(_end, idx + 600)].strip()}")
                     else:
                         print(f"    --> PATTERN NOT FOUND AT ALL: {pattern}")
 
-        if self.pendientes:
-            _d = ", ".join(f"{k}={v}" for k, v in sorted(self.pendientes_cat.items()))
-            print(f"  {YELLOW}○{RESET} test_posix: {len(self.pendientes)} pruebas fuera del computo ({_d})")
+        if self.pending:
+            _d = ", ".join(f"{k}={v}" for k, v in sorted(self.pending_by_category.items()))
+            print(f"  {YELLOW}○{RESET} test_posix: {len(self.pending)} pruebas fuera del computo ({_d})")
 
     def _validate_real_silicon(self):
         """Sección «Ensayo de silicio real (NVMe, AHCI/SATA, xHCI/USB, HDA)» de la suite."""
@@ -124,18 +124,18 @@ class PosixSuiteMixin:
             ("[SILICIO-HDA] controlador=SI codecs=1 identidad_por_verbos=SI", "Silicio HDA: identidad del códec por verbos"),
             ("identidad_por_verbos=SI vendor=0x000000001AF4", "Silicio HDA: VendorID real del códec"),
         ]
-        for patron, etiqueta in sil_checks:
+        for patron, label in sil_checks:
             if patron in sil_log:
-                print(f"  {GREEN}✓{RESET} {etiqueta:52} [PASS]")
-                self.results[etiqueta] = True
+                print(f"  {GREEN}✓{RESET} {label:52} [PASS]")
+                self.results[label] = True
             else:
-                print(f"  {RED}✗{RESET} {etiqueta:52} [FAIL]")
-                self.results[etiqueta] = False
+                print(f"  {RED}✗{RESET} {label:52} [FAIL]")
+                self.results[label] = False
         # Un veredicto FAIL con hardware presente invalida el arranque entero.
-        etiqueta_fail = "Silicio: sin [SILICIO-FAIL] con hardware presente"
+        fail_label = "Silicio: sin [SILICIO-FAIL] con hardware presente"
         if "[SILICIO-FAIL]" not in sil_log:
-            print(f"  {GREEN}✓{RESET} {etiqueta_fail:52} [PASS]")
-            self.results[etiqueta_fail] = True
+            print(f"  {GREEN}✓{RESET} {fail_label:52} [PASS]")
+            self.results[fail_label] = True
         else:
-            print(f"  {RED}✗{RESET} {etiqueta_fail:52} [FAIL]")
-            self.results[etiqueta_fail] = False
+            print(f"  {RED}✗{RESET} {fail_label:52} [FAIL]")
+            self.results[fail_label] = False

@@ -52,9 +52,9 @@ def _inventario() -> list[Variante]:
     inv: list[Variante] = []
     for n in ("t005_threads", "t017_exec_thread", "t018_futex_pi"):
         inv.append(_v(f"scripts/guest_probes/{n}.c", ("-O1", "-static", "-pthread"),
-                      "scripts/headless_runner.py (suite)"))
+                      "scripts/headless/suite_threads.py (suite)"))
     inv.append(_v("scripts/guest_probes/t237_iconv.c", ("-O1",),
-                  "scripts/headless_runner.py (suite; dinámico: usa la glibc de Portix)"))
+                  "scripts/headless/suite_glibc.py (suite; dinámico: usa la glibc de Portix)"))
     inv.append(_v("userland/c_linux/px-bench.c", ("-static", "-O2", "-pthread"),
                   "scripts/baseline.py (CI: línea base y perfil con KVM)"))
     return inv
@@ -79,7 +79,9 @@ FUERA = {
 # Guiones de shell que compilan C: cada orden gcc/$CC lleva -Werror.
 GUIONES_SHELL: tuple[str, ...] = ()   # desde T-222 ninguno (eran los de las sondas borradas)
 # Guiones de Python que compilan C: cada lista [gcc, …, "-o", …] lleva AVISOS_C o -Werror.
-GUIONES_PY = ("scripts/headless_runner.py", "scripts/baseline.py")
+# [T-272] La suite es el paquete scripts/headless/: entran todos sus módulos.
+GUIONES_PY = tuple(sorted(f"scripts/headless/{p.name}" for p in (RAIZ / "scripts" / "headless").glob("*.py"))) \
+    + ("scripts/baseline.py",)
 
 
 def _fuera(rel: str) -> str | None:

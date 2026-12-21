@@ -279,7 +279,7 @@ no es un bug de comportamiento: es una llamada que no existe.
   Cada modo imprime `[T035] modo=X inicio` y acaba en `[T035] PASS/ERROR modo=X fase=… esperado=…
   observado=…`; el anfitrión compara **etapas exactas y el código de salida del PID líder**.
 - **Cierre de grupo e hilos**: `scripts/probe_t031_b203.py` (8/8) y la sección `T-031` de
-  `headless_runner.py`.
+  `scripts/headless/suite_threads.py`.
 - **Referencia Linux**: los mismos fixtures compilados con glibc en el anfitrión, para distinguir «Portix
   está mal» de «el fixture está mal».
 

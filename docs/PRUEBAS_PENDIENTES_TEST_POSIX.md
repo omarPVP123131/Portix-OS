@@ -63,7 +63,7 @@ pasaron en las dos pasadas consecutivas **3860/3860/0** del MASTER-PASS del
 22-11-2026 (`/home/user/cert_p1.log`, `/home/user/cert_p2.log`). Nota: las
 cadenas de éxito imprimen la identidad registrada del arnés
 (`[TEST 2673] native rust calculator basic arithmetic verified` etc.,
-`headless_runner.py:6082`); una expectativa errónea del lote (`18/3-2 = 2` en
+`scripts/headless/posix_checks_4.py:352`); una expectativa errónea del lote (`18/3-2 = 2` en
 2675) se detectó en la primera pasada y se corrigió contra el comportamiento
 real de la CLI (`= 4`), sin tocar el programa.
 

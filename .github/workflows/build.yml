@@ -281,7 +281,7 @@ jobs:
           if-no-files-found: ignore
 
   # [2.2.0] Suite rápida (cada push y PR) en dos trozos paralelos
-  # (RAPIDA_TROZOS en headless_runner.py), en su propio job: en `imagenes`
+  # (RAPIDA_TROZOS en scripts/headless/common.py), en su propio job: en `imagenes`
   # iba detrás de la preparación, el arranque, el perfil y la red, y el run
   # de cada push tardaba 8,4 min (4,9 de suite). Con KVM, como la completa
   # (PORTIX_ACCEL=tcg la devuelve a TCG). No certifica.
@@ -401,7 +401,7 @@ jobs:
   # [2.1.1] Suite completa en trozos (headless_runner.py --chunk): cada uno
   # construye y arranca su propia VM con KVM, en paralelo con `imagenes`.
   # [2.2.0] Seis trozos repartidos con los tiempos medidos con KVM (ver TROZOS
-  # en headless_runner.py) y los target/ de cargo en caché: cada trozo recompila
+  # en scripts/headless/common.py) y los target/ de cargo en caché: cada trozo recompila
   # sólo lo que cambió.
   suite:
     name: Suite completa — ${{ matrix.trozo }}
@@ -427,7 +427,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: build/cache-pkgs
-          key: suite-pkgs-${{ matrix.trozo }}-${{ hashFiles('scripts/headless_runner.py', 'scripts/base_packages.py') }}
+          key: suite-pkgs-${{ matrix.trozo }}-${{ hashFiles('scripts/headless_runner.py', 'scripts/headless/**', 'scripts/base_packages.py') }}
           restore-keys: suite-pkgs-${{ matrix.trozo }}-
 
       - name: Suite (trozo ${{ matrix.trozo }})

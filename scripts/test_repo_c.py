@@ -101,10 +101,10 @@ class Inventario(unittest.TestCase):
         self.assertIn("scripts/baseline.py:", e[0])
 
     def test_guion_py_runner_sin_avisos_falla(self):
-        self.cambiar("scripts/headless_runner.py", '"-pthread", *AVISOS_C, "-o", _t017_bin', '"-pthread", "-o", _t017_bin')
+        self.cambiar("scripts/headless/suite_threads.py", '"-pthread", *AVISOS_C, "-o", _t017_bin', '"-pthread", "-o", _t017_bin')
         e = c.comprobar_guiones_py(self.tmp)
         self.assertEqual(len(e), 1, e)
-        self.assertIn("headless_runner.py:", e[0])
+        self.assertIn("suite_threads.py:", e[0])
 
     def test_guion_py_sin_compilar_no_cuenta(self):
         self.assertEqual(c._listas_gcc('x = [gcc, "--version"]\n')[0][1], '[gcc, "--version"]')
@@ -147,7 +147,7 @@ class Real(unittest.TestCase):
         self.assertEqual(c.comprobar(RAIZ), [])
 
     def test_los_guiones_usan_avisos(self):
-        for g in ("scripts/headless_runner.py", "scripts/baseline.py"):
+        for g in ("scripts/headless/common.py", "scripts/baseline.py"):
             self.assertIn("from repo_c import AVISOS as AVISOS_C", (RAIZ / g).read_text(encoding="utf-8"), g)
 
     def test_el_inventario_no_repite_variantes(self):

@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rust_source  # noqa: E402
+from headless.source import suite_source  # noqa: E402  [T-272] el runner es un paquete
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,7 +37,7 @@ class TransporteSerieT022(unittest.TestCase):
                 self.assertLess(drenar, soltar, f"{nombre} suelta el cerrojo antes de drenar")
 
     def test_suite_pauta_la_entrada_interactiva_larga(self):
-        fuente = (ROOT / "scripts/headless_runner.py").read_text(encoding="utf-8")
+        fuente = suite_source()
         self.assertIn('self.send_command_paced("x" * 4100)', fuente)
         inicio = fuente.index("def send_command_paced(")
         fin = fuente.index("\n    def ", inicio + 1)

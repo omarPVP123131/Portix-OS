@@ -54,7 +54,7 @@ sustituye todos los sellos del código (núcleo, userland, `Cargo.toml` y
 `Cargo.lock`, `build.py`) y respeta las menciones históricas («[2.1.0]»,
 «desde 2.1.0»); `--dry-run` enseña qué cambiaría y `--check` falla si queda
 algún sello de una versión anterior (lo ejecutan la CI y `check_repo.py`).
-`headless_runner.py` lee la versión de `version.rs`. La suite comprueba que
+La suite (`scripts/headless/common.py`) lee la versión de `version.rs`. La suite comprueba que
 todo coincide (`uname`, `run uname`, `cat /etc/os-release` y el TEST 2651 de
 `test_posix`).
 

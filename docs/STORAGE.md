@@ -41,7 +41,7 @@ llamadas de ficheros (syscall/)
 - `verify()` es el verificador de invariantes de cada sistema (`fs/mod.rs:170`). El de ext2 recuenta
   mapas de bits y contadores y recorre el árbol (`fs/ext2/vfs_impl.rs:135-140`); `vfs::verify_all` lo
   pasa a todos tras volcar lo pendiente (`drivers/storage/vfs/flush.rs:81-83`), y el runner contrasta el
-  resultado con `e2fsck -fn` del anfitrión (`scripts/headless_runner.py:1664-1675`).
+  resultado con `e2fsck -fn` del anfitrión (`scripts/headless/host_checks.py:397-400`).
 - Dos capacidades opcionales: `concurrent_metadata` (`fs/mod.rs:108`), que ext2 declara
   (`fs/ext2/vfs_impl.rs:10`) para que `stat` se sirva con el VFS compartido, y `solo_lectura`
   (`fs/mod.rs:112`), que declara la FAT (`fs/fat_adapter.rs:73`).

@@ -11,14 +11,18 @@ terminan la línea y falla si `headless_runner.py` espera un texto que empieza
 por ese trozo y sigue después: esa traza tiene que ir con `serial::line`.
 """
 import re
+import sys
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from headless.source import suite_source  # noqa: E402  [T-272] el runner es un paquete
 
 RAIZ = Path(__file__).resolve().parents[1]
 
 
 def trazas_partidas_que_la_suite_busca():
-    runner = (RAIZ / "scripts/headless_runner.py").read_text(encoding="utf-8")
+    runner = suite_source()
     literales = {m.group(1) for m in re.finditer(r'"((?:[^"\\]|\\.){6,})"', runner)}
     literales |= {m.group(1) for m in re.finditer(r"'((?:[^'\\]|\\.){6,})'", runner)}
     malas = []

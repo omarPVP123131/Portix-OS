@@ -24,8 +24,14 @@ import os
 import re
 import sys
 
+if __package__:
+    from .headless.source import suite_source
+else:
+    from headless.source import suite_source
+
 AQUI = os.path.dirname(os.path.abspath(__file__))
-RUNNER = os.path.join(AQUI, "headless_runner.py")
+# [T-272] Las tablas de reparto están en scripts/headless/common.py; los títulos, en todo el paquete.
+TABLES_FILE = os.path.join(AQUI, "headless", "common.py")
 ESPERADAS = 3305  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
@@ -205,12 +211,13 @@ ESPERADAS = 3305  # comprobaciones de la suite completa (la release exige todas)
 
 def cargar_tablas():
     """Tablas de reparto del runner sin importarlo (no arrastra QEMU)."""
-    fuente = open(RUNNER, encoding="utf-8").read()
+    with open(TABLES_FILE, encoding="utf-8") as f:
+        fuente = f.read()
     ns = {}
     for nombre in ("SECCIONES_RAPIDAS", "SECCIONES_RING3", "TROZOS", "RAPIDA_TROZOS"):
         m = re.search(rf"^{nombre} = ([\[{{].*?^[\]}}])", fuente, re.S | re.M)
         if not m:
-            raise SystemExit(f"no encuentro {nombre} en {RUNNER}")
+            raise SystemExit(f"no encuentro {nombre} en {TABLES_FILE}")
         exec(f"{nombre} = {m.group(1)}", ns)
     return ns
 
@@ -239,7 +246,7 @@ def comprobar_rapida():
 
 
 def secciones_del_runner():
-    fuente = open(RUNNER, encoding="utf-8").read()
+    fuente = suite_source()
     return sorted(set(re.findall(r'print\(f?"\\n\[\*\] Validating ([^"]+)"', fuente)))
 
 

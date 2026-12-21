@@ -21,12 +21,15 @@ inyecta un banner falso y el detector debe verlo.
 import ast
 import json
 import re
+import sys
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from headless.source import suite_source  # noqa: E402  [T-272] el runner es un paquete
+
 ROOT = Path(__file__).resolve().parent.parent
 DATOS = ROOT / "scripts" / "audit" / "banners.json"
-RUNNER = ROOT / "scripts" / "headless_runner.py"
 # [2.2.0] Todo el código Rust del núcleo y del userland (antes, tres ficheros
 # de la consola: así se colaban `[EPIC-3x-PASS]` en `portix-wl`). `test_posix`
 # no emite tokens *PASS*; sus `[TEST N]` se tratan en la etapa 2.
@@ -125,7 +128,7 @@ class RunnerNoAceptaBanners(unittest.TestCase):
     def test_runner_no_comprueba_banners_como_prueba(self):
         datos = cargar_datos()
         comandos_banner = set(datos["banners_nucleo"]["comandos"])
-        texto = RUNNER.read_text(encoding="utf-8", errors="replace")
+        texto = suite_source()
         culpables = []
         # una línea que lanza un comando de banner y espera un token *PASS*
         patron = re.compile(
@@ -317,12 +320,12 @@ class RotulosDelRunner(unittest.TestCase):
     """[T-106] Ningún PASS/OK de un programa propio vale sólo por aparecer."""
 
     def test_cada_rotulo_cumple_su_clase(self):
-        problemas = fallos_de_rotulos(RUNNER.read_text(encoding="utf-8"), cargar_datos())
+        problemas = fallos_de_rotulos(suite_source(), cargar_datos())
         self.assertEqual(problemas, [], "Rótulos del runner sin respaldo:\n  " + "\n  ".join(problemas))
 
     def test_el_alcance_no_esta_vacio(self):
         """Si el extractor dejara de ver las llamadas, el test pasaría sin mirar nada."""
-        n = len(comprobaciones_de_rotulo(RUNNER.read_text(encoding="utf-8")))
+        n = len(comprobaciones_de_rotulo(suite_source()))
         self.assertGreaterEqual(n, 60)
 
     # --- controles negativos: cada regla tiene que poder fallar -----------------

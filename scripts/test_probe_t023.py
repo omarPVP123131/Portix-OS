@@ -5,9 +5,11 @@ from pathlib import Path
 
 if __package__:
     from . import rust_source
+    from .headless.source import suite_source
     from .probe_t023_traces import conteos, valor_nodo
 else:
     import rust_source
+    from headless.source import suite_source
     from probe_t023_traces import conteos, valor_nodo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,7 +63,7 @@ class SondaT023(unittest.TestCase):
         self.assertIn("TRACE_ENABLED: AtomicBool = AtomicBool::new(false)", serial)
 
     def test_runner_acota_todos_los_consumidores_de_mmap(self):
-        fuente = (ROOT / "scripts/headless_runner.py").read_text(encoding="utf-8")
+        fuente = suite_source()
         regiones = (
             ("idx_t1b = self.get_log_len()", 'print("\\n[*] Validating T1c'),
             ("idx_tcc = self.get_log_len()", 'self.execute_and_verify("run /usr/bin/tcc -run'),

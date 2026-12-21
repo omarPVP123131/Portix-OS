@@ -203,6 +203,3 @@ userland/bin/pkg/src/espacio.rs: espacio
 userland/bin/pkg/src/presupuesto.rs: presupuesto
 userland/bin/pkg/src/sha256_estado.rs: estado
 userland/bin/recuperacion/src/main.rs: recuperacion
-userland/c_linux/px-banco.c: banco
-userland/linux-gui/compilar.sh: compilar
-userland/linux-gui/compilar_ecosistema.sh: compilar ecosistema

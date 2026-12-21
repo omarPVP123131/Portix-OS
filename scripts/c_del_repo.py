@@ -55,7 +55,7 @@ def _inventario() -> list[Variante]:
                       "scripts/headless_runner.py (suite)"))
     inv.append(_v("scripts/sondas/t237_iconv.c", ("-O1",),
                   "scripts/headless_runner.py (suite; dinámico: usa la glibc de Portix)"))
-    inv.append(_v("userland/c_linux/px-banco.c", ("-static", "-O2", "-pthread"),
+    inv.append(_v("userland/c_linux/px-bench.c", ("-static", "-O2", "-pthread"),
                   "scripts/linea_base.py (CI: línea base y perfil con KVM)"))
     return inv
 

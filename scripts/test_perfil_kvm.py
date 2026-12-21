@@ -43,7 +43,7 @@ class TestHistogramas(unittest.TestCase):
 
 
 class TestParticionRaiz(unittest.TestCase):
-    """[2.2.0] La carga forkexec copia px-banco en la partición ext2 raíz."""
+    """[2.2.0] La carga forkexec copia px-bench en la partición ext2 raíz."""
 
     def _mbr(self, entradas):
         import tempfile

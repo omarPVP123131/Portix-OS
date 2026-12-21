@@ -121,16 +121,16 @@ class Inventario(unittest.TestCase):
     @unittest.skipUnless(GCC, "sin gcc")
     def test_write_sin_mirar_falla_aunque_el_gcc_no_fortifique(self):
         # Lo que pilló la CI (gcc de Ubuntu): `write` con warn_unused_result solo con _FORTIFY_SOURCE.
-        rel = "userland/c_linux/px-banco.c"
+        rel = "userland/c_linux/px-bench.c"
         p = self.tmp / rel
         p.write_text(p.read_text(encoding="utf-8") + '\nvoid px_prueba_write(int fd) { write(fd, "x", 1); }\n',
                      encoding="utf-8")
         e = c.comprobar_compilacion(self.tmp)
         self.assertEqual(len(e), 1, e)           # un error por variante, con o sin FORTIFY del gcc
-        self.assertIn("userland/c_linux/px-banco.c", e[0])
+        self.assertIn("userland/c_linux/px-bench.c", e[0])
         self.assertIn("unused-result", e[0])
         # La pasada con FORTIFY lo ve sea cual sea el gcc (el de Debian no fortifica por defecto).
-        v = next(x for x in c.INVENTARIO if x.fichero == "userland/c_linux/px-banco.c")
+        v = next(x for x in c.INVENTARIO if x.fichero == "userland/c_linux/px-bench.c")
         rc, err = c.compilar(v, c.FORTIFY + c.AVISOS, GCC, self.tmp)
         self.assertNotEqual(rc, 0)
         self.assertIn("unused-result", err)

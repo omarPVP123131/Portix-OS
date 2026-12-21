@@ -6,7 +6,7 @@ Flujo verificado dentro de Portix OS (Ring 3, sin cruce desde el anfitrión):
   1. Instala el SDK gráfico Debian trixie (`gcc-14`, `libc6-dev`, `binutils`,
      `pkgconf`, `libwayland-dev`, `libwayland-bin`, `wayland-protocols`,
      `libcairo2-dev`, `libgtk-4-dev`, `dbus`, `dbus-bin`) conservando `/bin/gcc`.
-  2. Ejecuta `/usr/src/linux-gui/compilar.sh` dentro de Portix OS:
+  2. Ejecuta `/usr/src/linux-gui/build.sh` dentro de Portix OS:
      - `wayland-scanner` genera `xdg-shell-client-protocol.{h,c}`
      - `pkg-config` resuelve `wayland-client`, `cairo` y `gtk4`
      - `x86_64-linux-gnu-gcc-14 -O2 -Wall -Wextra -Werror` compila y enlaza
@@ -150,7 +150,7 @@ def preparar_paquetes_http() -> None:
         if origen.is_file():
             shutil.copy2(origen, pkg_dir / b)
     gui_dir = ROOT / "userland" / "linux-gui"
-    for f in ("portix_wayland_cairo.c", "portix_gtk4_studio.c", "Makefile", "compilar.sh"):
+    for f in ("portix_wayland_cairo.c", "portix_gtk4_studio.c", "Makefile", "build.sh"):
         shutil.copy2(gui_dir / f, pkg_dir / f)
 
 
@@ -225,12 +225,12 @@ def main() -> int:
         idx = r.get_log_len()
         r.send_command("run /bin/busybox mkdir -p /usr/src/linux-gui /usr/local/bin")
         r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=20)
-        for fname in ("portix_wayland_cairo.c", "portix_gtk4_studio.c", "Makefile", "compilar.sh"):
+        for fname in ("portix_wayland_cairo.c", "portix_gtk4_studio.c", "Makefile", "build.sh"):
             idx = r.get_log_len()
             r.send_command(f"run /bin/curl -o /usr/src/linux-gui/{fname} http://10.0.2.2:8000/{fname}")
             r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=30)
         idx = r.get_log_len()
-        r.send_command("run /bin/busybox chmod 755 /usr/src/linux-gui/compilar.sh")
+        r.send_command("run /bin/busybox chmod 755 /usr/src/linux-gui/build.sh")
         r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=20)
 
         # ── 1. Instalación del SDK gráfico C (GCC-14 + Wayland + Cairo + GTK4) ─
@@ -261,7 +261,7 @@ def main() -> int:
         # ── 2-3. Compilación nativa en Ring 3 de ambas apps gráficas Linux ────
         t0_comp = time.monotonic()
         idx = r.get_log_len()
-        r.send_command("run /bin/busybox sh /usr/src/linux-gui/compilar.sh")
+        r.send_command("run /bin/busybox sh /usr/src/linux-gui/build.sh")
         fin_comp, _ = r.wait_for_pattern("[RUN] de vuelta en la consola",
                                          start_idx=idx, timeout=420)
         dt_comp = time.monotonic() - t0_comp

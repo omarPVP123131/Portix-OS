@@ -5,8 +5,8 @@
 #   3) EGL/GLES2 (Mesa llvmpipe) con GCC-14      -> /usr/local/bin/portix-egl-studio
 set -e
 # Cada bloque (Qt6, SDL2, EGL) se mide aunque falle otro anterior: un fallo se
-# anota en FALLOS y el guion termina con rc=1 tras intentar los tres (T-109).
-FALLOS=""
+# anota en FAILURES y el guion termina con rc=1 tras intentar los tres (T-109).
+FAILURES=""
 
 export PATH=/usr/bin:/bin
 export CC=/usr/bin/x86_64-linux-gnu-gcc-14
@@ -33,7 +33,7 @@ if /usr/bin/cmake --build "$BUILD/qt6" -j1; then
     echo "[ECO-BUILD] compilado $OUT/portix-qt6-studio ($(/bin/busybox wc -c < "$OUT/portix-qt6-studio") bytes)"
     /usr/bin/readelf -d "$OUT/portix-qt6-studio" | /bin/busybox grep NEEDED
 else
-    FALLOS="$FALLOS qt6"
+    FAILURES="$FAILURES qt6"
     # Diagnóstico: los contadores del relleno perezoso de mmap de fichero
     # (T-179: una página de biblioteca que no se pudo leer quedaba a cero y el
     # hijo de uv_spawn de AutoMoc moría con 127). Sin el trazador de llamadas:
@@ -51,7 +51,7 @@ if /usr/bin/meson setup "$BUILD/sdl2" "$SRC/meson-sdl2" && /usr/bin/meson compil
     echo "[ECO-BUILD] compilado $OUT/portix-sdl2-studio ($(/bin/busybox wc -c < "$OUT/portix-sdl2-studio") bytes)"
     /usr/bin/readelf -d "$OUT/portix-sdl2-studio" | /bin/busybox grep NEEDED
 else
-    FALLOS="$FALLOS sdl2"
+    FAILURES="$FAILURES sdl2"
 fi
 
 # ── 3. EGL/GLES2 con GCC-14 directo ──────────────────────────────────────────
@@ -63,11 +63,11 @@ if /usr/bin/x86_64-linux-gnu-gcc-14 -O2 -Wall -Wextra \
     echo "[ECO-BUILD] compilado $OUT/portix-egl-studio ($(/bin/busybox wc -c < "$OUT/portix-egl-studio") bytes)"
     /usr/bin/readelf -d "$OUT/portix-egl-studio" | /bin/busybox grep NEEDED
 else
-    FALLOS="$FALLOS egl"
+    FAILURES="$FAILURES egl"
 fi
 
-if [ -n "$FALLOS" ]; then
-    echo "[ECO-BUILD-FALLO]$FALLOS"
+if [ -n "$FAILURES" ]; then
+    echo "[ECO-BUILD-FALLO]$FAILURES"
     exit 1
 fi
 echo "[ECO-BUILD-OK] ecosistema Qt6/CMake + SDL2/Meson + EGL compilado dentro de Portix OS"

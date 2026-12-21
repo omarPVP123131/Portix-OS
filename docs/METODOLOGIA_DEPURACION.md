@@ -100,8 +100,8 @@ Referencias medidas en este proyecto (TCG, host modesto):
 | `pkg install` local | 180 s | 2-3 s |
 | `pkg deb-add` (red real) | 500 s | 57-62 s |
 | `pkg install musl-dev` (222 ficheros en ext2) | 420 s | 5 s |
-| compilacion base (compilar.sh) | 600 s | ~2 min |
-| compilacion ecosistema (compilar_ecosistema.sh) | 7200 s | >34 min y sigue |
+| compilacion base (build.sh) | 600 s | ~2 min |
+| compilacion ecosistema (build_ecosystem.sh) | 7200 s | >34 min y sigue |
 | silencio de compilador en TCG | - | hasta 355 s sin imprimir |
 
 Un silencio dentro del presupuesto NO se toca. Un silencio que lo rebasa

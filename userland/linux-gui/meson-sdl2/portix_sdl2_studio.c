@@ -65,11 +65,11 @@ int main(int argc, char *argv[]) {
              * una escena mínima cuyo byte azul (248/21) difiere del
              * clear (42/59) en cualquier muestreo. */
             SDL_SetRenderDrawColor(ren, 56, 189, 248, 255);
-            SDL_Rect barra = { 0, 0, 420, 32 };
-            SDL_RenderFillRect(ren, &barra);
+            SDL_Rect bar = { 0, 0, 420, 32 };
+            SDL_RenderFillRect(ren, &bar);
             SDL_SetRenderDrawColor(ren, 250, 204, 21, 255);
-            SDL_Rect caja = { 48, 72, 324, 140 };
-            SDL_RenderFillRect(ren, &caja);
+            SDL_Rect box = { 48, 72, 324, 140 };
+            SDL_RenderFillRect(ren, &box);
             SDL_RenderPresent(ren);
         }
         SDL_Delay(16);

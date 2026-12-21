@@ -45,7 +45,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 IMG = RAIZ / "build" / "dist" / "portix.img"
 LOGS = RAIZ / "build" / "logs"
 PROMPT = "root@portix:"
-BANCO_INVITADO = "/root/px-banco"
+BANCO_INVITADO = "/root/px-bench"
 
 # (nombre, orden en la consola, texto que marca el final, plazo en s). Sin texto
 # de final se teclea además un Intro vacío: la consola lo atiende (y escribe el
@@ -64,7 +64,7 @@ CARGAS = [
      "run sh -c 'echo 0 > /proc/sys/portix/console_batch_us && /bin/portix-bench tuberia 2000; "
      "echo 1000 > /proc/sys/portix/console_batch_us'", "[TUBERIA", 300),
     # [2.2.0] La misma, con cada proceso fijado a una CPU: cada espera era un
-    # `hlt` despertado por IPI (lo que acababa haciendo px-banco en la línea base).
+    # `hlt` despertado por IPI (lo que acababa haciendo px-bench en la línea base).
     # Sin y con el sondeo antes de dormir (/proc/sys/portix/pipe_poll_us), en la
     # misma VM: la CI alterna Intel y AMD y sólo así la comparación es justa.
     ("tuberia_cruzada_sin_sondeo",
@@ -72,13 +72,13 @@ CARGAS = [
     ("tuberia_cruzada",
      "run sh -c 'echo 100 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench tuberia 2000 cruzada'", "[TUBERIA", 300),
     # [2.2.0] fork + execve + waitpid con el reparto de execve por fases
-    # (/proc/perfil_exec): primero /bin/true (9 KiB) y luego el px-banco de la
+    # (/proc/perfil_exec): primero /bin/true (9 KiB) y luego el px-bench de la
     # línea base (estático de glibc, ~900 KiB), que se copia en /root de la
     # copia del disco (T-029: no va en la imagen). Las dos van en un aviso.
     ("forkexec_true", "run portix-bench forkexec 200", "[FORKEXEC-", 300),
     ("forkexec", f"run portix-bench forkexec 200 {BANCO_INVITADO} --nada", "[FORKEXEC-", 300),
     # [2.2.0] La misma, larga, con muestras del RIP de las dos CPU por el monitor
-    # (`info registers -a` cada ~2 ms): en qué función se va la vida de px-banco
+    # (`info registers -a` cada ~2 ms): en qué función se va la vida de px-bench
     # (código de usuario sin syscalls ni fallos de página) con KVM.
     ("forkexec_muestras", f"run portix-bench forkexec 1500 {BANCO_INVITADO} --nada", "[FORKEXEC-", 300),
     ("test_posix", "run test_posix", "ALL POSIX TESTS COMPLETED", 900),
@@ -109,7 +109,7 @@ CARGAS = [
     # [2.2.0] munmap del padre antes y después de unos fork (sólo en local).
     ("munmap_muestras", "run portix-bench escala 200000 munmap", "[ESCALA] fin", 300),
     # Va en el aviso de `fichero` (cupo de 10 avisos por paso).
-    # [2.2.0] 16 MiB en bloques de 64 KiB + fsync (lo que mide px-banco), con el
+    # [2.2.0] 16 MiB en bloques de 64 KiB + fsync (lo que mide px-bench), con el
     # reparto del tiempo entre el ext2 y el IDE (/proc/perfil_disco).
     ("fichero", "run portix-bench fichero 16 2", "[FICHERO] fin", 300),
 ]
@@ -137,13 +137,13 @@ def particion_raiz(img: Path) -> int | None:
 
 
 def inyectar_banco(disco: Path, tmp: Path) -> str:
-    """Compila px-banco como la línea base y lo deja en BANCO_INVITADO del disco."""
+    """Compila px-bench como la línea base y lo deja en BANCO_INVITADO del disco."""
     import linea_base
-    binario = tmp / "px-banco"
+    binario = tmp / "px-bench"
     try:
         linea_base.compilar_banco(binario)
     except (SystemExit, subprocess.CalledProcessError, OSError) as e:
-        return f"no se pudo compilar px-banco: {e}"
+        return f"no se pudo compilar px-bench: {e}"
     debugfs = shutil.which("debugfs") or next((x for x in ("/sbin/debugfs", "/usr/sbin/debugfs") if os.path.exists(x)), None)
     off = particion_raiz(disco)
     if not debugfs or off is None:
@@ -155,7 +155,7 @@ def inyectar_banco(disco: Path, tmp: Path) -> str:
     errores = [x for x in r.stderr.splitlines() if x.strip() and not x.startswith("debugfs ")]
     if r.returncode or errores:
         return f"debugfs: {errores[:2]}"
-    return f"px-banco ({binario.stat().st_size} bytes) en {BANCO_INVITADO}"
+    return f"px-bench ({binario.stat().st_size} bytes) en {BANCO_INVITADO}"
 KVM_STATS = ["exits", "io_exits", "mmio_exits", "halt_exits", "halt_wakeup",
              "irq_exits", "irq_window_exits", "insn_emulation", "signal_exits",
              "request_irq_exits", "hypercalls", "pf_taken", "tlb_flush"]
@@ -563,7 +563,7 @@ def main() -> int:
                     lineas.append(f"{titulo}: " + ", ".join(
                         f"{k}={v}" + (f" ({v / vueltas:.2f}/vuelta)" if vueltas else "") for k, v in c.most_common(10)))
             if muestreo:
-                usuario_elf = tmp / "px-banco" if nombre.startswith("forkexec") else RAIZ / "build" / "rootfs-ext2" / "bin" / "portix-bench"
+                usuario_elf = tmp / "px-bench" if nombre.startswith("forkexec") else RAIZ / "build" / "rootfs-ext2" / "bin" / "portix-bench"
                 lineas += informe_muestras(muestreo.muestras, usuario_elf, RAIZ / "build" / "dist" / "kernel.elf")
             if nombre.startswith(("tuberia", "forkexec", "meta")) or nombre in ("syscall", "fichero", "escala", "munmap", "munmap_muestras", "bifurcar"):
                 for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC|META|ESCALA)[^\n]*", vm.texto(ini)):

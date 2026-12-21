@@ -17,8 +17,8 @@ serie, como se distribuye, y con `process_traces` a 0):
 - KVM si el anfitrión lo tiene (`-cpu host`) y TCG si no (`--accel tcg` lo
   fuerza).
 
-En los tres corre el **mismo binario estático**, `px-banco`
-(`userland/c_linux/px-banco.c`, ABI de Linux). El script lo compila con el gcc
+En los tres corre el **mismo binario estático**, `px-bench`
+(`userland/c_linux/px-bench.c`, ABI de Linux). El script lo compila con el gcc
 del anfitrión y comprueba su SHA-256 dentro de Alpine y Debian. No va en la
 imagen de Portix (T-029): Portix lo descarga del anfitrión con `curl` y lo
 ejecuta desde `/root`.
@@ -26,15 +26,15 @@ ejecuta desde `/root`.
 | | Portix | Alpine | Debian |
 |---|---|---|---|
 | Imagen | `build/dist/portix.img` | `alpine-virt-3.25.0` (ISO, SHA-256 fijada) | `debian-13-nocloud-amd64-20261130-2678` (SHA-512 fijada) |
-| De dónde sale `px-banco` | HTTP del anfitrión → `/root` | disco ext2 aparte (IDE) | disco ext2 aparte (IDE) |
+| De dónde sale `px-bench` | HTTP del anfitrión → `/root` | disco ext2 aparte (IDE) | disco ext2 aparte (IDE) |
 | Dónde escribe la prueba de E/S | su raíz ext2 (IDE) | ese disco ext2 (controlador ext4 de Linux) | ese disco ext2 (controlador ext4 de Linux) |
 
 Debian se prepara una vez con `debugfs`, sin montar nada: se enmascara el
 asistente de primer arranque y la consola serie entra como root. Alpine entra
 como root sin contraseña, y Portix arranca ya en una consola de root.
 
-Cada medida de `px-banco` repite su operación durante 300 ms, cinco veces, y da
-la **mediana** del coste por operación (o de MB/s). Fuera de `px-banco` se
+Cada medida de `px-bench` repite su operación durante 300 ms, cinco veces, y da
+la **mediana** del coste por operación (o de MB/s). Fuera de `px-bench` se
 miden:
 
 - **Arranque:** desde que arranca QEMU hasta que la consola acepta órdenes. Es
@@ -59,15 +59,15 @@ Desde T-220 tampoco puede fallar en silencio:
 - cada sistema con error da una anotación `::error` y el script sale 1, también
   con `--ci`: el paso queda en rojo (no frena la release, que sigue con
   `continue-on-error`);
-- la medida de Portix espera `BANCO-FIN` o `BANCO-ERROR`: px-banco sale al primer
+- la medida de Portix espera `BANCO-FIN` o `BANCO-ERROR`: px-bench sale al primer
   fallo, y esperar sólo `BANCO-FIN` colgaba la medida una hora;
 - `build/linea_base/<sistema>_consola.log` guarda la consola según llega, y el
-  script dice por dónde va (arranque, prompt, descarga, px-banco).
+  script dice por dónde va (arranque, prompt, descarga, px-bench).
 
-Portix descarga px-banco con `curl`, que lo guarda 0644; desde T-189 `execve`
+Portix descarga px-bench con `curl`, que lo guarda 0644; desde T-189 `execve`
 exige el permiso de ejecución, así que el script hace `chmod 755` antes de
 lanzarlo (la medida `fork` + `execve` lo necesita). En Alpine y Debian, el disco
-de px-banco se busca por su etiqueta (`findfs LABEL=BANCO`): Linux sondea los
+de px-bench se busca por su etiqueta (`findfs LABEL=BANCO`): Linux sondea los
 discos en paralelo y `sda` y `sdb` no siempre salen en el mismo orden.
 
 ## Resultados
@@ -328,7 +328,7 @@ ejecución:
 | tubería: ida y vuelta | 21,1 µs | 19,3 µs | 0 → 0 |
 | el resto | igual (dentro de ±12 %, ruido) | | 0 |
 
-En total, la serie durante `px-banco` baja de 1 165 941 bytes a 1 807. Con
+En total, la serie durante `px-bench` baja de 1 165 941 bytes a 1 807. Con
 TCG un byte por el UART es barato. `fork`+`execve` apenas cambia: su coste
 está en cargar el ELF, no en la serie.
 
@@ -411,7 +411,7 @@ UART vacío). Lo que manda ahora es lo mismo que sin trazas: el disco IDE
 
 ## Límites de la medida
 
-- **Trazas serie de Portix.** Durante `px-banco`, Portix escribe 1,2 MB de
+- **Trazas serie de Portix.** Durante `px-bench`, Portix escribe 1,2 MB de
   trazas por la serie (`PROC:`, `[FORK]`, `[T-005]`, `SCHED[…]` por cada
   proceso e hilo); los Linux no escriben nada. Esas trazas forman parte de
   Portix tal como se distribuye y la suite depende de ellas, así que cuentan

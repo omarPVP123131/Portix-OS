@@ -11,7 +11,7 @@ SALIDA = """\
 BANCO-INICIO version=2 ms=300 reps=5
 BANCO-INFO reloj_res_ns=1 reloj_paso_ns=10000000 cpus=2
 BANCO syscall_getppid mediana=108.7 min=103.1 max=116.2 unidad=ns ops=2750720
-PROC: exit PID=7 name='/root/px-banco' code=0
+PROC: exit PID=7 name='/root/px-bench' code=0
 BANCO fork_wait mediana=85.9 min=84.9 max=86.4 unidad=us ops=3502
 BANCO escribir_fichero_fsync mediana=88.9 min=84.2 max=94.1 unidad=MB/s ops=1280
 BANCO-FIN
@@ -68,7 +68,7 @@ class Analisis(unittest.TestCase):
                               "irq0_reinyectados": 15}, "titulo": "Portix"}
         c = lb.disco_por_ciclo(d)
         self.assertEqual((c["reloj_s"], c["tsc_s"]), (2.1, 2.0))
-        self.assertIn("reloj durante px-banco: 2.100 s frente a 2.000 s del TSC (+100 ms); ticks compensados 15, "
+        self.assertIn("reloj durante px-bench: 2.100 s frente a 2.000 s del TSC (+100 ms); ticks compensados 15, "
                       "reinyectados descontados 15", lb.texto_disco([d]))
         r = {"titulo": "Portix", "ritmo_fsync": f}
         self.assertIn("4 fsync: ciclo 110.0 ms", lb.texto_disco([r]))
@@ -92,7 +92,7 @@ class Analisis(unittest.TestCase):
         # 37 bytes (la línea PROC: y su salto) entre syscall_getppid y fork_wait, en 3502 ops
         r = lb.serie_por_op(SALIDA)
         self.assertEqual(r["syscall_getppid"], round(len(SALIDA.split("BANCO syscall")[0].encode()) / 2750720, 1))
-        self.assertEqual(r["fork_wait"], round(len("\nPROC: exit PID=7 name='/root/px-banco' code=0\n") / 3502, 1))
+        self.assertEqual(r["fork_wait"], round(len("\nPROC: exit PID=7 name='/root/px-bench' code=0\n") / 3502, 1))
 
     def test_accesos_por_op(self):
         def uart(texto):
@@ -191,7 +191,7 @@ class Analisis(unittest.TestCase):
         self.assertIn("| Medida | Portix | Portix sin trazas |\n", t)
         self.assertEqual(len({l.count("|") for l in t.strip().splitlines()}), 1)
 
-    def test_medidas_coinciden_con_px_banco(self):
+    def test_measures_match_px_bench(self):
         with open(lb.FUENTE, encoding="utf-8") as f:
             fuente = f.read()
         for clave, _, _ in lb.MEDIDAS:
@@ -218,7 +218,7 @@ class T220(unittest.TestCase):
         lb.LIMITE_FIN = None
 
     def test_esperar_cualquiera_de_varias_marcas(self):
-        # px-banco sale al primer fallo con BANCO-ERROR: esperar sólo BANCO-FIN
+        # px-bench sale al primer fallo con BANCO-ERROR: esperar sólo BANCO-FIN
         # colgaba la medida de Portix una hora (3600 s) en la CI.
         vm = _vm_falsa(b"BANCO fork_wait ...\nBANCO-ERROR execve errno=127\n")
         t0 = lb.time.monotonic()
@@ -247,7 +247,7 @@ class T220(unittest.TestCase):
     def test_resumen_ci_da_error_visible(self):
         import contextlib
         import io
-        datos = {"aceleracion": "kvm", "qemu": "QEMU", "anfitrion_cpu": "x", "px_banco_sha256": "0" * 64,
+        datos = {"aceleracion": "kvm", "qemu": "QEMU", "anfitrion_cpu": "x", "px_bench_sha256": "0" * 64,
                  "ms": 300, "reps": 5,
                  "resultados": [{"sistema": "alpine", "error": "sin medir: límite global de 1800 s agotado"}]}
         salida = io.StringIO()
@@ -264,9 +264,9 @@ class T220(unittest.TestCase):
     def test_error_de_varias_lineas_es_una_sola_anotacion(self):
         import contextlib
         import io
-        datos = {"aceleracion": "kvm", "qemu": "QEMU", "anfitrion_cpu": "x", "px_banco_sha256": "0" * 64,
+        datos = {"aceleracion": "kvm", "qemu": "QEMU", "anfitrion_cpu": "x", "px_bench_sha256": "0" * 64,
                  "ms": 300, "reps": 5,
-                 "resultados": [{"sistema": "portix", "error": "px-banco no terminó: a\r\nBANCO-ERROR x 100%\n"}]}
+                 "resultados": [{"sistema": "portix", "error": "px-bench no terminó: a\r\nBANCO-ERROR x 100%\n"}]}
         salida = io.StringIO()
         viejo = os.environ.pop("GITHUB_STEP_SUMMARY", None)
         try:
@@ -276,15 +276,15 @@ class T220(unittest.TestCase):
             if viejo is not None:
                 os.environ["GITHUB_STEP_SUMMARY"] = viejo
         linea = [l for l in salida.getvalue().splitlines() if l.startswith("::error")]
-        self.assertEqual(linea, ["::error title=linea base portix::px-banco no terminó: a%0ABANCO-ERROR x 100%25%0A"])
+        self.assertEqual(linea, ["::error title=linea base portix::px-bench no terminó: a%0ABANCO-ERROR x 100%25%0A"])
 
-    def test_portix_da_permiso_de_ejecucion_a_px_banco(self):
+    def test_portix_grants_exec_permission_to_px_bench(self):
         # curl guarda 0644 y execve exige +x desde T-189: sin el chmod, fork+execve falla.
         with open(lb.__file__, encoding="utf-8") as f:
             fuente = f.read()
-        self.assertIn('consola("run chmod 755 /root/px-banco"', fuente)
-        self.assertLess(fuente.index("run chmod 755 /root/px-banco"),
-                        fuente.index('f"run /root/px-banco /root {ms} {reps}"'))
+        self.assertIn('consola("run chmod 755 /root/px-bench"', fuente)
+        self.assertLess(fuente.index("run chmod 755 /root/px-bench"),
+                        fuente.index('f"run /root/px-bench /root {ms} {reps}"'))
 
     def test_linux_busca_el_disco_por_su_etiqueta(self):
         # sda/sdb no son estables (sondeo en paralelo): Debian montó su raíz como sdb1.

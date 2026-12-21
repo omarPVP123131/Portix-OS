@@ -8,8 +8,8 @@ binarios Debian trixie sin modificar:
      (getcwd con longitud Linux) vía script servido por HTTP.
   1. SDK del ecosistema instalado con `pkg deb-add` (CMake, Meson, Ninja,
      Qt6, SDL2, EGL/GLES, GTK4, D-Bus, GCC-14) sin tocar `/bin/gcc`.
-  2. Compilación base del Hito 1 (`compilar.sh`: Wayland/Cairo + GTK4).
-  3. Compilación del ecosistema (`compilar_ecosistema.sh`): Qt6 Widgets
+  2. Compilación base del Hito 1 (`build.sh`: Wayland/Cairo + GTK4).
+  3. Compilación del ecosistema (`build_ecosystem.sh`): Qt6 Widgets
      con CMake+Ninja+AUTOMOC, SDL2 con Meson+Ninja, EGL/GLES2 con GCC-14;
      `readelf` muestra los DT_NEEDED reales. El éxito de CMake/Meson
      ejerce además setpgid/getpgid (109/121) de la Fase A.
@@ -89,7 +89,7 @@ def preparar_paquetes_http() -> None:
             shutil.copy2(origen, pkg_dir / b)
     gui_dir = ROOT / "userland" / "linux-gui"
     for f in ("portix_wayland_cairo.c", "portix_gtk4_studio.c", "Makefile",
-              "compilar.sh", "compilar_ecosistema.sh", "portix_egl_studio.c"):
+              "build.sh", "build_ecosystem.sh", "portix_egl_studio.c"):
         shutil.copy2(gui_dir / f, pkg_dir / f)
     for sub, files in (("cmake-qt6", ("CMakeLists.txt", "main.cpp",
                                       "studio_window.h", "studio_window.cpp",
@@ -276,7 +276,7 @@ def main() -> int:
         run_espera(r, "run /bin/busybox mkdir -p /usr/src/linux-gui/cmake-qt6 "
                       "/usr/src/linux-gui/meson-sdl2 /usr/local/bin", 20)
         for fname in ("portix_wayland_cairo.c", "portix_gtk4_studio.c", "Makefile",
-                      "compilar.sh", "compilar_ecosistema.sh", "portix_egl_studio.c",
+                      "build.sh", "build_ecosystem.sh", "portix_egl_studio.c",
                       "cmake-qt6/CMakeLists.txt", "cmake-qt6/main.cpp",
                       "cmake-qt6/portix-toolchain.cmake",
                       "cmake-qt6/studio_window.h", "cmake-qt6/studio_window.cpp",
@@ -285,8 +285,8 @@ def main() -> int:
             destino = f"/tmp/{fname}" if fname.startswith("prueba_faseA") \
                 else f"/usr/src/linux-gui/{fname}"
             run_espera(r, f"run /bin/curl -o {destino} http://10.0.2.2:8000/{fname}", 120)
-        run_espera(r, "run /bin/busybox chmod 755 /usr/src/linux-gui/compilar.sh "
-                      "/usr/src/linux-gui/compilar_ecosistema.sh /tmp/prueba_faseA.sh", 20)
+        run_espera(r, "run /bin/busybox chmod 755 /usr/src/linux-gui/build.sh "
+                      "/usr/src/linux-gui/build_ecosystem.sh /tmp/prueba_faseA.sh", 20)
 
         # ── 0. Fase A en invitado: shebang + getcwd ─────────────────────
         t_fa = run_espera(r, "run /bin/busybox sh /tmp/prueba_faseA_run.sh", 30)
@@ -336,7 +336,7 @@ def main() -> int:
 
         # ── 2. Compilación base del Hito 1 (regresión) ──────────────────
         fin, t_base = _ejecutar_sincronizado(
-            r, "run /bin/busybox sh /usr/src/linux-gui/compilar.sh", 600)
+            r, "run /bin/busybox sh /usr/src/linux-gui/build.sh", 600)
         v["2_compilacion_base"] = (
             fin and "[GUI-BUILD-OK]" in t_base
             and "compilado /usr/local/bin/portix-wl-studio" in t_base
@@ -349,7 +349,7 @@ def main() -> int:
         # ── 3. Compilación del ecosistema (CMake/Qt6, Meson/SDL2, EGL) ──
         t0 = time.monotonic()
         fin, t_eco = _ejecutar_sincronizado(
-            r, "run /bin/busybox sh /usr/src/linux-gui/compilar_ecosistema.sh", 7200)
+            r, "run /bin/busybox sh /usr/src/linux-gui/build_ecosystem.sh", 7200)
         dt = time.monotonic() - t0
         for line in t_eco.splitlines():
             if any(k in line for k in ("[ECO-BUILD", "NEEDED", "error:", "Error", "FAILED")):

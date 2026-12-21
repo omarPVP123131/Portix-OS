@@ -3459,7 +3459,7 @@ class PortixHeadlessRunner:
         self.check_pattern(f"nucleos_en_linea: {n_smp}", f"T-025: {n_smp} nucleos en linea (BSP + AP arrancados de verdad)", start_idx=idx_smp, timeout=2.0)
         # [2.2.0] Caché activa en todas las CPU: un AP sale de INIT-SIPI con CR0.CD y
         # CR0.NW puestos y, hasta que el trampolín los limpió, corría sin caché (con
-        # KVM, la vida de px-banco --nada en un AP costaba ~760 µs). /proc/smp da el
+        # KVM, la vida de px-bench --nada en un AP costaba ~760 µs). /proc/smp da el
         # CR0 de cada CPU y marca "(SIN CACHE)" si quedó alguno de los dos bits.
         # Cada CR0 entero (8 cifras) con PG=1 y CD=NW=0, es decir, empezando por 8 o 9,
         # sin "(SIN CACHE)" ni otra CPU detrás. No se ancla al fin de línea: la CI

@@ -77,7 +77,7 @@ utilizando sin modificar la cadena oficial de Debian `trixie` (`amd64`):
 | `/usr/src/linux-gui/portix_wayland_cairo.c` | `userland/linux-gui/portix_wayland_cairo.c` | Cliente C Wayland nativo (`xdg-shell`, `wl_output` v3, `memfd` + `wl_shm_pool_resize`, doble búfer ARGB8888, Cairo 2D, teclado + botones de ratón) |
 | `/usr/src/linux-gui/portix_gtk4_studio.c` | `userland/linux-gui/portix_gtk4_studio.c` | Aplicación C GTK 4 (`GtkApplication` `org.portix.Gtk4Studio`, `GtkCssProvider`, `GtkProgressBar`, botones, teclado y telemetría `GDBusConnection` `:1.x`) |
 | `/usr/src/linux-gui/Makefile` | `userland/linux-gui/Makefile` | Construcción con GNU Make, `wayland-scanner`, `pkg-config` y `x86_64-linux-gnu-gcc-14` |
-| `/usr/src/linux-gui/compilar.sh` | `userland/linux-gui/compilar.sh` | Guion autónomo (`-O2 -Wall -Wextra -Werror`) + inspección `readelf` de `PT_INTERP` y `DT_NEEDED` |
+| `/usr/src/linux-gui/build.sh` | `userland/linux-gui/build.sh` | Guion autónomo (`-O2 -Wall -Wextra -Werror`) + inspección `readelf` de `PT_INTERP` y `DT_NEEDED` |
 
 ### Uso interactivo dentro de Portix OS
 
@@ -88,7 +88,7 @@ run pkg deb-add libgtk-4-dev dbus dbus-bin fonts-cantarell librsvg2-common gsett
 run /usr/bin/glib-compile-schemas /usr/share/glib-2.0/schemas
 
 # 2. Compilar ambas aplicaciones gráficas dentro de Portix OS
-run /bin/bash /usr/src/linux-gui/compilar.sh
+run /bin/bash /usr/src/linux-gui/build.sh
 
 # 3. Iniciar bus D-Bus de sesión y ejecutar cada aplicación en portix-wm
 run portix-bus
@@ -96,7 +96,7 @@ run portix-wm --wayland-exec /usr/local/bin/portix-wl-studio
 run portix-wm --wayland-exec /usr/local/bin/portix-gtk4-studio
 ```
 
-`compilar.sh` usa bash y las órdenes de la base (coreutils, grep); no hace falta busybox. Los
+`build.sh` usa bash y las órdenes de la base (coreutils, grep); no hace falta busybox. Los
 pasos 1 y 2 se probaron así en QEMU con `99a44b4` (T-150): los dos binarios compilan y enlazan.
 Las sondas `scripts/sonda_compilar_gui_linux.py` y `scripts/sonda_ecosistema_gui_linux.py` siguen
 lanzándolo con `busybox sh`, que también vale: el guion no usa nada propio de bash.

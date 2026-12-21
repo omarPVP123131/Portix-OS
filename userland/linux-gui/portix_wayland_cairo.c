@@ -354,16 +354,16 @@ static void kb_keymap(void *data, struct wl_keyboard *kb, uint32_t fmt, int fd, 
         close(fd);
     }
 }
-static void kb_enter(void *data, struct wl_keyboard *kb, uint32_t ser,
+static void kb_enter(void *data, struct wl_keyboard *kb, uint32_t serial,
                      struct wl_surface *s, struct wl_array *keys) {
-    (void)data; (void)kb; (void)ser; (void)s; (void)keys;
+    (void)data; (void)kb; (void)serial; (void)s; (void)keys;
 }
-static void kb_leave(void *data, struct wl_keyboard *kb, uint32_t ser, struct wl_surface *s) {
-    (void)data; (void)kb; (void)ser; (void)s;
+static void kb_leave(void *data, struct wl_keyboard *kb, uint32_t serial, struct wl_surface *s) {
+    (void)data; (void)kb; (void)serial; (void)s;
 }
-static void kb_key(void *data, struct wl_keyboard *kb, uint32_t ser,
+static void kb_key(void *data, struct wl_keyboard *kb, uint32_t serial,
                    uint32_t time, uint32_t key, uint32_t state) {
-    (void)kb; (void)ser; (void)time;
+    (void)kb; (void)serial; (void)time;
     struct App *app = data;
     if (state != WL_KEYBOARD_KEY_STATE_PRESSED) {
         return;
@@ -382,9 +382,9 @@ static void kb_key(void *data, struct wl_keyboard *kb, uint32_t ser,
         app->running = false;
     }
 }
-static void kb_modifiers(void *data, struct wl_keyboard *kb, uint32_t ser,
+static void kb_modifiers(void *data, struct wl_keyboard *kb, uint32_t serial,
                          uint32_t dep, uint32_t lat, uint32_t lock, uint32_t grp) {
-    (void)data; (void)kb; (void)ser; (void)dep; (void)lat; (void)lock; (void)grp;
+    (void)data; (void)kb; (void)serial; (void)dep; (void)lat; (void)lock; (void)grp;
 }
 static const struct wl_keyboard_listener keyboard_listener = {
     .keymap = kb_keymap,
@@ -394,15 +394,15 @@ static const struct wl_keyboard_listener keyboard_listener = {
     .modifiers = kb_modifiers,
 };
 
-static void ptr_enter(void *data, struct wl_pointer *p, uint32_t ser,
+static void ptr_enter(void *data, struct wl_pointer *p, uint32_t serial,
                       struct wl_surface *s, wl_fixed_t sx, wl_fixed_t sy) {
-    (void)p; (void)ser; (void)s;
+    (void)p; (void)serial; (void)s;
     struct App *app = data;
     app->pointer_x = wl_fixed_to_int(sx);
     app->pointer_y = wl_fixed_to_int(sy);
 }
-static void ptr_leave(void *data, struct wl_pointer *p, uint32_t ser, struct wl_surface *s) {
-    (void)data; (void)p; (void)ser; (void)s;
+static void ptr_leave(void *data, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) {
+    (void)data; (void)p; (void)serial; (void)s;
 }
 static void ptr_motion(void *data, struct wl_pointer *p, uint32_t time,
                        wl_fixed_t sx, wl_fixed_t sy) {
@@ -411,9 +411,9 @@ static void ptr_motion(void *data, struct wl_pointer *p, uint32_t time,
     app->pointer_x = wl_fixed_to_int(sx);
     app->pointer_y = wl_fixed_to_int(sy);
 }
-static void ptr_button(void *data, struct wl_pointer *p, uint32_t ser,
+static void ptr_button(void *data, struct wl_pointer *p, uint32_t serial,
                        uint32_t time, uint32_t button, uint32_t state) {
-    (void)p; (void)ser; (void)time;
+    (void)p; (void)serial; (void)time;
     struct App *app = data;
     if (button != BTN_LEFT || state != WL_POINTER_BUTTON_STATE_PRESSED) {
         return;

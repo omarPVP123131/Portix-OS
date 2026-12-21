@@ -3,8 +3,8 @@
 
 Los tres sistemas arrancan en la MISMA máquina virtual (QEMU `pc`, 512 MiB,
 2 vCPU, disco IDE, e1000 con red de usuario, consola serie; KVM si el anfitrión
-lo ofrece y, si no, TCG) y ejecutan el MISMO binario estático, `px-banco`
-(userland/c_linux/px-banco.c, ABI de Linux), compilado aquí con el gcc del
+lo ofrece y, si no, TCG) y ejecutan el MISMO binario estático, `px-bench`
+(userland/c_linux/px-bench.c, ABI de Linux), compilado aquí con el gcc del
 anfitrión. El binario no va en la imagen de Portix (T-029: Portix no distribuye
 utilidades propias en C):
   * Portix lo descarga por HTTP del anfitrión (`curl`, 10.0.2.2) a /root, y lo
@@ -28,7 +28,7 @@ Deja build/linea_base/resultados.json y la tabla en Markdown (también en
 build/linea_base/tabla.md).
 
 `portix-no-traces` es la misma imagen con `/proc/sys/portix/process_traces` a 0
-antes de px-banco: las trazas de procesos ([FORK], PROC: exit, SCHED…) siguen
+antes de px-bench: las trazas de procesos ([FORK], PROC: exit, SCHED…) siguen
 en dmesg pero no pasan por el UART, que con KVM cuesta una salida de la VM por
 byte. La diferencia entre las dos columnas es lo que cuestan esas trazas.
 """
@@ -55,7 +55,7 @@ import qemu_console  # [2.2.0] consola de Portix por virtio-console
 from c_del_repo import AVISOS as AVISOS_C  # [T-216] -Wall -Wextra -Werror
 
 RAIZ = Path(__file__).resolve().parent.parent
-FUENTE = RAIZ / "userland" / "c_linux" / "px-banco.c"
+FUENTE = RAIZ / "userland" / "c_linux" / "px-bench.c"
 SALIDA = RAIZ / "build" / "linea_base"
 CACHE = Path(os.environ.get("PORTIX_CACHE_BASE", "/var/tmp/cache-base")) / "linea-base"
 
@@ -73,7 +73,7 @@ DEBIAN = {
               "693bc7effe1e90977ae2c7df6efcdbb5b5651e1309243fde5eb4495eb98f4c02",
 }
 
-# Medidas de px-banco: (nombre, descripción, ¿más es mejor?)
+# Medidas de px-bench: (nombre, descripción, ¿más es mejor?)
 MEDIDAS = [
     ("syscall_getppid", "syscall vacía (`getppid`)", False),
     ("cpuid", "instrucción `cpuid` desde Ring 3 (salida a la VM con KVM)", False),
@@ -101,7 +101,7 @@ def log(msg):
 # ── análisis (probado en scripts/test_linea_base.py) ──────────────────────────
 
 def analizar_banco(texto):
-    """Medidas `BANCO …` de una salida de px-banco (la última de cada nombre)."""
+    """Medidas `BANCO …` de una salida de px-bench (la última de cada nombre)."""
     res = {}
     for m in _RE_BANCO.finditer(texto):
         res[m.group(1)] = {"mediana": float(m.group(2)), "min": float(m.group(3)),
@@ -138,7 +138,7 @@ def analizar_fsyncs(texto):
 
 
 def ritmo_fsync(antes, despues, hz):
-    """Ritmo del bucle de escribir + `fsync` con los `fsync` que hizo px-banco
+    """Ritmo del bucle de escribir + `fsync` con los `fsync` que hizo px-bench
     (los de `despues` que no estaban en `antes`): mediana y máximo, en ms, de
     lo que va de un `fsync` al siguiente (un ciclo), de lo que dura el `fsync`,
     de su vaciado y del hueco entre ellos (escribir, abrir, cerrar y usuario).
@@ -181,8 +181,8 @@ def diferencia(antes, despues):
 
 
 def disco_por_ciclo(r):
-    """Lo que hizo el disco durante px-banco, por cada ciclo de «escribir 16 MiB
-    + fsync» (casi toda la E/S de px-banco es ésa): vaciados de la caché del
+    """Lo que hizo el disco durante px-bench, por cada ciclo de «escribir 16 MiB
+    + fsync» (casi toda la E/S de px-bench es ésa): vaciados de la caché del
     disco y lo que tardaron, y lo escrito y lo que tardó. Portix lo cuenta en
     /proc/perfil_disco; Linux, en /sys/block/<dev>/stat. `None` si no hay datos."""
     medida = r.get("banco", {}).get("escribir_fichero_fsync", {})
@@ -190,7 +190,7 @@ def disco_por_ciclo(r):
     ciclos = ops / 256 if ops else 0
     if not ciclos:
         return None
-    # Lo que dura un ciclo según la mediana de px-banco (16 MiB a tantos MB/s).
+    # Lo que dura un ciclo según la mediana de px-bench (16 MiB a tantos MB/s).
     ciclo_ms = 16 / medida["mediana"] * 1000 if medida.get("mediana") else 0
     if r.get("perfil_disco"):
         d = r["perfil_disco"]
@@ -208,7 +208,7 @@ def disco_por_ciclo(r):
                 "ext2_truncar_ms": ms(d.get("ext2_ciclos_truncar", 0)),
                 "ext2_volcados": d.get("ext2_volcados", 0) / ciclos,
                 "ext2_volcado_ms": ms(d.get("ext2_ciclos_volcado", 0)),
-                # El reloj frente al TSC durante px-banco (sin `tsc_ahora`, núcleo antiguo).
+                # El reloj frente al TSC durante px-bench (sin `tsc_ahora`, núcleo antiguo).
                 "reloj_s": d.get("reloj_ns", 0) / 1e9, "tsc_s": d.get("tsc_ahora", 0) / hz,
                 "ticks_perdidos": d.get("irq0_perdidos", 0), "ticks_reinyectados": d.get("irq0_reinyectados", 0)}
     if r.get("stat_bloque"):
@@ -242,12 +242,12 @@ def texto_disco(resultados):
                           f"vaciado {f['vaciado_med']:.1f} (máx {f['vaciado_max']:.1f}), entre fsync "
                           f"{f['hueco_med']:.1f} (máx {f['hueco_max']:.1f}); primeros ciclos {f['primeros']}")
         if c and c.get("tsc_s"):
-            partes.append(f"  {r.get('titulo', r.get('sistema'))}, reloj durante px-banco: {c['reloj_s']:.3f} s "
+            partes.append(f"  {r.get('titulo', r.get('sistema'))}, reloj durante px-bench: {c['reloj_s']:.3f} s "
                           f"frente a {c['tsc_s']:.3f} s del TSC ({(c['reloj_s'] - c['tsc_s']) * 1000:+.0f} ms); "
                           f"ticks compensados {c['ticks_perdidos']}, reinyectados descontados {c['ticks_reinyectados']}")
     if not partes:
         return ""
-    return "Disco durante px-banco, por ciclo de escribir 16 MiB + fsync:\n" + "\n".join(partes) + "\n"
+    return "Disco durante px-bench, por ciclo de escribir 16 MiB + fsync:\n" + "\n".join(partes) + "\n"
 
 
 def analizar_meminfo(texto):
@@ -412,10 +412,10 @@ def preparar_debian(qcow2):
 
 
 def disco_banco(binario, destino):
-    """Disco ext2 de 64 MiB con px-banco en la raíz (para Alpine y Debian)."""
+    """Disco ext2 de 64 MiB con px-bench en la raíz (para Alpine y Debian)."""
     with tempfile.TemporaryDirectory() as d:
-        shutil.copy2(binario, Path(d) / "px-banco")
-        os.chmod(Path(d) / "px-banco", 0o755)
+        shutil.copy2(binario, Path(d) / "px-bench")
+        os.chmod(Path(d) / "px-bench", 0o755)
         subprocess.run(["mke2fs", "-q", "-F", "-t", "ext2", "-L", "BANCO", "-d", d, str(destino), "64M"],
                        check=True)
 
@@ -538,24 +538,24 @@ def _linux_comun(vm, res, disco_dev, ms, reps, espera):
     # sondea los discos en paralelo y sda/sdb pueden salir cambiados (Debian montó
     # su raíz como sdb1, y el mount de /dev/sdb falló). `disco_dev` queda de reserva.
     ok, t = vm.orden(f"modprobe ext4 2>/dev/null; d=$(findfs LABEL=BANCO 2>/dev/null || echo {disco_dev}); "
-                     "echo DISCO=$d; mkdir -p /mnt/b && mount -t ext4 $d /mnt/b && sha256sum /mnt/b/px-banco",
+                     "echo DISCO=$d; mkdir -p /mnt/b && mount -t ext4 $d /mnt/b && sha256sum /mnt/b/px-bench",
                      timeout=60)
     m = re.search(r"DISCO=(/dev/\w+)", t)
     disco_dev = m.group(1) if m else disco_dev
     res["disco_banco"] = disco_dev
     res["sha256_invitado"] = (re.search(r"\b([0-9a-f]{64})\b", t) or [None, None])[1]
     if not res["sha256_invitado"]:
-        res["error"] = f"no se montó el disco de px-banco ({disco_dev}): " + t[-300:]
+        res["error"] = f"no se montó el disco de px-bench ({disco_dev}): " + t[-300:]
         return
     dev = disco_dev.rsplit("/", 1)[-1]
     _, t0 = vm.orden(f"cat /sys/block/{dev}/stat", timeout=30)
-    ok, t = vm.orden(f"/mnt/b/px-banco /mnt/b {ms} {reps}", timeout=1800)
+    ok, t = vm.orden(f"/mnt/b/px-bench /mnt/b {ms} {reps}", timeout=1800)
     _, t1 = vm.orden(f"cat /sys/block/{dev}/stat", timeout=30)
     res["stat_bloque"] = diferencia(analizar_stat_bloque(t0), analizar_stat_bloque(t1))
     res["banco"] = analizar_banco(t)
     res["info"] = analizar_info(t)
     if "BANCO-FIN" not in t:
-        res["error"] = "px-banco no terminó: " + (re.search(r"BANCO-ERROR.*", t) or [t[-300:]])[0]
+        res["error"] = "px-bench no terminó: " + (re.search(r"BANCO-ERROR.*", t) or [t[-300:]])[0]
 
 
 def medir_alpine(iso, disco, accel, ms, reps, espera):
@@ -602,7 +602,7 @@ def medir_debian(base, disco, accel, ms, reps, espera, tmp):
     return res
 
 
-# Registro serie de Portix durante px-banco (lo fija main con --salida).
+# Registro serie de Portix durante px-bench (lo fija main con --salida).
 SALIDA_SERIE = None
 # --accesos: traza de QEMU con los accesos a dispositivos (sólo Portix; frena la VM).
 ACCESOS = False
@@ -712,10 +712,10 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
                                                     capture_output=True, text=True).stdout.strip()
     except Exception:
         res["version"] = "Portix"
-    # Servidor HTTP del anfitrión con sólo px-banco (10.0.2.2:<puerto> desde el invitado).
+    # Servidor HTTP del anfitrión con sólo px-bench (10.0.2.2:<puerto> desde el invitado).
     servir = Path(tmp) / ("http" if traces else "http-no-traces")
     servir.mkdir()
-    shutil.copy2(binario, servir / "px-banco")
+    shutil.copy2(binario, servir / "px-bench")
 
     class Silencioso(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a):
@@ -762,14 +762,14 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
         _, t = consola("cat /proc/meminfo", "MemAvailable", 60)
         res["meminfo"] = analizar_meminfo(t)
         vm.esperar(prompt, vm.largo() - 200, 10)
-        ok, t = consola(f"run curl -o /root/px-banco http://10.0.2.2:{puerto}/px-banco",
+        ok, t = consola(f"run curl -o /root/px-bench http://10.0.2.2:{puerto}/px-bench",
                         "guardado exitosamente", 600)
         if not ok:
-            return {**res, "error": "no se pudo descargar px-banco: " + t[-300:]}
+            return {**res, "error": "no se pudo descargar px-bench: " + t[-300:]}
         # [T-220] curl lo guarda 0644 y, desde T-189, execve exige el permiso de
         # ejecución: sin esto, la medida fork+execve fallaba (EACCES en el hijo).
-        consola("run chmod 755 /root/px-banco", prompt, 60)
-        log(f"{res['sistema']}: px-banco descargado")
+        consola("run chmod 755 /root/px-bench", prompt, 60)
+        log(f"{res['sistema']}: px-bench descargado")
         if not traces:
             # Sólo dmesg para las trazas de procesos; se comprueba leyendo el nodo.
             # Se sincroniza con la línea de salida "\nTRAZAS", no con el eco de la orden
@@ -786,11 +786,11 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
                 return {**res, "error": "no se pudo poner process_traces a 0: " + t[-300:]}
         _, t0 = consola("cat /proc/perfil_disco", "ext2_bloques_directos", 60)
         inicio_banco = vm.largo()
-        log(f"{res['sistema']}: px-banco en marcha")
-        # [T-220] También BANCO-ERROR: px-banco sale al primer fallo, y esperar sólo
+        log(f"{res['sistema']}: px-bench en marcha")
+        # [T-220] También BANCO-ERROR: px-bench sale al primer fallo, y esperar sólo
         # BANCO-FIN colgaba la línea base una hora (el paso de CI se cortaba sin resultado).
-        ok, t = consola(f"run /root/px-banco /root {ms} {reps}", ("BANCO-FIN", "BANCO-ERROR"), 3600)
-        log(f"{res['sistema']}: px-banco " + ("terminó" if "BANCO-FIN" in t else "falló o no terminó"))
+        ok, t = consola(f"run /root/px-bench /root {ms} {reps}", ("BANCO-FIN", "BANCO-ERROR"), 3600)
+        log(f"{res['sistema']}: px-bench " + ("terminó" if "BANCO-FIN" in t else "falló o no terminó"))
         if ok and "BANCO-FIN" in t:
             _, t1 = consola("cat /proc/perfil_disco", "ext2_bloques_directos", 60)
             antes, despues = analizar_perfil_disco(t0), analizar_perfil_disco(t1)
@@ -808,7 +808,7 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
                 serial_log = serial_log.with_name(serial_log.stem + "_no_traces" + serial_log.suffix)
             serial_log.write_text(t, errors="replace")
         if not ok:
-            res["error"] = "px-banco no terminó: " + (re.search(r"BANCO-ERROR.*", t) or [t[-300:]])[0]
+            res["error"] = "px-bench no terminó: " + (re.search(r"BANCO-ERROR.*", t) or [t[-300:]])[0]
     finally:
         vm.cerrar()
         srv.shutdown()
@@ -848,9 +848,9 @@ def main():
         LIMITE_FIN = time.monotonic() + args.limite
     SALIDA_SERIE = args.salida / "portix_serial.log"
     ACCESOS = args.accesos
-    binario = args.salida / "px-banco"
+    binario = args.salida / "px-bench"
     sha, gcc = compilar_banco(binario)
-    log(f"px-banco {binario.stat().st_size} B sha256={sha[:16]}… ({gcc}); aceleración {nombre_accel}")
+    log(f"px-bench {binario.stat().st_size} B sha256={sha[:16]}… ({gcc}); aceleración {nombre_accel}")
     resultados = []
     with tempfile.TemporaryDirectory(prefix="linea-base-") as tmp:
         disco = Path(tmp) / "banco.img"
@@ -888,7 +888,7 @@ def main():
                                     text=True).stdout.splitlines()[0],
              "anfitrion_cpu": next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo")
                                     if l.startswith("model name")), ""),
-             "px_banco_sha256": sha, "gcc": gcc, "ms": args.ms, "reps": args.reps, "resultados": resultados}
+             "px_bench_sha256": sha, "gcc": gcc, "ms": args.ms, "reps": args.reps, "resultados": resultados}
     (args.salida / "resultados.json").write_text(json.dumps(datos, indent=2, ensure_ascii=False) + "\n")
     tabla = tabla_markdown(resultados)
     (args.salida / "tabla.md").write_text(tabla)
@@ -906,7 +906,7 @@ def main():
 def resumen_ci(datos, tabla):
     """Tabla en el resumen del job y en una anotación (legible sin permisos)."""
     cab = (f"Línea base {datos['aceleracion'].upper()} — {datos['qemu']}; CPU {datos['anfitrion_cpu']}; "
-           f"px-banco {datos['px_banco_sha256'][:12]}, {datos['ms']} ms × {datos['reps']}")
+           f"px-bench {datos['px_bench_sha256'][:12]}, {datos['ms']} ms × {datos['reps']}")
     ruta = os.environ.get("GITHUB_STEP_SUMMARY")
     if ruta:
         with open(ruta, "a", encoding="utf-8") as f:

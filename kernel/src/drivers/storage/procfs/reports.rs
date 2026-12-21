@@ -200,7 +200,7 @@ pub(super) fn disk_profile() -> String {
     s.push_str(&format!("ext2_bloques_directos {}\n", e::READ_DIRECT_BLOCKS.load(Relaxed)));
     // [2.2.0] El reloj frente al TSC: entre dos lecturas, CLOCK_MONOTONIC
     // debe avanzar lo mismo que el TSC (la línea base lo compara alrededor de
-    // px-banco), y los ticks compensados y los reinyectados que se descontaron.
+    // px-bench), y los ticks compensados y los reinyectados que se descontaron.
     let clock = crate::time::pit::monotonic_ns();
     s.push_str(&format!("reloj_ns {}\ntsc_ahora {}\n", clock, crate::syscall::exec_profile::tsc()));
     s.push_str(&format!("irq0_perdidos {}\nirq0_reinyectados {}\n",

@@ -18,9 +18,9 @@ GTK_LIBS    := $(shell $(PKG_CONFIG) --libs gtk4)
 
 .PHONY: all wayland gtk4 eco clean
 
-# Ecosistema (Qt6/CMake, SDL2/Meson, EGL): ver compilar_ecosistema.sh
+# Ecosistema (Qt6/CMake, SDL2/Meson, EGL): ver build_ecosystem.sh
 eco:
-	/bin/busybox sh compilar_ecosistema.sh
+	/bin/busybox sh build_ecosystem.sh
 
 all: wayland gtk4
 

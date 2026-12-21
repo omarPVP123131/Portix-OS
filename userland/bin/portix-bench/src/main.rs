@@ -102,10 +102,10 @@ fn carga_cpu(segundos: u64) -> i32 {
 // ─────────────────────────────────────────────────────────────────────────────
 /// [2.2.0] `portix-bench tuberia N [cruzada]`: N idas y vueltas de 1 byte
 /// entre dos procesos por dos tuberías (como `tuberia_ida_vuelta` de
-/// px-banco). Para el perfil con KVM (`scripts/perfil_kvm.py`), que reparte las
+/// px-bench). Para el perfil con KVM (`scripts/perfil_kvm.py`), que reparte las
 /// salidas de la VM entre las N vueltas; imprime ciclos TSC, no tiempo.
 /// `cruzada`: el padre fijado a la CPU 0 y el hijo a la 1, el caso en que cada
-/// espera era un `hlt` despertado por IPI (lo que px-banco acababa haciendo en
+/// espera era un `hlt` despertado por IPI (lo que px-bench acababa haciendo en
 /// la línea base). El hijo contesta con su número de CPU para comprobarlo.
 fn pipe_round_trips(n: u64, cross: bool) -> i32 {
     use portix_rt::syscall::{sys_pipe, sys_read, sys_write, sys_close, sys_sched_setaffinity, sys_getcpu};
@@ -790,7 +790,7 @@ fn perfil_vida(si: bool) {
 }
 
 /// [2.2.0] `forkexec [N] [ruta [args...]]`: por defecto /bin/true; con ruta se
-/// ejecuta ese binario (p. ej. `/root/px-banco --nada`, lo que mide la línea
+/// ejecuta ese binario (p. ej. `/root/px-bench --nada`, lo que mide la línea
 /// base contra Alpine). Al final, el reparto medio de cada fase del núcleo.
 fn estres_forkexec(ciclos: u64, argv_prog: *const *const u8, nargs: usize) -> i32 {
     let mut ruta_v: Vec<u8> = Vec::new();
@@ -1184,7 +1184,7 @@ fn linux_syscall3(nr: u64, a1: u64, a2: u64, a3: u64) -> i64 {
     r as i64
 }
 
-/// [2.2.0] Operaciones de metadatos de la línea base (las de px-banco), en
+/// [2.2.0] Operaciones de metadatos de la línea base (las de px-bench), en
 /// ciclos TSC por operación, sobre `<dir>/meta.fijo`: stat, open+close y crear
 /// y borrar un fichero vacío. Con `perfil_kvm.py --carga meta_muestras` el
 /// monitor toma además muestras del RIP: en qué funciones del núcleo se van.
@@ -1290,7 +1290,7 @@ fn syscall_breakdown(n: u64) -> i32 {
         return 1;
     }
     // [2.2.0] Una instrucción CPUID desde Ring 3 (hoja 0): con KVM es una salida
-    // de la VM. glibc hace ~43 por proceso al arrancar (la vida de px-banco).
+    // de la VM. glibc hace ~43 por proceso al arrancar (la vida de px-bench).
     let cpuid = {
         let mut mejor = u64::MAX;
         for _ in 0..5 {
@@ -1369,7 +1369,7 @@ fn leer_perfil_disco() -> [u64; 34] {
     v
 }
 
-/// [2.2.0] Escribe `mib` MiB en bloques de 64 KiB + fsync (como px-banco en la
+/// [2.2.0] Escribe `mib` MiB en bloques de 64 KiB + fsync (como px-bench en la
 /// línea base) y reparte el tiempo: cada fase medida desde Ring 3 y, dentro de
 /// ella, los contadores del ext2 y del IDE (/proc/perfil_disco).
 fn file_write_breakdown(mib: usize, vueltas: u32) -> i32 {

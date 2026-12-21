@@ -112,7 +112,7 @@ los métodos siguen el orden del original. Cada módulo define una clase de mét
   - Pasan las 913 pruebas del anfitrión (6 omitidas, como antes).
   - `code_order.py`, `live_code.py` y `check_semantics.py` también pasan.
   - `merge_chunks.py` sigue repartiendo las 36 secciones en los 6 trozos, y las 14 de la rápida en 2.
-- **Suite completa en la CI:** pendiente.
+- **Suite completa en la CI:** **3305/3305/0**, run 50909670505, `5af2b32`, con todos los jobs al primer intento.
 
 ## Resultado
 

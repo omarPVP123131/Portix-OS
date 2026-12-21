@@ -37,7 +37,7 @@ fn get_arg(idx: usize, argc: i32, argv: *const *const u8) -> Option<String> {
     }
 }
 
-fn existe(path: &str) -> bool {
+fn exists(path: &str) -> bool {
     let mut p = Vec::with_capacity(path.len() + 1);
     p.extend_from_slice(path.as_bytes());
     p.push(0);
@@ -47,7 +47,7 @@ fn existe(path: &str) -> bool {
     true
 }
 
-fn nombre_programa(argc: i32, argv: *const *const u8) -> String {
+fn program_name(argc: i32, argv: *const *const u8) -> String {
     let prog = get_arg(0, argc, argv).unwrap_or(String::from("gcc"));
     match prog.rsplit('/').next() {
         Some(n) if !n.is_empty() => String::from(n),
@@ -62,7 +62,7 @@ fn version(prog: &str) {
     println!("Soportado: fuente.c unico, -o, -O*, -W*, -g, -std=* (ignorados), -E/-S no; C++ no.");
 }
 
-fn ayuda(prog: &str) {
+fn help(prog: &str) {
     println!("Uso: {} [opciones] fuente.c [-o salida]", prog);
     println!("  -o <archivo>     binario ELF64 de salida (por defecto /tmp/a.out)");
     println!("  -v, --version    identidad del controlador y del compilador real");
@@ -71,7 +71,7 @@ fn ayuda(prog: &str) {
 }
 
 /// Ejecuta `portix-cc fuente -o salida` sustituyendo este proceso (`execve`).
-fn ejecutar_pcc(src: &str, out: &str) -> i32 {
+fn run_pcc(src: &str, out: &str) -> i32 {
     let mut a0 = Vec::from(PCC.as_bytes()); a0.push(0);
     let mut a1 = Vec::from(src.as_bytes()); a1.push(0);
     let a2 = b"-o\0";
@@ -84,22 +84,22 @@ fn ejecutar_pcc(src: &str, out: &str) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
-    let prog = nombre_programa(argc, argv);
+    let prog = program_name(argc, argv);
     let es_cpp = prog.contains("g++") || prog.contains("c++");
 
     let mut out_file = String::from("/tmp/a.out");
-    let mut fuentes: Vec<String> = Vec::new();
-    let mut no_soportadas: Vec<String> = Vec::new();
-    let mut pedir_version = false;
-    let mut pedir_ayuda = false;
+    let mut sources: Vec<String> = Vec::new();
+    let mut unsupported: Vec<String> = Vec::new();
+    let mut want_version = false;
+    let mut want_help = false;
 
     let mut i = 1;
     while i < argc as usize {
         let Some(arg) = get_arg(i, argc, argv) else { i += 1; continue; };
         if arg == "-v" || arg == "--version" || arg == "-dumpversion" {
-            pedir_version = true;
+            want_version = true;
         } else if arg == "--help" || arg == "-h" {
-            pedir_ayuda = true;
+            want_help = true;
         } else if arg == "-o" {
             i += 1;
             match get_arg(i, argc, argv) {
@@ -108,42 +108,42 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             }
         } else if arg == "-c" || arg == "-S" || arg == "-E" || arg == "-shared" || arg == "-static-pie"
             || arg.starts_with("-l") || arg.starts_with("-L") || arg.starts_with("-I") {
-            no_soportadas.push(arg);
+            unsupported.push(arg);
         } else if arg.starts_with('-') {
             // -O2, -Wall, -g, -std=c99, -DFOO, -fno-..., -m64, -static, -pedantic…: inofensivas.
         } else {
-            fuentes.push(arg);
+            sources.push(arg);
         }
         i += 1;
     }
 
-    if pedir_version { version(&prog); return 0; }
-    if pedir_ayuda || (fuentes.is_empty() && no_soportadas.is_empty()) {
-        ayuda(&prog);
-        return if pedir_ayuda { 0 } else { 1 };
+    if want_version { version(&prog); return 0; }
+    if want_help || (sources.is_empty() && unsupported.is_empty()) {
+        help(&prog);
+        return if want_help { 0 } else { 1 };
     }
     if es_cpp {
         println!("{}: error: Portix OS no tiene compilador de C++; portix-cc solo compila C.", prog);
         println!("{}: (no se genera ningun binario; antes este comando fingia compilar)", prog);
         return 1;
     }
-    if !no_soportadas.is_empty() {
-        println!("{}: error: opciones no soportadas por portix-cc: {}", prog, no_soportadas.join(" "));
+    if !unsupported.is_empty() {
+        println!("{}: error: opciones no soportadas por portix-cc: {}", prog, unsupported.join(" "));
         println!("{}: PCC compila y enlaza un fuente C completo en un paso (sin objetos ni bibliotecas externas)", prog);
         return 1;
     }
-    if fuentes.len() > 1 {
-        println!("{}: error: portix-cc acepta un unico fichero fuente por invocacion ({} recibidos: {})", prog, fuentes.len(), fuentes.join(" "));
+    if sources.len() > 1 {
+        println!("{}: error: portix-cc acepta un unico fichero fuente por invocacion ({} recibidos: {})", prog, sources.len(), sources.join(" "));
         return 1;
     }
-    let src = &fuentes[0];
+    let src = &sources[0];
     if !src.ends_with(".c") {
         println!("{}: error: '{}' no es un fuente C (.c); ensamblador, objetos y C++ no estan soportados", prog, src);
         return 1;
     }
-    if !existe(PCC) {
+    if !exists(PCC) {
         println!("{}: error: falta {} (instale el paquete gcc-toolchain con `pkg install gcc-toolchain`)", prog, PCC);
         return 1;
     }
-    ejecutar_pcc(src, &out_file)
+    run_pcc(src, &out_file)
 }

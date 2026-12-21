@@ -46,7 +46,7 @@ fn build_dns_query(host: &str, qtype: u16) -> Vec<u8> {
 }
 
 /// Extrae el primer RDATA de tipo `qtype` y longitud `rdlen` de una respuesta DNS real.
-fn parse_dns_answer(rx: &[u8], qtype: u16, rdlen_esperado: usize) -> Option<Vec<u8>> {
+fn parse_dns_answer(rx: &[u8], qtype: u16, expected_rdlen: usize) -> Option<Vec<u8>> {
     let n = rx.len();
     if n < 12 || rx[0] != 0x13 || rx[1] != 0x37 { return None; }
     if (rx[3] & 0x0F) != 0 { return None; } // RCODE != 0 (NXDOMAIN, SERVFAIL...)
@@ -70,7 +70,7 @@ fn parse_dns_answer(rx: &[u8], qtype: u16, rdlen_esperado: usize) -> Option<Vec<
         let rtype = ((rx[off] as u16) << 8) | rx[off + 1] as u16;
         let rdlen = ((rx[off + 8] as usize) << 8) | rx[off + 9] as usize;
         off += 10;
-        if rtype == qtype && rdlen == rdlen_esperado && off + rdlen <= n {
+        if rtype == qtype && rdlen == expected_rdlen && off + rdlen <= n {
             return Some(rx[off..off + rdlen].to_vec());
         }
         off += rdlen;
@@ -108,7 +108,7 @@ fn resolve_dns_aaaa(sock: &UdpSocket, host: &str, dns6: [u8; 16]) -> Option<[u8;
 }
 
 /// ¿Cabeceras recibidas y cuerpo completo segun Content-Length?
-fn respuesta_completa(r: &[u8]) -> bool {
+fn response_complete(r: &[u8]) -> bool {
     let sep = match r.windows(4).position(|w| w == b"\r\n\r\n") { Some(p) => p, None => return false };
     let cab = core::str::from_utf8(&r[..sep]).unwrap_or("");
     let cl = cab.lines().find_map(|l| { let (k, v) = l.split_once(':')?; if k.eq_ignore_ascii_case("content-length") { v.trim().parse::<usize>().ok() } else { None } });
@@ -117,17 +117,17 @@ fn respuesta_completa(r: &[u8]) -> bool {
 
 /// `--udp-eco-local=PUERTO`: un datagrama a 127.0.0.1:PUERTO y otro a [::1]:PUERTO desde el
 /// mismo socket ligado a PUERTO; ambos deben volver por el bucle local del nucleo con su origen real.
-fn udp_eco_local(puerto: u16) -> i32 {
+fn udp_eco_local(port: u16) -> i32 {
     use portix_rt::net::UdpSocket;
-    let s = match UdpSocket::bind([0, 0, 0, 0], puerto) { Ok(s) => s, Err(e) => { println!("[CURL-UDP-FAIL] bind: {}", e); return 1; } };
+    let s = match UdpSocket::bind([0, 0, 0, 0], port) { Ok(s) => s, Err(e) => { println!("[CURL-UDP-FAIL] bind: {}", e); return 1; } };
     let mut buf = [0u8; 64];
-    if let Err(e) = s.send_to(b"PORTIX-UDP-LOOP-V4", [127, 0, 0, 1], puerto) { println!("[CURL-UDP-FAIL] sendto 127.0.0.1: {}", e); return 1; }
+    if let Err(e) = s.send_to(b"PORTIX-UDP-LOOP-V4", [127, 0, 0, 1], port) { println!("[CURL-UDP-FAIL] sendto 127.0.0.1: {}", e); return 1; }
     match s.recv_from(&mut buf) {
         Ok((n, ip, p)) => println!("[CURL-UDP-LOOP] recibido '{}' de {}.{}.{}.{}:{}", core::str::from_utf8(&buf[..n]).unwrap_or("?"), ip[0], ip[1], ip[2], ip[3], p),
         Err(e) => { println!("[CURL-UDP-FAIL] recvfrom v4: {}", e); return 1; }
     }
     let mut v6 = [0u8; 16]; v6[15] = 1;
-    if let Err(e) = s.send_to6(b"PORTIX-UDP-LOOP-V6", v6, puerto) { println!("[CURL-UDP-FAIL] sendto ::1: {}", e); return 1; }
+    if let Err(e) = s.send_to6(b"PORTIX-UDP-LOOP-V6", v6, port) { println!("[CURL-UDP-FAIL] sendto ::1: {}", e); return 1; }
     match s.recv_from6(&mut buf) {
         Ok((n, ip, p)) => println!("[CURL-UDP-LOOP] recibido '{}' de [{}]:{}", core::str::from_utf8(&buf[..n]).unwrap_or("?"), portix_rt::net::fmt_ipv6(&ip), p),
         Err(e) => { println!("[CURL-UDP-FAIL] recvfrom v6: {}", e); return 1; }
@@ -135,12 +135,12 @@ fn udp_eco_local(puerto: u16) -> i32 {
     0
 }
 
-static HIJO_HTTPD: core::sync::atomic::AtomicI64 = core::sync::atomic::AtomicI64::new(0);
+static HTTPD_CHILD: core::sync::atomic::AtomicI64 = core::sync::atomic::AtomicI64::new(0);
 
 #[no_mangle]
 pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8) -> i32 {
     let rc = curl_main(argc, argv, envp);
-    let pid = HIJO_HTTPD.load(core::sync::atomic::Ordering::Relaxed);
+    let pid = HTTPD_CHILD.load(core::sync::atomic::Ordering::Relaxed);
     if pid > 0 {
         let mut status: i32 = 0;
         let w = portix_rt::syscall::sys_waitpid(pid as i32, &mut status as *mut i32, 0);
@@ -155,22 +155,22 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
     // [TLS-RESUMED] `--reanudar`: tras la descarga, segunda conexion con el
     // ticket PSK recibido. `--tls-eco`: prueba de KeyUpdate contra un servidor
     // TLS 1.3 de eco (sin HTTP).
-    let mut reanudar = false;
+    let mut resume = false;
     let mut tls_eco = false;
     // mTLS: `--cert-cliente` presenta /etc/ssl/certs/client.crt + /etc/ssl/private/client.key
-    let mut cert_cliente = false;
-    let mut servidor_local_ident: &str = "p256";
+    let mut client_cert = false;
+    let mut local_server_ident: &str = "p256";
     // `--cert-cliente=rsa|ed25519` elige otra identidad (/etc/ssl/certs/client-rsa.crt, client-ed25519.crt)
-    let mut cert_tipo: &str = "p256";
+    let mut cert_kind: &str = "p256";
     // `--pausa-ms N`: tras conectar, espera N ms antes de enviar (permite al
     // banco de pruebas retener la red y observar la retransmision TCP real).
-    let mut pausa_ms: u64 = 0;
+    let mut pause_ms: u64 = 0;
     // `-6`: resolver por AAAA (UDP/IPv6 a fec0::3) y conectar por TCP/IPv6
-    let mut solo_v6 = false;
+    let mut v6_only = false;
     // `--con-servidor-local=PUERTO`: lanza (fork+execve) `/bin/httpd --https PUERTO 1 20`
     // como hijo y, tras 1,5 s, hace la peticion de la URL contra el; al final waitpid.
-    let mut servidor_local: u16 = 0;
-    let mut lector_lento = false;
+    let mut local_server: u16 = 0;
+    let mut slow_reader = false;
 
     let mut i = 1;
     while i < argc as usize {
@@ -194,18 +194,18 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
                                     }
                                 }
                             }
-                        } else if trimmed == "--reanudar" { reanudar = true;
+                        } else if trimmed == "--reanudar" { resume = true;
                         } else if trimmed == "--tls-eco" { tls_eco = true;
-                        } else if trimmed == "--cert-cliente" { cert_cliente = true;
-                        } else if let Some(t) = trimmed.strip_prefix("--cert-cliente=") { cert_cliente = true; cert_tipo = if t == "rsa" { "rsa" } else if t == "ed25519" { "ed25519" } else { "p256" };
-                        } else if trimmed == "-6" { solo_v6 = true;
+                        } else if trimmed == "--cert-cliente" { client_cert = true;
+                        } else if let Some(t) = trimmed.strip_prefix("--cert-cliente=") { client_cert = true; cert_kind = if t == "rsa" { "rsa" } else if t == "ed25519" { "ed25519" } else { "p256" };
+                        } else if trimmed == "-6" { v6_only = true;
                         } else if let Some(v) = trimmed.strip_prefix("--con-servidor-local=") {
                             // PUERTO[:p256|rsa|ed25519] — identidad TLS del servidor local
                             let (pv, iv) = match v.find(':') { Some(i) => (&v[..i], &v[i + 1..]), None => (v, "p256") };
-                            servidor_local = pv.parse().unwrap_or(0); servidor_local_ident = if iv == "rsa" { "rsa" } else if iv == "ed25519" { "ed25519" } else { "p256" };
-                        } else if trimmed == "--lector-lento" { lector_lento = true;
+                            local_server = pv.parse().unwrap_or(0); local_server_ident = if iv == "rsa" { "rsa" } else if iv == "ed25519" { "ed25519" } else { "p256" };
+                        } else if trimmed == "--lector-lento" { slow_reader = true;
                         } else if let Some(v) = trimmed.strip_prefix("--udp-eco-local=") { return udp_eco_local(v.parse().unwrap_or(0));
-                        } else if let Some(v) = trimmed.strip_prefix("--pausa-ms=") { pausa_ms = v.parse().unwrap_or(0);
+                        } else if let Some(v) = trimmed.strip_prefix("--pausa-ms=") { pause_ms = v.parse().unwrap_or(0);
                         } else if !trimmed.starts_with('-') {
                             raw_url = trimmed;
                         }
@@ -253,19 +253,19 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
         (host_port, default_port)
     };
 
-    if servidor_local != 0 {
+    if local_server != 0 {
         use portix_rt::syscall::{sys_fork, sys_execve, sys_exit};
-        let puerto = alloc::format!("{}\0", servidor_local);
-        let ident = alloc::format!("{}\0", servidor_local_ident);
+        let port_arg = alloc::format!("{}\0", local_server);
+        let ident = alloc::format!("{}\0", local_server_ident);
         let pid = sys_fork();
         if pid == 0 {
-            let argv: [*const u8; 8] = [b"/bin/httpd\0".as_ptr(), b"--https\0".as_ptr(), puerto.as_ptr(), b"1\0".as_ptr(), b"20\0".as_ptr(), b"-\0".as_ptr(), ident.as_ptr(), core::ptr::null()];
+            let argv: [*const u8; 8] = [b"/bin/httpd\0".as_ptr(), b"--https\0".as_ptr(), port_arg.as_ptr(), b"1\0".as_ptr(), b"20\0".as_ptr(), b"-\0".as_ptr(), ident.as_ptr(), core::ptr::null()];
             let envp: [*const u8; 1] = [core::ptr::null()];
             sys_execve(b"/bin/httpd\0".as_ptr(), argv.as_ptr() as *const u8, envp.as_ptr() as *const u8);
             sys_exit(127);
         }
-        HIJO_HTTPD.store(pid, core::sync::atomic::Ordering::Relaxed);
-        println!("[CURL] servidor local lanzado: /bin/httpd --https {} 1 20 - {} (PID {}); esperando 1500 ms", servidor_local, servidor_local_ident, pid);
+        HTTPD_CHILD.store(pid, core::sync::atomic::Ordering::Relaxed);
+        println!("[CURL] servidor local lanzado: /bin/httpd --https {} 1 20 - {} (PID {}); esperando 1500 ms", local_server, local_server_ident, pid);
         let ts = portix_rt::syscall::Timespec { tv_sec: 1, tv_nsec: 500_000_000 };
         let _ = portix_rt::syscall::sys_nanosleep(&ts as *const _, core::ptr::null_mut());
     }
@@ -281,7 +281,7 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
     };
 
     let mut dest_ip6 = portix_rt::net::parse_ipv6(host);
-    if solo_v6 && dest_ip6.is_none() && parse_ipv4(host).is_none() {
+    if v6_only && dest_ip6.is_none() && parse_ipv4(host).is_none() {
         println!("[CURL] Resolviendo AAAA para host '{}' via UDP/IPv6 [fec0::3]:53...", host);
         let dns6 = portix_rt::net::parse_ipv6("fec0::3").unwrap_or([0; 16]);
         match resolve_dns_aaaa(&sock, host, dns6) {
@@ -331,22 +331,22 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
     };
     if rc < 0 {
         // [2.1.1] La causa según el errno (antes, siempre «sin SYN-ACK»).
-        let causa = if rc == -110 || rc == -1 { "sin SYN-ACK del servidor" } else { portix_rt::net::explain_net_error(rc as i64) };
-        println!("[CURL-FAIL] connect() fallo (err={}): {}", rc, causa);
+        let cause = if rc == -110 || rc == -1 { "sin SYN-ACK del servidor" } else { portix_rt::net::explain_net_error(rc as i64) };
+        println!("[CURL-FAIL] connect() fallo (err={}): {}", rc, cause);
         portix_rt::syscall::sys_close(fd);
         return 1;
     }
     println!("[CURL] Conexion TCP establecida (handshake completado)");
-    if pausa_ms > 0 {
-        println!("[CURL-PAUSA] esperando {} ms antes de enviar la peticion", pausa_ms);
-        let ts = portix_rt::syscall::Timespec { tv_sec: (pausa_ms / 1000) as i64, tv_nsec: ((pausa_ms % 1000) * 1_000_000) as i64 };
+    if pause_ms > 0 {
+        println!("[CURL-PAUSA] esperando {} ms antes de enviar la peticion", pause_ms);
+        let ts = portix_rt::syscall::Timespec { tv_sec: (pause_ms / 1000) as i64, tv_nsec: ((pause_ms % 1000) * 1_000_000) as i64 };
         let _ = portix_rt::syscall::sys_nanosleep(&ts as *const _, core::ptr::null_mut());
     }
 
-    let mut respuesta: alloc::vec::Vec<u8> = alloc::vec::Vec::new();
-    let mut lecturas = 0u32;
+    let mut response: alloc::vec::Vec<u8> = alloc::vec::Vec::new();
+    let mut reads = 0u32;
     if tls_eco {
-        return prueba_keyupdate(fd, host);
+        return keyupdate_test(fd, host);
     }
     if is_https {
         // [FRENTE B-2] TLS 1.3 REAL (portix_rt::tls13): X25519, HKDF-SHA256,
@@ -357,8 +357,8 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
         let now = portix_rt::tls13::now_epoch();
         println!("[CURL] Iniciando TLS 1.3 con '{}' ({} raices de confianza, epoch={})", host, roots.len(), now);
         let mut log = |m: &str| println!("{}", m);
-        let identidad = if cert_cliente {
-            let (cp, kp) = match cert_tipo { "rsa" => ("/etc/ssl/certs/client-rsa.crt", "/etc/ssl/private/client-rsa.key"), "ed25519" => ("/etc/ssl/certs/client-ed25519.crt", "/etc/ssl/private/client-ed25519.key"), _ => ("/etc/ssl/certs/client.crt", "/etc/ssl/private/client.key") };
+        let identity = if client_cert {
+            let (cp, kp) = match cert_kind { "rsa" => ("/etc/ssl/certs/client-rsa.crt", "/etc/ssl/private/client-rsa.key"), "ed25519" => ("/etc/ssl/certs/client-ed25519.crt", "/etc/ssl/private/client-ed25519.key"), _ => ("/etc/ssl/certs/client.crt", "/etc/ssl/private/client.key") };
             let c = portix_rt::fs::read_to_string(cp).unwrap_or_default();
             let k = portix_rt::fs::read_to_string(kp).unwrap_or_default();
             match portix_rt::tls13::Identity::from_pem(&c, &k) {
@@ -366,7 +366,7 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
                 Err(e) => { println!("[CURL-TLS-FAIL] certificado de cliente: {}", e); portix_rt::syscall::sys_close(fd); return 1; }
             }
         } else { None };
-        let mut tls = match portix_rt::tls13::TlsClient::handshake_full(fd, host, &roots, now, None, identidad.as_ref(), &mut log) {
+        let mut tls = match portix_rt::tls13::TlsClient::handshake_full(fd, host, &roots, now, None, identity.as_ref(), &mut log) {
             Ok(t) => t,
             Err(e) => { println!("[CURL-TLS-FAIL] {}", e); portix_rt::syscall::sys_close(fd); return 1; }
         };
@@ -377,23 +377,23 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
         loop {
             // HTTP/1.1 keep-alive: si ya tenemos cabeceras + Content-Length completo, no hay que
             // esperar al cierre del servidor (antes se agotaban 6 EAGAIN y se avisaba de un fallo falso).
-            if respuesta_completa(&respuesta) { break; }
+            if response_complete(&response) { break; }
             match tls.read() {
                 Ok(d) if d.is_empty() => break,
-                Ok(d) => { respuesta.extend_from_slice(&d); lecturas += 1; }
+                Ok(d) => { response.extend_from_slice(&d); reads += 1; }
                 Err(e) => { println!("[CURL-TLS-FAIL] lectura: {}", e); break; }
             }
         }
         tls.close();
-        if reanudar {
+        if resume {
             portix_rt::syscall::sys_close(fd);
-            return reanudar_sesion(dest_ip, port, host, &roots, tls.ticket.clone(), req.as_bytes());
+            return resume_session(dest_ip, port, host, &roots, tls.ticket.clone(), req.as_bytes());
         }
     } else {
-        let enviado = portix_rt::syscall::sys_write(fd, req.as_ptr(), req.len());
-        if enviado < 0 { println!("[CURL-FAIL] write() fallo (err={})", enviado); portix_rt::syscall::sys_close(fd); return 1; }
-        println!("[CURL] Peticion HTTP enviada ({} bytes)", enviado);
-        if lector_lento {
+        let sent = portix_rt::syscall::sys_write(fd, req.as_ptr(), req.len());
+        if sent < 0 { println!("[CURL-FAIL] write() fallo (err={})", sent); portix_rt::syscall::sys_close(fd); return 1; }
+        println!("[CURL] Peticion HTTP enviada ({} bytes)", sent);
+        if slow_reader {
             // Prueba de control de flujo: no leer durante 1,5 s para que el bufer de
             // recepcion del nucleo se llene y la ventana anunciada llegue a cero.
             println!("[CURL] lector lento: sin leer del socket durante 1500 ms (la ventana de recepcion debe cerrarse)");
@@ -403,42 +403,42 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
         let mut chunk = [0u8; 4096];
         loop {
             let n = portix_rt::syscall::sys_read(fd, chunk.as_mut_ptr(), chunk.len());
-            if n > 0 { respuesta.extend_from_slice(&chunk[..n as usize]); lecturas += 1; continue; }
+            if n > 0 { response.extend_from_slice(&chunk[..n as usize]); reads += 1; continue; }
             if n == 0 { break; }                 // FIN del servidor: fin de la respuesta
-            if n == -11 && lecturas == 0 { continue; } // aun sin datos: reintentar
+            if n == -11 && reads == 0 { continue; } // aun sin datos: reintentar
             break;                               // -EAGAIN tras datos o error: dar por terminada
         }
     }
     portix_rt::syscall::sys_close(fd);
-    println!("[CURL] Respuesta recibida: {} bytes en {} lecturas", respuesta.len(), lecturas);
+    println!("[CURL] Respuesta recibida: {} bytes en {} lecturas", response.len(), reads);
 
     // Cabeceras HTTP
-    let sep = match respuesta.windows(4).position(|w| w == b"\r\n\r\n") {
+    let sep = match response.windows(4).position(|w| w == b"\r\n\r\n") {
         Some(p) => p,
         None => { println!("[CURL-FAIL] respuesta sin cabeceras HTTP"); return 1; }
     };
-    let cab = core::str::from_utf8(&respuesta[..sep]).unwrap_or("");
-    let linea = cab.lines().next().unwrap_or("");
-    let estado = linea.split_whitespace().nth(1).and_then(|c| c.parse::<u16>().ok()).unwrap_or(0);
+    let cab = core::str::from_utf8(&response[..sep]).unwrap_or("");
+    let line = cab.lines().next().unwrap_or("");
+    let state = line.split_whitespace().nth(1).and_then(|c| c.parse::<u16>().ok()).unwrap_or(0);
     let content_length = cab.lines().find_map(|l| {
         let (k, v) = l.split_once(':')?;
         if k.eq_ignore_ascii_case("content-length") { v.trim().parse::<usize>().ok() } else { None }
     });
-    println!("[CURL] {} (Content-Length: {})", linea, content_length.map(|v| alloc::format!("{}", v)).unwrap_or_else(|| String::from("-")));
-    if estado != 200 {
-        println!("[CURL-FAIL] HTTP {}: no se guarda nada", estado);
+    println!("[CURL] {} (Content-Length: {})", line, content_length.map(|v| alloc::format!("{}", v)).unwrap_or_else(|| String::from("-")));
+    if state != 200 {
+        println!("[CURL-FAIL] HTTP {}: no se guarda nada", state);
         return 1;
     }
-    let cuerpo = &respuesta[sep + 4..];
+    let body = &response[sep + 4..];
     if let Some(cl) = content_length {
-        if cuerpo.len() != cl {
-            println!("[CURL-FAIL] cuerpo incompleto: {} de {} bytes", cuerpo.len(), cl);
+        if body.len() != cl {
+            println!("[CURL-FAIL] cuerpo incompleto: {} de {} bytes", body.len(), cl);
             return 1;
         }
-        println!("[CURL] cuerpo completo: {}/{} bytes", cuerpo.len(), cl);
+        println!("[CURL] cuerpo completo: {}/{} bytes", body.len(), cl);
     }
     if let Some(ref out) = out_file {
-        if let Err(e) = portix_rt::fs::write(out, cuerpo) {
+        if let Err(e) = portix_rt::fs::write(out, body) {
             // [Defecto 2] el diagnóstico debe nombrar la causa real: ENOENT casi
             // siempre es que el directorio padre no existe, no un fallo de escritura.
             if -e == 2 {
@@ -448,15 +448,15 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
             }
             return 1;
         }
-        println!("[CURL] Archivo descargado guardado exitosamente en '{}' ({} bytes)", out, cuerpo.len());
+        println!("[CURL] Archivo descargado guardado exitosamente en '{}' ({} bytes)", out, body.len());
     } else {
-        if let Ok(t) = core::str::from_utf8(cuerpo) { print!("{}", t); } else { println!("[CURL] cuerpo binario de {} bytes (use -o)", cuerpo.len()); }
+        if let Ok(t) = core::str::from_utf8(body) { print!("{}", t); } else { println!("[CURL] cuerpo binario de {} bytes (use -o)", body.len()); }
     }
     0
 }
 
 
-fn conectar_tcp(dest_ip: [u8; 4], port: u16) -> Result<i32, i64> {
+fn connect_tcp(dest_ip: [u8; 4], port: u16) -> Result<i32, i64> {
     let fd = portix_rt::syscall::sys_socket(portix_rt::net::AF_INET, portix_rt::net::SOCK_STREAM, 0) as i32;
     if fd < 0 { return Err(fd as i64); }
     let addr = portix_rt::net::SockAddrIn::new(dest_ip, port);
@@ -466,11 +466,11 @@ fn conectar_tcp(dest_ip: [u8; 4], port: u16) -> Result<i32, i64> {
 }
 
 /// Segunda conexion TLS 1.3 ofreciendo el ticket PSK de la primera (RFC 8446 §4.6.1 / §2.2).
-fn reanudar_sesion(dest_ip: [u8; 4], port: u16, host: &str, roots: &[portix_rt::tls13::x509::Certificate],
+fn resume_session(dest_ip: [u8; 4], port: u16, host: &str, roots: &[portix_rt::tls13::x509::Certificate],
                    ticket: Option<portix_rt::tls13::SessionTicket>, req: &[u8]) -> i32 {
     let t = match ticket { Some(t) => t, None => { println!("[TLS-RESUMED-FAIL] el servidor no emitio NewSessionTicket en la primera conexion"); return 1; } };
     println!("[CURL] Ticket PSK recibido ({} bytes, vigencia {} s); abriendo segunda conexion para reanudar...", t.ticket_len(), t.lifetime);
-    let fd = match conectar_tcp(dest_ip, port) { Ok(f) => f, Err(e) => { println!("[TLS-RESUMED-FAIL] connect() fallo (err={})", e); return 1; } };
+    let fd = match connect_tcp(dest_ip, port) { Ok(f) => f, Err(e) => { println!("[TLS-RESUMED-FAIL] connect() fallo (err={})", e); return 1; } };
     let now = portix_rt::tls13::now_epoch();
     let mut log = |m: &str| println!("{}", m);
     let mut tls = match portix_rt::tls13::TlsClient::handshake_with(fd, host, roots, now, Some(&t), &mut log) {
@@ -489,7 +489,7 @@ fn reanudar_sesion(dest_ip: [u8; 4], port: u16, host: &str, roots: &[portix_rt::
 /// Prueba de KeyUpdate (RFC 8446 §4.6.3) contra un servidor TLS 1.3 de eco
 /// (p. ej. `openssl s_server -tls1_3`): se pide rotacion al par, se escribe con
 /// la clave nueva y se exige una respuesta descifrable con la clave rotada del par.
-fn prueba_keyupdate(fd: i32, host: &str) -> i32 {
+fn keyupdate_test(fd: i32, host: &str) -> i32 {
     let roots = portix_rt::tls13::x509::load_system_roots();
     let now = portix_rt::tls13::now_epoch();
     let mut log = |m: &str| println!("{}", m);
@@ -501,11 +501,11 @@ fn prueba_keyupdate(fd: i32, host: &str) -> i32 {
     if let Err(e) = tls.key_update(true) { println!("[TLS-KEYUPDATE-FAIL] envio de KeyUpdate: {}", e); return 1; }
     println!("[TLS] KeyUpdate(update_requested) enviado; clave de escritura rotada (traffic upd)");
     if let Err(e) = tls.write(b"despues-del-keyupdate\n") { println!("[TLS-KEYUPDATE-FAIL] escritura tras rotar: {}", e); return 1; }
-    let mut recibido = alloc::vec::Vec::new();
+    let mut received = alloc::vec::Vec::new();
     loop {
         match tls.read() {
             Ok(d) if d.is_empty() => break,
-            Ok(d) => { recibido.extend_from_slice(&d); if recibido.windows(3).any(|w| w == b"fin") { break; } }
+            Ok(d) => { received.extend_from_slice(&d); if received.windows(3).any(|w| w == b"fin") { break; } }
             Err(e) => { println!("[TLS-KEYUPDATE-FAIL] lectura: {}", e); portix_rt::syscall::sys_close(fd); return 1; }
         }
     }
@@ -513,6 +513,6 @@ fn prueba_keyupdate(fd: i32, host: &str) -> i32 {
     tls.close(); portix_rt::syscall::sys_close(fd);
     if rx == 0 { println!("[TLS-KEYUPDATE-FAIL] el par no respondio con su KeyUpdate (tx={}, rx={})", tx, rx); return 1; }
     println!("[TLS-KEYUPDATE-OK] rotacion de claves verificada en ambos sentidos: KeyUpdate tx={} rx={}; {} bytes descifrados con la clave rotada del servidor: {:?}",
-        tx, rx, recibido.len(), core::str::from_utf8(&recibido).unwrap_or("?").trim());
+        tx, rx, received.len(), core::str::from_utf8(&received).unwrap_or("?").trim());
     0
 }

@@ -132,10 +132,10 @@ unsafe fn vdso_sym(eh: usize, name: &[u8]) -> usize {
     0
 }
 
-static FALLOS: AtomicU64 = AtomicU64::new(0);
+static FAILURES: AtomicU64 = AtomicU64::new(0);
 
 fn check(ok: bool, what: &str) {
-    if ok { println!("  [OK] {}", what); } else { FALLOS.fetch_add(1, Ordering::Relaxed); println!("  [FALLO] {}", what); }
+    if ok { println!("  [OK] {}", what); } else { FAILURES.fetch_add(1, Ordering::Relaxed); println!("  [FALLO] {}", what); }
 }
 
 extern "C" fn segv_handler(sig: u64) {
@@ -145,7 +145,7 @@ extern "C" fn segv_handler(sig: u64) {
 #[no_mangle]
 pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8) -> i32 {
     // SAFETY: el núcleo deja en argv `argc` punteros a cadenas terminadas en 0.
-    let modo_ajuste = argc >= 2 && unsafe {
+    let adjust_mode = argc >= 2 && unsafe {
         let p = *argv.add(1);
         let mut n = 0usize;
         while !p.is_null() && *p.add(n) != 0 { n += 1; }
@@ -171,12 +171,12 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     let cgt: ClockGettime = unsafe { core::mem::transmute(cgt) };
     let gtod: Gettimeofday = unsafe { core::mem::transmute(gtod) };
     let tim: Time = unsafe { core::mem::transmute(tim) };
-    if modo_ajuste { return ajuste(cgt, gtod, tim); }
+    if adjust_mode { return adjust(cgt, gtod, tim); }
 
     // 1) Cada lectura del vDSO entre dos del syscall (MONOTONIC, BOOTTIME, REALTIME).
-    for &(clk, nombre) in &[(CLOCK_MONOTONIC, "MONOTONIC"), (CLOCK_BOOTTIME, "BOOTTIME"), (CLOCK_REALTIME, "REALTIME")] {
-        let mut malos = 0u32;
-        let mut peor = 0u64;
+    for &(clk, name) in &[(CLOCK_MONOTONIC, "MONOTONIC"), (CLOCK_BOOTTIME, "BOOTTIME"), (CLOCK_REALTIME, "REALTIME")] {
+        let mut bad = 0u32;
+        let mut worst = 0u64;
         for _ in 0..2000 {
             let (mut a, mut v, mut b) = (Timespec::default(), Timespec::default(), Timespec::default());
             sys_clock(clk, &mut a);
@@ -184,28 +184,28 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
             sys_clock(clk, &mut b);
             let (na, nv, nb) = (ns(&a), ns(&v), ns(&b));
             if r != 0 || v.nsec < 0 || v.nsec >= 1_000_000_000 || nv < na || nv > nb {
-                malos += 1;
+                bad += 1;
                 let d = if nv < na { na - nv } else { nv.saturating_sub(nb) };
-                if d > peor { peor = d; }
+                if d > worst { worst = d; }
             }
         }
-        check(malos == 0, fmt_line(format_args!("CLOCK_{}: 2000 lecturas del vDSO entre dos del syscall (malas={} peor={} ns)", nombre, malos, peor)));
+        check(bad == 0, fmt_line(format_args!("CLOCK_{}: 2000 lecturas del vDSO entre dos del syscall (malas={} peor={} ns)", name, bad, worst)));
     }
 
     // 2) Monótono y con resolución fina: 200 000 lecturas seguidas.
     let mut prev = Timespec::default();
     cgt(CLOCK_MONOTONIC, &mut prev);
-    let (mut atras, mut pasos, mut paso_min) = (0u32, 0u32, u64::MAX);
+    let (mut backwards, mut steps, mut min_step) = (0u32, 0u32, u64::MAX);
     for _ in 0..200_000 {
         let mut t = Timespec::default();
         cgt(CLOCK_MONOTONIC, &mut t);
         let (np, nt) = (ns(&prev), ns(&t));
-        if nt < np { atras += 1; }
-        else if nt > np { pasos += 1; if nt - np < paso_min { paso_min = nt - np; } }
+        if nt < np { backwards += 1; }
+        else if nt > np { steps += 1; if nt - np < min_step { min_step = nt - np; } }
         prev = t;
     }
-    check(atras == 0 && pasos > 0,
-          fmt_line(format_args!("200000 lecturas: 0 retrocesos (retrocesos={} pasos={} paso_min={} ns)", atras, pasos, paso_min)));
+    check(backwards == 0 && steps > 0,
+          fmt_line(format_args!("200000 lecturas: 0 retrocesos (retrocesos={} pasos={} paso_min={} ns)", backwards, steps, min_step)));
 
     // 3) Cambios de CPU (ABI Linux: sched_getaffinity 204, sched_setaffinity
     //    203, sched_yield 24, getcpu 309): el reloj sigue sin retroceder.
@@ -218,35 +218,35 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     }
     // El proceso de primer plano de la consola sólo corre en el BSP: la prueba
     // la hace un hijo, que sí puede migrar.
-    let hijo = if ncpu > 1 { portix_rt::fork() } else { -1 };
-    if hijo == 0 {
-        let mut cpus_vistas = 0u64;
-        let (mut atras_mig, mut migraciones, mut rechazos) = (0u32, 0u32, 0u32);
+    let child = if ncpu > 1 { portix_rt::fork() } else { -1 };
+    if child == 0 {
+        let mut cpus_seen = 0u64;
+        let (mut backwards_mig, mut migrations, mut rejections) = (0u32, 0u32, 0u32);
         let mut prev = Timespec::default();
         cgt(CLOCK_MONOTONIC, &mut prev);
-        for vuelta in 0..120usize {
-            let m = 1u64 << cpus[vuelta % ncpu];
-            if unsafe { linux_syscall(203, 0, 8, &m as *const u64 as u64) } != 0 { rechazos += 1; continue; }
+        for round in 0..120usize {
+            let m = 1u64 << cpus[round % ncpu];
+            if unsafe { linux_syscall(203, 0, 8, &m as *const u64 as u64) } != 0 { rejections += 1; continue; }
             unsafe { linux_syscall(24, 0, 0, 0); }
             let mut c = u32::MAX;
             if unsafe { linux_syscall(309, &mut c as *mut u32 as u64, 0, 0) } == 0 && c < 64 {
-                cpus_vistas |= 1 << c;
+                cpus_seen |= 1 << c;
             }
-            migraciones += 1;
+            migrations += 1;
             for _ in 0..200 {
                 let mut t = Timespec::default();
                 cgt(CLOCK_MONOTONIC, &mut t);
-                if ns(&t) < ns(&prev) { atras_mig += 1; }
+                if ns(&t) < ns(&prev) { backwards_mig += 1; }
                 prev = t;
             }
         }
-        let ok = atras_mig == 0 && rechazos == 0 && cpus_vistas.count_ones() > 1;
+        let ok = backwards_mig == 0 && rejections == 0 && cpus_seen.count_ones() > 1;
         println!("  [{}] hijo: {} cambios de CPU ({} CPUs vistas por getcpu, {} rechazos): 0 retrocesos (retrocesos={})",
-                 if ok { "OK" } else { "FALLO" }, migraciones, cpus_vistas.count_ones(), rechazos, atras_mig);
+                 if ok { "OK" } else { "FALLO" }, migrations, cpus_seen.count_ones(), rejections, backwards_mig);
         portix_rt::exit(if ok { 0 } else { 1 });
-    } else if hijo > 0 {
+    } else if child > 0 {
         let mut st = -1i32;
-        portix_rt::waitpid(hijo as i32, &mut st, 0);
+        portix_rt::waitpid(child as i32, &mut st, 0);
         let ok = portix_rt::wifexited(st) && portix_rt::wexitstatus(st) == 0;
         check(ok, fmt_line(format_args!("migracion entre las CPUs {:#x} sin retroceso (estado del hijo={:#x})", mascara, st)));
     } else if ncpu > 1 {
@@ -290,10 +290,10 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     }
     let mut st = 0i32;
     if pid > 0 { portix_rt::waitpid(pid as i32, &mut st, 0); }
-    let codigo = if portix_rt::wifexited(st) { portix_rt::wexitstatus(st) } else { -1 };
-    check(pid > 0 && codigo == 99,
-          fmt_line(format_args!("escribir en la pagina de datos del vDSO da SIGSEGV (codigo hijo={})", codigo)));
-    if pid > 0 && codigo == 99 { println!("[VDSO-RO-PASS] pagina de datos de solo lectura"); }
+    let code = if portix_rt::wifexited(st) { portix_rt::wexitstatus(st) } else { -1 };
+    check(pid > 0 && code == 99,
+          fmt_line(format_args!("escribir en la pagina de datos del vDSO da SIGSEGV (codigo hijo={})", code)));
+    if pid > 0 && code == 99 { println!("[VDSO-RO-PASS] pagina de datos de solo lectura"); }
 
     // 7) Coste por llamada (informativo).
     let n = 20_000u64;
@@ -305,7 +305,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     let c2 = rdtsc();
     println!("  coste: vDSO {} ciclos/llamada, syscall {} ciclos/llamada", (c1 - c0) / n, (c2 - c1) / n);
 
-    let f = FALLOS.load(Ordering::Relaxed);
+    let f = FAILURES.load(Ordering::Relaxed);
     if f == 0 {
         println!("[VDSO-PASS] clock_gettime/gettimeofday/time del vDSO coherentes con el nucleo");
         0
@@ -328,14 +328,14 @@ impl core::fmt::Write for Buf {
 
 /// Lecturas del vDSO entre dos del syscall (REALTIME), gettimeofday y time:
 /// las tres rutas del vDSO que suman la época.
-fn coherencia_realtime(cgt: ClockGettime, gtod: Gettimeofday, tim: Time) -> bool {
-    let mut malos = 0u32;
+fn realtime_coherence(cgt: ClockGettime, gtod: Gettimeofday, tim: Time) -> bool {
+    let mut bad = 0u32;
     for _ in 0..2000 {
         let (mut a, mut v, mut b) = (Timespec::default(), Timespec::default(), Timespec::default());
         sys_clock(CLOCK_REALTIME, &mut a);
         let r = cgt(CLOCK_REALTIME, &mut v);
         sys_clock(CLOCK_REALTIME, &mut b);
-        if r != 0 || v.nsec < 0 || v.nsec >= 1_000_000_000 || ns(&v) < ns(&a) || ns(&v) > ns(&b) { malos += 1; }
+        if r != 0 || v.nsec < 0 || v.nsec >= 1_000_000_000 || ns(&v) < ns(&a) || ns(&v) > ns(&b) { bad += 1; }
     }
     let mut a = Timespec::default();
     let mut tv = Timeval::default();
@@ -349,14 +349,14 @@ fn coherencia_realtime(cgt: ClockGettime, gtod: Gettimeofday, tim: Time) -> bool
     let t1 = tim(core::ptr::null_mut());
     let s1 = unsafe { linux_syscall(201, 0, 0, 0) };
     let time_ok = t1 >= s0 && t1 <= s1;
-    println!("  vDSO tras el ajuste: {} lecturas fuera de rango, gettimeofday={} time={} ({}..{})", malos, gtod_ok, t1, s0, s1);
-    malos == 0 && gtod_ok && time_ok
+    println!("  vDSO tras el ajuste: {} lecturas fuera de rango, gettimeofday={} time={} ({}..{})", bad, gtod_ok, t1, s0, s1);
+    bad == 0 && gtod_ok && time_ok
 }
 
 /// [T-103] Modo `ajuste`: CLOCK_REALTIME se mueve por la ABI de Linux y el vDSO
 /// lo sigue; después se deshace. Errores: reloj no ajustable, zona horaria y
 /// hora anterior al monótono dan EINVAL.
-fn ajuste(cgt: ClockGettime, gtod: Gettimeofday, tim: Time) -> i32 {
+fn adjust(cgt: ClockGettime, gtod: Gettimeofday, tim: Time) -> i32 {
     println!("=== vDSO tras ajustar la hora (clock_settime 227 / settimeofday 164) ===");
     const DELTA: u64 = 3_600_750_000_000; // 3600,75 s: la fracción fuerza el acarreo
     let mut t0 = Timespec::default();
@@ -366,32 +366,32 @@ fn ajuste(cgt: ClockGettime, gtod: Gettimeofday, tim: Time) -> i32 {
     let r1 = unsafe { linux_syscall(227, CLOCK_REALTIME as u64, &ts as *const Timespec as u64, 0) };
     let mut t1 = Timespec::default();
     sys_clock(CLOCK_REALTIME, &mut t1);
-    let movido = ns(&t1).wrapping_sub(ns(&t0));
-    check(r1 == 0 && movido >= DELTA && movido < DELTA + 2_000_000_000,
-          fmt_line(format_args!("clock_settime(227) +3600,75 s: r={} movido={} ns", r1, movido)));
-    check(coherencia_realtime(cgt, gtod, tim), "vDSO coherente con la hora nueva (clock_gettime, gettimeofday, time)");
-    let mut ahora = Timespec::default();
-    sys_clock(CLOCK_REALTIME, &mut ahora);
-    let atras = ns(&ahora) - DELTA;
-    let tv = Timeval { sec: (atras / 1_000_000_000) as i64, usec: ((atras % 1_000_000_000) / 1000) as i64 };
+    let moved = ns(&t1).wrapping_sub(ns(&t0));
+    check(r1 == 0 && moved >= DELTA && moved < DELTA + 2_000_000_000,
+          fmt_line(format_args!("clock_settime(227) +3600,75 s: r={} movido={} ns", r1, moved)));
+    check(realtime_coherence(cgt, gtod, tim), "vDSO coherente con la hora nueva (clock_gettime, gettimeofday, time)");
+    let mut now = Timespec::default();
+    sys_clock(CLOCK_REALTIME, &mut now);
+    let backwards = ns(&now) - DELTA;
+    let tv = Timeval { sec: (backwards / 1_000_000_000) as i64, usec: ((backwards % 1_000_000_000) / 1000) as i64 };
     let r2 = unsafe { linux_syscall(164, &tv as *const Timeval as u64, 0, 0) };
     let mut t2 = Timespec::default();
     sys_clock(CLOCK_REALTIME, &mut t2);
     // settimeofday trunca a µs: se pierden hasta 999 ns (atras % 1000), más que
     // lo que tardan dos llamadas con KVM.
-    let perdido = (atras % 1000) as i128;
-    let resto = ns(&t2) as i128 - ns(&t0) as i128;
-    check(r2 == 0 && resto + perdido >= 0 && resto < 3_000_000_000,
-          fmt_line(format_args!("settimeofday(164) deshace el ajuste: r={} diferencia con el inicio={} ns", r2, resto)));
-    check(coherencia_realtime(cgt, gtod, tim), "vDSO coherente tras deshacer");
+    let lost = (backwards % 1000) as i128;
+    let rest = ns(&t2) as i128 - ns(&t0) as i128;
+    check(r2 == 0 && rest + lost >= 0 && rest < 3_000_000_000,
+          fmt_line(format_args!("settimeofday(164) deshace el ajuste: r={} diferencia con el inicio={} ns", r2, rest)));
+    check(realtime_coherence(cgt, gtod, tim), "vDSO coherente tras deshacer");
     let mono = Timespec { sec: 1, nsec: 0 };
     let r_mono = unsafe { linux_syscall(227, CLOCK_MONOTONIC as u64, &mono as *const Timespec as u64, 0) };
-    let r_cero = unsafe { linux_syscall(227, CLOCK_REALTIME as u64, &Timespec::default() as *const Timespec as u64, 0) };
+    let r_zero = unsafe { linux_syscall(227, CLOCK_REALTIME as u64, &Timespec::default() as *const Timespec as u64, 0) };
     let tz: [i32; 2] = [60, 0];
     let r_tz = unsafe { linux_syscall(164, 0, tz.as_ptr() as u64, 0) };
-    check(r_mono == -22 && r_cero == -22 && r_tz == -22,
-          fmt_line(format_args!("EINVAL: CLOCK_MONOTONIC={} hora 0 (antes del monotono)={} zona horaria={}", r_mono, r_cero, r_tz)));
-    let f = FALLOS.load(Ordering::Relaxed);
+    check(r_mono == -22 && r_zero == -22 && r_tz == -22,
+          fmt_line(format_args!("EINVAL: CLOCK_MONOTONIC={} hora 0 (antes del monotono)={} zona horaria={}", r_mono, r_zero, r_tz)));
+    let f = FAILURES.load(Ordering::Relaxed);
     if f == 0 {
         println!("[VDSO-AJUSTE-PASS] la hora se ajusta por la ABI de Linux y el vDSO la sigue con la fraccion de segundo");
         0

@@ -49,7 +49,7 @@ const MSG: &[u8] = b"[ABI-LINUX] write(1) entregado por la puerta SYSCALL del ke
 
 /// Llamada nativa de Portix por `int 0x80` (rax = número; rdi, rsi, rdx, r10).
 #[inline]
-unsafe fn nativa(n: u64, a1: u64, a2: u64, a3: u64, a4: u64) -> i64 {
+unsafe fn native(n: u64, a1: u64, a2: u64, a3: u64, a4: u64) -> i64 {
     let ret: i64;
     core::arch::asm!(
         "int $0x80",
@@ -67,21 +67,21 @@ unsafe fn nativa(n: u64, a1: u64, a2: u64, a3: u64, a4: u64) -> i64 {
 /// así que cualquier binario de Linux puede llegar a ellas: sin root tienen que dar
 /// EPERM, y BLOCK_READ, retirada, ENOSYS. El proceso termina después; el shell que
 /// lo lanzó sigue siendo root.
-fn privilegiadas() -> i32 {
+fn privileged() -> i32 {
     // setresuid y no setuid: la 105 de Linux aún no está traducida (da ENOSYS).
     let su = unsafe { linux_syscall(117, 1001, 1001, 1001) };
     let euid = unsafe { linux_syscall(107, 0, 0, 0) };
     let pid = unsafe { linux_syscall(39, 0, 0, 0) };
     let mut sector = [0u8; 512];
-    let blk = unsafe { nativa(17, 0, 0, 1, sector.as_mut_ptr() as u64) };
-    let irq = unsafe { nativa(16, 7, pid as u64, 0, 0) };
-    let port = unsafe { nativa(18, 0x80, 1, 0, 0) };
-    let inb = unsafe { nativa(19, 0x80, 0, 0, 0) };
-    let outb = unsafe { nativa(20, 0x80, 0, 0, 0) };
-    let mmio = unsafe { nativa(21, 0xFD00_0000, 4096, 0, 0) };
-    let firma = sector[510] == 0x55 && sector[511] == 0xAA;
+    let blk = unsafe { native(17, 0, 0, 1, sector.as_mut_ptr() as u64) };
+    let irq = unsafe { native(16, 7, pid as u64, 0, 0) };
+    let port = unsafe { native(18, 0x80, 1, 0, 0) };
+    let inb = unsafe { native(19, 0x80, 0, 0, 0) };
+    let outb = unsafe { native(20, 0x80, 0, 0, 0) };
+    let mmio = unsafe { native(21, 0xFD00_0000, 4096, 0, 0) };
+    let signature = sector[510] == 0x55 && sector[511] == 0xAA;
     println!("[ABI-LINUX] setresuid(1001)={} euid={}: block_read={} (firma MBR leida={}) reg_irq={} ioport={} ioread={} iowrite={} mmap_device={}",
-        su, euid, blk, firma, irq, port, inb, outb, mmio);
+        su, euid, blk, signature, irq, port, inb, outb, mmio);
     if su == 0 && euid == 1001 && blk == -38 && irq == -1 && port == -1 && inb == -1 && outb == -1 && mmio == -1 {
         println!("[LINUX-ABI-HW-PASS] binario de Linux sin privilegios: EPERM en las cinco llamadas de hardware y BLOCK_READ retirada");
         0
@@ -94,7 +94,7 @@ fn privilegiadas() -> i32 {
 /// [T-103] `abi-linux hora`: un binario de Linux sin privilegios no cambia la
 /// hora. settimeofday (164) y clock_settime (227) se traducen desde T-103 y
 /// dan EPERM sin root; la hora no se mueve.
-fn hora() -> i32 {
+fn clock() -> i32 {
     let su = unsafe { linux_syscall(117, 1001, 1001, 1001) };
     let euid = unsafe { linux_syscall(107, 0, 0, 0) };
     let mut a = [0i64; 2];
@@ -126,8 +126,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
             while !p.is_null() && *p.add(n) != 0 { n += 1; }
             if p.is_null() { &[][..] } else { core::slice::from_raw_parts(p, n) }
         };
-        if a1 == b"privilegiadas" { return privilegiadas(); }
-        if a1 == b"hora" { return hora(); }
+        if a1 == b"privilegiadas" { return privileged(); }
+        if a1 == b"hora" { return clock(); }
         if a1 == b"azar" { return random::check(envp); }
         if a1 == b"azar-hijo" { return random::child(envp); }
         if a1 == b"frontera" { return border::check(envp); }

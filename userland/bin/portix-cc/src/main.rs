@@ -69,7 +69,7 @@ fn write_file(path: &str, data: &[u8]) -> bool {
 }
 
 /// Nombres de funciones definidas (con cuerpo) en los tokens del usuario.
-fn funciones_definidas(toks: &[Token]) -> Vec<String> {
+fn defined_functions(toks: &[Token]) -> Vec<String> {
     let mut out = Vec::new();
     let mut i = 0;
     while i + 1 < toks.len() {
@@ -87,14 +87,14 @@ fn funciones_definidas(toks: &[Token]) -> Vec<String> {
     out
 }
 
-struct Salida { elf: Vec<u8>, code: usize, datos: usize, bss: usize, funcs: usize, strings: usize, globals: usize }
+struct Output { elf: Vec<u8>, code: usize, data: usize, bss: usize, funcs: usize, strings: usize, globals: usize }
 
-fn compilar(src: &[u8]) -> Result<Salida, String> {
+fn compile(src: &[u8]) -> Result<Output, String> {
     let mut toks = lexer::tokenize(src)?;
-    let definidas = funciones_definidas(&toks);
+    let defined = defined_functions(&toks);
     toks.pop(); // Eof del usuario
-    for (name, code) in codegen::PRELUDIO {
-        if definidas.iter().any(|d| d == name) { continue; }
+    for (name, code) in codegen::PRELUDE {
+        if defined.iter().any(|d| d == name) { continue; }
         let mut t = lexer::tokenize(code.as_bytes())?;
         t.pop();
         for tk in t.iter_mut() { tk.line = 0; }
@@ -109,23 +109,23 @@ fn compilar(src: &[u8]) -> Result<Salida, String> {
         return Err(String::from("el programa no define 'main'"));
     }
 
-    let mut gen = codegen::Gen::new(codegen::PUENTE_PORTIX, prog.structs.clone());
+    let mut gen = codegen::Gen::new(codegen::PORTIX_BRIDGE, prog.structs.clone());
     gen.gen_program(&prog)?;
 
     // Disposición final: [cabecera ELF y nota, 200 B][código][cadenas][bss]
     let code_len = gen.code.len() as u64;
-    let mut datos: Vec<u8> = Vec::new();
+    let mut data: Vec<u8> = Vec::new();
     let mut str_addrs = Vec::with_capacity(prog.strings.len());
     for s in &prog.strings {
-        str_addrs.push(codegen::BASE + codegen::HDR + code_len + datos.len() as u64);
-        datos.extend_from_slice(s);
-        datos.push(0);
+        str_addrs.push(codegen::BASE + codegen::HDR + code_len + data.len() as u64);
+        data.extend_from_slice(s);
+        data.push(0);
     }
-    while datos.len() % 16 != 0 { datos.push(0); }
-    let bss_base = codegen::BASE + codegen::HDR + code_len + datos.len() as u64;
+    while data.len() % 16 != 0 { data.push(0); }
+    let bss_base = codegen::BASE + codegen::HDR + code_len + data.len() as u64;
     gen.resolve_abs(&str_addrs, bss_base);
 
-    let filesz = codegen::HDR + code_len + datos.len() as u64;
+    let filesz = codegen::HDR + code_len + data.len() as u64;
     let memsz = filesz + ((gen.bss_size as u64 + 15) & !15) + 16;
 
     let mut elf = Vec::with_capacity(filesz as usize);
@@ -166,16 +166,16 @@ fn compilar(src: &[u8]) -> Result<Salida, String> {
     elf.extend_from_slice(&codegen::PORTIX_NOTE);
     debug_assert!(elf.len() as u64 == codegen::HDR);
     elf.extend_from_slice(&gen.code);
-    elf.extend_from_slice(&datos);
-    anexar_simbolos(&mut elf, code_len, &gen.syms);
+    elf.extend_from_slice(&data);
+    append_symbols(&mut elf, code_len, &gen.syms);
 
-    Ok(Salida { elf, code: code_len as usize, datos: datos.len(), bss: gen.bss_size, funcs: gen.stats_funcs, strings: prog.strings.len(), globals: prog.globals.len() })
+    Ok(Output { elf, code: code_len as usize, data: data.len(), bss: gen.bss_size, funcs: gen.stats_funcs, strings: prog.strings.len(), globals: prog.globals.len() })
 }
 
 /// Añade `.symtab`/`.strtab`/`.shstrtab` y las cabeceras de sección al final
 /// del archivo (fuera del segmento cargado) para que el núcleo registre los
 /// símbolos de función (`[SYMS]`) y `/bin/dbg` pueda resolver nombres C.
-fn anexar_simbolos(elf: &mut Vec<u8>, code_len: u64, syms: &[(String, usize, usize)]) {
+fn append_symbols(elf: &mut Vec<u8>, code_len: u64, syms: &[(String, usize, usize)]) {
     fn sh(out: &mut Vec<u8>, name: u32, ty: u32, flags: u64, addr: u64, off: u64, size: u64, link: u32, info: u32, align: u64, entsize: u64) {
         out.extend_from_slice(&name.to_le_bytes()); out.extend_from_slice(&ty.to_le_bytes());
         out.extend_from_slice(&flags.to_le_bytes()); out.extend_from_slice(&addr.to_le_bytes());
@@ -185,7 +185,7 @@ fn anexar_simbolos(elf: &mut Vec<u8>, code_len: u64, syms: &[(String, usize, usi
     }
     let mut strtab: Vec<u8> = alloc::vec![0];
     let mut symtab: Vec<u8> = alloc::vec![0; 24];
-    for (name, ini, fin) in syms {
+    for (name, ini, end) in syms {
         let name_off = strtab.len() as u32;
         strtab.extend_from_slice(name.as_bytes());
         strtab.push(0);
@@ -194,7 +194,7 @@ fn anexar_simbolos(elf: &mut Vec<u8>, code_len: u64, syms: &[(String, usize, usi
         symtab.push(0);
         symtab.extend_from_slice(&1u16.to_le_bytes()); // .text
         symtab.extend_from_slice(&(codegen::BASE + codegen::HDR + *ini as u64).to_le_bytes());
-        symtab.extend_from_slice(&((*fin - *ini) as u64).to_le_bytes());
+        symtab.extend_from_slice(&((*end - *ini) as u64).to_le_bytes());
     }
     let shstrtab: &[u8] = b"\0.text\0.symtab\0.strtab\0.shstrtab\0";
     while elf.len() % 8 != 0 { elf.push(0); }
@@ -214,7 +214,7 @@ fn anexar_simbolos(elf: &mut Vec<u8>, code_len: u64, syms: &[(String, usize, usi
     elf[0x3E..0x40].copy_from_slice(&4u16.to_le_bytes());
 }
 
-fn ayuda() {
+fn help() {
     println!("PCC - Portix C Compiler v{} (100% Rust, sin ensamblador ni libc externos)", VERSION);
     println!("Uso: portix-cc <fuente.c> [-o salida]      (por defecto /tmp/a.out)");
     println!("     portix-cc -v | --help");
@@ -235,7 +235,7 @@ fn ayuda() {
 pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
     let a1 = get_arg(1, argc, argv);
     match a1.as_deref() {
-        None | Some("--help") | Some("-h") => { ayuda(); return if a1.is_none() { 1 } else { 0 }; }
+        None | Some("--help") | Some("-h") => { help(); return if a1.is_none() { 1 } else { 0 }; }
         Some("-v") | Some("--version") => {
             println!("Portix Native Compiler PCC v{} (100% Rust) - objetivo x86_64-portix-elf", VERSION);
             println!("Compilador real: lexico + sintactico + generador de codigo maquina x86-64 + escritor ELF64");
@@ -254,16 +254,16 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         src_path = Some(a);
         i += 1;
     }
-    let src_path = match src_path { Some(p) => p, None => { ayuda(); return 1; } };
+    let src_path = match src_path { Some(p) => p, None => { help(); return 1; } };
     let src = match read_file(&src_path) {
         Some(s) => s,
         None => { println!("[PCC] error: no se pudo abrir '{}'", src_path); return 1; }
     };
-    let lineas = src.iter().filter(|&&b| b == b'\n').count();
-    println!("[PCC] Compilando {} ({} lineas, {} bytes)", src_path, lineas, src.len());
-    match compilar(&src) {
+    let lines = src.iter().filter(|&&b| b == b'\n').count();
+    println!("[PCC] Compilando {} ({} lineas, {} bytes)", src_path, lines, src.len());
+    match compile(&src) {
         Ok(s) => {
-            println!("[PCC] funciones={} globales={} cadenas={} | codigo x86-64={} B datos={} B bss={} B", s.funcs, s.globals, s.strings, s.code, s.datos, s.bss);
+            println!("[PCC] funciones={} globales={} cadenas={} | codigo x86-64={} B datos={} B bss={} B", s.funcs, s.globals, s.strings, s.code, s.data, s.bss);
             if write_file(&out_path, &s.elf) {
                 println!("[PCC] Binario ELF64 generado: {} ({} bytes)", out_path, s.elf.len());
                 0

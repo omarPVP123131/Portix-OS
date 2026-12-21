@@ -183,7 +183,7 @@ ESPERADAS = 3305  # comprobaciones de la suite completa (la release exige todas)
 #   responde mientras copia, zona de arranque y e2fsck del disco instalado) (+8).
 # 3278 -> 3286: T-112 L1, el escritorio del núcleo se va y la pantalla es la consola de texto: las 12
 #   comprobaciones de `test_ui` pasan a 13 de `test_consola`, vuelven los 4 títulos que borró T-105 L6
-#   (3181, 4021, 4023, 4024) respaldados por las pruebas en el anfitrión de vt.rs y pantalla_vt.rs, y
+#   (3181, 4021, 4023, 4024) respaldados por las pruebas en el anfitrión de vt.rs y vt_screen.rs, y
 #   3 de la Ayuda, ahora de portix-wm (se abre sola, cerrarla crea la marca, no vuelve a abrirse) (+8).
 # 3286 -> 3293: T-112 L2, init abre portix-wm al arrancar: 7 comprobaciones «Escritorio: …» (init lo
 #   abre, Ctrl+Alt+F2 lo para y deja la consola, Ctrl+Alt+F1 lo reanuda, la serie sigue en la consola,

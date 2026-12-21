@@ -193,7 +193,4 @@ scripts/verificar_reglas.py: verificar reglas
 scripts/verificar_semantica.py: verificar semantica
 scripts/verificar_sin_sustrato.py: verificar sin sustrato
 userland/bin/paralelo/src/main.rs: paralelo
-userland/bin/pkg/src/espacio.rs: espacio
-userland/bin/pkg/src/presupuesto.rs: presupuesto
-userland/bin/pkg/src/sha256_estado.rs: estado
 userland/bin/recuperacion/src/main.rs: recuperacion

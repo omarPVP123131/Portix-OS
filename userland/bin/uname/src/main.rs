@@ -10,7 +10,7 @@
 use portix_rt::println;
 use portix_rt::syscall::{sys_uname, UtsName};
 
-fn campo(b: &[u8; 65]) -> &str {
+fn field(b: &[u8; 65]) -> &str {
     let n = b.iter().position(|&c| c == 0).unwrap_or(65);
     core::str::from_utf8(&b[..n]).unwrap_or("?")
 }
@@ -53,13 +53,13 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         }
     }
     if !sel.iter().any(|&x| x) { sel[0] = true; }
-    let partes = [campo(&uts.sysname), campo(&uts.nodename), campo(&uts.release), campo(&uts.version), campo(&uts.machine), "Portix"];
-    let mut primero = true;
-    for (k, p) in partes.iter().enumerate() {
+    let parts = [field(&uts.sysname), field(&uts.nodename), field(&uts.release), field(&uts.version), field(&uts.machine), "Portix"];
+    let mut first = true;
+    for (k, p) in parts.iter().enumerate() {
         if !sel[k] { continue; }
-        if !primero { portix_rt::print!(" "); }
+        if !first { portix_rt::print!(" "); }
         portix_rt::print!("{}", p);
-        primero = false;
+        first = false;
     }
     println!("");
     0

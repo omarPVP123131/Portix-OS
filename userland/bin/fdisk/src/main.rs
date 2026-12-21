@@ -26,7 +26,7 @@ fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
 
 /// [T-100] Se queda hasta que `fdisk` de Debian esté probado dentro de Portix (T-149) y se
 /// retira con T-144; mientras tanto avisa, cada vez que se ejecuta, de lo que no hace.
-const AVISO: &str = "fdisk de Portix solo lee: muestra la tabla MBR del sector 0; no lee la tabla GPT ni crea, borra o cambia particiones. Se sustituira por fdisk de Debian.";
+const NOTICE: &str = "fdisk de Portix solo lee: muestra la tabla MBR del sector 0; no lee la tabla GPT ni crea, borra o cambia particiones. Se sustituira por fdisk de Debian.";
 
 // [2.2.0] Antes imprimía siempre la misma tabla (disco de 72 MiB con dos
 // particiones inventadas). Ahora lee el sector 0 del dispositivo y muestra
@@ -50,15 +50,15 @@ fn print_partition_table(dev: &str) -> i32 {
     let mut gpt = false;
     for k in 0..4 {
         let e = &mbr[446 + k * 16..446 + (k + 1) * 16];
-        let tipo = e[4];
-        if tipo == 0 { continue; }
-        if tipo == 0xEE { gpt = true; }
+        let kind = e[4];
+        if kind == 0 { continue; }
+        if kind == 0xEE { gpt = true; }
         let ini = u32::from_le_bytes([e[8], e[9], e[10], e[11]]) as u64;
         let sec = u32::from_le_bytes([e[12], e[13], e[14], e[15]]) as u64;
-        let fin = if sec > 0 { ini + sec - 1 } else { ini };
+        let end = if sec > 0 { ini + sec - 1 } else { ini };
         let mib = sec * 512 / (1024 * 1024);
         println!("{:<12} {}   {:>10} {:>10} {:>10} {:>5}M {:02x}",
-                 alloc::format!("{}{}", dev, k + 1), if e[0] == 0x80 { "*" } else { " " }, ini, fin, sec, mib, tipo);
+                 alloc::format!("{}{}", dev, k + 1), if e[0] == 0x80 { "*" } else { " " }, ini, end, sec, mib, kind);
     }
     if gpt { println!("\nEl disco usa GPT (MBR protector 0xEE); fdisk de Portix aun no lee la tabla GPT."); }
     0
@@ -71,7 +71,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         println!("fdisk de Portix {}", portix_rt::PORTIX_VERSION);
         return 0;
     }
-    eprintln!("{}", AVISO);
+    eprintln!("{}", NOTICE);
     if args.len() < 2 {
         println!("usage: fdisk [-l] [device...]");
         return 0;

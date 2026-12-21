@@ -33,14 +33,14 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use portix_rt::{println, File, O_WRONLY, O_CREAT, O_TRUNC};
 
-const RUTA_ETC: &str = "/etc/machine-id";
-const RUTA_VAR: &str = "/var/lib/dbus/machine-id";
+const ETC_PATH: &str = "/etc/machine-id";
+const VAR_PATH: &str = "/var/lib/dbus/machine-id";
 
 /// FNV-1a de 128 bits: dos acumuladores de 64 con primos distintos.
-fn fnv128(datos: &[u8]) -> [u8; 16] {
+fn fnv128(data: &[u8]) -> [u8; 16] {
     let mut h1: u64 = 0xcbf29ce484222325;
     let mut h2: u64 = 0x9e3779b97f4a7c15;
-    for &b in datos {
+    for &b in data {
         h1 ^= b as u64;
         h1 = h1.wrapping_mul(0x100000001b3);
         h2 = h2.rotate_left(7) ^ (b as u64).wrapping_mul(0xff51afd7ed558ccd);
@@ -62,76 +62,76 @@ fn hex32(b: &[u8; 16]) -> String {
 }
 
 /// Valida el formato que exige systemd/dbus: 32 hex, no todo ceros.
-fn es_valido(s: &str) -> bool {
+fn is_valid(s: &str) -> bool {
     let s = s.trim();
     if s.len() != 32 { return false; }
     if !s.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()) { return false; }
     s.chars().any(|c| c != '0')
 }
 
-fn leer_mac() -> Option<String> {
+fn read_mac() -> Option<String> {
     // /proc/net/dev o /sys/class/net no: se usa lo que el kernel expone en
     // /proc/net/mac que ya escribe la pila e1000.
-    for ruta in ["/proc/net/mac", "/sys/class/net/eth0/address", "/proc/net/dev"] {
-        let Ok(bytes) = portix_rt::fs::read(ruta) else { continue };
-        let Ok(texto) = core::str::from_utf8(&bytes) else { continue };
+    for path in ["/proc/net/mac", "/sys/class/net/eth0/address", "/proc/net/dev"] {
+        let Ok(bytes) = portix_rt::fs::read(path) else { continue };
+        let Ok(text) = core::str::from_utf8(&bytes) else { continue };
         // Se buscan 6 grupos hex separados por ':' en cualquier parte.
-        let mut candidato = String::new();
-        let mut grupos = 0;
-        let mut hex_en_grupo = 0;
-        for c in texto.chars() {
-            if c == ':' && hex_en_grupo == 2 {
-                grupos += 1;
-                hex_en_grupo = 0;
-                if grupos == 6 { return Some(candidato); }
+        let mut candidate = String::new();
+        let mut groups = 0;
+        let mut hex_in_group = 0;
+        for c in text.chars() {
+            if c == ':' && hex_in_group == 2 {
+                groups += 1;
+                hex_in_group = 0;
+                if groups == 6 { return Some(candidate); }
                 continue;
             }
-            if c.is_ascii_hexdigit() && hex_en_grupo < 2 {
-                candidato.push(c.to_ascii_lowercase());
-                hex_en_grupo += 1;
-            } else if hex_en_grupo == 2 && grupos < 6 {
+            if c.is_ascii_hexdigit() && hex_in_group < 2 {
+                candidate.push(c.to_ascii_lowercase());
+                hex_in_group += 1;
+            } else if hex_in_group == 2 && groups < 6 {
                 // separador distinto de ':'
-            } else if grupos < 6 {
-                candidato.clear();
-                grupos = 0;
-                hex_en_grupo = 0;
+            } else if groups < 6 {
+                candidate.clear();
+                groups = 0;
+                hex_in_group = 0;
             }
         }
     }
     None
 }
 
-fn leer_actual(ruta: &str) -> Option<String> {
-    let bytes = portix_rt::fs::read(ruta).ok()?;
+fn read_current(path: &str) -> Option<String> {
+    let bytes = portix_rt::fs::read(path).ok()?;
     let s = core::str::from_utf8(&bytes).ok()?;
-    let limpio = s.trim();
-    if es_valido(limpio) { Some(String::from(limpio)) } else { None }
+    let is_clean = s.trim();
+    if is_valid(is_clean) { Some(String::from(is_clean)) } else { None }
 }
 
 /// `mkdir -p`: crea cada nivel del camino. `fs::mkdir` NO es recursivo y
 /// `/var/lib/dbus` no existe en la imagen base, asi que sin esto falla.
-fn mkdir_p(ruta: &str) {
-    let mut acumulado = String::new();
-    for parte in ruta.split('/') {
-        if parte.is_empty() { acumulado.push('/'); continue; }
-        acumulado.push_str(parte);
-        let _ = portix_rt::fs::mkdir(&acumulado, 0o755);
-        acumulado.push('/');
+fn mkdir_p(path: &str) {
+    let mut accumulated = String::new();
+    for part in path.split('/') {
+        if part.is_empty() { accumulated.push('/'); continue; }
+        accumulated.push_str(part);
+        let _ = portix_rt::fs::mkdir(&accumulated, 0o755);
+        accumulated.push('/');
     }
 }
 
-fn escribir(ruta: &str, valor: &str) -> bool {
-    if let Some(pos) = ruta.rfind('/') {
-        mkdir_p(&ruta[..pos]);
+fn write(path: &str, value: &str) -> bool {
+    if let Some(pos) = path.rfind('/') {
+        mkdir_p(&path[..pos]);
     }
-    let con_salto = alloc::format!("{}\n", valor);
+    let with_newline = alloc::format!("{}\n", value);
     // Dos intentos: el primero puede fallar si el mkdir del padre aun no se
     // ha consolidado en la cache de inodos.
-    for intento in 0..2 {
-        match File::open(ruta, O_WRONLY | O_CREAT | O_TRUNC) {
-            Ok(f) => return f.write(con_salto.as_bytes()).is_ok(),
+    for attempt in 0..2 {
+        match File::open(path, O_WRONLY | O_CREAT | O_TRUNC) {
+            Ok(f) => return f.write(with_newline.as_bytes()).is_ok(),
             Err(e) => {
-                if intento == 1 { println!("[MACHINE-ID] no se pudo abrir {} (errno {})", ruta, e); }
+                if attempt == 1 { println!("[MACHINE-ID] no se pudo abrir {} (errno {})", path, e); }
             }
         }
     }
@@ -141,32 +141,32 @@ fn escribir(ruta: &str, valor: &str) -> bool {
 #[no_mangle]
 pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const u8) -> i32 {
     // 1. Si ya existe y es valido, no se toca: la identidad es estable.
-    if let Some(existente) = leer_actual(RUTA_ETC) {
-        println!("[MACHINE-ID] existente: {} (se conserva)", existente);
-        let _ = escribir(RUTA_VAR, &existente);
+    if let Some(existing) = read_current(ETC_PATH) {
+        println!("[MACHINE-ID] existente: {} (se conserva)", existing);
+        let _ = write(VAR_PATH, &existing);
         return 0;
     }
 
     // 2. Si no, se deriva de la MAC real.
-    let mac = leer_mac();
-    let mut semilla: Vec<u8> = Vec::new();
-    semilla.extend_from_slice(b"portix-machine-id-v1");
+    let mac = read_mac();
+    let mut seed: Vec<u8> = Vec::new();
+    seed.extend_from_slice(b"portix-machine-id-v1");
     match &mac {
-        Some(m) => { semilla.extend_from_slice(m.as_bytes()); println!("[MACHINE-ID] fuente: MAC {}", m); }
+        Some(m) => { seed.extend_from_slice(m.as_bytes()); println!("[MACHINE-ID] fuente: MAC {}", m); }
         None => { println!("[MACHINE-ID] AVISO: no se pudo leer la MAC; se usa solo la constante"); }
     }
-    semilla.extend_from_slice(b"kernel-0.9.5");
+    seed.extend_from_slice(b"kernel-0.9.5");
 
-    let id = hex32(&fnv128(&semilla));
-    if !es_valido(&id) {
+    let id = hex32(&fnv128(&seed));
+    if !is_valid(&id) {
         println!("[MACHINE-ID] ERROR: el id generado no es valido (32 hex, no todo ceros)");
         return 1;
     }
 
-    let ok_etc = escribir(RUTA_ETC, &id);
-    let ok_var = escribir(RUTA_VAR, &id);
+    let ok_etc = write(ETC_PATH, &id);
+    let ok_var = write(VAR_PATH, &id);
     if !ok_etc || !ok_var {
-        println!("[MACHINE-ID] ERROR: no se pudo escribir {} / {}", RUTA_ETC, RUTA_VAR);
+        println!("[MACHINE-ID] ERROR: no se pudo escribir {} / {}", ETC_PATH, VAR_PATH);
         return 1;
     }
     println!("[MACHINE-ID] creado: {}", id);

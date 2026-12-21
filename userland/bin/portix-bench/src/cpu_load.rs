@@ -11,10 +11,10 @@ use super::*;
 // ─────────────────────────────────────────────────────────────────────────────
 #[inline(never)]
 #[no_mangle]
-pub extern "C" fn quemar_fnv(iteraciones: u64, semilla: u64) -> u64 {
-    let mut h = 0xcbf29ce484222325u64 ^ semilla;
+pub extern "C" fn quemar_fnv(iterations: u64, seed: u64) -> u64 {
+    let mut h = 0xcbf29ce484222325u64 ^ seed;
     let mut i = 0u64;
-    while i < iteraciones {
+    while i < iterations {
         h ^= i & 0xFF;
         h = h.wrapping_mul(0x100000001b3);
         i += 1;
@@ -24,19 +24,19 @@ pub extern "C" fn quemar_fnv(iteraciones: u64, semilla: u64) -> u64 {
 
 #[inline(never)]
 #[no_mangle]
-pub extern "C" fn quemar_collatz(iteraciones: u64, semilla: u64) -> u64 {
-    let mut n = (semilla | 1).max(3);
-    let mut acumulado = 0u64;
+pub extern "C" fn quemar_collatz(iterations: u64, seed: u64) -> u64 {
+    let mut n = (seed | 1).max(3);
+    let mut accumulated = 0u64;
     let mut i = 0u64;
-    while i < iteraciones {
+    while i < iterations {
         n = if n & 1 == 0 { n >> 1 } else { n.wrapping_mul(3).wrapping_add(1) };
-        if n <= 1 { n = semilla.wrapping_add(i) | 1; }
+        if n <= 1 { n = seed.wrapping_add(i) | 1; }
         // El resultado depende de la órbita entera: el compilador no puede
         // sustituir el bucle por una fórmula cerrada.
-        acumulado = acumulado.wrapping_add(n);
+        accumulated = accumulated.wrapping_add(n);
         i += 1;
     }
-    core::hint::black_box(acumulado)
+    core::hint::black_box(accumulated)
 }
 
 fn monotonic_ms() -> u64 {
@@ -45,33 +45,33 @@ fn monotonic_ms() -> u64 {
     (ts.tv_sec as u64) * 1000 + (ts.tv_nsec as u64) / 1_000_000
 }
 
-pub(super) fn carga_cpu(segundos: u64) -> i32 {
-    println!("[CPU-BENCH] carga de CPU en Ring 3 durante {} s: quemar_fnv (3 llamadas por ronda) + quemar_collatz (1 llamada por ronda)", segundos);
-    let inicio = monotonic_ms();
-    let fin = inicio + segundos * 1000;
-    let mut rondas = 0u64;
+pub(super) fn cpu_load(seconds: u64) -> i32 {
+    println!("[CPU-BENCH] carga de CPU en Ring 3 durante {} s: quemar_fnv (3 llamadas por ronda) + quemar_collatz (1 llamada por ronda)", seconds);
+    let start = monotonic_ms();
+    let end = start + seconds * 1000;
+    let mut rounds = 0u64;
     let mut acc = 0u64;
     let (mut tsc_fnv, mut tsc_collatz) = (0u64, 0u64);
     let t0 = read_tsc();
     loop {
         let a = read_tsc();
-        acc ^= quemar_fnv(200_000, rondas);
-        acc ^= quemar_fnv(200_000, rondas + 1);
-        acc ^= quemar_fnv(200_000, rondas + 2);
+        acc ^= quemar_fnv(200_000, rounds);
+        acc ^= quemar_fnv(200_000, rounds + 1);
+        acc ^= quemar_fnv(200_000, rounds + 2);
         let b = read_tsc();
-        acc ^= quemar_collatz(200_000, rondas);
+        acc ^= quemar_collatz(200_000, rounds);
         let c = read_tsc();
         tsc_fnv += b.saturating_sub(a);
         tsc_collatz += c.saturating_sub(b);
-        rondas += 1;
-        if rondas % 4 == 0 && monotonic_ms() >= fin { break; }
+        rounds += 1;
+        if rounds % 4 == 0 && monotonic_ms() >= end { break; }
     }
-    let ciclos = read_tsc().saturating_sub(t0);
+    let cycles = read_tsc().saturating_sub(t0);
     let total = (tsc_fnv + tsc_collatz).max(1);
     // Reparto REAL medido con el TSC: es contra esto contra lo que se debe
     // comparar el reparto de muestras que publique /proc/profiler.
     println!("[CPU-BENCH-SHARE] quemar_fnv={}% quemar_collatz={}% (medido con TSC por funcion)",
              tsc_fnv * 100 / total, tsc_collatz * 100 / total);
-    println!("[CPU-BENCH-DONE] rondas={} ciclos_tsc={} resultado={:#x}", rondas, ciclos, core::hint::black_box(acc));
+    println!("[CPU-BENCH-DONE] rondas={} ciclos_tsc={} resultado={:#x}", rounds, cycles, core::hint::black_box(acc));
     0
 }

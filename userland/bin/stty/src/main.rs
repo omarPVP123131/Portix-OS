@@ -15,7 +15,7 @@ extern crate portix_rt;
 use portix_rt::{println, print};
 use portix_rt::syscall::{sys_ioctl, Termios, TCGETS, TCSETS};
 
-const FLAG_NOMBRES: [(&str, usize, u32); 30] = [
+const FLAG_NAMES: [(&str, usize, u32); 30] = [
     ("ignbrk", 0, 0o0000001), ("brkint", 0, 0o0000002), ("ignpar", 0, 0o0000004),
     ("parmrk", 0, 0o0000010), ("inpck", 0, 0o0000020), ("istrip", 0, 0o0000040),
     ("inlcr", 0, 0o0000100), ("igncr", 0, 0o0000200), ("icrnl", 0, 0o0000400),
@@ -85,7 +85,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         let v = (t.c_cflag & 0o10017) & 0o17;
         let vel = match v { 11 => 2400, 12 => 4800, 13 => 9600, 14 => 19200, 15 => 38400, _ => 38400 };
         print!("speed {} baud;", vel);
-        for (n, off, m) in FLAG_NOMBRES.iter() {
+        for (n, off, m) in FLAG_NAMES.iter() {
             if flags(&t, *off) & m != 0 {
                 print!(" {}", n);
             }
@@ -107,7 +107,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         println!("vtime = {}; vmin = {}; susp = {};",
             t.c_cc[5], t.c_cc[6],
             if t.c_cc[10] != 0 { caret(t.c_cc[10]) } else { "<undef>" });
-        for (n, off, m) in FLAG_NOMBRES.iter() {
+        for (n, off, m) in FLAG_NAMES.iter() {
             if flags(&t, *off) & m != 0 { print!(" {}", n); } else { print!(" -{}", n); }
         }
         println!();
@@ -115,7 +115,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     }
 
     // Modificadores.
-    let mut cambio = false;
+    let mut change = false;
     let mut i = 0usize;
     while i < nargs {
         let a = args[i];
@@ -123,42 +123,42 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         if a == "raw" {
             t.c_iflag = 0; t.c_oflag = 0; t.c_lflag = 0;
             t.c_cc[0] = 3; t.c_cc[5] = 0; t.c_cc[6] = 1;
-            cambio = true;
+            change = true;
             continue;
         }
         if a == "sane" {
             t.c_iflag = 0x4500; t.c_oflag = 0x5; t.c_lflag = 0x8a3b;
             t.c_cc = [3, 28, 127, 21, 4, 0, 1, 0, 17, 19, 26, 0, 18, 15, 23, 22, 0, 0, 0,
                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-            cambio = true;
+            change = true;
             continue;
         }
         if (a == "min" || a == "time") && i < nargs {
             if let Ok(n) = args[i].parse::<u8>() {
                 if a == "min" { t.c_cc[6] = n; } else { t.c_cc[5] = n; }
-                cambio = true;
+                change = true;
             }
             i += 1;
             continue;
         }
-        let (nombre, activar) = if let Some(r) = a.strip_prefix('-') { (r, false) } else { (a, true) };
-        let mut encontrado = false;
-        for (n, off, m) in FLAG_NOMBRES.iter() {
-            if *n == nombre {
+        let (name, activate) = if let Some(r) = a.strip_prefix('-') { (r, false) } else { (a, true) };
+        let mut found = false;
+        for (n, off, m) in FLAG_NAMES.iter() {
+            if *n == name {
                 let v = flags(&t, *off);
-                set_flags(&mut t, *off, if activar { v | m } else { v & !m });
-                encontrado = true;
-                cambio = true;
+                set_flags(&mut t, *off, if activate { v | m } else { v & !m });
+                found = true;
+                change = true;
                 break;
             }
         }
-        if !encontrado {
+        if !found {
             println!("stty: ajuste desconocido '{}'", a);
             return 1;
         }
     }
 
-    if cambio && sys_ioctl(0, TCSETS, &mut t as *mut _ as usize) != 0 {
+    if change && sys_ioctl(0, TCSETS, &mut t as *mut _ as usize) != 0 {
         println!("stty: TCSETS fallo");
         return 1;
     }

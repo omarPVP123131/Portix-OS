@@ -12,7 +12,7 @@ use super::*;
 //  una vez y en su orden. (QEMU sólo entrega un byte cuando la FIFO tiene
 //  sitio, así que el transporte no pierde nada: lo perdido es del núcleo.)
 // ─────────────────────────────────────────────────────────────────────────────
-const PATRON_TECLAS: &[u8] = b"abcdefghijklmnoprstuvwxyz0123456789";
+const KEY_PATTERN: &[u8] = b"abcdefghijklmnoprstuvwxyz0123456789";
 
 fn mono_ms() -> u64 {
     let mut ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
@@ -34,109 +34,109 @@ fn cpu_actual() -> u32 {
     cpu
 }
 
-fn competidor(modo: &str, ini: u64, ms: u64) -> i32 {
+fn competitor(mode: &str, ini: u64, ms: u64) -> i32 {
     let cpu0 = cpu_actual();
-    let fin = ini + ms;
-    let mut vueltas = 0u64;
+    let end = ini + ms;
+    let mut rounds = 0u64;
     let mut h = 0x9e3779b97f4a7c15u64;
     // Huecos entre dos lecturas del reloj: tiempo que A pasó fuera de la CPU.
-    let (mut prev, mut hueco_max, mut fuera, mut huecos) = (ini, 0u64, 0u64, 0u64);
+    let (mut prev, mut max_gap, mut outside, mut gaps) = (ini, 0u64, 0u64, 0u64);
     // "lectura": read de 256 KB de /dev/zero, casi todo el tiempo dentro del núcleo.
-    let fd = if modo == "lectura" { portix_rt::syscall::sys_open(b"/dev/zero\0".as_ptr(), 0) as i32 } else { -1 };
-    let mut buf: Vec<u8> = if modo == "lectura" { alloc::vec![1u8; 256 * 1024] } else { Vec::new() };
+    let fd = if mode == "lectura" { portix_rt::syscall::sys_open(b"/dev/zero\0".as_ptr(), 0) as i32 } else { -1 };
+    let mut buf: Vec<u8> = if mode == "lectura" { alloc::vec![1u8; 256 * 1024] } else { Vec::new() };
     loop {
-        if modo == "lectura" {
+        if mode == "lectura" {
             let _ = portix_rt::syscall::sys_read(fd, buf.as_mut_ptr(), buf.len());
-            vueltas += 1;
-        } else if modo == "calculo" {
+            rounds += 1;
+        } else if mode == "calculo" {
             // Mira el reloj cada 2^14 vueltas: casi todo el tiempo en anillo 3.
-            for _ in 0..(1u64 << 14) { h = core::hint::black_box(h.rotate_left(5) ^ vueltas); vueltas += 1; }
+            for _ in 0..(1u64 << 14) { h = core::hint::black_box(h.rotate_left(5) ^ rounds); rounds += 1; }
         } else {
-            vueltas += 1; // casi todo el tiempo dentro del núcleo
+            rounds += 1; // casi todo el tiempo dentro del núcleo
         }
         let t = mono_ms();
         let d = t.wrapping_sub(prev);
         prev = t;
-        if d >= 30 { huecos += 1; fuera += d; if d > hueco_max { hueco_max = d; } }
-        if t >= fin { break; }
+        if d >= 30 { gaps += 1; outside += d; if d > max_gap { max_gap = d; } }
+        if t >= end { break; }
     }
     core::hint::black_box(h);
     println!("[DESALOJO] competidor modo={} cpu={}->{} vueltas={} fuera={} ms en {} huecos(>=30 ms), peor hueco={} ms",
-             modo, cpu0, cpu_actual(), vueltas, fuera, huecos, hueco_max);
+             mode, cpu0, cpu_actual(), rounds, outside, gaps, max_gap);
     0
 }
 
-fn medidor_despertares(n: usize, ms: u64, t_ini: u64) -> i32 {
+fn wakeup_meter(n: usize, ms: u64, t_ini: u64) -> i32 {
     let req = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: (ms * 1_000_000) as i64 };
-    let mut peor = 0u64;
+    let mut worst = 0u64;
     let mut total = 0u64;
-    let mut tardios = 0usize;
-    let mut lista = alloc::string::String::new();
+    let mut late = 0usize;
+    let mut list = alloc::string::String::new();
     let ini = t_ini;
     // Primer turno: lo que tardó en correr desde el instante común.
-    let primero = mono_ms().wrapping_sub(t_ini);
+    let first = mono_ms().wrapping_sub(t_ini);
     for _ in 0..n {
         let t0 = mono_ms();
         let _ = portix_rt::syscall::sys_nanosleep(&req, core::ptr::null_mut());
         let dt = mono_ms().wrapping_sub(t0);
         total += dt;
-        if dt > peor { peor = dt; }
+        if dt > worst { worst = dt; }
         if dt > ms + 120 {
-            tardios += 1;
-            if tardios <= 8 { lista.push_str(&alloc::format!(" {}ms@{}", dt, t0.wrapping_sub(ini))); }
+            late += 1;
+            if late <= 8 { list.push_str(&alloc::format!(" {}ms@{}", dt, t0.wrapping_sub(ini))); }
         }
     }
     let mut cpu: u32 = u32::MAX;
     let _ = portix_rt::syscall::sys_getcpu(&mut cpu, core::ptr::null_mut(), core::ptr::null_mut());
     println!("[DESALOJO] medidor cpu={} suenos={} de {} ms: media={} ms peor={} ms tardios(>{} ms)={}{} primer_turno={} ms",
-             cpu, n, ms, total / n as u64, peor, ms + 120, tardios, lista, primero);
+             cpu, n, ms, total / n as u64, worst, ms + 120, late, list, first);
     0
 }
 
 /// Medidor activo: calcula 3 s y cuenta cuánto tiempo pasa fuera de la CPU
 /// (huecos de >= 30 ms entre lecturas del reloj, que avanza de 10 en 10 ms).
-fn medidor_activo(ini: u64, ms: u64) -> i32 {
+fn busy_meter(ini: u64, ms: u64) -> i32 {
     let cpu0 = cpu_actual();
-    let fin = ini + ms;
-    let (mut prev, mut peor, mut fuera, mut huecos, mut largos) = (ini, 0u64, 0u64, 0u64, 0u64);
+    let end = ini + ms;
+    let (mut prev, mut worst, mut outside, mut gaps, mut long_gaps) = (ini, 0u64, 0u64, 0u64, 0u64);
     let mut h = 1u64;
     loop {
         for i in 0..(1u64 << 12) { h = core::hint::black_box(h.rotate_left(7) ^ i); }
         let t = mono_ms();
         let d = t.wrapping_sub(prev);
         prev = t;
-        if d >= 30 { huecos += 1; fuera += d; if d > peor { peor = d; } }
-        if d > 230 { largos += 1; }
-        if t >= fin { break; }
+        if d >= 30 { gaps += 1; outside += d; if d > worst { worst = d; } }
+        if d > 230 { long_gaps += 1; }
+        if t >= end { break; }
     }
     core::hint::black_box(h);
     println!("[DESALOJO] medidor activo cpu={}->{} {} ms: fuera={} ms en {} huecos(>=30 ms), peor hueco={} ms, largos(>230 ms)={}",
-             cpu0, cpu_actual(), ms, fuera, huecos, peor, largos);
+             cpu0, cpu_actual(), ms, outside, gaps, worst, long_gaps);
     0
 }
 
-pub(super) fn medir_desalojo(modo: &str, medidor: &str) -> i32 {
+pub(super) fn measure_preemption(mode: &str, meter: &str) -> i32 {
     let mascara: u64 = 0b10;
     // Instante común: los dos hijos miden desde aquí. Si uno no llega a correr
     // hasta que el otro acaba, su primera lectura del reloj ya marca la espera.
     let t_ini = mono_ms();
-    let mut hijos = [0i64; 2];
+    let mut children = [0i64; 2];
     let mut k = 0;
-    if modo != "nada" {
+    if mode != "nada" {
         let a = sys_fork();
-        if a == 0 { sys_exit(competidor(modo, t_ini, 3000)); }
+        if a == 0 { sys_exit(competitor(mode, t_ini, 3000)); }
         let _ = portix_rt::syscall::sys_sched_setaffinity(a, 8, &mascara);
-        hijos[k] = a; k += 1;
+        children[k] = a; k += 1;
     }
     let b = sys_fork();
-    if b == 0 { sys_exit(if medidor == "activo" { medidor_activo(t_ini, 3000) } else { medidor_despertares(100, 10, t_ini) }); }
+    if b == 0 { sys_exit(if meter == "activo" { busy_meter(t_ini, 3000) } else { wakeup_meter(100, 10, t_ini) }); }
     let _ = portix_rt::syscall::sys_sched_setaffinity(b, 8, &mascara);
-    hijos[k] = b; k += 1;
+    children[k] = b; k += 1;
     for i in 0..k {
         let mut status: i32 = 0;
-        let _ = sys_waitpid(hijos[i] as i32, &mut status as *mut i32, 0);
+        let _ = sys_waitpid(children[i] as i32, &mut status as *mut i32, 0);
     }
-    println!("[DESALOJO-FIN] modo={} medidor={}", modo, medidor);
+    println!("[DESALOJO-FIN] modo={} medidor={}", mode, meter);
     0
 }
 
@@ -145,10 +145,10 @@ pub(super) fn medir_desalojo(modo: &str, medidor: &str) -> i32 {
 /// afinidad la fija el PADRE antes de que el hijo corra: un `sched_setaffinity`
 /// del propio hijo no lo movería (ver PENDIENTES: la afinidad no migra a un
 /// proceso que ya está en marcha).
-pub(super) fn rafaga_teclas(n: usize) -> i32 {
+pub(super) fn key_burst(n: usize) -> i32 {
     let pid = sys_fork();
     if pid == 0 {
-        sys_exit(lector_teclas(n));
+        sys_exit(key_reader(n));
     }
     if pid < 0 {
         println!("[TECLAS-FALLO] fork rc={}", pid);
@@ -158,12 +158,12 @@ pub(super) fn rafaga_teclas(n: usize) -> i32 {
     let rc_af = portix_rt::syscall::sys_sched_setaffinity(pid, 8, &mascara);
     println!("[TECLAS] hijo {} con afinidad CPU 1: rc={}", pid, rc_af);
     let mut status: i32 = 0;
-    let inicio = mono_ms();
+    let start = mono_ms();
     loop {
         let w = sys_waitpid(pid as i32, &mut status as *mut i32, 1 /* WNOHANG */);
         if w == pid { break; }
         if w < 0 { println!("[TECLAS-FALLO] waitpid rc={}", w); return 1; }
-        if mono_ms().wrapping_sub(inicio) > 40_000 {
+        if mono_ms().wrapping_sub(start) > 40_000 {
             println!("[TECLAS-FALLO] el hijo no termino en 40 s (ninguna CPU lo tomo?)");
             let _ = portix_rt::syscall::sys_kill(pid as i32, 9);
             let _ = sys_waitpid(pid as i32, &mut status as *mut i32, 0);
@@ -174,13 +174,13 @@ pub(super) fn rafaga_teclas(n: usize) -> i32 {
     if (status >> 8) & 0xff != 0 { 1 } else { 0 }
 }
 
-fn lector_teclas(n: usize) -> i32 {
+fn key_reader(n: usize) -> i32 {
     let mut cpu: u32 = u32::MAX;
     let _ = portix_rt::syscall::sys_getcpu(&mut cpu, core::ptr::null_mut(), core::ptr::null_mut());
     println!("[TECLAS] listo n={} cpu={}", n, cpu);
-    let mut recibidos: Vec<u8> = Vec::with_capacity(n);
-    let mut ultimo = mono_ms();
-    let mut sobrantes = 0usize;
+    let mut received: Vec<u8> = Vec::with_capacity(n);
+    let mut last = mono_ms();
+    let mut extra = 0usize;
     // Sin ceder la CPU mientras llega la ráfaga (como un WM ocupado), pero con
     // un plazo: 15 s sin nada para el primer byte, 3 s entre bytes.
     loop {
@@ -191,30 +191,30 @@ fn lector_teclas(n: usize) -> i32 {
             continue;
         }
         if b >= 0 {
-            if recibidos.len() < n { recibidos.push(b as u8); } else { sobrantes += 1; }
-            ultimo = mono_ms();
+            if received.len() < n { received.push(b as u8); } else { extra += 1; }
+            last = mono_ms();
             continue;
         }
-        let plazo = if recibidos.is_empty() { 15_000 } else { 3_000 };
-        if recibidos.len() >= n && mono_ms().wrapping_sub(ultimo) >= 300 { break; }
-        if mono_ms().wrapping_sub(ultimo) >= plazo { break; }
+        let deadline = if received.is_empty() { 15_000 } else { 3_000 };
+        if received.len() >= n && mono_ms().wrapping_sub(last) >= 300 { break; }
+        if mono_ms().wrapping_sub(last) >= deadline { break; }
     }
-    let primer_desvio = (0..recibidos.len())
-        .find(|&i| recibidos[i] != PATRON_TECLAS[i % PATRON_TECLAS.len()]);
-    let mut cpu_fin: u32 = u32::MAX;
-    let _ = portix_rt::syscall::sys_getcpu(&mut cpu_fin, core::ptr::null_mut(), core::ptr::null_mut());
-    match primer_desvio {
-        None if recibidos.len() == n && sobrantes == 0 => {
-            println!("[TECLAS-OK] {} bytes en orden, ninguno perdido ni repetido (cpu {})", n, cpu_fin);
+    let first_mismatch = (0..received.len())
+        .find(|&i| received[i] != KEY_PATTERN[i % KEY_PATTERN.len()]);
+    let mut end_cpu: u32 = u32::MAX;
+    let _ = portix_rt::syscall::sys_getcpu(&mut end_cpu, core::ptr::null_mut(), core::ptr::null_mut());
+    match first_mismatch {
+        None if received.len() == n && extra == 0 => {
+            println!("[TECLAS-OK] {} bytes en orden, ninguno perdido ni repetido (cpu {})", n, end_cpu);
             0
         }
         _ => {
-            let i = primer_desvio.unwrap_or(recibidos.len());
+            let i = first_mismatch.unwrap_or(received.len());
             let ini = i.saturating_sub(8);
-            let fin = (i + 8).min(recibidos.len());
-            let visto = core::str::from_utf8(&recibidos[ini..fin]).unwrap_or("?");
+            let end = (i + 8).min(received.len());
+            let seen = core::str::from_utf8(&received[ini..end]).unwrap_or("?");
             println!("[TECLAS-FALLO] recibidos={} esperados={} sobrantes={} primer_desvio={} cerca='{}' (cpu {})",
-                     recibidos.len(), n, sobrantes, i, visto, cpu_fin);
+                     received.len(), n, extra, i, seen, end_cpu);
             1
         }
     }

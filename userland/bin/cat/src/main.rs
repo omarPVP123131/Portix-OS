@@ -6,7 +6,7 @@ use portix_rt::{println, File, O_RDONLY};
 /// Copia `fd` a la salida estándar tal cual, byte a byte: binarios incluidos.
 /// (Hasta 2.0.0 cada bloque de 512 bytes pasaba por `from_utf8` y los que no
 /// eran UTF-8 válido se descartaban: `cat bash > copia` daba un fichero roto.)
-fn volcar(fd: i32) -> bool {
+fn flush(fd: i32) -> bool {
     let mut buf = [0u8; 4096];
     loop {
         let n = portix_rt::syscall::sys_read(fd, buf.as_mut_ptr(), buf.len());
@@ -36,18 +36,18 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     // POSIX: sin argumentos (o con "-") copia la entrada estándar; con varios
     // ficheros los concatena en orden.
     if argc < 2 {
-        return if volcar(0) { 0 } else { 1 };
+        return if flush(0) { 0 } else { 1 };
     }
     let mut rc = 0;
     for i in 1..argc as usize {
         let Some(path) = arg(argv, i) else { rc = 1; continue; };
         if path == "-" || path.is_empty() {
-            if !volcar(0) { rc = 1; }
+            if !flush(0) { rc = 1; }
             continue;
         }
         match File::open(path, O_RDONLY) {
             Ok(f) => {
-                if !volcar(f.fd) {
+                if !flush(f.fd) {
                     println!("cat: error leyendo '{}'", path);
                     rc = 1;
                 }

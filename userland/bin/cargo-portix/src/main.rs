@@ -73,17 +73,17 @@ fn write_file_content(path: &str, data: &[u8]) -> bool {
 
 
 /// Ejecuta `/bin/curl -o <destino> <url>` (fork + execve + waitpid reales).
-fn descargar(url: &str, destino: &str) -> i32 {
+fn download(url: &str, dest: &str) -> i32 {
     use portix_rt::syscall::{sys_fork, sys_execve, sys_waitpid, sys_exit};
-    let ruta = b"/bin/curl\0";
+    let path = b"/bin/curl\0";
     let a0 = b"curl\0";
     let a1 = b"-o\0";
-    let mut dst: Vec<u8> = destino.as_bytes().to_vec(); dst.push(0);
+    let mut dst: Vec<u8> = dest.as_bytes().to_vec(); dst.push(0);
     let mut u: Vec<u8> = url.as_bytes().to_vec(); u.push(0);
     let argv: [*const u8; 5] = [a0.as_ptr(), a1.as_ptr(), dst.as_ptr(), u.as_ptr(), core::ptr::null()];
     let pid = sys_fork();
     if pid == 0 {
-        sys_execve(ruta.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
+        sys_execve(path.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
         sys_exit(127);
     }
     if pid < 0 { return -1; }
@@ -113,26 +113,26 @@ fn download_crate_over_network(crate_name: &str) -> bool {
     let base = "https://10.0.2.2:8443/crates/"; // TLS 1.3 real (portix_rt::tls13)
     let idx_path = "/tmp/crates-index.txt";
     let mut idx_url = String::from(base); idx_url.push_str("index.txt");
-    if descargar(&idx_url, idx_path) != 0 {
+    if download(&idx_url, idx_path) != 0 {
         println!("[CARGO-FETCH-FAIL] no se pudo descargar el indice {}", idx_url);
         return false;
     }
     let idx = match read_file_content(idx_path) { Some(d) => d, None => { println!("[CARGO-FETCH-FAIL] indice ilegible"); return false; } };
     let idx_txt = String::from_utf8_lossy(&idx).into_owned();
-    let mut esperado: Option<(usize, String)> = None;
+    let mut expected: Option<(usize, String)> = None;
     for line in idx_txt.lines() {
         let mut it = line.split_whitespace();
         if let (Some(n), Some(sz), Some(h)) = (it.next(), it.next(), it.next()) {
-            if n == crate_name { esperado = Some((sz.parse().unwrap_or(0), String::from(h))); }
+            if n == crate_name { expected = Some((sz.parse().unwrap_or(0), String::from(h))); }
         }
     }
-    let (size_esp, sha_esp) = match esperado {
+    let (size_esp, sha_esp) = match expected {
         Some(e) => e,
         None => { println!("[CARGO-NOT-FOUND] '{}' no figura en el indice del repositorio", crate_name); return false; }
     };
     let mut url = String::from(base); url.push_str(crate_name); url.push_str(".crate");
     let mut tmp = String::from("/tmp/"); tmp.push_str(crate_name); tmp.push_str(".crate");
-    if descargar(&url, &tmp) != 0 {
+    if download(&url, &tmp) != 0 {
         println!("[CARGO-FETCH-FAIL] descarga fallida: {}", url);
         return false;
     }
@@ -162,9 +162,9 @@ fn download_crate_over_network(crate_name: &str) -> bool {
 /// se imprimia como si se hubiera compilado `src/main.rs`; esa simulacion se
 /// elimino. Se informa la situacion real y se devuelve 101 (codigo de fallo de
 /// cargo) para que los guiones no crean que ha compilado nada.
-fn sin_compilador(subcomando: &str) -> i32 {
-    let manifiesto = if file_exists("Cargo.toml") { Some("Cargo.toml") } else { None };
-    match manifiesto {
+fn no_compiler(subcomando: &str) -> i32 {
+    let manifest = if file_exists("Cargo.toml") { Some("Cargo.toml") } else { None };
+    match manifest {
         Some(m) => println!("cargo-portix {}: manifiesto {} encontrado, pero Portix OS no tiene compilador de Rust nativo.", subcomando, m),
         None => println!("cargo-portix {}: no hay Cargo.toml en el directorio actual y Portix OS no tiene compilador de Rust nativo.", subcomando),
     }
@@ -181,7 +181,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
     match cmd.as_deref() {
         Some("run") | Some("build") | Some("release") | Some("check") | Some("clean") | Some("test") => {
-            sin_compilador(cmd.as_deref().unwrap_or(""))
+            no_compiler(cmd.as_deref().unwrap_or(""))
         }
         Some("add") | Some("install") | Some("fetch") => {
             let pkg_name = arg2.as_deref().unwrap_or("math");
@@ -194,9 +194,9 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         Some("list") => {
             println!("Crates descargados en /usr/lib (solo los que existen de verdad en disco):");
             let mut n = 0;
-            for nombre in ["libserde.rlib", "libmath.rlib", "libmath.a", "libserde.a"] {
-                let mut ruta = String::from("/usr/lib/"); ruta.push_str(nombre);
-                if let Some(d) = read_file_content(&ruta) { println!("  - {} ({} B)", ruta, d.len()); n += 1; }
+            for name in ["libserde.rlib", "libmath.rlib", "libmath.a", "libserde.a"] {
+                let mut path = String::from("/usr/lib/"); path.push_str(name);
+                if let Some(d) = read_file_content(&path) { println!("  - {} ({} B)", path, d.len()); n += 1; }
             }
             if n == 0 { println!("  (ninguno; use `cargo-portix install <crate>`)"); }
             0

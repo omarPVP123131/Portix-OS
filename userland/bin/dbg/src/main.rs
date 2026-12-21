@@ -25,7 +25,7 @@ mod disasm;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use disasm::{decodificar, Instruccion, VENTANA};
+use disasm::{decode, Instruction, WINDOW};
 use portix_rt::{
     println, print, fork, waitpid, fs,
     process::{WUNTRACED, wifexited, wexitstatus, wifstopped, wstopsig, wtermsig},
@@ -87,19 +87,19 @@ fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
 }
 
 /// Nombre publicado por `/proc/<pid>/status` (campo `Name:`).
-fn nombre_de_proceso(pid: u64) -> Option<String> {
-    let txt = leer_proc(pid, "status")?;
-    for linea in txt.lines() {
-        let t = linea.trim_start();
-        if let Some(resto) = t.strip_prefix("Name:") {
-            return Some(resto.trim().to_string());
+fn process_name(pid: u64) -> Option<String> {
+    let txt = read_proc(pid, "status")?;
+    for line in txt.lines() {
+        let t = line.trim_start();
+        if let Some(rest) = t.strip_prefix("Name:") {
+            return Some(rest.trim().to_string());
         }
     }
     None
 }
 
 /// Procesos vivos (PID, nombre) enumerados a través del directorio `/proc`.
-fn listar_procesos() -> Vec<(u64, String)> {
+fn list_processes() -> Vec<(u64, String)> {
     let mut out: Vec<(u64, String)> = Vec::new();
     let mut buf = [0u8; 2048];
     let n = portix_rt::syscall::sys_getdents(b"/proc\0".as_ptr(), buf.as_mut_ptr(), buf.len());
@@ -112,9 +112,9 @@ fn listar_procesos() -> Vec<(u64, String)> {
         let ns = off + 19;
         let mut ne = ns;
         while ne < off + reclen && buf[ne] != 0 { ne += 1; }
-        if let Ok(nombre) = core::str::from_utf8(&buf[ns..ne]) {
-            if let Ok(pid) = nombre.parse::<u64>() {
-                if let Some(n) = nombre_de_proceso(pid) {
+        if let Ok(name) = core::str::from_utf8(&buf[ns..ne]) {
+            if let Ok(pid) = name.parse::<u64>() {
+                if let Some(n) = process_name(pid) {
                     out.push((pid, n));
                 }
             }
@@ -135,13 +135,13 @@ fn listar_procesos() -> Vec<(u64, String)> {
 fn parse_pid(s: &str) -> Option<u64> {
     if s == "self" || s == "propio" { return Some(portix_rt::syscall::sys_getpid()); }
     if let Some(p) = parse_u64(s) { return Some(p); }
-    let propio = portix_rt::syscall::sys_getpid();
-    let mut mejor: Option<u64> = None;
-    for (pid, nombre) in listar_procesos() {
-        if pid == propio || nombre != s { continue; }
-        mejor = match mejor { Some(m) if m <= pid => Some(m), _ => Some(pid) };
+    let owned = portix_rt::syscall::sys_getpid();
+    let mut best: Option<u64> = None;
+    for (pid, name) in list_processes() {
+        if pid == owned || name != s { continue; }
+        best = match best { Some(m) if m <= pid => Some(m), _ => Some(pid) };
     }
-    mejor
+    best
 }
 
 fn parse_u64(s: &str) -> Option<u64> {
@@ -191,7 +191,7 @@ fn control_tracer(arg: &str) -> i32 {
     }
 }
 
-fn ayuda() -> i32 {
+fn help() -> i32 {
     println!("Portix Debugger (dbg) {} — depurador de Ring 3 simbolizado", portix_rt::PORTIX_VERSION);
     println!("usage: dbg <executable> [args]        lanza un binario bajo el depurador (ptrace)");
     println!("       dbg -p <pid>                   se engancha a un proceso vivo (PTRACE_ATTACH)");
@@ -218,7 +218,7 @@ fn ayuda() -> i32 {
 pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
     let args = parse_args(argc, argv);
     if args.len() < 2 {
-        return ayuda();
+        return help();
     }
 
     if args[1] == "--version" || args[1] == "version" {
@@ -243,13 +243,13 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
     if args[1] == "--session" || args[1] == "--run" {
         if args.len() < 3 { println!("usage: dbg --session <programa> [simbolo_inicial]"); return 1; }
-        let objetivo = args[2].clone();
-        let simbolo = if args.len() >= 4 { args[3].clone() } else { String::from("main") };
+        let target = args[2].clone();
+        let symbol = if args.len() >= 4 { args[3].clone() } else { String::from("main") };
         // El shell entrega los argumentos ya separados: se recompone la lista de
         // comandos con todo lo que venga a partir del cuarto argumento, de modo
         // que `mem 0x20000000 32` llegue íntegro al intérprete.
-        let comandos = if args.len() >= 5 { args[4..].join(" ") } else { String::new() };
-        return cmd_session(&objetivo, &simbolo, &comandos);
+        let commands = if args.len() >= 5 { args[4..].join(" ") } else { String::new() };
+        return cmd_session(&target, &symbol, &commands);
     }
 
     if args[1] == "--trace" {
@@ -262,16 +262,16 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     }
 
     if args[1] == "--ortest" {
-        let objetivo = if args.len() >= 3 { args[2].clone() } else { String::from("hello") };
-        return cmd_ortest(&objetivo);
+        let target = if args.len() >= 3 { args[2].clone() } else { String::from("hello") };
+        return cmd_ortest(&target);
     }
     if args[1] == "--buftest" {
-        let objetivo = if args.len() >= 3 { args[2].clone() } else { String::from("hello") };
-        return cmd_buftest(&objetivo);
+        let target = if args.len() >= 3 { args[2].clone() } else { String::from("hello") };
+        return cmd_buftest(&target);
     }
     if args[1] == "--rangetest" {
-        let objetivo = if args.len() >= 3 { args[2].clone() } else { String::from("hello") };
-        return cmd_rangetest(&objetivo);
+        let target = if args.len() >= 3 { args[2].clone() } else { String::from("hello") };
+        return cmd_rangetest(&target);
     }
     if args[1] == "--range" {
         if args.len() < 7 {
@@ -282,8 +282,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         return cmd_range(pid, &args[3], &args[4], &args[5], &args[6]);
     }
     if args[1] == "--wcondtest" {
-        let objetivo = if args.len() >= 3 { args[2].clone() } else { String::from("hello") };
-        return cmd_wcondtest(&objetivo);
+        let target = if args.len() >= 3 { args[2].clone() } else { String::from("hello") };
+        return cmd_wcondtest(&target);
     }
     if args[1] == "--wcond" {
         if args.len() < 7 {
@@ -295,8 +295,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         return cmd_wcond(pid, &args[3], &args[4], &args[5], &args[6], ign);
     }
     if args[1] == "--condtest" {
-        let objetivo = if args.len() >= 3 { args[2].clone() } else { String::from("hello") };
-        return cmd_condtest(&objetivo);
+        let target = if args.len() >= 3 { args[2].clone() } else { String::from("hello") };
+        return cmd_condtest(&target);
     }
     if args[1] == "--bcond" {
         if args.len() < 7 {
@@ -372,8 +372,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         let mut regs = UserRegs::default();
         if sys_ptrace(PTRACE_GETREGS, pid, 0, &mut regs as *mut _ as usize) == 0 {
             print_registers(&regs);
-            let syms = leer_simbolos(pid as u64);
-            if let Some(s) = simbolizar(&syms, regs.rip) {
+            let syms = read_symbols(pid as u64);
+            if let Some(s) = symbolize(&syms, regs.rip) {
                 println!("[dbg] RIP resuelto: <{}>", s);
             }
         }
@@ -401,9 +401,9 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         let pid = child as u64;
         if sys_ptrace(PTRACE_GETREGS, child as i64, 0, &mut regs as *mut _ as usize) == 0 {
             print_registers(&regs);
-            let syms = leer_simbolos(pid);
+            let syms = read_symbols(pid);
             println!("[dbg] Imagen del hijo: {} simbolos publicados por el kernel", syms.len());
-            if let Some(s) = simbolizar(&syms, regs.rip) {
+            if let Some(s) = symbolize(&syms, regs.rip) {
                 println!("[dbg] Punto de entrada resuelto a <{}>", s);
             }
         }

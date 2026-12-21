@@ -255,11 +255,11 @@ impl<'a> PyEvaluator<'a> {
         }
 
         // Llamada a función: nombre(arg1, arg2)
-        if let Some(open_paren) = trimmed.find('(') {
+        if let Some(lparen) = trimmed.find('(') {
             if trimmed.ends_with(')') {
-                let func_name = trimmed[..open_paren].trim();
+                let func_name = trimmed[..lparen].trim();
                 if !func_name.is_empty() && !func_name.contains(' ') && (func_name.chars().next().map_or(false, |c| c.is_alphabetic() || c == '_')) {
-                    let args_str = &trimmed[open_paren + 1..trimmed.len() - 1].trim();
+                    let args_str = &trimmed[lparen + 1..trimmed.len() - 1].trim();
                     let mut evaluated_args = Vec::new();
                     if !args_str.is_empty() {
                         for arg in split_top_level(args_str, ',') {

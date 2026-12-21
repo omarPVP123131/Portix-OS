@@ -127,16 +127,16 @@ fn read_file_string(path: &str) -> Option<String> {
 }
 
 /// Una línea de la entrada estándar (sin el salto); None en EOF.
-fn leer_linea() -> Option<String> {
-    let mut linea: Vec<u8> = Vec::new();
+fn read_line() -> Option<String> {
+    let mut line: Vec<u8> = Vec::new();
     let mut b = [0u8; 1];
     loop {
         let n = portix_rt::syscall::sys_read(0, b.as_mut_ptr(), 1);
         if n <= 0 {
-            return if linea.is_empty() { None } else { String::from_utf8(linea).ok() };
+            return if line.is_empty() { None } else { String::from_utf8(line).ok() };
         }
-        if b[0] == b'\n' { return String::from_utf8(linea).ok(); }
-        linea.push(b[0]);
+        if b[0] == b'\n' { return String::from_utf8(line).ok(); }
+        line.push(b[0]);
     }
 }
 
@@ -193,8 +193,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             let mut interp = PyInterpreter::new();
             loop {
                 portix_rt::print!(">>> ");
-                let Some(linea) = leer_linea() else { println!(""); break; };
-                let l = linea.trim();
+                let Some(line) = read_line() else { println!(""); break; };
+                let l = line.trim();
                 if l.is_empty() { continue; }
                 if l == "exit()" || l == "quit()" { break; }
                 match interp.execute_code(l) {

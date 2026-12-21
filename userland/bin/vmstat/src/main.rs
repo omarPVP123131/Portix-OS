@@ -12,10 +12,10 @@ extern crate alloc;
 
 use portix_rt::println;
 
-fn kb(texto: &str, clave: &str) -> u64 {
-    for l in texto.lines() {
-        if let Some(resto) = l.strip_prefix(clave) {
-            return resto.trim().split_whitespace().next().and_then(|s| s.parse().ok()).unwrap_or(0);
+fn kb(text: &str, key: &str) -> u64 {
+    for l in text.lines() {
+        if let Some(rest) = l.strip_prefix(key) {
+            return rest.trim().split_whitespace().next().and_then(|s| s.parse().ok()).unwrap_or(0);
         }
     }
     0

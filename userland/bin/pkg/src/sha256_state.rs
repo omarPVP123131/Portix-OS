@@ -1,5 +1,5 @@
-//! [T-004] SHA-256 por flujo (FIPS 180-4) sin copiar la entrada: `actualizar`
-//! acepta trozos de cualquier tamaño y `terminar` cierra. Lo usan el
+//! [T-004] SHA-256 por flujo (FIPS 180-4) sin copiar la entrada: `update`
+//! acepta trozos de cualquier tamaño y `finish` cierra. Lo usan el
 //! descompresor XZ (comprobación SHA-256 de bloque) y la verificación de
 //! `.deb` (SHA256 del índice `Packages`) sin cargar el fichero entero.
 
@@ -14,15 +14,15 @@ const K: [u32; 64] = [
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
-pub struct Sha256 { h: [u32; 8], bloque: [u8; 64], usado: usize, total: u64 }
+pub struct Sha256 { h: [u32; 8], block: [u8; 64], used: usize, total: u64 }
 
 impl Sha256 {
-    pub fn nuevo() -> Self {
-        Sha256 { h: [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19], bloque: [0; 64], usado: 0, total: 0 }
+    pub fn new() -> Self {
+        Sha256 { h: [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19], block: [0; 64], used: 0, total: 0 }
     }
-    fn comprimir(&mut self) {
+    fn compress(&mut self) {
         let mut w = [0u32; 64];
-        for i in 0..16 { w[i] = u32::from_be_bytes([self.bloque[4*i], self.bloque[4*i+1], self.bloque[4*i+2], self.bloque[4*i+3]]); }
+        for i in 0..16 { w[i] = u32::from_be_bytes([self.block[4*i], self.block[4*i+1], self.block[4*i+2], self.block[4*i+3]]); }
         for i in 16..64 {
             let s0 = w[i-15].rotate_right(7) ^ w[i-15].rotate_right(18) ^ (w[i-15] >> 3);
             let s1 = w[i-2].rotate_right(17) ^ w[i-2].rotate_right(19) ^ (w[i-2] >> 10);
@@ -40,20 +40,20 @@ impl Sha256 {
         }
         for (i, v) in [a, b, c, d, e, f, g, hh].iter().enumerate() { self.h[i] = self.h[i].wrapping_add(*v); }
     }
-    pub fn actualizar(&mut self, mut datos: &[u8]) {
-        self.total += datos.len() as u64;
-        while !datos.is_empty() {
-            let k = (64 - self.usado).min(datos.len());
-            self.bloque[self.usado..self.usado + k].copy_from_slice(&datos[..k]);
-            self.usado += k; datos = &datos[k..];
-            if self.usado == 64 { self.comprimir(); self.usado = 0; }
+    pub fn update(&mut self, mut data: &[u8]) {
+        self.total += data.len() as u64;
+        while !data.is_empty() {
+            let k = (64 - self.used).min(data.len());
+            self.block[self.used..self.used + k].copy_from_slice(&data[..k]);
+            self.used += k; data = &data[k..];
+            if self.used == 64 { self.compress(); self.used = 0; }
         }
     }
-    pub fn terminar(mut self) -> [u8; 32] {
+    pub fn finish(mut self) -> [u8; 32] {
         let bits = self.total.wrapping_mul(8);
-        self.actualizar(&[0x80]);
-        while self.usado != 56 { self.actualizar(&[0]); }
-        self.actualizar(&bits.to_be_bytes());
+        self.update(&[0x80]);
+        while self.used != 56 { self.update(&[0]); }
+        self.update(&bits.to_be_bytes());
         let mut out = [0u8; 32];
         for i in 0..8 { out[4*i..4*i+4].copy_from_slice(&self.h[i].to_be_bytes()); }
         out

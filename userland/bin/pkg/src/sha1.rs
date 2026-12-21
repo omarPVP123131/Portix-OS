@@ -5,14 +5,14 @@
 
 pub fn sha1(msg: &[u8]) -> [u8; 20] {
     let mut h: [u32; 5] = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
-    let mut datos = alloc::vec::Vec::with_capacity(msg.len() + 72);
-    datos.extend_from_slice(msg);
-    datos.push(0x80);
-    while datos.len() % 64 != 56 { datos.push(0); }
-    datos.extend_from_slice(&((msg.len() as u64) * 8).to_be_bytes());
-    for bloque in datos.chunks(64) {
+    let mut data = alloc::vec::Vec::with_capacity(msg.len() + 72);
+    data.extend_from_slice(msg);
+    data.push(0x80);
+    while data.len() % 64 != 56 { data.push(0); }
+    data.extend_from_slice(&((msg.len() as u64) * 8).to_be_bytes());
+    for block in data.chunks(64) {
         let mut w = [0u32; 80];
-        for i in 0..16 { w[i] = u32::from_be_bytes([bloque[4 * i], bloque[4 * i + 1], bloque[4 * i + 2], bloque[4 * i + 3]]); }
+        for i in 0..16 { w[i] = u32::from_be_bytes([block[4 * i], block[4 * i + 1], block[4 * i + 2], block[4 * i + 3]]); }
         for i in 16..80 { w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1); }
         let (mut a, mut b, mut c, mut d, mut e) = (h[0], h[1], h[2], h[3], h[4]);
         for i in 0..80 {

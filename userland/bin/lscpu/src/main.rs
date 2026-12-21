@@ -12,10 +12,10 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use portix_rt::println;
 
-fn campo<'a>(bloque: &'a str, clave: &str) -> Option<&'a str> {
-    for l in bloque.lines() {
+fn field<'a>(block: &'a str, key: &str) -> Option<&'a str> {
+    for l in block.lines() {
         if let Some((k, v)) = l.split_once(':') {
-            if k.trim() == clave {
+            if k.trim() == key {
                 return Some(v.trim());
             }
         }
@@ -40,28 +40,28 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
                     println!("  Muestra la arquitectura de la CPU a partir de /proc/cpuinfo.");
                     return 0;
                 }
-                otro => {
-                    println!("lscpu: opcion no reconocida: {}", otro);
+                other => {
+                    println!("lscpu: opcion no reconocida: {}", other);
                     return 1;
                 }
             }
         }
     }
 
-    let texto: String = match portix_rt::fs::read("/proc/cpuinfo") {
+    let text: String = match portix_rt::fs::read("/proc/cpuinfo") {
         Ok(b) => String::from(core::str::from_utf8(&b).unwrap_or("")),
         Err(e) => {
             println!("lscpu: no se pudo leer /proc/cpuinfo (error {})", e);
             return 1;
         }
     };
-    let bloques: Vec<&str> = texto.split("\n\n").filter(|b| b.contains("processor")).collect();
-    let Some(primero) = bloques.first() else {
+    let blocks: Vec<&str> = text.split("\n\n").filter(|b| b.contains("processor")).collect();
+    let Some(first) = blocks.first() else {
         println!("lscpu: /proc/cpuinfo no describe ninguna CPU");
         return 1;
     };
-    let n = bloques.len();
-    let d = |k: &str| campo(primero, k).unwrap_or("-");
+    let n = blocks.len();
+    let d = |k: &str| field(first, k).unwrap_or("-");
 
     println!("Architecture:            x86_64");
     println!("CPU op-mode(s):          32-bit, 64-bit");

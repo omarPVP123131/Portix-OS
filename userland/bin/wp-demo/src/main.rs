@@ -25,7 +25,7 @@ use portix_rt::syscall::{
 use portix_rt::{install_handler, println};
 
 /// Variable vigilada: cualquier escritura dispara la excepción #DB.
-static mut VIGILADA: u64 = 0x1111_1111;
+static mut WATCHED: u64 = 0x1111_1111;
 /// Contadores que rellenan los manejadores de señal (Ring 3, sin syscalls).
 static WP_HITS: AtomicU64 = AtomicU64::new(0);
 static BP_HITS: AtomicU64 = AtomicU64::new(0);
@@ -54,8 +54,8 @@ extern "C" fn trap_handler(sig: u64) {
     }
 }
 
-fn dir_vigilada() -> u64 {
-    core::ptr::addr_of!(VIGILADA) as u64
+fn watched_addr() -> u64 {
+    core::ptr::addr_of!(WATCHED) as u64
 }
 
 fn main_impl() -> i32 {
@@ -63,7 +63,7 @@ fn main_impl() -> i32 {
     println!("======================================================================");
     println!("  PORTIX OS — AUTOPRUEBA DEL SUBSISTEMA DE DEPURACION (v6.0 'Chronos')");
     println!("======================================================================");
-    println!("  PID={}  direccion de la variable vigilada: 0x{:016x}", pid, dir_vigilada());
+    println!("  PID={}  direccion de la variable vigilada: 0x{:016x}", pid, watched_addr());
 
     if install_handler(5 /* SIGTRAP */, trap_handler).is_err() {
         println!("  [WP-DEMO] no se pudo instalar el manejador de SIGTRAP");
@@ -71,7 +71,7 @@ fn main_impl() -> i32 {
     }
 
     // ── 1. Punto de vigilancia POR HARDWARE sobre una variable de datos ────
-    let wp = dir_vigilada();
+    let wp = watched_addr();
     let cfg = portix_rt::syscall::watch_cfg(8, DR7_RW_WRITE);
     let slot = sys_ptrace(PTRACE_SETWATCHPOINT, 0, wp as usize, cfg as usize);
     println!("  [WP-DEMO] PTRACE_SETWATCHPOINT -> ranura {}", slot);
@@ -82,21 +82,21 @@ fn main_impl() -> i32 {
     // Confirmación de que el kernel guardó la vigilancia del proceso
     let mut buf = [0u8; 41];
     let n = sys_ptrace(PTRACE_GETWATCHPOINTS, 0, 0, buf.as_mut_ptr() as usize);
-    let mut dir_leida = 0u64;
+    let mut read_addr = 0u64;
     if n >= 1 && buf[0] >= 1 {
         let mut b = [0u8; 8];
         b.copy_from_slice(&buf[1..9]);
-        dir_leida = u64::from_ne_bytes(b);
+        read_addr = u64::from_ne_bytes(b);
     }
-    println!("  [WP-DEMO] vigilancia registrada por el kernel: {} ranura(s), DR0=0x{:016x}", n, dir_leida);
-    if n < 1 || dir_leida != wp {
+    println!("  [WP-DEMO] vigilancia registrada por el kernel: {} ranura(s), DR0=0x{:016x}", n, read_addr);
+    if n < 1 || read_addr != wp {
         println!("  [WATCHPOINT-FAIL] el kernel no registro la direccion vigilada");
         return 1;
     }
 
     // Escritura real: la CPU debe elevar #DB y el kernel entregar SIGTRAP.
     let t0 = portix_rt::syscall::sys_uptime();
-    unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(VIGILADA), 0xDEAD_BEEF); }
+    unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(WATCHED), 0xDEAD_BEEF); }
     let t1 = portix_rt::syscall::sys_uptime();
     let hits = WP_HITS.load(Ordering::SeqCst);
     println!("  [WP-DEMO] escritura en 0x{:016x} completada (tick {} -> {}), #DB contabilizados={}",
@@ -109,33 +109,33 @@ fn main_impl() -> i32 {
     }
 
     // ── 2. Punto de parada INT3 (#BP) con ajuste de RIP ────────────────────
-    let antes = BP_HITS.load(Ordering::SeqCst);
+    let before = BP_HITS.load(Ordering::SeqCst);
     unsafe { core::arch::asm!("int3", options(nostack)); }
-    let despues = BP_HITS.load(Ordering::SeqCst);
-    if despues > antes {
+    let after = BP_HITS.load(Ordering::SeqCst);
+    if after > before {
         println!("  [BREAKPOINT-PASS] INT3 detuvo el proceso y el kernel reanudo tras el byte 0xCC");
     } else {
-        println!("  [BREAKPOINT-FAIL] el punto de parada INT3 no fue entregado (hits={})", despues);
+        println!("  [BREAKPOINT-FAIL] el punto de parada INT3 no fue entregado (hits={})", after);
         return 1;
     }
 
     // ── 3. Parcheo de código verificado (PTRACE_PEEKTEXT/POKEDATA) ─────────
-    let objetivo = zona_de_parcheo as *const () as usize;
+    let target = zona_de_parcheo as *const () as usize;
     let mut orig: u64 = 0;
-    let leer_ok = sys_ptrace(PTRACE_PEEKTEXT, 0, objetivo, &mut orig as *mut u64 as usize);
-    if leer_ok != 0 {
-        println!("  [CODESPATCH-FAIL] PEEKTEXT sobre 0x{:x} fallo ({})", objetivo, leer_ok);
+    let read_ok = sys_ptrace(PTRACE_PEEKTEXT, 0, target, &mut orig as *mut u64 as usize);
+    if read_ok != 0 {
+        println!("  [CODESPATCH-FAIL] PEEKTEXT sobre 0x{:x} fallo ({})", target, read_ok);
         return 1;
     }
-    let bajo = sys_ptrace(PTRACE_POKEDATA, 0, objetivo, 0xCC);
-    let mut leido: u64 = 0;
-    let _ = sys_ptrace(PTRACE_PEEKTEXT, 0, objetivo, &mut leido as *mut u64 as usize);
-    let restaurado = sys_ptrace(PTRACE_POKEDATA, 0, objetivo, ((orig as u64) & 0xFF) as usize);
-    let mut verificado: u64 = 0;
-    let _ = sys_ptrace(PTRACE_PEEKTEXT, 0, objetivo, &mut verificado as *mut u64 as usize);
+    let low = sys_ptrace(PTRACE_POKEDATA, 0, target, 0xCC);
+    let mut got: u64 = 0;
+    let _ = sys_ptrace(PTRACE_PEEKTEXT, 0, target, &mut got as *mut u64 as usize);
+    let restored = sys_ptrace(PTRACE_POKEDATA, 0, target, ((orig as u64) & 0xFF) as usize);
+    let mut verified: u64 = 0;
+    let _ = sys_ptrace(PTRACE_PEEKTEXT, 0, target, &mut verified as *mut u64 as usize);
     println!("  [WP-DEMO] parcheo de 0x{:x}: original=0x{:02x} escrito=0x{:02x} lectura=0x{:02x} restaurado=0x{:02x}",
-             objetivo, orig & 0xFF, 0xCC, leido & 0xFF, verificado & 0xFF);
-    if bajo == 0 && (leido & 0xFF) == 0xCC && restaurado == 0 && (verificado & 0xFF) == (orig & 0xFF) {
+             target, orig & 0xFF, 0xCC, got & 0xFF, verified & 0xFF);
+    if low == 0 && (got & 0xFF) == 0xCC && restored == 0 && (verified & 0xFF) == (orig & 0xFF) {
         println!("  [CODESPATCH-PASS] byte 0xCC instalado, verificado y restaurado en la pagina de codigo");
     } else {
         println!("  [CODESPATCH-FAIL] el parcheo del codigo no se pudo verificar");

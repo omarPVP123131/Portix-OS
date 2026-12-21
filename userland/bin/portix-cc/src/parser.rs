@@ -126,7 +126,7 @@ pub struct Parser {
     typedefs: Vec<(String, Ty)>,
     consts: Vec<(String, i64)>,
     /// [PCC 1.2] `static` visto en el último especificador de tipo.
-    vio_static: bool,
+    saw_static: bool,
     /// [PCC 1.2] Función en curso y alias nombre local -> global oculto de sus `static`.
     func_actual: String,
     static_alias: Vec<(String, String)>,
@@ -136,7 +136,7 @@ type PResult<T> = Result<T, String>;
 
 impl Parser {
     pub fn new(toks: Vec<Token>) -> Self {
-        Parser { toks, pos: 0, prog: Program::default(), typedefs: Vec::new(), consts: Vec::new(), vio_static: false, func_actual: String::new(), static_alias: Vec::new() }
+        Parser { toks, pos: 0, prog: Program::default(), typedefs: Vec::new(), consts: Vec::new(), saw_static: false, func_actual: String::new(), static_alias: Vec::new() }
     }
 
     fn peek(&self) -> &Tok { &self.toks[self.pos].tok }
@@ -174,10 +174,10 @@ impl Parser {
 
     /// Especificador de tipo base (sin declarador).
     fn base_type(&mut self) -> PResult<Ty> {
-        self.vio_static = false;
+        self.saw_static = false;
         let mut ty: Option<Ty> = None;
         loop {
-            if self.eat_kw("static") { self.vio_static = true; if ty.is_none() { ty = Some(Ty::Int); } continue; }
+            if self.eat_kw("static") { self.saw_static = true; if ty.is_none() { ty = Some(Ty::Int); } continue; }
             if self.eat_kw("const") || self.eat_kw("unsigned") || self.eat_kw("signed") {
                 if ty.is_none() { ty = Some(Ty::Int); }
                 continue;
@@ -307,7 +307,7 @@ impl Parser {
         while self.eat_punct("*") { self.eat_kw("const"); ty = Ty::Ptr(Box::new(ty)); }
         let name = self.ident()?;
         let mut dims = Vec::new();
-        let mut sin_tam = false;
+        let mut no_size = false;
         while self.eat_punct("[") {
             if self.eat_punct("]") { dims.push(0); continue; }
             let e = self.ternary()?;
@@ -318,18 +318,18 @@ impl Parser {
         }
         for (k, d) in dims.iter().enumerate().rev() {
             if *d == 0 {
-                if k == 0 { sin_tam = true; } else { return Err(format!("linea {}: solo la primera dimension puede omitirse", self.line())); }
+                if k == 0 { no_size = true; } else { return Err(format!("linea {}: solo la primera dimension puede omitirse", self.line())); }
                 continue;
             }
             ty = Ty::Arr(Box::new(ty), *d);
         }
-        if sin_tam { ty = Ty::Ptr(Box::new(ty)); }
-        Ok((ty, name, sin_tam))
+        if no_size { ty = Ty::Ptr(Box::new(ty)); }
+        Ok((ty, name, no_size))
     }
 
     /// Inicializador tras `nombre =`: devuelve el tipo definitivo y las
     /// asignaciones que lo materializan (`{…}` y cadenas en arreglos `char`).
-    fn parse_init(&mut self, ty: Ty, name: &str, sin_tam: bool) -> PResult<(Ty, Vec<Expr>)> {
+    fn parse_init(&mut self, ty: Ty, name: &str, no_size: bool) -> PResult<(Ty, Vec<Expr>)> {
         let var = |n: &str| Expr::Var(String::from(n));
         let elem_at = |n: &str, i: usize| Expr::Deref(Box::new(Expr::Binary("+", Box::new(Expr::Var(String::from(n))), Box::new(Expr::Num(i as i64)))));
         if self.is_punct("{") {
@@ -342,13 +342,13 @@ impl Parser {
             self.expect("}")?;
             if let Ty::Struct(si, _) = &ty {
                 // [PCC 1.2] `struct S v = { a, b, c };` -> asignacion miembro a miembro en orden.
-                let miembros: Vec<String> = self.prog.structs[*si].members.iter().map(|m| m.0.clone()).collect();
-                if elems.len() > miembros.len() { return Err(format!("linea {}: demasiados elementos en el inicializador de '{}'", self.line(), name)); }
-                let inits = elems.into_iter().zip(miembros.into_iter()).map(|(e, m)| Expr::Assign(Box::new(Expr::Member(Box::new(var(name)), m)), Box::new(e))).collect();
+                let members: Vec<String> = self.prog.structs[*si].members.iter().map(|m| m.0.clone()).collect();
+                if elems.len() > members.len() { return Err(format!("linea {}: demasiados elementos en el inicializador de '{}'", self.line(), name)); }
+                let inits = elems.into_iter().zip(members.into_iter()).map(|(e, m)| Expr::Assign(Box::new(Expr::Member(Box::new(var(name)), m)), Box::new(e))).collect();
                 return Ok((ty, inits));
             }
             let elem_ty = match &ty { Ty::Arr(e, _) | Ty::Ptr(e) => (**e).clone(), _ => return Err(format!("linea {}: inicializador {{…}} para una variable que no es arreglo o struct", self.line())) };
-            let n = match &ty { Ty::Arr(_, n) if !sin_tam => *n, _ => elems.len().max(1) };
+            let n = match &ty { Ty::Arr(_, n) if !no_size => *n, _ => elems.len().max(1) };
             if elems.len() > n { return Err(format!("linea {}: demasiados elementos en el inicializador de '{}'", self.line(), name)); }
             let final_ty = Ty::Arr(Box::new(elem_ty), n);
             let inits = elems.into_iter().enumerate().map(|(i, e)| Expr::Assign(Box::new(elem_at(name, i)), Box::new(e))).collect();
@@ -356,10 +356,10 @@ impl Parser {
         }
         let e = self.assign()?;
         if let Expr::Str(idx) = &e {
-            let is_char_arr = match &ty { Ty::Arr(e, _) => **e == Ty::Char, Ty::Ptr(e) if sin_tam => **e == Ty::Char, _ => false };
+            let is_char_arr = match &ty { Ty::Arr(e, _) => **e == Ty::Char, Ty::Ptr(e) if no_size => **e == Ty::Char, _ => false };
             if is_char_arr {
                 let bytes = self.prog.strings[*idx].clone();
-                let n = match &ty { Ty::Arr(_, n) if !sin_tam => *n, _ => bytes.len() + 1 };
+                let n = match &ty { Ty::Arr(_, n) if !no_size => *n, _ => bytes.len() + 1 };
                 if bytes.len() + 1 > n { return Err(format!("linea {}: la cadena no cabe en '{}[{}]'", self.line(), name, n)); }
                 let mut inits = Vec::new();
                 for (i, b) in bytes.iter().enumerate() { inits.push(Expr::Assign(Box::new(elem_at(name, i)), Box::new(Expr::Num(*b as i64)))); }
@@ -390,7 +390,7 @@ impl Parser {
             let line = self.line();
             let base = self.base_type()?;
             if self.eat_punct(";") { continue; }
-            let (ty, name, sin_tam) = self.declarator(base.clone())?;
+            let (ty, name, no_size) = self.declarator(base.clone())?;
             if self.is_punct("(") {
                 self.next();
                 let mut params = Vec::new();
@@ -425,7 +425,7 @@ impl Parser {
                 continue;
             }
             // Variable(s) global(es)
-            let mut cur = (ty, name, sin_tam);
+            let mut cur = (ty, name, no_size);
             loop {
                 if cur.0 == Ty::Void { return Err(format!("linea {}: variable de tipo void", self.line())); }
                 if self.eat_punct("=") {
@@ -458,31 +458,31 @@ impl Parser {
     fn decl_stmt(&mut self) -> PResult<Stmt> {
         let base = self.base_type()?;
         let mut out = Vec::new();
-        let es_static = self.vio_static && !self.func_actual.is_empty();
+        let es_static = self.saw_static && !self.func_actual.is_empty();
         loop {
-            let (ty, name, sin_tam) = self.declarator(base.clone())?;
+            let (ty, name, no_size) = self.declarator(base.clone())?;
             if es_static {
                 // [PCC 1.2] `static` local: global oculto con inicializacion unica
                 // (en `_start`) y alias dentro de la funcion.
-                let oculto = format!("__st_{}_{}", self.func_actual, name);
+                let hidden = format!("__st_{}_{}", self.func_actual, name);
                 if self.eat_punct("=") {
-                    let (fty, inits) = self.parse_init(ty, &oculto, sin_tam)?;
-                    self.prog.globals.push((oculto.clone(), fty));
+                    let (fty, inits) = self.parse_init(ty, &hidden, no_size)?;
+                    self.prog.globals.push((hidden.clone(), fty));
                     self.prog.global_inits.extend(inits);
                 } else {
-                    if sin_tam { return Err(format!("linea {}: arreglo '{}[]' sin inicializador", self.line(), name)); }
-                    self.prog.globals.push((oculto.clone(), ty));
+                    if no_size { return Err(format!("linea {}: arreglo '{}[]' sin inicializador", self.line(), name)); }
+                    self.prog.globals.push((hidden.clone(), ty));
                 }
-                self.static_alias.push((name, oculto));
+                self.static_alias.push((name, hidden));
                 if !self.eat_punct(",") { break; }
                 continue;
             }
             if self.eat_punct("=") {
-                let (fty, inits) = self.parse_init(ty, &name, sin_tam)?;
+                let (fty, inits) = self.parse_init(ty, &name, no_size)?;
                 out.push(Stmt::Decl(fty, name.clone(), None));
                 for e in inits { out.push(Stmt::Expr(e)); }
             } else {
-                if sin_tam { return Err(format!("linea {}: arreglo '{}[]' sin inicializador", self.line(), name)); }
+                if no_size { return Err(format!("linea {}: arreglo '{}[]' sin inicializador", self.line(), name)); }
                 out.push(Stmt::Decl(ty, name, None));
             }
             if !self.eat_punct(",") { break; }
@@ -705,7 +705,7 @@ impl Parser {
                 }
                 if name == "NULL" { return Ok(Expr::Num(0)); }
                 if let Some((_, v)) = self.consts.iter().find(|c| c.0 == name) { return Ok(Expr::Num(*v)); }
-                if let Some((_, oculto)) = self.static_alias.iter().rev().find(|a| a.0 == name) { return Ok(Expr::Var(oculto.clone())); }
+                if let Some((_, hidden)) = self.static_alias.iter().rev().find(|a| a.0 == name) { return Ok(Expr::Var(hidden.clone())); }
                 Ok(Expr::Var(name))
             }
             t => Err(format!("linea {}: expresion invalida, se encontro {:?}", line, t)),

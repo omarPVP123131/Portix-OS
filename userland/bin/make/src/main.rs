@@ -97,15 +97,15 @@ fn execute_command(cmd: &str) -> i32 {
     }
     let mut status = 0;
     waitpid(pid as i32, &mut status, 0);
-    codigo_de_estado(status)
+    exit_code_of(status)
 }
 
 /// Código de salida convencional a partir del estado POSIX de `waitpid`.
-fn codigo_de_estado(st: i32) -> i32 {
+fn exit_code_of(st: i32) -> i32 {
     if portix_rt::wifexited(st) { portix_rt::wexitstatus(st) } else { 128 + portix_rt::wtermsig(st) }
 }
 
-struct Contexto<'a> {
+struct Context<'a> {
     rules: &'a [Rule],
     variables: &'a BTreeMap<String, String>,
     dry_run: bool,
@@ -117,30 +117,30 @@ struct Contexto<'a> {
 /// algun prerequisito se reconstruyo en esta pasada. Devuelve Ok(true) si se
 /// ejecutaron recetas, Ok(false) si estaba al dia, Err(codigo) si una receta
 /// fallo (y no iba precedida de `-`).
-fn construir(ctx: &Contexto, objetivo: &str, profundidad: usize) -> Result<bool, i32> {
-    if profundidad > 32 {
-        println!("make: *** dependencia circular o demasiado profunda en '{}'.  Stop.", objetivo);
+fn build(ctx: &Context, target: &str, depth: usize) -> Result<bool, i32> {
+    if depth > 32 {
+        println!("make: *** dependencia circular o demasiado profunda en '{}'.  Stop.", target);
         return Err(2);
     }
-    let Some(rule) = ctx.rules.iter().find(|r| r.targets.iter().any(|t| t == objetivo)) else {
-        if file_exists(objetivo) { return Ok(false); }
-        println!("make: *** No rule to make target '{}'.  Stop.", objetivo);
+    let Some(rule) = ctx.rules.iter().find(|r| r.targets.iter().any(|t| t == target)) else {
+        if file_exists(target) { return Ok(false); }
+        println!("make: *** No rule to make target '{}'.  Stop.", target);
         return Err(2);
     };
-    let target_mtime = if ctx.always_make { None } else { file_mtime(objetivo) };
+    let target_mtime = if ctx.always_make { None } else { file_mtime(target) };
     let mut needs_rebuild = target_mtime.is_none();
-    let mut dep_reconstruido = false;
+    let mut dep_rebuilt = false;
     let mut first_dep = String::new();
     let mut all_deps = String::new();
     for (idx, dep) in rule.prerequisites.iter().enumerate() {
         if idx == 0 { first_dep = dep.clone(); }
         if idx > 0 { all_deps.push(' '); }
         all_deps.push_str(dep);
-        let tiene_regla = ctx.rules.iter().any(|r| r.targets.iter().any(|t| t == dep));
-        if tiene_regla {
-            if construir(ctx, dep, profundidad + 1)? { needs_rebuild = true; dep_reconstruido = true; }
+        let has_rule = ctx.rules.iter().any(|r| r.targets.iter().any(|t| t == dep));
+        if has_rule {
+            if build(ctx, dep, depth + 1)? { needs_rebuild = true; dep_rebuilt = true; }
         } else if !file_exists(dep) {
-            println!("make: *** No rule to make target '{}', needed by '{}'.  Stop.", dep, objetivo);
+            println!("make: *** No rule to make target '{}', needed by '{}'.  Stop.", dep, target);
             return Err(2);
         }
         if let (Some(dm), Some(tm)) = (file_mtime(dep), target_mtime) {
@@ -151,9 +151,9 @@ fn construir(ctx: &Contexto, objetivo: &str, profundidad: usize) -> Result<bool,
     if !needs_rebuild && !(rule.prerequisites.is_empty() && target_mtime.is_none()) {
         return Ok(false);
     }
-    if rule.recipes.is_empty() { return Ok(dep_reconstruido); }
+    if rule.recipes.is_empty() { return Ok(dep_rebuilt); }
     for recipe in &rule.recipes {
-        let exp = expand_variables(recipe, ctx.variables, objetivo, &first_dep, &all_deps);
+        let exp = expand_variables(recipe, ctx.variables, target, &first_dep, &all_deps);
         let mut cmd = exp.as_str();
         let mut silent = false;
         let mut ignore_err = false;
@@ -166,7 +166,7 @@ fn construir(ctx: &Contexto, objetivo: &str, profundidad: usize) -> Result<bool,
         if !ctx.dry_run {
             let code = execute_command(cmd);
             if code != 0 && !ignore_err {
-                println!("make: *** [{}] Error {}", objetivo, code);
+                println!("make: *** [{}] Error {}", target, code);
                 return Err(code);
             }
         }
@@ -358,10 +358,10 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         requested_targets
     };
 
-    let ctx = Contexto { rules: &rules, variables: &variables, dry_run, always_make };
+    let ctx = Context { rules: &rules, variables: &variables, dry_run, always_make };
     let mut any_built = false;
     for target_name in &targets_to_build {
-        match construir(&ctx, target_name, 0) {
+        match build(&ctx, target_name, 0) {
             Ok(true) => any_built = true,
             Ok(false) => println!("make: '{}' is up to date.", target_name),
             Err(code) => return code,

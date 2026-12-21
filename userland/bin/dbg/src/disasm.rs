@@ -36,11 +36,11 @@ fn reg(i: u8, t: Tam) -> &'static str {
 }
 
 /// Resultado de decodificar una instrucción.
-pub struct Instruccion {
+pub struct Instruction {
     pub len: usize,
-    pub texto: String,
+    pub text: String,
     /// Dirección destino de un salto o llamada (para simbolizar)
-    pub destino: Option<u64>,
+    pub dest: Option<u64>,
     /// Desplazamiento RIP-relativo de un operando de memoria (para simbolizar)
     pub rip_rel: Option<i64>,
 }
@@ -66,7 +66,7 @@ fn rd_unsigned(b: &[u8], i: usize, n: usize) -> u64 {
 }
 
 struct ModRm {
-    fin: usize,
+    end: usize,
     reg: u8,
     /// Texto del operando r/m
     rm: String,
@@ -78,20 +78,20 @@ fn modrm(b: &[u8], ini: usize, rex: u8, t: Tam) -> Option<ModRm> {
     if ini >= b.len() { return None; }
     let byte = b[ini];
     let mut i = ini + 1;
-    let modo = byte >> 6;
+    let mode = byte >> 6;
     let reg_n = ((byte >> 3) & 7) | ((rex & 4) << 1); // REX.R
     let rm_low = byte & 7;
     let ext_b = (rex & 1) != 0;                     // REX.B
     let ext_x = (rex & 2) != 0;                     // REX.X
 
-    if modo == 3 {
+    if mode == 3 {
         let r = rm_low | if ext_b { 8 } else { 0 };
-        return Some(ModRm { fin: i, reg: reg_n, rm: String::from(reg(r, t)), rip_rel: None });
+        return Some(ModRm { end: i, reg: reg_n, rm: String::from(reg(r, t)), rip_rel: None });
     }
 
-    let mut texto = String::from("[");
+    let mut text = String::from("[");
     let mut rip_rel = None;
-    let (base_reg, index_reg, escala, mut disp, mut hay_disp) = (None::<u8>, None::<u8>, 1u8, 0i64, false);
+    let (base_reg, index_reg, scale, mut disp, mut has_disp) = (None::<u8>, None::<u8>, 1u8, 0i64, false);
 
     let base = rm_low | if ext_b { 8 } else { 0 };
     if rm_low == 4 {
@@ -102,62 +102,62 @@ fn modrm(b: &[u8], ini: usize, rex: u8, t: Tam) -> Option<ModRm> {
         let sc = sib >> 6;
         let idx = ((sib >> 3) & 7) | ((rex & 2) << 2);
         let bs = (sib & 7) | if ext_b { 8 } else { 0 };
-        let escala_n = 1u8 << sc;
+        let scale_n = 1u8 << sc;
         let index_ok = (sib >> 3) & 7 != 4 || ext_x;
-        texto.push_str("");
-        let mut partes = String::new();
-        if bs & 7 == 5 && modo == 0 {
+        text.push_str("");
+        let mut parts = String::new();
+        if bs & 7 == 5 && mode == 0 {
             // disp32 puro sin base
             if i + 4 > b.len() { return None; }
             disp = rd_signed(b, i, 4);
             i += 4;
-            hay_disp = true;
-            partes.push_str(&format!("0x{:x}", disp as u64));
+            has_disp = true;
+            parts.push_str(&format!("0x{:x}", disp as u64));
         } else {
-            partes.push_str(reg(bs, Tam::B64));
+            parts.push_str(reg(bs, Tam::B64));
         }
         if index_ok {
-            partes.push_str(&format!(" + {}*{}", reg(idx, Tam::B64), escala_n));
+            parts.push_str(&format!(" + {}*{}", reg(idx, Tam::B64), scale_n));
         }
-        texto.push_str(&partes);
-        let _ = (base_reg, index_reg, escala);
-    } else if rm_low == 5 && modo == 0 {
+        text.push_str(&parts);
+        let _ = (base_reg, index_reg, scale);
+    } else if rm_low == 5 && mode == 0 {
         // RIP-relativo
         if i + 4 > b.len() { return None; }
         let d = rd_signed(b, i, 4);
         i += 4;
         rip_rel = Some(d);
-        texto.push_str(&format!("rip{}{:#x}", if d < 0 { "-" } else { "+" }, d.unsigned_abs()));
-        return Some(ModRm { fin: i, reg: reg_n, rm: format!("{}{}", "[", String::from(texto.trim_start_matches('['))), rip_rel });
+        text.push_str(&format!("rip{}{:#x}", if d < 0 { "-" } else { "+" }, d.unsigned_abs()));
+        return Some(ModRm { end: i, reg: reg_n, rm: format!("{}{}", "[", String::from(text.trim_start_matches('['))), rip_rel });
     } else {
-        texto.push_str(reg(base, Tam::B64));
+        text.push_str(reg(base, Tam::B64));
     }
 
-    if modo == 1 {
+    if mode == 1 {
         if i >= b.len() { return None; }
         disp = rd_signed(b, i, 1);
         i += 1;
-        hay_disp = true;
-    } else if modo == 2 {
+        has_disp = true;
+    } else if mode == 2 {
         if i + 4 > b.len() { return None; }
         disp = rd_signed(b, i, 4);
         i += 4;
-        hay_disp = true;
+        has_disp = true;
     }
-    if hay_disp && disp != 0 {
-        if texto.len() > 1 {
-            texto.push_str(&format!("{}{:#x}", if disp < 0 { "-" } else { "+" }, disp.unsigned_abs()));
+    if has_disp && disp != 0 {
+        if text.len() > 1 {
+            text.push_str(&format!("{}{:#x}", if disp < 0 { "-" } else { "+" }, disp.unsigned_abs()));
         } else {
-            texto.push_str(&format!("0x{:x}", disp.unsigned_abs()));
+            text.push_str(&format!("0x{:x}", disp.unsigned_abs()));
         }
     }
-    texto.push(']');
-    Some(ModRm { fin: i, reg: reg_n, rm: texto, rip_rel })
+    text.push(']');
+    Some(ModRm { end: i, reg: reg_n, rm: text, rip_rel })
 }
 
 /// Decodifica una instrucción completa a partir de `b` (se asume que empieza en
 /// el límite de instrucción). `base` es la dirección virtual de `b[0]`.
-pub fn decodificar(b: &[u8], base: u64) -> Instruccion {
+pub fn decode(b: &[u8], base: u64) -> Instruction {
     let mut i = 0usize;
     let mut rex = 0u8;
     let mut t = Tam::B32;
@@ -176,34 +176,34 @@ pub fn decodificar(b: &[u8], base: u64) -> Instruccion {
 
     macro_rules! inst {
         ($len:expr, $txt:expr) => {
-            return Instruccion { len: $len, texto: String::from($txt), destino: None, rip_rel: None }
+            return Instruction { len: $len, text: String::from($txt), dest: None, rip_rel: None }
         };
     }
 
     // ── Aritmética base (ADD/OR/ADC/SBB/AND/SUB/XOR/CMP) ───────────────────
     if op < 0x40 && (op & 7) < 6 {
-        let nombre = ["add","or","adc","sbb","and","sub","xor","cmp"][(op >> 3) as usize];
-        let forma = op & 7;
+        let name = ["add","or","adc","sbb","and","sub","xor","cmp"][(op >> 3) as usize];
+        let form = op & 7;
         let mut j = i + 1;
-        if forma == 0 || forma == 2 || forma == 3 {
+        if form == 0 || form == 2 || form == 3 {
             // op r/m8, r8 | op r8, r/m8
-            let tt = if forma == 0 { Tam::B8 } else { t };
+            let tt = if form == 0 { Tam::B8 } else { t };
             let m = match modrm(b, j, rex, tt) { Some(m) => m, None => return db(b) };
-            j = m.fin;
-            let (a, c) = if forma == 0 || forma == 2 { (m.rm.clone(), String::from(reg(m.reg, tt))) } else { (String::from(reg(m.reg, tt)), m.rm.clone()) };
-            return Instruccion { len: j, texto: format!("{} {}, {}", nombre, a, c), destino: None, rip_rel: m.rip_rel };
-        } else if forma == 4 {
+            j = m.end;
+            let (a, c) = if form == 0 || form == 2 { (m.rm.clone(), String::from(reg(m.reg, tt))) } else { (String::from(reg(m.reg, tt)), m.rm.clone()) };
+            return Instruction { len: j, text: format!("{} {}, {}", name, a, c), dest: None, rip_rel: m.rip_rel };
+        } else if form == 4 {
             if j >= b.len() { return db(b); }
             let v = b[j] as u8; j += 1;
-            return Instruccion { len: j, texto: format!("{} al, {:#x}", nombre, v), destino: None, rip_rel: None };
+            return Instruction { len: j, text: format!("{} al, {:#x}", name, v), dest: None, rip_rel: None };
         } else {
-            let tt = if forma == 5 { if t == Tam::B64 { Tam::B64 } else { Tam::B32 } } else { t };
+            let tt = if form == 5 { if t == Tam::B64 { Tam::B64 } else { Tam::B32 } } else { t };
             let n = if tt == Tam::B64 { 4 } else { 2.min(4) };
             if j + n > b.len() { return db(b); }
             let v = rd_unsigned(b, j, n);
             j += n;
             let acc = if tt == Tam::B64 { reg(0, Tam::B64) } else { reg(0, t) };
-            return Instruccion { len: j, texto: format!("{} {}, {:#x}", nombre, acc, v), destino: None, rip_rel: None };
+            return Instruction { len: j, text: format!("{} {}, {:#x}", name, acc, v), dest: None, rip_rel: None };
         }
     }
 
@@ -212,53 +212,53 @@ pub fn decodificar(b: &[u8], base: u64) -> Instruccion {
         0x58..=0x5F => inst!(i + 1, format!("pop {}", reg((op - 0x58) | ((rex & 1) << 3), Tam::B64))),
         0x63 => { // movsxd
             let m = match modrm(b, i + 1, rex, Tam::B32) { Some(m) => m, None => return db(b) };
-            inst!(m.fin, format!("movsxd {}, {}", reg(m.reg, Tam::B64), m.rm))
+            inst!(m.end, format!("movsxd {}, {}", reg(m.reg, Tam::B64), m.rm))
         }
         0x68 => { if i + 5 > b.len() { return db(b); } inst!(i + 5, format!("push {:#x}", rd_unsigned(b, i + 1, 4))) }
         0x69 => {
             let m = match modrm(b, i + 1, rex, t) { Some(m) => m, None => return db(b) };
-            if m.fin + 4 > b.len() { return db(b); }
-            inst!(m.fin + 4, format!("imul {}, {}, {:#x}", reg(m.reg, t), m.rm, rd_unsigned(b, m.fin, 4)))
+            if m.end + 4 > b.len() { return db(b); }
+            inst!(m.end + 4, format!("imul {}, {}, {:#x}", reg(m.reg, t), m.rm, rd_unsigned(b, m.end, 4)))
         }
         0x6A => { if i + 2 > b.len() { return db(b); } inst!(i + 2, format!("push {:#x}", b[i + 1] as i8)) }
         0x6B => {
             let m = match modrm(b, i + 1, rex, t) { Some(m) => m, None => return db(b) };
-            if m.fin + 1 > b.len() { return db(b); }
-            inst!(m.fin + 1, format!("imul {}, {}, {:#x}", reg(m.reg, t), m.rm, b[m.fin] as i8))
+            if m.end + 1 > b.len() { return db(b); }
+            inst!(m.end + 1, format!("imul {}, {}, {:#x}", reg(m.reg, t), m.rm, b[m.end] as i8))
         }
         0x70..=0x7F => {
             if i + 2 > b.len() { return db(b); }
             let rel = b[i + 1] as i8 as i64;
-            let fin = i + 2;
-            let destino = (base as i64 + fin as i64 + rel) as u64;
-            return Instruccion { len: fin, texto: format!("{} {:#x}", jcc(op - 0x70), destino), destino: Some(destino), rip_rel: None };
+            let end = i + 2;
+            let dest = (base as i64 + end as i64 + rel) as u64;
+            return Instruction { len: end, text: format!("{} {:#x}", jcc(op - 0x70), dest), dest: Some(dest), rip_rel: None };
         }
         0x80 | 0x81 | 0x83 => {
             let tt = if op == 0x80 { Tam::B8 } else { t };
             let m = match modrm(b, i + 1, rex, tt) { Some(m) => m, None => return db(b) };
-            let (n, v) = if op == 0x83 { (1usize, b.get(m.fin).map(|x| *x as i8 as i64).unwrap_or(0)) } else if op == 0x80 { (1usize, m.fin.checked_add(0).and_then(|k| b.get(k)).map(|x| *x as i8 as i64).unwrap_or(0)) } else { (4usize, rd_signed(b, m.fin, 4)) };
-            if m.fin + n > b.len() { return db(b); }
-            let nombre = ["add","or","adc","sbb","and","sub","xor","cmp"][(m.reg & 7) as usize];
-            inst!(m.fin + n, format!("{} {}, {}", nombre, m.rm, v))
+            let (n, v) = if op == 0x83 { (1usize, b.get(m.end).map(|x| *x as i8 as i64).unwrap_or(0)) } else if op == 0x80 { (1usize, m.end.checked_add(0).and_then(|k| b.get(k)).map(|x| *x as i8 as i64).unwrap_or(0)) } else { (4usize, rd_signed(b, m.end, 4)) };
+            if m.end + n > b.len() { return db(b); }
+            let name = ["add","or","adc","sbb","and","sub","xor","cmp"][(m.reg & 7) as usize];
+            inst!(m.end + n, format!("{} {}, {}", name, m.rm, v))
         }
         0x84 | 0x85 => {
             let tt = if op == 0x84 { Tam::B8 } else { t };
             let m = match modrm(b, i + 1, rex, tt) { Some(m) => m, None => return db(b) };
-            inst!(m.fin, format!("test {}, {}", m.rm, reg(m.reg, tt)))
+            inst!(m.end, format!("test {}, {}", m.rm, reg(m.reg, tt)))
         }
         0x88 | 0x89 | 0x8A | 0x8B => {
             let tt = if op == 0x88 || op == 0x8A { Tam::B8 } else { t };
             let m = match modrm(b, i + 1, rex, tt) { Some(m) => m, None => return db(b) };
             let txt = if op == 0x88 || op == 0x89 { format!("mov {}, {}", m.rm, reg(m.reg, tt)) } else { format!("mov {}, {}", reg(m.reg, tt), m.rm) };
-            return Instruccion { len: m.fin, texto: txt, destino: None, rip_rel: m.rip_rel };
+            return Instruction { len: m.end, text: txt, dest: None, rip_rel: m.rip_rel };
         }
         0x8D => {
             let m = match modrm(b, i + 1, rex, t) { Some(m) => m, None => return db(b) };
-            return Instruccion { len: m.fin, texto: format!("lea {}, {}", reg(m.reg, t), m.rm), destino: None, rip_rel: m.rip_rel };
+            return Instruction { len: m.end, text: format!("lea {}, {}", reg(m.reg, t), m.rm), dest: None, rip_rel: m.rip_rel };
         }
         0x8F => {
             let m = match modrm(b, i + 1, rex, Tam::B64) { Some(m) => m, None => return db(b) };
-            inst!(m.fin, format!("pop {}", m.rm))
+            inst!(m.end, format!("pop {}", m.rm))
         }
         0x90 => inst!(i + 1, String::from("nop")),
         0x98 => inst!(i + 1, String::from(if t == Tam::B64 { "cdqe" } else { "cwde" })),
@@ -277,65 +277,65 @@ pub fn decodificar(b: &[u8], base: u64) -> Instruccion {
         0xC3 => inst!(i + 1, String::from("ret")),
         0xC6 => {
             let m = match modrm(b, i + 1, rex, Tam::B8) { Some(m) => m, None => return db(b) };
-            if m.fin + 1 > b.len() { return db(b); }
-            inst!(m.fin + 1, format!("mov {}, {:#x}", m.rm, b[m.fin]))
+            if m.end + 1 > b.len() { return db(b); }
+            inst!(m.end + 1, format!("mov {}, {:#x}", m.rm, b[m.end]))
         }
         0xC7 => {
             let m = match modrm(b, i + 1, rex, t) { Some(m) => m, None => return db(b) };
-            if m.fin + 4 > b.len() { return db(b); }
-            inst!(m.fin + 4, format!("mov {}, {:#x}", m.rm, rd_unsigned(b, m.fin, 4)))
+            if m.end + 4 > b.len() { return db(b); }
+            inst!(m.end + 4, format!("mov {}, {:#x}", m.rm, rd_unsigned(b, m.end, 4)))
         }
         0xC9 => inst!(i + 1, String::from("leave")),
         0xCC => inst!(i + 1, String::from("int3")),
         0xCD => { if i + 2 > b.len() { return db(b); } inst!(i + 2, format!("int {:#x}", b[i + 1])) }
         0xD0..=0xD3 => {
             let m = match modrm(b, i + 1, rex, t) { Some(m) => m, None => return db(b) };
-            let nombre = ["rol","ror","rcl","rcr","shl","shr","sal","sar"][(m.reg & 7) as usize];
-            inst!(m.fin, format!("{} {}, {}", nombre, m.rm, if op == 0xD0 || op == 0xD2 { "1" } else { "cl" }))
+            let name = ["rol","ror","rcl","rcr","shl","shr","sal","sar"][(m.reg & 7) as usize];
+            inst!(m.end, format!("{} {}, {}", name, m.rm, if op == 0xD0 || op == 0xD2 { "1" } else { "cl" }))
         }
         0xE8 | 0xE9 => {
             if i + 5 > b.len() { return db(b); }
             let rel = rd_signed(b, i + 1, 4);
-            let fin = i + 5;
-            let destino = (base as i64 + fin as i64 + rel) as u64;
-            let txt = if op == 0xE8 { format!("call {:#x}", destino) } else { format!("jmp {:#x}", destino) };
-            return Instruccion { len: fin, texto: txt, destino: Some(destino), rip_rel: None };
+            let end = i + 5;
+            let dest = (base as i64 + end as i64 + rel) as u64;
+            let txt = if op == 0xE8 { format!("call {:#x}", dest) } else { format!("jmp {:#x}", dest) };
+            return Instruction { len: end, text: txt, dest: Some(dest), rip_rel: None };
         }
         0xEB => {
             if i + 2 > b.len() { return db(b); }
             let rel = b[i + 1] as i8 as i64;
-            let fin = i + 2;
-            let destino = (base as i64 + fin as i64 + rel) as u64;
-            return Instruccion { len: fin, texto: format!("jmp {:#x}", destino), destino: Some(destino), rip_rel: None };
+            let end = i + 2;
+            let dest = (base as i64 + end as i64 + rel) as u64;
+            return Instruction { len: end, text: format!("jmp {:#x}", dest), dest: Some(dest), rip_rel: None };
         }
         0xF4 => inst!(i + 1, String::from("hlt")),
         0xF6 | 0xF7 => {
             let tt = if op == 0xF6 { Tam::B8 } else { t };
             let m = match modrm(b, i + 1, rex, tt) { Some(m) => m, None => return db(b) };
-            let nombre = ["test","test","not","neg","mul","imul","div","idiv"][(m.reg & 7) as usize];
-            let mut fin = m.fin;
+            let name = ["test","test","not","neg","mul","imul","div","idiv"][(m.reg & 7) as usize];
+            let mut end = m.end;
             let mut extra = String::new();
             if m.reg & 7 <= 1 {
                 let n = if tt == Tam::B8 { 1 } else { 4 };
-                if fin + n > b.len() { return db(b); }
-                extra = format!(", {:#x}", rd_unsigned(b, fin, n));
-                fin += n;
+                if end + n > b.len() { return db(b); }
+                extra = format!(", {:#x}", rd_unsigned(b, end, n));
+                end += n;
             }
-            inst!(fin, format!("{} {}{}", nombre, m.rm, extra))
+            inst!(end, format!("{} {}{}", name, m.rm, extra))
         }
         0xFE | 0xFF => {
             let tt = if op == 0xFE { Tam::B8 } else { t };
             let m = match modrm(b, i + 1, rex, tt) { Some(m) => m, None => return db(b) };
             let g = m.reg & 7;
-            let nombre = if op == 0xFE {
+            let name = if op == 0xFE {
                 ["inc","dec","inc","dec","inc","dec","inc","dec"][g as usize]
             } else {
                 ["inc","dec","call","callf","jmp","jmpf","push","?"][g as usize]
             };
-            let txt = if op == 0xFF && (g == 2 || g == 4) { format!("{} {}", nombre, m.rm) }
+            let txt = if op == 0xFF && (g == 2 || g == 4) { format!("{} {}", name, m.rm) }
                       else if op == 0xFF && g == 6 { format!("push {}", m.rm) }
-                      else { format!("{} {}", nombre, m.rm) };
-            return Instruccion { len: m.fin, texto: txt, destino: None, rip_rel: m.rip_rel };
+                      else { format!("{} {}", name, m.rm) };
+            return Instruction { len: m.end, text: txt, dest: None, rip_rel: m.rip_rel };
         }
         0x0F => {
             if i + 1 >= b.len() { return db(b); }
@@ -346,10 +346,10 @@ pub fn decodificar(b: &[u8], base: u64) -> Instruccion {
                 0x0B => inst!(j, String::from("ud2")),
                 0x1F => {
                     let m = match modrm(b, j, rex, t) { Some(m) => m, None => return db(b) };
-                    inst!(m.fin, format!("nop {}", m.rm))
+                    inst!(m.end, format!("nop {}", m.rm))
                 }
                 0x10 | 0x11 | 0x28 | 0x29 | 0x54 | 0x55 | 0x56 | 0x57 | 0x58 | 0x59 | 0x5A | 0x5B | 0x5C | 0x5D | 0x5E | 0x5F => {
-                    let nombre = match op2 {
+                    let name = match op2 {
                         0x10 | 0x28 | 0x54 | 0x56 | 0x57 => "movups",
                         0x11 | 0x29 | 0x55 | 0x5B => "movups",
                         0x58 => "addps", 0x59 => "mulps", 0x5A => "cvtps2pd", 0x5C => "subps",
@@ -358,38 +358,38 @@ pub fn decodificar(b: &[u8], base: u64) -> Instruccion {
                     };
                     let m = match modrm(b, j, rex, t) { Some(m) => m, None => return db(b) };
                     let xr = (m.reg & 7) as usize;
-                    inst!(m.fin, format!("{} xmm{}, {}", nombre, xr, m.rm))
+                    inst!(m.end, format!("{} xmm{}, {}", name, xr, m.rm))
                 }
                 0x2E | 0x2F => {
                     let m = match modrm(b, j, rex, t) { Some(m) => m, None => return db(b) };
-                    inst!(m.fin, format!("{} xmm{}, {}", if op2 == 0x2E { "ucomiss" } else { "comiss" }, m.reg & 7, m.rm))
+                    inst!(m.end, format!("{} xmm{}, {}", if op2 == 0x2E { "ucomiss" } else { "comiss" }, m.reg & 7, m.rm))
                 }
                 0x31 => inst!(j, String::from("rdtsc")),
                 0x40..=0x4F => {
                     let m = match modrm(b, j, rex, t) { Some(m) => m, None => return db(b) };
-                    inst!(m.fin, format!("{} {}, {}", jcc(op2 - 0x40), reg(m.reg, t), m.rm))
+                    inst!(m.end, format!("{} {}, {}", jcc(op2 - 0x40), reg(m.reg, t), m.rm))
                 }
                 0x80..=0x8F => {
                     if j + 4 > b.len() { return db(b); }
                     let rel = rd_signed(b, j, 4);
-                    let fin = j + 4;
-                    let destino = (base as i64 + fin as i64 + rel) as u64;
-                    return Instruccion { len: fin, texto: format!("{} {:#x}", jcc(op2 - 0x80), destino), destino: Some(destino), rip_rel: None };
+                    let end = j + 4;
+                    let dest = (base as i64 + end as i64 + rel) as u64;
+                    return Instruction { len: end, text: format!("{} {:#x}", jcc(op2 - 0x80), dest), dest: Some(dest), rip_rel: None };
                 }
                 0x90..=0x9F => {
                     let m = match modrm(b, j, rex, Tam::B8) { Some(m) => m, None => return db(b) };
-                    inst!(m.fin, format!("{} {}", ["seto","setno","setb","setae","sete","setne","setbe","seta","sets","setns","setp","setnp","setl","setge","setle","setg"][(op2 - 0x90) as usize], m.rm))
+                    inst!(m.end, format!("{} {}", ["seto","setno","setb","setae","sete","setne","setbe","seta","sets","setns","setp","setnp","setl","setge","setle","setg"][(op2 - 0x90) as usize], m.rm))
                 }
                 0xA2 => inst!(j, String::from("cpuid")),
                 0xAF => {
                     let m = match modrm(b, j, rex, t) { Some(m) => m, None => return db(b) };
-                    inst!(m.fin, format!("imul {}, {}", reg(m.reg, t), m.rm))
+                    inst!(m.end, format!("imul {}, {}", reg(m.reg, t), m.rm))
                 }
                 0xB6 | 0xB7 | 0xBE | 0xBF => {
-                    let origen = if op2 == 0xB6 || op2 == 0xBE { Tam::B8 } else { Tam::B16 };
-                    let m = match modrm(b, j, rex, origen) { Some(m) => m, None => return db(b) };
-                    let nombre = if op2 == 0xB6 || op2 == 0xB7 { "movzx" } else { "movsx" };
-                    inst!(m.fin, format!("{} {}, {}", nombre, reg(m.reg, t), m.rm))
+                    let source = if op2 == 0xB6 || op2 == 0xBE { Tam::B8 } else { Tam::B16 };
+                    let m = match modrm(b, j, rex, source) { Some(m) => m, None => return db(b) };
+                    let name = if op2 == 0xB6 || op2 == 0xB7 { "movzx" } else { "movsx" };
+                    inst!(m.end, format!("{} {}, {}", name, reg(m.reg, t), m.rm))
                 }
                 0xEF => inst!(j, String::from("pxor")),
                 _ => return db(b),
@@ -410,11 +410,11 @@ fn jcc(code: u8) -> &'static str {
 }
 
 /// Fallback: byte de datos (nunca desincroniza el recorrido).
-fn db(b: &[u8]) -> Instruccion {
-    let mut texto = String::from("db ");
-    if let Some(x) = b.first() { texto.push_str(&format!("{:#04x}", x)); }
-    Instruccion { len: 1, texto, destino: None, rip_rel: None }
+fn db(b: &[u8]) -> Instruction {
+    let mut text = String::from("db ");
+    if let Some(x) = b.first() { text.push_str(&format!("{:#04x}", x)); }
+    Instruction { len: 1, text, dest: None, rip_rel: None }
 }
 
 /// Tamaño mínimo de buffer de decodificación recomendado.
-pub const VENTANA: usize = 15;
+pub const WINDOW: usize = 15;

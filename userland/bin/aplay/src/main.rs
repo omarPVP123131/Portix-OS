@@ -45,9 +45,9 @@ fn generate_sine_wave(freq_hz: f64, duration_secs: f64, sample_rate: u32) -> Vec
         let x3 = x2 * x;
         let x5 = x3 * x2;
         let x7 = x5 * x2;
-        let sin_approx = -(x - (x3 / 6.0) + (x5 / 120.0) - (x7 / 5040.0));
+        let sine_approx = -(x - (x3 / 6.0) + (x5 / 120.0) - (x7 / 5040.0));
 
-        let sample = (sin_approx.clamp(-1.0, 1.0) * 28000.0) as i16;
+        let sample = (sine_approx.clamp(-1.0, 1.0) * 28000.0) as i16;
         let s_bytes = sample.to_le_bytes();
 
         // Canal izquierdo

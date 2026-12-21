@@ -16,11 +16,11 @@ mod tar;
 mod sha1;
 mod apk;
 mod xz;
-mod sha256_estado;
+mod sha256_state;
 mod deb;
 mod pgp;
-mod presupuesto;
-mod espacio;
+mod budget;
+mod space;
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  [FRENTE B] Repositorio real: descarga por HTTP, indice con SHA-256 y
@@ -29,20 +29,20 @@ mod espacio;
 // [FRENTE B-2] Repositorio por HTTPS: TLS 1.3 real + SHA-256 por paquete.
 const REPO_URL: &str = "https://10.0.2.2:8443";
 const INDEX_LOCAL: &str = "/var/pkg/index.txt";
-const INDEX_SEMILLA: &str = "/var/pkg/repo/index.txt";
+const SEED_INDEX: &str = "/var/pkg/repo/index.txt";
 
 /// Ejecuta `/bin/curl -o <destino> <url>` con fork+execve+waitpid reales y
 /// devuelve el codigo de salida del hijo (o -1 si no se pudo lanzar).
-pub fn descargar(url: &str, destino: &str) -> i32 {
-    let ruta = b"/bin/curl\0";
+pub fn download(url: &str, dest: &str) -> i32 {
+    let path = b"/bin/curl\0";
     let a0 = b"curl\0";
     let a1 = b"-o\0";
-    let mut dst: Vec<u8> = destino.as_bytes().to_vec(); dst.push(0);
+    let mut dst: Vec<u8> = dest.as_bytes().to_vec(); dst.push(0);
     let mut u: Vec<u8> = url.as_bytes().to_vec(); u.push(0);
     let argv: [*const u8; 5] = [a0.as_ptr(), a1.as_ptr(), dst.as_ptr(), u.as_ptr(), core::ptr::null()];
     let pid = sys_fork();
     if pid == 0 {
-        sys_execve(ruta.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
+        sys_execve(path.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
         sys_exit(127);
     }
     if pid < 0 { return -1; }
@@ -58,16 +58,16 @@ pub fn descargar(url: &str, destino: &str) -> i32 {
 /// La verificación (tamaño + SHA-256 del índice firmado, firma RSA del .apk) se
 /// hace DESPUÉS y es la misma en ambos caminos: un byte falso se rechaza igual.
 /// Los índices (InRelease, Packages.gz, APKINDEX) nunca pasan por aquí.
-pub fn descargar_paquete(url: &str, destino: &str) -> i32 {
+pub fn download_package(url: &str, dest: &str) -> i32 {
     if let Ok(pref) = portix_rt::fs::read("/etc/pkg/cache-local") {
         let pref = String::from_utf8_lossy(&pref).trim().to_string();
         if !pref.is_empty() {
-            let rc = descargar(&alloc::format!("{}{}", pref, url), destino);
+            let rc = download(&alloc::format!("{}{}", pref, url), dest);
             if rc == 0 { println!("[PKG] {} servido por la cache local del anfitrion (se verifica igual)", url.rsplit('/').next().unwrap_or(url)); return 0; }
-            let _ = portix_rt::fs::unlink(destino);
+            let _ = portix_rt::fs::unlink(dest);
         }
     }
-    descargar(url, destino)
+    download(url, dest)
 }
 
 pub fn hex32(h: &[u8; 32]) -> String {
@@ -79,10 +79,10 @@ pub fn hex32(h: &[u8; 32]) -> String {
 
 /// Busca `name` en el indice (local actualizado o semilla de la imagen):
 /// devuelve (tamano, sha256 hex).
-fn entrada_indice(name: &str) -> Option<(usize, String)> {
-    let texto = portix_rt::fs::read(INDEX_LOCAL).or_else(|_| portix_rt::fs::read(INDEX_SEMILLA)).ok()?;
-    let texto = core::str::from_utf8(&texto).ok()?;
-    for line in texto.lines() {
+fn index_entry(name: &str) -> Option<(usize, String)> {
+    let text = portix_rt::fs::read(INDEX_LOCAL).or_else(|_| portix_rt::fs::read(SEED_INDEX)).ok()?;
+    let text = core::str::from_utf8(&text).ok()?;
+    for line in text.lines() {
         let mut it = line.split_whitespace();
         if it.next()? != name { continue; }
         let size = it.next()?.parse::<usize>().ok()?;
@@ -94,11 +94,11 @@ fn entrada_indice(name: &str) -> Option<(usize, String)> {
 
 /// Verificacion REAL: SHA-256 calculado sobre los bytes del paquete frente al
 /// indice. Devuelve Ok(hash) o Err(mensaje).
-fn verificar(name: &str, bytes: &[u8]) -> Result<String, String> {
-    let (size, esperado) = entrada_indice(name).ok_or_else(|| alloc::format!("'{}' no figura en el indice ({} / {}); ejecute 'pkg update'", name, INDEX_LOCAL, INDEX_SEMILLA))?;
+fn verify(name: &str, bytes: &[u8]) -> Result<String, String> {
+    let (size, expected) = index_entry(name).ok_or_else(|| alloc::format!("'{}' no figura en el indice ({} / {}); ejecute 'pkg update'", name, INDEX_LOCAL, SEED_INDEX))?;
     let real = hex32(&portix_rt::tls::sha256(bytes));
-    if bytes.len() != size || real != esperado {
-        return Err(alloc::format!("tamano={} (esperado {}) sha256={} (esperado {})", bytes.len(), size, real, esperado));
+    if bytes.len() != size || real != expected {
+        return Err(alloc::format!("tamano={} (esperado {}) sha256={} (esperado {})", bytes.len(), size, real, expected));
     }
     Ok(real)
 }
@@ -188,7 +188,7 @@ static CORE_PACKAGES: &[PkgMeta] = &[
 /// `/usr/local/pkg/cache` (sobreviven al reinicio y el anfitrión puede
 /// extraerlos con `debugfs` y comprobar su SHA-256 contra el índice). Sin ext2
 /// se vuelve a `/tmp` (ramfs), como antes.
-fn directorio_cache() -> &'static str {
+fn cache_dir() -> &'static str {
     match portix_rt::fs::stat("/usr/local/pkg") {
         Ok(st) if st.st_mode & 0o170000 == 0o040000 => {
             let _ = portix_rt::syscall::sys_mkdir(b"/usr/local/pkg/cache\0".as_ptr(), 0o755);
@@ -234,7 +234,7 @@ fn mark_installed_files(name: &str, version: &str, files: &[String]) -> Result<(
     Ok(())
 }
 
-fn archivos_instalados(name: &str) -> Vec<String> {
+fn installed_files(name: &str) -> Vec<String> {
     let mut out = Vec::new();
     if let Ok(data) = portix_rt::fs::read(INSTALLED_DB) {
         let text = core::str::from_utf8(&data).unwrap_or("");
@@ -242,8 +242,8 @@ fn archivos_instalados(name: &str) -> Vec<String> {
             let mut it = line.splitn(3, ':');
             if it.next() != Some(name) { continue; }
             let _ = it.next();
-            if let Some(lista) = it.next() {
-                for r in lista.split(',') { if r.starts_with('/') { out.push(r.to_string()); } }
+            if let Some(list) = it.next() {
+                for r in list.split(',') { if r.starts_with('/') { out.push(r.to_string()); } }
             }
         }
     }
@@ -253,12 +253,12 @@ fn archivos_instalados(name: &str) -> Vec<String> {
 /// [T-177] Devuelve el errno si no pudo reescribir la base de datos.
 fn mark_removed(name: &str) -> Result<(), i64> {
     let mut new_content = String::new();
-    let prefijo = alloc::format!("{}:", name);
+    let prefix = alloc::format!("{}:", name);
     if let Ok(data) = portix_rt::fs::read(INSTALLED_DB) {
         let text = core::str::from_utf8(&data).unwrap_or("");
         for line in text.lines() {
             // Coincidencia exacta del nombre: quitar `musl` no debe borrar `musl-dev`.
-            if !(line.trim() == name || line.starts_with(&prefijo)) {
+            if !(line.trim() == name || line.starts_with(&prefix)) {
                 new_content.push_str(line);
                 new_content.push('\n');
             }
@@ -320,24 +320,24 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         return 0;
     } else if cmd == "add" {
         if args.len() < 3 { println!("pkg: uso: pkg add <paquete>..."); return 1; }
-        return apk::anadir(&args[2..]);
+        return apk::add(&args[2..]);
     } else if cmd == "del" {
         if args.len() < 3 { println!("pkg: uso: pkg del <paquete>"); return 1; }
-        return apk::eliminar(&args[2]);
+        return apk::remove(&args[2]);
     } else if cmd == "apk-list" {
-        apk::listar(); return 0;
+        apk::list(); return 0;
     } else if cmd == "deb-add" {
         if args.len() < 3 { println!("pkg: uso: pkg deb-add <paquete>..."); return 1; }
-        return deb::anadir(&args[2..]);
+        return deb::add(&args[2..]);
     } else if cmd == "deb-update" {
-        return match deb::actualizar() { Ok(n) => { println!("[DEB-OK] indice de {} bytes", n); 0 } Err(e) => { println!("[DEB-FAIL] {}", e); 1 } };
+        return match deb::update() { Ok(n) => { println!("[DEB-OK] indice de {} bytes", n); 0 } Err(e) => { println!("[DEB-FAIL] {}", e); 1 } };
     } else if cmd == "deb-verify" {
-        let Some(ruta) = args.get(2) else { println!("uso: pkg deb-verify <fichero InRelease>"); return 1; };
-        return deb::verificar_fichero(ruta);
+        let Some(path) = args.get(2) else { println!("uso: pkg deb-verify <fichero InRelease>"); return 1; };
+        return deb::verify_file(path);
     } else if cmd == "deb-list" {
-        deb::listar(); return 0;
+        deb::list(); return 0;
     } else if cmd == "apk-update" {
-        return match apk::actualizar() { Ok(n) => { println!("[APK-OK] {} paquetes indexados", n); 0 } Err(e) => { println!("[APK-FAIL] {}", e); 1 } };
+        return match apk::update() { Ok(n) => { println!("[APK-OK] {} paquetes indexados", n); 0 } Err(e) => { println!("[APK-FAIL] {}", e); 1 } };
     } else if cmd == "list" {
         println!("{:<18} {:<16} {:<12} {:<10}", "PAQUETE", "VERSION", "ESTADO", "TAMANIO");
         println!("----------------------------------------------------------");
@@ -390,12 +390,12 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         // [FRENTE B] Refresca el indice del repositorio por HTTP.
         let url = alloc::format!("{}/index.txt", REPO_URL);
         println!("[+] Descargando indice {} -> {}", url, INDEX_LOCAL);
-        let rc = descargar(&url, INDEX_LOCAL);
+        let rc = download(&url, INDEX_LOCAL);
         match portix_rt::fs::read(INDEX_LOCAL) {
             Ok(data) if rc == 0 => {
-                let texto = core::str::from_utf8(&data).unwrap_or("");
-                let n = texto.lines().filter(|l| l.split_whitespace().count() >= 3).count();
-                for l in texto.lines() { println!("    {}", l); }
+                let text = core::str::from_utf8(&data).unwrap_or("");
+                let n = text.lines().filter(|l| l.split_whitespace().count() >= 3).count();
+                for l in text.lines() { println!("    {}", l); }
                 println!("[PKG-UPDATE-OK] indice con {} paquetes (SHA-256 por paquete)", n);
                 return 0;
             }
@@ -417,7 +417,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 println!("    Dependencias declaradas: {}", pkg.deps);
             }
             println!("[+] Localizando archivo de paquete: {} ({}.pkg)...", pkg.name, pkg.name);
-            let tmp_path = alloc::format!("{}/{}.pkg", directorio_cache(), pkg.name);
+            let tmp_path = alloc::format!("{}/{}.pkg", cache_dir(), pkg.name);
             let repo_path = alloc::format!("/var/pkg/repo/{}.pkg", pkg.name);
             let mut pkg_bytes = if let Ok(data) = portix_rt::fs::read(&tmp_path) {
                 println!("[+] Usando paquete ya descargado en '{}'", tmp_path);
@@ -426,7 +426,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 // [FRENTE B] Descarga real por HTTP (curl via fork+execve+waitpid).
                 let url = alloc::format!("{}/{}.pkg", REPO_URL, pkg.name);
                 println!("[+] Descargando {} -> {}", url, tmp_path);
-                let rc = descargar(&url, &tmp_path);
+                let rc = download(&url, &tmp_path);
                 match portix_rt::fs::read(&tmp_path) {
                     Ok(data) if rc == 0 => { println!("[+] Descarga completada: {} bytes", data.len()); data }
                     _ => {
@@ -442,7 +442,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             };
 
             // [FRENTE B] Verificacion REAL contra el indice (SHA-256 calculado).
-            match verificar(pkg.name, &pkg_bytes) {
+            match verify(pkg.name, &pkg_bytes) {
                 Ok(h) => {
                     println!("[+] SHA-256 verificado: {}", h);
                     if tmp_path.starts_with("/usr/local/") {
@@ -455,7 +455,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                     println!("    archivo corrupto eliminado: {}", tmp_path);
                     // Segunda oportunidad honesta: la copia local de la imagen, verificada igual.
                     match portix_rt::fs::read(&repo_path) {
-                        Ok(data) => match verificar(pkg.name, &data) {
+                        Ok(data) => match verify(pkg.name, &data) {
                             Ok(h) => { println!("[+] Copia local '{}' verificada: {}", repo_path, h); pkg_bytes = data; }
                             Err(e2) => { println!("[PKG-SHA256-MISMATCH] copia local tambien invalida: {}", e2); return 1; }
                         },
@@ -463,8 +463,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                     }
                 }
             }
-            let mut instalados: Vec<String> = Vec::new();
-            let mut fallos_escritura: usize = 0;
+            let mut installed_list: Vec<String> = Vec::new();
+            let mut write_failures: usize = 0;
             if pkg_bytes.len() >= 14 && &pkg_bytes[0..10] == b"PORTIXPKG\x01" {
                 let count = u32::from_le_bytes(pkg_bytes[10..14].try_into().unwrap_or([0; 4])) as usize;
                 let mut off = 14;
@@ -497,46 +497,46 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                             i += 1;
                         }
                     }
-                    let escrito = escribir_instalado(path_str, data_slice);
-                    if escrito {
+                    let written = write_installed(path_str, data_slice);
+                    if written {
                         println!("    FAT installed {} ({}B)", path_str, data_slice.len());
                     } else {
                         println!("    [!] FALLO al escribir {} ({}B)", path_str, data_slice.len());
-                        fallos_escritura += 1;
+                        write_failures += 1;
                     }
-                    instalados.push(path_str.to_string());
+                    installed_list.push(path_str.to_string());
 
                     if path_str == "/bin/gcc" {
                         // Solo `cc`: no hay compilador de C++ en Portix, asi que no se
                         // instalan alias g++/c++ que inviten a creer lo contrario.
-                        if escribir_instalado("/bin/cc", data_slice) {
+                        if write_installed("/bin/cc", data_slice) {
                             println!("    FAT installed alias /bin/cc");
                         } else {
                             println!("    [!] FALLO al escribir el alias /bin/cc");
-                            fallos_escritura += 1;
+                            write_failures += 1;
                         }
-                        instalados.push("/bin/cc".to_string());
+                        installed_list.push("/bin/cc".to_string());
                     } else if path_str == "/bin/cargo-portix" {
-                        if escribir_instalado("/bin/cargo", data_slice) {
+                        if write_installed("/bin/cargo", data_slice) {
                             println!("    FAT installed alias /bin/cargo");
                         } else {
                             println!("    [!] FALLO al escribir el alias /bin/cargo");
-                            fallos_escritura += 1;
+                            write_failures += 1;
                         }
-                        instalados.push("/bin/cargo".to_string());
+                        installed_list.push("/bin/cargo".to_string());
                     }
                 }
             } else {
                 println!("[PKG-FORMAT-FAIL] '{}' no tiene cabecera PORTIXPKG", pkg.name);
                 return 1;
             }
-            if let Err(e) = mark_installed_files(pkg.name, pkg.version, &instalados) {
+            if let Err(e) = mark_installed_files(pkg.name, pkg.version, &installed_list) {
                 println!("[PKG-FAIL] Paquete '{}': no se pudo registrar en {}: errno {}", pkg.name, INSTALLED_DB, -e);
                 return 1;
             }
-            if fallos_escritura > 0 {
+            if write_failures > 0 {
                 // Instalación incompleta: no se declara éxito ni rc 0.
-                println!("[PKG-FAIL] Paquete '{}': {} fichero(s) no se pudieron escribir", pkg.name, fallos_escritura);
+                println!("[PKG-FAIL] Paquete '{}': {} fichero(s) no se pudieron escribir", pkg.name, write_failures);
                 return 1;
             }
             println!("[OK] Paquete '{}' ({}) instalado exitosamente.", pkg.name, pkg.version);
@@ -558,12 +558,12 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             }
             println!("[+] Eliminando archivos asociados a '{}'...", pkg.name);
             // [FRENTE B] Borrado REAL de los archivos registrados al instalar.
-            let mut borrados = 0usize;
-            for ruta in archivos_instalados(pkg.name) {
-                if portix_rt::fs::unlink(&ruta) == 0 { println!("    eliminado {}", ruta); borrados += 1; }
-                else { println!("    no se pudo eliminar {}", ruta); }
+            let mut removed = 0usize;
+            for path in installed_files(pkg.name) {
+                if portix_rt::fs::unlink(&path) == 0 { println!("    eliminado {}", path); removed += 1; }
+                else { println!("    no se pudo eliminar {}", path); }
             }
-            println!("[+] {} archivos eliminados", borrados);
+            println!("[+] {} archivos eliminados", removed);
             if let Err(e) = mark_removed(pkg.name) {
                 println!("[PKG-FAIL] Paquete '{}': archivos borrados, pero no se pudo reescribir {}: errno {}", pkg.name, INSTALLED_DB, -e);
                 return 1;
@@ -588,10 +588,10 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 /// [T-189] El formato PORTIXPKG no guarda modos: un fichero nuevo sale 0666 menos
 /// la umask (0644) y `execve` ya exige el bit x. Ejecutables (misma regla que
 /// `build.py` para la raíz ext2, más los guiones con `#!`) quedan 0755.
-fn escribir_instalado(ruta: &str, datos: &[u8]) -> bool {
-    if portix_rt::fs::write(ruta, datos).is_err() { return false; }
-    let ejecutable = ["/bin/", "/lib/", "/usr/bin/", "/sbin/"].iter().any(|d| ruta.starts_with(d))
-        || datos.starts_with(b"\x7fELF") || datos.starts_with(b"#!");
+fn write_installed(path: &str, data: &[u8]) -> bool {
+    if portix_rt::fs::write(path, data).is_err() { return false; }
+    let executable = ["/bin/", "/lib/", "/usr/bin/", "/sbin/"].iter().any(|d| path.starts_with(d))
+        || data.starts_with(b"\x7fELF") || data.starts_with(b"#!");
     // [T-177] Un ejecutable que se queda sin el bit x tampoco está instalado.
-    !ejecutable || portix_rt::fs::chmod(ruta, 0o755).is_ok()
+    !executable || portix_rt::fs::chmod(path, 0o755).is_ok()
 }

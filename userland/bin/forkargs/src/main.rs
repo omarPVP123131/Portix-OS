@@ -14,18 +14,18 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let cur = sys_brk(0);
     if cur <= 0 { println!("[FORKARGS-FAIL] brk"); return 1; }
     // Alinea el final del heap a página y sitúa la cadena en sus últimos 16 bytes.
-    let fin = ((cur as usize) + 0x1000) & !0xFFF;
-    if sys_brk(fin) < fin as i64 { println!("[FORKARGS-FAIL] brk extend"); return 1; }
+    let end = ((cur as usize) + 0x1000) & !0xFFF;
+    if sys_brk(end) < end as i64 { println!("[FORKARGS-FAIL] brk extend"); return 1; }
     let msg = b"ARG-AL-BORDE-OK\0"; // 16 bytes exactos
-    let dst = (fin - msg.len()) as *mut u8;
+    let dst = (end - msg.len()) as *mut u8;
     unsafe { core::ptr::copy_nonoverlapping(msg.as_ptr(), dst, msg.len()); }
-    println!("[FORKARGS] argumento en 0x{:x} (brk=0x{:x}, {} bytes antes del fin de pagina)", dst as usize, fin, msg.len());
-    let ruta = b"/bin/echo\0";
+    println!("[FORKARGS] argumento en 0x{:x} (brk=0x{:x}, {} bytes antes del fin de pagina)", dst as usize, end, msg.len());
+    let path = b"/bin/echo\0";
     let a0 = b"echo\0";
     let argv: [*const u8; 3] = [a0.as_ptr(), dst as *const u8, core::ptr::null()];
     let pid = sys_fork();
     if pid == 0 {
-        sys_execve(ruta.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
+        sys_execve(path.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
         sys_exit(127);
     }
     if pid < 0 { println!("[FORKARGS-FAIL] fork"); return 1; }

@@ -59,13 +59,13 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     if n >= 2048 && u16::from_le_bytes([h[1080], h[1081]]) == 0xEF53 {
         let sb = &h[1024..2048];
         let u32le = |o: usize| u32::from_le_bytes([sb[o], sb[o + 1], sb[o + 2], sb[o + 3]]);
-        let (inodos, bloques, libres_b, libres_i) = (u32le(0), u32le(4), u32le(12), u32le(16));
-        let estado = u16::from_le_bytes([sb[58], sb[59]]);
+        let (inodos, blocks, free_b, free_i) = (u32le(0), u32le(4), u32le(12), u32le(16));
+        let state = u16::from_le_bytes([sb[58], sb[59]]);
         println!("{}: superbloque ext2: {}/{} inodos y {}/{} bloques en uso; estado {}",
-                 target, inodos.saturating_sub(libres_i), inodos, bloques.saturating_sub(libres_b), bloques,
-                 if estado == 1 { "limpio" } else { "con errores" });
+                 target, inodos.saturating_sub(free_i), inodos, blocks.saturating_sub(free_b), blocks,
+                 if state == 1 { "limpio" } else { "con errores" });
         println!("(solo se ha leido el superbloque; no se recorren inodos ni directorios)");
-        return if estado == 1 && libres_b <= bloques && libres_i <= inodos { 0 } else { 4 };
+        return if state == 1 && free_b <= blocks && free_i <= inodos { 0 } else { 4 };
     }
 
     if n >= 512 && h[510] == 0x55 && h[511] == 0xAA && &h[82..87] == b"FAT32" {

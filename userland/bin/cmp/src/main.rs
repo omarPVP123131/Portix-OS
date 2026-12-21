@@ -8,7 +8,7 @@ use portix_rt::println;
 /// Lector con búfer: compara por bytes aunque cada `read` devuelva un tamaño
 /// distinto (tuberías). Antes se comparaban lecturas de 512 bytes y, si una
 /// tubería devolvía menos, `cmp` declaraba EOF en ficheros iguales.
-struct Lector {
+struct Reader {
     fd: i32,
     buf: [u8; 4096],
     pos: usize,
@@ -16,12 +16,12 @@ struct Lector {
     eof: bool,
 }
 
-impl Lector {
+impl Reader {
     fn new(fd: i32) -> Self {
-        Lector { fd, buf: [0; 4096], pos: 0, len: 0, eof: false }
+        Reader { fd, buf: [0; 4096], pos: 0, len: 0, eof: false }
     }
 
-    fn siguiente(&mut self) -> Option<u8> {
+    fn next(&mut self) -> Option<u8> {
         if self.pos == self.len {
             if self.eof { return None; }
             let n = portix_rt::syscall::sys_read(self.fd, self.buf.as_mut_ptr(), self.buf.len());
@@ -38,7 +38,7 @@ impl Lector {
     }
 }
 
-fn argumento(argv: *const *const u8, i: usize) -> Option<&'static str> {
+fn argument(argv: *const *const u8, i: usize) -> Option<&'static str> {
     let p = unsafe { *argv.add(i) };
     if p.is_null() { return None; }
     let mut l = 0;
@@ -47,9 +47,9 @@ fn argumento(argv: *const *const u8, i: usize) -> Option<&'static str> {
 }
 
 /// "-" es la entrada estándar (`ls | cmp - lista.txt`).
-fn abrir(ruta: &str) -> Option<i32> {
-    if ruta == "-" { return Some(0); }
-    let mut c = alloc::string::String::from(ruta);
+fn open(path: &str) -> Option<i32> {
+    if path == "-" { return Some(0); }
+    let mut c = alloc::string::String::from(path);
     c.push('\0');
     let fd = portix_rt::syscall::sys_open(c.as_ptr(), 0);
     if fd < 0 { None } else { Some(fd as i32) }
@@ -61,7 +61,7 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
         println!("Uso: cmp <archivo1> [archivo2]   (\"-\" o sin archivo2: entrada estandar)");
         return 2;
     }
-    let (Some(s1), s2) = (argumento(argv, 1), if argc >= 3 { argumento(argv, 2) } else { Some("-") }) else {
+    let (Some(s1), s2) = (argument(argv, 1), if argc >= 3 { argument(argv, 2) } else { Some("-") }) else {
         return 2;
     };
     let Some(s2) = s2 else { return 2 };
@@ -69,22 +69,22 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
         println!("cmp: los dos argumentos son la entrada estandar");
         return 2;
     }
-    let Some(fd1) = abrir(s1) else {
+    let Some(fd1) = open(s1) else {
         println!("cmp: no se puede abrir '{}'", s1);
         return 2;
     };
-    let Some(fd2) = abrir(s2) else {
+    let Some(fd2) = open(s2) else {
         if fd1 != 0 { let _ = portix_rt::syscall::sys_close(fd1); }
         println!("cmp: no se puede abrir '{}'", s2);
         return 2;
     };
 
-    let mut a = Lector::new(fd1);
-    let mut b = Lector::new(fd2);
+    let mut a = Reader::new(fd1);
+    let mut b = Reader::new(fd2);
     let mut byte_idx = 1usize;
     let mut line_idx = 1usize;
-    let resultado = loop {
-        match (a.siguiente(), b.siguiente()) {
+    let result = loop {
+        match (a.next(), b.next()) {
             (None, None) => break 0,
             (Some(x), Some(y)) => {
                 if x != y {
@@ -106,5 +106,5 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
     };
     if fd1 != 0 { let _ = portix_rt::syscall::sys_close(fd1); }
     if fd2 != 0 { let _ = portix_rt::syscall::sys_close(fd2); }
-    resultado
+    result
 }

@@ -207,7 +207,7 @@ impl HttpServer {
         // [T-258] Los segundos desde el arranque, los de /proc/uptime (antes
         // 4200 fijo). Sin /proc/uptime, 503: no se inventa un número.
         if req.path == "/api/uptime" {
-            return match segundos_encendido() {
+            return match uptime_seconds() {
                 Some(s) => HttpResponse::ok_json(format!("{{\"uptime_seconds\":{},\"status\":\"healthy\"}}\n", s).into_bytes()),
                 None => HttpResponse {
                     status_code: 503,
@@ -309,12 +309,12 @@ impl HttpServer {
 
 /// [T-258] Primer campo de /proc/uptime («6892.93»), tal cual: ya es un número
 /// JSON. `None` si no se puede leer o no tiene esa forma.
-fn segundos_encendido() -> Option<String> {
-    let texto = portix_rt::fs::read_to_string("/proc/uptime").ok()?;
-    let campo = texto.split_whitespace().next()?;
-    let (entera, decimales) = campo.split_once('.').unwrap_or((campo, "0"));
-    let digitos = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
-    if digitos(entera) && digitos(decimales) { Some(String::from(campo)) } else { None }
+fn uptime_seconds() -> Option<String> {
+    let text = portix_rt::fs::read_to_string("/proc/uptime").ok()?;
+    let field = text.split_whitespace().next()?;
+    let (integer, decimals) = field.split_once('.').unwrap_or((field, "0"));
+    let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    if digits(integer) && digits(decimals) { Some(String::from(field)) } else { None }
 }
 
 // ── Suite de Autodiagnóstico del Servidor Web ──────────────────────────────────
@@ -425,7 +425,7 @@ fn run_self_diagnostic() -> i32 {
     // 9. [HTTPD-TLS] Clave EC P-256 del servidor cargada y coherente con el
     //    certificado 'ec.portix.local': la clave privada firma y la publica del
     //    certificado verifica (prueba real de la pareja usada por `--https`).
-    match cargar_config_tls("/etc/ssl/certs/ec-server.crt", "/etc/ssl/private/ec-server.key") {
+    match load_tls_config("/etc/ssl/certs/ec-server.crt", "/etc/ssl/private/ec-server.key") {
         Ok(cfg) => {
             // `Identity::from_pem` ya firmo y verifico una muestra y comprobo que la
             // privada corresponde a la publica del certificado.
@@ -471,11 +471,11 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             // [HTTPD-TLS] `httpd --https [puerto] [conexiones] [espera_s]`
             let port = get_arg(2, argc, argv).and_then(|a| a.parse::<u16>().ok()).unwrap_or(8443);
             let max_conn = get_arg(3, argc, argv).and_then(|a| a.parse::<u32>().ok()).unwrap_or(2);
-            let espera = get_arg(4, argc, argv).and_then(|a| a.parse::<i64>().ok()).unwrap_or(60);
+            let wait = get_arg(4, argc, argv).and_then(|a| a.parse::<i64>().ok()).unwrap_or(60);
             let mtls = get_arg(5, argc, argv).as_deref() == Some("mtls");
             // Identidad del servidor: p256 (predeterminada), rsa (server.crt, 'Portix Repo CA') o ed25519 (ed-server.crt)
             let ident = get_arg(6, argc, argv).unwrap_or_default();
-            serve_https(port, max_conn, espera, mtls, &ident)
+            serve_https(port, max_conn, wait, mtls, &ident)
         }
         Some("--status") => {
             let server = HttpServer::new("/var/www/html", 80);
@@ -497,11 +497,11 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             // [T-258] `httpd --get RUTA`: la respuesta de `handle_request` a un
             // GET de RUTA (cuerpo por stdout); sale con 0 si es 200. Para probar
             // los endpoints sin red.
-            let ruta = get_arg(2, argc, argv).unwrap_or_else(|| String::from("/"));
+            let path = get_arg(2, argc, argv).unwrap_or_else(|| String::from("/"));
             let server = HttpServer::new("/var/www/html", 80);
             let req = HttpRequest {
                 method: HttpMethod::Get,
-                path: ruta,
+                path: path,
                 version: String::from("HTTP/1.1"),
                 host: String::from("127.0.0.1"),
                 connection_keep_alive: false,
@@ -558,7 +558,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
 // ── HTTPS real: TLS 1.3 lado servidor (portix_rt::tls13::TlsServer) ──────────
 
-fn cargar_config_tls(cert_path: &str, key_path: &str) -> Result<portix_rt::tls13::TlsServerConfig, String> {
+fn load_tls_config(cert_path: &str, key_path: &str) -> Result<portix_rt::tls13::TlsServerConfig, String> {
     let pem = portix_rt::fs::read_to_string(cert_path).map_err(|e| alloc::format!("no se pudo leer {} (errno {})", cert_path, e))?;
     let kpem = portix_rt::fs::read_to_string(key_path).map_err(|e| alloc::format!("no se pudo leer {} (errno {})", key_path, e))?;
     // Identidad generica (P-256 / RSA / Ed25519) con autocomprobacion y correspondencia clave-certificado
@@ -566,14 +566,14 @@ fn cargar_config_tls(cert_path: &str, key_path: &str) -> Result<portix_rt::tls13
     Ok(portix_rt::tls13::TlsServerConfig::new(id.chain_der, id.key))
 }
 
-fn serve_https(port: u16, max_conn: u32, espera_s: i64, mtls: bool, ident: &str) -> i32 {
+fn serve_https(port: u16, max_conn: u32, wait_s: i64, mtls: bool, ident: &str) -> i32 {
     println!("Portix HTTPS Daemon v2.2.0-alpha.19 (httpd TLS 1.3 RFC 8446, ChaCha20-Poly1305)");
     let (cp, kp) = match ident {
         "rsa" => ("/etc/ssl/certs/server.crt", "/etc/ssl/private/server.key"),
         "ed25519" => ("/etc/ssl/certs/ed-server.crt", "/etc/ssl/private/ed-server.key"),
         _ => ("/etc/ssl/certs/ec-server.crt", "/etc/ssl/private/ec-server.key"),
     };
-    let mut cfg = match cargar_config_tls(cp, kp) {
+    let mut cfg = match load_tls_config(cp, kp) {
         Ok(c) => c, Err(e) => { println!("[HTTPD-TLS-FAIL] {}", e); return 1; }
     };
     if ident == "todas" {
@@ -598,15 +598,15 @@ fn serve_https(port: u16, max_conn: u32, espera_s: i64, mtls: bool, ident: &str)
     println!("[HTTPD-TLS] certificado '{}' ({} certs en cadena) y {} cargados; CertificateVerify con {}", cn, cfg.chain_der.len(), cfg.key.describe(), cfg.key.scheme_name());
     let server = HttpServer::new_tls("/var/www/html", port, cp, kp);
     let lsock = match server.bind_and_listen() { Ok(s) => s, Err(e) => { println!("[HTTPD-TLS-FAIL] {}", e); return 1; } };
-    println!("[HTTPD-TLS] escuchando en 0.0.0.0:{} (fd={}); atendere {} conexion(es), espera maxima {} s", port, lsock, max_conn, espera_s);
-    let inicio = portix_rt::tls13::now_epoch();
-    let mut atendidas = 0u32; let mut reanudadas = 0u32; let mut keyupd_cli = 0u32; let mut rechazadas = 0u32; let mut autenticadas = 0u32; let mut hrrs = 0u32; let mut p256 = 0u32;
-    while atendidas < max_conn {
+    println!("[HTTPD-TLS] escuchando en 0.0.0.0:{} (fd={}); atendere {} conexion(es), espera maxima {} s", port, lsock, max_conn, wait_s);
+    let start = portix_rt::tls13::now_epoch();
+    let mut served = 0u32; let mut reanudadas = 0u32; let mut keyupd_cli = 0u32; let mut rejected = 0u32; let mut autenticadas = 0u32; let mut hrrs = 0u32; let mut p256 = 0u32;
+    while served < max_conn {
         // sockaddr_storage reducido: 28 bytes bastan para sockaddr_in (16) y sockaddr_in6 (28)
         let mut addr = [0u8; 28]; let mut alen: u32 = 28;
         let fd = syscall::sys_accept4(lsock, addr.as_mut_ptr(), &mut alen as *mut u32, 0);
         if fd < 0 {
-            if fd == -11 { if portix_rt::tls13::now_epoch() - inicio >= espera_s { println!("[HTTPD-TLS] sin conexiones en {} s", espera_s); break; } continue; }
+            if fd == -11 { if portix_rt::tls13::now_epoch() - start >= wait_s { println!("[HTTPD-TLS] sin conexiones en {} s", wait_s); break; } continue; }
             println!("[HTTPD-TLS-FAIL] accept() fallo (err={})", fd); break;
         }
         let pport = ((addr[2] as u16) << 8) | addr[3] as u16;
@@ -616,7 +616,7 @@ fn serve_https(port: u16, max_conn: u32, espera_s: i64, mtls: bool, ident: &str)
         let now = portix_rt::tls13::now_epoch();
         let mut log = |m: &str| println!("{}", m);
         let mut tls = match portix_rt::tls13::TlsServer::accept(fd, &cfg, now, &mut log) {
-            Ok(t) => t, Err(e) => { println!("[HTTPD-TLS-FAIL] handshake con {}: {}", peer, e); if e.contains("MTLS-RECHAZADO") { rechazadas += 1; } syscall::sys_close(fd); continue; }
+            Ok(t) => t, Err(e) => { println!("[HTTPD-TLS-FAIL] handshake con {}: {}", peer, e); if e.contains("MTLS-RECHAZADO") { rejected += 1; } syscall::sys_close(fd); continue; }
         };
         if tls.client_cn.is_some() { autenticadas += 1; }
         if tls.hrr { hrrs += 1; }
@@ -644,9 +644,9 @@ fn serve_https(port: u16, max_conn: u32, espera_s: i64, mtls: bool, ident: &str)
             match &tls.client_cn { Some(cn) => alloc::format!(" cliente='{}'", cn), None => String::new() });
         tls.close();
         syscall::sys_close(fd);
-        atendidas += 1;
+        served += 1;
     }
     syscall::sys_close(lsock);
-    println!("[HTTPD-TLS-RESUMEN] atendidas={} reanudadas={} keyupdate_cliente={} hrr={} secp256r1={} mtls_autenticadas={} mtls_rechazadas={}", atendidas, reanudadas, keyupd_cli, hrrs, p256, autenticadas, rechazadas);
-    if atendidas == 0 { 1 } else { 0 }
+    println!("[HTTPD-TLS-RESUMEN] atendidas={} reanudadas={} keyupdate_cliente={} hrr={} secp256r1={} mtls_autenticadas={} mtls_rechazadas={}", served, reanudadas, keyupd_cli, hrrs, p256, autenticadas, rejected);
+    if served == 0 { 1 } else { 0 }
 }

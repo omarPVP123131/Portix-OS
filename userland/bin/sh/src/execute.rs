@@ -13,7 +13,7 @@ fn execute_simple(cmd_line: &str) -> i32 {
             if token == "$?" {
                 parts.push(last_st.to_string());
             } else {
-                parts.push(expandir_variables(token));
+                parts.push(expand_variables(token));
             }
         }
     }
@@ -27,21 +27,21 @@ fn execute_simple(cmd_line: &str) -> i32 {
     if cmd == "export" {
         for a in &parts[1..] {
             if let Some(eq) = a.find('=') {
-                if es_nombre_variable(&a[..eq]) { entorno_set(&a[..eq], &a[eq + 1..]); }
-            } else if es_nombre_variable(a) && entorno_get(a).is_none() {
-                entorno_set(a, "");
+                if is_var_name(&a[..eq]) { env_set(&a[..eq], &a[eq + 1..]); }
+            } else if is_var_name(a) && env_get(a).is_none() {
+                env_set(a, "");
             }
         }
-        if parts.len() == 1 { for kv in entorno().iter() { println!("export {}", kv); } }
+        if parts.len() == 1 { for kv in env().iter() { println!("export {}", kv); } }
         return 0;
     }
     if cmd == "unset" {
-        for a in &parts[1..] { entorno_unset(a); }
+        for a in &parts[1..] { env_unset(a); }
         return 0;
     }
     if parts.len() == 1 {
         if let Some(eq) = cmd.find('=') {
-            if es_nombre_variable(&cmd[..eq]) { entorno_set(&cmd[..eq], &cmd[eq + 1..]); return 0; }
+            if is_var_name(&cmd[..eq]) { env_set(&cmd[..eq], &cmd[eq + 1..]); return 0; }
         }
     }
 
@@ -108,21 +108,21 @@ fn execute_simple(cmd_line: &str) -> i32 {
             return 1;
         }
         let (sig, pid_str) = if parts.len() >= 3 && parts[1].starts_with('-') {
-            let s = parse_senal(&parts[1]).unwrap_or(15);
+            let s = parse_signal(&parts[1]).unwrap_or(15);
             (s, &parts[2])
         } else {
             (15, &parts[1])
         };
         if pid_str.starts_with('%') {
-            refrescar_trabajos();
-            let Some(i) = buscar_trabajo(Some(pid_str)) else { println!("kill: {}: no hay tal trabajo", pid_str); return 1; };
-            let (id, pid) = (trabajos()[i].id, trabajos()[i].pid);
+            refresh_jobs();
+            let Some(i) = find_job(Some(pid_str)) else { println!("kill: {}: no hay tal trabajo", pid_str); return 1; };
+            let (id, pid) = (jobs()[i].id, jobs()[i].pid);
             // Al grupo completo del trabajo (pid negativo), como hace un shell POSIX.
             let res = portix_rt::syscall::sys_kill(-pid, sig);
-            if res < 0 { println!("kill: fallo al enviar {} al trabajo [{}]", nombre_senal(sig), id); return 1; }
-            if sig == SIGCONT { trabajos()[i].estado = EstadoTrabajo::Ejecutando; }
-            if sig == SIGSTOP || sig == SIGTSTP { trabajos()[i].estado = EstadoTrabajo::Detenido; }
-            println!("kill: {} enviada al trabajo [{}] (grupo {})", nombre_senal(sig), id, pid);
+            if res < 0 { println!("kill: fallo al enviar {} al trabajo [{}]", signal_name(sig), id); return 1; }
+            if sig == SIGCONT { jobs()[i].state = JobState::Running; }
+            if sig == SIGSTOP || sig == SIGTSTP { jobs()[i].state = JobState::Stopped; }
+            println!("kill: {} enviada al trabajo [{}] (grupo {})", signal_name(sig), id, pid);
             return 0;
         }
         if let Ok(target_pid) = pid_str.parse::<i32>() {
@@ -165,9 +165,9 @@ fn execute_simple(cmd_line: &str) -> i32 {
     } else {
         // [HITO2] Buscar en PATH (los compiladores del SDK viven en /usr/bin,
         // no en /bin): primer candidato ejecutable; si ninguno, /bin/<cmd>.
-        let path_env = entorno_get("PATH")
+        let path_env = env_get("PATH")
             .unwrap_or_else(|| alloc::string::String::from("/bin:/usr/bin"));
-        let mut encontrado = false;
+        let mut found = false;
         for dir in path_env.split(':') {
             if dir.is_empty() { continue; }
             let mut cand = Vec::new();
@@ -178,11 +178,11 @@ fn execute_simple(cmd_line: &str) -> i32 {
             if portix_rt::syscall::sys_access(cand.as_ptr(), 1) == 0 {
                 cand.pop();
                 resolved_path = cand;
-                encontrado = true;
+                found = true;
                 break;
             }
         }
-        if !encontrado {
+        if !found {
             resolved_path.extend_from_slice(b"/bin/");
             resolved_path.extend_from_slice(cmd.as_bytes());
         }
@@ -198,14 +198,14 @@ fn execute_simple(cmd_line: &str) -> i32 {
     if pid == 0 {
         // [CONTROL DE TRABAJOS] el hijo de primer plano forma su propio grupo
         // (salvo dentro de un trabajo de segundo plano, donde hereda el del trabajo).
-        if !en_segundo_plano() && control_trabajos() {
+        if !in_background() && job_control() {
             let me = portix_rt::syscall::sys_getpid() as u64;
             let _ = portix_rt::syscall::sys_setpgid(0, me);
             // El hijo también toma la terminal (aún con SIGTTOU ignorado, heredado
             // del shell) para no depender de que el padre llegue antes.
             tcsetpgrp(me as i32);
         }
-        disposicion_tty(false);
+        tty_disposition(false);
         // Child process: cada argumento conserva todos sus bytes y añade su NUL.
         // Los Vec permanecen inmóviles mientras se construye la tabla de punteros.
         let mut arg_storage: Vec<Vec<u8>> = Vec::with_capacity(parts.len());
@@ -225,7 +225,7 @@ fn execute_simple(cmd_line: &str) -> i32 {
 
         // [CICLO 47-b] Entorno real: cadenas "CLAVE=VALOR" terminadas en NUL.
         let mut env_storage: Vec<Vec<u8>> = Vec::new();
-        for kv in entorno().iter() { let mut v = Vec::from(kv.as_bytes()); v.push(0); env_storage.push(v); }
+        for kv in env().iter() { let mut v = Vec::from(kv.as_bytes()); v.push(0); env_storage.push(v); }
         let mut envp_ptrs: Vec<*const u8> = env_storage.iter().map(|v| v.as_ptr()).collect();
         envp_ptrs.push(core::ptr::null());
         let ret = portix_rt::syscall::sys_execve(
@@ -239,16 +239,16 @@ fn execute_simple(cmd_line: &str) -> i32 {
         }
         exit(127);
     } else {
-        if !en_segundo_plano() && control_trabajos() {
+        if !in_background() && job_control() {
             let _ = portix_rt::syscall::sys_setpgid(pid as u64, pid as u64);
             tcsetpgrp(pid as i32);
         }
-        esperar_primer_plano(pid as i32, cmd_line.trim())
+        wait_foreground(pid as i32, cmd_line.trim())
     }
 }
 
 /// Código de salida convencional a partir del estado POSIX de `waitpid`.
-pub(super) fn codigo_de_estado(st: i32) -> i32 {
+pub(super) fn exit_code_of(st: i32) -> i32 {
     if portix_rt::wifexited(st) { portix_rt::wexitstatus(st) } else { 128 + portix_rt::wtermsig(st) }
 }
 
@@ -336,7 +336,7 @@ fn execute_redirection(line: &str) -> i32 {
         } else if pid > 0 {
             let mut st = 0;
             waitpid(pid as i32, &mut st, 0);
-            return codigo_de_estado(st);
+            return exit_code_of(st);
         } else {
             return 1;
         }
@@ -403,7 +403,7 @@ fn execute_pipeline(line: &str) -> i32 {
     for pid in pids {
         let mut st = 0;
         waitpid(pid as i32, &mut st, 0);
-        last_status = codigo_de_estado(st);
+        last_status = exit_code_of(st);
     }
     last_status
 }
@@ -483,7 +483,7 @@ pub(super) fn execute_command_line(raw_line: &str) -> i32 {
 
     // Sentencias separadas por ';' o por un '&' simple (que además manda la
     // sentencia anterior a segundo plano); '&&' sigue siendo el operador lógico.
-    let mut sentencias: Vec<(String, bool)> = Vec::new();
+    let mut statements: Vec<(String, bool)> = Vec::new();
     let b = line.as_bytes();
     let (mut ini, mut i) = (0usize, 0usize);
     while i < b.len() {
@@ -491,17 +491,17 @@ pub(super) fn execute_command_line(raw_line: &str) -> i32 {
         // `2>&1`: el '&' de una redirección no separa sentencias.
         if b[i] == b'&' && i > 0 && b[i - 1] == b'>' { i += 1; continue; }
         if b[i] == b';' || b[i] == b'&' {
-            sentencias.push((String::from(line[ini..i].trim()), b[i] == b'&'));
+            statements.push((String::from(line[ini..i].trim()), b[i] == b'&'));
             i += 1; ini = i; continue;
         }
         i += 1;
     }
-    if ini < b.len() { sentencias.push((String::from(line[ini..].trim()), false)); }
+    if ini < b.len() { statements.push((String::from(line[ini..].trim()), false)); }
 
     let mut last_code = 0;
-    for (stmt, fondo) in sentencias {
+    for (stmt, background) in statements {
         if stmt.is_empty() { continue; }
-        last_code = if fondo { lanzar_segundo_plano(&stmt) } else { execute_logical_chain(&stmt) };
+        last_code = if background { spawn_background(&stmt) } else { execute_logical_chain(&stmt) };
     }
     last_code
 }

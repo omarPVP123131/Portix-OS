@@ -20,7 +20,7 @@ use portix_rt::fs;
 use portix_rt::println;
 use portix_rt::syscall::{sys_close, sys_execve, sys_fork, sys_open, sys_waitpid};
 
-const NODO: &str = "/proc/syscalls";
+const NODE: &str = "/proc/syscalls";
 
 fn arg(argv: *const *const u8, i: usize) -> &'static str {
     unsafe {
@@ -37,15 +37,15 @@ fn arg(argv: *const *const u8, i: usize) -> &'static str {
 }
 
 /// Escribe una orden de control en `/proc/syscalls`.
-fn control(orden: &str) -> bool {
-    match fs::File::open(NODO, 1) {
-        Ok(f) => f.write(orden.as_bytes()).is_ok(),
+fn control(order: &str) -> bool {
+    match fs::File::open(NODE, 1) {
+        Ok(f) => f.write(order.as_bytes()).is_ok(),
         Err(_) => false,
     }
 }
 
-fn existe(ruta: &str) -> bool {
-    let mut c = Vec::from(ruta.as_bytes());
+fn exists(path: &str) -> bool {
+    let mut c = Vec::from(path.as_bytes());
     c.push(0);
     let fd = sys_open(c.as_ptr(), 0);
     if fd >= 0 {
@@ -57,20 +57,20 @@ fn existe(ruta: &str) -> bool {
 }
 
 /// Ruta del ejecutable: tal cual si lleva «/»; si no, se busca como hace el shell.
-fn resolver(orden: &str) -> Option<String> {
-    if orden.contains('/') {
-        return if existe(orden) { Some(String::from(orden)) } else { None };
+fn resolve(order: &str) -> Option<String> {
+    if order.contains('/') {
+        return if exists(order) { Some(String::from(order)) } else { None };
     }
     for dir in ["/bin", "/usr/bin", "/portix/bin", "/usr/local/bin", "/sbin", "/usr/sbin"] {
-        let r = format!("{}/{}", dir, orden);
-        if existe(&r) {
+        let r = format!("{}/{}", dir, order);
+        if exists(&r) {
             return Some(r);
         }
     }
     None
 }
 
-fn uso() {
+fn usage() {
     println!("Uso: strace <orden> [argumentos...]");
     println!("  Ejecuta la orden con el trazador de llamadas al sistema del nucleo y");
     println!("  muestra las suyas: nombre, primer argumento, retorno y coste.");
@@ -85,7 +85,7 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
     }
     match arg(argv, 1) {
         "--help" | "-h" => {
-            uso();
+            usage();
             return 0;
         }
         "--version" | "-V" => {
@@ -95,11 +95,11 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
         _ => {}
     }
 
-    let orden = arg(argv, 1);
-    let ruta = match resolver(orden) {
+    let order = arg(argv, 1);
+    let path = match resolve(order) {
         Some(r) => r,
         None => {
-            println!("strace: {}: no se encuentra el ejecutable", orden);
+            println!("strace: {}: no se encuentra el ejecutable", order);
             return 127;
         }
     };
@@ -111,22 +111,22 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
         v.push(0);
         args.push(v);
     }
-    let mut argv_hijo: Vec<*const u8> = args.iter().map(|v| v.as_ptr()).collect();
-    argv_hijo.push(core::ptr::null());
-    let entorno: Vec<Vec<u8>> = portix_rt::env::environ()
+    let mut child_argv: Vec<*const u8> = args.iter().map(|v| v.as_ptr()).collect();
+    child_argv.push(core::ptr::null());
+    let env: Vec<Vec<u8>> = portix_rt::env::environ()
         .map(|kv| {
             let mut v = Vec::from(kv.as_bytes());
             v.push(0);
             v
         })
         .collect();
-    let mut envp_hijo: Vec<*const u8> = entorno.iter().map(|v| v.as_ptr()).collect();
-    envp_hijo.push(core::ptr::null());
-    let mut ruta_c = Vec::from(ruta.as_bytes());
-    ruta_c.push(0);
+    let mut child_envp: Vec<*const u8> = env.iter().map(|v| v.as_ptr()).collect();
+    child_envp.push(core::ptr::null());
+    let mut path_c = Vec::from(path.as_bytes());
+    path_c.push(0);
 
     if !control("clear") || !control("on") {
-        println!("strace: no se puede controlar el trazador ({})", NODO);
+        println!("strace: no se puede controlar el trazador ({})", NODE);
         return 1;
     }
 
@@ -137,42 +137,42 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
         return 1;
     }
     if pid == 0 {
-        let r = sys_execve(ruta_c.as_ptr(), argv_hijo.as_ptr() as *const u8, envp_hijo.as_ptr() as *const u8);
-        println!("strace: execve {} fallo ({})", ruta, r);
+        let r = sys_execve(path_c.as_ptr(), child_argv.as_ptr() as *const u8, child_envp.as_ptr() as *const u8);
+        println!("strace: execve {} fallo ({})", path, r);
         portix_rt::syscall::sys_exit(127);
     }
 
-    let mut estado: i32 = 0;
-    let w = sys_waitpid(pid as i32, &mut estado as *mut i32, 0);
+    let mut state: i32 = 0;
+    let w = sys_waitpid(pid as i32, &mut state as *mut i32, 0);
     let _ = control("off");
 
     let _ = control(&format!("pid {}", pid));
-    let informe = fs::read(NODO).ok();
+    let report = fs::read(NODE).ok();
     let _ = control("pid 0");
 
-    let informe = match informe {
+    let report = match report {
         Some(b) => b,
         None => {
-            println!("strace: no se pudo leer {}", NODO);
+            println!("strace: no se pudo leer {}", NODE);
             return 1;
         }
     };
-    let texto = core::str::from_utf8(&informe).unwrap_or("");
+    let text = core::str::from_utf8(&report).unwrap_or("");
 
     // Tabla del informe: «seq pid abi syscall arg0 ciclos ns ret».
-    let mut en_tabla = false;
+    let mut in_table = false;
     let mut n = 0usize;
-    for linea in texto.lines() {
-        let l = linea.trim();
+    for line in text.lines() {
+        let l = line.trim();
         if l.starts_with("(el anillo se ha llenado") {
             println!("strace: {}", l.trim_matches(|c| c == '(' || c == ')'));
             continue;
         }
         if l.starts_with("seq") && l.contains("syscall") {
-            en_tabla = true;
+            in_table = true;
             continue;
         }
-        if !en_tabla {
+        if !in_table {
             continue;
         }
         if l.is_empty() {
@@ -182,9 +182,9 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
         if c.len() < 8 {
             continue;
         }
-        let (abi, nombre, arg0, ns, ret) = (c[2], c[3], c[4], c[6], c[7]);
-        let marca = if abi == "Portix" { " [portix]" } else { "" };
-        println!("{}({}, ...) = {}  <{} ns>{}", nombre, arg0, ret, ns, marca);
+        let (abi, name, arg0, ns, ret) = (c[2], c[3], c[4], c[6], c[7]);
+        let mark = if abi == "Portix" { " [portix]" } else { "" };
+        println!("{}({}, ...) = {}  <{} ns>{}", name, arg0, ret, ns, mark);
         n += 1;
     }
     if n == 0 {
@@ -195,12 +195,12 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
         println!("+++ waitpid fallo ({}) +++", w);
         return 1;
     }
-    if portix_rt::wifexited(estado) {
-        let codigo = portix_rt::wexitstatus(estado);
-        println!("+++ exited with {} +++", codigo);
-        codigo
+    if portix_rt::wifexited(state) {
+        let code = portix_rt::wexitstatus(state);
+        println!("+++ exited with {} +++", code);
+        code
     } else {
-        let s = portix_rt::wtermsig(estado);
+        let s = portix_rt::wtermsig(state);
         println!("+++ killed by signal {} +++", s);
         128 + s
     }

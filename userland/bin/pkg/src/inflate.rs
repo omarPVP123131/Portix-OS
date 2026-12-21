@@ -1,6 +1,6 @@
 //! [T-002] Descompresor DEFLATE (RFC 1951) y envoltorio gzip (RFC 1952) en
 //! Rust puro, sin dependencias. Los `.apk` y el `APKINDEX.tar.gz` de Alpine
-//! son VARIOS flujos gzip concatenados, así que `gunzip_miembro` devuelve
+//! son VARIOS flujos gzip concatenados, así que `gunzip_member` devuelve
 //! también cuántos bytes consumió para poder seguir con el siguiente.
 
 use alloc::vec::Vec;
@@ -67,45 +67,45 @@ const DEXT: [u8; 30] = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,
 /// [T-003] Salida en flujo: conserva una ventana de 32 KiB para las
 /// referencias hacia atras y entrega el resto al sumidero por trozos, de modo
 /// que un paquete de 140 MiB (gcc) no tenga que caber entero en memoria.
-pub struct Salida<'s> {
+pub struct Output<'s> {
     buf: Vec<u8>,
-    sumidero: &'s mut dyn FnMut(&[u8]) -> Result<(), &'static str>,
+    sink: &'s mut dyn FnMut(&[u8]) -> Result<(), &'static str>,
     pub total: u64,
     crc: u32,
 }
 
-const VENTANA: usize = 32 * 1024;
-const UMBRAL: usize = 1024 * 1024;
+const WINDOW: usize = 32 * 1024;
+const THRESHOLD: usize = 1024 * 1024;
 
-impl<'s> Salida<'s> {
-    pub fn new(sumidero: &'s mut dyn FnMut(&[u8]) -> Result<(), &'static str>) -> Self {
-        Salida { buf: Vec::with_capacity(UMBRAL + VENTANA), sumidero, total: 0, crc: 0xFFFF_FFFF }
+impl<'s> Output<'s> {
+    pub fn new(sink: &'s mut dyn FnMut(&[u8]) -> Result<(), &'static str>) -> Self {
+        Output { buf: Vec::with_capacity(THRESHOLD + WINDOW), sink, total: 0, crc: 0xFFFF_FFFF }
     }
     #[inline] fn push(&mut self, c: u8) -> Option<()> {
         self.buf.push(c);
-        if self.buf.len() >= UMBRAL + VENTANA { self.volcar(false)? }
+        if self.buf.len() >= THRESHOLD + WINDOW { self.flush(false)? }
         Some(())
     }
     fn extend(&mut self, d: &[u8]) -> Option<()> {
         self.buf.extend_from_slice(d);
-        if self.buf.len() >= UMBRAL + VENTANA { self.volcar(false)? }
+        if self.buf.len() >= THRESHOLD + WINDOW { self.flush(false)? }
         Some(())
     }
     /// Entrega al sumidero todo salvo la ventana (o todo si `fin`).
-    fn volcar(&mut self, fin: bool) -> Option<()> {
-        let n = if fin { self.buf.len() } else { self.buf.len().saturating_sub(VENTANA) };
+    fn flush(&mut self, end: bool) -> Option<()> {
+        let n = if end { self.buf.len() } else { self.buf.len().saturating_sub(WINDOW) };
         if n == 0 { return Some(()); }
         self.crc = crc32_acum(self.crc, &self.buf[..n]);
         self.total += n as u64;
-        (self.sumidero)(&self.buf[..n]).ok()?;
+        (self.sink)(&self.buf[..n]).ok()?;
         self.buf.copy_within(n.., 0);
         self.buf.truncate(self.buf.len() - n);
         Some(())
     }
-    fn terminar(mut self) -> Option<(u64, u32)> { self.volcar(true)?; Some((self.total, !self.crc)) }
+    fn finish(mut self) -> Option<(u64, u32)> { self.flush(true)?; Some((self.total, !self.crc)) }
 }
 
-fn codes(out: &mut Salida, b: &mut Bits, lit: &Huff, dist: &Huff) -> Option<()> {
+fn codes(out: &mut Output, b: &mut Bits, lit: &Huff, dist: &Huff) -> Option<()> {
     loop {
         let sym = lit.decode(b)? as usize;
         if sym < 256 { out.push(sym as u8)?; }
@@ -161,13 +161,13 @@ fn dynamic_tables(b: &mut Bits) -> Option<(Huff, Huff)> {
 pub fn inflate(d: &[u8], pos: usize) -> Option<(Vec<u8>, usize)> {
     let mut v: Vec<u8> = Vec::new();
     let mut sum = |t: &[u8]| -> Result<(), &'static str> { v.extend_from_slice(t); Ok(()) };
-    let (_, fin) = inflate_a(d, pos, &mut sum)?;
-    Some((v, fin))
+    let (_, end) = inflate_a(d, pos, &mut sum)?;
+    Some((v, end))
 }
 
 /// Inflado en flujo: entrega la salida al sumidero. Devuelve ((bytes, crc32), posicion final).
-pub fn inflate_a(d: &[u8], pos: usize, sumidero: &mut dyn FnMut(&[u8]) -> Result<(), &'static str>) -> Option<((u64, u32), usize)> {
-    let mut out = Salida::new(sumidero);
+pub fn inflate_a(d: &[u8], pos: usize, sink: &mut dyn FnMut(&[u8]) -> Result<(), &'static str>) -> Option<((u64, u32), usize)> {
+    let mut out = Output::new(sink);
     let mut b = Bits::new(d, pos);
     loop {
         let last = b.bits(1)?;
@@ -189,13 +189,13 @@ pub fn inflate_a(d: &[u8], pos: usize, sumidero: &mut dyn FnMut(&[u8]) -> Result
         if last == 1 { break; }
     }
     b.align_byte();
-    let fin = b.byte_pos();
-    Some((out.terminar()?, fin))
+    let end = b.byte_pos();
+    Some((out.finish()?, end))
 }
 
 /// CRC-32 (IEEE) por tabla (la version bit a bit tardaba segundos por cada
 /// decena de MiB bajo TCG).
-static TABLA_CRC: [u32; 256] = {
+static CRC_TABLE: [u32; 256] = {
     let mut t = [0u32; 256];
     let mut i = 0;
     while i < 256 {
@@ -207,22 +207,22 @@ static TABLA_CRC: [u32; 256] = {
 };
 
 fn crc32_acum(mut crc: u32, data: &[u8]) -> u32 {
-    for &b in data { crc = TABLA_CRC[((crc ^ b as u32) & 0xFF) as usize] ^ (crc >> 8); }
+    for &b in data { crc = CRC_TABLE[((crc ^ b as u32) & 0xFF) as usize] ^ (crc >> 8); }
     crc
 }
 
 /// Descomprime UN miembro gzip que empieza en `d[pos..]`, comprobando CRC-32 e
 /// ISIZE. Devuelve (datos, posición del byte siguiente al miembro).
-pub fn gunzip_miembro(d: &[u8], pos: usize) -> Result<(Vec<u8>, usize), &'static str> {
+pub fn gunzip_member(d: &[u8], pos: usize) -> Result<(Vec<u8>, usize), &'static str> {
     let mut v: Vec<u8> = Vec::new();
     let mut sum = |t: &[u8]| -> Result<(), &'static str> { v.extend_from_slice(t); Ok(()) };
-    let fin = gunzip_a(d, pos, &mut sum)?;
-    Ok((v, fin))
+    let end = gunzip_a(d, pos, &mut sum)?;
+    Ok((v, end))
 }
 
-/// Como `gunzip_miembro` pero entregando la salida en flujo al sumidero.
+/// Como `gunzip_member` pero entregando la salida en flujo al sumidero.
 /// Devuelve la posicion del byte siguiente al miembro.
-pub fn gunzip_a(d: &[u8], pos: usize, sumidero: &mut dyn FnMut(&[u8]) -> Result<(), &'static str>) -> Result<usize, &'static str> {
+pub fn gunzip_a(d: &[u8], pos: usize, sink: &mut dyn FnMut(&[u8]) -> Result<(), &'static str>) -> Result<usize, &'static str> {
     if d.len() < pos + 18 || d[pos] != 0x1f || d[pos + 1] != 0x8b { return Err("cabecera gzip ausente"); }
     if d[pos + 2] != 8 { return Err("metodo gzip distinto de DEFLATE"); }
     let flg = d[pos + 3];
@@ -232,11 +232,11 @@ pub fn gunzip_a(d: &[u8], pos: usize, sumidero: &mut dyn FnMut(&[u8]) -> Result<
     if flg & 16 != 0 { while p < d.len() && d[p] != 0 { p += 1; } p += 1; }
     if flg & 2 != 0 { p += 2; }
     if p > d.len() { return Err("cabecera gzip truncada"); }
-    let ((total, crc_real), fin) = inflate_a(d, p, sumidero).ok_or("flujo DEFLATE corrupto (o el sumidero fallo)")?;
-    if fin + 8 > d.len() { return Err("cola gzip truncada"); }
-    let crc = u32::from_le_bytes([d[fin], d[fin + 1], d[fin + 2], d[fin + 3]]);
-    let isize = u32::from_le_bytes([d[fin + 4], d[fin + 5], d[fin + 6], d[fin + 7]]);
+    let ((total, crc_real), end) = inflate_a(d, p, sink).ok_or("flujo DEFLATE corrupto (o el sumidero fallo)")?;
+    if end + 8 > d.len() { return Err("cola gzip truncada"); }
+    let crc = u32::from_le_bytes([d[end], d[end + 1], d[end + 2], d[end + 3]]);
+    let isize = u32::from_le_bytes([d[end + 4], d[end + 5], d[end + 6], d[end + 7]]);
     if isize != (total as u32) { return Err("ISIZE gzip no coincide"); }
     if crc_real != crc { return Err("CRC-32 gzip no coincide"); }
-    Ok(fin + 8)
+    Ok(end + 8)
 }

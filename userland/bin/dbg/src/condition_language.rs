@@ -14,14 +14,14 @@ use super::*;
 // ═══════════════════════════════════════════════════════════════════════════
 
 /// Instala una condición general (hasta 4 cláusulas y sus grupos).
-pub(super) fn poner_condicion_n(hijo: u64, addr: u64, n: u32, g2: u32, cl: &[CondClause; 4]) -> bool {
+pub(super) fn set_condition_n(child: u64, addr: u64, n: u32, g2: u32, cl: &[CondClause; 4]) -> bool {
     let spec = BpCondN { n, g2, clauses: *cl };
-    sys_ptrace(PTRACE_SETBPCONDN, hijo as i64, addr as usize,
+    sys_ptrace(PTRACE_SETBPCONDN, child as i64, addr as usize,
                &spec as *const BpCondN as usize) >= 0
 }
 
 /// Describe una condición tal como la reporta el kernel.
-pub(super) fn describir_condicion(x: &BpCondStat) -> String {
+pub(super) fn describe_condition(x: &BpCondStat) -> String {
     let mut out = String::new();
     let n = (x.n as usize).min(4);
     let g2 = (x.g2 as usize).min(4);
@@ -29,8 +29,8 @@ pub(super) fn describir_condicion(x: &BpCondStat) -> String {
         if c > 0 {
             out.push_str(if g2 > 0 && c == g2 { " || " } else { " && " });
         }
-        out.push_str(nombre_de_reg(x.clauses[c].reg));
-        out.push_str(nombre_de_op(x.clauses[c].op));
+        out.push_str(reg_name(x.clauses[c].reg));
+        out.push_str(op_name(x.clauses[c].op));
         out.push_str(&format!("{:#x}", x.clauses[c].value));
     }
     out
@@ -45,13 +45,13 @@ pub(super) fn describir_condicion(x: &BpCondStat) -> String {
 /// el hijo murió o si la parada se perdió. En la primera recertificación de b203
 /// eso dejó cinco comprobaciones sin diagnóstico posible (132 s de espera).
 /// Devuelve 0 si venció el plazo; si no, lo mismo que `waitpid`.
-fn waitpid_plazo(pid: i32, st: &mut i32, options: i32, ms: u64) -> i64 {
-    let mut visto = 0u64;
-    while visto <= ms {
+fn waitpid_deadline(pid: i32, st: &mut i32, options: i32, ms: u64) -> i64 {
+    let mut seen = 0u64;
+    while seen <= ms {
         let r = waitpid(pid, st, options | 1 /* WNOHANG */);
         if r != 0 { return r; }
         portix_rt::process::sleep(1); // tick de 10 ms en Portix
-        visto += 10;
+        seen += 10;
     }
     0
 }
@@ -59,25 +59,25 @@ fn waitpid_plazo(pid: i32, st: &mut i32, options: i32, ms: u64) -> i64 {
 /// [T-044] Deja en el registro el resultado CRUDO de la espera de una fase:
 /// código devuelto, si el hijo quedó detenido y el estado completo. Es lo que
 /// distingue «no llegó la parada» de «el objetivo terminó antes».
-fn traza_espera(fase: &str, hijo: u64, r: i64, st: i32, vencido: bool) {
+fn trace_wait(phase: &str, child: u64, r: i64, st: i32, timed_out: bool) {
     println!("[SESSION-OR-WAIT] fase={} hijo={} r={} stopped={} vencido={} status=0x{:04x}",
-             fase, hijo, r, wifstopped(st), vencido, st);
+             phase, child, r, wifstopped(st), timed_out, st);
 }
 
-fn esperar_parada_or(fase: &str, hijo: u64, st: &mut i32, ms: u64) -> (bool, bool) {
-    let r = waitpid_plazo(hijo as i32, st, WUNTRACED, ms);
-    let vencido = r == 0;
-    traza_espera(fase, hijo, r, *st, vencido);
-    if vencido {
+fn wait_stop_or(phase: &str, child: u64, st: &mut i32, ms: u64) -> (bool, bool) {
+    let r = waitpid_deadline(child as i32, st, WUNTRACED, ms);
+    let timed_out = r == 0;
+    trace_wait(phase, child, r, *st, timed_out);
+    if timed_out {
         println!("[SESSION-OR-TIMEOUT] fase={} sin parada del hijo {} tras {} ms (parada perdida o objetivo terminado)",
-                 fase, hijo, ms);
+                 phase, child, ms);
     }
-    (r == hijo as i64 && wifstopped(*st), vencido)
+    (r == child as i64 && wifstopped(*st), timed_out)
 }
 
-fn armar_watch_general(hijo: u64, addr: u64, n: u32, g2: u32, cl: &[CondClause; 4]) -> bool {
-    sys_ptrace(PTRACE_SETWATCHPOINT, hijo as i64, addr as usize, watch_cfg(8, DR7_RW_WRITE)) >= 0
-        && poner_condicion_n(hijo, addr, n, g2, cl)
+fn arm_watch_general(child: u64, addr: u64, n: u32, g2: u32, cl: &[CondClause; 4]) -> bool {
+    sys_ptrace(PTRACE_SETWATCHPOINT, child as i64, addr as usize, watch_cfg(8, DR7_RW_WRITE)) >= 0
+        && set_condition_n(child, addr, n, g2, cl)
 }
 
 /// Ensayo del lenguaje completo de condiciones (`dbg --ortest`). Cuatro fases,
@@ -90,26 +90,26 @@ fn armar_watch_general(hijo: u64, addr: u64, n: u32, g2: u32, cl: &[CondClause; 
 ///   D. `(A <= addr < B) || addr == C`: la escritura exactamente en `C` —que el
 ///      rango puro filtraba en silencio— ahora despierta al trazador por la
 ///      segunda alternativa. Mismo hardware, misma escritura, otra condición.
-pub(super) fn cmd_ortest(programa: &str) -> i32 {
-    println!("ENSAYO DEL LENGUAJE DE CONDICIONES (Y / O / RANGO) — objetivo: {}", programa);
+pub(super) fn cmd_ortest(program: &str) -> i32 {
+    println!("ENSAYO DEL LENGUAJE DE CONDICIONES (Y / O / RANGO) — objetivo: {}", program);
     let mut st = 0i32;
 
     // ── Fase 0: derivar del código qué comparar y qué vigilar ───────────────
-    let hijo0 = match lanzar_trazado(programa, &mut st) { Some(h) => h, None => return 1 };
-    let mut syms = leer_simbolos(hijo0);
-    let main = match resolver(hijo0, "main", &mut syms) {
+    let child0 = match spawn_traced(program, &mut st) { Some(h) => h, None => return 1 };
+    let mut syms = read_symbols(child0);
+    let main = match resolve(child0, "main", &mut syms) {
         Some(a) => a,
         None => { println!("[SESSION-FAIL] no se pudo resolver 'main'"); return 1; }
     };
     let mut r0 = UserRegs::default();
-    if sys_ptrace(PTRACE_GETREGS, hijo0 as i64, 0, &mut r0 as *mut UserRegs as usize) < 0 { return 1; }
+    if sys_ptrace(PTRACE_GETREGS, child0 as i64, 0, &mut r0 as *mut UserRegs as usize) < 0 { return 1; }
     let mut addr = main;
-    let mut cargas: Vec<(u64, u64, u32)> = Vec::new();
+    let mut loads: Vec<(u64, u64, u32)> = Vec::new();
     for _ in 0..8 {
-        if cargas.len() >= 2 { break; }
-        let bytes = leer_bytes(hijo0, addr, VENTANA);
+        if loads.len() >= 2 { break; }
+        let bytes = read_bytes(child0, addr, WINDOW);
         if bytes.len() < 6 { break; }
-        let ins = decodificar(&bytes, addr);
+        let ins = decode(&bytes, addr);
         if ins.len == 0 { break; }
         if ins.len == 5 && (0xB8..=0xBF).contains(&bytes[0]) {
             let imm = u32::from_le_bytes([bytes[1], bytes[2], bytes[3], bytes[4]]) as u64;
@@ -117,107 +117,107 @@ pub(super) fn cmd_ortest(programa: &str) -> i32 {
                 0xB8 => CREG_RAX, 0xB9 => CREG_RCX, 0xBA => CREG_RDX, 0xBB => CREG_RBX,
                 0xBC => CREG_RSP, 0xBD => CREG_RBP, 0xBE => CREG_RSI, _ => CREG_RDI,
             };
-            cargas.push((addr, imm, reg));
+            loads.push((addr, imm, reg));
         }
         addr += ins.len as u64;
     }
-    if cargas.len() < 2 {
+    if loads.len() < 2 {
         println!("[SESSION-FAIL] el prólogo de <main> no tiene dos cargas inmediatas seguidas");
         return 1;
     }
-    let (carga2, v1, reg1) = cargas[1];
-    let (_, v0, reg0) = cargas[0];
-    let dir_bp = carga2 + instruccion_en(hijo0, carga2).len as u64;
-    let ins_main = instruccion_en(hijo0, main);
-    let mut reserva = 0x18u64;
-    if let Some(resto) = ins_main.texto.strip_prefix("sub rsp, ") {
-        if let Some(v) = parse_u64(resto.trim()) { reserva = v; }
+    let (load2, v1, reg1) = loads[1];
+    let (_, v0, reg0) = loads[0];
+    let dir_bp = load2 + instruction_at(child0, load2).len as u64;
+    let ins_main = instruction_at(child0, main);
+    let mut reserve = 0x18u64;
+    if let Some(rest) = ins_main.text.strip_prefix("sub rsp, ") {
+        if let Some(v) = parse_u64(rest.trim()) { reserve = v; }
     }
-    let marco = r0.rsp - 8 - reserva;
-    let _ = sys_ptrace(PTRACE_DETACH, hijo0 as i64, 0, 0);
-    let _ = waitpid(hijo0 as i32, &mut st, 0);
+    let frame = r0.rsp - 8 - reserve;
+    let _ = sys_ptrace(PTRACE_DETACH, child0 as i64, 0, 0);
+    let _ = waitpid(child0 as i32, &mut st, 0);
     println!("[SESSION-OR-SCAN] prólogo: {} = {:#x} y {} = {:#x}; parada en 0x{:016x}; marco en 0x{:016x}",
-             nombre_de_reg(reg0), v0, nombre_de_reg(reg1), v1, dir_bp, marco);
+             reg_name(reg0), v0, reg_name(reg1), v1, dir_bp, frame);
 
     // ── Fase A: disyunción (dos grupos de una cláusula) ─────────────────────
-    let hijo_a = match lanzar_trazado(programa, &mut st) { Some(h) => h, None => return 1 };
-    if sys_ptrace(PTRACE_SETWATCHPOINT, hijo_a as i64, dir_bp as usize, watch_cfg(1, DR7_RW_EXEC)) < 0 { return 1; }
+    let child_a = match spawn_traced(program, &mut st) { Some(h) => h, None => return 1 };
+    if sys_ptrace(PTRACE_SETWATCHPOINT, child_a as i64, dir_bp as usize, watch_cfg(1, DR7_RW_EXEC)) < 0 { return 1; }
     let cl_disy = [
         CondClause { reg: reg1, op: COP_EQ, value: v1.wrapping_add(0x1000) }, // falsa
         CondClause { reg: reg1, op: COP_EQ, value: v1 },                      // verdadera
         CondClause::default(), CondClause::default(),
     ];
-    if !poner_condicion_n(hijo_a, dir_bp, 2, 1, &cl_disy) {
+    if !set_condition_n(child_a, dir_bp, 2, 1, &cl_disy) {
         println!("[SESSION-FAIL] el kernel rechazó la disyunción");
         return 1;
     }
     println!("[SESSION-OR-DISJUNCTION] 0x{:016x}: {} == {:#x} || {} == {:#x} (la 1ª falsa, la 2ª verdadera)",
-             dir_bp, nombre_de_reg(reg1), v1.wrapping_add(0x1000), nombre_de_reg(reg1), v1);
-    if sys_ptrace(PTRACE_CONT, hijo_a as i64, 0, 0) < 0 { return 1; }
-    let (ok_disj, _venc_a) = esperar_parada_or("A-disyuncion", hijo_a, &mut st, 15000);
-    if let Some(x) = leer_condicion(hijo_a, dir_bp) {
-        println!("[SESSION-OR-STATS] disyunción: aciertos={} saltos={} condición={}", x.hits, x.skips, describir_condicion(&x));
+             dir_bp, reg_name(reg1), v1.wrapping_add(0x1000), reg_name(reg1), v1);
+    if sys_ptrace(PTRACE_CONT, child_a as i64, 0, 0) < 0 { return 1; }
+    let (ok_disj, _venc_a) = wait_stop_or("A-disyuncion", child_a, &mut st, 15000);
+    if let Some(x) = read_condition(child_a, dir_bp) {
+        println!("[SESSION-OR-STATS] disyunción: aciertos={} saltos={} condición={}", x.hits, x.skips, describe_condition(&x));
     }
-    let _ = quitar_condicion(hijo_a, dir_bp);
-    let _ = sys_ptrace(PTRACE_CLEARWATCHPOINTS, hijo_a as i64, 0, 0);
-    let _ = sys_ptrace(PTRACE_DETACH, hijo_a as i64, 0, 0);
-    let _ = waitpid(hijo_a as i32, &mut st, 0);
+    let _ = clear_condition(child_a, dir_bp);
+    let _ = sys_ptrace(PTRACE_CLEARWATCHPOINTS, child_a as i64, 0, 0);
+    let _ = sys_ptrace(PTRACE_DETACH, child_a as i64, 0, 0);
+    let _ = waitpid(child_a as i32, &mut st, 0);
 
     // ── Fase B: conjunción de tres cláusulas en un grupo ───────────────────
     println!("[SESSION-COND-FASE] arrancando fase B (condicion VERDADERA)");
-    let hijo_b = match lanzar_trazado(programa, &mut st) { Some(h) => h, None => return 1 };
-    println!("[SESSION-COND-FASE] fase B: objetivo lanzado y detenido en execve (pid={})", hijo_b);
-    if sys_ptrace(PTRACE_SETWATCHPOINT, hijo_b as i64, dir_bp as usize, watch_cfg(1, DR7_RW_EXEC)) < 0 { return 1; }
-    let cl_tres = [
+    let child_b = match spawn_traced(program, &mut st) { Some(h) => h, None => return 1 };
+    println!("[SESSION-COND-FASE] fase B: objetivo lanzado y detenido en execve (pid={})", child_b);
+    if sys_ptrace(PTRACE_SETWATCHPOINT, child_b as i64, dir_bp as usize, watch_cfg(1, DR7_RW_EXEC)) < 0 { return 1; }
+    let cl_three = [
         CondClause { reg: reg0, op: COP_EQ, value: v0 },
         CondClause { reg: reg1, op: COP_EQ, value: v1 },
-        CondClause { reg: CREG_RSP, op: COP_GE, value: PILA_BASE },
+        CondClause { reg: CREG_RSP, op: COP_GE, value: STACK_BASE },
         CondClause::default(),
     ];
-    if !poner_condicion_n(hijo_b, dir_bp, 3, 0, &cl_tres) {
+    if !set_condition_n(child_b, dir_bp, 3, 0, &cl_three) {
         println!("[SESSION-FAIL] el kernel rechazó la conjunción de tres cláusulas");
         return 1;
     }
     println!("[SESSION-OR-TRIPLE] 0x{:016x}: {} == {:#x} && {} == {:#x} && rsp >= {:#x}",
-             dir_bp, nombre_de_reg(reg0), v0, nombre_de_reg(reg1), v1, PILA_BASE);
-    if sys_ptrace(PTRACE_CONT, hijo_b as i64, 0, 0) < 0 {
+             dir_bp, reg_name(reg0), v0, reg_name(reg1), v1, STACK_BASE);
+    if sys_ptrace(PTRACE_CONT, child_b as i64, 0, 0) < 0 {
         println!("[SESSION-FAIL] fase B: PTRACE_CONT rechazado");
         return 1;
     }
-    let (ok_tres, _venc_b) = esperar_parada_or("B-tres", hijo_b, &mut st, 15000);
-    if let Some(x) = leer_condicion(hijo_b, dir_bp) {
-        println!("[SESSION-OR-STATS] tres cláusulas: aciertos={} saltos={} condición={}", x.hits, x.skips, describir_condicion(&x));
+    let (ok_three, _venc_b) = wait_stop_or("B-tres", child_b, &mut st, 15000);
+    if let Some(x) = read_condition(child_b, dir_bp) {
+        println!("[SESSION-OR-STATS] tres cláusulas: aciertos={} saltos={} condición={}", x.hits, x.skips, describe_condition(&x));
     }
-    let _ = quitar_condicion(hijo_b, dir_bp);
-    let _ = sys_ptrace(PTRACE_CLEARWATCHPOINTS, hijo_b as i64, 0, 0);
-    let _ = sys_ptrace(PTRACE_DETACH, hijo_b as i64, 0, 0);
-    let _ = waitpid(hijo_b as i32, &mut st, 0);
+    let _ = clear_condition(child_b, dir_bp);
+    let _ = sys_ptrace(PTRACE_CLEARWATCHPOINTS, child_b as i64, 0, 0);
+    let _ = sys_ptrace(PTRACE_DETACH, child_b as i64, 0, 0);
+    let _ = waitpid(child_b as i32, &mut st, 0);
 
     // ── Fase C: rango con guarda de cuatro cláusulas, y Fase D: rango O exacto ──
-    let min = marco + 8;
-    let max = marco + 16;
+    let min = frame + 8;
+    let max = frame + 16;
     // Fase C sobre el tramo vigilado, con la guarda `rsp != 0`.
-    let hijo_c = match lanzar_trazado(programa, &mut st) { Some(h) => h, None => return 1 };
-    let cl_guarda = [
+    let child_c = match spawn_traced(program, &mut st) { Some(h) => h, None => return 1 };
+    let cl_guard = [
         CondClause { reg: CREG_ADDR, op: COP_GE, value: min },
         CondClause { reg: CREG_ADDR, op: COP_LT, value: max },
         CondClause { reg: CREG_RSP, op: COP_NE, value: 0 },
         CondClause::default(),
     ];
-    if !armar_watch_general(hijo_c, marco + 8, 3, 0, &cl_guarda) {
+    if !arm_watch_general(child_c, frame + 8, 3, 0, &cl_guard) {
         println!("[SESSION-FAIL] no se pudo armar el rango con guarda");
         return 1;
     }
-    println!("[SESSION-OR-GUARDED] 0x{:016x}: addr >= {:#x} && addr < {:#x} && rsp != 0x0", marco + 8, min, max);
-    if sys_ptrace(PTRACE_CONT, hijo_c as i64, 0, 0) < 0 { return 1; }
-    let (ok_guarda, _venc_c) = esperar_parada_or("C-guarda", hijo_c, &mut st, 15000);
-    if let Some(x) = leer_condicion(hijo_c, marco + 8) {
-        println!("[SESSION-OR-STATS] rango con guarda: aciertos={} saltos={} condición={}", x.hits, x.skips, describir_condicion(&x));
+    println!("[SESSION-OR-GUARDED] 0x{:016x}: addr >= {:#x} && addr < {:#x} && rsp != 0x0", frame + 8, min, max);
+    if sys_ptrace(PTRACE_CONT, child_c as i64, 0, 0) < 0 { return 1; }
+    let (ok_guard, _venc_c) = wait_stop_or("C-guarda", child_c, &mut st, 15000);
+    if let Some(x) = read_condition(child_c, frame + 8) {
+        println!("[SESSION-OR-STATS] rango con guarda: aciertos={} saltos={} condición={}", x.hits, x.skips, describe_condition(&x));
     }
-    let _ = quitar_condicion(hijo_c, marco + 8);
-    let _ = sys_ptrace(PTRACE_CLEARWATCHPOINTS, hijo_c as i64, 0, 0);
-    let _ = sys_ptrace(PTRACE_DETACH, hijo_c as i64, 0, 0);
-    let _ = waitpid(hijo_c as i32, &mut st, 0);
+    let _ = clear_condition(child_c, frame + 8);
+    let _ = sys_ptrace(PTRACE_CLEARWATCHPOINTS, child_c as i64, 0, 0);
+    let _ = sys_ptrace(PTRACE_DETACH, child_c as i64, 0, 0);
+    let _ = waitpid(child_c as i32, &mut st, 0);
 
     // Fase D: la MISMA vigilancia que en `--rangetest` filtraba la escritura en
     // `marco`; con `|| addr == marco` esa misma escritura debe despertar al
@@ -225,72 +225,72 @@ pub(super) fn cmd_ortest(programa: &str) -> i32 {
     // la misma condición de tres cláusulas: primero el acceso exacto `marco`
     // (el que el rango puro filtraba en silencio) y después el acceso contiguo
     // `marco + 8`, que cae dentro del tramo del primer grupo.
-    let hijo_d = match lanzar_trazado(programa, &mut st) { Some(h) => h, None => return 1 };
+    let child_d = match spawn_traced(program, &mut st) { Some(h) => h, None => return 1 };
     let cl_or = [
         CondClause { reg: CREG_ADDR, op: COP_GE, value: min },
         CondClause { reg: CREG_ADDR, op: COP_LT, value: max },
-        CondClause { reg: CREG_ADDR, op: COP_EQ, value: marco },
+        CondClause { reg: CREG_ADDR, op: COP_EQ, value: frame },
         CondClause::default(),
     ];
-    if !armar_watch_general(hijo_d, marco, 3, 2, &cl_or) {
+    if !arm_watch_general(child_d, frame, 3, 2, &cl_or) {
         println!("[SESSION-FAIL] no se pudo armar el rango con alternativa exacta");
         return 1;
     }
     println!("[SESSION-OR-RANGE-OR] 0x{:016x}: (addr >= {:#x} && addr < {:#x}) || addr == {:#x}",
-             marco, min, max, marco);
-    if sys_ptrace(PTRACE_CONT, hijo_d as i64, 0, 0) < 0 { return 1; }
-    let (primera, _venc_d) = esperar_parada_or("D-exacto", hijo_d, &mut st, 15000);
+             frame, min, max, frame);
+    if sys_ptrace(PTRACE_CONT, child_d as i64, 0, 0) < 0 { return 1; }
+    let (first, _venc_d) = wait_stop_or("D-exacto", child_d, &mut st, 15000);
     let _st_d = st;
     let mut regs_d = UserRegs::default();
-    let _ = sys_ptrace(PTRACE_GETREGS, hijo_d as i64, 0, &mut regs_d as *mut UserRegs as usize);
+    let _ = sys_ptrace(PTRACE_GETREGS, child_d as i64, 0, &mut regs_d as *mut UserRegs as usize);
     println!("[SESSION-OR-HIT-EXACT] el trazador despertó por la escritura en 0x{:016x} (antes filtrada): RIP=0x{:016x} <{}>",
-             marco, regs_d.rip, simbolizar(&syms, regs_d.rip.wrapping_sub(1)).unwrap_or_else(|| String::from("?")));
+             frame, regs_d.rip, symbolize(&syms, regs_d.rip.wrapping_sub(1)).unwrap_or_else(|| String::from("?")));
     // Segunda parada: el acceso contiguo, dentro del tramo del primer grupo. La
     // vigilancia se arma con la MISMA condición general y el MISMO hardware.
-    let mut segunda = false;
+    let mut second = false;
     let mut regs2 = UserRegs::default();
-    if primera && armar_watch_general(hijo_d, marco + 8, 3, 2, &cl_or) {
-        if sys_ptrace(PTRACE_CONT, hijo_d as i64, 0, 0) == 0 {
-            let (ok2, _venc_d2) = esperar_parada_or("D-tramo", hijo_d, &mut st, 15000);
-            segunda = ok2;
+    if first && arm_watch_general(child_d, frame + 8, 3, 2, &cl_or) {
+        if sys_ptrace(PTRACE_CONT, child_d as i64, 0, 0) == 0 {
+            let (ok2, _venc_d2) = wait_stop_or("D-tramo", child_d, &mut st, 15000);
+            second = ok2;
             let _st_d2 = st;
-            let _ = sys_ptrace(PTRACE_GETREGS, hijo_d as i64, 0, &mut regs2 as *mut UserRegs as usize);
+            let _ = sys_ptrace(PTRACE_GETREGS, child_d as i64, 0, &mut regs2 as *mut UserRegs as usize);
             println!("[SESSION-OR-HIT-RANGE] segunda parada: escritura DENTRO del tramo en 0x{:016x}: RIP=0x{:016x} <{}> (notificada={})",
-                     marco + 8, regs2.rip, simbolizar(&syms, regs2.rip.wrapping_sub(1)).unwrap_or_else(|| String::from("?")), segunda);
+                     frame + 8, regs2.rip, symbolize(&syms, regs2.rip.wrapping_sub(1)).unwrap_or_else(|| String::from("?")), second);
         }
     }
-    let valor = peek_u64(hijo_d, marco + 8).unwrap_or(0);
-    println!("[SESSION-OR-VALUE] 0x{:016x} contiene {:#x} (RSP del objetivo = {:#x})", marco + 8, valor, regs2.rsp);
-    let h_exacto = leer_condicion(hijo_d, marco).map(|x| x.hits).unwrap_or(0);
-    let s_exacto = leer_condicion(hijo_d, marco).map(|x| x.skips).unwrap_or(0);
-    let h_tramo = leer_condicion(hijo_d, marco + 8).map(|x| x.hits).unwrap_or(0);
-    let s_tramo = leer_condicion(hijo_d, marco + 8).map(|x| x.skips).unwrap_or(0);
-    if let Some(x) = leer_condicion(hijo_d, marco) {
+    let value = peek_u64(child_d, frame + 8).unwrap_or(0);
+    println!("[SESSION-OR-VALUE] 0x{:016x} contiene {:#x} (RSP del objetivo = {:#x})", frame + 8, value, regs2.rsp);
+    let h_exact = read_condition(child_d, frame).map(|x| x.hits).unwrap_or(0);
+    let s_exact = read_condition(child_d, frame).map(|x| x.skips).unwrap_or(0);
+    let h_span = read_condition(child_d, frame + 8).map(|x| x.hits).unwrap_or(0);
+    let s_span = read_condition(child_d, frame + 8).map(|x| x.skips).unwrap_or(0);
+    if let Some(x) = read_condition(child_d, frame) {
         println!("[SESSION-OR-STATS] rango o exacto: aciertos={} saltos={} condición={}",
-                 h_exacto + h_tramo, s_exacto + s_tramo, describir_condicion(&x));
+                 h_exact + h_span, s_exact + s_span, describe_condition(&x));
     }
-    let ok_or = primera && segunda && valor != 0 && valor == regs2.rsp
-        && (h_exacto + h_tramo) >= 2 && (s_exacto + s_tramo) == 0;
-    let _ = quitar_condicion(hijo_d, marco);
-    let _ = quitar_condicion(hijo_d, marco + 8);
-    let _ = sys_ptrace(PTRACE_CLEARWATCHPOINTS, hijo_d as i64, 0, 0);
-    let _ = sys_ptrace(PTRACE_DETACH, hijo_d as i64, 0, 0);
-    let _ = waitpid(hijo_d as i32, &mut st, 0);
+    let ok_or = first && second && value != 0 && value == regs2.rsp
+        && (h_exact + h_span) >= 2 && (s_exact + s_span) == 0;
+    let _ = clear_condition(child_d, frame);
+    let _ = clear_condition(child_d, frame + 8);
+    let _ = sys_ptrace(PTRACE_CLEARWATCHPOINTS, child_d as i64, 0, 0);
+    let _ = sys_ptrace(PTRACE_DETACH, child_d as i64, 0, 0);
+    let _ = waitpid(child_d as i32, &mut st, 0);
 
-    if ok_disj && ok_tres && ok_guarda && ok_or {
+    if ok_disj && ok_three && ok_guard && ok_or {
         println!("[SESSION-OR-PASS] lenguaje de condiciones verificado: disyunción de dos grupos, conjunción de");
         println!("                    tres cláusulas, rango con guarda y rango con alternativa exacta, todo");
         println!("                    evaluado por el KERNEL sobre los registros y sobre la dirección vigilada");
         0
     } else {
         println!("[SESSION-FAIL] el ensayo del lenguaje de condiciones no se completó (disj={} tres={} guarda={} or={})",
-                 ok_disj, ok_tres, ok_guarda, ok_or);
+                 ok_disj, ok_three, ok_guard, ok_or);
         1
     }
 }
 
 /// Lanza un objetivo trazado y espera su parada de `execve`.
-pub(super) fn lanzar_trazado(programa: &str, st: &mut i32) -> Option<u64> {
+pub(super) fn spawn_traced(program: &str, st: &mut i32) -> Option<u64> {
     let pid = fork();
     if pid < 0 {
         println!("[dbg] fork falló ({})", pid);
@@ -301,27 +301,27 @@ pub(super) fn lanzar_trazado(programa: &str, st: &mut i32) -> Option<u64> {
         // termina SOLO el hilo llamador; el resto del grupo seguia vivo y el
         // `waitpid` del trazador podia no recibir nunca la terminacion que
         // esperaba: el ensayo moria mudo con codigo 1, sin linea [SESSION-FAIL].
-        let code = hijo_trazado(programa);
+        let code = traced_child(program);
         portix_rt::syscall::sys_exit_group(code);
     }
-    let hijo = pid as u64;
-    if !esperar_parada(hijo, st, "execve") {
+    let child = pid as u64;
+    if !wait_stop(child, st, "execve") {
         println!("[SESSION-FAIL] el objetivo no se detuvo tras execve (status=0x{:04x})", st);
         return None;
     }
-    Some(hijo)
+    Some(child)
 }
 
 /// Busca en el prólogo del símbolo indicado una carga inmediata a un registro
 /// (`mov r32, imm32`) y devuelve (dirección de la instrucción siguiente, valor).
 /// Es lo que permite que el ensayo de condiciones se derive del CÓDIGO REAL del
 /// objetivo en lugar de suponer un valor: el programa dice qué comparar.
-fn buscar_carga_inmediata(hijo: u64, desde: u64) -> Option<(u64, u64, &'static str)> {
-    let mut addr = desde;
+fn find_immediate_load(child: u64, from: u64) -> Option<(u64, u64, &'static str)> {
+    let mut addr = from;
     for _ in 0..12 {
-        let bytes = leer_bytes(hijo, addr, VENTANA);
+        let bytes = read_bytes(child, addr, WINDOW);
         if bytes.len() < 6 { return None; }
-        let ins = decodificar(&bytes, addr);
+        let ins = decode(&bytes, addr);
         if ins.len == 0 { return None; }
         // mov esi, imm32 (BE) / mov edi, imm32 (BF) / mov eax, imm32 (B8) ...
         if ins.len == 5 && (bytes[0] == 0xBE || bytes[0] == 0xBF || bytes[0] == 0xB8
@@ -331,11 +331,11 @@ fn buscar_carga_inmediata(hijo: u64, desde: u64) -> Option<(u64, u64, &'static s
                 0xB8 => "rax", 0xB9 => "rcx", 0xBA => "rdx", 0xBB => "rbx",
                 0xBE => "rsi", 0xBF => "rdi", _ => "rax",
             };
-            let nombre: &'static str = match reg {
+            let name: &'static str = match reg {
                 "rax" => "rax", "rcx" => "rcx", "rdx" => "rdx",
                 "rbx" => "rbx", "rsi" => "rsi", _ => "rdi",
             };
-            return Some((addr + ins.len as u64, imm, nombre));
+            return Some((addr + ins.len as u64, imm, name));
         }
         addr += ins.len as u64;
     }
@@ -347,57 +347,57 @@ fn buscar_carga_inmediata(hijo: u64, desde: u64) -> Option<(u64, u64, &'static s
 /// condición FALSA (el kernel debe reanudar sin despertar al trazador y el
 /// objetivo debe llegar a terminar solo) y otra con una VERDADERA (el kernel
 /// debe detenerlo y notificar). Los contadores del kernel cierran la prueba.
-pub(super) fn cmd_condtest(programa: &str) -> i32 {
-    println!("ENSAYO DE BREAKPOINTS CONDICIONALES — objetivo: {}", programa);
+pub(super) fn cmd_condtest(program: &str) -> i32 {
+    println!("ENSAYO DE BREAKPOINTS CONDICIONALES — objetivo: {}", program);
     let mut st = 0i32;
 
     // ── Fase previa: descubrir qué comparar, leyendo el código real ──────────
-    let hijo = match lanzar_trazado(programa, &mut st) { Some(h) => h, None => return 1 };
-    let mut syms = leer_simbolos(hijo);
-    let main = match resolver(hijo, "main", &mut syms) {
+    let child = match spawn_traced(program, &mut st) { Some(h) => h, None => return 1 };
+    let mut syms = read_symbols(child);
+    let main = match resolve(child, "main", &mut syms) {
         Some(a) => a,
         None => { println!("[SESSION-FAIL] no se pudo resolver 'main'"); return 1; }
     };
-    let (bp_addr, valor, reg) = match buscar_carga_inmediata(hijo, main) {
+    let (bp_addr, value, reg) = match find_immediate_load(child, main) {
         Some(v) => v,
         None => { println!("[SESSION-FAIL] no se encontró una carga inmediata en el prólogo de <main>"); return 1; }
     };
     println!("[SESSION-COND-SCAN] el objetivo carga {} = {:#x}; el punto de parada se instala en 0x{:016x}",
-             reg, valor, bp_addr);
-    let _ = sys_ptrace(PTRACE_DETACH, hijo as i64, 0, 0);
-    let _ = waitpid(hijo as i32, &mut st, 0);
+             reg, value, bp_addr);
+    let _ = sys_ptrace(PTRACE_DETACH, child as i64, 0, 0);
+    let _ = waitpid(child as i32, &mut st, 0);
 
     // ── Fase A: condición FALSA -> el kernel reanuda, el objetivo termina solo ──
-    let hijo_a = match lanzar_trazado(programa, &mut st) { Some(h) => h, None => return 1 };
+    let child_a = match spawn_traced(program, &mut st) { Some(h) => h, None => return 1 };
     // Punto de parada de EJECUCIÓN por hardware (DR, R/W = 00): se dispara ANTES
     // de ejecutar la instrucción y no modifica ni un byte del código del
     // objetivo, que es lo que permite reanudar de forma exacta.
-    let reg_id = reg_de_nombre(reg).unwrap_or(CREG_RSI);
-    if sys_ptrace(PTRACE_SETWATCHPOINT, hijo_a as i64, bp_addr as usize,
+    let reg_id = reg_from_name(reg).unwrap_or(CREG_RSI);
+    if sys_ptrace(PTRACE_SETWATCHPOINT, child_a as i64, bp_addr as usize,
                   watch_cfg(1, DR7_RW_EXEC)) < 0 {
         println!("[SESSION-FAIL] el kernel no aceptó el punto de parada de ejecución en 0x{:016x}", bp_addr);
         return 1;
     }
-    let falsa = valor.wrapping_add(0x1000);
-    if !poner_condicion(hijo_a, bp_addr, reg_id, COP_EQ, falsa) {
+    let fake = value.wrapping_add(0x1000);
+    if !set_condition(child_a, bp_addr, reg_id, COP_EQ, fake) {
         println!("[SESSION-FAIL] el kernel rechazó la condición falsa");
         return 1;
     }
     println!("[SESSION-COND-ARMED] DR de ejecución en 0x{:016x} con condición FALSA ({} == {:#x}, el objetivo lleva {:#x})",
-             bp_addr, reg, falsa, valor);
-    if sys_ptrace(PTRACE_CONT, hijo_a as i64, 0, 0) < 0 {
+             bp_addr, reg, fake, value);
+    if sys_ptrace(PTRACE_CONT, child_a as i64, 0, 0) < 0 {
         println!("[SESSION-FAIL] PTRACE_CONT rechazado");
         return 1;
     }
-    let r_a = waitpid(hijo_a as i32, &mut st, WUNTRACED);
+    let r_a = waitpid(child_a as i32, &mut st, WUNTRACED);
     let st_a = st;
-    let terminó = r_a == hijo_a as i64 && wifexited(st_a);
-    let stats_a = leer_condicion(hijo_a, bp_addr);
+    let exited = r_a == child_a as i64 && wifexited(st_a);
+    let stats_a = read_condition(child_a, bp_addr);
     if let Some(s) = stats_a {
         println!("[SESSION-COND-STATS] condición falsa: aciertos={} saltos={} (contadores del KERNEL)",
                  s.hits, s.skips);
     }
-    if terminó {
+    if exited {
         println!("[SESSION-COND-SKIP] con la condición falsa el kernel reanudó sin notificar y el objetivo");
         println!("                    terminó por sí mismo (código {}): el trazador nunca fue despertado por el breakpoint",
                  wexitstatus(st_a));
@@ -410,53 +410,53 @@ pub(super) fn cmd_condtest(programa: &str) -> i32 {
     // cumplido, `waitpid` habría devuelto WIFSTOPPED). Los contadores del kernel
     // quedan publicados en su traza `[BPCOND]` incluso después de recolectar al
     // hijo, que es donde se comprueban.
-    let ok_skip = terminó;
+    let ok_skip = exited;
 
     // ── Fase B: condición VERDADERA -> parada y notificación ────────────────
     println!("[SESSION-COND-FASE] arrancando fase B (condicion VERDADERA)");
-    let hijo_b = match lanzar_trazado(programa, &mut st) { Some(h) => h, None => return 1 };
-    println!("[SESSION-COND-FASE] fase B: objetivo lanzado y detenido en execve (pid={})", hijo_b);
-    if sys_ptrace(PTRACE_SETWATCHPOINT, hijo_b as i64, bp_addr as usize,
+    let child_b = match spawn_traced(program, &mut st) { Some(h) => h, None => return 1 };
+    println!("[SESSION-COND-FASE] fase B: objetivo lanzado y detenido en execve (pid={})", child_b);
+    if sys_ptrace(PTRACE_SETWATCHPOINT, child_b as i64, bp_addr as usize,
                   watch_cfg(1, DR7_RW_EXEC)) < 0 {
         println!("[SESSION-FAIL] el kernel no aceptó el punto de parada de ejecución en 0x{:016x}", bp_addr);
         return 1;
     }
-    if !poner_condicion(hijo_b, bp_addr, reg_id, COP_EQ, valor) {
+    if !set_condition(child_b, bp_addr, reg_id, COP_EQ, value) {
         println!("[SESSION-FAIL] el kernel rechazó la condición verdadera");
         return 1;
     }
-    println!("[SESSION-COND-ARMED] DR de ejecución en 0x{:016x} con condición VERDADERA ({} == {:#x})", bp_addr, reg, valor);
-    if sys_ptrace(PTRACE_CONT, hijo_b as i64, 0, 0) < 0 {
+    println!("[SESSION-COND-ARMED] DR de ejecución en 0x{:016x} con condición VERDADERA ({} == {:#x})", bp_addr, reg, value);
+    if sys_ptrace(PTRACE_CONT, child_b as i64, 0, 0) < 0 {
         println!("[SESSION-FAIL] fase B: PTRACE_CONT rechazado");
         return 1;
     }
-    let r_b = waitpid(hijo_b as i32, &mut st, WUNTRACED);
+    let r_b = waitpid(child_b as i32, &mut st, WUNTRACED);
     let st_b = st;
-    let detenido = r_b == hijo_b as i64 && wifstopped(st_b);
-    let stats_b = leer_condicion(hijo_b, bp_addr);
+    let stopped = r_b == child_b as i64 && wifstopped(st_b);
+    let stats_b = read_condition(child_b, bp_addr);
     if let Some(s) = stats_b {
         println!("[SESSION-COND-STATS] condición verdadera: aciertos={} saltos={} (contadores del KERNEL)",
                  s.hits, s.skips);
     }
-    if !detenido {
+    if !stopped {
         println!("[SESSION-FAIL] con la condición verdadera el objetivo debía detenerse (status=0x{:04x})", st_b);
         return 1;
     }
     let mut regs_b = UserRegs::default();
-    let _ = sys_ptrace(PTRACE_GETREGS, hijo_b as i64, 0, &mut regs_b as *mut UserRegs as usize);
+    let _ = sys_ptrace(PTRACE_GETREGS, child_b as i64, 0, &mut regs_b as *mut UserRegs as usize);
     println!("[SESSION-COND-HIT] parada notificada al trazador en RIP=0x{:016x} <{}> (señal={})",
-             regs_b.rip, simbolizar(&syms, regs_b.rip.wrapping_sub(1)).unwrap_or_else(|| String::from("?")),
+             regs_b.rip, symbolize(&syms, regs_b.rip.wrapping_sub(1)).unwrap_or_else(|| String::from("?")),
              wstopsig(st_b));
     let ok_hit = stats_b.map(|s| s.hits >= 1 && s.skips == 0).unwrap_or(false);
 
     // ── Cierre ordenado: se retiran condición y breakpoint y se suelta el objetivo ──
-    let _ = quitar_condicion(hijo_b, bp_addr);
-    let _ = sys_ptrace(PTRACE_CLEARWATCHPOINTS, hijo_b as i64, 0, 0);
-    let mut leido = UserRegs::default();
-    let _ = sys_ptrace(PTRACE_GETREGS, hijo_b as i64, 0, &mut leido as *mut UserRegs as usize);
-    let _ = sys_ptrace(PTRACE_DETACH, hijo_b as i64, 0, 0);
-    let fin_b = waitpid(hijo_b as i32, &mut st, 0);
-    println!("[SESSION-COND-CLEANUP] punto de parada de hardware y condición retirados; objetivo finalizado: pid={}", fin_b);
+    let _ = clear_condition(child_b, bp_addr);
+    let _ = sys_ptrace(PTRACE_CLEARWATCHPOINTS, child_b as i64, 0, 0);
+    let mut got = UserRegs::default();
+    let _ = sys_ptrace(PTRACE_GETREGS, child_b as i64, 0, &mut got as *mut UserRegs as usize);
+    let _ = sys_ptrace(PTRACE_DETACH, child_b as i64, 0, 0);
+    let end_b = waitpid(child_b as i32, &mut st, 0);
+    println!("[SESSION-COND-CLEANUP] punto de parada de hardware y condición retirados; objetivo finalizado: pid={}", end_b);
 
     if ok_skip && ok_hit {
         println!("[SESSION-COND-PASS] breakpoints condicionales verificados: el KERNEL evalúa la condición,");
@@ -468,8 +468,8 @@ pub(super) fn cmd_condtest(programa: &str) -> i32 {
     }
 }
 
-pub(super) fn cmd_session(programa: &str, simbolo: &str, comandos: &str) -> i32 {
-    println!("SESIÓN DE DEPURACIÓN INTERACTIVA — objetivo: {} (símbolo inicial: {})", programa, simbolo);
+pub(super) fn cmd_session(program: &str, symbol: &str, commands: &str) -> i32 {
+    println!("SESIÓN DE DEPURACIÓN INTERACTIVA — objetivo: {} (símbolo inicial: {})", program, symbol);
     let pid = fork();
     if pid < 0 {
         println!("[dbg] fork falló ({})", pid);
@@ -480,71 +480,71 @@ pub(super) fn cmd_session(programa: &str, simbolo: &str, comandos: &str) -> i32 
         // termina SOLO el hilo llamador; el resto del grupo seguia vivo y el
         // `waitpid` del trazador podia no recibir nunca la terminacion que
         // esperaba: el ensayo moria mudo con codigo 1, sin linea [SESSION-FAIL].
-        let code = hijo_trazado(programa);
+        let code = traced_child(program);
         portix_rt::syscall::sys_exit_group(code);
     }
-    let hijo = pid as u64;
+    let child = pid as u64;
 
     // ── 1. Parada de execve ───────────────────────────────────────────────
     let mut st = 0i32;
-    if !esperar_parada(hijo, &mut st, "execve") {
+    if !wait_stop(child, &mut st, "execve") {
         println!("[SESSION-FAIL] el objetivo no se detuvo tras execve (status=0x{:04x})", st);
         return 1;
     }
     println!("[SESSION-EXEC-STOP] PID={} detenido en el punto de entrada tras execve (WIFSTOPPED señal={})",
-             hijo, wstopsig(st));
+             child, wstopsig(st));
     let mut regs = UserRegs::default();
-    if sys_ptrace(PTRACE_GETREGS, hijo as i64, 0, &mut regs as *mut UserRegs as usize) < 0 {
+    if sys_ptrace(PTRACE_GETREGS, child as i64, 0, &mut regs as *mut UserRegs as usize) < 0 {
         println!("[SESSION-FAIL] GETREGS rechazado por el kernel");
         return 1;
     }
-    let mut syms = leer_simbolos(hijo);
+    let mut syms = read_symbols(child);
     println!("[SESSION-ENTRY] RIP=0x{:016x} RSP=0x{:016x} símbolos del ELF={}", regs.rip, regs.rsp, syms.len());
-    println!("{}", simbolizar(&syms, regs.rip).map(|n| format!("   punto de entrada: <{}>", n))
+    println!("{}", symbolize(&syms, regs.rip).map(|n| format!("   punto de entrada: <{}>", n))
         .unwrap_or_else(|| String::from("   punto de entrada: (sin símbolo)")));
 
     // ── 2. Punto de parada simbólico ──────────────────────────────────────
-    let main_addr = match resolver(hijo, simbolo, &mut syms) {
+    let main_addr = match resolve(child, symbol, &mut syms) {
         Some(a) => a,
         None => {
-            println!("[SESSION-FAIL] no se pudo resolver '{}' en el ELF del objetivo", simbolo);
-            let _ = sys_ptrace(PTRACE_DETACH, hijo as i64, 0, 0);
+            println!("[SESSION-FAIL] no se pudo resolver '{}' en el ELF del objetivo", symbol);
+            let _ = sys_ptrace(PTRACE_DETACH, child as i64, 0, 0);
             return 1;
         }
     };
-    let orig = match peek_u64(hijo, main_addr) { Some(v) => (v & 0xFF) as u8, None => 0 };
-    if !poke_u64(hijo, main_addr, (peek_u64(hijo, main_addr).unwrap_or(0) & !0xFF) | 0xCC) {
+    let orig = match peek_u64(child, main_addr) { Some(v) => (v & 0xFF) as u8, None => 0 };
+    if !poke_u64(child, main_addr, (peek_u64(child, main_addr).unwrap_or(0) & !0xFF) | 0xCC) {
         println!("[SESSION-FAIL] POKETEXT rechazado en 0x{:x}", main_addr);
         return 1;
     }
-    let verif = peek_u64(hijo, main_addr).map(|v| (v & 0xFF) as u8).unwrap_or(0);
+    let verif = peek_u64(child, main_addr).map(|v| (v & 0xFF) as u8).unwrap_or(0);
     println!("[SESSION-BP-INSTALLED] INT3 en 0x{:016x} <{}> byte_original={:#04x} memoria={:#04x}",
-             main_addr, simbolo, orig, verif);
+             main_addr, symbol, orig, verif);
 
     // ── 3. Continuar: el objetivo corre hasta el breakpoint ───────────────
-    if sys_ptrace(PTRACE_CONT, hijo as i64, 0, 0) < 0 {
+    if sys_ptrace(PTRACE_CONT, child as i64, 0, 0) < 0 {
         println!("[SESSION-FAIL] PTRACE_CONT rechazado");
         return 1;
     }
-    if !esperar_parada(hijo, &mut st, "breakpoint") {
+    if !wait_stop(child, &mut st, "breakpoint") {
         println!("[SESSION-FAIL] el objetivo no se detuvo en el breakpoint");
         return 1;
     }
-    let _ = sys_ptrace(PTRACE_GETREGS, hijo as i64, 0, &mut regs as *mut UserRegs as usize);
+    let _ = sys_ptrace(PTRACE_GETREGS, child as i64, 0, &mut regs as *mut UserRegs as usize);
     let rip_bp = regs.rip;
-    let nombre_bp = simbolizar(&syms, rip_bp.wrapping_sub(1)).unwrap_or_else(|| String::from(simbolo));
+    let bp_name = symbolize(&syms, rip_bp.wrapping_sub(1)).unwrap_or_else(|| String::from(symbol));
     println!("[SESSION-BP-HIT] PID={} detenido por SIGTRAP en RIP=0x{:016x} <{}>, byte 0xCC consumido",
-             hijo, rip_bp, nombre_bp);
+             child, rip_bp, bp_name);
 
     // ── 4. Restauración, rebobinado y desenganche ────────────────────────────
     // Maniobra clásica del depurador: retirar el byte 0xCC del breakpoint y
     // devolver el RIP a la dirección original para que el objetivo EJECUTE la
     // instrucción completa (el #BP deja en el frame la dirección siguiente).
-    if let Some(v) = peek_u64(hijo, main_addr) {
-        let _ = poke_u64(hijo, main_addr, (v & !0xFF) | (orig as u64));
+    if let Some(v) = peek_u64(child, main_addr) {
+        let _ = poke_u64(child, main_addr, (v & !0xFF) | (orig as u64));
     }
-    let limpio = peek_u64(hijo, main_addr).map(|v| (v & 0xFF) as u8).unwrap_or(0xFF);
-    println!("[SESSION-BP-RESTORED] 0x{:016x} restaurado a {:#04x} (verificado por PEEKTEXT)", main_addr, limpio);
+    let is_clean = peek_u64(child, main_addr).map(|v| (v & 0xFF) as u8).unwrap_or(0xFF);
+    println!("[SESSION-BP-RESTORED] 0x{:016x} restaurado a {:#04x} (verificado por PEEKTEXT)", main_addr, is_clean);
 
     // La instrucción original debe RE-EJECUTARSE: al retirar el 0xCC hay que
     // devolver el RIP a la dirección del breakpoint (el CPU dejó RIP+1 en el
@@ -552,32 +552,32 @@ pub(super) fn cmd_session(programa: &str, simbolo: &str, comandos: &str) -> i32 
     // instrucción: `48 83 ec 18` se ejecutaría como `83 ec 18` (`sub esp,…`),
     // anulando la mitad alta de RSP.
     let mut rb = UserRegs::default();
-    if sys_ptrace(PTRACE_GETREGS, hijo as i64, 0, &mut rb as *mut UserRegs as usize) == 0 {
-        let rip_antes = rb.rip;
+    if sys_ptrace(PTRACE_GETREGS, child as i64, 0, &mut rb as *mut UserRegs as usize) == 0 {
+        let rip_before = rb.rip;
         rb.rip = main_addr;
-        let st_regs = sys_ptrace(PTRACE_SETREGS, hijo as i64, 0, &rb as *const UserRegs as usize);
+        let st_regs = sys_ptrace(PTRACE_SETREGS, child as i64, 0, &rb as *const UserRegs as usize);
         let mut rb2 = UserRegs::default();
-        let _ = sys_ptrace(PTRACE_GETREGS, hijo as i64, 0, &mut rb2 as *mut UserRegs as usize);
+        let _ = sys_ptrace(PTRACE_GETREGS, child as i64, 0, &mut rb2 as *mut UserRegs as usize);
         println!("[SESSION-RIP-REWIND] RIP 0x{:016x} -> 0x{:016x} (SETREGS={}, verificado=0x{:016x})",
-                 rip_antes, rb.rip, st_regs, rb2.rip);
+                 rip_before, rb.rip, st_regs, rb2.rip);
     }
     // ── 5. Comandos de sesión (step / next / bt / regs / mem / cont / quit) ──
-    let mut ejecutados = 0usize;
-    let pedidos = comandos.split(',').filter(|c| !c.trim().is_empty()).count();
-    if pedidos > 0 {
-        ejecutados = ejecutar_comandos(hijo, &mut st, &syms, &regs, comandos);
-        println!("[SESSION-CMD-RESUMEN] comandos ejecutados={} de {}", ejecutados, pedidos);
+    let mut executed_count = 0usize;
+    let requested = commands.split(',').filter(|c| !c.trim().is_empty()).count();
+    if requested > 0 {
+        executed_count = run_commands(child, &mut st, &syms, &regs, commands);
+        println!("[SESSION-CMD-RESUMEN] comandos ejecutados={} de {}", executed_count, requested);
     }
 
-    let det = sys_ptrace(PTRACE_DETACH, hijo as i64, 0, 0);
-    let fin = waitpid(hijo as i32, &mut st, 0);
+    let det = sys_ptrace(PTRACE_DETACH, child as i64, 0, 0);
+    let end = waitpid(child as i32, &mut st, 0);
     println!("[SESSION-EXIT] detach={} salida del objetivo: pid={} status=0x{:04x} ({}={})",
-             det, fin, st,
+             det, end, st,
              if wifexited(st) { "código" } else { "señal" },
              if wifexited(st) { wexitstatus(st) } else { wtermsig(st) });
 
-    let ejecutado = fin == hijo as i64 && wifexited(st);
-    let ok = limpio == orig && ejecutado && ejecutados == pedidos;
+    let executed = end == child as i64 && wifexited(st);
+    let ok = is_clean == orig && executed && executed_count == requested;
     if ok {
         println!("[SESSION-PASS] sesión de depuración verificada: parada de execve notificada al trazador,");
         println!("               breakpoint simbólico alcanzado, byte restaurado y objetivo finalizado (código {})",

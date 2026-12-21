@@ -19,13 +19,13 @@ fn is_leap(year: u32) -> bool {
 #[no_mangle]
 pub fn main(argc: usize, argv: *const *const u8) -> i32 {
     // [CICLO 47-b] `date +FORMATO` (POSIX): %Y %m %d %H %M %S %j %a %b %e %s %%
-    let mut formato: Option<&str> = None;
+    let mut format: Option<&str> = None;
     if argc >= 2 && !argv.is_null() {
         let p = unsafe { *argv.add(1) };
         if !p.is_null() {
             let mut l = 0; while unsafe { *p.add(l) } != 0 { l += 1; }
             if let Ok(a) = core::str::from_utf8(unsafe { core::slice::from_raw_parts(p, l) }) {
-                if let Some(f) = a.strip_prefix('+') { formato = Some(f); }
+                if let Some(f) = a.strip_prefix('+') { format = Some(f); }
             }
         }
     }
@@ -75,7 +75,7 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
     let day = rem_days + 1;
     let month_str = MONTHS[month];
 
-    if let Some(f) = formato {
+    if let Some(f) = format {
         let mut out = alloc::string::String::new();
         let mut it = f.chars();
         while let Some(c) = it.next() {

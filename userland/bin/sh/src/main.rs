@@ -26,11 +26,11 @@ static LAST_STATUS: AtomicI32 = AtomicI32::new(0);
 // [T-022] Entrada interactiva dinámica con un límite explícito de 4 KiB.
 // Los argumentos no tienen un búfer individual de 128 bytes: execve aplica
 // sus propios límites POSIX y devuelve E2BIG cuando corresponde.
-const LINEA_MAX: usize = 4096;
+const LINE_MAX: usize = 4096;
 
 #[no_mangle]
 pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8) -> i32 {
-    entorno_inicial(envp);
+    env_init(envp);
     // [CONTROL DE TRABAJOS] el shell es líder de su propio grupo y dueño de la terminal.
     let me = portix_rt::syscall::sys_getpid() as u64;
     // Como en bash, sólo el shell interactivo (sin `-c`/guion) dirige el
@@ -38,8 +38,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     // Un `sh -c` (lanzado por tubería, por otro shell o por el servidor de
     // ventanas) trabaja en el grupo heredado y nunca toca la terminal; si la
     // tocara desde segundo plano recibiría SIGTTOU del núcleo.
-    CONTROL_TRABAJOS.store(argc < 2, Ordering::Relaxed);
-    if control_trabajos() { let _ = portix_rt::syscall::sys_setpgid(0, me); }
+    JOB_CONTROL.store(argc < 2, Ordering::Relaxed);
+    if job_control() { let _ = portix_rt::syscall::sys_setpgid(0, me); }
     SHELL_PGID.store(me as i32, Ordering::Relaxed);
     // El shell interactivo reclama la terminal al arrancar; si está en segundo
     // plano (`sh &`), el núcleo lo detiene con SIGTTOU hasta que lo traigan con `fg`.
@@ -94,12 +94,12 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
 
     // Interactive Mode
     // Shell interactivo: dueño de la terminal, inmune a ^C/^Z (POSIX 2.11).
-    disposicion_tty(true);
+    tty_disposition(true);
     println!("Portix OS - Ring-3 Shell {}", portix_rt::PORTIX_VERSION);
     println!("Escribe 'help' para comandos disponibles o 'exit' para salir.");
 
     let mut line_buf: Vec<u8> = Vec::new();
-    let mut line_rechazados: usize;
+    let mut line_rejected: usize;
     // Leer por lotes evita una syscall/traza por carácter. Los índices se
     // conservan entre órdenes: si CR y LF (o más type-ahead) llegan en el mismo
     // lote, los bytes posteriores se consumen después de ejecutar la primera.
@@ -121,7 +121,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         print!("portix:{}{}> ", cwd_str, prompt_char);
 
         line_buf.clear();
-        line_rechazados = 0;
+        line_rejected = 0;
         loop {
             let b = loop {
                 if read_pos < read_len {
@@ -142,8 +142,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                 println!();
                 break;
             } else if b == 0x08 || b == 0x7F {
-                if line_rechazados > 0 {
-                    line_rechazados -= 1;
+                if line_rejected > 0 {
+                    line_rejected -= 1;
                     print!("\x08 \x08");
                 } else if line_buf.pop().is_some() {
                     print!("\x08 \x08");
@@ -152,16 +152,16 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                 // Se muestra también el exceso para que retroceso corresponda a
                 // lo visible. Sólo los primeros LINEA_MAX bytes se almacenan.
                 print!("{}", b as char);
-                if line_rechazados == 0 && line_buf.len() < LINEA_MAX && line_buf.try_reserve(1).is_ok() {
+                if line_rejected == 0 && line_buf.len() < LINE_MAX && line_buf.try_reserve(1).is_ok() {
                     line_buf.push(b);
                 } else {
-                    line_rechazados = line_rechazados.saturating_add(1);
+                    line_rejected = line_rejected.saturating_add(1);
                 }
             }
         }
 
         line_termios::end_line(saved_termios);
-        if line_rechazados > 0 {
+        if line_rejected > 0 {
             println!("portix-sh: Linea demasiado larga o sin memoria (maximo 4096 bytes); orden descartada");
             continue;
         }

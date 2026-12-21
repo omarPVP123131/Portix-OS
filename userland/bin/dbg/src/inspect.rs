@@ -8,58 +8,58 @@ use super::*;
 //  Inspección: símbolos, volcado hexadecimal y desensamblado simbólico
 // ═══════════════════════════════════════════════════════════════════════════
 
-fn cmd_symbols(pid: u64, filtro: Option<&str>) -> i32 {
-    let texto = match leer_proc(pid, "symbols") {
+fn cmd_symbols(pid: u64, filter: Option<&str>) -> i32 {
+    let text = match read_proc(pid, "symbols") {
         Some(t) => t,
         None => {
             println!("[dbg] /proc/{}/symbols no disponible", pid);
             return 1;
         }
     };
-    let mut mostrados = 0;
-    for l in texto.lines() {
-        if let Some(f) = filtro {
+    let mut shown = 0;
+    for l in text.lines() {
+        if let Some(f) = filter {
             if !l.contains(f) && !l.starts_with("Tabla") && !l.starts_with("Desplazamiento") && !l.starts_with("DIRECCION") { continue; }
         }
         println!("  {}", l);
-        mostrados += 1;
+        shown += 1;
     }
-    println!("[SYMBOLS-OK] {} línea(s) publicadas por el kernel para PID {}", mostrados, pid);
+    println!("[SYMBOLS-OK] {} línea(s) publicadas por el kernel para PID {}", shown, pid);
     0
 }
 
 fn cmd_peek(pid: u64, token: &str, n: usize) -> i32 {
     let mut syms = Vec::new();
-    let addr = match resolver(pid, token, &mut syms) {
+    let addr = match resolve(pid, token, &mut syms) {
         Some(a) => a,
         None => {
             println!("[dbg] no se pudo resolver '{}'", token);
             return 1;
         }
     };
-    let datos = leer_bytes(pid, addr, n);
-    if datos.is_empty() {
+    let data = read_bytes(pid, addr, n);
+    if data.is_empty() {
         println!("[dbg] PEEKTEXT no devolvió datos en 0x{:x}", addr);
         return 1;
     }
-    println!("VOLCADO DE MEMORIA DEL OBJETIVO PID {} EN 0x{:016x} ({} bytes)", pid, addr, datos.len());
-    for (i, trozo) in datos.chunks(16).enumerate() {
+    println!("VOLCADO DE MEMORIA DEL OBJETIVO PID {} EN 0x{:016x} ({} bytes)", pid, addr, data.len());
+    for (i, chunk) in data.chunks(16).enumerate() {
         let dir = addr + (i * 16) as u64;
         let mut hex = String::new();
         let mut asc = String::new();
-        for b in trozo {
+        for b in chunk {
             hex.push_str(&format!("{:02x} ", b));
             asc.push(if *b >= 0x20 && *b < 0x7F { *b as char } else { '.' });
         }
         println!("  0x{:016x}  {:<48} |{}|", dir, hex, asc);
     }
-    println!("[PEEK-OK] {} bytes leídos del espacio de direcciones del proceso objetivo", datos.len());
+    println!("[PEEK-OK] {} bytes leídos del espacio de direcciones del proceso objetivo", data.len());
     0
 }
 
 fn cmd_disasm(pid: u64, token: &str, n: usize) -> i32 {
     let mut syms = Vec::new();
-    let mut addr = match resolver(pid, token, &mut syms) {
+    let mut addr = match resolve(pid, token, &mut syms) {
         Some(a) => a,
         None => {
             println!("[dbg] no se pudo resolver '{}'", token);
@@ -67,33 +67,33 @@ fn cmd_disasm(pid: u64, token: &str, n: usize) -> i32 {
         }
     };
     println!("DESENSAMBLADO SIMBOLICO DE PID {} DESDE 0x{:016x} ({} instrucciones)", pid, addr, n);
-    if let Some(s) = simbolizar(&syms, addr) {
+    if let Some(s) = symbolize(&syms, addr) {
         println!("  destino: <{}>", s);
     }
     let mut decodificadas = 0;
     for _ in 0..n {
-        let bytes = leer_bytes(pid, addr, VENTANA);
+        let bytes = read_bytes(pid, addr, WINDOW);
         if bytes.is_empty() {
             println!("  0x{:016x}  <memoria no mapeada>", addr);
             break;
         }
-        let ins = decodificar(&bytes, addr);
+        let ins = decode(&bytes, addr);
         let mut hex = String::new();
         for b in bytes.iter().take(ins.len.min(8)) {
             hex.push_str(&format!("{:02x} ", b));
         }
-        let mut anotacion = String::new();
-        if let Some(destino) = ins.destino {
-            if let Some(s) = simbolizar(&syms, destino) {
-                anotacion = format!("   <{}>", s);
+        let mut annotation = String::new();
+        if let Some(dest) = ins.dest {
+            if let Some(s) = symbolize(&syms, dest) {
+                annotation = format!("   <{}>", s);
             }
         } else if let Some(rel) = ins.rip_rel {
-            let objetivo = (addr as i64 + ins.len as i64 + rel) as u64;
-            if let Some(s) = simbolizar(&syms, objetivo) {
-                anotacion = format!("   ; [rip] -> 0x{:x} <{}>", objetivo, s);
+            let target = (addr as i64 + ins.len as i64 + rel) as u64;
+            if let Some(s) = symbolize(&syms, target) {
+                annotation = format!("   ; [rip] -> 0x{:x} <{}>", target, s);
             }
         }
-        println!("  0x{:016x}  {:<26} {}{}", addr, hex, ins.texto, anotacion);
+        println!("  0x{:016x}  {:<26} {}{}", addr, hex, ins.text, annotation);
         addr += ins.len.max(1) as u64;
         decodificadas += 1;
     }
@@ -168,7 +168,7 @@ pub(super) fn inspect_process(pid: u64, what: &str, extra: &[String]) -> i32 {
             if dump_proc_file(&format!("/proc/{}/status", pid)) == 0 { code = 1; }
             let _ = dump_proc_file(&format!("/proc/{}/cmdline", pid));
             if dump_proc_file(&format!("/proc/{}/maps", pid)) == 0 { code = 1; }
-            let syms = leer_simbolos(pid);
+            let syms = read_symbols(pid);
             println!("[dbg] Simbolos publicados por el kernel: {}", syms.len());
             println!("[dbg] Perfil de CPU del profiler:");
             if !dump_profiler_for(pid) { println!("  (sin muestras acumuladas para este PID)"); }

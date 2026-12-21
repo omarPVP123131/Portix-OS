@@ -47,8 +47,8 @@ utilizando sin modificar la cadena oficial de Debian `trixie` (`amd64`):
    `libgtk-4-dev` solicita en la misma pasada paquetes reales junto con los
    paquetes virtuales que ellos mismos proveen (p. ej. `libgdk-pixbuf-2.0-dev` y
    `gir1.2-gdkpixbuf-2.0-dev`, `libpango1.0-dev` y `gir1.2-pango-1.0-dev`,
-   24 virtuales en total). El `else` que omitía `p.provee` cuando `p.nombre`
-   también estaba en `buscados` fue eliminado.
+   24 virtuales en total). El `else` que omitía `p.provides` cuando `p.name`
+   también estaba en `wanted` fue eliminado.
 
 ### 3. Compositor Wayland `portix-wl` y escritorio `portix-wm`
 1. **Globales y peticiones Wayland completas para toolkits modernos**

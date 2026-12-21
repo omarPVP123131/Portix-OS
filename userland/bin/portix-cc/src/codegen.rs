@@ -14,7 +14,7 @@ use crate::parser::{Expr, Func, Program, Stmt, StructDef, Ty};
 pub const BASE: u64 = 0x2000_0000;
 
 /// Puente `__syscall` nativo de Portix: rax=n, rdi, rsi, rdx, r10 → `int 0x80`.
-pub const PUENTE_PORTIX: &[u8] = &[0x48, 0x89, 0xF8, 0x48, 0x89, 0xF7, 0x48, 0x89, 0xD6, 0x48, 0x89, 0xCA, 0x4D, 0x89, 0xC2, 0xCD, 0x80, 0xC3];
+pub const PORTIX_BRIDGE: &[u8] = &[0x48, 0x89, 0xF8, 0x48, 0x89, 0xF7, 0x48, 0x89, 0xD6, 0x48, 0x89, 0xCA, 0x4D, 0x89, 0xC2, 0xCD, 0x80, 0xC3];
 /// Cabecera ELF (64) + PT_LOAD y PT_NOTE (2 × 56) + la nota «Portix» (24, T-058).
 pub const HDR: u64 = 200;
 /// [T-058, RFC-0012 §2.3] Nota «Portix», tipo 1, versión 1 de la ABI nativa: el núcleo da
@@ -614,7 +614,7 @@ impl Gen {
 
 /// Runtime mínimo escrito en el propio subconjunto de C y compilado junto
 /// al programa del usuario (sólo las funciones que el usuario no redefine).
-pub const PRELUDIO: &[(&str, &str)] = &[
+pub const PRELUDE: &[(&str, &str)] = &[
     ("__out", "int __out(char *s, int n) { return __syscall(1, 1, s, n, 0); }"),
     ("strlen", "int strlen(char *s) { int n = 0; while (s[n]) n++; return n; }"),
     ("__outs", "int __outs(char *s) { if (!s) s = \"(null)\"; return __out(s, strlen(s)); }"),

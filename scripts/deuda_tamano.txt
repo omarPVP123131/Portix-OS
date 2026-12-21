@@ -4,8 +4,4 @@
 50823 userland/bin/test_posix/src/main.rs
 8311 scripts/headless_runner.py
 3143 scripts/build.py
-2749 userland/bin/dbg/src/main.rs
-1611 userland/bin/portix-bench/src/main.rs
-1211 userland/bin/python/src/main.rs
-935 userland/bin/sh/src/main.rs
 928 scripts/linea_base.py

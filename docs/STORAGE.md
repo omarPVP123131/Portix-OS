@@ -69,30 +69,30 @@ llamadas de ficheros (syscall/)
 - **Volcado diferido.** Un sistema con cambios sin volcar anuncia su plazo
   (`drivers/storage/vfs/flush.rs:11`). `flush_if_due` lo cumple solo con el cerrojo grande en la mano
   y el VFS libre (`drivers/storage/vfs/flush.rs:28-41`). Lo llaman el planificador
-  (`process/scheduler/wake.rs:222`), el bucle principal (`main.rs:692`) y dos caminos de llamadas
+  (`process/scheduler/wake.rs:222`), el bucle principal (`main.rs:433`) y dos caminos de llamadas
   (`syscall/portix/dispatch.rs:421`, `syscall/linux/dispatch.rs:245`). `sync(2)` vuelca todos los sistemas
   (`syscall/file_io.rs:214-222`, `drivers/storage/vfs/flush.rs:45`).
-- **Modo degradado.** Sin raíz ext2, el núcleo lo marca (`main.rs:667`,
+- **Modo degradado.** Sin raíz ext2, el núcleo lo marca (`main.rs:410`,
   `drivers/storage/vfs/mounts.rs:281-283`).
 
 ## Lo que se monta al arrancar
 
 En orden, en `kmain`:
 
-1. Se registran los ids de `/proc` y `/dev` (`main.rs:400`), y luego `/tmp` y `/dev/shm` como ramfs
-   (`main.rs:401-402`).
+1. Se registran los ids de `/proc` y `/dev` (`main.rs:353`), y luego `/tmp` y `/dev/shm` como ramfs
+   (`main.rs:354-355`).
 2. Se registran los discos: los del bus IDE (ATA o ATAPI), los SATA de AHCI y cada namespace NVMe
-   (`main.rs:421-458`).
-3. Si el dispositivo 0 es un disco (IDE, SATA o NVMe), se intenta montar su FAT32 (`main.rs:472-506`).
+   (`startup/storage.rs:32-71`).
+3. Si el dispositivo 0 es un disco (IDE, SATA o NVMe), se intenta montar su FAT32 (`startup/storage.rs:83-116`).
 4. **Raíz.** Si el cargador dejó la raíz de la ISO en RAM, se monta esa en `/`, con origen
-   `/dev/ram0` (`main.rs:514-521`). Si no, se busca en cada disco IDE, SATA o NVMe la primera partición
-   ext2 (`main.rs:539-603`). `find_partition_on` mira primero una GPT (tipo «Linux filesystem») y
+   `/dev/ram0` (`startup/storage.rs:124-131`). Si no, se busca en cada disco IDE, SATA o NVMe la primera partición
+   ext2 (`startup/storage.rs:149-215`). `find_partition_on` mira primero una GPT (tipo «Linux filesystem») y
    luego las cuatro entradas MBR de tipo `0x83`, y en los dos casos exige la magia de ext2
-   (`fs/ext2/partition.rs:32-71`); en un disco de 4 KiB las cuentas de la tabla se multiplican por 8. El origen es el nodo de esa partición, el mismo de `/dev` (`/dev/sda3`, `main.rs:551-553`).
-5. Con raíz de disco, la FAT de ese mismo disco queda en `/boot`, solo lectura (`main.rs:575-586`).
+   (`fs/ext2/partition.rs:32-71`); en un disco de 4 KiB las cuentas de la tabla se multiplican por 8. El origen es el nodo de esa partición, el mismo de `/dev` (`/dev/sda3`, `startup/storage.rs:161-163`).
+5. Con raíz de disco, la FAT de ese mismo disco queda en `/boot`, solo lectura (`startup/storage.rs:188-197`).
 6. El núcleo no formatea nada para arrancar. Antes, sin FAT, formateaba el disco 0; se retiró en T-001
-   (`main.rs:613-616`). Formatear es una orden explícita, `mkfs` (`console/terminal/commands/mod.rs:545`,
-   `console/terminal/commands/disk.rs:2023`), y crea una FAT32 (`drivers/storage/mkfs.rs:1-8`).
+   (`startup/storage.rs:223-226`). Formatear es una orden explícita, `mkfs` (`console/terminal/commands/mod.rs:545`,
+   `console/terminal/commands/disk/sectors.rs:303`), y crea una FAT32 (`drivers/storage/mkfs.rs:1-8`).
 
 ## ext2 en `/`
 
@@ -127,7 +127,7 @@ En orden, en `kmain`:
 - Cada operación vuelve a leer el BPB de su dispositivo (`fs/fat_adapter.rs:9-12`) con el
   controlador FAT32 heredado (`drivers/storage/fat32.rs`).
 - Solo se monta si la raíz salió de un disco y ese disco tiene la FAT: el 0 en el arranque de
-  siempre, el NVMe si la raíz va en él (`main.rs:575-586`).
+  siempre, el NVMe si la raíz va en él (`startup/storage.rs:188-197`).
   Al arrancar desde la ISO no hay `/boot`.
 
 ## ramfs: `/tmp` y `/dev/shm`
@@ -177,7 +177,7 @@ En orden, en `kmain`:
 - **AHCI** (`drivers/storage/ahci.rs`). Hasta T-090 solo leía bien el puerto 0: los registros del
   puerto `p` están en `abar + 0x100 + 0x80·p` (`drivers/storage/ahci/controller.rs:49`). Opera el HBA de verdad: IDENTIFY, y lectura y escritura por
   DMA con READ/WRITE DMA EXT (`drivers/storage/ahci.rs:1-16`). Sus discos se registran como ATA
-  (`drivers/storage/ahci.rs:337-354`), así que también pueden ser raíz (`main.rs:431-437`). Un ATAPI
+  (`drivers/storage/ahci.rs:337-354`), así que también pueden ser raíz (`startup/storage.rs:41-47`). Un ATAPI
   en un puerto SATA se detecta (`drivers/storage/ahci/controller.rs:315`) pero no se puede leer: AHCI no
   implementa ATAPI (`drivers/storage/ramdisk.rs:4-6`).
 - **ATAPI en IDE** (`drivers/storage/atapi.rs`). Solo lectura: escribir da error
@@ -191,7 +191,7 @@ En orden, en `kmain`:
   `PortixBootInfo` (`drivers/storage/ramdisk.rs:455`). Cada bloque escrito se copia también al disco
   de persistencia si hay uno (`drivers/storage/ramdisk.rs:410-444`).
 - **NVMe** (`drivers/storage/nvme.rs`). Inicializa el controlador y sus colas al arrancar
-  (`main.rs:318`, `drivers/storage/nvme.rs:393`) y busca sus namespaces activos, hasta 4
+  (`main.rs:319`, `drivers/storage/nvme.rs:393`) y busca sus namespaces activos, hasta 4
   (`drivers/storage/nvme/init.rs:238`). Desde T-209 cada uno es un disco del registro, `NvmeDisk`
   (`drivers/storage/nvme.rs:403`, `drivers/storage/nvme.rs:483`): `/dev/nvme<c>n<n>` y sus
   particiones, mayor 259 con menores fijos 16·i+p (Linux los da dinámicos). Puede llevar la raíz y
@@ -211,7 +211,7 @@ En orden, en `kmain`:
   compactar.
 - **Esquema A/B** (`drivers/storage/ab_slot.rs:1-30`). El registro vive en los últimos 4 sectores del
   disco primario, con dos copias de la cabecera. `init_boot` cuenta el intento antes de montar
-  (`main.rs:419`). En un disco sin la distribución de Portix no escribe nada
+  (`startup/storage.rs:29`). En un disco sin la distribución de Portix no escribe nada
   (`drivers/storage/ab_slot.rs:276-285`).
 - **Instalador** (`drivers/storage/installer.rs:1-18`, orden `install`,
   `console/terminal/commands/mod.rs:518`). Copia el área de arranque de `portix.img` tal cual. Después

@@ -5,7 +5,6 @@
 kernel/src/bootinfo.rs: direccion_fisica
 kernel/src/console/terminal/commands/consola.rs: BARRA_H ECO_RETROCESO MAX_FILAS NoHay PALETA16 PASOS_CONSOLA PID_PRUEBA Pantalla Sesion Subir aguja al_dia al_escritorio alimentar cambios ceder_pantalla celda cmd_escritorio cmd_test_consola con_estado contiene en_modo_grafico escribir escritorio fila filas grafico init_vivo linea_pantalla modo_grafico nombre nueva nuevo pantalla_vt paso pintar_pendiente pixeles prompt_pantalla soltar_pantalla superados texto texto_fila tomar_respuesta verificar visto
 kernel/src/console/terminal/commands/debug.rs: NOMBRES nombre separador
-kernel/src/console/terminal/commands/disk.rs: existe lista modo new_text_contrato nodo nombre par par_len separador tipo tipo_s tipo_str
 kernel/src/console/terminal/commands/fun.rs: separador
 kernel/src/console/terminal/commands/install.rs: cmd_lineas cmd_persistencia lineas separador texto volcar
 kernel/src/console/terminal/commands/mod.rs: VolcarAlSalir _volcar cmd_escritorio cmd_fecha cmd_lineas cmd_persistencia cmd_test_consola consola edad informes linea lineas medir orden_depuracion orden_dmesg recibidos ruta texto tipo
@@ -13,12 +12,12 @@ kernel/src/console/terminal/commands/system.rs: cmd_fecha libres pico respaldo s
 kernel/src/console/terminal/editor.rs: new_text_contrato ruta
 kernel/src/console/terminal/mod.rs: ECO_RETROCESO a_pantalla ejecutar_linea escribir guardar_en_anillo input_rechazados linea_pantalla mostrar_prompt prompt_pantalla separador sgr_de titulo
 kernel/src/elf.rs: huella_imagen register_for_pid_con_huella
-kernel/src/graphics/driver/framebuffer.rs: _linea write_at_transparente
-kernel/src/main.rs: NoHay Pantalla Sesion TablaPaginasBoot _linea a_la_consola al_escritorio aplicar_interruptor bloque bytes_serie caja controlador disco editor_abierto en_modo_grafico escritorio espacio guardar_arranque iniciar_consola invalidar marcar_escritorio_listo mostrar_prompt origen pintar_pendiente sectores sesion silicio tabla_ok tabla_va traducido tramas ultima_actividad verificar_mitad_superior vigilar
+kernel/src/graphics/driver/framebuffer.rs: _linea
+kernel/src/main.rs: NoHay Pantalla Sesion TablaPaginasBoot _linea a_la_consola al_escritorio bytes_serie editor_abierto en_modo_grafico escritorio guardar_arranque iniciar_consola invalidar marcar_escritorio_listo mostrar_prompt pintar_pendiente sesion silicio tabla_ok tabla_va traducido tramas ultima_actividad verificar_mitad_superior vigilar
 kernel/src/process/scheduler.rs: IRQ0_HUECO_NUEVO IRQ0_SITIO_RIP
 kernel/src/system/autocomprobacion.rs: alto coherente entregadas fisica muestras muestras_profiler tuberias_en_uso
 kernel/src/system/bench.rs: FICHERO_LECTURA Medidas TSC_ESCRITORIO ULTIMAS arranque arranque_ms cache_aciertos cache_fallos heap_libre_kib heap_usado_kib heap_vivas leido libre libres lineas marcar_escritorio_listo marcos_usados_kib medir pasada pico ram_fija_kib ram_pico_kib ram_usada_kib segunda ultimas
-kernel/src/system/devsuite.rs: LINUX_FALLBACKS_FUERA_DE_MAPA TRACE_FILTRO_PID TRACE_RET_DESCONOCIDO entrada filtro muestras_profiler nombre nombre_traza nombres_linux peso
+kernel/src/system/devsuite.rs: LINUX_FALLBACKS_FUERA_DE_MAPA TRACE_FILTRO_PID TRACE_RET_DESCONOCIDO entrada muestras_profiler nombre nombre_traza nombres_linux
 kernel/src/system/dmesg.rs: RUTA_INTERRUPTOR RUTA_LOG aplicar_interruptor bruto datos escritos guardar_arranque lineas orden_depuracion orden_dmesg perdidos texto
 kernel/src/system/mod.rs: nombres_linux recuperacion
 kernel/src/system/nombres_linux.rs: NOMBRES nombre

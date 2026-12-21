@@ -26,8 +26,8 @@ class Pruebas(unittest.TestCase):
         self.assertFalse(v.resultado_vm(self.texto_vm("control-madvise", cuerpo=cuerpo), "control-madvise")[0])
 
     def test_errno_ajeno_no_cuenta(self):
-        cuerpo = "\n".join(v.lineas_esperadas("usuario")).replace("errno=14", "errno=13")
-        self.assertFalse(v.resultado_vm(self.texto_vm("usuario", cuerpo=cuerpo), "usuario")[0])
+        cuerpo = "\n".join(v.lineas_esperadas("user")).replace("errno=14", "errno=13")
+        self.assertFalse(v.resultado_vm(self.texto_vm("user", cuerpo=cuerpo), "user")[0])
 
     def test_hijo_no_sustituye_salida_del_lider(self):
         texto = self.texto_vm("fork").replace("PROC: exit PID=7", "PROC: exit PID=8")
@@ -48,8 +48,8 @@ class Pruebas(unittest.TestCase):
         self.assertFalse(v.resultado_vm(self.texto_vm("fixed", cuerpo="\n".join(lineas)), "fixed")[0])
 
     def test_error_adicional_falla(self):
-        cuerpo = "\n".join(v.lineas_esperadas("usuario")) + "\n[T035-ERROR] otra cosa"
-        self.assertFalse(v.resultado_vm(self.texto_vm("usuario", cuerpo=cuerpo), "usuario")[0])
+        cuerpo = "\n".join(v.lineas_esperadas("user")) + "\n[T035-ERROR] otra cosa"
+        self.assertFalse(v.resultado_vm(self.texto_vm("user", cuerpo=cuerpo), "user")[0])
 
     def test_control_no_acepta_pass(self):
         cuerpo = "\n".join(v.lineas_esperadas("control-fixed")) + "\n[T035] PASS modo=control-fixed"
@@ -60,37 +60,37 @@ class Pruebas(unittest.TestCase):
         self.assertEqual(v.resultado_vm(t, "munmap")[:2], (False, True))
 
     def test_perezosa_no_acepta_maperr_por_accerr(self):
-        texto = self.texto_vm("perezosa").replace("senal=11 codigo=2", "senal=11 codigo=1")
-        self.assertFalse(v.resultado_vm(texto, "perezosa")[0])
+        texto = self.texto_vm("lazy").replace("senal=11 codigo=2", "senal=11 codigo=1")
+        self.assertFalse(v.resultado_vm(texto, "lazy")[0])
 
     def test_perezosa_exige_restauracion(self):
-        texto = self.texto_vm("perezosa").replace("fase=restauracion inicial=0 nueva=77", "fase=restauracion inicial=1 nueva=77")
-        self.assertFalse(v.resultado_vm(texto, "perezosa")[0])
+        texto = self.texto_vm("lazy").replace("fase=restauracion inicial=0 nueva=77", "fase=restauracion inicial=1 nueva=77")
+        self.assertFalse(v.resultado_vm(texto, "lazy")[0])
 
     def test_control_hueco_no_confunde_accerr(self):
-        texto = self.texto_vm("control-perezosa-desmapeada").replace("codigo:1,faltas:1", "codigo:2,faltas:1")
-        self.assertFalse(v.resultado_vm(texto, "control-perezosa-desmapeada")[0])
+        texto = self.texto_vm("control-lazy-unmapped").replace("codigo:1,faltas:1", "codigo:2,faltas:1")
+        self.assertFalse(v.resultado_vm(texto, "control-lazy-unmapped")[0])
 
     def test_pila_creciente_exige_crecimiento(self):
-        cuerpo = "\n".join(v.lineas_esperadas("pila-creciente")[:-1])
-        self.assertFalse(v.resultado_vm(self.texto_vm("pila-creciente", cuerpo=cuerpo), "pila-creciente")[0])
+        cuerpo = "\n".join(v.lineas_esperadas("growing-stack")[:-1])
+        self.assertFalse(v.resultado_vm(self.texto_vm("growing-stack", cuerpo=cuerpo), "growing-stack")[0])
 
     def test_pila_protegida_no_acepta_maperr(self):
-        texto = self.texto_vm("pila-protegida").replace("senal=11 codigo=2", "senal=11 codigo=1")
-        self.assertFalse(v.resultado_vm(texto, "pila-protegida")[0])
+        texto = self.texto_vm("guarded-stack").replace("senal=11 codigo=2", "senal=11 codigo=1")
+        self.assertFalse(v.resultado_vm(texto, "guarded-stack")[0])
 
     def test_pila_control_no_acepta_lectura(self):
-        texto = self.texto_vm("control-pila-accesible").replace("observado=valor:0,codigo:0", "observado=valor:77,codigo:0")
-        self.assertFalse(v.resultado_vm(texto, "control-pila-accesible")[0])
+        texto = self.texto_vm("control-stack-accessible").replace("observado=valor:0,codigo:0", "observado=valor:77,codigo:0")
+        self.assertFalse(v.resultado_vm(texto, "control-stack-accessible")[0])
 
     def test_protegida_materializada_no_acepta_lectura(self):
-        texto = self.texto_vm("protegida-materializada").replace(
+        texto = self.texto_vm("guarded-materialized").replace(
             "fase=lectura-prohibida senal=11 codigo=2 faltas=1 direccion=correcta", "fase=lectura-prohibida valor:77,codigo:0")
-        self.assertFalse(v.resultado_vm(texto, "protegida-materializada")[0])
+        self.assertFalse(v.resultado_vm(texto, "guarded-materialized")[0])
 
     def test_protegida_materializada_exige_contenido(self):
-        texto = self.texto_vm("protegida-materializada").replace("fase=restauracion inicial=77 nueva=88", "fase=restauracion inicial:0 nueva=88")
-        self.assertFalse(v.resultado_vm(texto, "protegida-materializada")[0])
+        texto = self.texto_vm("guarded-materialized").replace("fase=restauracion inicial=77 nueva=88", "fase=restauracion inicial:0 nueva=88")
+        self.assertFalse(v.resultado_vm(texto, "guarded-materialized")[0])
 
     def test_modo_ajeno_lanza_error(self):
         with self.assertRaises(ValueError):

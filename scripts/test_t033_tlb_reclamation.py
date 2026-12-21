@@ -442,7 +442,7 @@ class FatalExceptionExit(unittest.TestCase):
         self.assertIn('try_recover_ring3(reason, dr6, crate::process::signals::SIGTRAP)', isr)
 
     def test_probe_requires_real_cpu_entry_and_successor_checks(self):
-        fixture = (ROOT / 'scripts/sondas/t033_exec_lifecycle.rs').read_text()
+        fixture = (ROOT / 'scripts/guest_probes/t033_exec_lifecycle.rs').read_text()
         self.assertEqual(fixture.count('asm!("ud2", options(noreturn))'), 2)
         runner = (ROOT / 'scripts/probe_t033_exec_lifecycle.py').read_text()
         self.assertIn('text.count("[R3-EXC] invalid_opcode") == 2', runner)
@@ -485,7 +485,7 @@ class ExitContractNegativeProbe(unittest.TestCase):
         self.assertIn('process_exit without exclusive retirement or stack handoff', runner)
         self.assertIn('[T033-EXIT-CONTRACT-TRIGGER]', runner)
         self.assertIn('exit-contract-negative-serial.log', runner)
-        fixture = (ROOT / 'scripts/sondas/t033_exec_lifecycle.rs').read_text()
+        fixture = (ROOT / 'scripts/guest_probes/t033_exec_lifecycle.rs').read_text()
         self.assertIn('if mode == "exit-contract"', fixture)
         self.assertIn('syscall(500)', fixture)
 

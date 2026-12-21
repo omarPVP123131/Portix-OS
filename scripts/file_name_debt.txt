@@ -2,30 +2,4 @@
 # «ruta: palabras». Solo baja: un fichero nuevo, o renombrado, con una palabra en español en su nombre o
 # en el de sus directorios hace fallar scripts/code_order.py. Salen con --actualizar-deuda cuando su zona
 # los renombra (T-266, T-269 … T-272, T-281). No se edita a mano para añadir.
-scripts/pcc_prueba.c: prueba
-scripts/pcc_prueba2.c: prueba
-scripts/pcc_prueba3.c: prueba
-scripts/prueba_t001.sh: prueba
-scripts/prueba_t002.sh: prueba
-scripts/prueba_t003.sh: prueba
-scripts/prueba_t004.sh: prueba
-scripts/prueba_t004b.sh: prueba
-scripts/prueba_t004c.sh: prueba
-scripts/prueba_t013.sh: prueba
-scripts/prueba_t015.sh: prueba
-scripts/prueba_t1.sh: prueba
-scripts/prueba_t1b.sh: prueba
-scripts/prueba_tcc.c: prueba
-scripts/sondas/t005_hilos.c: sondas hilos
-scripts/sondas/t007_rust.rs: sondas
-scripts/sondas/t008_nasm.asm: sondas
-scripts/sondas/t009_python.py: sondas
-scripts/sondas/t015_sueno.rs: sondas sueno
-scripts/sondas/t017_exec_hilo.c: sondas hilo
-scripts/sondas/t018_futex_pi.c: sondas
-scripts/sondas/t028_reloj.rs: sondas reloj
-scripts/sondas/t033_exec_lifecycle.rs: sondas
-scripts/sondas/t033_smp.rs: sondas
-scripts/sondas/t034_exit_group.rs: sondas
-scripts/sondas/t035_memoria.rs: sondas memoria
-scripts/sondas/t237_iconv.c: sondas
+

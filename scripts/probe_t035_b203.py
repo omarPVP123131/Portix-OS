@@ -24,8 +24,8 @@ else:
     from checks_t035_memory import MODOS, NOMBRE, resultado_vm
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARIO = ROOT / "build/packages/t035_memoria"
-FUENTE = ROOT / "scripts/sondas/t035_memoria.rs"
+BINARIO = ROOT / "build/packages/t035_memory"
+FUENTE = ROOT / "scripts/guest_probes/t035_memory.rs"
 
 
 def seleccionar_modos(cadena):
@@ -121,7 +121,7 @@ def ejecutar_en_vm(r, modos, limite):
     if not ok:
         return [], False
     tam = BINARIO.stat().st_size
-    if not r.execute_and_verify(f"run curl -o {NOMBRE} http://10.0.2.2:8000/t035_memoria",
+    if not r.execute_and_verify(f"run curl -o {NOMBRE} http://10.0.2.2:8000/t035_memory",
                                 f"guardado exitosamente en '{NOMBRE}' ({tam} bytes)",
                                 "T-035: fixture Rust descargado al ext2", timeout=45):
         return [], False

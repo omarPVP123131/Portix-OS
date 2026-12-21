@@ -25,7 +25,7 @@ else:
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARIO = ROOT / "build/packages/t033_smp"
-FUENTE = ROOT / "scripts/sondas/t033_smp.rs"
+FUENTE = ROOT / "scripts/guest_probes/t033_smp.rs"
 
 
 def probar(r, modo, limite=25):

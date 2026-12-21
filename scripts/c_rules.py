@@ -45,7 +45,7 @@ TERCEROS = {
 }
 # (fichero, regla) → motivo por el que se admite.
 EXCEPCIONES = {
-    ("scripts/pcc_prueba.c", "cadena-sin-limite"):
+    ("scripts/guest_tests/test_pcc.c", "cadena-sin-limite"):
         "prueba del compilador invitado PCC: su runtime (PRELUDIO de portix-cc) trae strcpy y no "
         "strncpy, snprintf ni memcpy; el origen es un literal de 10 bytes en un bloque de 64",
 }

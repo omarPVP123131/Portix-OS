@@ -1,6 +1,6 @@
 // T-035: ciclo de vida de páginas anónimas tras PROT_NONE. Sólo ABI Linux x86-64.
 // Compilar: rustc -O -C target-feature=+crt-static -C strip=symbols
-//           scripts/sondas/t035_memoria.rs -o build/packages/t035_memoria
+//           scripts/guest_probes/t035_memory.rs -o build/packages/t035_memory
 // Los modos control-* omiten deliberadamente una operación y DEBEN salir 1.
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
@@ -382,11 +382,11 @@ fn main() {
     let modo = args.first().map(String::as_str).unwrap_or("");
     if args.len() != 1 || !matches!(modo, "control-munmap" | "munmap" | "control-fixed" | "fixed" |
         "control-fork" | "fork" | "control-madvise" | "madvise" | "control-madvise-ro" | "madvise-ro" |
-        "control-madvise-rw" | "madvise-rw" | "control-usuario" | "usuario" | "usuario-lectura" |
-        "control-pipe" | "pipe-invalida" | "control-socket" | "socket-invalido" |
-        "control-pipe-parcial" | "pipe-parcial" | "control-socket-parcial" | "socket-parcial" |
-        "perezosa" | "control-perezosa-accesible" | "control-perezosa-desmapeada" |
-        "pila-protegida" | "control-pila-accesible" | "pila-creciente" | "protegida-materializada") {
+        "control-madvise-rw" | "madvise-rw" | "control-user" | "user" | "user-read" |
+        "control-pipe" | "pipe-invalid" | "control-socket" | "socket-invalid" |
+        "control-pipe-partial" | "pipe-partial" | "control-socket-partial" | "socket-partial" |
+        "lazy" | "control-lazy-accessible" | "control-lazy-unmapped" |
+        "guarded-stack" | "control-stack-accessible" | "growing-stack" | "guarded-materialized") {
         eprintln!("[T035-ERROR] modo inválido"); process::exit(2);
     }
     println!("[T035] modo={modo} inicio");
@@ -403,24 +403,24 @@ fn main() {
         "madvise-ro" => descartar(modo, false, PROT_READ),
         "control-madvise-rw" => descartar(modo, true, PROT_RW),
         "madvise-rw" => descartar(modo, false, PROT_RW),
-        "control-usuario" => bufer_usuario(modo, true, false),
-        "usuario" => bufer_usuario(modo, false, false),
-        "usuario-lectura" => bufer_usuario(modo, false, true),
+        "control-user" => bufer_usuario(modo, true, false),
+        "user" => bufer_usuario(modo, false, false),
+        "user-read" => bufer_usuario(modo, false, true),
         "control-pipe" => escritura_invalida(modo, true, false, false),
-        "pipe-invalida" => escritura_invalida(modo, false, false, false),
+        "pipe-invalid" => escritura_invalida(modo, false, false, false),
         "control-socket" => escritura_invalida(modo, true, true, false),
-        "socket-invalido" => escritura_invalida(modo, false, true, false),
-        "control-pipe-parcial" => escritura_invalida(modo, true, false, true),
-        "pipe-parcial" => escritura_invalida(modo, false, false, true),
-        "control-socket-parcial" => escritura_invalida(modo, true, true, true),
-        "socket-parcial" => escritura_invalida(modo, false, true, true),
-        "perezosa" => reserva_perezosa(modo, 0, false),
-        "control-perezosa-accesible" => reserva_perezosa(modo, 1, false),
-        "control-perezosa-desmapeada" => reserva_perezosa(modo, 2, false),
-        "pila-protegida" => reserva_perezosa(modo, 0, true),
-        "control-pila-accesible" => reserva_perezosa(modo, 1, true),
-        "pila-creciente" => pila_creciente(modo),
-        "protegida-materializada" => protegida_materializada(modo),
+        "socket-invalid" => escritura_invalida(modo, false, true, false),
+        "control-pipe-partial" => escritura_invalida(modo, true, false, true),
+        "pipe-partial" => escritura_invalida(modo, false, false, true),
+        "control-socket-partial" => escritura_invalida(modo, true, true, true),
+        "socket-partial" => escritura_invalida(modo, false, true, true),
+        "lazy" => reserva_perezosa(modo, 0, false),
+        "control-lazy-accessible" => reserva_perezosa(modo, 1, false),
+        "control-lazy-unmapped" => reserva_perezosa(modo, 2, false),
+        "guarded-stack" => reserva_perezosa(modo, 0, true),
+        "control-stack-accessible" => reserva_perezosa(modo, 1, true),
+        "growing-stack" => pila_creciente(modo),
+        "guarded-materialized" => protegida_materializada(modo),
         _ => false,
     };
     println!("[T035] modo={modo} fin");

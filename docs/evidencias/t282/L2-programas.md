@@ -124,8 +124,27 @@ CHANGELOG y la fila de RFC-0026. `code_order.py --actualizar-deuda` baja la deud
 
 ## Prueba
 
-PENDIENTE_PRUEBA
+- La imagen se construye (`build.py --no-run`, rc 0): copia `/bin/parallel` y `/bin/recovery`, y en `kernel.bin` están
+  `serial_trace`, `life_profile`, `irq1_with_lock`, `irq1_with_table`, `overflow_stack` y `recovery`, y ya no
+  `perfil_vida`, `irq1_con`, `desbordar_pila` ni `recuperacion`. En los binarios de `curl`, `portix-bench`, `abi-linux` y
+  `recovery` están `--with-local-server=`, `preemption`, `wm-keyboard`, `random-child` y `recovery> `.
+- `check_repo` pasa: 913 pruebas del anfitrión, entre ellas `test_probe_t023` (el nodo `serial_trace`),
+  `test_t058_border_host`, `test_t229_keyboard_host`, `test_t251_kernel_stack_guard` y `test_no_false_banners`; la
+  deuda de nombres de fichero baja de 29 a 27.
+- Suite completa en la CI, run 50882089317 (`cef2f63`): cinco trozos en verde y el trozo ecosistema con 2771 de 2772. La
+  única caída es T-025 E3c («el AP 1 arrancó ≥ 1 proceso y volvió a su bucle ocioso ≥ 1 vez»: `nucleo1: arrancados=1 vueltas_ocioso=0`),
+  la comprobación inestable que sigue T-275 y que no depende de ningún nombre. Todo lo que la parte 2 cambió pasó en
+  esa run: `run parallel 2 40`, `smp`, la consola de `/bin/recovery` desde el menú (`persistence` y `exit`) y su
+  asistente (`confirm`), `portix-wm --session`, `rm /var/lib/portix/help-seen`, `init --keyboard`, las opciones nuevas
+  de `curl`, `portix-bench keys` y `wm-keyboard`, `abi-linux privileged|clock|random|border`, `vdso-check adjust`,
+  `httpd … all`, `echo overflow_stack > /proc/dbg` y `/proc/sys/portix/serial_trace`; `test_posix` abre `/dev/recovery`
+  (TEST 5030 y 5031), escribe `irq1_with_lock` e `irq1_with_table` en `/proc/ipc` y lanza `portix-wl --simulate-wm`.
+- Sin permiso para relanzar un job de la CI, la parte 2 no se certifica con su propia run: la certifica la run de la
+  parte 3, que contiene su código ([`L3-invitado.md`](L3-invitado.md)).
 
 ## Resultado
 
-PENDIENTE_RESULTADO
+- Los programas de `userland/`, sus subórdenes y opciones, `/dev/recovery` y los nodos de control del núcleo solo
+  aceptan nombres en inglés.
+- Mismo número de comprobaciones (ESPERADAS 3305). La run de la parte 2 dio 3304/3305 por T-275; la certificación
+  es la de la parte 3.

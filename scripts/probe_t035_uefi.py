@@ -28,8 +28,8 @@ from image_paths import copia_privada, dentro_de_dist  # noqa: E402
 from probe_ata_b203 import sha256  # noqa: E402
 from checks_t035_memory import MODOS, NOMBRE, resultado_vm  # noqa: E402
 
-BINARIO = ROOT / "build/packages/t035_memoria"
-FUENTE = ROOT / "scripts/sondas/t035_memoria.rs"
+BINARIO = ROOT / "build/packages/t035_memory"
+FUENTE = ROOT / "scripts/guest_probes/t035_memory.rs"
 UEFI = ROOT / "build/dist/portix.img"
 BIOS = ROOT / "build/dist/portix.img"
 # Etiqueta del firmware en curso: la misma batería se ejecuta en ambos.
@@ -153,8 +153,8 @@ def probar(vm, modo, limite):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--modos", default="protegida-materializada,pila-protegida,fork,"
-                                       "perezosa,control-perezosa-desmapeada,pila-creciente")
+    ap.add_argument("--modos", default="guarded-materialized,guarded-stack,fork,"
+                                       "lazy,control-lazy-unmapped,growing-stack")
     ap.add_argument("--limite", type=int, default=25)
     ap.add_argument("--transporte", choices=("inyeccion", "red"), default="inyeccion")
     ap.add_argument("--firmware", choices=("uefi", "bios"), default="uefi",

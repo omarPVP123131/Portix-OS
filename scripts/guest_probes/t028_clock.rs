@@ -8,14 +8,14 @@
 //
 // Este fixture mide eso desde fuera, sin creerle a nadie:
 //   * `base`  — mide la frecuencia del reloj (ticks por segundo).
-//   * `reloj` — deja dos hijos durmiendo (procesos Blocked con plazo, que es el
+//   * `clock` — deja dos hijos durmiendo (procesos Blocked con plazo, que es el
 //               estado del `curl` de T-028) y el padre imprime `ticks` cada
 //               100 ms. El ANFITRIÓN pone la hora: si el número de `ticks` se
 //               repite durante segundos de pared, el reloj está parado; si las
 //               líneas dejan de llegar, el que se colgó es el que duerme.
 //
 // Compilar: rustc -O -C target-feature=+crt-static -C strip=symbols \
-//           scripts/sondas/t028_reloj.rs -o build/packages/t028_reloj
+//           scripts/guest_probes/t028_clock.rs -o build/packages/t028_clock
 use std::time::Duration;
 
 fn ticks() -> Option<u64> {
@@ -46,7 +46,7 @@ fn main() {
             }
             println!("[T028-BASE-PASS] el reloj avanza con el sistema recien arrancado");
         }
-        "reloj" => {
+        "clock" => {
             let n: usize = std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(30);
             // Dos hijos durmiendo 60 s: Blocked con plazo, como el `curl` de T-028.
             let mut hijos = Vec::new();

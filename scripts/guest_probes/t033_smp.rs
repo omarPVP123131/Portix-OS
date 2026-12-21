@@ -1,7 +1,7 @@
 // T-033: observaciones reales desde un hilo fijado a la segunda CPU.
 // La prueba no afirma haber identificado marcos físicos ni haber agotado las carreras SMP.
 // Compilación: rustc -O -C target-feature=+crt-static -C strip=symbols
-//              scripts/sondas/t033_smp.rs -o build/packages/t033_smp
+//              scripts/guest_probes/t033_smp.rs -o build/packages/t033_smp
 // Los controles omiten DELIBERADAMENTE munmap/mprotect y deben salir con 1.
 use std::ffi::c_void;
 use std::io::{self, Write};
@@ -239,7 +239,7 @@ fn leer_lider(dir: *mut c_void) -> Lectura {
 }
 
 fn pausa_marcos(modo: &str, fase: &str, a: *mut c_void, b: *mut c_void, c: *mut c_void) {
-    if modo != "marcos" { return; }
+    if modo != "frames" { return; }
     // Ventana de observación, no control de la corrección: el ejecutor pausa
     // QEMU por QMP y lee las tablas del CR3 a través de memoria física.
     println!("[T033-MARCOS] fase={fase} a=0x{:x} b=0x{:x} c=0x{:x}", a as usize, b as usize, c as usize);
@@ -360,8 +360,8 @@ fn probar_proteccion_local(modo: &str, control: bool) -> bool {
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let modo = args.first().map(String::as_str).unwrap_or("");
-    if args.len() != 1 || !matches!(modo, "munmap" | "control-munmap" | "proteccion" | "control-proteccion" | "marcos" | "proteccion-local" | "control-proteccion-local") {
-        eprintln!("[T033-SMP-ERROR] uso: t033_smp munmap|control-munmap|proteccion|control-proteccion|marcos|proteccion-local|control-proteccion-local"); process::exit(2);
+    if args.len() != 1 || !matches!(modo, "munmap" | "control-munmap" | "protection" | "control-protection" | "frames" | "protection-local" | "control-protection-local") {
+        eprintln!("[T033-SMP-ERROR] uso: t033_smp munmap|control-munmap|protection|control-protection|frames|protection-local|control-protection-local"); process::exit(2);
     }
     if !instalar_manejador() || !fijar_lider() { eprintln!("[T033-SMP-ERROR] modo={modo} manejador o CPU líder falló"); process::exit(3); }
     let tid = match crear_trabajador() { Some(t) => t, None => { eprintln!("[T033-SMP-ERROR] modo={modo} trabajador CPU 1 falló"); process::exit(4); } };
@@ -370,11 +370,11 @@ fn main() {
     let ok = match modo {
         "munmap" => probar_munmap(modo, false),
         "control-munmap" => probar_munmap(modo, true),
-        "proteccion" => probar_proteccion(modo, false),
-        "control-proteccion" => probar_proteccion(modo, true),
-        "marcos" => probar_munmap(modo, false),
-        "proteccion-local" => probar_proteccion_local(modo, false),
-        "control-proteccion-local" => probar_proteccion_local(modo, true),
+        "protection" => probar_proteccion(modo, false),
+        "control-protection" => probar_proteccion(modo, true),
+        "frames" => probar_munmap(modo, false),
+        "protection-local" => probar_proteccion_local(modo, false),
+        "control-protection-local" => probar_proteccion_local(modo, true),
         _ => false,
     };
     PARAR.store(true, Ordering::SeqCst);

@@ -8,7 +8,7 @@
  *   padre: crea 3 hilos. Los hilos 1 y 3 estan OCUPADOS (bucle sin fin, asi
  *          es probable que ocupen otra CPU y haya que matarlos con SIGKILL
  *          desde fuera). El hilo 2 espera 50 ms y hace execve de este mismo
- *          binario con argv[1]="hijo" y T017_PID=<getpid()> en el entorno.
+ *          binario con argv[1]="child" y T017_PID=<getpid()> en el entorno.
  *          main hace pthread_join del hilo 2 (dormido en un futex).
  *   hijo:  comprueba getpid()==T017_PID (el PID se conservo aunque exec lo
  *          hizo un hilo), gettid()==getpid() (es el lider), que no quedan
@@ -63,7 +63,7 @@ static void *hilo_exec(void *a) {
     setenv("T017_TID", tid_s, 1);
     printf("T017-0: execve desde el hilo tid=%s (pid=%s, ocupado=%" PRIu64 ", nproc=%ld, cpu=%d)\n", tid_s, pid_s, ocupado, nproc, cpu);
     fflush(stdout);
-    char *argv2[] = { ruta, "hijo", NULL };
+    char *argv2[] = { ruta, "child", NULL };
     execv(ruta, argv2);
     printf("T017-FAIL: execv fallo: %s (errno %d)\n", strerror(errno), errno);
     fflush(stdout);
@@ -114,7 +114,7 @@ static int hijo(void) {
 
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
-    if (argc > 1 && strcmp(argv[1], "hijo") == 0) return hijo();
+    if (argc > 1 && strcmp(argv[1], "child") == 0) return hijo();
     snprintf(ruta, sizeof ruta, "%s", argv[0]);
     pthread_t h1, h2, h3;
     pthread_create(&h1, NULL, hilo_ocupado, NULL);

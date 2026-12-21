@@ -9,7 +9,7 @@ nombrarían los demás. Aquí se comprueba sobre un directorio de prueba:
 - que las líneas `alias` y los comentarios no cuentan como módulos.
 
 Que iconv convierte de verdad con lo que queda lo prueba la suite dentro de Portix
-(`scripts/sondas/t237_iconv.c`, sección T-004 de `headless_runner.py`).
+(`scripts/guest_probes/t237_iconv.c`, sección T-004 de `headless_runner.py`).
 """
 from __future__ import annotations
 

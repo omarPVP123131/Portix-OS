@@ -3,8 +3,8 @@
 import re
 
 NOMBRE = "/usr/local/t033smp"
-MODOS = ("control-munmap", "munmap", "control-proteccion", "proteccion")
-MODOS_ADICIONALES = ("control-proteccion-local", "proteccion-local", "marcos")
+MODOS = ("control-munmap", "munmap", "control-protection", "protection")
+MODOS_ADICIONALES = ("control-protection-local", "protection-local", "frames")
 
 
 def lineas_esperadas(modo):
@@ -12,7 +12,7 @@ def lineas_esperadas(modo):
         raise ValueError("modo inválido")
     prefijo = f"[T033-SMP] modo={modo} "
     lineas = [prefijo + "inicio cpu_lider=0 cpu_ap=1 paginas=1"]
-    if modo in ("munmap", "control-munmap", "marcos"):
+    if modo in ("munmap", "control-munmap", "frames"):
         lineas.append(prefijo + "fase=presente valor=49")
         if modo == "control-munmap":
             lineas.append("[T033-SMP-ERROR] modo=control-munmap fase=desmapeada esperado=senal:11,codigo:1 observado=valor:49,codigo:0,faltas:0")
@@ -20,17 +20,17 @@ def lineas_esperadas(modo):
             lineas.extend((prefijo + "fase=desmapeada senal=11 codigo=1 direccion=correcta faltas=1",
                            prefijo + "fase=remapeada inicial=0 nueva=90 candidata=183 aislada=si",
                            prefijo + "fase=remapeo-directo inicial=0 nueva=109 candidatas=183,195 aisladas=si"))
-    elif modo in ("proteccion-local", "control-proteccion-local"):
+    elif modo in ("protection-local", "control-protection-local"):
         lineas.append(prefijo + "fase=presente-local valor=77")
-        if modo == "control-proteccion-local":
-            lineas.append("[T033-SMP-ERROR] modo=control-proteccion-local fase=protegida-local esperado=senal:11,codigo:2 observado=valor:77,codigo:0,faltas:0")
+        if modo == "control-protection-local":
+            lineas.append("[T033-SMP-ERROR] modo=control-protection-local fase=protegida-local esperado=senal:11,codigo:2 observado=valor:77,codigo:0,faltas:0")
         else:
             lineas.extend((prefijo + "fase=protegida-local senal=11 codigo=2 direccion=correcta faltas=1",
                            prefijo + "fase=restaurada-local valor=77"))
     else:
         lineas.append(prefijo + "fase=presente valor=77")
-        if modo == "control-proteccion":
-            lineas.append("[T033-SMP-ERROR] modo=control-proteccion fase=protegida esperado=senal:11,codigo:2 observado=valor:77,codigo:0,faltas:0")
+        if modo == "control-protection":
+            lineas.append("[T033-SMP-ERROR] modo=control-protection fase=protegida esperado=senal:11,codigo:2 observado=valor:77,codigo:0,faltas:0")
         else:
             lineas.extend((prefijo + "fase=protegida senal=11 codigo=2 direccion=correcta faltas=1",
                            prefijo + "fase=restaurada valor=77"))

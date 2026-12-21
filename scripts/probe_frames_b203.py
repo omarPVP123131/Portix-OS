@@ -88,7 +88,7 @@ def informar_captura(fase, cr3, direcciones, captura):
 def probar_marcos(r, limite=40):
     inicio = r.get_log_len()
     t0 = time.monotonic()
-    r.send_command("run /usr/local/t033smp marcos")
+    r.send_command("run /usr/local/t033smp frames")
     capturas = {}
     direcciones_iniciales = None
     cr3_inicial = None
@@ -139,7 +139,7 @@ def probar_marcos(r, limite=40):
     while time.monotonic() - t0 < limite:
         with r.log_lock:
             texto = r.log[inicio:]
-        ok_sonda, terminado, detalle_sonda = resultado_smp(texto, "marcos")
+        ok_sonda, terminado, detalle_sonda = resultado_smp(texto, "frames")
         if terminado or r.proc is None or r.proc.poll() is not None:
             break
         time.sleep(0.05)
@@ -182,14 +182,14 @@ def ejecutar_en_vm(r):
                                 "T-033 MARCOS: fixture Rust descargado", timeout=45):
         return [], False
     resultados = []
-    for modo in ("control-proteccion-local", "proteccion-local"):
+    for modo in ("control-protection-local", "protection-local"):
         ok, listo = base.probar(r, modo, limite=25)
         resultados.append((modo, ok))
         if not listo:
             print("[INCOMPLETA] Consola ocupada; no se inspeccionan marcos", flush=True)
             return resultados, True
     ok, _ = probar_marcos(r)
-    resultados.append(("marcos", ok))
+    resultados.append(("frames", ok))
     return resultados, True
 
 

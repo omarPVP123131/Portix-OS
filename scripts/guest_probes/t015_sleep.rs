@@ -12,7 +12,7 @@
 // autoengaña ni el núcleo se esconde.
 //
 // Compilar: rustc -O -C target-feature=+crt-static -C strip=symbols \
-//           scripts/sondas/t015_sueno.rs -o build/packages/t015_sueno
+//           scripts/guest_probes/t015_sleep.rs -o build/packages/t015_sleep
 use std::time::{Duration, Instant};
 
 fn campo(linea: &str, clave: &str) -> Option<u64> {

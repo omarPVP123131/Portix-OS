@@ -27,8 +27,8 @@ class Inventario(unittest.TestCase):
         # formas que se comprueban (el array `raw=(…)` y una orden partida con «\\»).
         self.escribir(GUION_SH, "#!/bin/bash\nCC=${CC:-gcc}\n"
                       "raw=(-O2 -static -nostdlib -Wall -Wextra -Werror)\n"
-                      'compile_raw() { "$CC" "${raw[@]}" -o "build/$1" "scripts/sondas/$1.c"; }\n'
-                      '"$CC" -O2 -Wall -Wextra -Werror -o build/a scripts/sondas/a.c\n')
+                      'compile_raw() { "$CC" "${raw[@]}" -o "build/$1" "scripts/guest_probes/$1.c"; }\n'
+                      '"$CC" -O2 -Wall -Wextra -Werror -o build/a scripts/guest_probes/a.c\n')
         self.guiones = mock.patch.object(c, "GUIONES_SHELL", (GUION_SH,))
         self.guiones.start()
 
@@ -56,20 +56,20 @@ class Inventario(unittest.TestCase):
         self.assertEqual(c.comprobar_guiones_py(self.tmp), [])
 
     def test_c_nuevo_fuera_del_inventario_falla(self):
-        self.escribir("scripts/sondas/t999_nueva.c", "int main(void){return 0;}\n")
+        self.escribir("scripts/guest_probes/t999_nueva.c", "int main(void){return 0;}\n")
         e = c.comprobar_inventario(self.tmp)
         self.assertEqual(len(e), 1, e)
-        self.assertIn("scripts/sondas/t999_nueva.c: C que no está en el inventario", e[0])
+        self.assertIn("scripts/guest_probes/t999_nueva.c: C que no está en el inventario", e[0])
 
     def test_lo_de_fuera_no_cuenta(self):
         self.escribir("userland/linux-gui/terceros.c", "int x\n")        # ni compila: da igual
         self.escribir("legacy/c_archive/viejo.c", "int x\n")
-        self.escribir("scripts/pcc_prueba.c", "int x\n")
+        self.escribir("scripts/guest_tests/test_pcc.c", "int x\n")
         self.escribir("build/generado.c", "int x\n")
         self.assertEqual(c.comprobar_inventario(self.tmp), [])
 
     def test_fichero_del_inventario_borrado_falla(self):
-        (self.tmp / "scripts/sondas/t018_futex_pi.c").unlink()
+        (self.tmp / "scripts/guest_probes/t018_futex_pi.c").unlink()
         e = c.comprobar_inventario(self.tmp)
         self.assertTrue(any("t018_futex_pi.c: está en el inventario" in x for x in e), e)
 
@@ -82,7 +82,7 @@ class Inventario(unittest.TestCase):
 
     def test_guion_shell_orden_nueva_sin_werror_falla(self):
         p = self.tmp / GUION_SH
-        p.write_text(p.read_text(encoding="utf-8") + 'gcc -O2 \\\n    -o build/p_x scripts/sondas/p_x.c\n',
+        p.write_text(p.read_text(encoding="utf-8") + 'gcc -O2 \\\n    -o build/p_x scripts/guest_probes/p_x.c\n',
                      encoding="utf-8")
         e = c.comprobar_guiones(self.tmp)
         self.assertEqual(len(e), 1, e)
@@ -90,7 +90,7 @@ class Inventario(unittest.TestCase):
 
     def test_guion_shell_continuacion_con_werror_vale(self):
         p = self.tmp / GUION_SH
-        p.write_text(p.read_text(encoding="utf-8") + 'gcc -O2 \\\n    -Wall -Wextra -Werror \\\n    -o build/x scripts/sondas/p_x.c\n',
+        p.write_text(p.read_text(encoding="utf-8") + 'gcc -O2 \\\n    -Wall -Wextra -Werror \\\n    -o build/x scripts/guest_probes/p_x.c\n',
                      encoding="utf-8")
         self.assertEqual(c.comprobar_guiones(self.tmp), [])
 
@@ -112,10 +112,10 @@ class Inventario(unittest.TestCase):
 
     @unittest.skipUnless(GCC, "sin gcc")
     def test_aviso_nuevo_en_una_sonda_de_la_suite_falla(self):
-        self.cambiar("scripts/sondas/t005_hilos.c", "int main", "static int sin_usar;\nint main")
+        self.cambiar("scripts/guest_probes/t005_threads.c", "int main", "static int sin_usar;\nint main")
         e = c.comprobar_compilacion(self.tmp)
         self.assertEqual(len(e), 1, e)
-        self.assertIn("scripts/sondas/t005_hilos.c", e[0])
+        self.assertIn("scripts/guest_probes/t005_threads.c", e[0])
         self.assertIn("unused-variable", e[0])
 
     @unittest.skipUnless(GCC, "sin gcc")

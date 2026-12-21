@@ -16,18 +16,18 @@ def resultado(texto, modo, valor=0):
     if not fin:
         return False, False, f"PID {pid} no ha terminado"
     observado = int(fin.group(1))
-    esperado = valor if modo in ("directo", "dormido") else 0
+    esperado = valor if modo in ("direct", "asleep") else 0
     cuerpo = texto[entrada.end():entrada.end() + fin.start()]
-    if modo in ("directo", "dormido"):
+    if modo in ("direct", "asleep"):
         marca = f"[T034-AP] cpu=1 exit_group={valor}"
-        if modo == "dormido":
+        if modo == "asleep":
             lider = "[T034-LIDER] exit(2) antes del cierre del grupo"
             rama = f"[T-005] lider de consola cerrado desde un AP: lo termina el BSP (PID {pid})"
             if lider not in cuerpo.splitlines() or rama not in cuerpo.splitlines():
                 return False, True, f"PID {pid}: no se observó la rama del líder dormido cerrado desde AP"
     elif modo == "wait":
         marca = f"[T034-WAIT] code={valor} esperado={(valor & 255) << 8} observado={(valor & 255) << 8} pid_correcto=true OK"
-    elif modo == "wait-dormido":
+    elif modo == "wait-asleep":
         status = (valor & 255) << 8
         m = re.search(rf"(?m)^\[T034-WAIT-DORMIDO\] hijo=(\d+) code={valor} esperado={status} observado={status} pid_correcto=true OK$", cuerpo)
         if not m:
@@ -40,7 +40,7 @@ def resultado(texto, modo, valor=0):
         marca = m.group(0)
     elif modo == "sigkill":
         marca = "[T034-SIGKILL] esperado=9 observado=9 pid_correcto=true OK"
-    elif modo == "sigkill-hilos":
+    elif modo == "sigkill-threads":
         m = re.search(r"(?m)^\[T034-SIGKILL-HILOS\] hijo=(\d+) listo=true envio=true esperado=9 observado=9 pid_correcto=true sin_proceso=true OK$", cuerpo)
         if not m:
             return False, True, f"PID {pid}: falta estado exacto de SIGKILL multihilo"

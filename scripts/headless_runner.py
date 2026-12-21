@@ -1049,17 +1049,17 @@ class PortixHeadlessRunner:
     # correr, y cada sección recoge su resultado. Mismos argumentos de rustc y
     # misma comprobación (código de salida y binario presente).
     _SECCIONES_SONDA = {
-        "t015_sueno": "[*] Validating T-015/T-028 (el reloj de las esperas: despertador en cada tick, sueños exactos, FIFO+wait sin cuelgues):",
-        "t028_reloj": "[*] Validating T-015/T-028 (el reloj de las esperas: despertador en cada tick, sueños exactos, FIFO+wait sin cuelgues):",
+        "t015_sleep": "[*] Validating T-015/T-028 (el reloj de las esperas: despertador en cada tick, sueños exactos, FIFO+wait sin cuelgues):",
+        "t028_clock": "[*] Validating T-015/T-028 (el reloj de las esperas: despertador en cada tick, sueños exactos, FIFO+wait sin cuelgues):",
         "t034_exit_group": "[*] Validating T-031 (exit_group y SIGKILL con el lider en espera, hilo en CPU 1):",
         "t007_rust": "[*] Validating Rust con hilos (rustc +crt-static: std::thread, Condvar, mpsc, scope, panic en hilo):",
     }
 
     def _args_sonda(self, nombre):
         base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        src = os.path.join(base, "scripts", "sondas", nombre + ".rs")
+        src = os.path.join(base, "scripts", "guest_probes", nombre + ".rs")
         out = os.path.join(base, "build", "packages", nombre)
-        if nombre in ("t015_sueno", "t028_reloj"):
+        if nombre in ("t015_sleep", "t028_clock"):
             return ["rustc", "-O", "-C", "target-feature=+crt-static", "-C", "strip=symbols", src, "-o", out], 180
         if nombre == "t034_exit_group":
             return ["rustc", "-O", "-C", "target-feature=+crt-static", "-C", "strip=symbols", "-o", out, src], 300
@@ -3368,27 +3368,27 @@ class PortixHeadlessRunner:
         # [CICLO 42] PCC: compilador real de C (subconjunto) -> ELF64 nativo, ejecutado dentro de Portix
         self.execute_and_verify("run portix-cc /usr/src/demo.c -o /tmp/demo_pcc", "Binario ELF64 generado: /tmp/demo_pcc", "PCC: compila /usr/src/demo.c", timeout=15.0)
         self.execute_and_verify("run /tmp/demo_pcc", "Portix OS: C compiling verified!", "PCC: ejecuta el binario generado (demo.c)", timeout=10.0)
-        self.execute_and_verify("run portix-cc /usr/src/prueba_pcc.c -o /tmp/prueba_pcc", "Binario ELF64 generado: /tmp/prueba_pcc", "PCC: compila prueba_pcc.c (criba, Hanoi, malloc, argv)", timeout=20.0)
+        self.execute_and_verify("run portix-cc /usr/src/test_pcc.c -o /tmp/test_pcc", "Binario ELF64 generado: /tmp/test_pcc", "PCC: compila test_pcc.c (criba, Hanoi, malloc, argv)", timeout=20.0)
         idx_pcc = self.get_log_len()
-        self.execute_and_verify("run /tmp/prueba_pcc uno dos", "[PCC-PASS] programa C compilado y ejecutado en Portix", "PCC: ejecuta prueba_pcc.c hasta el final", timeout=15.0)
+        self.execute_and_verify("run /tmp/test_pcc uno dos", "[PCC-PASS] programa C compilado y ejecutado en Portix", "PCC: ejecuta test_pcc.c hasta el final", timeout=15.0)
         self.check_pattern("argv[2]=dos", "PCC: argc/argv reales en el programa C", start_idx=idx_pcc, timeout=2.0)
         self.check_pattern("primos<100: 25", "PCC: criba de Eratostenes correcta", start_idx=idx_pcc, timeout=2.0)
         self.check_pattern("hanoi(10): 1023 movimientos, suma6=21", "PCC: recursion y 6 parametros", start_idx=idx_pcc, timeout=2.0)
         self.check_pattern("20! = 2432902008176640000", "PCC: aritmetica de 64 bits", start_idx=idx_pcc, timeout=2.0)
         self.check_pattern("1,3,7,19,23,42,56,88", "PCC: arreglos y punteros (burbuja)", start_idx=idx_pcc, timeout=2.0)
         # [CICLO 43] PCC v1.1: struct, switch, #define, enum, inicializadores y .symtab
-        self.execute_and_verify("run portix-cc /usr/src/prueba_pcc2.c -o /tmp/prueba_pcc2", "Binario ELF64 generado: /tmp/prueba_pcc2", "PCC: compila prueba_pcc2.c (struct/switch/#define/enum)", timeout=20.0)
+        self.execute_and_verify("run portix-cc /usr/src/test_pcc2.c -o /tmp/test_pcc2", "Binario ELF64 generado: /tmp/test_pcc2", "PCC: compila test_pcc2.c (struct/switch/#define/enum)", timeout=20.0)
         idx_pcc2 = self.get_log_len()
-        self.execute_and_verify("run /tmp/prueba_pcc2", "[PCC11-PASS] struct/switch/define/enum verificados", "PCC: ejecuta prueba_pcc2.c hasta el final", timeout=15.0)
+        self.execute_and_verify("run /tmp/test_pcc2", "[PCC11-PASS] struct/switch/define/enum verificados", "PCC: ejecuta test_pcc2.c hasta el final", timeout=15.0)
         self.check_pattern("p=(9,12,'D') dist2(p0,p3)=225 sizeof(struct Punto)=24", "PCC: struct, -> y sizeof(struct)", start_idx=idx_pcc2, timeout=2.0)
         self.check_pattern("lista enlazada: suma=6", "PCC: struct autorreferente (lista enlazada)", start_idx=idx_pcc2, timeout=2.0)
         self.check_pattern("tabla[]: total=150 sizeof=40 nombre=\"Portix\" (7 bytes)", "PCC: inicializadores {...} y char s[] = \"...\"", start_idx=idx_pcc2, timeout=2.0)
         self.check_pattern("colores: rojo verde azul desconocido (VERDE=5)", "PCC: switch/case/default y enum", start_idx=idx_pcc2, timeout=2.0)
         self.check_pattern("switch con caida: 121", "PCC: caida entre case (fallthrough) y break", start_idx=idx_pcc2, timeout=2.0)
         # [CICLO 49] PCC v1.2: union, static local y asignacion de struct por valor
-        self.execute_and_verify("run portix-cc /usr/src/prueba_pcc3.c -o /tmp/prueba_pcc3", "Binario ELF64 generado: /tmp/prueba_pcc3", "PCC 1.2: compila prueba_pcc3.c (union/static/struct por valor)", timeout=20.0)
+        self.execute_and_verify("run portix-cc /usr/src/test_pcc3.c -o /tmp/test_pcc3", "Binario ELF64 generado: /tmp/test_pcc3", "PCC 1.2: compila test_pcc3.c (union/static/struct por valor)", timeout=20.0)
         idx_pcc3 = self.get_log_len()
-        self.execute_and_verify("run /tmp/prueba_pcc3", "[PCC12-PASS] union/static/struct-por-valor verificados", "PCC 1.2: ejecuta prueba_pcc3.c hasta el final", timeout=15.0)
+        self.execute_and_verify("run /tmp/test_pcc3", "[PCC12-PASS] union/static/struct-por-valor verificados", "PCC 1.2: ejecuta test_pcc3.c hasta el final", timeout=15.0)
         self.check_pattern("union: sizeof=8 entero=41424344 letras[0]='D' letras[3]='A'", "PCC 1.2: union (miembros solapados en el desplazamiento 0)", start_idx=idx_pcc3, timeout=2.0)
         self.check_pattern("union solapada: entero=4142435a", "PCC 1.2: escribir un miembro de la union altera el otro", start_idx=idx_pcc3, timeout=2.0)
         self.check_pattern("static local: 101 102 103 ids=1,2,3", "PCC 1.2: static local conserva el valor entre llamadas", start_idx=idx_pcc3, timeout=2.0)
@@ -3440,16 +3440,16 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run /bin/busybox cat /etc/os-release", "PRETTY_NAME=\"Portix OS", "T1: open() con ruta en argv (cadena junto al tope de la pila)", timeout=15.0)
         self.execute_and_verify("run /bin/busybox ls /etc", "os-release", "T1: readdir() de musl termina (getdents64 con cursor real)", timeout=15.0)
         idx_t1 = self.get_log_len()
-        self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t1.sh", "[T1-PASS] busybox musl estatico: pipes, subshells, bucles, redireccion", "T1: guion de ash (fork/execve/pipe/dup2/wait4 por la ABI Linux) completo", timeout=90.0)
+        self.execute_and_verify("run /bin/busybox sh /usr/src/test_t1.sh", "[T1-PASS] busybox musl estatico: pipes, subshells, bucles, redireccion", "T1: guion de ash (fork/execve/pipe/dup2/wait4 por la ABI Linux) completo", timeout=90.0)
         self.check_pattern("T1 pipeline: HOLA", "T1: tuberia entre dos procesos busybox", start_idx=idx_t1, timeout=2.0)
         # [T-001] ext2 completo: enlaces duros, chown, triple indirecto (disperso a 4,5 GiB), fsync.
         idx_t001 = self.get_log_len()
-        self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t001.sh", "[T001-PASS] ext2: enlaces duros, chown, triple indirecto disperso, fsync, FIFO", "T-001: guion busybox sobre la raiz ext2 completo", timeout=90.0)
+        self.execute_and_verify("run /bin/busybox sh /usr/src/test_t001.sh", "[T001-PASS] ext2: enlaces duros, chown, triple indirecto disperso, fsync, FIFO", "T-001: guion busybox sobre la raiz ext2 completo", timeout=90.0)
         self.check_pattern("T001 nlink: 2 2", "T-001: ln crea enlace duro con nlink=2 en ambos nombres", start_idx=idx_t001, timeout=2.0)
         self.check_pattern("T001 inodo igual: si", "T-001: ambos nombres comparten inodo", start_idx=idx_t001, timeout=2.0)
         # [b192 / T-013] /usr/bin y el resto del FHS mínimo existen en la raíz: open(O_CREAT) en /usr/bin
         # funciona, el fichero se ejecuta por PATH (/bin:/usr/bin) y se borra. Antes ENOENT porque /usr/bin no existía.
-        self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t013.sh", "T013-PASS", "T-013: FHS minimo presente y open(O_CREAT)+exec+unlink en /usr/bin", timeout=20.0)
+        self.execute_and_verify("run /bin/busybox sh /usr/src/test_t013.sh", "T013-PASS", "T-013: FHS minimo presente y open(O_CREAT)+exec+unlink en /usr/bin", timeout=20.0)
         # [T-025 E1] SMP real: la MADT se lee del firmware, cada AP arranca por INIT-SIPI-SIPI,
         # lee SU APIC ID de SU LAPIC y atiende una IPI 0xF0 cuyo contador avanza en cada lectura
         # de /proc/smp. Con PORTIX_SMP=1 QEMU solo expone una LAPIC y el nucleo debe declararlo.
@@ -3654,7 +3654,7 @@ class PortixHeadlessRunner:
         # [T-023] Esta sección sí necesita la traza concreta de mmap.
         self.traza_serie(True)
         idx_t1b = self.get_log_len()
-        self.execute_and_verify("run /bin/busybox-dyn sh /usr/src/prueba_t1b.sh", "[T1B-PASS] busybox musl DINAMICO (PIE + ld-musl de Alpine): pipes, subshells, bucles, redireccion", "T1b: guion de ash dinamico completo (cada execve pasa por el cargador dinamico)", timeout=90.0)
+        self.execute_and_verify("run /bin/busybox-dyn sh /usr/src/test_t1b.sh", "[T1B-PASS] busybox musl DINAMICO (PIE + ld-musl de Alpine): pipes, subshells, bucles, redireccion", "T1b: guion de ash dinamico completo (cada execve pasa por el cargador dinamico)", timeout=90.0)
         self.check_pattern("T1b pipeline: HOLA", "T1b: tuberia entre dos procesos dinamicos (fork hereda el interprete con COW)", start_idx=idx_t1b, timeout=2.0)
         self.check_pattern("T1b ls|wc: 7", "T1b: mkdir+touch+ls | wc -l = 7", start_idx=idx_t1b, timeout=2.0)
         # [T-106] El rótulo [T1B-PASS] promete «bucles»: sin esta línea nadie lo comprobaba.
@@ -3679,18 +3679,18 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run /usr/bin/tcc -v", "tcc version 0.9.28rc (x86_64 Linux)", "T1c: tcc arranca: ld-musl carga libtcc.so como biblioteca compartida (mmap fd+offset)", timeout=30.0)
         self.check_pattern("[SYS] MMAP perezoso addr=0x0000300000007000 pages=41 prot=5 fd=3 off=0x0000000000007000", "T1c: libtcc.so mapeada por segmentos con offset real (texto en off=0x7000; perezoso desde b201)", start_idx=idx_tcc, timeout=2.0)
         self.traza_serie(False)
-        self.execute_and_verify("run /usr/bin/tcc -run /usr/src/prueba_tcc.c a b", "[TCC-RUN] fib(20)=6765 strlen=6 argc=3", "T1c: tcc -run compila y ejecuta C en memoria dentro de Portix (fib(20)=6765, argc=3)", timeout=60.0)
-        self.execute_and_verify("run /usr/bin/tcc -Wl,-Ttext=0x800000 -o /tmp/prueba_tcc /usr/src/prueba_tcc.c", "name='/usr/bin/tcc' code=0", "T1c: tcc -o enlaza un ejecutable dinamico contra libc.so + crt1.o de musl-dev (rc=0 real)", timeout=60.0)
-        self.execute_and_verify("run /tmp/prueba_tcc x", "[TCC-RUN] fib(20)=6765 strlen=6 argc=2", "T1c: el ejecutable compilado en Portix arranca via ld-musl (RELRO/mprotect real) e imprime", timeout=30.0)
+        self.execute_and_verify("run /usr/bin/tcc -run /usr/src/test_tcc.c a b", "[TCC-RUN] fib(20)=6765 strlen=6 argc=3", "T1c: tcc -run compila y ejecuta C en memoria dentro de Portix (fib(20)=6765, argc=3)", timeout=60.0)
+        self.execute_and_verify("run /usr/bin/tcc -Wl,-Ttext=0x800000 -o /tmp/test_tcc /usr/src/test_tcc.c", "name='/usr/bin/tcc' code=0", "T1c: tcc -o enlaza un ejecutable dinamico contra libc.so + crt1.o de musl-dev (rc=0 real)", timeout=60.0)
+        self.execute_and_verify("run /tmp/test_tcc x", "[TCC-RUN] fib(20)=6765 strlen=6 argc=2", "T1c: el ejecutable compilado en Portix arranca via ld-musl (RELRO/mprotect real) e imprime", timeout=30.0)
         self.execute_and_verify("run /bin/busybox-dyn cat /tmp/tcc_out.txt", "13530", "T1c: el programa compilado escribio 13530 (fib(20)*2) en /tmp y busybox lo lee", timeout=30.0)
         # [CICLO 50 / Fase B.1] Sin -Ttext: el enlace POR DEFECTO de tcc (texto 0x400000, datos/entry 0x600AF0) cae
         # en la antigua zona de identidad reservada 0x500000-0x800000 (PortixBootInfo, tablas UEFI). Ahora el nucleo
         # las lee por su alias alto y el proceso puede ocupar esas direcciones: el binario carga y ejecuta.
         print("\n[*] Validating Fase B.1 (zona 0x500000-0x800000 liberada para el usuario):")
-        self.execute_and_verify("run /usr/bin/tcc -o /tmp/prueba_def /usr/src/prueba_tcc.c", "name='/usr/bin/tcc' code=0", "Fase B.1: tcc -o con el enlace por defecto (sin -Ttext) termina con rc=0", timeout=60.0)
+        self.execute_and_verify("run /usr/bin/tcc -o /tmp/test_def /usr/src/test_tcc.c", "name='/usr/bin/tcc' code=0", "Fase B.1: tcc -o con el enlace por defecto (sin -Ttext) termina con rc=0", timeout=60.0)
         idx_def = self.get_log_len()
-        self.execute_and_verify("run /tmp/prueba_def y", "[TCC-RUN] fib(20)=6765 strlen=6 argc=2", "Fase B.1: el ejecutable con datos/entrada en 0x600AF0 (antigua zona reservada) arranca y ejecuta", timeout=30.0)
-        self.check_pattern("[ELF] loading /tmp/prueba_def: entry=0x0000000000600AF0 segments=4", "Fase B.1: el cargador acepto entry=0x600AF0 (ya no es 'ejecutable no encontrado')", start_idx=idx_def, timeout=2.0)
+        self.execute_and_verify("run /tmp/test_def y", "[TCC-RUN] fib(20)=6765 strlen=6 argc=2", "Fase B.1: el ejecutable con datos/entrada en 0x600AF0 (antigua zona reservada) arranca y ejecuta", timeout=30.0)
+        self.check_pattern("[ELF] loading /tmp/test_def: entry=0x0000000000600AF0 segments=4", "Fase B.1: el cargador acepto entry=0x600AF0 (ya no es 'ejecutable no encontrado')", start_idx=idx_def, timeout=2.0)
         self.execute_and_verify("run /bin/busybox-dyn cat /tmp/tcc_out.txt", "13530", "Fase B.1: el programa en 0x600000 escribio 13530 y el nucleo (PortixBootInfo leido por alias alto) sigue integro", timeout=30.0)
 
         # [T-002] Paquetes .apk REALES de Alpine por HTTPS desde el espejo oficial, con la cadena de
@@ -3718,7 +3718,7 @@ class PortixHeadlessRunner:
         self.check_pattern("[APK] tcc-0.9.27_git20250106-r0.apk: firma RSA 'alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub' OK, C:Q1Np6TnXuctuWAcAVkGid5llXo2lY= OK, datahash OK (9317 bytes de datos)", "T-002: tcc.apk: firma, identidad C:Q1 del indice y datahash SHA-256 del segmento de datos coinciden", start_idx=idx_apk, timeout=2.0)
         self.check_pattern("[APK] musl-dev-1.2.5-r13 instalado (233 entradas)", "T-002: musl-dev desplegado (233 entradas: cabeceras, crt*.o, libc.so, enlaces)", start_idx=idx_apk, timeout=2.0)
         idx_t002 = self.get_log_len()
-        self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t002.sh", "[T002-PASS] enlaces simbolicos de Alpine seguidos y tcc enlaza contra libc.so", "T-002: guion busybox: enlaces simbolicos de musl-dev seguidos por ext2 y tcc enlaza (PASS condicional)", timeout=120.0)
+        self.execute_and_verify("run /bin/busybox sh /usr/src/test_t002.sh", "[T002-PASS] enlaces simbolicos de Alpine seguidos y tcc enlaza contra libc.so", "T-002: guion busybox: enlaces simbolicos de musl-dev seguidos por ext2 y tcc enlaza (PASS condicional)", timeout=120.0)
         self.check_pattern("T002 libc.so readlink: ../../lib/ld-musl-x86_64.so.1", "T-002: /usr/lib/libc.so es el enlace simbolico relativo que trae musl-dev (readlink)", start_idx=idx_t002, timeout=2.0)
         self.check_pattern("T002 libc.so tipo lstat: symbolic link", "T-002: lstat ve el enlace (metadatos_sin_seguir)", start_idx=idx_t002, timeout=2.0)
         self.check_pattern("T002 libc.so tipo stat: regular file", "T-002: stat sigue el enlace hasta ld-musl (fichero regular)", start_idx=idx_t002, timeout=2.0)
@@ -3736,7 +3736,7 @@ class PortixHeadlessRunner:
         print(f"    [T-003] medido: pkg add gcc musl-dev = {time.monotonic() - _t0_gcc:.1f} s de pared")
         self.check_pattern("[APK] gcc-14.2.0-r6 instalado (", "T-003: gcc-14.2.0-r6 desplegado en el ext2", start_idx=idx_gcc, timeout=2.0)
         idx_t003 = self.get_log_len()
-        self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t003.sh", "[T003-PASS] gcc de Alpine compilo, enlazo y el ejecutable corrio dentro de Portix", "T-003: guion busybox: gcc -c, gcc -o, ejecucion y gcc -static (PASS condicional)", timeout=400.0)
+        self.execute_and_verify("run /bin/busybox sh /usr/src/test_t003.sh", "[T003-PASS] gcc de Alpine compilo, enlazo y el ejecutable corrio dentro de Portix", "T-003: guion busybox: gcc -c, gcc -o, ejecucion y gcc -static (PASS condicional)", timeout=400.0)
         self.check_pattern("T003 gcc: 14.2.0 as: GNU assembler (GNU Binutils) 2.44 ld: GNU ld (GNU Binutils) 2.44", "T-003: gcc 14.2.0 + binutils 2.44 de Alpine arrancan (dinamicos, via ld-musl)", start_idx=idx_t003, timeout=2.0)
         self.check_pattern("[ELF] imagen cargada por trozos desde disco: 38981384 bytes", "T-003: cc1 (38 981 384 bytes) cargado por trozos desde el ext2 sin pasar por el monticulo", start_idx=idx_t003, timeout=2.0)
         self.check_pattern("T003 objeto: 3552 bytes", "T-003: cc1 + as producen el objeto ELF (3552 bytes)", start_idx=idx_t003, timeout=2.0)
@@ -3759,7 +3759,7 @@ class PortixHeadlessRunner:
         # reinstala libc6 entero, IBM037 vuelve: es la forma de recuperar el resto, y se prueba abajo.
         print("  [T-237] iconv con los conversores base de glibc (va dentro de T-004: el resto vuelve con pkg deb-add libc6)")
         repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        iconv_probe_src = os.path.join(repo_root, "scripts", "sondas", "t237_iconv.c")
+        iconv_probe_src = os.path.join(repo_root, "scripts", "guest_probes", "t237_iconv.c")
         iconv_probe_bin = os.path.join(repo_root, "build", "packages", "t237_iconv")
         try:
             compile_run = subprocess.run(["gcc", "-O1", *AVISOS_C, "-o", iconv_probe_bin, iconv_probe_src], capture_output=True, text=True, timeout=120)
@@ -3796,17 +3796,17 @@ class PortixHeadlessRunner:
         self.check_pattern("[DEB] /lib64 -> usr/lib64 (merged /usr)", "T-004: enlace /lib64 -> usr/lib64 creado para el interprete", start_idx=idx_deb, timeout=2.0)
         self.check_pattern("[DEB] /lib/x86_64-linux-gnu -> /usr/lib/x86_64-linux-gnu (merged /usr, multiarch)", "T-004: enlace multiarch /lib/x86_64-linux-gnu (los guiones de enlazado de libc6-dev nombran /lib/...)", start_idx=idx_deb, timeout=2.0)
         idx_t004 = self.get_log_len()
-        self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t004.sh", "[T004-PASS] glibc de Debian (ld-linux + libc.so.6) ejecuta un .deb de la distro dentro de Portix", "T-004: guion busybox: ld-linux, libc.so.6, GNU Hello x3 y pila extendida (PASS condicional)", timeout=120.0)
+        self.execute_and_verify("run /bin/busybox sh /usr/src/test_t004.sh", "[T004-PASS] glibc de Debian (ld-linux + libc.so.6) ejecuta un .deb de la distro dentro de Portix", "T-004: guion busybox: ld-linux, libc.so.6, GNU Hello x3 y pila extendida (PASS condicional)", timeout=120.0)
         self.check_pattern("T004 ld-linux: 225672 bytes libc.so.6: 1995216 bytes", "T-004: ld-linux-x86-64.so.2 (225672 B) y libc.so.6 (1995216 B) de Debian en el ext2", start_idx=idx_t004, timeout=2.0)
         self.check_pattern(r"T004 libc: GNU C Library \(Debian GLIBC [^)]+\) stable release version 2\.41.", "T-004: libc.so.6 ejecutada directamente imprime su version", start_idx=idx_t004, timeout=2.0, regex=True)
         self.check_pattern("T004 saludo desde glibc en Portix", "T-004: /usr/bin/hello --greeting (getopt_long + gettext + stdio de glibc)", start_idx=idx_t004, timeout=2.0)
         self.check_pattern("T004 lineas de --version: 2", "T-004: hello --version imprime el mismo texto que en un Linux anfitrion", start_idx=idx_t004, timeout=2.0)
         self.check_pattern("T004 pila: 100001 bytes (argumento de 100000 bytes via pila extendida)", "T-004: argumento de 100 KB (> 64 KiB iniciales) sobre la pila de usuario extensible", start_idx=idx_t004, timeout=2.0)
         idx_t004b = self.get_log_len()
-        self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t004b.sh", "[T004B-PASS] InRelease real aceptado y InRelease manipulado rechazado (firma OpenPGP verificada de verdad)", "T-004: guion busybox: InRelease real aceptado, InRelease con un byte cambiado rechazado", timeout=60.0)
+        self.execute_and_verify("run /bin/busybox sh /usr/src/test_t004b.sh", "[T004B-PASS] InRelease real aceptado y InRelease manipulado rechazado (firma OpenPGP verificada de verdad)", "T-004: guion busybox: InRelease real aceptado, InRelease con un byte cambiado rechazado", timeout=60.0)
         self.check_pattern("[DEB-VERIFY-RECHAZADO] /tmp/InRelease.mal: la firma RSA del emisor B8E5F13176D2A7A75220028078DBA3BC47EF2265 NO verifica: contenido alterado o firma falsa", "T-004: el rechazo nombra la causa exacta (firma de clave confiada que no cuadra con el contenido)", start_idx=idx_t004b, timeout=2.0)
         # [T-237] `pkg deb-add hello` acaba de reinstalar libc6 entero: los conversores quitados vuelven.
-        self.execute_and_verify("run /usr/local/t237 completo", "[T237-PASS] iconv completo: UTF-16, ISO-8859-1 e IBM037 como se espera", "T-237: tras reinstalar libc6 con pkg deb-add, IBM037 vuelve a convertir (el resto de gconv se recupera asi)", timeout=60.0)
+        self.execute_and_verify("run /usr/local/t237 full", "[T237-PASS] iconv full: UTF-16, ISO-8859-1 e IBM037 como se espera", "T-237: tras reinstalar libc6 con pkg deb-add, IBM037 vuelve a convertir (el resto de gconv se recupera asi)", timeout=60.0)
         # [T-004c] glibc en ancho: 21 .deb mas (bash, coreutils, grep, sed, findutils, diffutils y sus
         # dependencias: libtinfo6, libacl1, libpcre2, libssl3t64, libsystemd0...) y un guion que exige
         # valores exactos de sort, sha256sum (libcrypto 3), grep, sed, cp+cmp, find (openat/newfstatat con
@@ -3820,7 +3820,7 @@ class PortixHeadlessRunner:
         self.check_pattern("[PKG] /etc/os-release conservado: configuracion local de Portix (el paquete no la sustituye)", "T-004c: base-files de Debian NO sustituye /etc/os-release: Portix conserva su identidad (conffile local, como dpkg)", start_idx=idx_t004c, timeout=2.0)
         self.execute_and_verify("cat /etc/os-release", "Portix OS", "T-004c: /etc/os-release sigue siendo el de Portix tras instalar base-files de Debian", timeout=10.0)
         idx_t004c2 = self.get_log_len()
-        self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t004c.sh", "[T004C-PASS] bash, coreutils, grep, sed, findutils y diffutils de Debian corren sin modificar sobre Portix", "T-004c: guion busybox con 11 utilidades de Debian (valores exactos)", timeout=180.0)
+        self.execute_and_verify("run /bin/busybox sh /usr/src/test_t004c.sh", "[T004C-PASS] bash, coreutils, grep, sed, findutils y diffutils de Debian corren sin modificar sobre Portix", "T-004c: guion busybox con 11 utilidades de Debian (valores exactos)", timeout=180.0)
         self.check_pattern("T004C sha256sum: bfda3fef06341453", "T-004c: sha256sum de coreutils via libcrypto.so.3 (mmap de 6,5 MiB por trozos)", start_idx=idx_t004c2, timeout=2.0)
         self.check_pattern("T004C find: /tmp/a/b/c/f", "T-004c: find desciende con openat/newfstatat(dirfd) y fstatfs reales", start_idx=idx_t004c2, timeout=2.0)
         self.check_pattern("T004C stat relativo: b/c/f", "T-004c: stat de coreutils con ruta relativa al cwd", start_idx=idx_t004c2, timeout=2.0)
@@ -4080,17 +4080,17 @@ class PortixHeadlessRunner:
         # igual, join con valor de retorno y memoria del hilo, ping-pong de 200 vueltas con variable de
         # condicion, join que espera 300 ms de verdad, y pthread_exit en main con un hilo vivo.
         print("\n[*] Validating T-005 (hilos reales: clone CLONE_VM|CLONE_THREAD, futex con cola de espera, exit por hilo):")
-        _t005_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "sondas", "t005_hilos.c")
-        _t005_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "packages", "t005_hilos")
+        _t005_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "guest_probes", "t005_threads.c")
+        _t005_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "packages", "t005_threads")
         try:
             _cc = subprocess.run(["gcc", "-O1", "-static", "-pthread", *AVISOS_C, "-o", _t005_bin, _t005_src], capture_output=True, text=True, timeout=120)
             _ok_cc = _cc.returncode == 0 and os.path.isfile(_t005_bin)
         except Exception:
             _ok_cc = False
-        self.results["T-005: t005_hilos.c compilado por el gcc del anfitrion (-static -pthread, glibc)"] = _ok_cc
-        print(f"  {GREEN}✓{RESET} T-005: t005_hilos.c compilado en el anfitrion (gcc -static -pthread) [PASS]" if _ok_cc else f"  {RED}✗{RESET} T-005: no se pudo compilar t005_hilos.c en el anfitrion [FAIL]")
+        self.results["T-005: t005_threads.c compilado por el gcc del anfitrion (-static -pthread, glibc)"] = _ok_cc
+        print(f"  {GREEN}✓{RESET} T-005: t005_threads.c compilado en el anfitrion (gcc -static -pthread) [PASS]" if _ok_cc else f"  {RED}✗{RESET} T-005: no se pudo compilar t005_threads.c en el anfitrion [FAIL]")
         idx_t005 = self.get_log_len()
-        self.execute_and_verify("run curl -o /usr/local/t005 http://10.0.2.2:8000/t005_hilos", "guardado exitosamente en '/usr/local/t005'", "T-005: binario pthreads (glibc estatica del anfitrion) descargado al ext2", timeout=60.0)
+        self.execute_and_verify("run curl -o /usr/local/t005 http://10.0.2.2:8000/t005_threads", "guardado exitosamente en '/usr/local/t005'", "T-005: binario pthreads (glibc estatica del anfitrion) descargado al ext2", timeout=60.0)
         _t0_t005 = time.monotonic()
         self.execute_and_verify("run /usr/local/t005", "[T005-PASS] hilos reales: memoria compartida, futex real, join, cond, exit por hilo", "T-005: las 6 comprobaciones de hilos pasan (el programa lo decide, no la suite)", timeout=120.0)
         print(f"    [T-005] medido: t005 completo = {time.monotonic() - _t0_t005:.1f} s de pared")
@@ -4113,17 +4113,17 @@ class PortixHeadlessRunner:
         # nuevo arranca con gettid()==getpid(). El programa decide el PASS; la suite ademas exige la
         # traza del nucleo con el numero exacto de hilos terminados y que la consola vuelva.
         print("\n[*] Validating T-017 (execve desde un hilo secundario: el llamador hereda el PID y el resto del grupo muere):")
-        _t017_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "sondas", "t017_exec_hilo.c")
-        _t017_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "packages", "t017_exec_hilo")
+        _t017_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "guest_probes", "t017_exec_thread.c")
+        _t017_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "packages", "t017_exec_thread")
         try:
             _cc = subprocess.run(["gcc", "-O1", "-static", "-pthread", *AVISOS_C, "-o", _t017_bin, _t017_src], capture_output=True, text=True, timeout=120)
             _ok_cc = _cc.returncode == 0 and os.path.isfile(_t017_bin)
         except Exception:
             _ok_cc = False
-        self.results["T-017: t017_exec_hilo.c compilado por el gcc del anfitrion (-static -pthread, glibc)"] = _ok_cc
-        print(f"  {GREEN}✓{RESET} T-017: t017_exec_hilo.c compilado en el anfitrion [PASS]" if _ok_cc else f"  {RED}✗{RESET} T-017: no se pudo compilar t017_exec_hilo.c en el anfitrion [FAIL]")
+        self.results["T-017: t017_exec_thread.c compilado por el gcc del anfitrion (-static -pthread, glibc)"] = _ok_cc
+        print(f"  {GREEN}✓{RESET} T-017: t017_exec_thread.c compilado en el anfitrion [PASS]" if _ok_cc else f"  {RED}✗{RESET} T-017: no se pudo compilar t017_exec_thread.c en el anfitrion [FAIL]")
         idx_t017 = self.get_log_len()
-        self.execute_and_verify("run curl -o /usr/local/t017 http://10.0.2.2:8000/t017_exec_hilo", "guardado exitosamente en '/usr/local/t017'", "T-017: binario de la sonda descargado al ext2", timeout=60.0)
+        self.execute_and_verify("run curl -o /usr/local/t017 http://10.0.2.2:8000/t017_exec_thread", "guardado exitosamente en '/usr/local/t017'", "T-017: binario de la sonda descargado al ext2", timeout=60.0)
         # [T-189] curl deja el fichero 0644 (como en Linux) y la sonda hace execve de
         # si misma: execve exige el bit x, asi que chmod 755 como se haria en Linux.
         self._comando_marcado("run chmod 755 /usr/local/t017", "PROC: exit PID=", timeout=15.0)
@@ -4199,8 +4199,8 @@ class PortixHeadlessRunner:
         self.check_pattern("reloj: ticks ", "T-028: /proc/smp publica el reloj y el despertador (medible desde fuera)", start_idx=_idx_proc, timeout=2.0)
         self.check_pattern("suenos: totales ", "T-015: /proc/smp publica la contabilidad de sueños, retornos cortos incluidos", start_idx=_idx_proc, timeout=2.0)
         for _nombre, _src, _dst, _size_lbl in (
-                ("t015_sueno", os.path.join(_base_dir, "scripts", "sondas", "t015_sueno.rs"), "t015_sueno", "/usr/local/t015"),
-                ("t028_reloj", os.path.join(_base_dir, "scripts", "sondas", "t028_reloj.rs"), "t028_reloj", "/usr/local/t028")):
+                ("t015_sleep", os.path.join(_base_dir, "scripts", "guest_probes", "t015_sleep.rs"), "t015_sleep", "/usr/local/t015"),
+                ("t028_clock", os.path.join(_base_dir, "scripts", "guest_probes", "t028_clock.rs"), "t028_clock", "/usr/local/t028")):
             _bin = os.path.join(_base_dir, "build", "packages", _dst)
             try:
                 _cc = self._rustc_sonda(_nombre)  # [2.1.1] precompilada en segundo plano
@@ -4211,7 +4211,7 @@ class PortixHeadlessRunner:
             self.results[_lbl] = _ok_cc
             print(f"  {GREEN}✓{RESET} {_lbl} [PASS]" if _ok_cc else f"  {RED}✗{RESET} {_lbl} [FAIL]")
         _idx_t015 = self.get_log_len()
-        self.execute_and_verify("run curl -o /usr/local/t015 http://10.0.2.2:8000/t015_sueno",
+        self.execute_and_verify("run curl -o /usr/local/t015 http://10.0.2.2:8000/t015_sleep",
                                 "guardado exitosamente en '/usr/local/t015'", "T-015: fixture de sueños descargado al ext2", timeout=60.0)
         self.execute_and_verify("run /usr/local/t015 50 100",
                                 "[T015-PASS]",
@@ -4220,9 +4220,9 @@ class PortixHeadlessRunner:
                            "T-015: ninguna vuelta sin avanzar ni retorno corto (estadística del propio fixture)", start_idx=_idx_t015, timeout=2.0)
         self.check_pattern("cortos_kernel=0 peor_deficit=0",
                            "T-015: el núcleo no contó ni un retorno corto durante la prueba", start_idx=_idx_t015, timeout=2.0)
-        self.execute_and_verify("run curl -o /usr/local/t028 http://10.0.2.2:8000/t028_reloj",
+        self.execute_and_verify("run curl -o /usr/local/t028 http://10.0.2.2:8000/t028_clock",
                                 "guardado exitosamente en '/usr/local/t028'", "T-028: fixture del reloj descargado al ext2", timeout=60.0)
-        self.execute_and_verify("run /usr/local/t028 reloj 20",
+        self.execute_and_verify("run /usr/local/t028 clock 20",
                                 "[T028-RELOJ-PASS]",
                                 "T-028: con todos los demás procesos durmiendo el reloj sigue avanzando", timeout=120.0)
         # El guion corre con busybox de Alpine, que en la suite instala la sección
@@ -4242,7 +4242,7 @@ class PortixHeadlessRunner:
             _ok_inst, _ = self.wait_for_pattern("[+] SHA-256 verificado: ", start_idx=_idx_inst, timeout=90.0)
             print(f"    [T-015] preparación: pkg install busybox-static {'hecho' if _ok_inst else 'FALLÓ (el guion FIFO no podrá correr)'}")
             self.wait_for_pattern("root@portix:", start_idx=_idx_inst, timeout=10.0)
-        self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t015.sh 60 4",
+        self.execute_and_verify("run /bin/busybox sh /usr/src/test_t015.sh 60 4",
                                 "[T015-FIFO-PASS] el paso FIFO de T-001 completo 60 veces seguidas",
                                 "T-015/T-254: el paso FIFO de T-001 (cat fifo & + wait) repetido 60 veces, con 4 huérfanos muriendo, sin cuelgue", timeout=120.0)
         # El peor hueco se lee al final: es un máximo acumulado y crece con la carga.
@@ -4275,7 +4275,7 @@ class PortixHeadlessRunner:
         # [T-018] FUTEX_WAKE_OP y mutex con herencia de prioridad (FUTEX_LOCK_PI/UNLOCK_PI/TRYLOCK_PI),
         # con la glibc del anfitrion sin modificar. Antes el nucleo devolvia EINVAL a estas tres ordenes.
         print("\n[*] Validating T-018 (FUTEX_WAKE_OP y mutex PI: LOCK_PI bloquea, UNLOCK_PI traspasa, TRYLOCK_PI -> EBUSY):")
-        _t018_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "sondas", "t018_futex_pi.c")
+        _t018_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "guest_probes", "t018_futex_pi.c")
         _t018_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "packages", "t018_futex_pi")
         try:
             _cc = subprocess.run(["gcc", "-O1", "-static", "-pthread", *AVISOS_C, "-o", _t018_bin, _t018_src], capture_output=True, text=True, timeout=120)
@@ -4307,7 +4307,7 @@ class PortixHeadlessRunner:
         # exacta que imprime el programa Y el codigo de salida del PROCESO lanzado (no del
         # hilo ni de un hijo asesinado). Un modo invalido debe salir 2: la sonda puede fallar.
         print("\n[*] Validating T-031 (exit_group y SIGKILL con el lider en espera, hilo en CPU 1):")
-        _t031_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "sondas", "t034_exit_group.rs")
+        _t031_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "guest_probes", "t034_exit_group.rs")
         _t031_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "packages", "t034_exit_group")
         _ok_t031_cc = False
         try:
@@ -4321,42 +4321,42 @@ class PortixHeadlessRunner:
                                 "guardado exitosamente en '/usr/local/t031'",
                                 "T-031: fixture descargado al ext2 del invitado por la red", timeout=60.0)
         idx_t031 = self.get_log_len()
-        # directo: un hilo en CPU 1 llama exit_group(42); el grupo entero sale con 42.
-        self.execute_and_verify("run /usr/local/t031 directo 42", "[T034-AP] cpu=1 exit_group=42",
-                                "T-031 directo: el hilo corre en la CPU 1 y llama exit_group(42)", timeout=90.0)
+        # direct: un hilo en CPU 1 llama exit_group(42); el grupo entero sale con 42.
+        self.execute_and_verify("run /usr/local/t031 direct 42", "[T034-AP] cpu=1 exit_group=42",
+                                "T-031 direct: el hilo corre en la CPU 1 y llama exit_group(42)", timeout=90.0)
         self.check_pattern("name='/usr/local/t031' code=42",
-                           "T-031 directo: el PROCESO sale con codigo 42 (no lo reanuda el lider)",
+                           "T-031 direct: el PROCESO sale con codigo 42 (no lo reanuda el lider)",
                            start_idx=idx_t031, timeout=5.0)
-        # dormido: el lider hace exit(2) con hilos vivos y aun asi el grupo cierra desde el AP.
+        # asleep: el lider hace exit(2) con hilos vivos y aun asi el grupo cierra desde el AP.
         idx_t031b = self.get_log_len()
-        self.execute_and_verify("run /usr/local/t031 dormido 7", "[T034-AP] cpu=1 exit_group=7",
-                                "T-031 dormido: el lider sale con exit(2) y el grupo cierra desde la CPU 1", timeout=90.0)
+        self.execute_and_verify("run /usr/local/t031 asleep 7", "[T034-AP] cpu=1 exit_group=7",
+                                "T-031 asleep: el lider sale con exit(2) y el grupo cierra desde la CPU 1", timeout=90.0)
         self.check_pattern("name='/usr/local/t031' code=7",
-                           "T-031 dormido: el proceso acaba con el codigo del exit_group (7), no con el del lider",
+                           "T-031 asleep: el proceso acaba con el codigo del exit_group (7), no con el del lider",
                            start_idx=idx_t031b, timeout=5.0)
-        # wait / wait-dormido: waitpid ve exactamente el estado que corresponde al codigo.
+        # wait / wait-asleep: waitpid ve exactamente el estado que corresponde al codigo.
         self.execute_and_verify("run /usr/local/t031 wait 42",
                                 "[T034-WAIT] code=42 esperado=10752 observado=10752 pid_correcto=true OK",
                                 "T-031 wait: waitpid devuelve el estado exacto (42<<8 = 10752) del hijo cerrado en el AP",
                                 timeout=90.0)
-        self.execute_and_verify("run /usr/local/t031 wait-dormido 7",
+        self.execute_and_verify("run /usr/local/t031 wait-asleep 7",
                                 "[T034-WAIT-DORMIDO] hijo=",
-                                "T-031 wait-dormido: el padre despierta con el lider dormido y waitpid vuelve",
+                                "T-031 wait-asleep: el padre despierta con el lider dormido y waitpid vuelve",
                                 timeout=90.0)
         self.check_pattern("code=7 esperado=1792 observado=1792 pid_correcto=true OK",
-                           "T-031 wait-dormido: el estado observado es exactamente el del codigo (7<<8 = 1792)",
+                           "T-031 wait-asleep: el estado observado es exactamente el del codigo (7<<8 = 1792)",
                            start_idx=self.get_log_len() - 4000, timeout=2.0)
         # SIGKILL real (hijo con hilos vivos en ambas CPUs) -> estado 9 y ESRCH despues.
         self.execute_and_verify("run /usr/local/t031 sigkill",
                                 "[T034-SIGKILL] esperado=9 observado=9 pid_correcto=true OK",
                                 "T-031 sigkill: SIGKILL externo -> waitpid ve exactamente 9", timeout=90.0)
-        self.execute_and_verify("run /usr/local/t031 sigkill-hilos",
+        self.execute_and_verify("run /usr/local/t031 sigkill-threads",
                                 "esperado=9 observado=9 pid_correcto=true sin_proceso=true OK",
-                                "T-031 sigkill-hilos: SIGKILL a un lider ya salido con hilos en ambas CPUs; kill(pid,0) -> ESRCH",
+                                "T-031 sigkill-threads: SIGKILL a un lider ya salido con hilos en ambas CPUs; kill(pid,0) -> ESRCH",
                                 timeout=120.0)
         # Control negativo: el fixture rechaza un modo desconocido con el uso y code=2.
         idx_t031c = self.get_log_len()
-        self.execute_and_verify("run /usr/local/t031 modo-invalido", r"uso: t034_exit_group",
+        self.execute_and_verify("run /usr/local/t031 invalid-mode", r"uso: t034_exit_group",
                                 "T-031 control negativo: un modo invalido imprime el uso", timeout=40.0)
         self.check_pattern("name='/usr/local/t031' code=2",
                            "T-031 control negativo: el modo invalido sale con codigo 2 (la prueba puede fallar)",
@@ -4369,7 +4369,7 @@ class PortixHeadlessRunner:
         # el unwinder (excepciones entre hilos), __cxa_guard (static local), thread_local con
         # destructor, std::async/future y malloc compartido entre hilos (STL/iostreams).
         print("\n[*] Validating C++ con hilos (g++ -static -pthread: std::thread, excepciones, async, thread_local):")
-        _t006_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "sondas", "t006_cpp.cpp")
+        _t006_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "guest_probes", "t006_cpp.cpp")
         _t006_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "packages", "t006_cpp")
         try:
             _cxx = subprocess.run(["g++", "-std=c++17", "-O1", "-static", "-pthread", "-o", _t006_bin, _t006_src], capture_output=True, text=True, timeout=180)
@@ -4401,7 +4401,7 @@ class PortixHeadlessRunner:
         # [b190] Rust con hilos: programa Rust corriente compilado por el rustc del anfitrion
         # (x86_64-unknown-linux-gnu, +crt-static: std + glibc estatica, sin modificar nada).
         print("\n[*] Validating Rust con hilos (rustc +crt-static: std::thread, Condvar, mpsc, scope, panic en hilo):")
-        _t007_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "sondas", "t007_rust.rs")
+        _t007_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "guest_probes", "t007_rust.rs")
         _t007_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "packages", "t007_rust")
         try:
             _rc = self._rustc_sonda("t007_rust")  # [2.1.1] precompilada en segundo plano
@@ -4433,7 +4433,7 @@ class PortixHeadlessRunner:
         # [b190] nasm: ensamblador x86-64 puro sin libc (nasm + ld del anfitrion). Habla con el
         # nucleo solo por la ABI de syscalls: comprueba la ABI desnuda, sin glibc por medio.
         print("\n[*] Validating nasm (ensamblador x86-64 sin libc: ABI de syscalls desnuda, clone+futex a mano):")
-        _t008_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "sondas", "t008_nasm.asm")
+        _t008_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "guest_probes", "t008_nasm.asm")
         _t008_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "packages", "t008_nasm")
         try:
             _as = subprocess.run(["nasm", "-f", "elf64", _t008_src, "-o", _t008_bin + ".o"], capture_output=True, text=True, timeout=60)
@@ -4466,7 +4466,7 @@ class PortixHeadlessRunner:
         # setitimer/SIGALRM, ficheros en ext2 y json. Costo al nucleo: FIOCLEX, mremap,
         # nanosleep, close_range, setitimer/getitimer/alarm en el traductor Linux.
         print("\n[*] Validating Python (CPython 3.13 de Debian via pkg deb-add: threading, subprocess, SIGALRM):")
-        _t009_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "sondas", "t009_python.py")
+        _t009_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "guest_probes", "t009_python.py")
         _t009_dst = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "packages", "t009_python.py")
         try:
             import shutil as _sh; _sh.copyfile(_t009_src, _t009_dst); _ok_py = True
@@ -4506,7 +4506,7 @@ class PortixHeadlessRunner:
         # (el JIT reanuda tras SIGSEGV), mmap perezoso (T-014), getcpu, clock_getres, flock,
         # cifras reales en meminfo/sysinfo/rlimit y 64 ranuras de proceso.
         print("\n[*] Validating Java (OpenJDK 21 de Debian via pkg deb-add: hilos, JIT con NPE implicitas, GC):")
-        _t010_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "sondas", "T010Java.class")
+        _t010_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "guest_probes", "T010Java.class")
         _t010_dst = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "packages", "T010Java.class")
         try:
             import shutil as _sh; _sh.copyfile(_t010_src, _t010_dst); _ok_jv = True

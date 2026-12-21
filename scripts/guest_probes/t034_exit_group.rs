@@ -344,16 +344,16 @@ fn main() {
     let modo = args.get(1).map(String::as_str).unwrap_or("");
     let code = args.get(2).and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);
     match modo {
-        "directo" if (0..=255).contains(&code) => salir_desde_ap(code),
-        "dormido" if (0..=255).contains(&code) => lider_dormido(code),
+        "direct" if (0..=255).contains(&code) => salir_desde_ap(code),
+        "asleep" if (0..=255).contains(&code) => lider_dormido(code),
         "wait" if (0..=255).contains(&code) => process::exit(if probar_wait(code, false) { 0 } else { 1 }),
-        "wait-dormido" if (0..=255).contains(&code) => process::exit(if probar_wait(code, true) { 0 } else { 1 }),
+        "wait-asleep" if (0..=255).contains(&code) => process::exit(if probar_wait(code, true) { 0 } else { 1 }),
         "sigkill" => process::exit(if probar_sigkill_real() { 0 } else { 1 }),
-        "sigkill-hilos" => process::exit(if probar_sigkill_hilos() { 0 } else { 1 }),
+        "sigkill-threads" => process::exit(if probar_sigkill_hilos() { 0 } else { 1 }),
         // [T-026/b203] Líder BLOQUEADO EN UN FUTEX (no en su bucle de exit) y el
         // grupo termina desde un hilo en la otra CPU: el caso que dejó viva a la
         // JVM y sorda la consola tras la sección Java.
-        "futex-lider" => lider_en_futex(),
-        _ => { eprintln!("uso: t034_exit_group directo|dormido|wait|wait-dormido CODIGO, sigkill|sigkill-hilos|futex-lider"); process::exit(2); }
+        "futex-leader" => lider_en_futex(),
+        _ => { eprintln!("uso: t034_exit_group direct|asleep|wait|wait-asleep CODIGO, sigkill|sigkill-threads|futex-leader"); process::exit(2); }
     }
 }

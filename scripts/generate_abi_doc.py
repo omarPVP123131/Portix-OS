@@ -233,7 +233,7 @@ binarios de distro».
 }
 ```
 
-4. **Prueba que pueda fallar**: la sonda ya tenía los modos `socket-invalido` y `socket-parcial`, que
+4. **Prueba que pueda fallar**: la sonda ya tenía los modos `socket-invalid` y `socket-partial`, que
    fallaban con `rc:-1,errno:38`. Tras el arreglo, PASS. Ése es el criterio: mismos predicados exactos,
    antes rojo y después verde.
 5. Actualizar este documento, `docs/plan/TICKETS.md` y `CHANGELOG.md`.
@@ -274,7 +274,7 @@ no es un bug de comportamiento: es una llamada que no existe.
 
 ## 8. Cómo se prueba
 
-- **Sonda de referencia**: `scripts/sondas/t035_memoria.rs` (31 modos) mediante
+- **Sonda de referencia**: `scripts/guest_probes/t035_memory.rs` (31 modos) mediante
   `scripts/probe_t035_b203.py` (BIOS) y `scripts/probe_t035_uefi.py` (UEFI, misma batería).
   Cada modo imprime `[T035] modo=X inicio` y acaba en `[T035] PASS/ERROR modo=X fase=… esperado=…
   observado=…`; el anfitrión compara **etapas exactas y el código de salida del PID líder**.

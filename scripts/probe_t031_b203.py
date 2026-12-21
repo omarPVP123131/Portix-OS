@@ -1,18 +1,18 @@
 """Sonda T-031 (defecto 35): cierre de grupo desde un hilo en otra CPU.
 
-Ejecuta el fixture `scripts/sondas/t034_exit_group.rs` en una copia privada de la
+Ejecuta el fixture `scripts/guest_probes/t034_exit_group.rs` en una copia privada de la
 imagen BIOS y exige, para cada modo, el valor EXACTO que imprime el programa y el
 código de salida del proceso. Un fallo del núcleo debe hacer FALLAR la sonda.
 
 Modos y predicados (todos medidos, ninguno acepta un mensaje genérico):
 
-  directo N        `[T034-AP] cpu=1 exit_group=N` y `PROC: exit ... code=N`
-  dormido N        `[T034-LIDER] exit(2) antes del cierre del grupo`,
+  direct N         `[T034-AP] cpu=1 exit_group=N` y `PROC: exit ... code=N`
+  asleep N         `[T034-LIDER] exit(2) antes del cierre del grupo`,
                    `[T034-AP] cpu=1 exit_group=N` y `code=N`
   wait N           `[T034-WAIT] code=N esperado=E observado=E pid_correcto=true OK`
-  wait-dormido N   `[T034-WAIT-DORMIDO] ... OK`
+  wait-asleep N    `[T034-WAIT-DORMIDO] ... OK`
   sigkill          `[T034-SIGKILL] esperado=9 observado=9 pid_correcto=true OK`
-  sigkill-hilos    `[T034-SIGKILL-HILOS] ... esperado=9 observado=9 pid_correcto=true
+  sigkill-threads  `[T034-SIGKILL-HILOS] ... esperado=9 observado=9 pid_correcto=true
                    sin_proceso=true OK`
   control          modo inválido -> código 2 (la sonda puede fallar)
 
@@ -34,24 +34,24 @@ from probe_t035_uefi import Vm, DEBUGFS, ext2_debugfs  # noqa: E402
 from probe_image_t029 import localizar_ext2  # noqa: E402
 from image_paths import copia_privada  # noqa: E402
 
-FUENTE = ROOT / "scripts/sondas/t034_exit_group.rs"
+FUENTE = ROOT / "scripts/guest_probes/t034_exit_group.rs"
 BINARIO = ROOT / "build/packages/t034_exit_group"
 IMAGEN = ROOT / "build/dist/portix.img"
 NOMBRE = "/usr/local/t034"
 
 # (etiqueta, argumentos, patrón exigido, código de salida exigido)
 CASOS = [
-    ("directo", ["directo", "42"], r"\[T034-AP\] cpu=1 exit_group=42", 42),
-    ("dormido", ["dormido", "7"], r"\[T034-AP\] cpu=1 exit_group=7", 7),
+    ("direct", ["direct", "42"], r"\[T034-AP\] cpu=1 exit_group=42", 42),
+    ("asleep", ["asleep", "7"], r"\[T034-AP\] cpu=1 exit_group=7", 7),
     ("wait", ["wait", "42"], r"\[T034-WAIT\] code=42 esperado=10752 observado=10752 pid_correcto=true OK", 0),
-    ("wait-dormido", ["wait-dormido", "7"], r"\[T034-WAIT-DORMIDO\] .* esperado=1792 observado=1792 pid_correcto=true OK", 0),
+    ("wait-asleep", ["wait-asleep", "7"], r"\[T034-WAIT-DORMIDO\] .* esperado=1792 observado=1792 pid_correcto=true OK", 0),
     ("sigkill", ["sigkill"], r"\[T034-SIGKILL\] esperado=9 observado=9 pid_correcto=true OK", 0),
-    ("sigkill-hilos", ["sigkill-hilos"],
+    ("sigkill-threads", ["sigkill-threads"],
      r"\[T034-SIGKILL-HILOS\] .* esperado=9 observado=9 pid_correcto=true sin_proceso=true OK", 0),
 ]
 # El líder dormido debe imprimir su línea antes del cierre del grupo.
-EXTRA = {"dormido": r"\[T034-LIDER\] exit\(2\) antes del cierre del grupo",
-         "wait-dormido": r"\[T034-LIDER\] exit\(2\) antes del cierre del grupo"}
+EXTRA = {"asleep": r"\[T034-LIDER\] exit\(2\) antes del cierre del grupo",
+         "wait-asleep": r"\[T034-LIDER\] exit\(2\) antes del cierre del grupo"}
 
 
 def sha256(p):
@@ -191,7 +191,7 @@ def main():
                     print(texto[-1500:], flush=True)
 
             # Control negativo: el propio fixture debe poder fallar.
-            texto, codigo = ejecutar(vm, ["modo-invalido"], 40)
+            texto, codigo = ejecutar(vm, ["invalid-mode"], 40)
             control_ok = codigo == 2 and "uso: t034_exit_group" in texto
             aprobados += 1 if control_ok else 0
             print(f"[{'PASS' if control_ok else 'FAIL'}] T-031 control negativo: modo inválido -> "

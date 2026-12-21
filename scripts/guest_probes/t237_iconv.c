@@ -1,4 +1,4 @@
-/* scripts/sondas/t237_iconv.c — [T-237] iconv de la glibc de Debian dentro de Portix.
+/* scripts/guest_probes/t237_iconv.c — [T-237] iconv de la glibc de Debian dentro de Portix.
  *
  * Se compila en el anfitrión SIN -static: corre con la glibc y los conversores (`gconv`) de la
  * raíz de Portix, que es lo que se prueba.
@@ -6,7 +6,7 @@
  *   t237 base      la raíz tal como la deja scripts/paquetes_base.py: UTF-8 a UTF-16 y a
  *                  ISO-8859-1 con los bytes exactos, EILSEQ con lo que ISO-8859-1 no tiene, y
  *                  IBM037 (uno de los módulos quitados) no está: iconv_open da EINVAL.
- *   t237 completo  después de reinstalar libc6 con `pkg deb-add`: lo mismo, e IBM037 vuelve a
+ *   t237 full      después de reinstalar libc6 con `pkg deb-add`: lo mismo, e IBM037 vuelve a
  *                  convertir.
  *
  * El programa decide el resultado: imprime T237-n: ok|FALLO y al final [T237-PASS] o [T237-FAIL].
@@ -71,7 +71,7 @@ static int is_utf16_with_bom(const uint8_t *out, size_t len)
 
 int main(int argc, char **argv)
 {
-    int libc6_reinstalled = argc > 1 && strcmp(argv[1], "completo") == 0;
+    int libc6_reinstalled = argc > 1 && strcmp(argv[1], "full") == 0;
     uint8_t out[64];
     size_t len = 0;
     int err;
@@ -100,7 +100,7 @@ int main(int argc, char **argv)
 
     if (failure_count == 0)
         printf("[T237-PASS] iconv %s: UTF-16, ISO-8859-1 e IBM037 como se espera\n",
-               libc6_reinstalled ? "completo" : "base");
+               libc6_reinstalled ? "full" : "base");
     else
         printf("[T237-FAIL] %d comprobaciones fallan\n", failure_count);
     return failure_count == 0 ? 0 : 1;

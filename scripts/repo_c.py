@@ -50,10 +50,10 @@ def _inventario() -> list[Variante]:
     # T-222 borró el C que nada ejecutaba (sondas de T-006/T-019, scripts/diag/, la libc y las apps
     # C anteriores a T-029): aquí solo queda el que corre en la CI.
     inv: list[Variante] = []
-    for n in ("t005_hilos", "t017_exec_hilo", "t018_futex_pi"):
-        inv.append(_v(f"scripts/sondas/{n}.c", ("-O1", "-static", "-pthread"),
+    for n in ("t005_threads", "t017_exec_thread", "t018_futex_pi"):
+        inv.append(_v(f"scripts/guest_probes/{n}.c", ("-O1", "-static", "-pthread"),
                       "scripts/headless_runner.py (suite)"))
-    inv.append(_v("scripts/sondas/t237_iconv.c", ("-O1",),
+    inv.append(_v("scripts/guest_probes/t237_iconv.c", ("-O1",),
                   "scripts/headless_runner.py (suite; dinámico: usa la glibc de Portix)"))
     inv.append(_v("userland/c_linux/px-bench.c", ("-static", "-O2", "-pthread"),
                   "scripts/baseline.py (CI: línea base y perfil con KVM)"))
@@ -69,10 +69,10 @@ FUERA = {
     "docs/historico/": "documentos históricos",
     "build/": "generado",
     "userland/target/": "generado",
-    "scripts/pcc_prueba.c": "lo compila PCC dentro de Portix (prueba del compilador invitado)",
-    "scripts/pcc_prueba2.c": "lo compila PCC dentro de Portix (prueba del compilador invitado)",
-    "scripts/pcc_prueba3.c": "lo compila PCC dentro de Portix (prueba del compilador invitado)",
-    "scripts/prueba_tcc.c": "lo compilan TCC y el gcc de Alpine dentro de Portix (pruebas del invitado)",
+    "scripts/guest_tests/test_pcc.c": "lo compila PCC dentro de Portix (prueba del compilador invitado)",
+    "scripts/guest_tests/test_pcc2.c": "lo compila PCC dentro de Portix (prueba del compilador invitado)",
+    "scripts/guest_tests/test_pcc3.c": "lo compila PCC dentro de Portix (prueba del compilador invitado)",
+    "scripts/guest_tests/test_tcc.c": "lo compilan TCC y el gcc de Alpine dentro de Portix (pruebas del invitado)",
     "docs/evidencias/t178/replica_uv_spawn.c": "evidencia: se compila con las fuentes de libuv 1.50, que no están en el repo",
 }
 

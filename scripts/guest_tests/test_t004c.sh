@@ -4,7 +4,7 @@
 # exacto; si una utilidad aborta (stack smashing, ENOSYS, PANIC) la linea no aparece y FALLA.
 B=/bin/busybox
 F=0
-/usr/bin/sort /usr/src/prueba_t004.sh > /tmp/s.out || { echo "T004C sort fallo rc=$?"; F=1; }
+/usr/bin/sort /usr/src/test_t004.sh > /tmp/s.out || { echo "T004C sort fallo rc=$?"; F=1; }
 echo "T004C sort: $($B wc -l < /tmp/s.out) lineas"
 echo "T004C sha256sum: $(/usr/bin/sha256sum /usr/bin/hello | $B cut -c1-16)"
 echo "T004C grep: $(echo 'abc def' | /usr/bin/grep -o 'd.f')"
@@ -21,5 +21,5 @@ echo "T004C bash: $(/usr/bin/bash -c 'echo {1..5} | /usr/bin/tr " " ,')"
 echo "T004C date: $(/usr/bin/date +%Y)"
 [ "$(/usr/bin/find /tmp/a -type f)" = "/tmp/a/b/c/f" ] || F=1
 [ "$(/usr/bin/bash -c 'echo {1..5} | /usr/bin/tr " " ,')" = "1,2,3,4,5" ] || F=1
-[ "$($B wc -l < /tmp/s.out)" = "$($B wc -l < /usr/src/prueba_t004.sh)" ] || F=1
+[ "$($B wc -l < /tmp/s.out)" = "$($B wc -l < /usr/src/test_t004.sh)" ] || F=1
 [ $F = 0 ] && echo "[T004C-PASS] bash, coreutils, grep, sed, findutils y diffutils de Debian corren sin modificar sobre Portix" || echo "[T004C-FAIL]"

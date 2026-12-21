@@ -270,7 +270,7 @@ def guiones_alcanzados(todos: list[str]) -> tuple[set[str], dict[str, str]]:
                     c = str(Path(c))
                     if c in por_nombre.get(Path(c).name, []):
                         nuevos.add(c)
-                # Sufijo de ruta (p. ej. "sondas/t005_hilos.c").
+                # Sufijo de ruta (p. ej. "guest_probes/t005_threads.c").
                 for c in por_nombre.get(Path(tok).name, []):
                     if c.endswith("/" + tok) or c == tok:
                         nuevos.add(c)

@@ -22,12 +22,12 @@ class VerificacionSMP(unittest.TestCase):
                 self.assertEqual(resultado_smp(serie(modo), modo)[:2], (True, True))
 
     def test_proteccion_local_no_acepta_valor_en_vez_de_falta(self):
-        t = serie("proteccion-local").replace("senal=11 codigo=2", "valor=77")
-        self.assertFalse(resultado_smp(t, "proteccion-local")[0])
+        t = serie("protection-local").replace("senal=11 codigo=2", "valor=77")
+        self.assertFalse(resultado_smp(t, "protection-local")[0])
 
     def test_control_local_debe_fallar_por_motivo_exacto(self):
-        t = serie("control-proteccion-local").replace("observado=valor:77", "observado=valor:0")
-        self.assertFalse(resultado_smp(t, "control-proteccion-local")[0])
+        t = serie("control-protection-local").replace("observado=valor:77", "observado=valor:0")
+        self.assertFalse(resultado_smp(t, "control-protection-local")[0])
 
     def test_falta_entrada(self):
         t = serie().replace("[R3] enter", "ECO [R3] enter")
@@ -62,8 +62,8 @@ class VerificacionSMP(unittest.TestCase):
         self.assertFalse(resultado_smp(t, "control-munmap")[0])
 
     def test_control_no_acepta_valor_distinto(self):
-        t = serie("control-proteccion").replace("observado=valor:77", "observado=valor:0")
-        self.assertFalse(resultado_smp(t, "control-proteccion")[0])
+        t = serie("control-protection").replace("observado=valor:77", "observado=valor:0")
+        self.assertFalse(resultado_smp(t, "control-protection")[0])
 
     def test_control_no_acepta_pass_falso(self):
         t = serie("control-munmap").replace(
@@ -85,8 +85,8 @@ class VerificacionSMP(unittest.TestCase):
         self.assertFalse(resultado_smp(t, "munmap")[0])
 
     def test_accerr_exacto(self):
-        t = serie("proteccion").replace("senal=11 codigo=2", "senal=11 codigo=1")
-        self.assertFalse(resultado_smp(t, "proteccion")[0])
+        t = serie("protection").replace("senal=11 codigo=2", "senal=11 codigo=1")
+        self.assertFalse(resultado_smp(t, "protection")[0])
 
     def test_una_sola_falta(self):
         self.assertFalse(resultado_smp(serie().replace("faltas=1", "faltas=2"), "munmap")[0])

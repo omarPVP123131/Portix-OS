@@ -55,3 +55,7 @@ tocan. El renombrado se hizo con un guion de la sesión, fuera del repo, que reu
 - `code_order.py --actualizar-deuda`: los nombres pasan de 7 295 a 7 251 y los nombres de fichero de 204 a 201.
 - Ya no quedan entradas de las dos carpetas en `scripts/deuda_nombres.txt` ni en
   `scripts/file_name_debt.txt`.
+
+## Certificación
+
+Suite completa en la CI: **3305/3305/0**, run 50717139169, `1d84278`, con todos los jobs en verde.

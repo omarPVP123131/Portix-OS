@@ -37,3 +37,7 @@ fichero, y el código en español que aparezca lleva ticket y se cambia.
   - un fichero renombrado a otro nombre en español falla, y renombrado al inglés pasa.
 - El árbol real pasa.
 - `check_repo.py`: «Todas las comprobaciones rápidas del repositorio».
+
+## Certificación
+
+Suite completa en la CI: **3305/3305/0**, run 50717139169, `1d84278`, con todos los jobs en verde.

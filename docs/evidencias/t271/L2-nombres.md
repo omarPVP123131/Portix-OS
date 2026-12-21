@@ -122,7 +122,7 @@ seis comentarios y dos textos de ayuda que citan `agregar_trozos.py`.
   - `docs/COMPILACION_GUI_LINUX.md:108-116` cuenta cómo se hizo una medida con los nombres de entonces.
   - Las pruebas de `code_order.py` usan nombres en español como ejemplo de lo que debe fallar.
 - `check_repo.py` en verde.
-- La suite completa, en la CI, con `[suite completa]`.
+- Suite completa en la CI: **3305/3305/0**, run 50863370789, `35c980e`, con todos los jobs al primer intento.
 
 ## Resultado
 

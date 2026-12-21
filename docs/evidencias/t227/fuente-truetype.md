@@ -69,3 +69,7 @@ antes     (sin línea [T-227]; la Terminal muestra «?Qu?? ?and?, ping?ino ?s?! 
 - Las filas de la Ayuda (16 px) y del editor (18 px) no cambian con el tamaño grande. A 14,7 px la
   línea de la fuente (ascendente más descendente) es de 17 px, pero ninguna letra de la Ayuda llega
   a la vez arriba y abajo: en la captura de 1920×1080 las filas no se tocan.
+
+## Certificación
+
+Suite completa en la CI: **3299/3299/0**, run 50697563537, `216b9dd`, con todos los jobs en verde.

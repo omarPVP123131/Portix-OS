@@ -41,3 +41,7 @@ Tres fallos encadenados:
 - Con QEMU directo, OVMF y 1920×1080: `[MMAP_DEV] phys 0x0000000080000000 … pages=2025` y el
   escritorio completo a 1920×1080 (capturas en [../t227/](../t227/fuente-truetype.md)).
 - Con BIOS nada cambia: la suite y las capturas de T-227 siguen a 1024×768 desde stage2.
+
+## Certificación
+
+Suite completa en la CI: **3299/3299/0**, run 50697563537, `216b9dd`, con todos los jobs en verde.

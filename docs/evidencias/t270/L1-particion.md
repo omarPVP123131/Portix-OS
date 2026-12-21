@@ -143,4 +143,4 @@ hoy el `setresuid(1001, 1001, old_uid)`.
 - La deuda de nombres sube de 5 810 a 5 824. Se cuenta por fichero: un nombre en español que estaba
   una vez en `main.rs` cuenta ahora una vez en cada fichero en que aparece. `code_order.py` lo deja
   pasar porque los nombres vienen del mismo `main.rs` (T-261). La parte 2 los vacía.
-- Pendiente: certificar con la suite completa en CI.
+- Suite completa en la CI: **3305/3305/0**, run 50745729690, `c99eabc`, con todos los jobs al primer intento.

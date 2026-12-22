@@ -14,7 +14,7 @@ impl Ext2 {
 
     pub(super) fn read_block(&self, b: u32, buf: &mut [u8]) -> FsResult<()> {
         if b >= self.blocks_total || buf.len() < self.bs as usize {
-            crate::drivers::serial::log("EXT2", "leer_bloque: bloque fuera de rango o buffer corto");
+            crate::drivers::serial::log("EXT2", "read_block: bloque fuera de rango o buffer corto");
             return Err(errno::EIO);
         }
         let bs = self.bs as usize;

@@ -14,7 +14,7 @@ class HostChecksMixin:
     """Parte de PortixHeadlessRunner (runner.py)."""
 
     def check_degraded_root(self):
-        """[T-001] Arranque sin raíz ext2: el núcleo declara [MODO DEGRADADO], no registra
+        """[T-001] Arranque sin raíz ext2: el núcleo declara [DEGRADED MODE], no registra
         PID 1 y la consola sigue viva. [T-245] Arranca una imagen de disco, así que en la ISO
         se omite (la cubre la suite del disco)."""
         # ── [T-001] PRUEBA NEGATIVA DE RAÍZ: arranque SIN raíz ext2 ──────────
@@ -24,7 +24,7 @@ class HostChecksMixin:
         # [MODO DEGRADADO], NO registrar ningún PID 1, y la consola del núcleo
         # debe seguir respondiendo. Si el ext2 se montara pese a la corrupción,
         # o apareciera un PID 1, la prueba falla.
-        degraded_label = "T-001 modo degradado: sin raiz ext2 -> [MODO DEGRADADO], sin PID 1, consola viva"
+        degraded_label = "T-001 modo degradado: sin raiz ext2 -> [DEGRADED MODE], sin PID 1, consola viva"
         print(f"\n[*] Prueba negativa de raiz (arranque con superbloque ext2 destruido):")
         if self.is_iso:
             # [T-245] La prueba arranca una imagen de DISCO con la raíz rota; no mide la ISO
@@ -63,20 +63,20 @@ class HostChecksMixin:
                 while time.monotonic() < t_lim:
                     with deg.log_lock:
                         log_deg = deg.log
-                    if "[MODO DEGRADADO]" in log_deg or "PID=1 registered" in log_deg:
+                    if "[DEGRADED MODE]" in log_deg or "PID=1 registered" in log_deg:
                         break
                     time.sleep(0.5)
                 time.sleep(2.0)
                 with deg.log_lock:
                     idx_deg = len(deg.log)
-                deg.send_command("echo CONSOLA-DEGRADADA-VIVA")
-                alive, _ = deg.wait_for_pattern("CONSOLA-DEGRADADA-VIVA", start_idx=idx_deg, timeout=10.0, ignore_echo="echo CONSOLA-DEGRADADA-VIVA")
+                deg.send_command("echo DEGRADED-CONSOLE-ALIVE")
+                alive, _ = deg.wait_for_pattern("DEGRADED-CONSOLE-ALIVE", start_idx=idx_deg, timeout=10.0, ignore_echo="echo DEGRADED-CONSOLE-ALIVE")
                 with deg.log_lock:
                     log_deg = deg.log
                 deg.close()
                 mounted = "[EXT2] montado en /" in log_deg
                 pid1 = "PID=1 registered" in log_deg
-                declared = "[MODO DEGRADADO]" in log_deg
+                declared = "[DEGRADED MODE]" in log_deg
                 ok_deg = declared and (not pid1) and (not mounted) and alive
                 if not ok_deg:
                     print(f"    [DEBUG FAIL LOG]: declarado={declared} pid1={pid1} montado={mounted} viva={alive} cola={log_deg[-1200:]!r}")
@@ -98,14 +98,14 @@ class HostChecksMixin:
             print(f"  {RED}✗{RESET} {degraded_label} [FAIL]")
         self.results[degraded_label] = ok_deg
 
-    KERNEL_STACK_LABEL = "T-251 pila de nucleo: desbordarla a proposito acaba en su guarda ([PILA-DESBORDADA]) sin pisar nada antes"
+    KERNEL_STACK_LABEL = "T-251 pila de nucleo: desbordarla a proposito acaba en su guarda ([STACK-OVERFLOW]) sin pisar nada antes"
 
     def check_kernel_stack_guard(self):
         """[T-251] En una arrancada aparte (la prueba deja el núcleo parado), un proceso de root
         escribe `overflow_stack` en /proc/dbg: el núcleo recursa sobre la pila de núcleo de ese
         proceso hasta desbordarla. Pasa si el primer acceso fuera de la pila es a su guarda:
-        `[PILA-DESBORDADA]` con CR2 dentro de la página de guarda de la MISMA pila que anunció
-        `[PILA-PRUEBA]` (base y tope), y ninguna otra excepción entre las dos líneas (otra
+        `[STACK-OVERFLOW]` con CR2 dentro de la página de guarda de la MISMA pila que anunció
+        `[STACK-TEST]` (base y tope), y ninguna otra excepción entre las dos líneas (otra
         antes querría decir que algo se pisó primero). Sin guarda (antes de T-251) la recursión
         escribía debajo de la pila y no salía ninguna de las dos garantías."""
         label = self.KERNEL_STACK_LABEL
@@ -127,7 +127,7 @@ class HostChecksMixin:
                 idx = len(probe.log)
             command = "run sh -c 'echo overflow_stack > /proc/dbg'"
             probe.send_command(command)
-            probe.wait_for_pattern("[PILA-DESBORDADA]", start_idx=idx, timeout=30.0, ignore_echo=command)
+            probe.wait_for_pattern("[STACK-OVERFLOW]", start_idx=idx, timeout=30.0, ignore_echo=command)
             time.sleep(1.0)
             with probe.log_lock:
                 tail = probe.log[idx:]
@@ -151,13 +151,13 @@ class HostChecksMixin:
     def kernel_stack_overflow_verdict(tail):
         """Juzga la serie de `check_kernel_stack_guard` desde la orden. Devuelve (ok, detalle)."""
         import re as _re
-        start = _re.search(r"\[PILA-PRUEBA\] [^\n]*?base=0x([0-9a-fA-F]+) tope=0x([0-9a-fA-F]+)", tail)
+        start = _re.search(r"\[STACK-TEST\] [^\n]*?base=0x([0-9a-fA-F]+) tope=0x([0-9a-fA-F]+)", tail)
         if not start:
-            return False, f"sin [PILA-PRUEBA]; cola={tail[-800:]!r}"
-        report = _re.search(r"\[PILA-DESBORDADA\] [^\n]*?cr2=0x([0-9a-fA-F]+) guarda=\[0x([0-9a-fA-F]+),0x([0-9a-fA-F]+)\) rsp=0x([0-9a-fA-F]+)",
+            return False, f"sin [STACK-TEST]; cola={tail[-800:]!r}"
+        report = _re.search(r"\[STACK-OVERFLOW\] [^\n]*?cr2=0x([0-9a-fA-F]+) guarda=\[0x([0-9a-fA-F]+),0x([0-9a-fA-F]+)\) rsp=0x([0-9a-fA-F]+)",
                             tail[start.end():])
         if not report:
-            return False, f"la recursion no acabo en una guarda (sin [PILA-DESBORDADA]); cola={tail[-800:]!r}"
+            return False, f"la recursion no acabo en una guarda (sin [STACK-OVERFLOW]); cola={tail[-800:]!r}"
         base, top = int(start.group(1), 16), int(start.group(2), 16)
         cr2, guard_lo, guard_hi, rsp = (int(report.group(i), 16) for i in (1, 2, 3, 4))
         between = tail[start.end():start.end() + report.start()]
@@ -184,7 +184,7 @@ class HostChecksMixin:
         disco» del menú abre el asistente; se elige el único disco libre, se confirma y se
         instala. El hijo de `recovery` se queda en su `write` a /dev/recovery y el núcleo
         suelta el cerrojo grande cada MiB: un clic en el botón de inicio durante la copia tiene
-        que abrir el menú ANTES de que el núcleo diga «[INSTALAR] completado» (si el WM estuviera
+        que abrir el menú ANTES de que el núcleo diga «[INSTALL] completado» (si el WM estuviera
         congelado, su «[WM-MENU] abierto» saldría después). Al final, en el anfitrión: la zona de
         arranque del disco es la de portix.img (install_check.boot_zone_mismatch) y e2fsck -fn
         acepta la ext2 copiada."""
@@ -218,11 +218,11 @@ class HostChecksMixin:
             fail = probe._wm_menu(idx, "Instalar en un disco")
             if fail:
                 raise RuntimeError(fail)
-            probe.wait_for_pattern("[WM-RECUPERACION] > Discos:", start_idx=idx, timeout=20.0)
+            probe.wait_for_pattern("[WM-RECOVERY] > Discos:", start_idx=idx, timeout=20.0)
             time.sleep(1.5)
             with probe.log_lock:
                 span = probe.log[idx:]
-            items = "\n".join(l.split("[WM-RECUPERACION] > ", 1)[1] for l in span.splitlines() if "[WM-RECUPERACION] > " in l)
+            items = "\n".join(l.split("[WM-RECOVERY] > ", 1)[1] for l in span.splitlines() if "[WM-RECOVERY] > " in l)
             destination = _ic.pick_target_disk(items)
             if destination is None:
                 raise RuntimeError(f"el asistente no lista un unico disco libre: {items[-300:]!r}")
@@ -236,16 +236,16 @@ class HostChecksMixin:
             idx_c = probe.get_log_len()
             t0 = time.monotonic()
             probe.send_raw("confirm\r")
-            probe.wait_for_pattern("[WM-RECUPERACION] > [1/3]", start_idx=idx_c, timeout=30.0)
+            probe.wait_for_pattern("[WM-RECOVERY] > [1/3]", start_idx=idx_c, timeout=30.0)
             idx_r = probe.get_log_len()
             probe._mouse_press()
-            end, _ = probe.wait_for_pattern("[WM-RECUPERACION] > Instalacion completada", start_idx=idx_c, timeout=180.0)
+            end, _ = probe.wait_for_pattern("[WM-RECOVERY] > Instalacion completada", start_idx=idx_c, timeout=180.0)
             dur = time.monotonic() - t0
             with probe.log_lock:
                 span_c = probe.log[idx_c:]
                 span_r = probe.log[idx_r:]
-            m_k = re.search(r"\[INSTALAR\] completado; cesiones=(\d+)", span_c)
-            progress = re.findall(r"\[WM-RECUPERACION\] > (\[\d/3\][^\r\n]*|\s+\d+ MiB copiados)", span_c)
+            m_k = re.search(r"\[INSTALL\] completado; cesiones=(\d+)", span_c)
+            progress = re.findall(r"\[WM-RECOVERY\] > (\[\d/3\][^\r\n]*|\s+\d+ MiB copiados)", span_c)
             if end:
                 res[e_inst] = (True, f"disco {destination} en {dur:.1f} s; progreso en la ventana: {' / '.join(p.strip() for p in progress)}")
             else:
@@ -254,7 +254,7 @@ class HostChecksMixin:
             since = len(span_c) - len(span_r)
             p_menu = span_r.find("[WM-MENU] abierto")
             p_menu = since + p_menu if p_menu >= 0 else -1
-            p_end = span_c.find("[INSTALAR] completado")
+            p_end = span_c.find("[INSTALL] completado")
             if p_menu >= 0 and p_end > p_menu:
                 res[e_resp] = (True, f"menu abierto durante la copia; el nucleo cedio {m_k.group(1) if m_k else '?'} veces")
             elif 0 <= p_end < since:
@@ -314,7 +314,7 @@ class HostChecksMixin:
     def _reason_of(probe, idx):
         with probe.log_lock:
             span = probe.log[idx:]
-        lines = re.findall(r"\[(?:WM-RECUPERACION|WM-MENU|RECUPERACION|INSTALAR)\][^\r\n]*", span)[-6:]
+        lines = re.findall(r"\[(?:WM-RECOVERY|WM-MENU|RECUPERACION|INSTALAR)\][^\r\n]*", span)[-6:]
         return " / ".join(lines) or f"cola={span[-400:]!r}"
 
     def check_windows_on_host(self):

@@ -120,19 +120,19 @@ class ThreadSuiteMixin:
         print("\n[*] Validating T-015/T-028 (el reloj de las esperas: despertador en cada tick, sueños exactos, FIFO+wait sin cuelgues):")
         _base_dir = os.path.dirname(SCRIPTS_DIR)
         def _read_gaps() -> int:
-            """Lee `huecos_20` (contador aditivo) de /proc/smp, o -1 si no está."""
+            """Lee `gaps_20` (contador aditivo) de /proc/smp, o -1 si no está."""
             _i = self.get_log_len()
             self.send_command("cat /proc/smp")
             # [2.1.1] wait_for_pattern y no un bucle con sleep: en una sección
             # omitida (--only/--quick) sleep no duerme y el bucle giraba 20 s.
-            self.wait_for_pattern("huecos_20 ", start_idx=_i, timeout=20)
+            self.wait_for_pattern("gaps_20 ", start_idx=_i, timeout=20)
             with self.log_lock:
-                _m = _re_h.search(r"huecos_20 (\d+) huecos_100 (\d+)", self.log[_i:])
+                _m = _re_h.search(r"gaps_20 (\d+) gaps_100 (\d+)", self.log[_i:])
                 if not _m:
                     # [2.2.0] Que el «medidos -1» diga qué vio la consola en vez
                     # de /proc/smp (run 47016717290: sin explicación).
                     _seen = self._strip_ansi(self.log[_i:]).replace("\r", "").strip()
-                    _gap_failures.append(f"cat /proc/smp sin huecos_20 en 20 s; la consola mostro: {_seen[-160:]!r}")
+                    _gap_failures.append(f"cat /proc/smp sin gaps_20 en 20 s; la consola mostro: {_seen[-160:]!r}")
             return (int(_m.group(1)), int(_m.group(2))) if _m else (-1, -1)
 
         import re as _re_h
@@ -163,12 +163,12 @@ class ThreadSuiteMixin:
                                 "T-015: 50 sueños de 100 ms, ninguno vuelve antes y el núcleo coincide con el fixture", timeout=120.0)
         self.check_pattern("[T015-STATS] ceros=0 cortos=0 ",
                            "T-015: ninguna vuelta sin avanzar ni retorno corto (estadística del propio fixture)", start_idx=_idx_t015, timeout=2.0)
-        self.check_pattern("cortos_kernel=0 peor_deficit=0",
+        self.check_pattern("short_kernel=0 worst_deficit=0",
                            "T-015: el núcleo no contó ni un retorno corto durante la prueba", start_idx=_idx_t015, timeout=2.0)
         self.execute_and_verify("run curl -o /usr/local/t028 http://10.0.2.2:8000/t028_clock",
                                 "guardado exitosamente en '/usr/local/t028'", "T-028: fixture del reloj descargado al ext2", timeout=60.0)
         self.execute_and_verify("run /usr/local/t028 clock 20",
-                                "[T028-RELOJ-PASS]",
+                                "[T028-CLOCK-PASS]",
                                 "T-028: con todos los demás procesos durmiendo el reloj sigue avanzando", timeout=120.0)
         # El guion corre con busybox de Alpine, que en la suite instala la sección
         # Ingest. Si esta sección se ejecuta sola (`--only`), se instala aquí para
@@ -196,7 +196,7 @@ class ThreadSuiteMixin:
         self.send_command("cat /proc/smp")
         self.wait_for_pattern("reloj: ticks ", start_idx=_idx_gap, timeout=20)
         with self.log_lock:
-            _m_clock = _re_t015.findall(r"reloj: ticks \d+ ultimo_barrido \d+ llamadas \d+ sin_cerrojo \d+ seguidos_sin_cerrojo \d+ despertados \d+ atascada \d+ peor_seguidos (\d+) peor_hueco (\d+)", self.log[_idx_gap:])
+            _m_clock = _re_t015.findall(r"reloj: ticks \d+ last_sweep \d+ llamadas \d+ without_lock \d+ followed_without_lock \d+ despertados \d+ atascada \d+ worst_followed (\d+) worst_gap (\d+)", self.log[_idx_gap:])
         _worst_gap = max((int(h) for _, h in _m_clock), default=10**6)
         _gaps1 = _read_gaps()
         _d20 = _gaps1[0] - _gaps0[0] if _gaps0[0] >= 0 and _gaps1[0] >= 0 else -1
@@ -285,22 +285,22 @@ class ThreadSuiteMixin:
                            start_idx=idx_t031b, timeout=5.0)
         # wait / wait-asleep: waitpid ve exactamente el estado que corresponde al codigo.
         self.execute_and_verify("run /usr/local/t031 wait 42",
-                                "[T034-WAIT] code=42 esperado=10752 observado=10752 pid_correcto=true OK",
+                                "[T034-WAIT] code=42 esperado=10752 observado=10752 pid_correct=true OK",
                                 "T-031 wait: waitpid devuelve el estado exacto (42<<8 = 10752) del hijo cerrado en el AP",
                                 timeout=90.0)
         self.execute_and_verify("run /usr/local/t031 wait-asleep 7",
-                                "[T034-WAIT-DORMIDO] hijo=",
+                                "[T034-WAIT-SLEEPING] hijo=",
                                 "T-031 wait-asleep: el padre despierta con el lider dormido y waitpid vuelve",
                                 timeout=90.0)
-        self.check_pattern("code=7 esperado=1792 observado=1792 pid_correcto=true OK",
+        self.check_pattern("code=7 esperado=1792 observado=1792 pid_correct=true OK",
                            "T-031 wait-asleep: el estado observado es exactamente el del codigo (7<<8 = 1792)",
                            start_idx=self.get_log_len() - 4000, timeout=2.0)
         # SIGKILL real (hijo con hilos vivos en ambas CPUs) -> estado 9 y ESRCH despues.
         self.execute_and_verify("run /usr/local/t031 sigkill",
-                                "[T034-SIGKILL] esperado=9 observado=9 pid_correcto=true OK",
+                                "[T034-SIGKILL] esperado=9 observado=9 pid_correct=true OK",
                                 "T-031 sigkill: SIGKILL externo -> waitpid ve exactamente 9", timeout=90.0)
         self.execute_and_verify("run /usr/local/t031 sigkill-threads",
-                                "esperado=9 observado=9 pid_correcto=true sin_proceso=true OK",
+                                "esperado=9 observado=9 pid_correct=true no_process=true OK",
                                 "T-031 sigkill-threads: SIGKILL a un lider ya salido con hilos en ambas CPUs; kill(pid,0) -> ESRCH",
                                 timeout=120.0)
         # Control negativo: el fixture rechaza un modo desconocido con el uso y code=2.

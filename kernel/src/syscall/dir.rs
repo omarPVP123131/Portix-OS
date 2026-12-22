@@ -67,7 +67,7 @@ pub(super) fn sys_getcwd(buf_ptr: usize, size: usize) -> i64 {
     if paging::copy_to_user(buf_ptr, &slice).is_err() {
         return -14;
     }
-    // [HITO2] Linux devuelve la LONGITUD (con NUL), no el puntero: glibc
+    // [MILESTONE2] Linux devuelve la LONGITUD (con NUL), no el puntero: glibc
     // comparaba el retorno con el bufer y cmake abortaba en getcwd.
     (vb.len() + 1) as i64
 }

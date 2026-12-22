@@ -74,7 +74,7 @@ pub(crate) fn t175_probe_mailbox() -> u32 {
             }
         }
     }
-    println!("[T4977-SONDA] {} rondas de tres mensajes sin leer y SIGKILL: rondas con fuga={} (primera: muerto={} mensajes={} src={} dst={}) send_mal={} montaje_mal={}",
+    println!("[T4977-PROBE] {} rondas de tres mensajes sin leer y SIGKILL: rondas con fuga={} (primera: muerto={} mensajes={} src={} dst={}) send_bad={} bad_mount={}",
         ROUNDS, leaks, first_sample.0, first_sample.1, first_sample.2, first_sample.3, bad_sends, bad_mounts);
     let mut f = 0u32;
     if leaks != 0 { f |= 1; }
@@ -198,7 +198,7 @@ pub(crate) fn t175_probe_irq() -> u32 {
     drain_8042();
     irqs += drain_mailbox();
     let _ = (register(0x60, 0), register(0x64, 0));
-    println!("[T4978-SONDA] {} rondas con IRQ 1 inyectada (i8042 0xD2) mientras la victima sale en la otra CPU: rondas con fuga={} (primera: ronda={} muerto={} mensajes={} src={} tipo={:#x}) avisos_irq_recibidos={} send_mal={} montaje_mal={}; quitar ruta={} inyeccion={} estado_8042_tras_quitar={:#x}",
+    println!("[T4978-PROBE] {} rondas con IRQ 1 inyectada (i8042 0xD2) mientras la victima sale en la otra CPU: rondas con fuga={} (primera: ronda={} muerto={} mensajes={} src={} tipo={:#x}) notices_irq_received={} send_bad={} bad_mount={}; quitar ruta={} inyeccion={} state_8042_after_remove={:#x}",
         ROUNDS, leaks, first_sample.4, first_sample.0, first_sample.1, first_sample.2, first_sample.3, irqs, bad_sends, bad_mounts, r_remove, iny, state);
     let mut f = 0u32;
     if leaks != 0 { f |= 1; }
@@ -278,7 +278,7 @@ pub(crate) fn t186_probe_self_check() -> u32 {
         let datum = u32::from_le_bytes([b[24], b[25], b[26], b[27]]);
         if kind != 0x4982 || datum != i { bad_order += 1; }
     }
-    println!("[T4982-SONDA] autocomprobacion IPC con 0/3/16 mensajes en cola: {:?}/{:?}/{:?}; despues quedaban {} mensajes (orden_mal={}) send_mal={}",
+    println!("[T4982-PROBE] autocomprobacion IPC con 0/3/16 mensajes en cola: {:?}/{:?}/{:?}; despues quedaban {} mensajes (command_bad={}) send_bad={}",
         empty, with3, full, n, bad_order, bad_sends);
     let mut f = 0u32;
     if with3 != Some(true) { f |= 1; }
@@ -329,7 +329,7 @@ pub(crate) fn t186_probe_busy_path() -> u32 {
     t186_drain_8042();
     let _ = t186_drain_mailbox();
     let _ = (t186_register(0x60, 0), t186_register(0x64, 0));
-    println!("[T4983-SONDA] {} IRQ 1 (i8042) atendidas en la CPU 0 con el cerrojo de la IPC tomado en la CPU 1: sin_aviso={} byte_leido_por_kernel={} avisos={} montaje_mal={} (ultimo error del gancho {}) quitar_ruta={}",
+    println!("[T4983-PROBE] {} IRQ 1 (i8042) atendidas en la CPU 0 con el cerrojo de la IPC tomado en la CPU 1: without_notice={} byte_read_by_kernel={} avisos={} bad_mount={} (ultimo error del gancho {}) remove_path={}",
         ROUNDS, unnoticed, read_by_kernel, notices, bad_mounts, hook, r_remove);
     let mut f = 0u32;
     if unnoticed != 0 { f |= 1; }
@@ -339,7 +339,7 @@ pub(crate) fn t186_probe_busy_path() -> u32 {
 }
 
 /// TEST 4984: con la IRQ 1 enrutada a este proceso (root), 32 inyecciones
-/// deben dar 32 avisos sin que el contador `cerrojos_con_espera_en_aviso_irq`
+/// deben dar 32 avisos sin que el contador `locks_with_wait_notice_irq`
 /// de /proc/ipc suba. Despues un hijo enruta la IRQ 1 a si mismo y se bloquea
 /// en SYS_RECV; tras una inyeccion debe despertar con el aviso (plazo 3 s).
 /// Si no despierta, un SYS_SEND del padre lo suelta (el rescate es anterior a
@@ -352,7 +352,7 @@ pub(crate) fn t186_probe_irq_lockless() -> u32 {
     let yo = portix_rt::getpid() as u64;
     t186_drain_8042();
     let _ = t186_drain_mailbox();
-    let c0 = t186_ipc_counter("cerrojos_con_espera_en_aviso_irq");
+    let c0 = t186_ipc_counter("locks_with_wait_notice_irq");
     if c0.is_none() || t186_reg_irq(1, yo) != 0 { return 1 << 3; }
     let (mut notices, mut bad_mounts) = (0u32, 0u32);
     for _ in 0..ROUNDS {
@@ -362,7 +362,7 @@ pub(crate) fn t186_probe_irq_lockless() -> u32 {
         notices += t186_drain_mailbox().1;
     }
     t186_drain_8042();
-    let c1 = t186_ipc_counter("cerrojos_con_espera_en_aviso_irq");
+    let c1 = t186_ipc_counter("locks_with_wait_notice_irq");
     let takes = match (c0, c1) { (Some(a), Some(b)) => b.wrapping_sub(a), _ => u64::MAX };
     // Receptor bloqueado: enruta la IRQ 1 a si mismo y espera en SYS_RECV.
     let mut pr = [-1i32; 2];
@@ -410,7 +410,7 @@ pub(crate) fn t186_probe_irq_lockless() -> u32 {
     t186_drain_8042();
     let _ = t186_drain_mailbox();
     let _ = (t186_register(0x60, 0), t186_register(0x64, 0));
-    println!("[T4984-SONDA] {} inyecciones con ruta de root: avisos={} tomas_con_espera_en_aviso_irq={} (de {:?} a {:?}); receptor bloqueado desperto={} salida={} montaje_mal={} quitar_ruta={}",
+    println!("[T4984-PROBE] {} inyecciones con ruta de root: avisos={} sockets_with_wait_en_notice_irq={} (de {:?} a {:?}); receptor bloqueado desperto={} salida={} bad_mount={} remove_path={}",
         ROUNDS, notices, takes as i64, c0, c1, woke, c_status, bad_mounts, r_remove);
     let mut f = 0u32;
     if takes != 0 { f |= 1; }
@@ -458,7 +458,7 @@ fn t191_reader(n: u32, notice: i32) -> ! {
 }
 
 /// Espera al lector 3 s. Si no termina, lo suelta con más Intro (desde T-190
-/// también lo haría SIGKILL; el Intro mantiene la prueba independiente). Devuelve (termino_solo, salida, rescates).
+/// también lo haría SIGKILL; el Intro mantiene la prueba independiente). Devuelve (ended_only, salida, rescates).
 fn t191_wait_reader(c: i64) -> (bool, i32, u32) {
     use portix_rt::syscall as sc;
     let mut st = 0i32;
@@ -480,7 +480,7 @@ fn t191_wait_reader(c: i64) -> (bool, i32, u32) {
 }
 
 /// TEST 4985: 8 Intro por el i8042, cada uno con el lector ya bloqueado en
-/// /dev/tty; `cerrojos_con_espera_en_aviso_irq` no debe subir y ningun read
+/// /dev/tty; `locks_with_wait_notice_irq` no debe subir y ningun read
 /// del lector debe dar 0. Bits: 0 tomas con espera, 1 el lector no leyo sus
 /// 8 lineas solo o hubo EOF falsos, 2 sin montaje.
 pub(crate) fn t191_probe_lockless() -> u32 {
@@ -488,7 +488,7 @@ pub(crate) fn t191_probe_lockless() -> u32 {
     const KEYS: u32 = 8;
     if t186_register(0x60, 1) != 0 || t186_register(0x64, 1) != 0 { return 1 << 2; }
     t186_drain_8042();
-    let c0 = t186_ipc_counter("cerrojos_con_espera_en_aviso_irq");
+    let c0 = t186_ipc_counter("locks_with_wait_notice_irq");
     let mut pr = [-1i32; 2];
     if c0.is_none() || sc::sys_pipe(pr.as_mut_ptr()) != 0 { return 1 << 2; }
     let c = sc::sys_fork();
@@ -506,10 +506,10 @@ pub(crate) fn t191_probe_lockless() -> u32 {
     let (only, output, rescues) = t191_wait_reader(c);
     let _ = sc::sys_close(pr[0]);
     t186_drain_8042();
-    let c1 = t186_ipc_counter("cerrojos_con_espera_en_aviso_irq");
+    let c1 = t186_ipc_counter("locks_with_wait_notice_irq");
     let _ = (t186_register(0x60, 0), t186_register(0x64, 0));
     let takes = match (c0, c1) { (Some(a), Some(b)) => b.wrapping_sub(a), _ => u64::MAX };
-    println!("[T4985-SONDA] {} Intro (i8042, sin ruta) con el lector bloqueado en /dev/tty: tomas_con_espera_en_aviso_irq={} (de {:?} a {:?}); lector termino_solo={} salida={} rescates={} montaje_mal={}",
+    println!("[T4985-PROBE] {} Intro (i8042, sin ruta) con el lector bloqueado en /dev/tty: sockets_with_wait_en_notice_irq={} (de {:?} a {:?}); lector ended_only={} salida={} rescates={} bad_mount={}",
         KEYS, takes as i64, c0, c1, only, output, rescues, bad_mounts);
     let mut f = 0u32;
     if takes != 0 { f |= 1; }
@@ -521,7 +521,7 @@ pub(crate) fn t191_probe_lockless() -> u32 {
 /// TEST 4986: este proceso (CPU 1) escribe 4 veces «irq1_with_table» en
 /// /proc/ipc con el lector ya bloqueado en /dev/tty. Bits: 0 el gancho no vio
 /// terminar la IRQ con la tabla ocupada, 1 el lector no desperto solo, 2
-/// `despertares_teclado_aplazados` no subio, 3 sin montaje. No se exigen 4
+/// `wakeups_keyboard_deferred` no subio, 3 sin montaje. No se exigen 4
 /// aplazados: con la CPU 0 sin otro proceso listo, el lector espera en `hlt`
 /// y quita y pone su registro en cada tick; un Intro que cae en ese hueco no
 /// tiene a quien despertar y el lector lo ve al volver del `hlt`.
@@ -533,7 +533,7 @@ pub(crate) fn t191_probe_busy_table() -> u32 {
     sc::sys_yield();
     if t186_register(0x60, 1) != 0 || t186_register(0x64, 1) != 0 { return 1 << 3; }
     t186_drain_8042();
-    let a0 = t186_ipc_counter("despertares_teclado_aplazados");
+    let a0 = t186_ipc_counter("wakeups_keyboard_deferred");
     let mut pr = [-1i32; 2];
     if sc::sys_pipe(pr.as_mut_ptr()) != 0 { return 1 << 3; }
     let c = sc::sys_fork();
@@ -564,10 +564,10 @@ pub(crate) fn t191_probe_busy_table() -> u32 {
     let (only, output, rescues) = t191_wait_reader(c);
     let _ = sc::sys_close(pr[0]);
     t186_drain_8042();
-    let a1 = t186_ipc_counter("despertares_teclado_aplazados");
+    let a1 = t186_ipc_counter("wakeups_keyboard_deferred");
     let _ = (t186_register(0x60, 0), t186_register(0x64, 0));
     let deferred = match (a0, a1) { (Some(a), Some(b)) => b.wrapping_sub(a) as i64, _ => -1 };
-    println!("[T4986-SONDA] {} Intro (i8042, sin ruta) con la tabla de procesos tomada en la CPU 1: irq_sin_terminar={} despertares_aplazados={} (de {:?} a {:?}); lector termino_solo={} salida={} rescates={} montaje_mal={} (ultimo error del gancho {})",
+    println!("[T4986-PROBE] {} Intro (i8042, sin ruta) con la tabla de procesos tomada en la CPU 1: irq_without_finish={} wakeups_deferred={} (de {:?} a {:?}); lector ended_only={} salida={} rescates={} bad_mount={} (ultimo error del gancho {})",
         ROUNDS, unfinished, deferred, a0, a1, only, output, rescues, bad_mounts, hook);
     let mut f = 0u32;
     if unfinished != 0 { f |= 1; }
@@ -678,7 +678,7 @@ pub(crate) fn t174_probe_watchdog() -> u32 {
     t221_step(0, 6, victim);
     let w = sc::sys_waitpid(victim as i32, &mut st, 0);
     t221_step(0, 7, w);
-    println!("[T4979-SONDA] {} rondas de vigilancia y condiciones en {} ticks con la otra CPU girando sobre la tabla: EAGAIN={} vacios_falsos={} otros={} por llamada [set_wp, get_wp, set_cond, ignore, clear_cond, clear_wp]={:?} (primero: llamada={} r={}) carga={:?}",
+    println!("[T4979-PROBE] {} rondas de vigilancia y condiciones en {} ticks con la otra CPU girando sobre la tabla: EAGAIN={} empty_false={} otros={} por llamada [set_wp, get_wp, set_cond, ignore, clear_cond, clear_wp]={:?} (primero: llamada={} r={}) carga={:?}",
         rounds, ticks, eagain, empties, others, per_call, first.0, first.1, load);
     let mut f = 0u32;
     if eagain != 0 { f |= 1; }

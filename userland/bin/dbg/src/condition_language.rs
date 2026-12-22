@@ -164,9 +164,9 @@ pub(super) fn cmd_ortest(program: &str) -> i32 {
     let _ = waitpid(child_a as i32, &mut st, 0);
 
     // ── Fase B: conjunción de tres cláusulas en un grupo ───────────────────
-    println!("[SESSION-COND-FASE] arrancando fase B (condicion VERDADERA)");
+    println!("[SESSION-COND-PHASE] arrancando fase B (condicion VERDADERA)");
     let child_b = match spawn_traced(program, &mut st) { Some(h) => h, None => return 1 };
-    println!("[SESSION-COND-FASE] fase B: objetivo lanzado y detenido en execve (pid={})", child_b);
+    println!("[SESSION-COND-PHASE] fase B: objetivo lanzado y detenido en execve (pid={})", child_b);
     if sys_ptrace(PTRACE_SETWATCHPOINT, child_b as i64, dir_bp as usize, watch_cfg(1, DR7_RW_EXEC)) < 0 { return 1; }
     let cl_three = [
         CondClause { reg: reg0, op: COP_EQ, value: v0 },
@@ -413,9 +413,9 @@ pub(super) fn cmd_condtest(program: &str) -> i32 {
     let ok_skip = exited;
 
     // ── Fase B: condición VERDADERA -> parada y notificación ────────────────
-    println!("[SESSION-COND-FASE] arrancando fase B (condicion VERDADERA)");
+    println!("[SESSION-COND-PHASE] arrancando fase B (condicion VERDADERA)");
     let child_b = match spawn_traced(program, &mut st) { Some(h) => h, None => return 1 };
-    println!("[SESSION-COND-FASE] fase B: objetivo lanzado y detenido en execve (pid={})", child_b);
+    println!("[SESSION-COND-PHASE] fase B: objetivo lanzado y detenido en execve (pid={})", child_b);
     if sys_ptrace(PTRACE_SETWATCHPOINT, child_b as i64, bp_addr as usize,
                   watch_cfg(1, DR7_RW_EXEC)) < 0 {
         println!("[SESSION-FAIL] el kernel no aceptó el punto de parada de ejecución en 0x{:016x}", bp_addr);
@@ -566,7 +566,7 @@ pub(super) fn cmd_session(program: &str, symbol: &str, commands: &str) -> i32 {
     let requested = commands.split(',').filter(|c| !c.trim().is_empty()).count();
     if requested > 0 {
         executed_count = run_commands(child, &mut st, &syms, &regs, commands);
-        println!("[SESSION-CMD-RESUMEN] comandos ejecutados={} de {}", executed_count, requested);
+        println!("[SESSION-CMD-SUMMARY] comandos ejecutados={} de {}", executed_count, requested);
     }
 
     let det = sys_ptrace(PTRACE_DETACH, child as i64, 0, 0);

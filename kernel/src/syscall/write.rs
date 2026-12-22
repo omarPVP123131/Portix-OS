@@ -82,7 +82,7 @@ pub(super) fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                             // EAGAIN/cuenta corta y `head -c 100000 /dev/zero | wc -c`
                             // daba 4096 = PIPE_BUF_SIZE). Red de seguridad: 10 min.
                             if no_bloqueante {
-                                // [HITO2-DEFECTO8] Traza temporal: escritura no bloqueante sin sitio.
+                                // [MILESTONE2-DEFECT8] Traza temporal: escritura no bloqueante sin sitio.
                                 serial::write_str("[PIPE-EAGAIN] write no bloqueante pid=");
                                 serial::write_usize(process::current_pid() as usize);
                                 serial::write_str(" flags=");
@@ -136,7 +136,7 @@ pub(super) fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                 }
                 process::FdType::SocketPairEnd { write_pipe, .. } => {
                     if count == 0 { return 0; }
-                    // [DBUS-TRAZA] que bytes cruzan cuando trace_enabled() está activo.
+                    // [DBUS-TRACE] que bytes cruzan cuando trace_enabled() está activo.
                     if count > 0 && serial::trace_enabled() {
                         let mut m = [0u8; 24];
                         let n = count.min(24);
@@ -151,7 +151,7 @@ pub(super) fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                     }
                     let mut kbuf = [0u8; 128];
                     let mut total = 0;
-                    // [HITO2-DEFECTO8] Igual que la tubería anónima: una escritura
+                    // [MILESTONE2-DEFECT8] Igual que la tubería anónima: una escritura
                     // BLOQUEANTE sobre el par lleno espera a que el lector consuma.
                     // Antes devolvía -EAGAIN sin mirar O_NONBLOCK, y ahí moría el
                     // `c++ -dM -E` de AUTOMOC: CMake conecta el stdio de sus hijos

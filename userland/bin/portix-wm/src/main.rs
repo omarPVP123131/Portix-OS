@@ -150,7 +150,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     for w in wins.iter_mut().skip(IDX_WL0) { w.visible = false; }
     wins[IDX_VISOR].path = alloc::string::String::from("/etc/os-release");
     for w in wins.iter_mut() { w.refresh(); }
-    // [HITO2] Con clientes Wayland (--wayland-exec y afines) el escritorio
+    // [MILESTONE2] Con clientes Wayland (--wayland-exec y afines) el escritorio
     // arranca SIN las ventanas demo builtin: solapaban los marcos de los
     // slots (la Terminal en (530,45,470,310) cubria todo el slot 1) y los
     // clics de titulo/X caian en las builtin segun el z-order, impidiendo
@@ -225,10 +225,10 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     }
     let wayland_had_frame = false;
     let wayland_pass_pending = false;
-    // [HITO2] Estado por slot (ventanas 11..14 = indices 10..13).
+    // [MILESTONE2] Estado por slot (ventanas 11..14 = indices 10..13).
     let mut slot_had_frame = [false; 4];
     let mut slot_pass_pending = [false; 4];
-    // [HITO2] Doble clic en barra de titulo de ventana Wayland = resize.
+    // [MILESTONE2] Doble clic en barra de titulo de ventana Wayland = resize.
     let mut last_title_click_ms = 0u64;
     let mut last_title_click_win = 0usize;
     // [FRENTE B-3] La sesion se cierra tras IDLE_EXIT_MS reales sin entrada
@@ -271,7 +271,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                 }
             }
         }
-        // [HITO2] Estado por slot: ventana 11+slot por cliente simultaneo.
+        // [MILESTONE2] Estado por slot: ventana 11+slot por cliente simultaneo.
         let mut slot_frames = [false; 4];
         if let Some(server) = wayland.as_ref() {
             let (frames, redraw) = update_wayland_slots(server, &mut wins, &fb, tiling_mode, &mut slot_had_frame,
@@ -324,7 +324,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                 current_workspace = n;
                 window_logic::switch_workspace(&mut wins, current_workspace);
                 if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
-                println!("[WM-ESCRITORIO] {}", n);
+                println!("[WM-DESKTOP] {}", n);
                 needs_redraw = true;
                 break;
             }
@@ -730,12 +730,12 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     }
 
     if let Some(server) = wayland.as_ref() {
-        println!("[T006-INPUT] teclas_enviadas={} botones_enviados={}", server.keys_sent(), server.buttons_sent());
+        println!("[T006-INPUT] keys_sent={} buttons_sent={}", server.keys_sent(), server.buttons_sent());
     }
     {
         let focused_id = wins.iter().find(|w| w.active).map(|w| w.id).unwrap_or(0);
         let pending = sessions.terminal.as_ref().map(|s| s.pending.as_str()).unwrap_or("");
-        println!("[WM-ENTRADA] teclas={} a_terminal={} sin_destino={} foco={} linea_pendiente='{}'",
+        println!("[WM-INPUT] teclas={} a_terminal={} without_destination={} foco={} pending_line='{}'",
                  keys_received, keys_to_terminal, keys_unrouted, focused_id, pending);
     }
     if wayland_child > 0 {

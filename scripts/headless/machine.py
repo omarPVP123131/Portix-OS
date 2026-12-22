@@ -341,7 +341,7 @@ class MachineMixin:
             mark["rips"] = tuple(fingerprints)
         except Exception as exc:
             mark["rips"] = None
-            mark["registros_error"] = repr(exc)
+            mark["registers_error"] = repr(exc)
         try:
             state = self.qmp("query-status")
             if isinstance(state, bytes):
@@ -379,8 +379,8 @@ class MachineMixin:
                     for key, data in list(self._pauses.items()):
                         if "fin" not in data:
                             data["fin"] = time.monotonic()
-                            print(f"    [T024-PAUSA-FIN] duro={data['fin']-data['inicio']:.1f}s "
-                                  f"bytes_tras_reanudar={bytes_now}")
+                            print(f"    [T024-PAUSE-END] duro={data['fin']-data['inicio']:.1f}s "
+                                  f"bytes_after_resume={bytes_now}")
                     continue
                 # Una misma pausa se identifica por los bytes acumulados: si no
                 # entran bytes nuevos, sigue siendo la misma y no se repite.
@@ -395,19 +395,19 @@ class MachineMixin:
                 if a.get("rips") is None or b.get("rips") is None:
                     verdict = "rip-no-disponible"
                 elif a["rips"] and b["rips"] and a["rips"] != b["rips"]:
-                    verdict = "INVITADO-AVANZA (lector o consola, no la VM)"
+                    verdict = "GUEST-ADVANCES (lector o consola, no la VM)"
                 elif a["estado"] == "paused" or b["estado"] == "paused":
-                    verdict = "QEMU-PAUSADO"
+                    verdict = "QEMU-PAUSED"
                 else:
-                    verdict = "INVITADO-QUIETO (VM o vCPU sin ejecutar)"
-                print(f"    [T024-PAUSA] silencio={silence:.1f}s")
+                    verdict = "GUEST-IDLE (VM o vCPU sin ejecutar)"
+                print(f"    [T024-PAUSE] silencio={silence:.1f}s")
                 print(f"      canales: lecturas={a['lecturas']} bytes={a['bytes']} "
-                      f"lector_vivo={self.reader_thread.is_alive()} qemu={a['estado']}")
-                print(f"      reloj: host=1.000s rip_inicio={a['rips']} rip_fin={b['rips']} "
+                      f"reader_alive={self.reader_thread.is_alive()} qemu={a['estado']}")
+                print(f"      reloj: host=1.000s rip_start={a['rips']} rip_end={b['rips']} "
                       f"-> {verdict}")
                 self._transport_diagnosis()
             except Exception as exc:
-                print(f"    [T024-PAUSA] vigilante: {exc!r}")
+                print(f"    [T024-PAUSE] vigilante: {exc!r}")
                 time.sleep(1.0)
 
     def _start_pause_watcher(self):
@@ -429,8 +429,8 @@ class MachineMixin:
             pipe_detail = f"desconocido ({exc!r})"
         alive = self.reader_thread is not None and self.reader_thread.is_alive()
         print(
-            f"    [DEBUG TRANSPORTE]: lector_vivo={alive} lecturas={reads} "
-            f"bytes={received} sin_bytes={silence:.1f}s pipe_con_datos={pipe_detail}"
+            f"    [DEBUG TRANSPORT]: reader_alive={alive} lecturas={reads} "
+            f"bytes={received} without_bytes={silence:.1f}s pipe_with_data={pipe_detail}"
         )
         # Vivo no equivale a avanzando: la pila separa os.read, log_lock y una
         # escritura de stdout bloqueada. Es introspectiva y sólo se emite al FAIL.
@@ -443,9 +443,9 @@ class MachineMixin:
             else:
                 lines = traceback.format_stack(frame, limit=8)
                 stack = " | ".join(line.strip().replace("\n", " ; ") for line in lines[-4:])
-            print(f"    [DEBUG LECTOR PILA]: {stack}")
+            print(f"    [DEBUG STACK READER]: {stack}")
         except Exception as exc:
-            print(f"    [DEBUG LECTOR PILA]: no disponible ({exc!r})")
+            print(f"    [DEBUG STACK READER]: no disponible ({exc!r})")
 
     @staticmethod
     def _without_echo(tail, cmd_str):

@@ -272,7 +272,7 @@ pub fn run_certification() -> (u32, u32) {
         // [Auditoria 12-11-2026] Antes: nvme.contains(banner EPIC-49). Eso es
         // circular (aprueba si el informe de al lado dice PASS). Ahora se mira
         // el estado del controlador.
-        let nvme_ok = nvme.contains("[NVME-OPERATIVO]");
+        let nvme_ok = nvme.contains("[NVME-OPERATIONAL]");
         push_check(&mut c, "Almacenamiento", "Controlador NVMe bare-metal con colas DMA",
             if nvme_ok { CheckState::Pass } else { CheckState::Warn },
             if nvme_ok { "colas SQ/CQ y descriptores PRP operativos" } else { "dispositivo no presente; ruta ATA activa" });
@@ -479,9 +479,9 @@ pub fn get_certification_report() -> String {
     out.push_str(&format!("    Acumulado historico               : {} correctas / {} fallidas\n",
         last_passed, last_failed));
     if failed_now == 0 {
-        out.push_str("\n[AUTOCOMPROBACION] Todas las comprobaciones pasan.\n");
+        out.push_str("\n[SELF-CHECK] Todas las comprobaciones pasan.\n");
     } else {
-        out.push_str("\n[AUTOCOMPROBACION] Hay comprobaciones que fallan.\n");
+        out.push_str("\n[SELF-CHECK] Hay comprobaciones que fallan.\n");
     }
     out
 }

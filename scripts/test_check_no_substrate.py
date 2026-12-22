@@ -1,4 +1,4 @@
-"""Pruebas de scripts/check_no_substrate.py (T-154): cada SIN-SUSTRATO con un ticket abierto."""
+"""Pruebas de scripts/check_no_substrate.py (T-154): cada NO-SUBSTRATE con un ticket abierto."""
 import shutil
 import sys
 import tempfile
@@ -46,12 +46,12 @@ class VerifyWithoutSubstrate(unittest.TestCase):
         self.assertGreater(len(by_test), 0)
 
     def test_without_ticket_fails(self):
-        # La forma de antes de T-154: «SIN-SUSTRATO:» a secas.
-        self.change(self.source("] SIN-SUSTRATO (T-201): "), "] SIN-SUSTRATO (T-201): ", "] SIN-SUSTRATO: ")
+        # La forma de antes de T-154: «NO-SUBSTRATE:» a secas.
+        self.change(self.source("] NO-SUBSTRATE (T-201): "), "] NO-SUBSTRATE (T-201): ", "] NO-SUBSTRATE: ")
         self.assertTrue(any("sin ticket" in e for e in v.check(self.tmp)))
 
     def test_ticket_nonexistent_fails(self):
-        self.change(self.source("] SIN-SUSTRATO (T-201): "), "] SIN-SUSTRATO (T-201): ", "] SIN-SUSTRATO (T-999): ")
+        self.change(self.source("] NO-SUBSTRATE (T-201): "), "] NO-SUBSTRATE (T-201): ", "] NO-SUBSTRATE (T-999): ")
         self.assertTrue(any("T-999 no existe" in e for e in v.check(self.tmp)))
 
     def test_ticket_done_fails(self):
@@ -66,19 +66,19 @@ class VerifyWithoutSubstrate(unittest.TestCase):
         # La segunda línea de una prueba (la de «[valores: {}]») con otro ticket.
         import re
         everything = v.posix_suite_sources.text(self.tmp)
-        n = next(n for n in re.findall(r"\[TEST (\d+)\] SIN-SUSTRATO \(T-201\)", everything)
-                 if everything.count(f"[TEST {n}] SIN-SUSTRATO (T-201)") == 2)
-        old = f"[TEST {n}] SIN-SUSTRATO (T-201)"
+        n = next(n for n in re.findall(r"\[TEST (\d+)\] NO-SUBSTRATE \(T-201\)", everything)
+                 if everything.count(f"[TEST {n}] NO-SUBSTRATE (T-201)") == 2)
+        old = f"[TEST {n}] NO-SUBSTRATE (T-201)"
         rel = self.source(old, times=2)
         s = (self.tmp / rel).read_bytes().decode("utf-8")
         j = s.index(old, s.index(old) + 1)
-        s = s[:j] + f"[TEST {n}] SIN-SUSTRATO (T-202)" + s[j + len(old):]
+        s = s[:j] + f"[TEST {n}] NO-SUBSTRATE (T-202)" + s[j + len(old):]
         (self.tmp / rel).write_bytes(s.encode("utf-8"))
         self.assertTrue(any(f"TEST {n}: sus líneas citan tickets distintos" in e for e in v.check(self.tmp)))
 
     def test_tally_of_doc_stale_fails(self):
         n = v.tally_doc(self.tmp)
-        self.change(v.DOC, f"| `SIN-SUSTRATO` | {n} |", f"| `SIN-SUSTRATO` | {n + 1} |")
+        self.change(v.DOC, f"| `NO-SUBSTRATE` | {n} |", f"| `NO-SUBSTRATE` | {n + 1} |")
         self.assertTrue(any("la tabla dice" in e for e in v.check(self.tmp)))
 
 

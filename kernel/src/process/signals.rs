@@ -395,9 +395,9 @@ pub fn get_signals_report() -> String {
     // siempre. Ahora el PASS exige que se haya entregado alguna de verdad.
     let delivered = crate::process::signals::signals_delivered();
     if delivered > 0 {
-        out.push_str(&format!("\n[SIGNALS-OPERATIVO] {} señales entregadas con salvaguarda y restauración de contexto.\n", delivered));
+        out.push_str(&format!("\n[SIGNALS-OPERATIONAL] {} señales entregadas con salvaguarda y restauración de contexto.\n", delivered));
     } else {
-        out.push_str("\n[SIGNALS-SIN-ENTREGA] La tabla está compilada pero no se ha entregado ninguna señal todavía.\n");
+        out.push_str("\n[SIGNALS-NO-DELIVERY] La tabla está compilada pero no se ha entregado ninguna señal todavía.\n");
     }
     out
 }

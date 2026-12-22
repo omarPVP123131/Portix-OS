@@ -4,7 +4,7 @@
 La fuente única es `rust-toolchain.toml`, en la raíz del repositorio. El build, clippy, las pruebas
 y la CI compilan con ese nightly y con ningún otro: con `#![deny(warnings)]` (T-096, T-218), un
 lint nuevo de un nightly posterior rompería el build sin que cambie el código. Subir de nightly es
-un commit propio, con «nightly» en el mensaje y la suite completa (`[suite completa]`).
+un commit propio, con «nightly» en el mensaje y la suite completa (`[full suite]`).
 
 Uso:
   python3 scripts/toolchain.py               imprime el canal (p. ej. nightly-2026-12-15)
@@ -121,8 +121,8 @@ def problems_push(commits: list[dict], message_head: str) -> list[str]:
         if "nightly" not in message.split("\n", 1)[0].lower():
             failures.append(f"{short}: cambia {FILE} y no es un commit propio de nightly "
                           f"(la primera línea del mensaje no dice «nightly»)")
-        if "[suite completa]" not in message_head:
-            failures.append(f"{short}: cambia {FILE} y el push no lleva «[suite completa]» "
+        if "[full suite]" not in message_head:
+            failures.append(f"{short}: cambia {FILE} y el push no lleva «[full suite]» "
                           f"en el último commit")
     return failures
 

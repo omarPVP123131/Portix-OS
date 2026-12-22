@@ -89,7 +89,7 @@ Todo paso largo declara dos numeros en el codigo de la sonda:
 
 - **plazo (timeout):** cuanto maximo puede tardar antes de declarar fallo.
 - **presupuesto de silencio:** cuanto puede estar sin imprimir sin que sea
-  anomalo (el patron T-024: `[T024-PAUSA]` / `[T024-PAUSA-FIN]` con la
+  anomalo (el patron T-024: `[T024-PAUSE]` / `[T024-PAUSE-END]` con la
   medicion de canales durante la pausa: bytes, pipe, pila del lector, QMP y
   reloj).
 
@@ -125,9 +125,9 @@ dispara forensia (seccion 6), no un reinicio a ciegas.
 | `scripts/fuzz_syscalls.py [--minutes N] [--seed S]` | (T-225) Fuzzer de syscalls: arranca la imagen, lanza `portix-fuzz` en modo estrés (hilos con llamadas aleatorias y uno que desmapea) y vuelve a arrancar tras cada parada hasta agotar el tiempo. Cada parada (pánico, cuelgue, fin de QEMU) sale con su firma, la semilla y la ronda; el informe va a `build/logs/fuzz-informe.json` y el log serie de cada arranque a `build/logs/fuzz-<n>.log`. |
 
 **Reproducir una parada del fuzzer.** El informe da la semilla de la ronda que paró (la línea
-`[PORTIX-FUZZ-RONDA] n=… semilla=…` del log serie). Dentro del sistema,
+`[PORTIX-FUZZ-ROUND] n=… semilla=…` del log serie). Dentro del sistema,
 `portix-fuzz --seed <semilla> --rounds 1` repite esa ronda: la secuencia de llamadas sale solo de
-la semilla (la línea `[PORTIX-FUZZ-PARADA]` ya trae la orden completa). La semilla fija las
+la semilla (la línea `[PORTIX-FUZZ-STOP]` ya trae la orden completa). La semilla fija las
 llamadas y sus argumentos, no el entrelazado entre hilos: lo que depende de él puede necesitar
 varias repeticiones. El pánico dice qué syscall estaba en curso (`syscall:
 nativa|linux N pid= cpu=`). Cada parada distinta es un ticket, con una prueba que falle antes del

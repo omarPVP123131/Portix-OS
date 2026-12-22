@@ -54,7 +54,7 @@ Antes de ejecutar Rust, el código de `_start` en `kernel/src/main.rs`:
 5. Recarga CR3 y salta a la dirección virtual alta.
 6. Establece la pila alta y llama a `rust_main`.
 
-`verify_upper_half()` comprueba RIP/RSP altos y la traducción de símbolos. Un mapa incoherente produce `[HH-FALLO]` y detiene la CPU.
+`verify_upper_half()` comprueba RIP/RSP altos y la traducción de símbolos. Un mapa incoherente produce `[HH-FAILURE]` y detiene la CPU.
 
 ### Inicialización Rust
 
@@ -182,11 +182,11 @@ python3 scripts/headless_runner.py --iso --quick
 python3 scripts/fuzz_syscalls.py --minutes 5
 ```
 
-El fuzzer corre en la CI (trabajo `fuzz`): 5 minutos con `[suite completa]`, en los tags y a mano,
+El fuzzer corre en la CI (trabajo `fuzz`): 5 minutos con `[full suite]`, en los tags y a mano,
 y 60 cada noche. Por ahora informa de las paradas sin bloquear la publicación; exigir cero paradas
 es el criterio de T-065 (RFC-0006), al cerrar la etapa B.
 
-La certificación vale cuando la suite completa pasa en la CI con KVM (`[suite completa]` en el commit).
+La certificación vale cuando la suite completa pasa en la CI con KVM (`[full suite]` en el commit).
 La suite rápida desde la ISO (trabajo `iso`) corre siempre y la release la necesita: la ISO de la
 alpha.14 a la 16 se publicó rota porque solo se probaba el disco (T-244, T-245). Si el núcleo se
 para (una CPU en `cli; hlt` o todas con las interrupciones cerradas, y la serie quieta), el runner

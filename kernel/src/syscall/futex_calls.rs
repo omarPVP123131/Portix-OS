@@ -74,7 +74,7 @@ pub(super) fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uad
                         // sólo el vigilante de 4 s lo sacaba).
                         (*cur).interruptible_wait = crate::process::WAIT_SIGNAL;
                     }
-                    // [HITO2] Ventana de despertar perdido (segunda mitad): entre
+                    // [MILESTONE2] Ventana de despertar perdido (segunda mitad): entre
                     // inscribirse en la tabla y quedar `Blocked` cabe un
                     // `FUTEX_WAKE` de otra CPU. Ese WAKE marca la entrada
                     // `woken`, pero `set_ready` sólo cambia

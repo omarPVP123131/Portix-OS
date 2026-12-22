@@ -36,7 +36,7 @@ repartido en ocho documentos que se contradicen (ver
 6. **El agujero de las llamadas nativas privilegiadas** entra en el plan como urgente
    (RFC-0004) y se hace en su orden, no antes del plan.
 7. Siguen vigentes: informes en español que terminan con opciones; los commits que
-   certifican llevan `[suite completa]`; identidad de commit del usuario.
+   certifican llevan `[full suite]`; identidad de commit del usuario.
 
 ## Preguntas para el usuario
 

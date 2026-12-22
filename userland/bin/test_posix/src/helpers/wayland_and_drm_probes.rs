@@ -263,7 +263,7 @@ pub(crate) fn t105_execve_rejects_bad_elf() -> Result<String, String> {
     let mut v = original.clone(); v[18] = 0x28; v[19] = 0; cases.push(("e_machine ARM", v));
     let mut v = original.clone(); v[16] = 1; v[17] = 0; cases.push(("ET_REL", v));
     for (name, data) in cases.iter() {
-        match try_one("/tmp/t5024_mal", data)? {
+        match try_one("/tmp/t5024_bad", data)? {
             8 => {}
             other => failures.push_str(&alloc::format!(" {}: el hijo salio con {} (8 = -ENOEXEC);", name, other)),
         }
@@ -499,7 +499,7 @@ pub(crate) fn t185_addfb2() -> Result<alloc::string::String, alloc::string::Stri
         let r_gone = t185_ioctl(fd, T185_GETFB, &mut gone);
         let mut h = d.handle;
         let r_d = t185_ioctl(fd, T185_DESTROY_DUMB, &mut h);
-        let s = alloc::format!("AR24={} dos_planos={} XR24={} fb={} GETFB={} ({}x{} pitch={} bpp={} depth={} handle={}) tras RMFB={} DESTROY={}",
+        let s = alloc::format!("AR24={} two_flat={} XR24={} fb={} GETFB={} ({}x{} pitch={} bpp={} depth={} handle={}) tras RMFB={} DESTROY={}",
             r_ar, r_two, r_xr, xr.fb_id, r_g, g.width, g.height, g.pitch, g.bpp, g.depth, g.handle == d.handle, r_gone, r_d);
         if r_ar == -22 && r_two == -22 && r_xr == 0 && xr.fb_id != 0 && r_g == 0 && g.width == 64 && g.height == 32
             && g.pitch == d.pitch && g.bpp == 32 && g.depth == 24 && g.handle == d.handle && r_gone == -2 && r_d == 0 { Ok(s) } else { Err(s) }
@@ -647,7 +647,7 @@ pub(crate) fn t185_setcrtc_test() -> Result<alloc::string::String, alloc::string
         t185_remove_fb(fd, dp.handle, fbp);
         let mut hh = d.handle;
         let r_d = t185_ioctl(fd, T185_DESTROY_DUMB, &mut hh);
-        let s = alloc::format!("{}x{} fb={} SETCRTC={} GETCRTC.fb={}; modo+16={} fb64x64={} fb_inexistente={} conector2={} GETCRTC.fb={}; RMFB={} GETCRTC.fb={} DESTROY={}",
+        let s = alloc::format!("{}x{} fb={} SETCRTC={} GETCRTC.fb={}; modo+16={} fb64x64={} fb_nonexistent={} conector2={} GETCRTC.fb={}; RMFB={} GETCRTC.fb={} DESTROY={}",
             w, h, fb, r_ok, after_ok, r_mode, r_peq, r_nofb, r_with, after_bad, r_rm, after_rm, r_d);
         let ok = r_ok == 0 && after_ok == fb as i64 && r_mode == -22 && r_peq == -22 && r_nofb == -2 && r_with == -2
             && after_bad == fb as i64 && r_rm == 0 && after_rm == 0 && r_d == 0;

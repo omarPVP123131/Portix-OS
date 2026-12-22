@@ -351,11 +351,11 @@ def main():
     for n in impl:
         rows_lin.append(f"| {n} | `{ref.get(n, '?')}` | {NOTES.get(n, '')} |")
 
-    without_arm = ", ".join(f"`{x.replace('SYS_', '')}`" for x in nat["sin_brazo"])
+    without_arm = ", ".join(f"`{x.replace('SYS_', '')}`" for x in nat["without_arm"])
     doc = TEMPLATE
     for mark, value in [
         ("@@NAT_CONST@@", len(nat["constantes"])),
-        ("@@NAT_BRAZO@@", len(nat["con_brazo"])),
+        ("@@NAT_BRAZO@@", len(nat["with_arm"])),
         ("@@NAT_SIN_BRAZO@@", without_arm),
         ("@@LIN_TOTAL@@", lin["total_linux"]),
         ("@@LIN_IMPL@@", len(impl)),

@@ -5,12 +5,12 @@
 Una prueba que no puede fallar no es una prueba. Este guion recorre cada bloque
 `[TEST n]` de las fuentes de userland/bin/test_posix (T-270: `posix_suite_sources`) y lo clasifica:
 
-  TAUTOLOGIA   : imprime "verified" sin ninguna condición (siempre pasa).
-  ERROR-GENERICO: el camino de éxito acepta un error sin discriminar
+  TAUTOLOGY   : imprime "verified" sin ninguna condición (siempre pasa).
+  GENERIC-ERROR: el camino de éxito acepta un error sin discriminar
                   (`== -1`, `< 0`, `!= 0`, `is_err()` sobre el resultado del syscall
                   en la rama "verified"). Un -1 genérico no demuestra ENOENT ni
                   EBADF: demuestra "algo falló".
-  SIN-RAMA-FALLO: hay condición pero no existe rama que imprima un fallo.
+  NO-FAILURE-BRANCH: hay condición pero no existe rama que imprima un fallo.
   OK           : condición discriminante con rama de fallo.
 
 Uso:
@@ -77,21 +77,21 @@ def classify(n, body):
     if n in EXCEPTIONS:
         return "OK", "excepcion revisada: " + EXCEPTIONS[n]
     txt = "\n".join(body)
-    # Las retiradas en el ciclo 46 imprimen "PENDIENTE" y la suite no las cuenta como PASS.
+    # Las retiradas en el ciclo 46 imprimen "PENDING" y la suite no las cuenta como PASS.
     def is_failure(l):
         ll = l.lower()
         return any(k in ll for k in ("failed", "fallo", "fall\u00f3", "unexpected", "mismatch"))
-    successes = [l for l in body if "println!" in l and f"[TEST {n}]" in l and "PENDIENTE" not in l and "RESUMEN-DE-EPOCA" not in l and "SIN-SUSTRATO" not in l and "verified" in l.lower() and not is_failure(l)]
-    if not successes and any("PENDIENTE" in l or "RESUMEN-DE-EPOCA" in l or "SIN-SUSTRATO" in l for l in body):
-        return "PENDIENTE", "retirada en el ciclo 46"
+    successes = [l for l in body if "println!" in l and f"[TEST {n}]" in l and "PENDING" not in l and "EPOCH-SUMMARY" not in l and "NO-SUBSTRATE" not in l and "verified" in l.lower() and not is_failure(l)]
+    if not successes and any("PENDING" in l or "EPOCH-SUMMARY" in l or "NO-SUBSTRATE" in l for l in body):
+        return "PENDING", "retirada en el ciclo 46"
     failures = [l for l in body if "println!" in l and f"[TEST {n}]" in l and l not in successes]
     has_if = any(re.search(r"\bif\b|\bmatch\b|\bassert", l) for l in body)
     if successes and not has_if:
-        return "TAUTOLOGIA", "println de éxito sin condición"
+        return "TAUTOLOGY", "println de éxito sin condición"
     if successes and has_if and not failures:
         if len(successes) >= 2:
-            return "TAUTOLOGIA", "el veredicto 'verified' se imprime en ambas ramas"
-        return "SIN-RAMA-FALLO", "no hay println de fallo"
+            return "TAUTOLOGY", "el veredicto 'verified' se imprime en ambas ramas"
+        return "NO-FAILURE-BRANCH", "no hay println de fallo"
     # Localizar la condición inmediatamente anterior al println de éxito
     for l in successes:
         k = body.index(l)
@@ -106,7 +106,7 @@ def classify(n, body):
                 # declara EPERM y el nucleo ya no devuelve -1 generico (ciclo 50).
                 if "== -1" in m.group(0) and "EPERM" in l:
                     continue
-                return "ERROR-GENERICO", m.group(0).strip()
+                return "GENERIC-ERROR", m.group(0).strip()
     return "OK", ""
 
 def main():
@@ -115,16 +115,16 @@ def main():
     if "--json" in sys.argv:
         output_json = sys.argv[sys.argv.index("--json") + 1]
     lines = load()
-    findings = {"TAUTOLOGIA": [], "SIN-RAMA-FALLO": [], "ERROR-GENERICO": [], "OK": [], "PENDIENTE": []}
+    findings = {"TAUTOLOGY": [], "NO-FAILURE-BRANCH": [], "GENERIC-ERROR": [], "OK": [], "PENDING": []}
     for n, ini, end, body in blocks(lines):
         cat, det = classify(n, body)
         file, line = posix_suite_sources.locate(ini + 1)
         findings[cat].append({"test": n, "fichero": str(file), "linea": line, "detalle": det})
     total = sum(len(v) for v in findings.values())
     print(f"Pruebas analizadas: {total}")
-    for cat in ("TAUTOLOGIA", "ERROR-GENERICO", "SIN-RAMA-FALLO", "PENDIENTE", "OK"):
+    for cat in ("TAUTOLOGY", "GENERIC-ERROR", "NO-FAILURE-BRANCH", "PENDING", "OK"):
         print(f"  {cat:15s}: {len(findings[cat])}")
-    for cat in ("TAUTOLOGIA", "ERROR-GENERICO", "SIN-RAMA-FALLO"):
+    for cat in ("TAUTOLOGY", "GENERIC-ERROR", "NO-FAILURE-BRANCH"):
         if findings[cat]:
             print(f"\n== {cat} ==")
             for h in findings[cat]:
@@ -132,7 +132,7 @@ def main():
     if output_json:
         with open(output_json, "w") as f:
             json.dump(findings, f, indent=1)
-    bad = len(findings["TAUTOLOGIA"]) + len(findings["ERROR-GENERICO"]) + len(findings["SIN-RAMA-FALLO"])
+    bad = len(findings["TAUTOLOGY"]) + len(findings["GENERIC-ERROR"]) + len(findings["NO-FAILURE-BRANCH"])
     print(f"\nAUDITORIA TEST_POSIX: hallazgos={bad}")
     if strict and bad:
         sys.exit(1)

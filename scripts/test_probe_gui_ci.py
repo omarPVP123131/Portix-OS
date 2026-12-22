@@ -5,7 +5,7 @@ invitado y necesita KVM: sólo se puede repetir en la CI. Estas pruebas vigilan
 que siga lanzándose y que lo que deja sirva:
 
 - el workflow `.github/workflows/gui-probe.yml` existe, se lanza a mano, con
-  «[sonda gui]» en el commit y una vez por semana, y sube las capturas como
+  «[gui probe]» en el commit y una vez por semana, y sube las capturas como
   artefacto;
 - `scripts/ci_gui_probe.sh` falla si la sonda falla o si una captura no
   muestra nada (capture_png.MIN_COLORS);
@@ -96,7 +96,7 @@ class CIFlow(unittest.TestCase):
         self.assertRegex(t, r"schedule:\s*\n\s*-\s*cron:\s*\"\d+ \d+ \* \* [0-6]\"",
                          "la ejecución programada debe ser semanal (un día de la semana fijo)")
         self.assertNotRegex(t, r"cron:\s*\"0 ", "nunca en el minuto 0: GitHub descarta esos schedule con carga")
-        self.assertIn("[sonda gui]", t)
+        self.assertIn("[gui probe]", t)
         self.assertIn("./.github/actions/setup", t, "la imagen se construye como en la suite")
         self.assertIn("scripts/ci_gui_probe.sh", t)
         self.assertIn("timeout-minutes", t)
@@ -174,7 +174,7 @@ class Captures(unittest.TestCase):
                 (Path(d) / name).write_bytes(png(32, 32, lambda x, y: (x * 8, y * 8, 7)))
             with contextlib.redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(capture_png.main(["capture_png.py", d]), 1)
-            self.assertIn(f"[CAPTURA] {capture_png.CAPTURES[-1]} FALLO colores=ilegible", output.getvalue())
+            self.assertIn(f"[CAPTURE] {capture_png.CAPTURES[-1]} FALLO colores=ilegible", output.getvalue())
             (Path(d) / capture_png.CAPTURES[-1]).write_bytes(png(32, 32, lambda x, y: (x * 8, y * 8, 9)))
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(capture_png.main(["capture_png.py", d]), 0)
@@ -190,7 +190,7 @@ class ProbeMarkers(unittest.TestCase):
         everything = "\n".join(sources)
         fixed = sorted({f for f in map(fixed_part, expected_by_probe()) if f})
         self.assertGreaterEqual(len(fixed), 15, f"la extracción encontró muy pocos rótulos: {fixed}")
-        without_emitter = [f for f in fixed if f not in everything and not f.startswith(("[FASE-A]", "[+]"))]
+        without_emitter = [f for f in fixed if f not in everything and not f.startswith(("[PHASE-A]", "[+]"))]
         self.assertEqual(without_emitter, [], "la sonda espera rótulos que ya nadie imprime")
 
 
@@ -240,7 +240,7 @@ class WmSessions(unittest.TestCase):
 
     def test_each_session_of_wm_closes_without_condition(self):
         """Tras cada `run portix-wm`, antes de la orden siguiente, hay un
-        cerrar_sesion_wm al mismo nivel (no dentro de un if)."""
+        close_session_wm al mismo nivel (no dentro de un if)."""
         lines = PROBE.read_text(encoding="utf-8").splitlines()
         sessions = 0
         for i, l in enumerate(lines):

@@ -70,10 +70,10 @@ class Comprobador(unittest.TestCase):
 
     def test_test_without_classes_fails(self):
         # [T-217] como las tres de T-033: un main() que unittest discover no llama
-        self.write("scripts/test_sin_casos.py", "def main():\n    return 0\n\nif __name__ == '__main__':\n    main()\n")
+        self.write("scripts/test_without_cases.py", "def main():\n    return 0\n\nif __name__ == '__main__':\n    main()\n")
         e = cv.check()
         self.assertEqual(len(e), 1, e)
-        self.assertIn("scripts/test_sin_casos.py: no define ninguna clase de unittest.TestCase", e[0])
+        self.assertIn("scripts/test_without_cases.py: no define ninguna clase de unittest.TestCase", e[0])
 
     def test_test_with_class_base_of_file_passes(self):
         self.write("scripts/test_base.py", "import unittest\nclass Base(unittest.TestCase):\n    pass\n"
@@ -88,26 +88,26 @@ class Comprobador(unittest.TestCase):
         self.assertIn("k/src/a/e.rs", e[0])
 
     def test_script_without_use_fails_and_with_reason_passes(self):
-        self.write("scripts/sonda_vieja.py", "print(1)\n")
+        self.write("scripts/probe_old.py", "print(1)\n")
         e = cv.check()
         self.assertEqual(len(e), 1, e)
-        self.assertIn("scripts/sonda_vieja.py: nada de la CI lo ejecuta", e[0])
-        self.write("scripts/live_code_exceptions.txt", "# comentario\nscripts/sonda_vieja.py necesita hardware\n")
+        self.assertIn("scripts/probe_old.py: nada de la CI lo ejecuta", e[0])
+        self.write("scripts/live_code_exceptions.txt", "# comentario\nscripts/probe_old.py necesita hardware\n")
         self.assertEqual(cv.check(), [])
 
     def test_document_that_names_no_revives(self):
-        self.write("scripts/sonda_vieja.py", "print(1)\n")
-        self.write("README.md", "Usa `scripts/sonda_vieja.py`.\n")
+        self.write("scripts/probe_old.py", "print(1)\n")
+        self.write("README.md", "Usa `scripts/probe_old.py`.\n")
         self.assertEqual(len(cv.check()), 1)
 
     def test_comment_no_reaches(self):
-        self.write("scripts/usado.py", "from scripts import modulo as m\nimport ayuda\n# python3 scripts/sonda_vieja.py\n")
-        self.write("scripts/sonda_vieja.py", "print(1)\n")
+        self.write("scripts/usado.py", "from scripts import modulo as m\nimport ayuda\n# python3 scripts/probe_old.py\n")
+        self.write("scripts/probe_old.py", "print(1)\n")
         self.assertEqual(len(cv.check()), 1)
 
     def test_script_that_launches_reaches(self):
-        self.write("scripts/sonda_vieja.py", "print(1)\n")
-        self.write("scripts/test_algo.py", 'import unittest\nGUION = "scripts/sonda_vieja.py"\n\n\nclass A(unittest.TestCase):\n    pass\n')
+        self.write("scripts/probe_old.py", "print(1)\n")
+        self.write("scripts/test_algo.py", 'import unittest\nGUION = "scripts/probe_old.py"\n\n\nclass A(unittest.TestCase):\n    pass\n')
         self.assertEqual(cv.check(), [])
 
     def test_imports_of_package_scripts(self):
@@ -119,10 +119,10 @@ class Comprobador(unittest.TestCase):
 
     def test_exception_without_reason_nonexistent_or_leftover_fails(self):
         self.write("scripts/live_code_exceptions.txt",
-                      "scripts/modulo.py sobra\nscripts/no_existe.py motivo\nscripts/ayuda.py\n")
+                      "scripts/modulo.py sobra\nscripts/no_exists.py motivo\nscripts/ayuda.py\n")
         e = " ".join(cv.check())
         self.assertIn("«scripts/modulo.py» ya lo alcanza la CI", e)
-        self.assertIn("«scripts/no_existe.py» no existe", e)
+        self.assertIn("«scripts/no_exists.py» no existe", e)
         self.assertIn("«scripts/ayuda.py» sin motivo", e)
 
     def test_exception_that_no_compiles_fails(self):
@@ -186,10 +186,10 @@ class ExitStatusHost(unittest.TestCase):
 class PortixSdk(unittest.TestCase):
     def test_new_creates_project_that_points_to_portix_rt(self):
         with tempfile.TemporaryDirectory() as tmp:
-            r = subprocess.run([sys.executable, str(ROOT / "scripts/portix_sdk.py"), "new", "app_prueba",
+            r = subprocess.run([sys.executable, str(ROOT / "scripts/portix_sdk.py"), "new", "app_test",
                                 "--path", tmp], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
-            project = Path(tmp) / "app_prueba"
+            project = Path(tmp) / "app_test"
             for rel in ("Cargo.toml", "src/main.rs", "portix-app.json"):
                 self.assertTrue((project / rel).is_file(), rel)
             cargo = (project / "Cargo.toml").read_text(encoding="utf-8")

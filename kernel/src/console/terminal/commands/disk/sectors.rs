@@ -194,7 +194,7 @@ pub fn cmd_diskwrite(t: &mut Terminal, args: &[u8]) {
     };
 
     if lba < 68 {
-        t.write_line("  [ADVERTENCIA] LBA en area de boot (0-67). El sistema puede volverse inarrancable.", LineColor::Error);
+        t.write_line("  [WARNING] LBA en area de boot (0-67). El sistema puede volverse inarrancable.", LineColor::Error);
     }
 
     let buf = [pat; 512];

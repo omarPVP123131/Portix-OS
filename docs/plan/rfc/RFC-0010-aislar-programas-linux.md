@@ -42,7 +42,7 @@ Portix que en Linux por defecto.
   recurso (RFC-0009, primera idea), antes que el resto de la ABI nueva.
 - **2026-12-11 · T-154 →** los espacios de nombres (`unshare`, `setns`, `CLONE_NEW*`) y cgroups v2 pasan a
   T-201, en la etapa E con `seccomp`/`landlock` (T-079): son la otra mitad del aislamiento. Las 35 pruebas
-  `SIN-SUSTRATO` de `test_posix` sobre ellos llevan T-201 en el mensaje.
+  `NO-SUBSTRATE` de `test_posix` sobre ellos llevan T-201 en el mensaje.
 
 ## Criterio de aceptación
 

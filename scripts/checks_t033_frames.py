@@ -15,7 +15,7 @@ def mark_phase(text, phase):
     """Extrae una marca única y tres direcciones virtuales distintas y alineadas."""
     if phase not in PHASES:
         raise ValueError("fase inválida")
-    patron = (rf"(?m)^\[T033-MARCOS\] fase={re.escape(phase)} "
+    patron = (rf"(?m)^\[T033-FRAMES\] fase={re.escape(phase)} "
               r"a=0x([0-9a-f]+) b=0x([0-9a-f]+) c=0x([0-9a-f]+)$")
     found = list(re.finditer(patron, text.replace("\r", "")))
     if len(found) != 1:

@@ -97,8 +97,8 @@ pub(crate) fn run() {
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3159] SIN-SUSTRATO (T-184): Circular DMA Buffer for Glitch-Free Playback (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3159] NO-SUBSTRATE (T-184): Circular DMA Buffer for Glitch-Free Playback (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
 
@@ -184,8 +184,8 @@ pub(crate) fn run() {
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3270] SIN-SUSTRATO (T-079): seccomp-style syscall filtering table and bpf filter validation verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3270] NO-SUBSTRATE (T-079): seccomp-style syscall filtering table and bpf filter validation verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
 
@@ -198,11 +198,11 @@ pub(crate) fn run() {
             let mut st = portix_rt::fs::Stat::default();
             if portix_rt::syscall::sys_fstatat(-100, path.as_ptr(), &mut st as *mut _, 0) == 0 { st.st_mode & 0o170000 } else { 0 }
         };
-        let _ = portix_rt::fs::write("/tmp/tipo_regular.txt", b"x");
-        let reg = kind(b"/tmp/tipo_regular.txt\0");
+        let _ = portix_rt::fs::write("/tmp/type_regular.txt", b"x");
+        let reg = kind(b"/tmp/type_regular.txt\0");
         let dir = kind(b"/bin\0");
         let chr = kind(b"/dev/null\0");
-        let _ = portix_rt::syscall::sys_unlink(b"/tmp/tipo_regular.txt\0".as_ptr());
+        let _ = portix_rt::syscall::sys_unlink(b"/tmp/type_regular.txt\0".as_ptr());
         if reg == 0o100000 && dir == 0o040000 && chr == 0o020000 {
             println!("[TEST 3362] st_mode: regular S_IFREG, /bin S_IFDIR, /dev/null S_IFCHR verified");
         } else {
@@ -213,7 +213,7 @@ pub(crate) fn run() {
 
     // 3367. automated storage device enumeration (/dev/sda, /dev/sdb, /dev/nvme0n1) verified
     {
-        // [T-209] Comprobacion real (era PENDIENTE desde el ciclo 46): los
+        // [T-209] Comprobacion real (era PENDING desde el ciclo 46): los
         // tres discos del runner son nodos de bloque con su mayor (8 los
         // SATA/IDE, 259 el NVMe) y salen en /proc/diskstats.
         let mut failure_list = String::new();
@@ -245,16 +245,16 @@ pub(crate) fn run() {
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3378] SIN-SUSTRATO (T-184): hda response input ring buffer (rirb) dma buffer setup and interrupt pacing verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3378] NO-SUBSTRATE (T-184): hda response input ring buffer (rirb) dma buffer setup and interrupt pacing verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3384. xhci root hub port speed negotiation (superspeed 5gbps / highspeed 480mbps) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3384] SIN-SUSTRATO (T-203): xhci root hub port speed negotiation (superspeed 5gbps / highspeed 480mbps) (el driver xHCI del nucleo lee la velocidad de PORTSC, pero ninguna prueba lo ejecuta con un dispositivo USB conectado)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3384] NO-SUBSTRATE (T-203): xhci root hub port speed negotiation (superspeed 5gbps / highspeed 480mbps) (el driver xHCI del nucleo lee la velocidad de PORTSC, pero ninguna prueba lo ejecuta con un dispositivo USB conectado)");
     }
 
 
@@ -262,8 +262,8 @@ pub(crate) fn run() {
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3486] SIN-SUSTRATO (T-125): virtio-gpu pci device probe (vendor 0x1af4, device 0x1050) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3486] NO-SUBSTRATE (T-125): virtio-gpu pci device probe (vendor 0x1af4, device 0x1050) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
 
@@ -271,96 +271,96 @@ pub(crate) fn run() {
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3491] SIN-SUSTRATO (T-125): virtio-gpu control queue and cursor queue initialization verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3491] NO-SUBSTRATE (T-125): virtio-gpu control queue and cursor queue initialization verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3492. virtio-gpu display information query (virtio_gpu_cmd_get_display_info) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3492] SIN-SUSTRATO (T-125): virtio-gpu display information query (virtio_gpu_cmd_get_display_info) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3492] NO-SUBSTRATE (T-125): virtio-gpu display information query (virtio_gpu_cmd_get_display_info) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3493. virtio-gpu scanout surface resolution setup (1024x768x32 bpp) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3493] SIN-SUSTRATO (T-125): virtio-gpu scanout surface resolution setup (1024x768x32 bpp) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3493] NO-SUBSTRATE (T-125): virtio-gpu scanout surface resolution setup (1024x768x32 bpp) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3496. virtio_gpu_cmd_resource_create_2d header format (b8g8r8a8_unorm) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3496] SIN-SUSTRATO (T-125): virtio_gpu_cmd_resource_create_2d header format (b8g8r8a8_unorm) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3496] NO-SUBSTRATE (T-125): virtio_gpu_cmd_resource_create_2d header format (b8g8r8a8_unorm) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3497. memory backing allocation (virtio_gpu_cmd_resource_attach_backing) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3497] SIN-SUSTRATO (T-125): memory backing allocation (virtio_gpu_cmd_resource_attach_backing) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3497] NO-SUBSTRATE (T-125): memory backing allocation (virtio_gpu_cmd_resource_attach_backing) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3498. pixel transfer to host (virtio_gpu_cmd_transfer_to_host_2d) bounding box verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3498] SIN-SUSTRATO (T-125): pixel transfer to host (virtio_gpu_cmd_transfer_to_host_2d) bounding box verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3498] NO-SUBSTRATE (T-125): pixel transfer to host (virtio_gpu_cmd_transfer_to_host_2d) bounding box verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3499. resource binding to display scanout (virtio_gpu_cmd_set_scanout) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3499] SIN-SUSTRATO (T-125): resource binding to display scanout (virtio_gpu_cmd_set_scanout) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3499] NO-SUBSTRATE (T-125): resource binding to display scanout (virtio_gpu_cmd_set_scanout) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3500. hardware display refresh and flush (virtio_gpu_cmd_resource_flush) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3500] SIN-SUSTRATO (T-125): hardware display refresh and flush (virtio_gpu_cmd_resource_flush) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3500] NO-SUBSTRATE (T-125): hardware display refresh and flush (virtio_gpu_cmd_resource_flush) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3501. hardware cursor update and positioning (virtio_gpu_cmd_update_cursor) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3501] SIN-SUSTRATO (T-125): hardware cursor update and positioning (virtio_gpu_cmd_update_cursor) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3501] NO-SUBSTRATE (T-125): hardware cursor update and positioning (virtio_gpu_cmd_update_cursor) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3503. window compositor acceleration backend switch to virtio-gpu verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3503] SIN-SUSTRATO (T-125): window compositor acceleration backend switch to virtio-gpu verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3503] NO-SUBSTRATE (T-125): window compositor acceleration backend switch to virtio-gpu verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3504. transparent fallback from vbe linear fb to virtio-gpu hardware acceleration verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3504] SIN-SUSTRATO (T-125): transparent fallback from vbe linear fb to virtio-gpu hardware acceleration verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3504] NO-SUBSTRATE (T-125): transparent fallback from vbe linear fb to virtio-gpu hardware acceleration verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3510. circular mix buffer with double dma buffering preventing underrun verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3510] SIN-SUSTRATO (T-184): circular mix buffer with double dma buffering preventing underrun verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3510] NO-SUBSTRATE (T-184): circular mix buffer with double dma buffering preventing underrun verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
 
@@ -368,96 +368,96 @@ pub(crate) fn run() {
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3526] SIN-SUSTRATO (T-130): hardware virtualization cpu extensions probe (cpuid.1:ecx.vmx[bit 5]) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3526] NO-SUBSTRATE (T-130): hardware virtualization cpu extensions probe (cpuid.1:ecx.vmx[bit 5]) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3527. msr ia32_vmx_basic read (vmcs revision id, size and 32/64-bit addressing) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3527] SIN-SUSTRATO (T-130): msr ia32_vmx_basic read (vmcs revision id, size and 32/64-bit addressing) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3527] NO-SUBSTRATE (T-130): msr ia32_vmx_basic read (vmcs revision id, size and 32/64-bit addressing) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3528. msr ia32_feature_control audit (lock bit 0, vmxon outside smx bit 2) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3528] SIN-SUSTRATO (T-130): msr ia32_feature_control audit (lock bit 0, vmxon outside smx bit 2) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3528] NO-SUBSTRATE (T-130): msr ia32_feature_control audit (lock bit 0, vmxon outside smx bit 2) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3529. virtualization enable in control register cr4.vmxe[bit 13] verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3529] SIN-SUSTRATO (T-130): virtualization enable in control register cr4.vmxe[bit 13] verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3529] NO-SUBSTRATE (T-130): virtualization enable in control register cr4.vmxe[bit 13] verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3530. 4kb-aligned vmxon memory region allocation with revision id initialization verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3530] SIN-SUSTRATO (T-130): 4kb-aligned vmxon memory region allocation with revision id initialization verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3530] NO-SUBSTRATE (T-130): 4kb-aligned vmxon memory region allocation with revision id initialization verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3531. vmx root operation entry instruction (vmxon) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3531] SIN-SUSTRATO (T-130): vmx root operation entry instruction (vmxon) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3531] NO-SUBSTRATE (T-130): vmx root operation entry instruction (vmxon) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3532. amd secure virtual machine (svm) alternative extensions probe verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3532] SIN-SUSTRATO (T-130): amd secure virtual machine (svm) alternative extensions probe verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3532] NO-SUBSTRATE (T-130): amd secure virtual machine (svm) alternative extensions probe verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3533. vmcs execution controls capabilities (pin-based, primary/secondary proc) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3533] SIN-SUSTRATO (T-130): vmcs execution controls capabilities (pin-based, primary/secondary proc) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3533] NO-SUBSTRATE (T-130): vmcs execution controls capabilities (pin-based, primary/secondary proc) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3534. vmcs vm-exit controls and vm-entry controls capabilities reading verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3534] SIN-SUSTRATO (T-130): vmcs vm-exit controls and vm-entry controls capabilities reading verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3534] NO-SUBSTRATE (T-130): vmcs vm-exit controls and vm-entry controls capabilities reading verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3536. 4kb-aligned virtual machine control structure (vmcs) memory allocation verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3536] SIN-SUSTRATO (T-130): 4kb-aligned virtual machine control structure (vmcs) memory allocation verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3536] NO-SUBSTRATE (T-130): 4kb-aligned virtual machine control structure (vmcs) memory allocation verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3537. vmclear instruction execution to initialize inactive vmcs state verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3537] SIN-SUSTRATO (T-130): vmclear instruction execution to initialize inactive vmcs state verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3537] NO-SUBSTRATE (T-130): vmclear instruction execution to initialize inactive vmcs state verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3538. vmptrld instruction execution to set active working vmcs pointer verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3538] SIN-SUSTRATO (T-130): vmptrld instruction execution to set active working vmcs pointer verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3538] NO-SUBSTRATE (T-130): vmptrld instruction execution to set active working vmcs pointer verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
 
@@ -465,8 +465,8 @@ pub(crate) fn run() {
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3577] SIN-SUSTRATO (T-130): secure hardware virtualization isolation between vmx guest and host kernel verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3577] NO-SUBSTRATE (T-130): secure hardware virtualization isolation between vmx guest and host kernel verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
 
@@ -529,15 +529,15 @@ pub(crate) fn run() {
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3650] SIN-SUSTRATO (T-202): sys_getcpu syscall (#309) reporting active cpu identifier and numa node verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3650] NO-SUBSTRATE (T-202): sys_getcpu syscall (#309) reporting active cpu identifier and numa node verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
 
     // 3693. default control pipe (endpoint 0) packet transfer with setup, data and status stages verified
     {
         // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 3693] SIN-SUSTRATO (T-203): default control pipe (endpoint 0) packet transfer with setup, data and status stages (el driver xHCI del nucleo hace la transferencia de control por EP0, pero ninguna prueba lo ejecuta con un dispositivo USB conectado)");
+        println!("[TEST 3693] NO-SUBSTRATE (T-203): default control pipe (endpoint 0) packet transfer with setup, data and status stages (el driver xHCI del nucleo hace la transferencia de control por EP0, pero ninguna prueba lo ejecuta con un dispositivo USB conectado)");
     }
 
 
@@ -545,8 +545,8 @@ pub(crate) fn run() {
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3696] SIN-SUSTRATO (T-203): usb human interface device (hid) descriptor parsing for keyboards, mice and gamepads (no hay driver HID USB: el xHCI solo atiende almacenamiento masivo)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3696] NO-SUBSTRATE (T-203): usb human interface device (hid) descriptor parsing for keyboards, mice and gamepads (no hay driver HID USB: el xHCI solo atiende almacenamiento masivo)");
     }
 
 
@@ -556,40 +556,40 @@ pub(crate) fn run() {
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3757] SIN-SUSTRATO (T-200): kernel ring 0 ebpf register file (r0-r10) and 64-bit instruction interpreter verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3757] NO-SUBSTRATE (T-200): kernel ring 0 ebpf register file (r0-r10) and 64-bit instruction interpreter verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3758. ebpf instruction set: alu64 operations, jump conditions and atomic memory additions verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3758] SIN-SUSTRATO (T-200): ebpf instruction set: alu64 operations, jump conditions and atomic memory additions verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3758] NO-SUBSTRATE (T-200): ebpf instruction set: alu64 operations, jump conditions and atomic memory additions verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3759. formal in-kernel bytecode safety verifier: bounded loops, valid memory access and stack depth verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3759] SIN-SUSTRATO (T-200): formal in-kernel bytecode safety verifier: bounded loops, valid memory access and stack depth verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3759] NO-SUBSTRATE (T-200): formal in-kernel bytecode safety verifier: bounded loops, valid memory access and stack depth verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3760. ebpf generic maps: bpf_map_type_hash and bpf_map_type_array for lockless userspace telemetry verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3760] SIN-SUSTRATO (T-200): ebpf generic maps: bpf_map_type_hash and bpf_map_type_array for lockless userspace telemetry verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3760] NO-SUBSTRATE (T-200): ebpf generic maps: bpf_map_type_hash and bpf_map_type_array for lockless userspace telemetry verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3762. bpf helper function calls (bpf_ktime_get_ns, bpf_probe_read, bpf_map_update_elem) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3762] SIN-SUSTRATO (T-200): bpf helper function calls (bpf_ktime_get_ns, bpf_probe_read, bpf_map_update_elem) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3762] NO-SUBSTRATE (T-200): bpf helper function calls (bpf_ktime_get_ns, bpf_probe_read, bpf_map_update_elem) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
 
@@ -597,8 +597,8 @@ pub(crate) fn run() {
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3764] SIN-SUSTRATO (T-200): zero-overhead unhooking and detachment of ebpf filters on process termination verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3764] NO-SUBSTRATE (T-200): zero-overhead unhooking and detachment of ebpf filters on process termination verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
 
@@ -707,17 +707,17 @@ pub(crate) fn run() {
         if failures & 0b111 == 0 {
             println!("[TEST 3960] cat | grep alfa deja las dos lineas con alfa y rc 0; sin coincidencias no deja nada y da rc 1");
         } else {
-            println!("[TEST 3960] FAIL: fallos_sonda={:#x} (bits: 0 preparacion, 1 grep con coincidencias, 2 grep sin coincidencias)", failures);
+            println!("[TEST 3960] FAIL: failures_probe={:#x} (bits: 0 preparacion, 1 grep con coincidencias, 2 grep sin coincidencias)", failures);
         }
         if failures & 0b1001 == 0 {
             println!("[TEST 3961] cat | wc cuenta 3 lineas, 3 palabras y 19 bytes de la entrada estandar");
         } else {
-            println!("[TEST 3961] FAIL: fallos_sonda={:#x} (bits: 0 preparacion, 3 cuentas de wc)", failures);
+            println!("[TEST 3961] FAIL: failures_probe={:#x} (bits: 0 preparacion, 3 cuentas de wc)", failures);
         }
         if failures & (1 << 4) == 0 {
             println!("[TEST 3962] seq 1 10 | head -n 3 | tail -n 1 da 3");
         } else {
-            println!("[TEST 3962] FAIL: fallos_sonda={:#x} (bit 4: head y tail por tuberia)", failures);
+            println!("[TEST 3962] FAIL: failures_probe={:#x} (bit 4: head y tail por tuberia)", failures);
         }
     }
 
@@ -751,15 +751,15 @@ pub(crate) fn run() {
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3986] SIN-SUSTRATO (T-201): Linux CLONE_NEWPID Flag & Virtual PID 1 Namespace Mapping Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3986] NO-SUBSTRATE (T-201): Linux CLONE_NEWPID Flag & Virtual PID 1 Namespace Mapping Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3987. Linux CLONE_NEWNS Flag & Private Mount VFS Table Isolation Verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3987] SIN-SUSTRATO (T-201): Linux CLONE_NEWNS Flag & Private Mount VFS Table Isolation Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 3987] NO-SUBSTRATE (T-201): Linux CLONE_NEWNS Flag & Private Mount VFS Table Isolation Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 }

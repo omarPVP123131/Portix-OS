@@ -441,30 +441,30 @@ pub(in crate::syscall) fn linux_syscall_match(
         123 => { // [2.1.1] setfsgid
             SyscallResult(process::setfsgid(a1 as u32) as u64, 0)
         }
-        109 => { // [HITO2] setpgid: los hijos de posix_spawn (ninja) lo exigen
+        109 => { // [MILESTONE2] setpgid: los hijos de posix_spawn (ninja) lo exigen
             SyscallResult(match process::set_pgid(a1 as u64, a2 as u64) {
                 Ok(()) => 0u64, Err(e) => e as u64,
             }, 0)
         }
-        121 => { // [HITO2] getpgid
+        121 => { // [MILESTONE2] getpgid
             SyscallResult(match process::get_pgid(a1 as u64) {
                 Some(v) => v, None => -3i64 as u64,
             }, 0)
         }
-        124 => { // [HITO2] getsid
+        124 => { // [MILESTONE2] getsid
             SyscallResult(match process::getsid(a1 as u64) {
                 Some(v) => v, None => -3i64 as u64,
             }, 0)
         }
-        213 => { // [HITO2] epoll_create (glibc lo mapea a create1 con flags=0)
+        213 => { // [MILESTONE2] epoll_create (glibc lo mapea a create1 con flags=0)
             SyscallResult(sys_epoll_create1(0) as u64, 0)
         }
-        281 => { // [HITO2] epoll_pwait (a5 = sigmask, ignorada como en wait)
+        281 => { // [MILESTONE2] epoll_pwait (a5 = sigmask, ignorada como en wait)
             SyscallResult(sys_linux_epoll_wait(a1 as i32, a2 as usize, a3 as i32, a4 as i32) as u64, 0)
         }
-        425 => { SyscallResult(-38i64 as u64, 0) } // [HITO2] io_uring_setup: ENOSYS explicito
-        426 => { SyscallResult(-38i64 as u64, 0) } // [HITO2] io_uring_enter: ENOSYS explicito
-        427 => { SyscallResult(-38i64 as u64, 0) } // [HITO2] io_uring_register: ENOSYS explicito
+        425 => { SyscallResult(-38i64 as u64, 0) } // [MILESTONE2] io_uring_setup: ENOSYS explicito
+        426 => { SyscallResult(-38i64 as u64, 0) } // [MILESTONE2] io_uring_enter: ENOSYS explicito
+        427 => { SyscallResult(-38i64 as u64, 0) } // [MILESTONE2] io_uring_register: ENOSYS explicito
         232 => { // [T-006] epoll_wait: adaptador del evento Linux empaquetado
             SyscallResult(sys_linux_epoll_wait(a1 as i32, a2 as usize, a3 as i32, a4 as i32) as u64, 0)
         }

@@ -41,8 +41,8 @@ def evaluate(case:str, text:str, console:bool, control:bool)->tuple[bool,str]:
     bad=any(f!=allow for f in failures)
     switched=None if case=="pending" else change_a_child(text,pid,"[T006-SIGSUSPEND-GLIBC-WAKE-READY]")
     result=bool(console and leader and child and switched is not False and not missing and not bad)
-    detail_switch=switched if switched is not None else "no_aplica"
-    return result,f"consola={console} líder={pid} salida={leader} hijo={child} cesión={detail_switch} faltan={missing} fallo_inesperado={bad}"
+    detail_switch=switched if switched is not None else "no_applies"
+    return result,f"consola={console} líder={pid} salida={leader} hijo={child} cesión={detail_switch} faltan={missing} failure_unexpected={bad}"
 
 def main()->int:
     ap=argparse.ArgumentParser(); ap.add_argument("--img",type=Path,required=True)

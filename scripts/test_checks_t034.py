@@ -37,35 +37,35 @@ class Tests(unittest.TestCase):
         self.assertFalse(result("run /usr/local/t034 direct 0\n", "direct", 0)[0])
 
     def test_wait_code_exact(self):
-        t = "[T034-WAIT] code=42 esperado=10752 observado=10752 pid_correcto=true OK"
+        t = "[T034-WAIT] code=42 esperado=10752 observado=10752 pid_correct=true OK"
         self.assertTrue(result(serial(t), "wait", 42)[0])
         self.assertFalse(result(serial(t.replace("observado=10752", "observado=9")), "wait", 42)[0])
 
     def test_wait_of_leader_asleep_requires_same_child_and_state(self):
         t = ("[T-005] lider pid=5 salio con hilos vivos: espera al ultimo\n"
              "[T034-AP] cpu=1 exit_group=42\n"
-             "[T034-WAIT-DORMIDO] hijo=5 code=42 esperado=10752 observado=10752 pid_correcto=true OK")
+             "[T034-WAIT-SLEEPING] hijo=5 code=42 esperado=10752 observado=10752 pid_correct=true OK")
         self.assertTrue(result(serial(t), "wait-asleep", 42)[0])
         self.assertFalse(result(serial(t.replace("lider pid=5", "lider pid=6")), "wait-asleep", 42)[0])
         self.assertFalse(result(serial(t.replace("observado=10752", "observado=9")), "wait-asleep", 42)[0])
         self.assertFalse(result(serial(t.replace("cpu=1", "cpu=0")), "wait-asleep", 42)[0])
 
     def test_sigkill_no_confuses_with_output_normal(self):
-        t = "[T034-SIGKILL] esperado=9 observado=9 pid_correcto=true OK"
+        t = "[T034-SIGKILL] esperado=9 observado=9 pid_correct=true OK"
         self.assertTrue(result(serial(t), "sigkill")[0])
         self.assertFalse(result(serial(t.replace("observado=9", "observado=0")), "sigkill")[0])
 
     def test_sigkill_external_multithreaded_requires_pid_and_command(self):
-        t = ("[T034-VICTIMA] hilo activo en CPU 1\n"
+        t = ("[T034-VICTIM] hilo activo en CPU 1\n"
              "[T-005] lider pid=5 salio con hilos vivos: espera al ultimo\n"
-             "[T034-PADRE] SIGKILL a hijo=5\n"
-             "[T034-SIGKILL-HILOS] hijo=5 listo=true envio=true esperado=9 observado=9 "
-             "pid_correcto=true sin_proceso=true OK")
+             "[T034-PARENT] SIGKILL a hijo=5\n"
+             "[T034-SIGKILL-THREADS] hijo=5 listo=true envio=true esperado=9 observado=9 "
+             "pid_correct=true no_process=true OK")
         self.assertTrue(result(serial(t), "sigkill-threads")[0])
         self.assertFalse(result(serial(t.replace("lider pid=5", "lider pid=6")), "sigkill-threads")[0])
         self.assertFalse(result(serial(t.replace("hijo=5 listo", "hijo=6 listo")), "sigkill-threads")[0])
         self.assertFalse(result(serial(t.replace("observado=9", "observado=0")), "sigkill-threads")[0])
-        self.assertFalse(result(serial(t.replace("sin_proceso=true", "sin_proceso=false")), "sigkill-threads")[0])
+        self.assertFalse(result(serial(t.replace("no_process=true", "no_process=false")), "sigkill-threads")[0])
         changed = t.replace("[T-005] lider pid=5 salio con hilos vivos: espera al ultimo\n", "")
         self.assertFalse(result(serial(changed), "sigkill-threads")[0])
 
@@ -79,12 +79,12 @@ class Tests(unittest.TestCase):
         self.assertFalse(result(serial(t), "direct", 0)[0])
 
     def test_leader_asleep_requires_branch_of_ap_and_same_pid(self):
-        t = ("[T034-LIDER] exit(2) antes del cierre del grupo\n"
+        t = ("[T034-LEADER] exit(2) antes del cierre del grupo\n"
              "[T034-AP] cpu=1 exit_group=0\n"
              "[T-005] lider de consola cerrado desde un AP: lo termina el BSP (PID 2)")
         self.assertTrue(result(serial(t), "asleep", 0)[0])
         self.assertFalse(result(serial(t.replace("PID 2)", "PID 3)")), "asleep", 0)[0])
-        self.assertFalse(result(serial(t.replace("[T034-LIDER]", "[SIN-LIDER]")), "asleep", 0)[0])
+        self.assertFalse(result(serial(t.replace("[T034-LEADER]", "[NO-LEADER]")), "asleep", 0)[0])
 
 
 if __name__ == "__main__":

@@ -81,7 +81,7 @@ español de una zona que aún no se ha renombrado. El léxico (`scripts/spanish_
 [glosario](../../GLOSARIO_CODIGO.md) dicen qué es español. Las deudas solo bajan: `--update-debt` quita lo
 arreglado y nunca añade.
 
-**5. Troceado: un ticket P1 por zona, en partes.** Cada parte es un commit con `[suite completa]`. El orden va
+**5. Troceado: un ticket P1 por zona, en partes.** Cada parte es un commit con `[full suite]`. El orden va
 del núcleo hacia fuera, y el runner al final, para no mover la red de seguridad mientras se mueve lo que vigila:
 
 | Ticket | Zona |
@@ -119,7 +119,7 @@ usuario lo decide.
   - Fuera de él solo corren las syscalls 39, 102, 104, 107, 108, 110, 186 y 309; 228 y 229 con los relojes 1,
     4 y 7; `stat` y `open` de solo lectura relativos al cwd; y los fallos anónimos y COW de procesos sin hilos.
     Se apaga con `/proc/sys/portix/bkl_free`. Todo lo demás lo toma.
-  - Estas son las primeras cifras `[ESCALA]` con KVM: el perfil de la CI se colgaba antes de llegar a ellas,
+  - Estas son las primeras cifras `[SCALE]` con KVM: el perfil de la CI se colgaba antes de llegar a ellas,
     hasta T-286. Escala con dos CPU:
 
     | Carga | Sin el cerrojo | Con él |
@@ -193,7 +193,7 @@ Ninguna abierta. La del orden de la arquitectura (T-273) se decidió el 2026-12-
   - El comprobador solo miraba identificadores y nombres de fichero. Se le escaparon los valores que se
     escriben o se leen como datos: cómo nombraban los documentos los modos de la frontera (`watch` y `strict`
     desde T-282), la clave `AbiCruces:` de `/proc/<pid>/status` y 146 rótulos de la serie.
-  - T-288 arregla la frontera de ABI; T-289, el resto (rótulos, la marca `[suite completa]`, los artefactos
+  - T-288 arregla la frontera de ABI; T-289, el resto (rótulos, la marca `[full suite]`, los artefactos
     de la CI y las claves), y amplía el comprobador para que no vuelva.
   - Los textos de pantalla y los documentos siguen en español (decisión del 2026-12-21).
   - Orden que queda: T-288 → T-289 → T-287 → T-139 → T-073 → T-075 → T-074 → T-008 → T-145.
@@ -204,6 +204,8 @@ Ninguna abierta. La del orden de la arquitectura (T-273) se decidió el 2026-12-
   justificada en esta RFC.
 - El comprobador de nombres no encuentra identificadores en español en todo el árbol (no solo en el diff), ni
   nombres de fichero o de directorio en español (`scripts/file_name_debt.txt` vacía, T-280).
+- Desde T-289, el comprobador tampoco encuentra rótulos de la serie, marcadores ni claves
+  `snake_case` leídos por una máquina con palabras en español (`scripts/spanish_words.txt`, T-289).
 - La suite completa certifica con el mismo total que al empezar la etapa, y cada ticket de zona dejó su evidencia
   en `docs/evidencias/`.
 - T-273 decidido por el usuario: los tickets de D y E que se adelantan tienen prioridad y orden nuevos.

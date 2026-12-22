@@ -237,7 +237,7 @@ def main() -> int:
         t_launch = time.monotonic()
         r.send_command(command)
         end, _ = r.wait_for_pattern(step, start_idx=idx, timeout=120)
-        print(f"[TIMING] paso_detectado={end} segundos={time.monotonic() - t_launch:.3f}", flush=True)
+        print(f"[TIMING] step_detected={end} segundos={time.monotonic() - t_launch:.3f}", flush=True)
         capture_ok = True
         typed_ok = False
         command_file_ok = False
@@ -260,7 +260,7 @@ def main() -> int:
                                     "[T006-CLIENT]" not in before)
                 commands = ["echo t006-pty-ok", "echo t006-pty-ok > /tmp/t006-keyboard"]
                 typed_total = sum(len(c) + 1 for c in commands)
-                print(f"[TIMING] inicio_uart segundos={time.monotonic() - t_launch:.3f}", flush=True)
+                print(f"[TIMING] start_uart segundos={time.monotonic() - t_launch:.3f}", flush=True)
                 for command in commands:
                     for ch in command + "\r":
                         r.send_raw(ch)
@@ -299,15 +299,15 @@ def main() -> int:
                         f"secuencia={typed_total}", start_idx=idx, timeout=30)
                     typed_ok = typed_ok and sequence_focus
                     focus_ok = focus_outside and without_keys_wayland and focus_inside and sequence_focus
-                    print(f"[INFO] foco_fuera={focus_outside} sin_teclas_wayland={without_keys_wayland} "
-                          f"foco_dentro={focus_inside} secuencia_foco={sequence_focus}", flush=True)
+                    print(f"[INFO] focus_outside={focus_outside} without_keys_wayland={without_keys_wayland} "
+                          f"focus_inside={focus_inside} sequence_focus={sequence_focus}", flush=True)
                     time.sleep(2)
                     if args.screenshot:
                         capture_focus = args.screenshot.with_name(
                             args.screenshot.stem + "-focus" + args.screenshot.suffix)
                         response = r.qmp("screendump", {"filename": str(capture_focus.resolve()), "format": "png"})
                         capture_ok = capture_ok and capture_focus.is_file() and capture_focus.stat().st_size > 0
-                        print(f"[INFO] screendump_foco={response!r} archivo={capture_focus}", flush=True)
+                        print(f"[INFO] screendump_focus={response!r} archivo={capture_focus}", flush=True)
                 if args.ctrl_c:
                     # Un sleep largo evita que la prueba pase por expiración:
                     # sin ETX/Control, la orden posterior no puede ejecutarse.
@@ -333,8 +333,8 @@ def main() -> int:
                         f"secuencia={typed_total}", start_idx=idx, timeout=30)
                     typed_ok = typed_ok and sequence_sleep and sequence_ctrl and sequence_command_ctrl
                     ctrl_ok = sequence_sleep and sequence_ctrl and sequence_command_ctrl
-                    print(f"[INFO] secuencia_sleep={sequence_sleep} secuencia_ctrl={sequence_ctrl} "
-                          f"secuencia_orden_ctrl={sequence_command_ctrl}", flush=True)
+                    print(f"[INFO] sequence_sleep={sequence_sleep} sequence_ctrl={sequence_ctrl} "
+                          f"sequence_command_ctrl={sequence_command_ctrl}", flush=True)
                     time.sleep(2)
                     if args.screenshot:
                         capture_ctrl = args.screenshot.with_name(
@@ -407,7 +407,7 @@ def main() -> int:
                     later = args.screenshot.with_name(
                         args.screenshot.stem + "-after-click" + args.screenshot.suffix)
                     response = r.qmp("screendump", {"filename": str(later.resolve()), "format": "png"})
-                    print(f"[INFO] screendump_posterior={response!r} archivo={later}", flush=True)
+                    print(f"[INFO] screendump_later={response!r} archivo={later}", flush=True)
                 # F12 cierra el escritorio solo como reserva si el puntero no
                 # logró cerrar. Desde T-111 L2, Tab y q irían a bash si la
                 # Terminal tiene el foco; F12 es del WM con cualquier ventana.
@@ -418,7 +418,7 @@ def main() -> int:
                 else:
                     r.send_raw("\x15")  # limpia cualquier resto en el shell serie
                 output_ok, _ = r.wait_for_pattern(
-                    f"[T006-INPUT] teclas_enviadas={typed_total}", start_idx=idx, timeout=30)
+                    f"[T006-INPUT] keys_sent={typed_total}", start_idx=idx, timeout=30)
                 client_exited, _ = r.wait_for_pattern("[T006-CLIENT]", start_idx=idx, timeout=20)
                 prompt, _ = r.wait_for_pattern("root@portix:", start_idx=idx, timeout=20)
                 typed_ok = typed_ok and output_ok and client_exited
@@ -462,7 +462,7 @@ def main() -> int:
             "pool memfd": "[T006-SHM] pool=" in text,
             "configure": "[T006-CONFIGURE]" in text and (wm or "ack_configure" in text),
             "create_buffer Debian": wm or "create_buffer" in text,
-            "frame no uniforme": "no_uniforme=true" in text,
+            "frame no uniforme": "no_uniform=true" in text,
             "segundo frame de salida PTY": not args.terminal or text.count("[T006-FRAME]") >= 2,
             "ventana Debian": f"app_id={app_id}" in text,
             "PASS compositor": step in text,
@@ -511,7 +511,7 @@ def main() -> int:
                                             abs(px[x, y][0] - px[x, y][1]) < 8 and
                                             abs(px[x, y][1] - px[x, y][2]) < 8)
                             later_ok = gray < 15  # sin decoración gris = ventana cerrada
-                            print(f"[INFO] tras_clics_grises={gray} ventana_cerrada={later_ok}",
+                            print(f"[INFO] after_clics_gray={gray} window_closed={later_ok}",
                                   flush=True)
                 except Exception as e:
                     print(f"[INFO] analisis tras clics no disponible: {e}", flush=True)
@@ -520,8 +520,8 @@ def main() -> int:
                 elif marker_closing in text and not q_reserve:
                     pointer_closed = True
             requirements["cierre natural por wl_pointer"] = not args.terminal or pointer_closed
-            print(f"[INFO] frames_observados={text.count('[T006-FRAME]')} teclas_esperadas={typed_total} "
-                  f"cierre_puntero={pointer_closed} foco_clic={focus_ok} ctrl_c={ctrl_ok}", flush=True)
+            print(f"[INFO] frames_observados={text.count('[T006-FRAME]')} keys_expected={typed_total} "
+                  f"close_pointer={pointer_closed} focus_click={focus_ok} ctrl_c={ctrl_ok}", flush=True)
         bad = [name for name, ok in requirements.items() if not ok]
         if not end or bad:
             print("[FAIL] corte Wayland incompleto: " + ", ".join(bad), flush=True)

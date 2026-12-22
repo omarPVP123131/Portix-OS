@@ -71,8 +71,8 @@ pub(super) fn cpu_load(seconds: u64) -> i32 {
     // Reparto REAL medido con el TSC: es contra esto contra lo que se debe
     // comparar el reparto de muestras que publique /proc/profiler.
     // La traza conserva los nombres de antes (`quemar_*`): la comprobación del runner la busca así.
-    println!("[CPU-BENCH-SHARE] quemar_fnv={}% quemar_collatz={}% (medido con TSC por funcion)",
+    println!("[CPU-BENCH-SHARE] burn_fnv={}% burn_collatz={}% (medido con TSC por funcion)",
              tsc_fnv * 100 / total, tsc_collatz * 100 / total);
-    println!("[CPU-BENCH-DONE] rondas={} ciclos_tsc={} resultado={:#x}", rounds, cycles, core::hint::black_box(acc));
+    println!("[CPU-BENCH-DONE] rondas={} cycles_tsc={} resultado={:#x}", rounds, cycles, core::hint::black_box(acc));
     0
 }

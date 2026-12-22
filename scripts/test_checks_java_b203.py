@@ -18,7 +18,7 @@ def entry(pid="7"):
 
 
 def output(pid="7", code="0"):
-    return f"PROC: exit PID={pid} name='{NAME}' code={code} marcos_libres=1\n"
+    return f"PROC: exit PID={pid} name='{NAME}' code={code} frames_free=1\n"
 
 
 def version():
@@ -36,7 +36,7 @@ class Java(unittest.TestCase):
         text = ("[R3] enter PID=1\r\n[T-005] hilo tid=2\n[SYS] MMAP perezoso x\n"
                  "SCHED[0]: cambio\nSCHED: wake PID 2\n[RAMFS] OPEN -> fd=4\n")
         summary = summary_progress_java(text)
-        for expected in ("lineas=6", "hilos=1", "mmap=1", "cambios_sched=2", "ultima=[RAMFS] OPEN"):
+        for expected in ("lineas=6", "hilos=1", "mmap=1", "changes_sched=2", "ultima=[RAMFS] OPEN"):
             self.assertIn(expected, summary)
         self.assertNotIn("PASS", summary)
 
@@ -90,7 +90,7 @@ class Java(unittest.TestCase):
             result_java("", "otro")
 
     def test_serial_real_suite_113e(self):
-        path = Path(__file__).resolve().parents[1] / "docs/evidencias/b203/serie_suite113e.log.gz"
+        path = Path(__file__).resolve().parents[1] / "docs/evidencias/b203/serial_suite113e.log.gz"
         if not path.is_file():
             self.skipTest(f"evidencia retirada: {path.name}")
         with gzip.open(path, "rt", encoding="utf8", errors="replace") as f:

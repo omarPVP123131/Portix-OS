@@ -121,7 +121,7 @@ pub(crate) fn run(my_pid: u64) {
             if n == 0 && another == 0 && calls >= 2 && entries >= 3 && !repeated && !malformed {
                 println!("[TEST 532] sys_getdents64 populated 64-bit directory entries successfully ({} entradas en {} llamadas, fin=0)", entries, calls);
             } else {
-                println!("[TEST 532] sys_getdents64 failed: n={} otra={} llamadas={} entradas={} repetido={} mal_formado={}", n, another, calls, entries, repeated, malformed);
+                println!("[TEST 532] sys_getdents64 failed: n={} otra={} llamadas={} entradas={} repetido={} bad_formed={}", n, another, calls, entries, repeated, malformed);
             }
         } else {
             println!("[TEST 532] sys_getdents64 failed: fd={}", fd);
@@ -330,9 +330,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_io_pgetevents(0, 10, 5, 0, 0); // min_nr > nr
         if ret == -22 {
-            println!("[TEST 549] SIN-SUSTRATO (T-195): io_pgetevents Inverted Bounds EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 549] NO-SUBSTRATE (T-195): io_pgetevents Inverted Bounds EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 549] SIN-SUSTRATO (T-195): io_pgetevents Inverted Bounds EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 549] NO-SUBSTRATE (T-195): io_pgetevents Inverted Bounds EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -511,9 +511,9 @@ pub(crate) fn run(my_pid: u64) {
         let fd = portix_rt::syscall::sys_fsopen(b"fat32\0".as_ptr(), 0);
         if fd >= 0 {
             let _ = portix_rt::syscall::sys_close(fd as i32);
-            println!("[TEST 564] SIN-SUSTRATO (T-196): fsopen Context Allocation (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 564] NO-SUBSTRATE (T-196): fsopen Context Allocation (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 564] SIN-SUSTRATO (T-196): fsopen Context Allocation (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 564] NO-SUBSTRATE (T-196): fsopen Context Allocation (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -521,9 +521,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let fd = portix_rt::syscall::sys_fsopen(b"btrfs\0".as_ptr(), 0);
         if fd == -19 {
-            println!("[TEST 565] SIN-SUSTRATO (T-196): fsopen Unsupported ENODEV (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 565] NO-SUBSTRATE (T-196): fsopen Unsupported ENODEV (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 565] SIN-SUSTRATO (T-196): fsopen Unsupported ENODEV (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 565] NO-SUBSTRATE (T-196): fsopen Unsupported ENODEV (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -531,9 +531,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let fd = portix_rt::syscall::sys_fsopen(b"fat32\0".as_ptr(), 0xff);
         if fd == -22 {
-            println!("[TEST 566] SIN-SUSTRATO (T-196): fsopen Invalid Flags EINVAL (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 566] NO-SUBSTRATE (T-196): fsopen Invalid Flags EINVAL (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 566] SIN-SUSTRATO (T-196): fsopen Invalid Flags EINVAL (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 566] NO-SUBSTRATE (T-196): fsopen Invalid Flags EINVAL (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -541,9 +541,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let fd = portix_rt::syscall::sys_fsopen(core::ptr::null(), 0);
         if fd == -14 {
-            println!("[TEST 567] SIN-SUSTRATO (T-196): fsopen Null Pointer EFAULT (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 567] NO-SUBSTRATE (T-196): fsopen Null Pointer EFAULT (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 567] SIN-SUSTRATO (T-196): fsopen Null Pointer EFAULT (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 567] NO-SUBSTRATE (T-196): fsopen Null Pointer EFAULT (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -552,9 +552,9 @@ pub(crate) fn run(my_pid: u64) {
         let fd = portix_rt::syscall::sys_fspick(-100, b"/proc\0".as_ptr(), 0);
         if fd >= 0 {
             let _ = portix_rt::syscall::sys_close(fd as i32);
-            println!("[TEST 568] SIN-SUSTRATO (T-196): fspick Mount Context Pick (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 568] NO-SUBSTRATE (T-196): fspick Mount Context Pick (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 568] SIN-SUSTRATO (T-196): fspick Mount Context Pick (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 568] NO-SUBSTRATE (T-196): fspick Mount Context Pick (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -562,9 +562,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let fd = portix_rt::syscall::sys_fspick(-100, b"/nonexistent_mount\0".as_ptr(), 0);
         if fd == -2 {
-            println!("[TEST 569] SIN-SUSTRATO (T-196): fspick Non-Existent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 569] NO-SUBSTRATE (T-196): fspick Non-Existent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 569] SIN-SUSTRATO (T-196): fspick Non-Existent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 569] NO-SUBSTRATE (T-196): fspick Non-Existent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -572,9 +572,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let fd = portix_rt::syscall::sys_fspick(-100, b"/proc\0".as_ptr(), 0xffff);
         if fd == -22 {
-            println!("[TEST 570] SIN-SUSTRATO (T-196): fspick Invalid Flags EINVAL (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 570] NO-SUBSTRATE (T-196): fspick Invalid Flags EINVAL (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 570] SIN-SUSTRATO (T-196): fspick Invalid Flags EINVAL (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 570] NO-SUBSTRATE (T-196): fspick Invalid Flags EINVAL (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -586,9 +586,9 @@ pub(crate) fn run(my_pid: u64) {
         } else { -1 };
         if fd >= 0 { portix_rt::syscall::sys_close(fd as i32); }
         if ret == 0 {
-            println!("[TEST 571] SIN-SUSTRATO (T-196): fsconfig Context Configuration (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 571] NO-SUBSTRATE (T-196): fsconfig Context Configuration (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 571] SIN-SUSTRATO (T-196): fsconfig Context Configuration (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 571] NO-SUBSTRATE (T-196): fsconfig Context Configuration (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -596,9 +596,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_fsconfig(999, portix_rt::FSCONFIG_SET_STRING, b"source\0".as_ptr(), b"none\0".as_ptr(), 0);
         if ret == -9 {
-            println!("[TEST 572] SIN-SUSTRATO (T-196): fsconfig Invalid Descriptor EBADF (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 572] NO-SUBSTRATE (T-196): fsconfig Invalid Descriptor EBADF (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 572] SIN-SUSTRATO (T-196): fsconfig Invalid Descriptor EBADF (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 572] NO-SUBSTRATE (T-196): fsconfig Invalid Descriptor EBADF (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -610,9 +610,9 @@ pub(crate) fn run(my_pid: u64) {
         } else { -1 };
         if fd >= 0 { portix_rt::syscall::sys_close(fd as i32); }
         if ret == -22 {
-            println!("[TEST 573] SIN-SUSTRATO (T-196): fsconfig Invalid Command EINVAL (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 573] NO-SUBSTRATE (T-196): fsconfig Invalid Command EINVAL (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 573] SIN-SUSTRATO (T-196): fsconfig Invalid Command EINVAL (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 573] NO-SUBSTRATE (T-196): fsconfig Invalid Command EINVAL (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -620,9 +620,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_quotactl(0, b"/\0".as_ptr(), 0, core::ptr::null_mut());
         if ret == 0 {
-            println!("[TEST 574] SIN-SUSTRATO (T-198): quotactl Root Filesystem Quota (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 574] NO-SUBSTRATE (T-198): quotactl Root Filesystem Quota (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 574] SIN-SUSTRATO (T-198): quotactl Root Filesystem Quota (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 574] NO-SUBSTRATE (T-198): quotactl Root Filesystem Quota (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -630,9 +630,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_quotactl(0, b"/\0".as_ptr(), -1, core::ptr::null_mut());
         if ret == -22 {
-            println!("[TEST 575] SIN-SUSTRATO (T-198): quotactl Negative ID EINVAL (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 575] NO-SUBSTRATE (T-198): quotactl Negative ID EINVAL (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 575] SIN-SUSTRATO (T-198): quotactl Negative ID EINVAL (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 575] NO-SUBSTRATE (T-198): quotactl Negative ID EINVAL (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -640,9 +640,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_quotactl(0, core::ptr::null(), 0, core::ptr::null_mut());
         if ret == -14 {
-            println!("[TEST 576] SIN-SUSTRATO (T-198): quotactl Null Pointer EFAULT (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 576] NO-SUBSTRATE (T-198): quotactl Null Pointer EFAULT (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 576] SIN-SUSTRATO (T-198): quotactl Null Pointer EFAULT (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 576] NO-SUBSTRATE (T-198): quotactl Null Pointer EFAULT (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -652,9 +652,9 @@ pub(crate) fn run(my_pid: u64) {
         let fd = portix_rt::syscall::sys_landlock_create_ruleset(&attr, core::mem::size_of::<portix_rt::LandlockRulesetAttr>(), 0);
         if fd >= 0 {
             let _ = portix_rt::syscall::sys_close(fd as i32);
-            println!("[TEST 577] SIN-SUSTRATO (T-079): landlock_create_ruleset Allocation (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 577] NO-SUBSTRATE (T-079): landlock_create_ruleset Allocation (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 577] SIN-SUSTRATO (T-079): landlock_create_ruleset Allocation (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 577] NO-SUBSTRATE (T-079): landlock_create_ruleset Allocation (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -663,9 +663,9 @@ pub(crate) fn run(my_pid: u64) {
         let attr = portix_rt::LandlockRulesetAttr { handled_access_fs: 0x7fff, handled_access_net: 0x3 };
         let fd = portix_rt::syscall::sys_landlock_create_ruleset(&attr, 4, 0);
         if fd == -22 {
-            println!("[TEST 578] SIN-SUSTRATO (T-079): landlock_create_ruleset Small Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 578] NO-SUBSTRATE (T-079): landlock_create_ruleset Small Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 578] SIN-SUSTRATO (T-079): landlock_create_ruleset Small Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 578] NO-SUBSTRATE (T-079): landlock_create_ruleset Small Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -674,9 +674,9 @@ pub(crate) fn run(my_pid: u64) {
         let attr = portix_rt::LandlockRulesetAttr { handled_access_fs: 0x7fff, handled_access_net: 0x3 };
         let fd = portix_rt::syscall::sys_landlock_create_ruleset(&attr, core::mem::size_of::<portix_rt::LandlockRulesetAttr>(), 1);
         if fd == -22 {
-            println!("[TEST 579] SIN-SUSTRATO (T-079): landlock_create_ruleset Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 579] NO-SUBSTRATE (T-079): landlock_create_ruleset Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 579] SIN-SUSTRATO (T-079): landlock_create_ruleset Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 579] NO-SUBSTRATE (T-079): landlock_create_ruleset Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -690,9 +690,9 @@ pub(crate) fn run(my_pid: u64) {
         } else { -1 };
         if fd >= 0 { portix_rt::syscall::sys_close(fd as i32); }
         if ret == 0 {
-            println!("[TEST 580] SIN-SUSTRATO (T-079): landlock_add_rule Path Rule Addition (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 580] NO-SUBSTRATE (T-079): landlock_add_rule Path Rule Addition (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 580] SIN-SUSTRATO (T-079): landlock_add_rule Path Rule Addition (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 580] NO-SUBSTRATE (T-079): landlock_add_rule Path Rule Addition (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -701,9 +701,9 @@ pub(crate) fn run(my_pid: u64) {
         let path_beneath = [1u64, 0x1f];
         let ret = portix_rt::syscall::sys_landlock_add_rule(999, portix_rt::LANDLOCK_RULE_PATH_BENEATH, path_beneath.as_ptr() as *const u8, 0);
         if ret == -9 {
-            println!("[TEST 581] SIN-SUSTRATO (T-079): landlock_add_rule Invalid FD EBADF (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 581] NO-SUBSTRATE (T-079): landlock_add_rule Invalid FD EBADF (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 581] SIN-SUSTRATO (T-079): landlock_add_rule Invalid FD EBADF (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 581] NO-SUBSTRATE (T-079): landlock_add_rule Invalid FD EBADF (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -717,9 +717,9 @@ pub(crate) fn run(my_pid: u64) {
         } else { -1 };
         if fd >= 0 { portix_rt::syscall::sys_close(fd as i32); }
         if ret == -22 {
-            println!("[TEST 582] SIN-SUSTRATO (T-079): landlock_add_rule Invalid Type EINVAL (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 582] NO-SUBSTRATE (T-079): landlock_add_rule Invalid Type EINVAL (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 582] SIN-SUSTRATO (T-079): landlock_add_rule Invalid Type EINVAL (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 582] NO-SUBSTRATE (T-079): landlock_add_rule Invalid Type EINVAL (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -732,9 +732,9 @@ pub(crate) fn run(my_pid: u64) {
         } else { -1 };
         if fd >= 0 { portix_rt::syscall::sys_close(fd as i32); }
         if ret == 0 {
-            println!("[TEST 583] SIN-SUSTRATO (T-079): landlock_restrict_self Sandbox Enforcement (sys_landlock_restrict_self, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 583] NO-SUBSTRATE (T-079): landlock_restrict_self Sandbox Enforcement (sys_landlock_restrict_self, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 583] SIN-SUSTRATO (T-079): landlock_restrict_self Sandbox Enforcement (sys_landlock_restrict_self, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 583] NO-SUBSTRATE (T-079): landlock_restrict_self Sandbox Enforcement (sys_landlock_restrict_self, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -742,9 +742,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_landlock_restrict_self(999, 0);
         if ret == -9 {
-            println!("[TEST 584] SIN-SUSTRATO (T-079): landlock_restrict_self Invalid FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 584] NO-SUBSTRATE (T-079): landlock_restrict_self Invalid FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 584] SIN-SUSTRATO (T-079): landlock_restrict_self Invalid FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 584] NO-SUBSTRATE (T-079): landlock_restrict_self Invalid FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -752,9 +752,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_seccomp(portix_rt::SECCOMP_SET_MODE_STRICT, 0, core::ptr::null());
         if ret == 0 {
-            println!("[TEST 585] SIN-SUSTRATO (T-079): seccomp Strict Mode Probe (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 585] NO-SUBSTRATE (T-079): seccomp Strict Mode Probe (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 585] SIN-SUSTRATO (T-079): seccomp Strict Mode Probe (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 585] NO-SUBSTRATE (T-079): seccomp Strict Mode Probe (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 }

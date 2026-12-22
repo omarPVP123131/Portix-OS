@@ -65,7 +65,7 @@ impl TcpConnection {
         v.extend_from_slice(&self.ts_recent.to_be_bytes());
         let _ = send_tcp_segment_full(self.local_ip, self.remote_ip, self.local_port, self.remote_port, seq, self.ack_num, TCP_FLAG_ACK | TCP_FLAG_PSH, payload, self.adv_window(), &v);
         { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
-            crate::drivers::serial::write_str("[TCP-PRUEBA] duplicado con marca de tiempo antigua emitido adrede (seq=");
+            crate::drivers::serial::write_str("[TCP-TEST] duplicado con marca de tiempo antigua emitido adrede (seq=");
             crate::drivers::serial::write_usize(seq as usize);
             crate::drivers::serial::write_str(", TSval=");
             crate::drivers::serial::write_usize(stale as usize);

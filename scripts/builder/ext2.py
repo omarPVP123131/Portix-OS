@@ -124,7 +124,7 @@ def _pin_dates_superblock(img, epoch: int):
 
 
 def _inject_system_base():
-    """[SISTEMA-BASE] Sistema base usable desde el primer arranque: GNU bash, nano y
+    """[BASE-SYSTEM] Sistema base usable desde el primer arranque: GNU bash, nano y
     terminfo de Debian trixie (firmados y con SHA-256) en la raiz ext2, para que
     el icono Terminal del escritorio abra bash. Ver scripts/base_packages.py.
 

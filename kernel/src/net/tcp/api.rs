@@ -201,7 +201,7 @@ pub fn tcp_send(conn_id: usize, data: &[u8]) -> Result<usize, i32> {
             let (lip, rip, lp, rp, ack) = (conn.local_ip, conn.remote_ip, conn.local_port, conn.remote_port, conn.ack_num);
             if drop_hit(&DROP_TX) {
                 { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
-                    crate::drivers::serial::write_str("[TCP-PRUEBA] segmento de datos saliente NO enviado adrede (seq=");
+                    crate::drivers::serial::write_str("[TCP-TEST] segmento de datos saliente NO enviado adrede (seq=");
                     crate::drivers::serial::write_usize(seq as usize);
                     crate::drivers::serial::write_str(", ");
                     crate::drivers::serial::write_usize(chunk_len);

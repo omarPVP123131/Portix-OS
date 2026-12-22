@@ -487,7 +487,6 @@ fe878453edc66ed7	kernel/src/process/exec.rs:171	let (tid, tgid) = unsafe { ((*cu
 35e16704731c82cc	kernel/src/process/exit.rs:183	unsafe {
 8b06d952cf23aff4	kernel/src/process/exit.rs:222	unsafe {
 17095c4531bcb05d	kernel/src/process/exit.rs:240	unsafe {
-548f3cf159e371f6	kernel/src/process/exit.rs:250	unsafe {
 05e9a1ac854dfb7b	kernel/src/process/exit.rs:430	let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
 68086ce295b86ecf	kernel/src/process/exit.rs:432	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
 692437ee30908223	kernel/src/process/exit.rs:436	if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
@@ -632,11 +631,11 @@ c8dd05c3f128c7a1	kernel/src/process/tty.rs:202	let table = unsafe { &*PROCESS_TA
 73a5664e505f06ea	kernel/src/process/tty.rs:204	let q = unsafe { &*(p.as_ptr() as *const Process) };
 625d5a6de4564773	kernel/src/process/tty.rs:225	unsafe {
 68086ce295b86ecf	kernel/src/process/tty.rs:236	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+8ef4132493382762	kernel/src/system/devsuite/control.rs:144	let name = unsafe { core::str::from_utf8(core::slice::from_raw_parts(name.as_ptr(), name_l
+e912feab512779a3	kernel/src/system/devsuite.rs:151	unsafe {
 aabaa7cc30c164d6	kernel/src/system/self_check.rs:207	let ptr = unsafe { alloc::alloc::alloc(layout) };
 63e952053c74697a	kernel/src/system/self_check.rs:210	unsafe {
 0308aa11f331a295	kernel/src/system/self_check.rs:243	unsafe { core::arch::asm!("lea {}, [rip + 0]", out(reg) rip, options(nomem, nostack)); }
-8ef4132493382762	kernel/src/system/devsuite/control.rs:144	let name = unsafe { core::str::from_utf8(core::slice::from_raw_parts(name.as_ptr(), name_l
-e912feab512779a3	kernel/src/system/devsuite.rs:151	unsafe {
 dbd595baa9baa646	kernel/src/system/symbols.rs:532	let mut fresh: alloc::boxed::Box<SymbolMap> = unsafe {
 7920a17d57b635d6	kernel/src/system/symbols.rs:580	unsafe { core::ptr::copy_nonoverlapping(&*fresh as *const SymbolMap, &mut guard.maps[slot]
 72d45773ce37d078	kernel/src/time/pit.rs:108	unsafe { core::arch::asm!("lea {}, [rip + 0]", out(reg) rip, options(nomem, nostack)) };
@@ -647,9 +646,9 @@ dbd595baa9baa646	kernel/src/system/symbols.rs:532	let mut fresh: alloc::boxed::B
 47cff65ee8611f6f	kernel/src/time/pit.rs:368	let now = unsafe { core::arch::x86_64::_rdtsc() };
 2f253644067a8476	kernel/src/time/pit.rs:426	unsafe {
 2c8003f71bb3d7ed	kernel/src/time/pit.rs:467	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
-47cff65ee8611f6f	kernel/src/time/pit.rs:454	unsafe { core::arch::x86_64::_rdtsc() }
-2c8003f71bb3d7ed	kernel/src/time/pit.rs:473	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
 47cff65ee8611f6f	kernel/src/time/pit.rs:471	let c0 = unsafe { core::arch::x86_64::_rdtsc() };
+2c8003f71bb3d7ed	kernel/src/time/pit.rs:473	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+47cff65ee8611f6f	kernel/src/time/pit.rs:476	let c1 = unsafe { core::arch::x86_64::_rdtsc() };
 1740ae809c6be7c0	kernel/src/time/rtc.rs:42	unsafe {
 879b508a1570e5f7	kernel/src/time/vdso.rs:77	unsafe impl Sync for PageTable {}
 f25fa0a5410c77d9	kernel/src/time/vdso.rs:149	unsafe {

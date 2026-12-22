@@ -153,13 +153,13 @@ pub fn wake_stdin_from_tick() {
 pub static IRQ1_COMPLETED: AtomicU64 = AtomicU64::new(0);
 /// [T-191] Despertares del lector del teclado que la IRQ (o el bombeo del
 /// tick) no pudo hacer porque la tabla de procesos estaba ocupada y dejó al
-/// tick (`despertares_teclado_aplazados` de /proc/ipc).
+/// tick (`wakeups_keyboard_deferred` de /proc/ipc).
 pub static DEFERRED_STDIN_WAKEUPS: AtomicU64 = AtomicU64::new(0);
 
 #[no_mangle]
 extern "C" fn irq1_handler_rust(scancode: u8) {
     // [T-191] Todo el manejador cuenta como aviso de IRQ: una toma con espera
-    // aquí sube `cerrojos_con_espera_en_aviso_irq` de /proc/ipc.
+    // aquí sube `locks_with_wait_notice_irq` de /proc/ipc.
     let _mark = crate::arch::spinlock::enter_irq_notification();
     if crate::ipc::irq_routed(1) != 0 { // [2.2.0] sin volver a contar la IRQ (ya la contó el stub)
         crate::ipc::notify_irq(1);

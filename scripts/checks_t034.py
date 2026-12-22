@@ -21,15 +21,15 @@ def result(text, mode, value=0):
     if mode in ("direct", "asleep"):
         mark = f"[T034-AP] cpu=1 exit_group={value}"
         if mode == "asleep":
-            leader = "[T034-LIDER] exit(2) antes del cierre del grupo"
+            leader = "[T034-LEADER] exit(2) antes del cierre del grupo"
             branch = f"[T-005] lider de consola cerrado desde un AP: lo termina el BSP (PID {pid})"
             if leader not in body.splitlines() or branch not in body.splitlines():
                 return False, True, f"PID {pid}: no se observó la rama del líder dormido cerrado desde AP"
     elif mode == "wait":
-        mark = f"[T034-WAIT] code={value} esperado={(value & 255) << 8} observado={(value & 255) << 8} pid_correcto=true OK"
+        mark = f"[T034-WAIT] code={value} esperado={(value & 255) << 8} observado={(value & 255) << 8} pid_correct=true OK"
     elif mode == "wait-asleep":
         status = (value & 255) << 8
-        m = re.search(rf"(?m)^\[T034-WAIT-DORMIDO\] hijo=(\d+) code={value} esperado={status} observado={status} pid_correcto=true OK$", body)
+        m = re.search(rf"(?m)^\[T034-WAIT-SLEEPING\] hijo=(\d+) code={value} esperado={status} observado={status} pid_correct=true OK$", body)
         if not m:
             return False, True, f"PID {pid}: falta estado exacto del hijo dormido"
         child = m.group(1)
@@ -39,15 +39,15 @@ def result(text, mode, value=0):
             return False, True, f"PID {pid}: no se observó al hijo dormir antes de exit_group"
         mark = m.group(0)
     elif mode == "sigkill":
-        mark = "[T034-SIGKILL] esperado=9 observado=9 pid_correcto=true OK"
+        mark = "[T034-SIGKILL] esperado=9 observado=9 pid_correct=true OK"
     elif mode == "sigkill-threads":
-        m = re.search(r"(?m)^\[T034-SIGKILL-HILOS\] hijo=(\d+) listo=true envio=true esperado=9 observado=9 pid_correcto=true sin_proceso=true OK$", body)
+        m = re.search(r"(?m)^\[T034-SIGKILL-THREADS\] hijo=(\d+) listo=true envio=true esperado=9 observado=9 pid_correct=true no_process=true OK$", body)
         if not m:
             return False, True, f"PID {pid}: falta estado exacto de SIGKILL multihilo"
         child = m.group(1)
-        start_ap = body.find("[T034-VICTIMA] hilo activo en CPU 1\n")
+        start_ap = body.find("[T034-VICTIM] hilo activo en CPU 1\n")
         start_leader = body.find(f"[T-005] lider pid={child} salio con hilos vivos: espera al ultimo\n")
-        parent = body.find(f"[T034-PADRE] SIGKILL a hijo={child}\n")
+        parent = body.find(f"[T034-PARENT] SIGKILL a hijo={child}\n")
         if min(start_ap, start_leader, parent) < 0 or not (start_ap < parent and start_leader < parent < m.start()):
             return False, True, f"PID {pid}: no se confirmó el líder dormido antes del SIGKILL externo"
         mark = m.group(0)

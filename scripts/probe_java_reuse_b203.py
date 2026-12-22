@@ -31,7 +31,7 @@ def summary_progress_java(text):
     relevant = [l for l in lines if l.startswith(("[RAMFS]", "[PROCFS]", "[SYS]", "[T-005]", "SCHED", "[R3]", "PROC: exit"))]
     return (f"lineas={len(lines)} hilos={sum(l.startswith('[T-005] hilo tid=') for l in lines)} "
             f"mmap={sum(l.startswith('[SYS] MMAP') for l in lines)} "
-            f"cambios_sched={sum(l.startswith('SCHED') for l in lines)} "
+            f"changes_sched={sum(l.startswith('SCHED') for l in lines)} "
             f"ultima={relevant[-1][:140] if relevant else 'sin actividad registrada'}")
 
 
@@ -67,7 +67,7 @@ def run_java(r, command, mode, limit, progress=False):
         if progress and elapsed >= next_item:
             cpu = cpu_qemu_seconds(r.proc.pid)
             cpu_txt = f"{cpu - cpu_start:.1f}" if cpu is not None and cpu_start is not None else "no disponible"
-            print(f"[T-033 PROGRESO] {mode} t={elapsed:.1f}s cpu_qemu={cpu_txt}s {summary_progress_java(text)}", flush=True)
+            print(f"[T-033 PROGRESS] {mode} t={elapsed:.1f}s cpu_qemu={cpu_txt}s {summary_progress_java(text)}", flush=True)
             next_item += 30
             if elapsed >= 60 and not intermediate_dump:
                 try:
@@ -137,12 +137,12 @@ def main():
             return 1
         # La consola no presenta prompt hasta recibir una orden. El eco se
         # excluye: se exige el texto de salida real y se espera el prompt final.
-        console = r.execute_and_verify("echo JAVA-REUSO-LISTO", "JAVA-REUSO-LISTO", "Consola lista", timeout=10)
+        console = r.execute_and_verify("echo JAVA-REUSE-READY", "JAVA-REUSE-READY", "Consola lista", timeout=10)
         if not console:
             print("[FAIL] La consola no respondió a la orden de disponibilidad", flush=True)
             return 1
         idx = r.get_log_len()
-        reading = r.execute_and_verify("cat /proc/smp", "mmap_fichero_perezoso:", "Contador antes de Java", timeout=8)
+        reading = r.execute_and_verify("cat /proc/smp", "mmap_lazy_file:", "Contador antes de Java", timeout=8)
         with r.log_lock:
             before = pages_from_file(r.log[idx:])
         if not reading or before is None:
@@ -156,7 +156,7 @@ def main():
             ok, available, _ = run_java(r, command, mode, limit)
             failures += not ok
             if not available:
-                print("[INCOMPLETA] Orden restante y contador final omitidos: el proceso anterior no terminó", flush=True)
+                print("[INCOMPLETE] Orden restante y contador final omitidos: el proceso anterior no terminó", flush=True)
                 return 1
         idx = r.get_log_len()
         reading = r.execute_and_verify("cat /proc/smp", "respiros: abiertos", "Contador después de Java", timeout=8)

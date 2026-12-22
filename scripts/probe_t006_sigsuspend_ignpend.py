@@ -28,7 +28,7 @@ def evaluate(case:str,text:str,console:bool,profile:str)->tuple[bool,str]:
     errors=re.findall(r"\[T006-SIGSUSPEND-IG[^\]]*-(?:FAIL|OLD)\]",text)
     allowed=marker.split(']')[0]+']' if old else None
     unexpected=any(e!=allowed for e in errors)
-    return bool(console and exited and not missing and not unexpected),f'consola={console} líder={pid} salida={exited} faltan={missing} fallo_inesperado={unexpected}'
+    return bool(console and exited and not missing and not unexpected),f'consola={console} líder={pid} salida={exited} faltan={missing} failure_unexpected={unexpected}'
 
 def main()->int:
     ap=argparse.ArgumentParser(); ap.add_argument('--img',type=Path,required=True); ap.add_argument('--serial',type=Path)

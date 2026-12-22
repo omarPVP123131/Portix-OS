@@ -52,7 +52,7 @@ pub fn on_screen_mapped(pid: u64) {
         if SESSION.load(Ordering::Acquire) != pid {
             SESSION.store(pid, Ordering::Release);
             IN_FRONT.store(true, Ordering::Release);
-            line("[ESCRITORIO] sesion de escritorio pid=", pid, " al frente (Ctrl+Alt+F2: consola)\n");
+            line("[DESKTOP] sesion de escritorio pid=", pid, " al frente (Ctrl+Alt+F2: consola)\n");
         }
         return;
     }
@@ -66,7 +66,7 @@ pub fn on_screen_mapped(pid: u64) {
         // La pantalla es del otro programa: se suelta sin esperar y sin repintar la consola.
         STOPPING.store(0, Ordering::Release);
         crate::ui::terminal_r3::release_screen(s);
-        line("[ESCRITORIO] otro programa toma la pantalla; sesion pid=", s, " parada\n");
+        line("[DESKTOP] otro programa toma la pantalla; sesion pid=", s, " parada\n");
     }
 }
 
@@ -75,7 +75,7 @@ pub fn on_exit(pid: u64) {
     if pid == 0 || SESSION.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire).is_err() { return; }
     IN_FRONT.store(false, Ordering::Release);
     let _ = STOPPING.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire);
-    line("[ESCRITORIO] la sesion de escritorio pid=", pid, " termino; la consola queda al frente\n");
+    line("[DESKTOP] la sesion de escritorio pid=", pid, " termino; la consola queda al frente\n");
 }
 
 fn stop(pid: u64) {
@@ -103,7 +103,7 @@ pub fn watch() {
     if !stopped && crate::time::pit::ticks() < DEADLINE.load(Ordering::Acquire) { return; }
     if STOPPING.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire).is_ok() {
         crate::ui::terminal_r3::release_screen(pid);
-        line("[ESCRITORIO] consola al frente; sesion pid=", pid,
+        line("[DESKTOP] consola al frente; sesion pid=", pid,
               if stopped { " parada (Ctrl+Alt+F1: escritorio)\n" } else { " sin parar a tiempo\n" });
     }
 }
@@ -129,6 +129,6 @@ pub fn to_desktop() -> Result<(), Missing> {
     crate::ui::terminal_r3::hand_over_screen(pid);
     IN_FRONT.store(true, Ordering::Release);
     crate::process::signals::raise_for_pid(pid, SIGCONT);
-    line("[ESCRITORIO] escritorio al frente; sesion pid=", pid, " reanudada\n");
+    line("[DESKTOP] escritorio al frente; sesion pid=", pid, " reanudada\n");
     Ok(())
 }

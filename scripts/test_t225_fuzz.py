@@ -28,11 +28,11 @@ STRESS = FUZZ_SRC / "stress.rs"
 MAIN = FUZZ_SRC / "main.rs"
 
 SAMPLE_SERIAL = """\
-[PORTIX-FUZZ-ESTRES] semilla=0x0000000000001234 segundos=60 hilos=4 ronda=3s rondas=0
-[PORTIX-FUZZ-RONDA] n=0 semilla=0x0000000000001234 t=0s llamadas=0
-[PORTIX-FUZZ-RONDA] n=1 semilla=0x1a2b3c4d5e6f7081 t=3s llamadas=81234
-[PORTIX-FUZZ-PARADA] tipo=senal-11 ronda=1 semilla=0x1a2b3c4d5e6f7081 reproducir: portix-fuzz --seed 0x1a2b3c4d5e6f7081 --rounds 1 --round-secs 3 --threads 4
-[PORTIX-FUZZ-RONDA] n=2 semilla=0x00000000deadbeef t=7s llamadas=160000
+[PORTIX-FUZZ-STRESS] semilla=0x0000000000001234 segundos=60 hilos=4 ronda=3s rondas=0
+[PORTIX-FUZZ-ROUND] n=0 semilla=0x0000000000001234 t=0s llamadas=0
+[PORTIX-FUZZ-ROUND] n=1 semilla=0x1a2b3c4d5e6f7081 t=3s llamadas=81234
+[PORTIX-FUZZ-STOP] tipo=senal-11 ronda=1 semilla=0x1a2b3c4d5e6f7081 reproducir: portix-fuzz --seed 0x1a2b3c4d5e6f7081 --rounds 1 --round-secs 3 --threads 4
+[PORTIX-FUZZ-ROUND] n=2 semilla=0x00000000deadbeef t=7s llamadas=160000
 """
 
 PANIC_TAIL = """
@@ -119,7 +119,7 @@ class SerialParsingTest(unittest.TestCase):
 
     def test_totals_come_from_the_final_line(self):
         result = fuzz_syscalls.BootResult(boot=0, seed="0x1", log="l", outcome="fin")
-        done = SAMPLE_SERIAL + "[PORTIX-FUZZ-ESTRES-FAIL] 1 paradas en 20 rondas, 999 llamadas en 60 s (semilla 0x1)\n"
+        done = SAMPLE_SERIAL + "[PORTIX-FUZZ-STRESS-FAIL] 1 paradas en 20 rondas, 999 llamadas en 60 s (semilla 0x1)\n"
         fuzz_syscalls.record_stops(result, done)
         self.assertEqual((result.rounds, result.calls, len(result.stops)), (20, 999, 1))
 

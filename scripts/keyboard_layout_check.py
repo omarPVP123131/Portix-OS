@@ -42,8 +42,8 @@ def run(runner) -> None:
         runner.omitidas += 4
         return
     idx = runner.get_log_len()
-    runner.send_command(f"run sh -c 'echo es > {NODE}; echo fr > {NODE}; cat {NODE}; echo T229-TECLADO'")
-    runner.wait_for_pattern(r"\nT229-TECLADO", start_idx=idx, timeout=10.0, regex=True)
+    runner.send_command(f"run sh -c 'echo es > {NODE}; echo fr > {NODE}; cat {NODE}; echo T229-KEYBOARD'")
+    runner.wait_for_pattern(r"\nT229-KEYBOARD", start_idx=idx, timeout=10.0, regex=True)
     _check_proc_value(runner, idx, PROC_LABEL, "es")
     runner.wait_for_pattern("root@portix:", start_idx=idx + 1, timeout=10.0)
     try:
@@ -58,11 +58,11 @@ def run(runner) -> None:
             # x=8 a ancho-8 y de alto-46 a alto-4.
             width, height = runner._wm_screen(idx)
             runner._mouse_click(width - 160, height - 25)
-        runner.check_pattern("[WM-TECLADO] distribucion=latam aplicada=si guardada=si", CLICK_LABEL,
+        runner.check_pattern("[WM-KEYBOARD] distribucion=latam aplicada=si guardada=si", CLICK_LABEL,
                              start_idx=idx, timeout=10.0)
-        runner.check_pattern(f"linea_pendiente='{as_serial_log(TYPED_TEXT)}'", TEXT_LABEL, start_idx=idx,
+        runner.check_pattern(f"pending_line='{as_serial_log(TYPED_TEXT)}'", TEXT_LABEL, start_idx=idx,
                              timeout=30.0, reason=lambda: _seen_line(runner, idx, ready))
-        runner._wait_shell_after("[T247-RESULTADO]", idx, timeout=10.0)
+        runner._wait_shell_after("[T247-RESULT]", idx, timeout=10.0)
         idx = runner.get_log_len()
         runner.send_command(f"run sh -c 'echo us > {NODE}; /bin/init --keyboard; cat {NODE}; echo T229-INIT'")
         runner.wait_for_pattern(r"\nT229-INIT", start_idx=idx, timeout=10.0, regex=True)
@@ -98,5 +98,5 @@ def _seen_line(runner, idx: int, ready: bool) -> str:
         return "el WM no llego a 'Servidor de ventanas listo'"
     with runner.log_lock:
         tail = runner.log[idx:]
-    m = re.search(r"linea_pendiente='[^\r\n]*", tail)
-    return m.group(0).encode("latin1", "replace").decode("utf-8", "replace") if m else "sin [WM-ENTRADA]"
+    m = re.search(r"pending_line='[^\r\n]*", tail)
+    return m.group(0).encode("latin1", "replace").decode("utf-8", "replace") if m else "sin [WM-INPUT]"

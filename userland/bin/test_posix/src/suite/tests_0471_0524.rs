@@ -683,9 +683,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_setns(999, 0);
         if ret == -9 {
-            println!("[TEST 516] SIN-SUSTRATO (T-201): setns Invalid FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 516] NO-SUBSTRATE (T-201): setns Invalid FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 516] SIN-SUSTRATO (T-201): setns Invalid FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 516] NO-SUBSTRATE (T-201): setns Invalid FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -693,9 +693,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_unshare(0x01);
         if ret == -22 {
-            println!("[TEST 517] SIN-SUSTRATO (T-201): unshare Invalid Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 517] NO-SUBSTRATE (T-201): unshare Invalid Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 517] SIN-SUSTRATO (T-201): unshare Invalid Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 517] NO-SUBSTRATE (T-201): unshare Invalid Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 

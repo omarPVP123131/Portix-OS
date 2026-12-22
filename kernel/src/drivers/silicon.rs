@@ -8,7 +8,7 @@
 // Qué se comprueba, y por qué cada comprobación vale:
 //
 //   * NVMe — identidad LEÍDA del controlador (número de serie, modelo y firma
-//     "PORTIX-NVME-SILICIO-LBA0" escrita por el HOST en el bloque 0 del disco) y
+//     "PORTIX-NVME-SILICON-LBA0" escrita por el HOST en el bloque 0 del disco) y
 //     ensayo de ida y vuelta: el kernel escribe un patrón en el último bloque y
 //     lo relee. Si el camino MMIO/DMA estuviera mal (direcciones físicas mal
 //     calculadas, colas mal programadas), la firma no aparecería y el patrón no
@@ -33,7 +33,7 @@ use alloc::string::String;
 use crate::drivers::serial;
 
 /// Firma que el anfitrión escribe en el bloque 0 de cada disco de prueba.
-pub const NVME_SIGNATURE: &[u8] = b"PORTIX-NVME-SILICIO-LBA0";
+pub const NVME_SIGNATURE: &[u8] = b"PORTIX-NVME-SILICON-LBA0";
 pub const SATA_SIGNATURE: &[u8] = b"PORTIX-AHCI-SATA-LBA0";
 pub const USB_SIGNATURE: &[u8] = b"PORTIX-XHCI-USB-LBA0";
 
@@ -94,9 +94,9 @@ impl SiliconResult {
     /// Veredicto en una sola cadena, para que la consola nunca improvise:
     /// PASS sólo con los cuatro verificados, AUSENTE si no hay nada que medir.
     pub fn verdict(&self) -> &'static str {
-        if self.all_ok() { "[SILICIO-PASS]" }
-        else if self.all_absent() { "[SILICIO-AUSENTE]" }
-        else { "[SILICIO-FAIL]" }
+        if self.all_ok() { "[SILICON-PASS]" }
+        else if self.all_absent() { "[SILICON-ABSENT]" }
+        else { "[SILICON-FAIL]" }
     }
 }
 
@@ -107,7 +107,7 @@ impl SiliconResult {
 /// que el anfitrión de la suite pone en sus discos de prueba; en cualquier
 /// otro disco se lee el último sector y no se escribe nada.
 fn report_read_only(device: &str, ok: bool) {
-    serial::write_str("[SILICIO-");
+    serial::write_str("[SILICON-");
     serial::write_str(device);
     serial::write_str("-LECTURA] disco sin firma de prueba: ultimo sector leido, nada escrito -> ");
     serial::write_str(if ok { "OK" } else { "FALLO" });
@@ -117,7 +117,7 @@ fn report_read_only(device: &str, ok: bool) {
 /// Ejecuta el ensayo completo y publica los marcadores en el registro del kernel.
 pub fn run_test() -> SiliconResult {
     let mut r = SiliconResult::empty();
-    serial::write_str("\n[SILICIO] ===== ENSAYO DE SILICIO REAL (drivers bare-metal) =====\n");
+    serial::write_str("\n[SILICON] ===== ENSAYO DE SILICIO REAL (drivers bare-metal) =====\n");
 
     // ── NVMe ────────────────────────────────────────────────────────────────
     {
@@ -131,7 +131,7 @@ pub fn run_test() -> SiliconResult {
             if nvme.read_lba0(&mut block) {
                 r.nvme_signature_ok = block.starts_with(NVME_SIGNATURE);
                 { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
-                    serial::write_str("[SILICIO-NVME-LBA0] bloque 0 del namespace leido por DMA: \"");
+                    serial::write_str("[SILICON-NVME-LBA0] bloque 0 del namespace leido por DMA: \"");
                     write_ascii(&block[..NVME_SIGNATURE.len()]);
                     serial::write_str("\" (firma del anfitrion=");
                     serial::write_str(if r.nvme_signature_ok { "COINCIDE" } else { "NO COINCIDE" });
@@ -141,7 +141,7 @@ pub fn run_test() -> SiliconResult {
             if r.nvme_signature_ok {
                 r.nvme_round_trip = nvme.self_test();
                 { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
-                    serial::write_str("[SILICIO-NVME-ROUNDTRIP] patron escrito, releido y restaurado en el bloque ");
+                    serial::write_str("[SILICON-NVME-ROUNDTRIP] patron escrito, releido y restaurado en el bloque ");
                     serial::write_u64(nvme.round_trip_lba);
                     serial::write_str(" -> ");
                     serial::write_str(if r.nvme_round_trip { "COINCIDE" } else { "NO COINCIDE" });
@@ -151,7 +151,7 @@ pub fn run_test() -> SiliconResult {
                 report_read_only("NVME", nvme.read_test());
             }
         }
-        serial::write_str("[SILICIO-NVME] presente=");
+        serial::write_str("[SILICON-NVME] presente=");
         serial::write_str(if r.nvme_present { "SI" } else { "NO" });
         serial::write_str(" operativo=");
         serial::write_str(if r.nvme_operational { "SI" } else { "NO" });
@@ -174,7 +174,7 @@ pub fn run_test() -> SiliconResult {
             if ahci.read_lba0(&mut block) {
                 r.sata_signature_ok = block.starts_with(SATA_SIGNATURE);
                 { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
-                    serial::write_str("[SILICIO-SATA-LBA0] bloque 0 del disco leido por READ DMA EXT: \"");
+                    serial::write_str("[SILICON-SATA-LBA0] bloque 0 del disco leido por READ DMA EXT: \"");
                     write_ascii(&block[..SATA_SIGNATURE.len()]);
                     serial::write_str("\" (firma del anfitrion=");
                     serial::write_str(if r.sata_signature_ok { "COINCIDE" } else { "NO COINCIDE" });
@@ -183,7 +183,7 @@ pub fn run_test() -> SiliconResult {
             }
             if r.sata_signature_ok {
                 r.sata_round_trip = ahci.self_test();
-                serial::write_str("[SILICIO-SATA-ROUNDTRIP] patron escrito, releido y restaurado en el bloque ");
+                serial::write_str("[SILICON-SATA-ROUNDTRIP] patron escrito, releido y restaurado en el bloque ");
                 serial::write_u64(ahci.ports[p].lba48_sectors.saturating_sub(1));
                 serial::write_str(" -> ");
                 serial::write_str(if r.sata_round_trip { "COINCIDE" } else { "NO COINCIDE" });
@@ -192,7 +192,7 @@ pub fn run_test() -> SiliconResult {
                 report_read_only("SATA", ahci.read_test());
             }
         }
-        serial::line(format_args!("[SILICIO-SATA] controlador={} disco={} comandos={} timeouts={}\n",
+        serial::line(format_args!("[SILICON-SATA] controlador={} disco={} comandos={} timeouts={}\n",
             if r.sata_present { "SI" } else { "NO" }, if r.sata_disk { "SI" } else { "NO" },
             ahci.commands_issued, ahci.timeouts));
     }
@@ -207,7 +207,7 @@ pub fn run_test() -> SiliconResult {
         r.usb_capacity = usb.capacity_sectors;
         if r.usb_descriptor {
             { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
-                serial::write_str("[SILICIO-USB-DESCRIPTOR] VID:PID=");
+                serial::write_str("[SILICON-USB-DESCRIPTOR] VID:PID=");
                 serial::write_hex(usb.vid as usize);
                 serial::write_str(":");
                 serial::write_hex(usb.pid as usize);
@@ -225,7 +225,7 @@ pub fn run_test() -> SiliconResult {
             if usb.read_lba0(&mut block) {
                 r.usb_signature_ok = block.starts_with(USB_SIGNATURE);
                 { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
-                    serial::write_str("[SILICIO-USB-LBA0] bloque 0 leido por SCSI READ(10) sobre Bulk-Only: \"");
+                    serial::write_str("[SILICON-USB-LBA0] bloque 0 leido por SCSI READ(10) sobre Bulk-Only: \"");
                     write_ascii(&block[..USB_SIGNATURE.len()]);
                     serial::write_str("\" (firma del anfitrion=");
                     serial::write_str(if r.usb_signature_ok { "COINCIDE" } else { "NO COINCIDE" });
@@ -234,7 +234,7 @@ pub fn run_test() -> SiliconResult {
             }
             if r.usb_signature_ok {
                 r.usb_round_trip = usb.self_test();
-                serial::write_str("[SILICIO-USB-ROUNDTRIP] patron escrito, releido y restaurado en el bloque ");
+                serial::write_str("[SILICON-USB-ROUNDTRIP] patron escrito, releido y restaurado en el bloque ");
                 serial::write_u32(usb.round_trip_lba);
                 serial::write_str(" -> ");
                 serial::write_str(if r.usb_round_trip { "COINCIDE" } else { "NO COINCIDE" });
@@ -243,7 +243,7 @@ pub fn run_test() -> SiliconResult {
                 report_read_only("USB", usb.read_test());
             }
         }
-        serial::line(format_args!("[SILICIO-USB] controlador={} descriptor={} almacenamiento={} puertos_conectados={}\n",
+        serial::line(format_args!("[SILICON-USB] controlador={} descriptor={} almacenamiento={} ports_connected={}\n",
             if r.usb_present { "SI" } else { "NO" }, if r.usb_descriptor { "SI" } else { "NO" },
             if r.usb_mass_storage { "SI" } else { "NO" }, usb.connected_ports));
     }
@@ -253,7 +253,7 @@ pub fn run_test() -> SiliconResult {
         let hda = crate::drivers::audio::hda::INTEL_HDA.lock();
         r.hda_present = hda.is_hardware_present;
         r.hda_codec = hda.verb_ok;
-        serial::line(format_args!("[SILICIO-HDA] controlador={} codecs={} identidad_por_verbos={} vendor=0x{:016X}\n",
+        serial::line(format_args!("[SILICON-HDA] controlador={} codecs={} identity_by_verbs={} vendor=0x{:016X}\n",
             if r.hda_present { "SI" } else { "NO" }, hda.codecs_detected.count_ones(),
             if r.hda_codec { "SI" } else { "NO" }, hda.codec_vendor_id as usize));
     }
@@ -261,15 +261,15 @@ pub fn run_test() -> SiliconResult {
     // ── Veredicto ───────────────────────────────────────────────────────────
     let all_good = r.all_ok();
     if all_good {
-        serial::write_str("[SILICIO-PASS] los cuatro controladores bare-metal operados sobre hardware real:\n");
+        serial::write_str("[SILICON-PASS] los cuatro controladores bare-metal operados sobre hardware real:\n");
         serial::write_str("               NVMe (IDENTIFY + DMA), AHCI/SATA (DMA EXT), xHCI (descriptor EP0) y HDA (verbos)\n");
     } else if r.all_absent() {
         // Prueba negativa: sin dispositivos en el bus no se declara nada
         // operativo ni se inventan métricas. La suite exige esta línea cuando
         // arranca sin silicio, para que un PASS falso sea imposible.
-        serial::write_str("[SILICIO-AUSENTE] sin controladores NVMe/SATA/USB/HDA en el bus: nada que medir\n");
+        serial::write_str("[SILICON-ABSENT] sin controladores NVMe/SATA/USB/HDA en el bus: nada que medir\n");
     } else {
-        serial::write_str("[SILICIO-FAIL] algun controlador PRESENTE no completo su ensayo (ver lineas anteriores)\n");
+        serial::write_str("[SILICON-FAIL] algun controlador PRESENTE no completo su ensayo (ver lineas anteriores)\n");
     }
     r
 }

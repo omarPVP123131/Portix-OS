@@ -7,7 +7,7 @@ SHA-256 del paquete y el del binario extraído (valores fijados aquí: si la
 distro cambiase el fichero, el build lo detecta en vez de aceptar cualquier
 cosa). Nunca se toca el binario: Portix debe ejecutarlo tal cual.
 
-Uso: fetch_distro.py <directorio_destino>   -> escribe <destino>/busybox.static
+Uso: fetch_distro.py <directory_destination>   -> escribe <destino>/busybox.static
 """
 import hashlib, io, sys, tarfile, urllib.request
 from pathlib import Path

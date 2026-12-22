@@ -24,7 +24,7 @@ entrando como root) con `debugfs`, sin montar nada.
 Uso:
   python3 scripts/baseline.py [--systems portix,portix-no-traces,alpine,debian] [--ms 300]
           [--reps 5] [--accel auto|kvm|tcg] [--img build/dist/portix.img]
-Deja build/baseline/resultados.json y la tabla en Markdown (también en
+Deja build/baseline/results.json y la tabla en Markdown (también en
 build/baseline/tabla.md).
 
 `portix-no-traces` es la misma imagen con `/proc/sys/portix/process_traces` a 0
@@ -63,13 +63,13 @@ OUTPUT = ROOT / "build" / "baseline"
 CACHE = Path(os.environ.get("PORTIX_CACHE_BASE", "/var/tmp/cache-base")) / "linea-base"
 
 ALPINE = {
-    "nombre": "Alpine Linux 3.25.0 (virt)",
+    "name": "Alpine Linux 3.25.0 (virt)",
     "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-virt-3.25.0-x86_64.iso",
     "fichero": "alpine-virt-3.25.0-x86_64.iso",
     "sha256": "185c413aa9120a3a44caa6a63f8591fd4780f20a551fd3f9a7c96851f3c83360",
 }
 DEBIAN = {
-    "nombre": "Debian 13 trixie (nocloud 20261130-2678)",
+    "name": "Debian 13 trixie (nocloud 20261130-2678)",
     "url": "https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-nocloud-amd64-20261130-2678.qcow2",
     "fichero": "debian-13-nocloud-amd64-20261130-2678.qcow2",
     "sha512": "b2afdb141b26bb461a6bb7afe7f31c6f41cbb70fa7c2728cbb10160e77e2eb08"
@@ -169,7 +169,7 @@ def disk_bench(binary, destination):
     with tempfile.TemporaryDirectory() as d:
         shutil.copy2(binary, Path(d) / "px-bench")
         os.chmod(Path(d) / "px-bench", 0o755)
-        subprocess.run(["mke2fs", "-q", "-F", "-t", "ext2", "-L", "BANCO", "-d", d, str(destination), "64M"],
+        subprocess.run(["mke2fs", "-q", "-F", "-t", "ext2", "-L", "BENCH", "-d", d, str(destination), "64M"],
                        check=True)
 
 
@@ -219,7 +219,7 @@ class VM:
         with self.lock:
             buf, arrivals = bytes(self.buf), list(self.arrivals)
         marks = []
-        for m in re.finditer(rb"BANCO (\S+) mediana=\S+ min=\S+ max=\S+ unidad=\S+ ops=(\d+)", buf[since:]):
+        for m in re.finditer(rb"BENCH (\S+) median=\S+ min=\S+ max=\S+ unit=\S+ ops=(\d+)", buf[since:]):
             end = since + m.end()
             hour = next((h for f, h in arrivals if f >= end), None)
             if hour is not None and int(m.group(2)) > 0:
@@ -287,32 +287,32 @@ def _linux_common(vm, res, disk_dev, ms, reps, wait):
     m = re.search(r"\n(\d+\.\d+\S*)\r?\n", t)
     res["nucleo"] = m.group(1) if m else ""
     # El controlador ext4 monta el ext2 del disco; en Alpine hay que cargarlo.
-    # [T-220] El disco se busca por su etiqueta (BANCO, de disco_banco): Linux
+    # [T-220] El disco se busca por su etiqueta (BANCO, de disk_bench): Linux
     # sondea los discos en paralelo y sda/sdb pueden salir cambiados (Debian montó
     # su raíz como sdb1, y el mount de /dev/sdb falló). `disk_dev` queda de reserva.
-    ok, t = vm.command(f"modprobe ext4 2>/dev/null; d=$(findfs LABEL=BANCO 2>/dev/null || echo {disk_dev}); "
+    ok, t = vm.command(f"modprobe ext4 2>/dev/null; d=$(findfs LABEL=BENCH 2>/dev/null || echo {disk_dev}); "
                      "echo DISCO=$d; mkdir -p /mnt/b && mount -t ext4 $d /mnt/b && sha256sum /mnt/b/px-bench",
                      timeout=60)
     m = re.search(r"DISCO=(/dev/\w+)", t)
     disk_dev = m.group(1) if m else disk_dev
-    res["disco_banco"] = disk_dev
-    res["sha256_invitado"] = (re.search(r"\b([0-9a-f]{64})\b", t) or [None, None])[1]
-    if not res["sha256_invitado"]:
+    res["disk_bench"] = disk_dev
+    res["sha256_guest"] = (re.search(r"\b([0-9a-f]{64})\b", t) or [None, None])[1]
+    if not res["sha256_guest"]:
         res["error"] = f"no se montó el disco de px-bench ({disk_dev}): " + t[-300:]
         return
     dev = disk_dev.rsplit("/", 1)[-1]
     _, t0 = vm.command(f"cat /sys/block/{dev}/stat", timeout=30)
     ok, t = vm.command(f"/mnt/b/px-bench /mnt/b {ms} {reps}", timeout=1800)
     _, t1 = vm.command(f"cat /sys/block/{dev}/stat", timeout=30)
-    res["stat_bloque"] = difference(analyze_stat_block(t0), analyze_stat_block(t1))
-    res["banco"] = analyze_bench(t)
+    res["stat_block"] = difference(analyze_stat_block(t0), analyze_stat_block(t1))
+    res["bench"] = analyze_bench(t)
     res["info"] = analyze_info(t)
-    if "BANCO-FIN" not in t:
-        res["error"] = "px-bench no terminó: " + (re.search(r"BANCO-ERROR.*", t) or [t[-300:]])[0]
+    if "BENCH-END" not in t:
+        res["error"] = "px-bench no terminó: " + (re.search(r"BENCH-ERROR.*", t) or [t[-300:]])[0]
 
 
 def measure_alpine(iso, disk, accel, ms, reps, wait):
-    res = {"sistema": "alpine", "titulo": "Alpine 3.25", "version": ALPINE["nombre"]}
+    res = {"system": "alpine", "title": "Alpine 3.25", "version": ALPINE["name"]}
     vm = VM(["-drive", f"file={disk},format=raw,if=ide,index=0,media=disk",
              "-drive", f"file={iso},format=raw,if=ide,index=2,media=cdrom,readonly=on", "-boot", "d"], accel,
             record=alive_record("alpine"))
@@ -322,7 +322,7 @@ def measure_alpine(iso, disk, accel, ms, reps, wait):
         vm.send("virt console=ttyS0,115200\r")
         if not vm.wait("login:", timeout=600):
             return {**res, "error": "sin login:"}
-        res["arranque_s"] = time.monotonic() - vm.t0
+        res["boot_s"] = time.monotonic() - vm.t0
         since = vm.long()
         vm.send("root\r")
         if not vm.wait(":~# ", since, timeout=60):
@@ -335,7 +335,7 @@ def measure_alpine(iso, disk, accel, ms, reps, wait):
 
 
 def measure_debian(base, disk, accel, ms, reps, wait, tmp):
-    res = {"sistema": "debian", "titulo": "Debian 13", "version": DEBIAN["nombre"]}
+    res = {"system": "debian", "title": "Debian 13", "version": DEBIAN["name"]}
     layer = Path(tmp) / "debian-capa.qcow2"
     subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-b", str(base), "-F", "qcow2", str(layer)],
                    check=True)
@@ -345,7 +345,7 @@ def measure_debian(base, disk, accel, ms, reps, wait, tmp):
     try:
         if not vm.wait("login:", timeout=900):
             return {**res, "error": "sin login:"}
-        res["arranque_s"] = time.monotonic() - vm.t0
+        res["boot_s"] = time.monotonic() - vm.t0
         if not vm.wait(":~# ", timeout=120):
             return {**res, "error": "sin shell tras el login automático"}
         time.sleep(1)
@@ -375,7 +375,7 @@ def serial_by_op(t):
     Con KVM cada byte es al menos una salida de la VM (`outb` al UART)."""
     out = {}
     previous = 0
-    for m in re.finditer(r"BANCO (\S+) mediana=\S+ min=\S+ max=\S+ unidad=\S+ ops=(\d+)", t):
+    for m in re.finditer(r"BENCH (\S+) median=\S+ min=\S+ max=\S+ unit=\S+ ops=(\d+)", t):
         ops = int(m.group(2))
         span = t[previous:m.start()].encode(errors="replace")
         if ops > 0:
@@ -415,7 +415,7 @@ def accesses_by_op(lines, marks=None):
             if b != 10:
                 line.append(b)
                 continue
-            mm = re.search(r"BANCO (\S+) mediana=\S+ min=\S+ max=\S+ unidad=\S+ ops=(\d+)",
+            mm = re.search(r"BENCH (\S+) median=\S+ min=\S+ max=\S+ unit=\S+ ops=(\d+)",
                            line.decode(errors="replace"))
             line = bytearray()
             if mm and int(mm.group(2)) > 0:
@@ -455,11 +455,11 @@ def _accesses_by_hour(lines, marks):
 
 
 def measure_portix(img, binary, accel, ms, reps, wait, tmp, traces=True):
-    res = ({"sistema": "portix", "titulo": "Portix"} if traces
-           else {"sistema": "portix-no-traces", "titulo": "Portix sin trazas"})
+    res = ({"system": "portix", "title": "Portix"} if traces
+           else {"system": "portix-no-traces", "title": "Portix sin trazas"})
     copy = Path(tmp) / "portix.img"
     subprocess.run(["cp", "--sparse=always", str(img), str(copy)], check=True)
-    res["imagen_sha256"] = total(img)
+    res["image_sha256"] = total(img)
     try:
         res["version"] = "Portix " + subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT,
                                                     capture_output=True, text=True).stdout.strip()
@@ -476,7 +476,7 @@ def measure_portix(img, binary, accel, ms, reps, wait, tmp, traces=True):
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Silent, directory=str(serve)))
     port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    trace = Path(tmp) / ("accesos.log" if traces else "accesos_no_traces.log")
+    trace = Path(tmp) / ("accesos.log" if traces else "accesses_no_traces.log")
     if ACCESSES:
         accel = [*accel, "-trace", "memory_region_ops_read", "-trace", "memory_region_ops_write", "-D", str(trace),
                  "-msg", "timestamp=on"]  # hora en cada acceso: fases por hora (accesses_by_op)
@@ -485,7 +485,7 @@ def measure_portix(img, binary, accel, ms, reps, wait, tmp, traces=True):
     res["consola"] = qemu_console.console_mode()
     marks = None
     vm = VM(["-drive", f"file={copy},format=raw,if=ide,index=0,media=disk"], accel,
-            console=qemu_console.console_args(), record=alive_record(res["sistema"]))
+            console=qemu_console.console_args(), record=alive_record(res["system"]))
     prompt = "root@portix:"
     try:
         # La consola serie de Portix dibuja el prompt al recibir entrada: tras
@@ -501,8 +501,8 @@ def measure_portix(img, binary, accel, ms, reps, wait, tmp, traces=True):
                 break
         if not ready:
             return {**res, "error": "sin prompt"}
-        res["arranque_s"] = time.monotonic() - vm.t0
-        log(f"{res['sistema']}: prompt a los {res['arranque_s']:.0f} s")
+        res["boot_s"] = time.monotonic() - vm.t0
+        log(f"{res['sistema']}: prompt a los {res['boot_s']:.0f} s")
         time.sleep(wait)
 
         def console(line, patron, timeout):
@@ -537,37 +537,37 @@ def measure_portix(img, binary, accel, ms, reps, wait, tmp, traces=True):
             # Entre la marca y el valor pueden ir trazas del núcleo ([PROCFS] OPEN …).
             if i < 0 or not re.search(r"^0\r*$", t[i + 7:], re.M) or re.search(r"^1\r*$", t[i + 7:], re.M):
                 return {**res, "error": "no se pudo poner process_traces a 0: " + t[-300:]}
-        _, t0 = console("cat /proc/disk_profile", "ext2_bloques_directos", 60)
+        _, t0 = console("cat /proc/disk_profile", "ext2_blocks_direct", 60)
         start_bench = vm.long()
         log(f"{res['sistema']}: px-bench en marcha")
-        # [T-220] También BANCO-ERROR: px-bench sale al primer fallo, y esperar sólo
-        # BANCO-FIN colgaba la línea base una hora (el paso de CI se cortaba sin resultado).
-        ok, t = console(f"run /root/px-bench /root {ms} {reps}", ("BANCO-FIN", "BANCO-ERROR"), 3600)
-        log(f"{res['sistema']}: px-bench " + ("terminó" if "BANCO-FIN" in t else "falló o no terminó"))
-        if ok and "BANCO-FIN" in t:
-            _, t1 = console("cat /proc/disk_profile", "ext2_bloques_directos", 60)
+        # [T-220] También BENCH-ERROR: px-bench sale al primer fallo, y esperar sólo
+        # BENCH-END colgaba la línea base una hora (el paso de CI se cortaba sin resultado).
+        ok, t = console(f"run /root/px-bench /root {ms} {reps}", ("BENCH-END", "BENCH-ERROR"), 3600)
+        log(f"{res['sistema']}: px-bench " + ("terminó" if "BENCH-END" in t else "falló o no terminó"))
+        if ok and "BENCH-END" in t:
+            _, t1 = console("cat /proc/disk_profile", "ext2_blocks_direct", 60)
             before, after = analyze_profile_disk(t0), analyze_profile_disk(t1)
             res["tsc_hz"] = after.get("tsc_hz", 0)
-            res["perfil_disco"] = difference(before, after)
-            res["ritmo_fsync"] = pace_fsync(analyze_fsyncs(t0), analyze_fsyncs(t1), res["tsc_hz"])
+            res["profile_disk"] = difference(before, after)
+            res["rate_fsync"] = pace_fsync(analyze_fsyncs(t0), analyze_fsyncs(t1), res["tsc_hz"])
         marks = vm.hours_bench(start_bench) if qemu_console.console_mode() == "virtio" else None
-        res["banco"] = analyze_bench(t)
+        res["bench"] = analyze_bench(t)
         res["info"] = analyze_info(t)
-        res["trazas_serie_bytes"] = len(t.encode())
-        res["serie_por_op"] = serial_by_op(t)
+        res["traces_serial_bytes"] = len(t.encode())
+        res["serial_by_op"] = serial_by_op(t)
         if OUTPUT_SERIAL:
             serial_log = Path(OUTPUT_SERIAL)
             if not traces:
                 serial_log = serial_log.with_name(serial_log.stem + "_no_traces" + serial_log.suffix)
             serial_log.write_text(t, errors="replace")
         if not ok:
-            res["error"] = "px-bench no terminó: " + (re.search(r"BANCO-ERROR.*", t) or [t[-300:]])[0]
+            res["error"] = "px-bench no terminó: " + (re.search(r"BENCH-ERROR.*", t) or [t[-300:]])[0]
     finally:
         vm.close()
         srv.shutdown()
     if ACCESSES and trace.exists():
         with open(trace, errors="replace") as f:
-            res["accesos_por_op"] = accesses_by_op(f, marks)
+            res["accesses_by_op"] = accesses_by_op(f, marks)
     return res
 
 
@@ -585,13 +585,13 @@ def main():
                          "una anotación ::error (sale 1 si alguno falla)")
     ap.add_argument("--accesses", action="store_true",
                     help="cuenta los accesos a dispositivos por operación (traza de QEMU; las medidas salen más lentas)")
-    ap.add_argument("--table", type=Path, help="sólo redibuja la tabla de un resultados.json ya medido")
+    ap.add_argument("--table", type=Path, help="sólo redibuja la tabla de un results.json ya medido")
     ap.add_argument("--limit", type=float, default=0,
                     help="segundos para todo (0 = sin límite): al agotarse se corta lo que esté en "
                          "marcha, se publica lo medido y cada sistema sin terminar sale como error")
     args = ap.parse_args()
     if args.table:
-        print(table_markdown(json.loads(args.table.read_text())["resultados"]), end="")
+        print(table_markdown(json.loads(args.table.read_text())["results"]), end="")
         return 0
     systems = [s.strip() for s in args.systems.split(",") if s.strip()]
     accel, name_accel = acceleration(args.accel)
@@ -611,7 +611,7 @@ def main():
             log(f"=== {s} ===")
             t0 = time.monotonic()
             if exhausted_time():
-                r = {"sistema": s, "error": f"sin medir: límite global de {args.limit:.0f} s agotado"}
+                r = {"system": s, "error": f"sin medir: límite global de {args.limit:.0f} s agotado"}
                 log(f"{s}: {r['error']}")
                 results.append(r)
                 continue
@@ -627,22 +627,22 @@ def main():
                 r = measure_debian(base, disk, accel, args.ms, args.reps, args.wait, tmp)
             else:
                 raise SystemExit(f"[linea-base] sistema desconocido: {s}")
-            if r.get("sha256_invitado") and r["sha256_invitado"] != sha:
-                r["error"] = f"el binario del invitado no es el compilado ({r['sha256_invitado'][:16]}…)"
+            if r.get("sha256_guest") and r["sha256_guest"] != sha:
+                r["error"] = f"el binario del invitado no es el compilado ({r['sha256_guest'][:16]}…)"
             if exhausted_time():
                 r["error"] = (f"límite global de {args.limit:.0f} s agotado durante la medida"
                               + (f" ({r['error']})" if r.get("error") else ""))
-            r["duracion_s"] = round(time.monotonic() - t0, 1)
-            log(f"{s}: arranque {r.get('arranque_s', 0):.1f} s, {len(r.get('banco', {}))} medidas"
+            r["duration_s"] = round(time.monotonic() - t0, 1)
+            log(f"{s}: arranque {r.get('boot_s', 0):.1f} s, {len(r.get('banco', {}))} medidas"
                 + (f", ERROR: {r['error']}" if r.get("error") else ""))
             results.append(r)
-    data = {"fecha": datetime.datetime.now().isoformat(timespec="seconds"), "aceleracion": name_accel,
+    data = {"date": datetime.datetime.now().isoformat(timespec="seconds"), "acceleration": name_accel,
              "qemu": subprocess.run(["qemu-system-x86_64", "--version"], capture_output=True,
                                     text=True).stdout.splitlines()[0],
-             "anfitrion_cpu": next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo")
+             "host_cpu": next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo")
                                     if l.startswith("model name")), ""),
-             "px_bench_sha256": sha, "gcc": gcc, "ms": args.ms, "reps": args.reps, "resultados": results}
-    (args.output / "resultados.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+             "px_bench_sha256": sha, "gcc": gcc, "ms": args.ms, "reps": args.reps, "results": results}
+    (args.output / "results.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     table = table_markdown(results)
     (args.output / "tabla.md").write_text(table)
     print(table, flush=True)
@@ -658,23 +658,23 @@ def main():
 
 def summary_ci(data, table):
     """Tabla en el resumen del job y en una anotación (legible sin permisos)."""
-    cab = (f"Línea base {data['aceleracion'].upper()} — {data['qemu']}; CPU {data['anfitrion_cpu']}; "
+    cab = (f"Línea base {data['acceleration'].upper()} — {data['qemu']}; CPU {data['host_cpu']}; "
            f"px-bench {data['px_bench_sha256'][:12]}, {data['ms']} ms × {data['reps']}")
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
         with open(path, "a", encoding="utf-8") as f:
             f.write(f"### {cab}\n\n{table}\n")
-    for r in data["resultados"]:
+    for r in data["results"]:
         if r.get("error"):
             # Un salto de línea crudo corta la anotación: se escapa como manda GitHub.
             msg = r["error"][:900].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-            print(f"::error title=linea base {r['sistema']}::{msg}", flush=True)
+            print(f"::error title=baseline {r['system']}::{msg}", flush=True)
     rows = [l for l in table.splitlines() if l.startswith("| ") and not l.startswith("| Medida")]
     body = "%0A".join(l.replace("`", "") for l in [cab] + rows)
-    print(f"::notice title=linea base {data['aceleracion']}::{body[:3900]}", flush=True)
-    disk = text_disk(data["resultados"])
+    print(f"::notice title=baseline {data['acceleration']}::{body[:3900]}", flush=True)
+    disk = text_disk(data["results"])
     if disk:
-        print(f"::notice title=linea base disco::{disk.rstrip().replace(chr(10), '%0A')[:3900]}", flush=True)
+        print(f"::notice title=baseline disk::{disk.rstrip().replace(chr(10), '%0A')[:3900]}", flush=True)
 
 
 if __name__ == "__main__":

@@ -150,9 +150,9 @@ class PortixHeadlessRunner(
         # selftest IPC y el trazador (intermitente según la carga del anfitrión).
         init_ready, _ = self.wait_for_pattern("init process PID=1 registered", timeout=30.0)
         if not init_ready:
-            degraded, _ = self.wait_for_pattern("[MODO DEGRADADO]", timeout=1.0)
+            degraded, _ = self.wait_for_pattern("[DEGRADED MODE]", timeout=1.0)
             if not degraded:
-                print(f"{RED}[FAIL] El arranque no llego a PID 1 ni declaro [MODO DEGRADADO].{RESET}")
+                print(f"{RED}[FAIL] El arranque no llego a PID 1 ni declaro [DEGRADED MODE].{RESET}")
                 self.close()
                 return False
         print(f"{GREEN}[ OK ] Portix kernel booted successfully!{RESET}")
@@ -228,11 +228,11 @@ class PortixHeadlessRunner(
         _n0 = int(os.environ.get("PORTIX_SMP", "2"))
         print("\n[*] Validating T-025 85a (planificacion SMP encendida por defecto, sin `smp on`):")
         if self.smp_on_global:
-            self.execute_and_verify("smp", "[SMP] planificacion_en_ap=on nucleos_en_linea=%d nproc=%d" % (_n0, _n0),
-                "T-025 85a: el nucleo arranca con planificacion_en_ap=on y nproc=%d SIN que nadie mande `smp on`" % _n0, timeout=5.0)
+            self.execute_and_verify("smp", "[SMP] scheduling_in_ap=on cores_online=%d nproc=%d" % (_n0, _n0),
+                "T-025 85a: el nucleo arranca con scheduling_in_ap=on y nproc=%d SIN que nadie mande `smp on`" % _n0, timeout=5.0)
             self.execute_and_verify("run nproc", "%d" % _n0, "T-025 85a: /bin/nproc (binario sin modificar) ve %d CPU al arrancar" % _n0, timeout=10.0)
         else:
-            self.execute_and_verify("smp off", "[SMP] planificacion_en_ap=off", "T-025 85a: PORTIX_SMP_ON=0 apaga la planificacion SMP para la pasada de control", timeout=5.0)
+            self.execute_and_verify("smp off", "[SMP] scheduling_in_ap=off", "T-025 85a: PORTIX_SMP_ON=0 apaga la planificacion SMP para la pasada de control", timeout=5.0)
 
         self._validate_terminal_commands()
         self._validate_ring3_elf_loader()

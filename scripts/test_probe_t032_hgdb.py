@@ -23,7 +23,7 @@ class Evidence(unittest.TestCase):
             gdb.write_text("INJECT force_absent_slave_with_stale_atapi\nINJECT skip_callback\nINJECT release_scheduled\n")
             trace.write_text("ide_ctrl_write IDE x @ 0x3f6 (x); val 0x06; bus 0x10\n"
                              "ide_status_read IDE x @ 0x3f6 (x); val 0x00; bus 0x10\n")
-            self.assertTrue(s.validate_evidence_injection(gdb,trace,"firma_atapi")[0])
+            self.assertTrue(s.validate_evidence_injection(gdb,trace,"signature_atapi")[0])
             self.assertFalse(s.validate_evidence_injection(gdb,trace,"race")[0])
 
 

@@ -59,9 +59,9 @@ pub fn mount_disks(ata_bus_boot: ata::AtaBus) {
                     serial::write_str("n");
                     serial::write_u32(nsid);
                 }
-                serial::write_str(" sectores_512=");
+                serial::write_str(" sectors_512=");
                 serial::write_u64(sectors);
-                serial::write_str(" bloque_nativo=");
+                serial::write_str(" block_native=");
                 serial::write_u32(block);
                 serial::write_str("\n");
             }

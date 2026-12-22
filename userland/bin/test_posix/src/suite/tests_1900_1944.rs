@@ -20,9 +20,9 @@ pub(crate) fn run() {
         let sync_ok = portix_rt::syscall::sys_sync_file_range(1, 0, 0, 0) == 0;
 
         if o2_ok && sa_ok && per_ok && un_ok && sync_ok {
-            println!("[TEST 1900] SIN-SUSTRATO (T-201): openat2, sched_setattr, personality, unshare y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1900] NO-SUBSTRATE (T-201): openat2, sched_setattr, personality, unshare y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1900] SIN-SUSTRATO (T-201): openat2, sched_setattr, personality, unshare y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1900] NO-SUBSTRATE (T-201): openat2, sched_setattr, personality, unshare y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -195,9 +195,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_io_pgetevents(0, 5, 2, 0, 0);
         if res == -22 {
-            println!("[TEST 1913] SIN-SUSTRATO (T-195): io_pgetevents Min_Nr > Nr EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1913] NO-SUBSTRATE (T-195): io_pgetevents Min_Nr > Nr EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1913] SIN-SUSTRATO (T-195): io_pgetevents Min_Nr > Nr EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1913] NO-SUBSTRATE (T-195): io_pgetevents Min_Nr > Nr EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -205,9 +205,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_io_pgetevents(0, 0, 2, 0, 0);
         if res == 0 {
-            println!("[TEST 1914] SIN-SUSTRATO (T-195): io_pgetevents Zero Query (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1914] NO-SUBSTRATE (T-195): io_pgetevents Zero Query (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1914] SIN-SUSTRATO (T-195): io_pgetevents Zero Query (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1914] NO-SUBSTRATE (T-195): io_pgetevents Zero Query (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 

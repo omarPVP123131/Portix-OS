@@ -7,9 +7,9 @@
  * y el maximo del coste por operacion. Nada depende de ficheros del sistema:
  * los ficheros de prueba se crean en el directorio de trabajo.
  *
- * Uso: px-bench <directorio_de_trabajo> [ms_por_repeticion=300] [repeticiones=5]
- * Salida (una linea por medida, entre BANCO-INICIO y BANCO-FIN):
- *   BANCO <nombre> mediana=<v> min=<v> max=<v> unidad=<ns|us|MB/s> ops=<n>
+ * Uso: px-bench <directory_de_work> [ms_by_repeat=300] [repeticiones=5]
+ * Salida (una linea por medida, entre BENCH-START y BENCH-END):
+ *   BENCH <name> median=<v> min=<v> max=<v> unit=<ns|us|MB/s> ops=<n>
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -42,7 +42,7 @@ static uint64_t now_ns(void) {
 }
 
 static void die(const char *what) {
-    printf("BANCO-ERROR %s errno=%d\n", what, errno);
+    printf("BENCH-ERROR %s errno=%d\n", what, errno);
     fflush(stdout);
     _exit(3);
 }
@@ -55,7 +55,7 @@ static int cmp_d(const void *a, const void *b) {
 static void report(const char *name, double *v, int n, const char *unit, uint64_t ops) {
     qsort(v, n, sizeof(double), cmp_d);
     double median = (n % 2) ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2.0;
-    printf("BANCO %s mediana=%.1f min=%.1f max=%.1f unidad=%s ops=%" PRIu64 "\n",
+    printf("BENCH %s median=%.1f min=%.1f max=%.1f unit=%s ops=%" PRIu64 "\n",
            name, median, v[0], v[n - 1], unit, ops);
     fflush(stdout);
 }
@@ -160,7 +160,7 @@ static void op_fork_exec(void) {
         execve(self_path, argv, envp);
         /* [T-220] El errno del hijo: el padre sólo ve el 127. */
         char m[64];
-        int n = snprintf(m, sizeof m, "BANCO-ERROR execve-hijo errno=%d\n", errno);
+        int n = snprintf(m, sizeof m, "BENCH-ERROR execve-hijo errno=%d\n", errno);
         if (n > 0 && write(1, m, (size_t)n) < 0) _exit(126);
         _exit(127);
     }
@@ -195,7 +195,7 @@ static void measure_pipe(void) {
         _exit(0);
     }
     close(to_child[0]); close(from_child[1]);
-    measure("tuberia_ida_vuelta", op_pipe, 64, 0);
+    measure("pipe_ida_lap", op_pipe, 64, 0);
     close(to_child[1]);
     int st; waitpid(p, &st, 0);
     close(from_child[0]);
@@ -220,7 +220,7 @@ static void measure_faults(void) {
         v[r] = (double)t_total / (double)n;
         ops += n;
     }
-    report("fallo_de_pagina", v, reps, "ns", ops);
+    report("page_failure", v, reps, "ns", ops);
 }
 
 /* E/S de fichero: escribir 16 MiB en bloques de 64 KiB + fsync, y releerlos,
@@ -262,14 +262,14 @@ static void measure_file(void) {
         pr += n;
     }
     unlink(tmp_file);
-    report("escribir_fichero_fsync", vw, reps, "MB/s", pw * (total / block));
-    report("releer_fichero", vr, reps, "MB/s", pr * (total / block));
+    report("write_file_fsync", vw, reps, "MB/s", pw * (total / block));
+    report("reread_file", vr, reps, "MB/s", pr * (total / block));
 }
 
 int main(int argc, char **argv) {
     if (argc >= 2 && strcmp(argv[1], "--noop") == 0) return 0;
     if (argc < 2) {
-        fprintf(stderr, "uso: %s <directorio_de_trabajo> [ms_por_repeticion] [repeticiones]\n", argv[0]);
+        fprintf(stderr, "uso: %s <directory_de_work> [ms_by_repeat] [repeticiones]\n", argv[0]);
         return 2;
     }
     work_dir = argv[1];
@@ -293,24 +293,24 @@ int main(int argc, char **argv) {
 
     struct timespec res = {0, 0};
     clock_getres(CLOCK_MONOTONIC, &res);
-    printf("BANCO-INICIO version=%d ms=%ld reps=%d\n", VERSION, ms_rep, reps);
-    printf("BANCO-INFO reloj_res_ns=%" PRId64 " reloj_paso_ns=%" PRId64 " cpus=%ld\n",
+    printf("BENCH-START version=%d ms=%ld reps=%d\n", VERSION, ms_rep, reps);
+    printf("BENCH-INFO clock_res_ns=%" PRId64 " clock_step_ns=%" PRId64 " cpus=%ld\n",
            (int64_t)res.tv_sec * 1000000000 + res.tv_nsec, clock_step(), sysconf(_SC_NPROCESSORS_ONLN));
     fflush(stdout);
     measure("syscall_getppid", op_syscall, 256, 0);
     measure("cpuid", op_cpuid, 64, 0);
-    measure("abrir_cerrar", op_open_close, 32, 0);
+    measure("open_close", op_open_close, 32, 0);
     measure("stat", op_stat, 32, 0);
-    measure("leer_dev_zero_4k", op_read_zero, 32, 0);
-    measure("crear_borrar", op_create_delete, 8, 1);
+    measure("read_dev_zero_4k", op_read_zero, 32, 0);
+    measure("create_delete", op_create_delete, 8, 1);
     measure_pipe();
     measure("fork_wait", op_fork, 1, 1);
     measure("fork_exec_wait", op_fork_exec, 1, 1);
-    measure("hilo_crear_unir", op_thread, 4, 1);
+    measure("thread_create_join", op_thread, 4, 1);
     measure_faults();
     measure_file();
     unlink(fixed_file);
-    printf("BANCO-FIN\n");
+    printf("BENCH-END\n");
     fflush(stdout);
     return 0;
 }

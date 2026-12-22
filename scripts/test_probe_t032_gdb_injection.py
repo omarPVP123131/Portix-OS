@@ -21,11 +21,11 @@ GOOD = ("ATA [pri/master] ATA   LBA48  2085 MiB  QEMU HARDDISK\n"
 DEGRADED = ("[ INF ] ATA  ningun drive detectado\n"
              "[FS] dev0_kind=0\n"
              "[FS] After mount block, mount_ok=0\n"
-             "[MODO DEGRADADO] raiz ext2 no montada o sin /bin/init: sin PID 1; consola del nucleo solamente\n")
-HITS_CONTROL = [{"slot": 0, "al_real": 0x58, "al_despues": 0x58},
-                {"slot": 1, "al_real": 0, "al_despues": 0}]
-HITS_INJECTION = [{"slot": 0, "al_real": 0x58, "al_despues": 0},
-                  {"slot": 1, "al_real": 0x58, "al_despues": 0}]
+             "[DEGRADED MODE] raiz ext2 no montada o sin /bin/init: sin PID 1; consola del nucleo solamente\n")
+HITS_CONTROL = [{"slot": 0, "al_real": 0x58, "alt_after": 0x58},
+                {"slot": 1, "al_real": 0, "alt_after": 0}]
+HITS_INJECTION = [{"slot": 0, "al_real": 0x58, "alt_after": 0},
+                  {"slot": 1, "al_real": 0x58, "alt_after": 0}]
 
 
 class Rehearsal(unittest.TestCase):
@@ -48,7 +48,7 @@ class Rehearsal(unittest.TestCase):
         self.assertFalse(s.verify_output("inject", DEGRADED, list(reversed(HITS_INJECTION)))[0])
         copy = [dict(x) for x in HITS_INJECTION]; copy[0]["al_real"] = 0
         self.assertFalse(s.verify_output("inject", DEGRADED, copy)[0])
-        copy = [dict(x) for x in HITS_INJECTION]; copy[1]["al_despues"] = 0x58
+        copy = [dict(x) for x in HITS_INJECTION]; copy[1]["alt_after"] = 0x58
         self.assertFalse(s.verify_output("inject", DEGRADED, copy)[0])
         self.assertFalse(s.verify_output("otro", DEGRADED, HITS_INJECTION)[0])
 
@@ -61,7 +61,7 @@ class Rehearsal(unittest.TestCase):
             z = Path(data["archivo"])
             self.assertFalse(p.exists())
             self.assertEqual(gzip.decompress(z.read_bytes()), original)
-            self.assertEqual(data["sha256_contenido"], hashlib.sha256(original).hexdigest())
+            self.assertEqual(data["sha256_content"], hashlib.sha256(original).hexdigest())
             self.assertEqual(data["sha256_gzip"], hashlib.sha256(z.read_bytes()).hexdigest())
             p.write_bytes(b"no borrar")
             with self.assertRaises(FileExistsError): s.compress_y_verify(p)

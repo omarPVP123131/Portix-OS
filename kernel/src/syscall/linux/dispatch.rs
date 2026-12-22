@@ -67,7 +67,7 @@ pub extern "C" fn linux_syscall_dispatch(
     let _cgn = crate::arch::bkl::Guard::acquire(); // [T-025 E3d]
     let t_bkl = if life { exec_profile::tsc().wrapping_sub(t_bkl0) } else { 0 };
     crate::system::devsuite::note_linux_call();
-    // [HITO2-DEFECTO10] Últimos syscalls del proceso (diagnóstico temporal).
+    // [MILESTONE2-DEFECT10] Últimos syscalls del proceso (diagnóstico temporal).
     // [2.2.0] Sin el cerrojo de la tabla: son campos del propio proceso.
     // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de esta CPU,
     // que nadie más mueve ni libera mientras corre (ver `current_raw`).
@@ -252,7 +252,7 @@ fn finish_linux_syscall(
         if sw != 0 { record_syscall(num, 2); return SyscallResult(res.0, sw); }
     }
     record_syscall(num, 2);
-    // [HITO2-DEFECTO8] Traza temporal: cualquier -EAGAIN que salga del núcleo
+    // [MILESTONE2-DEFECT8] Traza temporal: cualquier -EAGAIN que salga del núcleo
     // por la ABI Linux, con pid, número de syscall y argumentos.
     if res.0 as i64 == -11 {
         serial::write_str("[EAGAIN] nr=");

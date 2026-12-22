@@ -20,7 +20,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidencias/b203"
 AUX = ROOT / "build/dist/pruebas/t032-topologia-patron.img"
-SIGNATURE = b"PORTIX-T032-TOPOLOGIA-SOLO-LECTURA"  # identifica el archivo base, no el modo del dispositivo
+SIGNATURE = b"PORTIX-T032-TOPOLOGY-READ-ONLY"  # identifica el archivo base, no el modo del dispositivo
 PATRON_ATA = re.compile(r"^ATA \[(pri/master|pri/slave |sec/master|sec/slave )\] (ATA\s+|ATAPI\s+)", re.M)
 
 # El valor de index es la posición IDE estándar: pri master/slave, sec master/slave.

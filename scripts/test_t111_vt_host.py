@@ -25,7 +25,7 @@ fn text(vt: &Vt, y: usize) -> String { String::from_utf8(vt.row_text(y)).unwrap(
 fn lines(vt: &mut Vt) -> Vec<String> { vt.take_lines().into_iter().map(|l| String::from_utf8(l).unwrap()).collect() }
 
 #[test]
-fn texto_y_saltos_de_linea() {
+fn text_and_newlines() {
     let mut vt = Vt::new(5, 20);
     vt.feed(b"hola\r\nmundo");
     assert_eq!(text(&vt, 0), "hola");
@@ -38,7 +38,7 @@ fn texto_y_saltos_de_linea() {
 }
 
 #[test]
-fn retroceso_tabulador_y_desplazamiento() {
+fn backspace_tab_and_scroll() {
     let mut vt = Vt::new(3, 20);
     vt.feed(b"abc\x08\x08X\tY");
     assert_eq!(text(&vt, 0), "aXc     Y");
@@ -48,7 +48,7 @@ fn retroceso_tabulador_y_desplazamiento() {
 }
 
 #[test]
-fn autoajuste_y_linea_partida_entera() {
+fn reflow_keeps_whole_line() {
     let mut vt = Vt::new(4, 10);
     vt.feed(b"Portix 0123456789 x86_64\r\n");
     assert_eq!(text(&vt, 0), "Portix 012");
@@ -66,7 +66,7 @@ fn autoajuste_y_linea_partida_entera() {
 }
 
 #[test]
-fn cursor_y_borrado() {
+fn cursor_and_erase() {
     let mut vt = Vt::new(5, 10);
     vt.feed(b"0123456789\r\nabcdefghij\r\nABCDEFGHIJ");
     vt.feed(b"\x1b[2;4H\x1b[K");
@@ -86,7 +86,7 @@ fn cursor_y_borrado() {
 }
 
 #[test]
-fn region_de_desplazamiento() {
+fn scroll_region() {
     // nano fija la región entre la cabecera y la barra de ayuda.
     let mut vt = Vt::new(5, 6);
     vt.feed(b"cab\r\nl1\r\nl2\r\nl3\r\npie");
@@ -102,7 +102,7 @@ fn region_de_desplazamiento() {
 }
 
 #[test]
-fn pantalla_alterna() {
+fn screen_toggles() {
     let mut vt = Vt::new(4, 10);
     vt.feed(b"$ nano\r\n");
     lines(&mut vt);
@@ -117,7 +117,7 @@ fn pantalla_alterna() {
 }
 
 #[test]
-fn colores_sgr() {
+fn colors_sgr() {
     let mut vt = Vt::new(2, 10);
     vt.feed(b"\x1b[31ma\x1b[1mb\x1b[0;7mc\x1b[27;38;5;196;48;2;1;2;3md\x1b[0me");
     assert_eq!(vt.cell(0, 0).fg, PALETTE16[1]);
@@ -129,7 +129,7 @@ fn colores_sgr() {
 }
 
 #[test]
-fn informes_y_secuencias_ignoradas() {
+fn reports_and_ignored_sequences() {
     let mut vt = Vt::new(5, 10);
     vt.feed(b"\x1b[3;4H\x1b[6n\x1b[5n\x1b[c");
     assert_eq!(vt.take_reply(), b"\x1b[3;4R\x1b[0n\x1b[?62;22c".to_vec());
@@ -145,7 +145,7 @@ fn informes_y_secuencias_ignoradas() {
 }
 
 #[test]
-fn teclas_como_xterm() {
+fn keys_like_xterm() {
     let t = |c: u32, app: bool| { let mut v = Vec::new(); key(c, app, &mut v); v };
     assert_eq!(t(keys::UP, false), b"\x1b[A");
     assert_eq!(t(keys::UP, true), b"\x1bOA", "con DECCKM (?1h) las flechas van con SS3");
@@ -167,7 +167,7 @@ fn teclas_como_xterm() {
 }
 
 #[test]
-fn cambio_de_tamano() {
+fn resize() {
     let mut vt = Vt::new(4, 10);
     vt.feed(b"a\r\nb\r\nc\r\n$ ");
     vt.redimensionar(2, 5);
@@ -187,9 +187,9 @@ fn cambio_de_tamano() {
 }
 '''
 
-TESTS_RUST = ["texto_y_saltos_de_linea", "retroceso_tabulador_y_desplazamiento", "autoajuste_y_linea_partida_entera",
-                "cursor_y_borrado", "region_de_desplazamiento", "pantalla_alterna", "colores_sgr",
-                "informes_y_secuencias_ignoradas", "teclas_como_xterm", "cambio_de_tamano"]
+TESTS_RUST = ["text_and_newlines", "backspace_tab_and_scroll", "reflow_keeps_whole_line",
+                "cursor_and_erase", "scroll_region", "screen_toggles", "colors_sgr",
+                "reports_and_ignored_sequences", "keys_like_xterm", "resize"]
 
 
 def harness() -> str:

@@ -549,9 +549,9 @@ pub fn get_pipes_report() -> alloc::string::String {
     // [Auditoria 12-11-2026] Antes afirmaba "verificado" aunque no hubiera ni una
     // tubería abierta. Ahora el PASS exige uso real.
     if in_use_count > 0 {
-        out.push_str("\n[PIPES-OPERATIVO] Tuberías anónimas y dup/dup2/dup3 en uso ahora mismo.\n");
+        out.push_str("\n[PIPES-OPERATIONAL] Tuberías anónimas y dup/dup2/dup3 en uso ahora mismo.\n");
     } else {
-        out.push_str("\n[PIPES-SIN-USO] El subsistema está compilado pero no hay ninguna tubería abierta.\n");
+        out.push_str("\n[PIPES-UNUSED] El subsistema está compilado pero no hay ninguna tubería abierta.\n");
     }
     out
 }

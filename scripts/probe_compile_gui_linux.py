@@ -18,7 +18,7 @@ Flujo verificado dentro de Portix OS (Ring 3, sin cruce desde el anfitrión):
      - Inyecta tecla `t` y clic PS/2 en `(466, 490)` verificando cambio de hash
      - Cierra con clic PS/2 en `(698, 490)` (`status=0`) y lee `/tmp/wl-studio-state`.
   5. Ejecuta `portix-wm --wayland-exec /usr/local/bin/portix-gtk4-studio`:
-     - Verifica conexión real a `dbus-daemon` (`dbus_conectado=1`, `:1.x`),
+     - Verifica conexión real a `dbus-daemon` (`dbus_connected=1`, `:1.x`),
        ausencia de avisos de bus de sesión y primer frame `wl_shm`
      - Inyecta tecla `t` verificando cambio de tema CSS y nuevo hash de frame
      - Cierra con tecla `q` (`status=0`) y lee `/tmp/gtk4-studio-state`.
@@ -186,7 +186,7 @@ def main() -> int:
     prepare_packages_http()
     evid_dir = args.evidence.resolve()
     evid_dir.mkdir(parents=True, exist_ok=True)
-    serial_path = evid_dir / "SONDA-COMPILAR-GUI-LINUX.serial.log"
+    serial_path = evid_dir / "PROBE-COMPILE-GUI-LINUX.serial.log"
 
     r = None
     verdicts: dict[str, bool] = {}
@@ -253,10 +253,10 @@ def main() -> int:
         r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=30)
         with r.log_lock:
             t_sdk = clean_noise(r.log[idx:])
-        verdicts["1_sdk_instalado"] = (
+        verdicts["1_sdk_installed"] = (
             "/bin/gcc" in t_sdk and "/usr/bin/x86_64-linux-gnu-gcc-14" in t_sdk
         )
-        print(f"[MEDICION 1] sdk_instalado={verdicts['1_sdk_instalado']}", flush=True)
+        print(f"[MEASURE 1] sdk_installed={verdicts['1_sdk_installed']}", flush=True)
 
         # ── 2-3. Compilación nativa en Ring 3 de ambas apps gráficas Linux ────
         t0_comp = time.monotonic()
@@ -271,24 +271,24 @@ def main() -> int:
             if any(k in line for k in ("[GUI-BUILD", "interpreter", "NEEDED", "error:", "warning:", "PROC: exit")):
                 print("  " + line, flush=True)
 
-        verdicts["2_compilacion_wayland_cairo"] = (
+        verdicts["2_build_wayland_cairo"] = (
             end_comp
             and "compilado /usr/local/bin/portix-wl-studio" in t_comp
             and "libwayland-client.so.0" in t_comp
             and "libcairo.so.2" in t_comp
             and "[GUI-BUILD-OK]" in t_comp
         )
-        verdicts["3_compilacion_gtk4_dbus"] = (
+        verdicts["3_build_gtk4_dbus"] = (
             end_comp
             and "compilado /usr/local/bin/portix-gtk4-studio" in t_comp
             and "libgtk-4.so.1" in t_comp
             and "libgio-2.0.so.0" in t_comp
             and "[GUI-BUILD-OK]" in t_comp
         )
-        print(f"[MEDICION 2] compilacion_wayland_cairo={verdicts['2_compilacion_wayland_cairo']} ({dt_comp:.1f}s)", flush=True)
-        print(f"[MEDICION 3] compilacion_gtk4_dbus={verdicts['3_compilacion_gtk4_dbus']}", flush=True)
-        if not (verdicts["2_compilacion_wayland_cairo"] and verdicts["3_compilacion_gtk4_dbus"]):
-            print("[DIAG COMPILACION]\n" + t_comp[-3000:], flush=True)
+        print(f"[MEASURE 2] build_wayland_cairo={verdicts['2_build_wayland_cairo']} ({dt_comp:.1f}s)", flush=True)
+        print(f"[MEASURE 3] build_gtk4_dbus={verdicts['3_build_gtk4_dbus']}", flush=True)
+        if not (verdicts["2_build_wayland_cairo"] and verdicts["3_build_gtk4_dbus"]):
+            print("[DIAG BUILD]\n" + t_comp[-3000:], flush=True)
             return 2
 
         # ── 4. Arranque de dbus-daemon de sesión ──────────────────────────────
@@ -297,8 +297,8 @@ def main() -> int:
         r.wait_for_pattern("[BUS-ENV]", start_idx=idx, timeout=60)
         with r.log_lock:
             t_bus = clean_noise(r.log[idx:])
-        verdicts["4_bus_sesion_activo"] = "[BUS-OK]" in t_bus
-        print(f"[MEDICION 4] bus_sesion_activo={verdicts['4_bus_sesion_activo']}", flush=True)
+        verdicts["4_bus_session_active"] = "[BUS-OK]" in t_bus
+        print(f"[MEASURE 4] bus_session_active={verdicts['4_bus_session_active']}", flush=True)
 
         # ── 5. Ejecución interactiva de portix-wl-studio (Wayland + Cairo) ────
         mouse_move_to(r, 0, 0)
@@ -341,9 +341,9 @@ def main() -> int:
         r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx_st, timeout=20)
         with r.log_lock:
             t_wl_state = clean_noise(r.log[idx_st:])
-        print("[ESTADO WL-STUDIO]\n" + "\n".join("  " + l for l in t_wl_state.splitlines() if "=" in l), flush=True)
+        print("[STATE WL-STUDIO]\n" + "\n".join("  " + l for l in t_wl_state.splitlines() if "=" in l), flush=True)
 
-        verdicts["5_ejecucion_wayland_cairo"] = (
+        verdicts["5_run_wayland_cairo"] = (
             frame_wl
             and snap_wl_1
             and snap_wl_2
@@ -356,7 +356,7 @@ def main() -> int:
             and "teclas=1" in t_wl_state
             and "clics=2" in t_wl_state
         )
-        print(f"[MEDICION 5] ejecucion_wayland_cairo={verdicts['5_ejecucion_wayland_cairo']}", flush=True)
+        print(f"[MEASURE 5] run_wayland_cairo={verdicts['5_run_wayland_cairo']}", flush=True)
 
         # ── 6. Ejecución interactiva de portix-gtk4-studio (GTK4 + D-Bus) ─────
         idx = r.get_log_len()
@@ -394,18 +394,18 @@ def main() -> int:
         r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx_gst, timeout=20)
         with r.log_lock:
             t_gtk_state = clean_noise(r.log[idx_gst:])
-        print("[ESTADO GTK4-STUDIO]\n" + "\n".join("  " + l for l in t_gtk_state.splitlines() if "=" in l), flush=True)
+        print("[STATE GTK4-STUDIO]\n" + "\n".join("  " + l for l in t_gtk_state.splitlines() if "=" in l), flush=True)
 
         without_warning_bus = (
             "Unable to acquire session bus" not in t_gtk
             and "Could not connect: No such file" not in t_gtk
         )
-        verdicts["6_ejecucion_gtk4_studio"] = (
+        verdicts["6_run_gtk4_studio"] = (
             frame_gtk
             and snap_gtk_1
             and snap_gtk_2
             and without_warning_bus
-            and "dbus_conectado=1 nombre_unico=:1." in t_gtk
+            and "dbus_connected=1 name_single=:1." in t_gtk
             and "app_id=org.portix.Gtk4Studio" in t_gtk
             and "[GTK4-STUDIO] evento=1 tema=1" in t_gtk
             and "[T006-WM-CLIENT] finalizado status=0" in t_gtk
@@ -413,7 +413,7 @@ def main() -> int:
             and "tema=1" in t_gtk_state
             and "dbus=:1." in t_gtk_state
         )
-        print(f"[MEDICION 6] ejecucion_gtk4_studio={verdicts['6_ejecucion_gtk4_studio']} sin_aviso_bus={without_warning_bus}", flush=True)
+        print(f"[MEASURE 6] run_gtk4_studio={verdicts['6_run_gtk4_studio']} without_notice_bus={without_warning_bus}", flush=True)
 
         # Sincronizar sistema de archivos ext2 antes de cerrar si se conserva imagen
         idx = r.get_log_len()
@@ -424,7 +424,7 @@ def main() -> int:
             serial_path.write_text(r.log, encoding="utf-8", errors="replace")
 
         summary = " ".join(f"{k}={v}" for k, v in verdicts.items())
-        print(f"[RESUMEN GUI LINUX] {summary}", flush=True)
+        print(f"[SUMMARY GUI LINUX] {summary}", flush=True)
         return 0 if all(verdicts.values()) else 3
     finally:
         if r is not None:

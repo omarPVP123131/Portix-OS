@@ -61,8 +61,8 @@ Ninguna abierta.
   se puede cambiar, deben seguir el cambio como pide POSIX → T-156 en la etapa A. (3) `/proc/*/mountinfo`
   pasa a los ids reales de la tabla de montajes → T-158 en la etapa 0. (`setpriority` sin
   comprobación de dueño va a RFC-0004, T-157.)
-- **2026-12-11 · T-154 →** cada `SIN-SUSTRATO` de `test_posix` lleva su ticket en el mensaje
-  (`SIN-SUSTRATO (T-NNN):`) y `scripts/check_no_substrate.py` (en `check_repo`) falla si falta, si
+- **2026-12-11 · T-154 →** cada `NO-SUBSTRATE` de `test_posix` lleva su ticket en el mensaje
+  (`NO-SUBSTRATE (T-NNN):`) y `scripts/check_no_substrate.py` (en `check_repo`) falla si falta, si
   el ticket no existe o si ya está Hecho. De las 867: 570 con dueño (461 llaman a una syscall sin brazo,
   repartidas por familia entre T-079, T-101, T-139, T-168 y ocho tickets nuevos, T-195 … T-202; 109
   genéricas encajan en un ticket del plan); 276 genéricas (solo un `println`) sin ticket que las recoja

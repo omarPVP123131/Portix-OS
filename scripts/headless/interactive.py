@@ -280,9 +280,9 @@ class InteractiveMixin:
         wall = now - t0
         age_txt = f"{age:.3f}" if age is not None else "sin-datos"
         print(
-            f"    [T024-ACCEPT] pared={wall:.3f}s bytes_orden={len(tail)} "
-            f"lector_lecturas=+{reads} lector_bytes=+{bytes_read} "
-            f"lector_edad={age_txt}s",
+            f"    [T024-ACCEPT] pared={wall:.3f}s bytes_command={len(tail)} "
+            f"reader_reads=+{reads} reader_bytes=+{bytes_read} "
+            f"reader_age={age_txt}s",
             flush=True,
         )
         return wall
@@ -294,7 +294,7 @@ class InteractiveMixin:
         epochs = re.findall(r"\bepoch=(\d+)\)", segment)
         epoch = epochs[-1] if epochs else "no-disponible"
         print(
-            f"    [T024-EPOCH] epoch={epoch} accept_pared={wall_accept:.3f}s",
+            f"    [T024-EPOCH] epoch={epoch} accept_wall={wall_accept:.3f}s",
             flush=True,
         )
 
@@ -304,9 +304,9 @@ class InteractiveMixin:
     # por el transporte. La guarda revisa el registro COMPLETO del trozo.
     _ATOMIC_LABELS = (
         "[ABI]", "[ATA]", "[ELF]", "[EXT2]", "[FUTEX]", "[HH]", "[IPV6-DAD]", "[IPV6]",
-        "[JOB]", "[MARCOS]", "[R3-EXC]", "[RAMFS]", "[SIG]", "[SILICIO-NVME-LBA0]",
-        "[SILICIO-SATA-LBA0]", "[SILICIO-USB-LBA0]", "[SMP]", "[SYS]", "[T-005]",
-        "[TCP-PRUEBA]", "[TCP-SACK]", "[TCP]", "[VBE]",
+        "[JOB]", "[FRAMES]", "[R3-EXC]", "[RAMFS]", "[SIG]", "[SILICON-NVME-LBA0]",
+        "[SILICON-SATA-LBA0]", "[SILICON-USB-LBA0]", "[SMP]", "[SYS]", "[T-005]",
+        "[TCP-TEST]", "[TCP-SACK]", "[TCP]", "[VBE]",
     )
     _WHOLE_SCHED = re.compile(
         r"^SCHED\[\d+\]: (?:PID \d+ \S+ \d+|switch_away -> PID \d+|exit switch to PID \d+|ocioso -> PID \d+)$")
@@ -345,18 +345,18 @@ class InteractiveMixin:
         idx = self.get_log_len()
         self._spans.append((idx, label))
         self.send_command(f"run portix-bench keys {n}")
-        ready, _ = self.wait_for_pattern("[TECLAS] listo", start_idx=idx, timeout=30.0)
+        ready, _ = self.wait_for_pattern("[KEYS] listo", start_idx=idx, timeout=30.0)
         if ready:
             self.send_raw("".join(self._KEYS_PATTERN[i % len(self._KEYS_PATTERN)] for i in range(n)))
-        ok, span = self.wait_for_pattern(r"\[TECLAS-(OK|FALLO)\][^\r\n]*\n", start_idx=idx, timeout=60.0, regex=True)
+        ok, span = self.wait_for_pattern(r"\[KEYS-(OK|FALLO)\][^\r\n]*\n", start_idx=idx, timeout=60.0, regex=True)
         clean = self._strip_ansi(span).replace("\r", "")
-        m = re.search(r"\[TECLAS-(OK|FALLO)\][^\n]*", clean)
-        cpu = re.search(r"\[TECLAS\] listo n=\d+ cpu=(\d+)", clean)
+        m = re.search(r"\[KEYS-(OK|FALLO)\][^\n]*", clean)
+        cpu = re.search(r"\[KEYS\] listo n=\d+ cpu=(\d+)", clean)
         passed = bool(m) and m.group(1) == "OK"
         self.results[label] = passed
         if passed:
             print(f"  {GREEN}✓{RESET} {label} [PASS] (lector en la cpu {cpu.group(1) if cpu else '?'})")
         else:
-            reason = m.group(0) if m else ("sin '[TECLAS] listo' en 30 s" if not ready else "sin resultado en 60 s")
+            reason = m.group(0) if m else ("sin '[KEYS] listo' en 30 s" if not ready else "sin resultado en 60 s")
             print(f"  {RED}✗{RESET} {label} [FAIL] ({reason[:180]})")
         self.wait_for_pattern("root@portix:", start_idx=idx + 1, timeout=10.0)

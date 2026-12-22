@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 use crate::drivers::serial;
 
-// [HITO2] Las rutas COMPLETAS (no el basename) se guardan en name[]: con 64
+// [MILESTONE2] Las rutas COMPLETAS (no el basename) se guardan en name[]: con 64
 // bytes un scratch de CMake (/tmp/cmTC_xxxx/CMakeFiles/CMakeTmp/testCCompiler.c)
 // se truncaba y aparecia como un fichero vacio distinto. 256 = limite VFS.
 const MAX_FILES: usize = 512;
@@ -111,7 +111,7 @@ impl RamFs {
         let clean = path.trim_end_matches('/');
         if clean.is_empty() { return false; }
         if self.find(clean).is_some() { return false; }
-        if clean.len() > MAX_NAME { return false; } // [HITO2] -ENAMETOOLONG, nunca truncar
+        if clean.len() > MAX_NAME { return false; } // [MILESTONE2] -ENAMETOOLONG, nunca truncar
         let name_bytes = clean.as_bytes();
         let name_len = name_bytes.len().min(MAX_NAME);
         let umask = crate::process::current_umask();
@@ -480,8 +480,8 @@ impl RamFs {
         let clean = linkpath.trim_end_matches('/');
         if clean.is_empty() { return false; }
         if self.find(clean).is_some() { return false; }
-        if clean.len() > MAX_NAME { return false; } // [HITO2] -ENAMETOOLONG, nunca truncar
-        if clean.len() > MAX_NAME { return false; } // [HITO2] idem
+        if clean.len() > MAX_NAME { return false; } // [MILESTONE2] -ENAMETOOLONG, nunca truncar
+        if clean.len() > MAX_NAME { return false; } // [MILESTONE2] idem
         let name_bytes = clean.as_bytes();
         let name_len = name_bytes.len().min(MAX_NAME);
         let euid = crate::process::current_fsuid();

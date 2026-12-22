@@ -88,7 +88,7 @@ class Brake(unittest.TestCase):
         r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "bump_version.py"), "2.2.0", "--dry-run"],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 1 if opened_items else 0, r.stdout + r.stderr)
-        self.assertEqual("[FRENO]" in r.stdout, bool(opened_items))
+        self.assertEqual("[BRAKE]" in r.stdout, bool(opened_items))
 
 
 class Preversiones(unittest.TestCase):

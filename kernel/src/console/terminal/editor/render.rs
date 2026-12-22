@@ -44,7 +44,7 @@ fn draw_hex(c: &mut Console, lay: &Layout, ed: &EditorState) {
         };
         for b in dl { if hp < 120 { hbuf[hp] = *b; hp += 1; } }
         if ed.dirty {
-            for b in b"  [MODIFICADO]" { if hp < 120 { hbuf[hp] = *b; hp += 1; } }
+            for b in b"  [MODIFIED]" { if hp < 120 { hbuf[hp] = *b; hp += 1; } }
         }
         c.write_at_bg(
             core::str::from_utf8(&hbuf[..hp]).unwrap_or(""),

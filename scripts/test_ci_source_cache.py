@@ -11,7 +11,7 @@ PATH = Path(__file__).resolve().parent / "ci_source_cache.py"
 
 
 def load(root: Path):
-    spec = importlib.util.spec_from_file_location("ci_cache_fuentes_prueba", PATH)
+    spec = importlib.util.spec_from_file_location("ci_cache_sources_test", PATH)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     mod.ROOT = root

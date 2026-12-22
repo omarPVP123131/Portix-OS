@@ -19,7 +19,7 @@ class AutoAlpha(unittest.TestCase):
     def test_only_master_with_full_suite(self):
         auto = next(line for line in WORKFLOW.splitlines() if line.strip().startswith("ALPHA_AUTO:"))
         self.assertIn("github.ref == 'refs/heads/master'", auto)
-        self.assertIn("[suite completa]", auto)
+        self.assertIn("[full suite]", auto)
         self.assertIn("inputs.tag == ''", auto)
         self.assertNotIn("pull_request", auto)
 

@@ -234,7 +234,7 @@ def main():
           f"SHA-256={found}; bytes={len(r.stdout)}", flush=True)
     approved = sum(results)
     print(f"SONDA {ETQ} T-035: {approved}/{len(modes)} casos PASS; "
-          f"integridad_ext2={'PASS' if integrity else 'FAIL'}; no certifica b203", flush=True)
+          f"integrity_ext2={'PASS' if integrity else 'FAIL'}; no certifica b203", flush=True)
     copy.unlink(missing_ok=True)  # la copia privada no debe acumularse en build/dist
     return 0 if approved == len(modes) and integrity else 1
 

@@ -172,9 +172,9 @@ class LanguageSuiteMixin:
         self.results["Java: T010Java.class publicada en el servidor HTTP del anfitrion"] = _ok_jv
         print(f"  {GREEN}✓{RESET} Java: T010Java.class publicada para el invitado [PASS]" if _ok_jv else f"  {RED}✗{RESET} Java: no se pudo publicar T010Java.class [FAIL]")
         idx_t010 = self.get_log_len()
-        # [b203] Lectura de /proc/smp ANTES de la JVM: `paginas_desde_fichero` es acumulado de toda la
+        # [b203] Lectura de /proc/smp ANTES de la JVM: `pages_from_file` es acumulado de toda la
         # pasada (rustc, que ahora va antes, materializa > 34389 páginas de .rlib/.so); T-014b mide el delta.
-        _ok_counter_before = self.execute_and_verify("cat /proc/smp", "mmap_fichero_perezoso:", "T-014b: /proc/smp publica el contador de paginas desde fichero antes de la JVM", timeout=5.0)
+        _ok_counter_before = self.execute_and_verify("cat /proc/smp", "mmap_lazy_file:", "T-014b: /proc/smp publica el contador de paginas desde fichero antes de la JVM", timeout=5.0)
         with self.log_lock: _trj_before = self.log[idx_t010:]
         # Si la línea está ausente, incompleta o duplicada, None obliga a FALLAR el delta.
         _pages_before = pages_from_file(_trj_before)
@@ -232,25 +232,25 @@ class LanguageSuiteMixin:
         idx_t026j = self.get_log_len()
         _ok_counter_after = self.execute_and_verify("cat /proc/smp", "respiros: abiertos", "T-026: /proc/smp publica los respiros del nucleo tras la JVM", timeout=5.0)
         with self.log_lock: _trj = self.log[idx_t026j:]
-        _mj = _re.search(r"irq0_perdidos: (\d+) irq0_peor_hueco_us: (\d+) irq0_sitio: pid (\d+) syscall (\d+) rip (0x[0-9a-f]+)", _trj)
-        _rj = _re.search(r"respiros: abiertos (\d+) saltados_irqsave (\d+) peor_tramo_us (\d+) en (\S+) peor_intervalo_us (\d+)", _trj)
-        if _mj: print(f"    [T-026] medido tras Java: irq0_perdidos={_mj.group(1)} peor_hueco_us={_mj.group(2)} sitio pid={_mj.group(3)} syscall={_mj.group(4)} rip={_mj.group(5)}")
-        if _rj: print(f"    [T-026] respiros: abiertos={_rj.group(1)} saltados_irqsave={_rj.group(2)} peor_tramo_us={_rj.group(3)} en {_rj.group(4)} intervalo_desde_respiro_anterior_us={_rj.group(5)}")
+        _mj = _re.search(r"irq0_lost: (\d+) irq0_worst_gap_us: (\d+) irq0_spot: pid (\d+) syscall (\d+) rip (0x[0-9a-f]+)", _trj)
+        _rj = _re.search(r"respiros: abiertos (\d+) saltados_irqsave (\d+) worst_span_us (\d+) en (\S+) worst_interval_us (\d+)", _trj)
+        if _mj: print(f"    [T-026] medido tras Java: irq0_lost={_mj.group(1)} worst_gap_us={_mj.group(2)} sitio pid={_mj.group(3)} syscall={_mj.group(4)} rip={_mj.group(5)}")
+        if _rj: print(f"    [T-026] respiros: abiertos={_rj.group(1)} saltados_irqsave={_rj.group(2)} worst_span_us={_rj.group(3)} en {_rj.group(4)} interval_since_break_previous_us={_rj.group(5)}")
         # Veredicto tras la JVM. Build 77: peor hueco 21,7 s (mmap de `modules`) y ~3 400 ticks perdidos sólo en
         # esta seccion; con T-026 (respiros, lote de TLB, memset/memcpy con rep stos/movs): 77 ms y 48.
         # [T-042] Misma atribucion que en el chequeo previo: un hueco que no cayo dentro
-        # de una syscall con IF=0 (dentro_if0=0) es del anfitrion, no del nucleo.
-        _mjd = _re.search(r"irq0_hueco_dentro: (\S+)", _trj)
-        _dentroj = _mjd.group(1) if _mjd else "sin_medir"
-        _ventj = _re.search(r"ventanas_if0: abiertas (\d+) peor_us (\d+) pid (\d+) abi (\w+) nr (\d+)", _trj)
-        if _ventj: print(f"    [T-026] tras la JVM, ventanas IF=0: abiertas={_ventj.group(1)} peor_us={_ventj.group(2)} pid={_ventj.group(3)} abi={_ventj.group(4)} nr={_ventj.group(5)}")
-        print(f"    [T-026] tras la JVM, atribucion del peor hueco: dentro_if0={_dentroj}")
-        lab = "T-026: tras la JVM, el BSP no retiene IF=0 mas de 300 ms (dentro_if0=0 se informa como del anfitrion)"
+        # de una syscall con IF=0 (inside_if0=0) es del anfitrion, no del nucleo.
+        _mjd = _re.search(r"irq0_gap_inside: (\S+)", _trj)
+        _dentroj = _mjd.group(1) if _mjd else "without_measure"
+        _ventj = _re.search(r"windows_if0: abiertas (\d+) worst_us (\d+) pid (\d+) abi (\w+) nr (\d+)", _trj)
+        if _ventj: print(f"    [T-026] tras la JVM, ventanas IF=0: abiertas={_ventj.group(1)} worst_us={_ventj.group(2)} pid={_ventj.group(3)} abi={_ventj.group(4)} nr={_ventj.group(5)}")
+        print(f"    [T-026] tras la JVM, atribucion del peor hueco: inside_if0={_dentroj}")
+        lab = "T-026: tras la JVM, el BSP no retiene IF=0 mas de 300 ms (inside_if0=0 se informa como del anfitrion)"
         _huecoj = int(_mj.group(2)) if _mj else 0
         okh = _mj is not None and (_huecoj < 300_000 or _dentroj == "0")
-        _detj = f"peor_hueco_us={_mj.group(2) if _mj else '?'} dentro_if0={_dentroj}"
+        _detj = f"worst_gap_us={_mj.group(2) if _mj else '?'} inside_if0={_dentroj}"
         if _mj: _detj += f" sitio=pid {_mj.group(3)} syscall {_mj.group(4)} rip {_mj.group(5)}"
-        if _ventj: _detj += f" peor_ventana={_ventj.group(2)}us pid {_ventj.group(3)} {_ventj.group(4)} nr {_ventj.group(5)}"
+        if _ventj: _detj += f" worst_window={_ventj.group(2)}us pid {_ventj.group(3)} {_ventj.group(4)} nr {_ventj.group(5)}"
         self.results[lab] = okh; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] ({_detj})" if okh else f"  {RED}✗{RESET} {lab:42} [FAIL] ({_detj})")
         # [86ª, T-014b] `modules` de la JVM (34 389 páginas, MAP_SHARED de sólo lectura) se mapea perezoso y sólo se
         # leen del fichero las páginas tocadas. Build 91: `[SYS] MMAP addr=… pages=34389 fd=` ansioso y sin la línea de /proc/smp.
@@ -260,7 +260,7 @@ class LanguageSuiteMixin:
         lab = "T-014b: el mapeo de fichero mas grande de la JVM (`modules`, >= 30000 paginas) es PEREZOSO y ningun mapeo de fichero >= 30000 paginas se copia ansioso"
         okm, _max_per, _max_ans = verify_mappings_java(_serial)
         self.results[lab] = okm; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (perezoso max={_max_per}, ansioso max={_max_ans})" if okm else f"  {RED}✗{RESET} {lab:42} [FAIL] (perezoso max={_max_per}, ansioso max={_max_ans})")
-        _mf = _re.search(r"mmap_fichero_perezoso: tramos_vivos (\d+) registrados (\d+) paginas_desde_fichero (\d+) bytes (\d+)", _trj)
+        _mf = _re.search(r"mmap_lazy_file: spans_alive (\d+) registrados (\d+) pages_from_file (\d+) bytes (\d+)", _trj)
         _pages_after = pages_from_file(_trj)
         lab = "T-014b: /proc/smp cuenta paginas materializadas desde fichero (>= 1000 tras la JVM) y menos de las 34389 de `modules`"
         okf, _delta = verify_delta(_pages_before, _pages_after)
@@ -272,7 +272,7 @@ class LanguageSuiteMixin:
         # cada una (7 691 por sonda): 3 líneas `[SIG]` por proceso y el total al salir. Build 91 falla las dos.
         with self.log_lock: _tj = self.log[idx_t010b:]
         _nexc = _tj.count("[EXCEPTION] #PF")
-        _nsig = [int(x) for x in _re.findall(r"senales_por_excepcion=(\d+)", _tj)]
+        _nsig = [int(x) for x in _re.findall(r"signals_by_exception=(\d+)", _tj)]
         lab = "T-020: la sonda Java (100000 NPE implicitas) no deja ninguna linea `[EXCEPTION] #PF` (senales con manejador)"
         oke = _nexc == 0
         self.results[lab] = oke; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (lineas={_nexc})" if oke else f"  {RED}✗{RESET} {lab:42} [FAIL] (lineas={_nexc})")
@@ -281,4 +281,4 @@ class LanguageSuiteMixin:
         self.results[lab] = oks; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (max={max(_nsig) if _nsig else 0})" if oks else f"  {RED}✗{RESET} {lab:42} [FAIL] (max={max(_nsig) if _nsig else 0})")
         lab = "T-026: tras la JVM, ticks del PIT perdidos por el BSP en toda la pasada < 600 (build 77: miles)"
         okp = _mj is not None and int(_mj.group(1)) < 600
-        self.results[lab] = okp; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (irq0_perdidos={_mj.group(1) if _mj else '?'})" if okp else f"  {RED}✗{RESET} {lab:42} [FAIL] (irq0_perdidos={_mj.group(1) if _mj else '?'})")
+        self.results[lab] = okp; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (irq0_lost={_mj.group(1) if _mj else '?'})" if okp else f"  {RED}✗{RESET} {lab:42} [FAIL] (irq0_lost={_mj.group(1) if _mj else '?'})")

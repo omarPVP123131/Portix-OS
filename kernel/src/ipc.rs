@@ -294,7 +294,7 @@ pub fn recv(pid: u64, buf: &mut [u8]) -> i64 {
 /// están ocupadas —también por el código interrumpido en esta CPU— no se toca
 /// nada y el siguiente tick reintenta (como los despertares de T-049).
 /// Un aviso cuyo destino ya no existe, o que no cabe en el buzón (16
-/// mensajes), se pierde y se cuenta en `avisos_perdidos` de /proc/ipc.
+/// mensajes), se pierde y se cuenta en `notices_lost` de /proc/ipc.
 fn deliver_notifications(wait: bool) {
     if PENDING_IRQS.load(Ordering::Acquire) == 0 { return; }
     let mut ipc = if wait { IPC.lock() } else {
@@ -489,22 +489,22 @@ pub fn report() -> alloc::string::String {
     let mut out = alloc::string::String::new();
     let (mailboxes, queued, used_slots, routes) = stats();
     let _ = writeln!(out, "buzones {}", mailboxes);
-    let _ = writeln!(out, "mensajes_en_cola {}", queued);
-    let _ = writeln!(out, "buzones_con_mensajes {}", used_slots);
-    let _ = writeln!(out, "rutas_irq {}", routes);
+    let _ = writeln!(out, "messages_en_queue {}", queued);
+    let _ = writeln!(out, "mailboxes_with_messages {}", used_slots);
+    let _ = writeln!(out, "paths_irq {}", routes);
     for (n, r) in IRQ_ROUTES.iter().enumerate() {
         let pid = r.load(Ordering::Acquire);
-        if pid != 0 { let _ = writeln!(out, "ruta_irq {} pid {}", n, pid); }
+        if pid != 0 { let _ = writeln!(out, "path_irq {} pid {}", n, pid); }
     }
-    let _ = writeln!(out, "avisos_irq {}", IRQ_NOTIFICATIONS.load(Ordering::Relaxed));
-    let _ = writeln!(out, "avisos_entregados {}", NOTIFICATIONS_DELIVERED.load(Ordering::Relaxed));
-    let _ = writeln!(out, "avisos_perdidos {}", NOTIFICATIONS_LOST.load(Ordering::Relaxed));
+    let _ = writeln!(out, "notices_irq {}", IRQ_NOTIFICATIONS.load(Ordering::Relaxed));
+    let _ = writeln!(out, "notices_delivered {}", NOTIFICATIONS_DELIVERED.load(Ordering::Relaxed));
+    let _ = writeln!(out, "notices_lost {}", NOTIFICATIONS_LOST.load(Ordering::Relaxed));
     let pending: u64 = NOTIFICATIONS_PENDING.iter().map(|a| a.load(Ordering::Relaxed)).sum();
-    let _ = writeln!(out, "avisos_pendientes {}", pending);
-    let _ = writeln!(out, "avisos_reintentos_del_tick {}", NOTIFICATION_RETRIES.load(Ordering::Relaxed));
-    let _ = writeln!(out, "cerrojos_con_espera_en_aviso_irq {}",
+    let _ = writeln!(out, "notices_pending {}", pending);
+    let _ = writeln!(out, "notices_reintentos_of_tick {}", NOTIFICATION_RETRIES.load(Ordering::Relaxed));
+    let _ = writeln!(out, "locks_with_wait_notice_irq {}",
         crate::arch::spinlock::ACQUIRES_WAITING_IN_IRQ_NOTIFICATION.load(Ordering::Relaxed));
-    let _ = writeln!(out, "despertares_teclado_aplazados {}",
+    let _ = writeln!(out, "wakeups_keyboard_deferred {}",
         crate::arch::isr_handlers::DEFERRED_STDIN_WAKEUPS.load(Ordering::Relaxed));
     out
 }

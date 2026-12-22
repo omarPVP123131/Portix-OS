@@ -84,24 +84,24 @@ class Probe:
         self.prompts(start, 2, 20)
 
         span_ls = self.command("ls", "total:")
-        self.checks["ls_sigue_funcionando"] = "Directorio:" in span_ls and "total:" in span_ls
+        self.checks["ls_follows_working"] = "Directorio:" in span_ls and "total:" in span_ls
         # Aún no se ha emitido ningún comando de control: el log contiene sólo
         # arranque, la línea inicial para obtener prompt y este `ls`.
         base = self.c.log
-        self.metrics["arranque_ls_lineas"] = len(base.splitlines())
-        self.metrics["arranque_ls_trazas"] = counts(base)
-        self.checks["arranque_ls_menos_200_lineas"] = len(base.splitlines()) < 200
-        self.checks["sin_trazas_por_defecto"] = not any(counts(base).values())
+        self.metrics["boot_ls_lines"] = len(base.splitlines())
+        self.metrics["boot_ls_traces"] = counts(base)
+        self.checks["boot_ls_less_200_lines"] = len(base.splitlines()) < 200
+        self.checks["without_traces_by_default"] = not any(counts(base).values())
 
         span = self.command(f"run sh -c 'cat {NODE}; echo T023-C0'", "T023-C0")
-        self.checks["nodo_inicia_en_cero"] = value_node(span) == "0"
+        self.checks["node_starts_at_zero"] = value_node(span) == "0"
 
         self.command(f"run sh -c 'echo 1 > {NODE}; echo T023-E1'", "T023-E1")
         span_on = self.command(
             f"run sh -c 'cat {NODE}; ls /tmp >/dev/null; echo T023-ON'", "T023-ON"
         )
-        self.metrics["trazas_activadas"] = counts(span_on)
-        self.checks["nodo_refleja_uno"] = value_node(span_on) == "1"
+        self.metrics["traces_activadas"] = counts(span_on)
+        self.checks["node_reflects_one"] = value_node(span_on) == "1"
         active = counts(span_on)
         self.checks["reactiva_sys_y_ramfs"] = active["[SYS]"] > 0 and active["[RAMFS]"] > 0
 
@@ -109,9 +109,9 @@ class Probe:
         span_off = self.command(
             f"run sh -c 'cat {NODE}; ls /tmp >/dev/null; echo T023-OFF'", "T023-OFF"
         )
-        self.metrics["trazas_desactivadas"] = counts(span_off)
-        self.checks["nodo_refleja_cero_final"] = value_node(span_off) == "0"
-        self.checks["apaga_todas_las_trazas"] = not any(counts(span_off).values())
+        self.metrics["traces_desactivadas"] = counts(span_off)
+        self.checks["node_reflects_zero_final"] = value_node(span_off) == "0"
+        self.checks["disable_all_traces"] = not any(counts(span_off).values())
 
 
 def main() -> int:

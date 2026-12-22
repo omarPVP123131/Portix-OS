@@ -10,7 +10,7 @@ del invitado y necesita KVM y red: corre en la CI (`.github/workflows/gui-probe.
 - la orden de instalar que muestra el icono es la que ejecuta la sonda;
 - la sesión no se cierra por inactividad con DOOM en marcha, y lo detiene al cerrarse;
 - el resultado del timedemo de chocolate-doom se lee bien (fps);
-- el workflow lanza la sonda con «[sonda doom]», a mano y cada semana, y sube las capturas.
+- el workflow lanza la sonda con «[doom probe]», a mano y cada semana, y sube las capturas.
 
     cd scripts && python3 -m unittest test_probe_doom
 """
@@ -146,7 +146,7 @@ class Compositor(unittest.TestCase):
         self.assertEqual(len(body), 2, "el frame no uniforme sigue siendo el que cuenta como ventana")
         branch = body[1].split("        Some(out)", 1)[0]
         self.assertIn("} else if self.frames <= 4 {", branch)
-        self.assertIn("[T006-UNIFORME]", branch)
+        self.assertIn("[T006-UNIFORM]", branch)
         self.assertNotIn("self.failed = true", branch, "un frame de un solo color no es un error")
 
 
@@ -213,7 +213,7 @@ class Workflow(unittest.TestCase):
         job = m[1]
         cond = re.search(r"^    if: (.*(?:\n      .*)*)", job, re.M)
         self.assertIsNotNone(cond)
-        for key in ("[sonda doom]", "workflow_dispatch", "schedule"):
+        for key in ("[doom probe]", "workflow_dispatch", "schedule"):
             self.assertIn(key, cond[1])
         self.assertRegex(job, r"cancel-in-progress: false")
         self.assertIn("uses: ./.github/actions/setup", job, "la imagen se construye como en la suite")

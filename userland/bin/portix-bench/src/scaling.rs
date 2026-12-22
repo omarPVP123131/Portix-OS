@@ -6,7 +6,7 @@
 use super::*;
 
 /// [2.2.0] `portix-bench pipe N [cross]`: N idas y vueltas de 1 byte
-/// entre dos procesos por dos tuberías (como `tuberia_ida_vuelta` de
+/// entre dos procesos por dos tuberías (como `pipe_ida_lap` de
 /// px-bench). Para el perfil con KVM (`scripts/kvm_profile.py`), que reparte las
 /// salidas de la VM entre las N vueltas; imprime ciclos TSC, no tiempo.
 /// `cross`: el padre fijado a la CPU 0 y el hijo a la 1, el caso en que cada
@@ -26,7 +26,7 @@ pub(super) fn pipe_round_trips(n: u64, cross: bool) -> i32 {
     };
     let (mut ida, mut back_pipe) = ([0i32; 2], [0i32; 2]);
     if sys_pipe(ida.as_mut_ptr()) != 0 || sys_pipe(back_pipe.as_mut_ptr()) != 0 {
-        println!("[TUBERIA-FALLO] pipe");
+        println!("[PIPE-FAILURE] pipe");
         return 1;
     }
     let child = sys_fork();
@@ -41,7 +41,7 @@ pub(super) fn pipe_round_trips(n: u64, cross: bool) -> i32 {
         }
         sys_exit(0);
     }
-    if child < 0 { println!("[TUBERIA-FALLO] fork"); return 1; }
+    if child < 0 { println!("[PIPE-FAILURE] fork"); return 1; }
     let _ = sys_close(ida[0]);
     let _ = sys_close(back_pipe[1]);
     if cross { pin(0); }
@@ -67,14 +67,14 @@ pub(super) fn pipe_round_trips(n: u64, cross: bool) -> i32 {
     let _ = sys_close(back_pipe[0]);
     if failures == 0 {
         if cross {
-            println!("[TUBERIA] {} idas y vueltas (cruzada: padre en CPU {}, hijo en CPU {}): media={} ciclos",
+            println!("[PIPE] {} idas y vueltas (cruzada: padre en CPU {}, hijo en CPU {}): media={} ciclos",
                      n, parent_cpu, c, total / n.max(1));
         } else {
-            println!("[TUBERIA] {} idas y vueltas: media={} ciclos", n, total / n.max(1));
+            println!("[PIPE] {} idas y vueltas: media={} ciclos", n, total / n.max(1));
         }
         0
     } else {
-        println!("[TUBERIA-FALLO] la ida y vuelta fallo");
+        println!("[PIPE-FAILURE] la ida y vuelta fallo");
         1
     }
 }

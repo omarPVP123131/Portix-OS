@@ -10,20 +10,20 @@ import re
 MEASUREMENTS = [
     ("syscall_getppid", "syscall vacía (`getppid`)", False),
     ("cpuid", "instrucción `cpuid` desde Ring 3 (salida a la VM con KVM)", False),
-    ("abrir_cerrar", "`open` + `close` de un fichero", False),
+    ("open_close", "`open` + `close` de un fichero", False),
     ("stat", "`stat` de un fichero", False),
-    ("leer_dev_zero_4k", "`read` de 4 KiB de /dev/zero", False),
-    ("crear_borrar", "crear y borrar un fichero vacío", False),
-    ("tuberia_ida_vuelta", "tubería: 1 byte de ida y vuelta entre dos procesos", False),
+    ("read_dev_zero_4k", "`read` de 4 KiB de /dev/zero", False),
+    ("create_delete", "crear y borrar un fichero vacío", False),
+    ("pipe_ida_lap", "tubería: 1 byte de ida y vuelta entre dos procesos", False),
     ("fork_wait", "`fork` + `_exit` + `waitpid`", False),
     ("fork_exec_wait", "`fork` + `execve` (estático) + `waitpid`", False),
-    ("hilo_crear_unir", "`pthread_create` + `pthread_join`", False),
-    ("fallo_de_pagina", "fallo de página anónima (16 MiB, por página)", False),
-    ("escribir_fichero_fsync", "escribir 16 MiB en bloques de 64 KiB + `fsync`", True),
-    ("releer_fichero", "releer esos 16 MiB (en caché)", True),
+    ("thread_create_join", "`pthread_create` + `pthread_join`", False),
+    ("page_failure", "fallo de página anónima (16 MiB, por página)", False),
+    ("write_file_fsync", "escribir 16 MiB en bloques de 64 KiB + `fsync`", True),
+    ("reread_file", "releer esos 16 MiB (en caché)", True),
 ]
-_RE_BENCH = re.compile(r"BANCO (\w+) mediana=([\d.]+) min=([\d.]+) max=([\d.]+) unidad=(\S+) ops=(\d+)")
-_RE_INFO = re.compile(r"BANCO-INFO reloj_res_ns=(\d+) reloj_paso_ns=(-?\d+) cpus=(-?\d+)")
+_RE_BENCH = re.compile(r"BENCH (\w+) median=([\d.]+) min=([\d.]+) max=([\d.]+) unit=(\S+) ops=(\d+)")
+_RE_INFO = re.compile(r"BENCH-INFO clock_res_ns=(\d+) clock_step_ns=(-?\d+) cpus=(-?\d+)")
 _RE_MEMINFO = re.compile(r"^(MemTotal|MemFree|MemAvailable):\s+(\d+) kB", re.M)
 
 
@@ -33,8 +33,8 @@ def analyze_bench(text):
     """Medidas `BANCO …` de una salida de px-bench (la última de cada nombre)."""
     res = {}
     for m in _RE_BENCH.finditer(text):
-        res[m.group(1)] = {"mediana": float(m.group(2)), "min": float(m.group(3)),
-                           "max": float(m.group(4)), "unidad": m.group(5), "ops": int(m.group(6))}
+        res[m.group(1)] = {"median": float(m.group(2)), "min": float(m.group(3)),
+                           "max": float(m.group(4)), "unit": m.group(5), "ops": int(m.group(6))}
     return res
 
 
@@ -43,14 +43,14 @@ def analyze_info(text):
     m = _RE_INFO.search(text)
     if not m:
         return {}
-    return {"reloj_res_ns": int(m.group(1)), "reloj_paso_ns": int(m.group(2)), "cpus": int(m.group(3))}
+    return {"clock_res_ns": int(m.group(1)), "clock_step_ns": int(m.group(2)), "cpus": int(m.group(3))}
 
 
 _RE_KEY_VALUE = re.compile(r"^([a-z][a-z0-9_]*) (\d+)\r*$", re.M)
 # Campos de /sys/block/<dev>/stat (Documentation/block/stat.rst; 17 desde Linux 5.5).
-FIELDS_STAT_BLOCK = ("lect_ios", "lect_fusiones", "lect_sectores", "lect_ms", "escr_ios", "escr_fusiones",
-                      "escr_sectores", "escr_ms", "en_vuelo", "io_ms", "cola_ms", "desc_ios", "desc_fusiones",
-                      "desc_sectores", "desc_ms", "vaciados", "vaciados_ms")
+FIELDS_STAT_BLOCK = ("lect_ios", "lect_fusiones", "lect_sectors", "lect_ms", "wr_ios", "wr_fusiones",
+                      "wr_sectors", "wr_ms", "in_flight", "io_ms", "queue_ms", "desc_ios", "desc_fusiones",
+                      "desc_sectors", "desc_ms", "flushes", "flushes_ms")
 
 
 def analyze_profile_disk(text):
@@ -87,9 +87,9 @@ def pace_fsync(before, after, hz):
     gaps = [i - d for i, d in pairs]
     dur = [ms(x[1]) for x in f]
     vac = [ms(x[2]) for x in f]
-    return {"n": len(f), "ciclo_med": med([i for i, _ in pairs]), "ciclo_max": max(i for i, _ in pairs),
-            "fsync_med": med(dur), "fsync_max": max(dur), "vaciado_med": med(vac), "vaciado_max": max(vac),
-            "hueco_med": med(gaps), "hueco_max": max(gaps),
+    return {"n": len(f), "cycle_med": med([i for i, _ in pairs]), "cycle_max": max(i for i, _ in pairs),
+            "fsync_med": med(dur), "fsync_max": max(dur), "flush_med": med(vac), "flush_max": max(vac),
+            "gap_med": med(gaps), "gap_max": max(gaps),
             "primeros": [round(i) for i in inter[:12]]}
 
 
@@ -114,40 +114,40 @@ def disk_by_cycle(r):
     + fsync» (casi toda la E/S de px-bench es ésa): vaciados de la caché del
     disco y lo que tardaron, y lo escrito y lo que tardó. Portix lo cuenta en
     /proc/disk_profile; Linux, en /sys/block/<dev>/stat. `None` si no hay datos."""
-    measured = r.get("banco", {}).get("escribir_fichero_fsync", {})
+    measured = r.get("bench", {}).get("write_file_fsync", {})
     ops = measured.get("ops", 0)
     cycles = ops / 256 if ops else 0
     if not cycles:
         return None
     # Lo que dura un ciclo según la mediana de px-bench (16 MiB a tantos MB/s).
-    cycle_ms = 16 / measured["mediana"] * 1000 if measured.get("mediana") else 0
-    if r.get("perfil_disco"):
-        d = r["perfil_disco"]
+    cycle_ms = 16 / measured["median"] * 1000 if measured.get("median") else 0
+    if r.get("profile_disk"):
+        d = r["profile_disk"]
         hz = r.get("tsc_hz") or 0
         if not hz:
             return None
         ms = lambda c: c / hz * 1000 / cycles  # noqa: E731
-        return {"ciclos": cycles, "ciclo_ms": cycle_ms, "vaciados": d.get("ata_vaciados_cache", 0) / cycles,
-                "vaciado_ms": ms(d.get("ata_ciclos_vaciado_cache", 0)),
-                "escrito_mib": d.get("ata_sectores_escritos", 0) * 512 / 2**20 / cycles,
-                "ordenes": d.get("ata_ordenes_escritura", 0) / cycles,
-                "escritura_ms": ms(d.get("ata_ciclos_orden", 0)),
+        return {"cycles": cycles, "cycle_ms": cycle_ms, "flushes": d.get("ata_flushes_cache", 0) / cycles,
+                "flush_ms": ms(d.get("ata_cycles_flush_cache", 0)),
+                "written_mib": d.get("ata_sectors_written", 0) * 512 / 2**20 / cycles,
+                "commands": d.get("ata_commands_write", 0) / cycles,
+                "write_ms": ms(d.get("ata_cycles_command", 0)),
                 # Lado del ext2: `write`, truncados y volcados (fsync, sync, plazo).
-                "ext2_escribir_ms": ms(d.get("ext2_ciclos_escritura", 0)),
-                "ext2_truncar_ms": ms(d.get("ext2_ciclos_truncar", 0)),
-                "ext2_volcados": d.get("ext2_volcados", 0) / cycles,
-                "ext2_volcado_ms": ms(d.get("ext2_ciclos_volcado", 0)),
-                # El reloj frente al TSC durante px-bench (sin `tsc_ahora`, núcleo antiguo).
-                "reloj_s": d.get("reloj_ns", 0) / 1e9, "tsc_s": d.get("tsc_ahora", 0) / hz,
-                "ticks_perdidos": d.get("irq0_perdidos", 0), "ticks_reinyectados": d.get("irq0_reinyectados", 0)}
-    if r.get("stat_bloque"):
-        d = r["stat_bloque"]
-        if "vaciados" not in d:
+                "ext2_write_ms": ms(d.get("ext2_cycles_write", 0)),
+                "ext2_truncate_ms": ms(d.get("ext2_cycles_truncate", 0)),
+                "ext2_flushes": d.get("ext2_flushes", 0) / cycles,
+                "ext2_flush_ms": ms(d.get("ext2_cycles_flush", 0)),
+                # El reloj frente al TSC durante px-bench (sin `tsc_now`, núcleo antiguo).
+                "clock_s": d.get("clock_ns", 0) / 1e9, "tsc_s": d.get("tsc_now", 0) / hz,
+                "ticks_lost": d.get("irq0_lost", 0), "ticks_reinjected": d.get("irq0_reinjected", 0)}
+    if r.get("stat_block"):
+        d = r["stat_block"]
+        if "flushes" not in d:
             return None
-        return {"ciclos": cycles, "ciclo_ms": cycle_ms, "vaciados": d["vaciados"] / cycles,
-                "vaciado_ms": d["vaciados_ms"] / cycles,
-                "escrito_mib": d["escr_sectores"] * 512 / 2**20 / cycles, "ordenes": d["escr_ios"] / cycles,
-                "escritura_ms": d["escr_ms"] / cycles}
+        return {"cycles": cycles, "cycle_ms": cycle_ms, "flushes": d["flushes"] / cycles,
+                "flush_ms": d["flushes_ms"] / cycles,
+                "written_mib": d["wr_sectors"] * 512 / 2**20 / cycles, "commands": d["wr_ios"] / cycles,
+                "write_ms": d["wr_ms"] / cycles}
     return None
 
 
@@ -157,23 +157,23 @@ def text_disk(results):
     for r in results:
         c = disk_by_cycle(r)
         if c:
-            parts.append(f"{r.get('titulo', r.get('sistema'))}: {c['vaciados']:.2f} vaciados × "
-                          f"{c['vaciado_ms'] / max(c['vaciados'], 1e-9):.1f} ms = {c['vaciado_ms']:.1f} ms; "
-                          f"escrito {c['escrito_mib']:.1f} MiB en {c['ordenes']:.0f} órdenes, "
-                          f"{c['escritura_ms']:.1f} ms; ciclo {c['ciclo_ms']:.1f} ms ({c['ciclos']:.0f} ciclos)"
-                          + (f"; ext2: write {c['ext2_escribir_ms']:.1f} ms, truncar {c['ext2_truncar_ms']:.1f} ms, "
-                             f"{c['ext2_volcados']:.2f} volcados = {c['ext2_volcado_ms']:.1f} ms"
-                             if "ext2_escribir_ms" in c else ""))
-        f = r.get("ritmo_fsync")
+            parts.append(f"{r.get('title', r.get('system'))}: {c['flushes']:.2f} vaciados × "
+                          f"{c['flush_ms'] / max(c['flushes'], 1e-9):.1f} ms = {c['flush_ms']:.1f} ms; "
+                          f"escrito {c['written_mib']:.1f} MiB en {c['commands']:.0f} órdenes, "
+                          f"{c['write_ms']:.1f} ms; ciclo {c['cycle_ms']:.1f} ms ({c['cycles']:.0f} ciclos)"
+                          + (f"; ext2: write {c['ext2_write_ms']:.1f} ms, truncar {c['ext2_truncate_ms']:.1f} ms, "
+                             f"{c['ext2_flushes']:.2f} volcados = {c['ext2_flush_ms']:.1f} ms"
+                             if "ext2_write_ms" in c else ""))
+        f = r.get("rate_fsync")
         if f:
-            parts.append(f"  {r.get('titulo', r.get('sistema'))}, {f['n']} fsync: ciclo {f['ciclo_med']:.1f} ms "
-                          f"(máx {f['ciclo_max']:.1f}), fsync {f['fsync_med']:.1f} (máx {f['fsync_max']:.1f}), "
-                          f"vaciado {f['vaciado_med']:.1f} (máx {f['vaciado_max']:.1f}), entre fsync "
-                          f"{f['hueco_med']:.1f} (máx {f['hueco_max']:.1f}); primeros ciclos {f['primeros']}")
+            parts.append(f"  {r.get('title', r.get('system'))}, {f['n']} fsync: ciclo {f['cycle_med']:.1f} ms "
+                          f"(máx {f['cycle_max']:.1f}), fsync {f['fsync_med']:.1f} (máx {f['fsync_max']:.1f}), "
+                          f"vaciado {f['flush_med']:.1f} (máx {f['flush_max']:.1f}), entre fsync "
+                          f"{f['gap_med']:.1f} (máx {f['gap_max']:.1f}); primeros ciclos {f['primeros']}")
         if c and c.get("tsc_s"):
-            parts.append(f"  {r.get('titulo', r.get('sistema'))}, reloj durante px-bench: {c['reloj_s']:.3f} s "
-                          f"frente a {c['tsc_s']:.3f} s del TSC ({(c['reloj_s'] - c['tsc_s']) * 1000:+.0f} ms); "
-                          f"ticks compensados {c['ticks_perdidos']}, reinyectados descontados {c['ticks_reinyectados']}")
+            parts.append(f"  {r.get('title', r.get('system'))}, reloj durante px-bench: {c['clock_s']:.3f} s "
+                          f"frente a {c['tsc_s']:.3f} s del TSC ({(c['clock_s'] - c['tsc_s']) * 1000:+.0f} ms); "
+                          f"ticks compensados {c['ticks_lost']}, reinyectados descontados {c['ticks_reinjected']}")
     if not parts:
         return ""
     return "Disco durante px-bench, por ciclo de escribir 16 MiB + fsync:\n" + "\n".join(parts) + "\n"
@@ -219,14 +219,14 @@ def _fmt_relation(q):
 
 def table_markdown(results):
     """Tabla con una columna por sistema y la relación Portix / mejor Linux."""
-    systems = [r for r in results if r.get("sistema")]
-    names = [r["sistema"] for r in systems]
-    by = {r["sistema"]: r for r in systems}
+    systems = [r for r in results if r.get("system")]
+    names = [r["system"] for r in systems]
+    by = {r["system"]: r for r in systems}
     linux = [n for n in names if not n.startswith("portix")]
     # Una columna de relación por cada variante de Portix medida (con y sin trazas).
     portix_variants = [n for n in names if n.startswith("portix")] if linux else []
-    cab = "| Medida | " + " | ".join(by[n].get("titulo", n) for n in names)
-    cab += "".join(f" | {by[n].get('titulo', n)} / mejor Linux" for n in portix_variants) + " |"
+    cab = "| Medida | " + " | ".join(by[n].get("title", n) for n in names)
+    cab += "".join(f" | {by[n].get('title', n)} / mejor Linux" for n in portix_variants) + " |"
     lines = [cab, "|" + "---|" * (len(names) + 1 + len(portix_variants))]
 
     def row(desc, values, unit, more_is_best):
@@ -238,10 +238,10 @@ def table_markdown(results):
         lines.append(s + " |")
 
     row("Resolución declarada de `CLOCK_MONOTONIC` (`clock_getres`)",
-         {n: by[n].get("info", {}).get("reloj_res_ns") for n in names}, "ns", False)
+         {n: by[n].get("info", {}).get("clock_res_ns") for n in names}, "ns", False)
     row("Paso real de `CLOCK_MONOTONIC` (menor salto observado)",
-         {n: by[n].get("info", {}).get("reloj_paso_ns") for n in names}, "ns", False)
-    row("Arranque hasta la consola", {n: by[n].get("arranque_s") for n in names}, "s", False)
+         {n: by[n].get("info", {}).get("clock_step_ns") for n in names}, "ns", False)
+    row("Arranque hasta la consola", {n: by[n].get("boot_s") for n in names}, "s", False)
     disp = {}
     for n in names:
         kb = by[n].get("meminfo", {}).get("MemAvailable")
@@ -250,8 +250,8 @@ def table_markdown(results):
     for key, desc, more in MEASUREMENTS:
         vals, unit = {}, None
         for n in names:
-            b = by[n].get("banco", {}).get(key)
+            b = by[n].get("bench", {}).get(key)
             if b:
-                vals[n], unit = b["mediana"], b["unidad"]
+                vals[n], unit = b["median"], b["unit"]
         row(desc, vals, unit or "", more)
     return "\n".join(lines) + "\n"

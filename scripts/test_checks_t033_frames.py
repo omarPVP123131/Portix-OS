@@ -93,21 +93,21 @@ class Frames(unittest.TestCase):
         self.assertFalse(evaluate_captures(c)[0])
 
     def test_mark_exact_and_addresses(self):
-        t = "[T033-MARCOS] fase=antes a=0x1000 b=0x2000 c=0x3000\n"
+        t = "[T033-FRAMES] fase=antes a=0x1000 b=0x2000 c=0x3000\n"
         self.assertEqual(mark_phase(t, "antes"), {"a": 0x1000, "b": 0x2000, "c": 0x3000})
 
     def test_mark_duplicated_rejected(self):
-        t = "[T033-MARCOS] fase=antes a=0x1000 b=0x2000 c=0x3000\n"
+        t = "[T033-FRAMES] fase=antes a=0x1000 b=0x2000 c=0x3000\n"
         self.assertIsNone(mark_phase(t + t, "antes"))
 
     def test_mark_with_virtual_duplicated_rejected(self):
-        self.assertIsNone(mark_phase("[T033-MARCOS] fase=antes a=0x1000 b=0x1000 c=0x3000\n", "antes"))
+        self.assertIsNone(mark_phase("[T033-FRAMES] fase=antes a=0x1000 b=0x1000 c=0x3000\n", "antes"))
 
     def test_mark_misaligned_rejected(self):
-        self.assertIsNone(mark_phase("[T033-MARCOS] fase=antes a=0x1001 b=0x2000 c=0x3000\n", "antes"))
+        self.assertIsNone(mark_phase("[T033-FRAMES] fase=antes a=0x1001 b=0x2000 c=0x3000\n", "antes"))
 
     def test_mark_in_kernel_rejected(self):
-        self.assertIsNone(mark_phase("[T033-MARCOS] fase=antes a=0xffff800000001000 b=0x2000 c=0x3000\n", "antes"))
+        self.assertIsNone(mark_phase("[T033-FRAMES] fase=antes a=0xffff800000001000 b=0x2000 c=0x3000\n", "antes"))
 
     def tables(self):
         va = 0x12345000

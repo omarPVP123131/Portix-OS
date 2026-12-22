@@ -51,18 +51,18 @@ class DesktopMixin:
         ready, _ = self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx, timeout=15.0)
         if ready:
             self._type_on_ps2_keyboard(self.WM_TYPED_TEXT)
-        expected = f"linea_pendiente='{self.WM_TYPED_TEXT}'"
+        expected = f"pending_line='{self.WM_TYPED_TEXT}'"
         self.check_pattern(expected, self.WM_TEXT_LABEL, start_idx=idx, timeout=30.0,
                            reason=lambda: self._wm_input_reason(idx, ready, 0.0))
-        self.check_pattern("[T247-RESULTADO] wm_rc=0 bytes_robados_por_stdin=0 ''", self.STDIN_UNTOUCHED_LABEL,
+        self.check_pattern("[T247-RESULT] wm_rc=0 bytes_stolen_by_stdin=0 ''", self.STDIN_UNTOUCHED_LABEL,
                            start_idx=idx, timeout=10.0, reason=lambda: self._t247_result_line(idx))
-        self._wait_shell_after("[T247-RESULTADO]", idx, timeout=10.0)
+        self._wait_shell_after("[T247-RESULT]", idx, timeout=10.0)
 
     def _t247_result_line(self, idx):
         with self.log_lock:
             tail = self.log[idx:]
         m = re.search(r"\[T247-[A-Z]+\][^\r\n]*", tail)
-        return m.group(0) if m else "sin [T247-RESULTADO]"
+        return m.group(0) if m else "sin [T247-RESULT]"
 
     def _wm_terminal(self):
         """[T-111 L2] La Terminal de portix-wm es bash en un pty con un emulador VT
@@ -199,7 +199,7 @@ class DesktopMixin:
     def _recovery_reason(self, idx, extra=""):
         with self.log_lock:
             span = self.log[idx:]
-        lines = re.findall(r"\[(?:WM-RECUPERACION|WM-MENU|RECUPERACION)\][^\r\n]*", span)[-5:]
+        lines = re.findall(r"\[(?:WM-RECOVERY|WM-MENU|RECUPERACION)\][^\r\n]*", span)[-5:]
         return (extra + " | " if extra else "") + " / ".join(lines)
 
     def _wm_recovery(self):
@@ -216,22 +216,22 @@ class DesktopMixin:
         self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx, timeout=12.0)
         self.wait_for_pattern("[WM-PTY] bash listo", start_idx=idx, timeout=20.0)
         menu_failure = self._wm_menu(idx, "Consola de recuperaci")
-        self.check_pattern("[WM-RECUPERACION] consola de recuperacion listo",
+        self.check_pattern("[WM-RECOVERY] consola de recuperacion listo",
                            "WM: la fila Consola de recuperacion del menu abre /bin/recovery en su pty",
                            start_idx=idx, timeout=15.0, reason=lambda: self._recovery_reason(idx, menu_failure or ""))
         idx_o = self.get_log_len()
         self.send_raw("persistence\r")
-        self.check_pattern("[WM-RECUPERACION] > Discos:",
+        self.check_pattern("[WM-RECOVERY] > Discos:",
                            "WM: la consola de recuperacion ejecuta la orden por /dev/recovery (persistence lista los discos)",
                            start_idx=idx_o, timeout=15.0, reason=lambda: self._recovery_reason(idx_o))
         self.send_raw("exit\r")
-        self.wait_for_pattern("[WM-RECUPERACION] consola de recuperacion termino por su cuenta", start_idx=idx_o, timeout=10.0)
+        self.wait_for_pattern("[WM-RECOVERY] consola de recuperacion termino por su cuenta", start_idx=idx_o, timeout=10.0)
         idx_i = self.get_log_len()
         menu_failure = self._wm_menu(idx, "Instalar en un disco")
-        self.wait_for_pattern("[WM-RECUPERACION] > Discos:", start_idx=idx_i, timeout=15.0)
+        self.wait_for_pattern("[WM-RECOVERY] > Discos:", start_idx=idx_i, timeout=15.0)
         time.sleep(1.5)
         self.send_raw("\r")
-        self.check_pattern("[WM-RECUPERACION] > Cancelado: no se ha tocado ningun disco.",
+        self.check_pattern("[WM-RECOVERY] > Cancelado: no se ha tocado ningun disco.",
                            "WM: la fila Instalar en un disco abre el asistente: lista los discos y se cancela sin tocar ninguno",
                            start_idx=idx_i, timeout=15.0, reason=lambda: self._recovery_reason(idx_i, menu_failure or ""))
         idx_f = self.get_log_len()
@@ -241,19 +241,19 @@ class DesktopMixin:
 
     def _desktop_session(self, idx, timeout=40.0):
         """[T-112 L2] Pid de la última sesión de escritorio de init registrada desde `idx`."""
-        ok, _ = self.wait_for_pattern("[ESCRITORIO] sesion de escritorio pid=", start_idx=idx, timeout=timeout)
+        ok, _ = self.wait_for_pattern("[DESKTOP] sesion de escritorio pid=", start_idx=idx, timeout=timeout)
         if not ok:
             return None
         with self.log_lock:
             span = self.log[idx:]
-        pids = re.findall(r"\[ESCRITORIO\] sesion de escritorio pid=(\d+)", span)
+        pids = re.findall(r"\[DESKTOP\] sesion de escritorio pid=(\d+)", span)
         return int(pids[-1]) if pids else None
 
     def _console_in_front(self):
         """[T-112 L2] Ctrl+Alt+F2: el escritorio se para y la consola vuelve a la pantalla."""
         idx = self.get_log_len()
         self.qmp("human-monitor-command", {"command-line": "sendkey ctrl-alt-f2"})
-        ok, _ = self.wait_for_pattern("[ESCRITORIO] consola al frente", start_idx=idx, timeout=10.0)
+        ok, _ = self.wait_for_pattern("[DESKTOP] consola al frente", start_idx=idx, timeout=10.0)
         return ok
 
     def _record(self, label, passed, reason=""):
@@ -274,14 +274,14 @@ class DesktopMixin:
             boot = self.log[:]
         self._record("Escritorio: init lo abre al arrancar (portix-wm --session)",
                      bool(pid) and "[PORTIX-WM] sesion de escritorio de init" in boot,
-                     "no aparecio [ESCRITORIO] sesion de escritorio" if not pid else "portix-wm no dijo que era la sesion")
+                     "no aparecio [DESKTOP] sesion de escritorio" if not pid else "portix-wm no dijo que era la sesion")
         self._record("Escritorio: Ctrl+Alt+F2 lo para y la consola vuelve a la pantalla",
                      self.console_at_boot and bool(pid) and f"consola al frente; sesion pid={pid} parada" in boot,
-                     "sin [ESCRITORIO] consola al frente ... parada tras Ctrl+Alt+F2")
+                     "sin [DESKTOP] consola al frente ... parada tras Ctrl+Alt+F2")
         # Ctrl+Alt+F1: vuelve el escritorio.
         idx = self.get_log_len()
         self.qmp("human-monitor-command", {"command-line": "sendkey ctrl-alt-f1"})
-        front, _ = self.wait_for_pattern(f"[ESCRITORIO] escritorio al frente; sesion pid={pid} reanudada", start_idx=idx, timeout=10.0)
+        front, _ = self.wait_for_pattern(f"[DESKTOP] escritorio al frente; sesion pid={pid} reanudada", start_idx=idx, timeout=10.0)
         resumed, _ = self.wait_for_pattern(rf"\[JOB\] SIGCONT -> PID {pid} reanudado", start_idx=idx, timeout=3.0, regex=True)
         self._record("Escritorio: Ctrl+Alt+F1 lo reanuda (SIGCONT) con la pantalla",
                      bool(pid) and front and resumed,
@@ -307,13 +307,13 @@ class DesktopMixin:
             self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx, timeout=30.0)
             idx = self.get_log_len()
             self.send_command(f"run kill -9 {new}")
-            ok, _ = self.wait_for_pattern(f"[ESCRITORIO] la sesion de escritorio pid={new} termino", start_idx=idx, timeout=10.0)
+            ok, _ = self.wait_for_pattern(f"[DESKTOP] la sesion de escritorio pid={new} termino", start_idx=idx, timeout=10.0)
             new = self._desktop_session(idx, timeout=20.0) if ok else None
         gave_up, _ = self.wait_for_pattern("init: el escritorio fallo 3 veces en un minuto", start_idx=idx, timeout=10.0)
         time.sleep(2.0)
         with self.log_lock:
             span = self.log[idx:]
-        without_other = "[ESCRITORIO] sesion de escritorio pid=" not in span
+        without_other = "[DESKTOP] sesion de escritorio pid=" not in span
         self._record("Escritorio: tras 3 fallos en un minuto, init para y la consola avisa", gave_up and without_other,
                      "sin el aviso de init" if not gave_up else "init lo abrio una cuarta vez")
         # `desktop` en la consola: init lo intenta otra vez.
@@ -396,9 +396,9 @@ class DesktopMixin:
         en la terminal?, ¿se quedó la línea a medias?"""
         with self.log_lock:
             span = self.log[idx_t:]
-        m = re.search(r"\[WM-ENTRADA\][^\r\n]*", span)
+        m = re.search(r"\[WM-INPUT\][^\r\n]*", span)
         ready_txt = f"listo a los {t_ready:.1f} s" if ready else f"SIN 'listo' en {t_ready:.1f} s: la orden se envio igual"
-        entry = m.group(0) if m else "sin [WM-ENTRADA] (el WM no salio)"
+        entry = m.group(0) if m else "sin [WM-INPUT] (el WM no salio)"
         return f"{ready_txt}; {entry}; [FORK] tras run: {span.count('[FORK]')}"
 
     def _check_whole_serial_lines(self):

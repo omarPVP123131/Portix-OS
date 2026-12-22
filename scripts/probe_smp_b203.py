@@ -127,7 +127,7 @@ def run_in_vm(r):
         ok, ready = try_it(r, mode)
         results.append((mode, ok))
         if not ready:
-            print("[INCOMPLETA] Se omiten los casos restantes: consola ocupada o VM detenida", flush=True)
+            print("[INCOMPLETE] Se omiten los casos restantes: consola ocupada o VM detenida", flush=True)
             break
     return results, True
 
@@ -177,7 +177,7 @@ def main():
     failed = len(results) - approved
     skipped = len(MODES) - len(results)
     valid = (len(results) == len(MODES) and failed == 0 and downloaded and inspection and intact and closing_ok)
-    print(f"T-033 SMP RESULTADO: casos={len(results)}/{len(MODES)}; aprobados={approved}; fallidos={failed}; omitidos={skipped}; integridad_ext2={'PASS' if inspection else 'FAIL'}; no certifica b203", flush=True)
+    print(f"T-033 SMP RESULTADO: casos={len(results)}/{len(MODES)}; aprobados={approved}; fallidos={failed}; omitidos={skipped}; integrity_ext2={'PASS' if inspection else 'FAIL'}; no certifica b203", flush=True)
     return 0 if valid else 1
 
 

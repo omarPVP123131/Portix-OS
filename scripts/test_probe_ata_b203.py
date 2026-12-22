@@ -61,7 +61,7 @@ class Tests(unittest.TestCase):
             def poll(self): return None
         class Runner:
             def __init__(self, *args, **kw):
-                self.log, self.log_lock, self.results = "[MODO DEGRADADO]", threading.Lock(), {}
+                self.log, self.log_lock, self.results = "[DEGRADED MODE]", threading.Lock(), {}
                 self.proc = Process()
             def start_qemu(self, **kw): pass
             def close(self): raise OSError("cierre ficticio")
@@ -89,7 +89,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(classify_boot(GOOD)[:2], (True, True))
 
     def test_mode_degraded_no_is_approved(self):
-        self.assertEqual(classify_boot(GOOD + "[MODO DEGRADADO] sin raiz\n")[:2], (False, True))
+        self.assertEqual(classify_boot(GOOD + "[DEGRADED MODE] sin raiz\n")[:2], (False, True))
 
     def test_without_init_no_is_conclusive(self):
         self.assertEqual(classify_boot(GOOD.replace("[R3] init process PID=1 registered\n", ""))[:2], (False, False))

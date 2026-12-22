@@ -39,9 +39,9 @@ pub(crate) fn run(my_pid: u64) {
             true
         } else { false };
         if ok {
-            println!("[TEST 644] SIN-SUSTRATO (T-101): SHM Lifecycle Verification (sys_shmget, sys_shmat, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 644] NO-SUBSTRATE (T-101): SHM Lifecycle Verification (sys_shmget, sys_shmat, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 644] SIN-SUSTRATO (T-101): SHM Lifecycle Verification (sys_shmget, sys_shmat, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 644] NO-SUBSTRATE (T-101): SHM Lifecycle Verification (sys_shmget, sys_shmat, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
     }
 
@@ -57,9 +57,9 @@ pub(crate) fn run(my_pid: u64) {
         let _ = if semid >= 0 { portix_rt::syscall::sys_semop(semid, unlock_op.as_ptr(), 1) } else { -1 };
         let val3 = if semid >= 0 { portix_rt::syscall::sys_semctl(semid, 0, portix_rt::SEM_GETVAL, 0) } else { -1 };
         if val1 == 1 && val2 == 0 && val3 == 1 {
-            println!("[TEST 645] SIN-SUSTRATO (T-101): SEM Mutex State Machine (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 645] NO-SUBSTRATE (T-101): SEM Mutex State Machine (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 645] SIN-SUSTRATO (T-101): SEM Mutex State Machine (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", val1, val2, val3);
+            println!("[TEST 645] NO-SUBSTRATE (T-101): SEM Mutex State Machine (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", val1, val2, val3);
         }
     }
 
@@ -75,9 +75,9 @@ pub(crate) fn run(my_pid: u64) {
         let n1 = if msqid >= 0 { portix_rt::syscall::sys_msgrcv(msqid, r1.as_mut_ptr(), 1, 0, 0) } else { -1 };
         let n2 = if msqid >= 0 { portix_rt::syscall::sys_msgrcv(msqid, r2.as_mut_ptr(), 1, 0, 0) } else { -1 };
         if n1 == 1 && r1[8] == b'A' && n2 == 1 && r2[8] == b'B' {
-            println!("[TEST 646] SIN-SUSTRATO (T-101): MSG FIFO Queue Ordering (sys_msgget, sys_msgsnd, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 646] NO-SUBSTRATE (T-101): MSG FIFO Queue Ordering (sys_msgget, sys_msgsnd, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 646] SIN-SUSTRATO (T-101): MSG FIFO Queue Ordering (sys_msgget, sys_msgsnd, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {} {}]", n1, r1[8], n2, r2[8]);
+            println!("[TEST 646] NO-SUBSTRATE (T-101): MSG FIFO Queue Ordering (sys_msgget, sys_msgsnd, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {} {}]", n1, r1[8], n2, r2[8]);
         }
     }
 
@@ -105,9 +105,9 @@ pub(crate) fn run(my_pid: u64) {
         if sem >= 0 { portix_rt::syscall::sys_semctl(sem, 0, portix_rt::IPC_RMID, 0); }
         if msg >= 0 { portix_rt::syscall::sys_msgctl(msg, portix_rt::IPC_RMID, core::ptr::null_mut()); }
         if ok {
-            println!("[TEST 648] SIN-SUSTRATO (T-101): POSIX IPC Parallel Churn (sys_shmget, sys_semget, sys_msgget, sys_shmctl, sys_semctl, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 648] NO-SUBSTRATE (T-101): POSIX IPC Parallel Churn (sys_shmget, sys_semget, sys_msgget, sys_shmctl, sys_semctl, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 648] SIN-SUSTRATO (T-101): POSIX IPC Parallel Churn (sys_shmget, sys_semget, sys_msgget, sys_shmctl, sys_semctl, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", shm, sem, msg);
+            println!("[TEST 648] NO-SUBSTRATE (T-101): POSIX IPC Parallel Churn (sys_shmget, sys_semget, sys_msgget, sys_shmctl, sys_semctl, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", shm, sem, msg);
         }
     }
 
@@ -118,9 +118,9 @@ pub(crate) fn run(my_pid: u64) {
         let r3 = portix_rt::syscall::sys_msgsnd(-1, core::ptr::null(), 0, 0);
         let r4 = portix_rt::syscall::sys_shmat(-1, 0, 0);
         if r1 == -9 && r2 == -22 && r3 == -22 && (r4 as i64) == -22 {
-            println!("[TEST 649] SIN-SUSTRATO (T-101): Syscall Boundary Matrix (sys_semop, sys_msgsnd, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 649] NO-SUBSTRATE (T-101): Syscall Boundary Matrix (sys_semop, sys_msgsnd, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 649] SIN-SUSTRATO (T-101): Syscall Boundary Matrix (sys_semop, sys_msgsnd, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {} {}]", r1, r2, r3, r4);
+            println!("[TEST 649] NO-SUBSTRATE (T-101): Syscall Boundary Matrix (sys_semop, sys_msgsnd, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {} {}]", r1, r2, r3, r4);
         }
     }
 
@@ -578,9 +578,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_kexec_load(0, 0, core::ptr::null(), 0);
         if ret == 0 {
-            println!("[TEST 688] SIN-SUSTRATO (T-199): kexec_load Empty Config (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 688] NO-SUBSTRATE (T-199): kexec_load Empty Config (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 688] SIN-SUSTRATO (T-199): kexec_load Empty Config (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 688] NO-SUBSTRATE (T-199): kexec_load Empty Config (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -588,9 +588,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_kexec_load(0, 17, core::ptr::null(), 0);
         if ret == -22 {
-            println!("[TEST 689] SIN-SUSTRATO (T-199): kexec_load Bounds Check (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 689] NO-SUBSTRATE (T-199): kexec_load Bounds Check (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 689] SIN-SUSTRATO (T-199): kexec_load Bounds Check (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 689] NO-SUBSTRATE (T-199): kexec_load Bounds Check (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -598,9 +598,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_kexec_file_load(-1, -1, 0, core::ptr::null(), 0);
         if ret == -9 {
-            println!("[TEST 690] SIN-SUSTRATO (T-199): kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 690] NO-SUBSTRATE (T-199): kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 690] SIN-SUSTRATO (T-199): kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 690] NO-SUBSTRATE (T-199): kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -615,9 +615,9 @@ pub(crate) fn run(my_pid: u64) {
             -1
         };
         if ret == 0 {
-            println!("[TEST 691] SIN-SUSTRATO (T-199): kexec_file_load Descriptor Validation (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 691] NO-SUBSTRATE (T-199): kexec_file_load Descriptor Validation (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 691] SIN-SUSTRATO (T-199): kexec_file_load Descriptor Validation (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 691] NO-SUBSTRATE (T-199): kexec_file_load Descriptor Validation (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 

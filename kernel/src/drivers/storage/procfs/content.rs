@@ -71,7 +71,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             use core::sync::atomic::Ordering;
             use crate::arch::smp;
             let mut s = String::new();
-            let _ = write!(s, "nucleos_madt: {}\nnucleos_en_linea: {}\nnucleos_planificables: {}\nmadt: 0x{:x}\nlapic_base: 0x{:x}\napic_id_bsp: {}\n",
+            let _ = write!(s, "cores_madt: {}\nnucleos_en_line: {}\nnucleos_planificables: {}\nmadt: 0x{:x}\nlapic_base: 0x{:x}\napic_id_bsp: {}\n",
                 smp::madt_cores(), smp::cores_online(), smp::cpu_count(),
                 smp::madt_phys(), smp::lapic_phys_base(), smp::apic_id_bsp());
             // [2.2.0] CR0 de cada CPU al arrancar (bit 30 CD / 29 NW = sin caché).
@@ -82,24 +82,24 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             }
             let _ = write!(s, "\nerms: {}\n", crate::arch::isr_handlers::erms() as u8);
             let reason = smp::single_core_reason();
-            if !reason.is_empty() { let _ = write!(s, "un_nucleo: {}\n", reason); }
+            if !reason.is_empty() { let _ = write!(s, "un_kernel: {}\n", reason); }
             let (tlb_env, tlb_ack, tlb_missing) = smp::tlb_stats();
             {
                 use core::sync::atomic::Ordering as O;
                 let site = crate::time::pit::IRQ0_SITE.load(O::Relaxed);
-                let _ = write!(s, "irq0_perdidos: {} irq0_peor_hueco_us: {} irq0_sitio: pid {} syscall {} rip {:#x}\n",
+                let _ = write!(s, "irq0_lost: {} irq0_worst_gap_us: {} irq0_spot: pid {} syscall {} rip {:#x}\n",
                     crate::time::pit::IRQ0_LOST.load(O::Relaxed), crate::time::pit::IRQ0_WORST_GAP_US.load(O::Relaxed),
                     site >> 32, site & 0xFFFF_FFFF, crate::time::pit::IRQ0_SITE_RIP.load(O::Relaxed));
                 // [T-026] ¿El peor hueco cayó dentro de un syscall con IF=0
                 // (culpa del núcleo) o fuera (el anfitrión no dio CPU al vCPU)?
                 let inside = crate::time::pit::IRQ0_GAP_INSIDE.load(O::Relaxed);
-                let _ = write!(s, "irq0_hueco_tick: {}\n", crate::time::pit::IRQ0_GAP_TICK.load(O::Relaxed));
-                let _ = write!(s, "irq0_reinyectados: {}\n", crate::time::pit::IRQ0_REINYECTADOS.load(O::Relaxed));
-                let _ = write!(s, "irq0_hueco_dentro: {} irq0_hueco_ventana_us: {}\n",
-                    if inside == u64::MAX { "sin_medir" } else if inside == 1 { "1" } else { "0" },
+                let _ = write!(s, "irq0_gap_tick: {}\n", crate::time::pit::IRQ0_GAP_TICK.load(O::Relaxed));
+                let _ = write!(s, "irq0_reinjected: {}\n", crate::time::pit::IRQ0_REINYECTADOS.load(O::Relaxed));
+                let _ = write!(s, "irq0_gap_inside: {} irq0_gap_window_us: {}\n",
+                    if inside == u64::MAX { "without_measure" } else if inside == 1 { "1" } else { "0" },
                     crate::time::pit::IRQ0_GAP_WINDOW_US.load(O::Relaxed));
                 let nr_abi = crate::time::pit::WORST_WINDOW_NR.load(O::Relaxed);
-                let _ = write!(s, "ventanas_if0: abiertas {} peor_us {} pid {} abi {} nr {} a1 {:#x} a2 {:#x} a3 {:#x} cpu {} rip_in {:#x} rip_out {:#x}\n",
+                let _ = write!(s, "windows_if0: abiertas {} worst_us {} pid {} abi {} nr {} a1 {:#x} a2 {:#x} a3 {:#x} cpu {} rip_in {:#x} rip_out {:#x}\n",
                     crate::time::pit::WINDOWS_TOTAL.load(O::Relaxed),
                     crate::time::pit::WORST_WINDOW_US.load(O::Relaxed),
                     crate::time::pit::WORST_WINDOW_PID.load(O::Relaxed),
@@ -114,7 +114,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             }
             {
                 use core::sync::atomic::Ordering as O;
-                let _ = write!(s, "respiros: abiertos {} saltados_irqsave {} peor_tramo_us {} en {}:{} peor_intervalo_us {} shootdowns_ahorrados_en_lote {}\n",
+                let _ = write!(s, "respiros: abiertos {} saltados_irqsave {} worst_span_us {} en {}:{} worst_interval_us {} shootdowns_saved_en_batch {}\n",
                     crate::mem::paging::BREATHERS_OPENED.load(O::Relaxed), crate::mem::paging::RESPIROS_SALTADOS.load(O::Relaxed),
                     crate::mem::paging::BREATHER_WORST_US.load(O::Relaxed), crate::mem::paging::breather_worst_file(),
                     crate::mem::paging::BREATHER_WORST_LINE.load(O::Relaxed), crate::mem::paging::BREATHER_WORST_INTERVAL_US.load(O::Relaxed), crate::mem::paging::TLB_BATCHES_SAVED.load(O::Relaxed));
@@ -124,11 +124,11 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 // encontró la entrada cambiada por otra CPU y rehízo la decisión.
                 let _ = write!(s, "pte: carreras {}\n",
                     crate::mem::paging::PTE_RACES.load(core::sync::atomic::Ordering::Relaxed));
-                let _ = write!(s, "pte: tabla_peor_ciclos {}\n",
+                let _ = write!(s, "pte: table_worst_cycles {}\n",
                     crate::mem::paging::PTE_TABLE_WORST_CYCLES.load(core::sync::atomic::Ordering::Relaxed));
-                let _ = write!(s, "pte: cerrojo rama_peor {}\n",
+                let _ = write!(s, "pte: cerrojo branch_worst {}\n",
                     crate::mem::paging::PTE_LOCK_BRANCH.load(core::sync::atomic::Ordering::Relaxed));
-                let _ = write!(s, "pte: cerrojo veces {} peor_ciclos {}\n",
+                let _ = write!(s, "pte: cerrojo veces {} worst_cycles {}\n",
                     crate::mem::paging::PTE_LOCK_COUNT.load(core::sync::atomic::Ordering::Relaxed),
                     crate::mem::paging::PTE_LOCK_WORST_CYCLES.load(core::sync::atomic::Ordering::Relaxed));
                 let _ = write!(s, "pte: materializadas {} ya_materializadas {}\n",
@@ -136,14 +136,14 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     crate::mem::paging::PTE_ALREADY_MATERIALIZED.load(core::sync::atomic::Ordering::Relaxed));
                 // [2.2.0] Invalidaciones de un espacio AJENO cargado en otra CPU
                 // (process_vm_writev, ptrace, swap): antes se omitían.
-                let _ = write!(s, "tlb_ajenas: {}\n",
+                let _ = write!(s, "tlb_foreign: {}\n",
                     crate::mem::paging::TLB_FOREIGN.load(core::sync::atomic::Ordering::Relaxed));
             }
             {
                 // [T-015] Sueños: cuántos, cuántos volvieron antes de tiempo y por
                 // cuánto. Un retorno corto sin señal no tiene excusa POSIX.
                 use core::sync::atomic::Ordering as O;
-                let _ = write!(s, "suenos: totales {} cortos {} con_senal {} con_switch {} peor_deficit_ticks {}\n",
+                let _ = write!(s, "suenos: totales {} cortos {} with_signal {} with_switch {} worst_deficit_ticks {}\n",
                     crate::syscall::SLEEPS.load(O::Relaxed),
                     crate::syscall::SHORT_SLEEPS.load(O::Relaxed),
                     crate::syscall::SLEEPS_WITH_SIGNAL.load(O::Relaxed),
@@ -156,7 +156,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 // y comprobar que el reloj avanza lo que debe. Si no avanza, la
                 // espera colgada no es de la syscall, es del reloj.
                 use core::sync::atomic::Ordering as O;
-                let _ = write!(s, "reloj: ticks {} ultimo_barrido {} llamadas {} sin_cerrojo {} seguidos_sin_cerrojo {} despertados {} atascada {} peor_seguidos {} peor_hueco {} huecos_20 {} huecos_100 {}\n",
+                let _ = write!(s, "reloj: ticks {} last_sweep {} llamadas {} without_lock {} followed_without_lock {} despertados {} atascada {} worst_followed {} worst_gap {} gaps_20 {} gaps_100 {}\n",
                     crate::time::pit::ticks(),
                     crate::process::scheduler::WAKE_LAST_OK.load(O::Relaxed),
                     crate::process::scheduler::WAKE_CALLS.load(O::Relaxed),
@@ -168,7 +168,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     crate::process::scheduler::WAKE_WORST_GAP_TICKS.load(O::Relaxed),
                     crate::process::scheduler::WAKE_GAPS_20.load(O::Relaxed),
                     crate::process::scheduler::WAKE_GAPS_100.load(O::Relaxed));
-                let _ = write!(s, "rodaja: fin {} sin_cerrojo {} sin_otro {} agotada_en_nucleo {} cedida_al_volver {} reintentos {} migraciones_a_ocioso {}\n",
+                let _ = write!(s, "rodaja: fin {} without_lock {} without_other {} exhausted_in_kernel {} cedida_al_return {} reintentos {} migrations_a_idle {}\n",
                     crate::process::scheduler::SLICE_END.load(O::Relaxed),
                     crate::process::scheduler::SLICE_WITHOUT_LOCK.load(O::Relaxed),
                     crate::process::scheduler::SLICE_WITHOUT_OTHER.load(O::Relaxed),
@@ -180,25 +180,25 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             {
                 use core::sync::atomic::Ordering as O;
                 let p = &crate::syscall::MMAP_PROFILE;
-                let _ = write!(s, "mmap_perfil_mciclos: pte_cruda {} mprotect {} cero {} alloc {} map {} sustituidas {} nuevas {}\n",
+                let _ = write!(s, "mmap_profile_mciclos: pte_raw {} mprotect {} cero {} alloc {} map {} sustituidas {} nuevas {}\n",
                     p[0].load(O::Relaxed) / 1_000_000, p[1].load(O::Relaxed) / 1_000_000, p[2].load(O::Relaxed) / 1_000_000,
                     p[3].load(O::Relaxed) / 1_000_000, p[4].load(O::Relaxed) / 1_000_000, p[5].load(O::Relaxed), p[6].load(O::Relaxed));
             }
             {
                 use core::sync::atomic::Ordering as O;
                 let p = &crate::mem::frame_alloc::PROFILE;
-                let _ = write!(s, "marcos_perfil_mciclos: cerrojo {} recorrido {} limpiar {} palabras {}\n",
+                let _ = write!(s, "frames_profile_mciclos: cerrojo {} recorrido {} limpiar {} palabras {}\n",
                     p[0].load(O::Relaxed) / 1_000_000, p[1].load(O::Relaxed) / 1_000_000, p[2].load(O::Relaxed) / 1_000_000, p[3].load(O::Relaxed));
             }
             {
                 use core::sync::atomic::Ordering as O;
-                let _ = write!(s, "mmap_fichero_perezoso: tramos_vivos {} registrados {} paginas_desde_fichero {} bytes {} rellenos_fallidos {} rellenos_aplazados {}\n",
+                let _ = write!(s, "mmap_lazy_file: spans_alive {} registrados {} pages_from_file {} bytes {} fills_failed {} fills_deferred {}\n",
                     crate::mem::vmas::live_count(), crate::mem::vmas::VMAS_REGISTERED.load(O::Relaxed),
                     crate::mem::vmas::PAGES_FROM_FILE.load(O::Relaxed), crate::mem::vmas::BYTES_FROM_FILE.load(O::Relaxed),
                     crate::mem::vmas::FAILED_FILLS.load(O::Relaxed), crate::mem::vmas::DEFERRED_FILLS.load(O::Relaxed));
             }
             let (tlb_late_count, tlb_worst) = smp::tlb_late();
-            let _ = write!(s, "tlb_shootdowns: {} acuses: {} sin_acuse: {} fallos_pf_espurios: {} acuses_tardios: {} peor_acuse_us: {}\n", tlb_env, tlb_ack, tlb_missing,
+            let _ = write!(s, "tlb_shootdowns: {} acuses: {} without_ack: {} failures_pf_spurious: {} acks_late: {} worst_ack_us: {}\n", tlb_env, tlb_ack, tlb_missing,
                 crate::mem::paging::SPURIOUS_FAULTS.load(core::sync::atomic::Ordering::Relaxed), tlb_late_count, tlb_worst);
             // [T-025 E3d] Cerrojo grande del núcleo: tomas y veces que una CPU esperó a otra.
             // [2.2.0] Reservas y liberaciones del montículo del núcleo desde el
@@ -206,36 +206,36 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             let _ = write!(s, "heap: reservas {} liberaciones {}\n",
                 crate::mem::allocator::ALLOC_STATS.total_allocs.load(core::sync::atomic::Ordering::Relaxed),
                 crate::mem::allocator::ALLOC_STATS.total_frees.load(core::sync::atomic::Ordering::Relaxed));
-            let _ = write!(s, "cerrojo_grande: tomas {} esperas {}\n",
+            let _ = write!(s, "lock_big: tomas {} esperas {}\n",
                 crate::arch::bkl::ACQUIRES.load(core::sync::atomic::Ordering::Relaxed),
                 crate::arch::bkl::WAITS.load(core::sync::atomic::Ordering::Relaxed));
             // [2.2.0] stat/open/read/close intentados sin el cerrojo grande.
-            let _ = write!(s, "intentos_sin_cerrojo_grande: {} abortados {}\n",
+            let _ = write!(s, "attempts_without_big_lock: {} abortados {}\n",
                 crate::arch::bkl::RESOLVED_ATTEMPTS.load(core::sync::atomic::Ordering::Relaxed),
                 crate::arch::bkl::ABORTED_ATTEMPTS.load(core::sync::atomic::Ordering::Relaxed));
             {
                 let d = |i: usize| crate::mem::paging::FAST_DISCARDS[i].load(core::sync::atomic::Ordering::Relaxed);
                 // Tamaño de las tablas que recorren munmap y exit (diagnóstico).
-                let _ = write!(s, "tablas: marcos_rastreados {} paginas_memfd {} shared_mmaps {} vmas {} pt_vacias_liberadas {} pt_vacias_retenidas {} pt_nuevas_sin_invalidar {}\n",
+                let _ = write!(s, "tablas: frames_traced {} pages_memfd {} shared_mmaps {} vmas {} pt_empty_released {} pt_empty_retained {} pt_new_without_invalidate {}\n",
                     crate::mem::frames::snapshot().0, crate::mem::shared_pages::snapshot().0,
                     crate::syscall::live_shared_mmaps(), crate::mem::vmas::live_count(),
                     crate::mem::paging::EMPTY_TABLES_FREED.load(core::sync::atomic::Ordering::Relaxed),
                     crate::mem::paging::EMPTY_TABLES_KEPT.load(core::sync::atomic::Ordering::Relaxed),
                     crate::mem::paging::NEW_TABLES_WITHOUT_INVALIDATE.load(core::sync::atomic::Ordering::Relaxed));
-                let _ = write!(s, "fallos_sin_cerrojo_grande: {} descartes: otra {} fichero {} vma_ocupada {} sin_marco {} pte_ocupado {} reintentos {} tlb_evitadas {}\n",
+                let _ = write!(s, "failures_without_big_lock: {} descartes: otra {} fichero {} vma_occupied {} without_frame {} pte_occupied {} reintentos {} tlb_avoided {}\n",
                     crate::mem::paging::FAULTS_WITHOUT_BIG_LOCK.load(core::sync::atomic::Ordering::Relaxed),
                     d(0), d(1), d(2), d(3), d(4),
                     crate::mem::paging::RETRIED_FAULTS.load(core::sync::atomic::Ordering::Relaxed),
                     crate::mem::paging::INVALIDATIONS_AVOIDED.load(core::sync::atomic::Ordering::Relaxed));
                 // [2.2.0] Fallos COW sin el cerrojo grande y por qué no fueron.
                 let c = |i: usize| crate::mem::paging::COW_FAST_DISCARDS[i].load(core::sync::atomic::Ordering::Relaxed);
-                let _ = write!(s, "cow_sin_cerrojo_grande: {} descartes: otra {} cuenta_con_cerrojo {} otra_cpu {} sin_marco {} pte_ocupado {} carrera {}\n",
+                let _ = write!(s, "cow_without_big_lock: {} descartes: otra {} count_with_lock {} other_cpu {} without_frame {} pte_occupied {} carrera {}\n",
                     crate::mem::paging::COW_WITHOUT_BIG_LOCK.load(core::sync::atomic::Ordering::Relaxed),
                     c(0), c(1), c(2), c(3), c(4), c(5));
             }
             // [T-025 E3a] GS por CPU: lecturas de `percpu::actual()` sin GS válido
             // (debe ser 0 tras el arranque; las del arranque temprano se descuentan en la sonda).
-            let _ = write!(s, "gs_invalido: {} cpu_actual: {} ultimo_gs: {:#x} p: {:#x} apic: {} rsp: {:#x}\n",
+            let _ = write!(s, "gs_invalid: {} cpu_actual: {} last_gs: {:#x} p: {:#x} apic: {} rsp: {:#x}\n",
                 crate::arch::percpu::GS_INVALID.load(core::sync::atomic::Ordering::Relaxed),
                 crate::arch::percpu::current_index(),
                 crate::arch::percpu::GS_INVALID_LAST.load(core::sync::atomic::Ordering::Relaxed),
@@ -245,10 +245,10 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             for i in 0..smp::MAX_CORES {
                 let n = &smp::CORES[i];
                 if !n.present_in_madt.load(Ordering::SeqCst) && !n.es_bsp.load(Ordering::SeqCst) { continue; }
-                let _ = write!(s, "nucleo {} apic {} visto {} {} ipi_recibidas {}",
+                let _ = write!(s, "nucleo {} apic {} visto {} {} ipi_received {}",
                     i, n.apic_id.load(Ordering::SeqCst),
                     n.apic_id_seen.load(Ordering::SeqCst) as i32,
-                    if n.es_bsp.load(Ordering::SeqCst) { "bsp" } else if n.online.load(Ordering::SeqCst) { "en_linea" } else { "apagado" },
+                    if n.es_bsp.load(Ordering::SeqCst) { "bsp" } else if n.online.load(Ordering::SeqCst) { "online" } else { "apagado" },
                     n.ipi_received.load(Ordering::SeqCst));
                 // [E3b] TSS propia por CPU: dirección distinta por núcleo y `tr` = 0x28 cargado.
                 let _ = write!(s, " tss {:#x}", crate::arch::idt::tss_address(i));
@@ -257,7 +257,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 }
                 if n.online.load(Ordering::SeqCst) && !n.es_bsp.load(Ordering::SeqCst) {
                     let (a, d, ok) = smp::test_ipi(i);
-                    let _ = write!(s, " ipi_prueba {} -> {} {}", a, d, if ok { "OK" } else { "FALLO" });
+                    let _ = write!(s, " ipi_test {} -> {} {}", a, d, if ok { "OK" } else { "FALLO" });
                     let tr = smp::tr_en_ap(i);
                     let _ = write!(s, " tr {:#x} {}", tr, if tr == crate::arch::idt::TSS_SEL { "OK" } else { "FALLO" });
                     // [E3b] Temporizador LAPIC del AP a 100 Hz frente al PIT del BSP
@@ -270,7 +270,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     // verdad desde que arrancó el temporizador. Si `pit` < `tsc` el BSP perdió
                     // interrupciones del PIT (IF=0 demasiado tiempo), no es culpa del LAPIC: el
                     // veredicto `reloj` compara el LAPIC con el TSC; la pérdida del PIT se
-                    // publica aparte (`pit_perdidos`) para cazarla, no para esconderla.
+                    // publica aparte (`pit_lost`) para cazarla, no para esconderla.
                     let hz = crate::time::pit::tsc_hz_estimate();
                     let tsc_d = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(n.tsc_at_boot.load(Ordering::SeqCst));
                     let tsc = if hz > 0 { tsc_d / (hz / 100).max(1) } else { 0 };
@@ -281,14 +281,14 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     // respuesta» buscaba la cadena `FALLO` en TODO el bloque de
                     // `/proc/smp`, así que un desvío del temporizador LAPIC la
                     // hacía fallar aunque no hubiera ninguna IPI perdida
-                    // (`ipi_received` avanzando 134/136/140 y `ipi_prueba` OK).
+                    // (`ipi_received` avanzando 134/136/140 y `ipi_test` OK).
                     // Dos defectos distintos no deben compartir una sola palabra:
                     // la prueba de IPIs vuelve a medir sólo IPIs.
-                    // [T-027] `lapic_perdidos`: ticks del LAPIC que no se entregaron y
+                    // [T-027] `lapic_lost`: ticks del LAPIC que no se entregaron y
                     // se compensaron con el TSC. Debe ser 0 cuando la tolerancia es OK y
                     // explica el desvío cuando no lo es; sin este número el desvío no
                     // se puede atribuir a pérdida de interrupciones o a mala medida.
-                    let _ = write!(s, " ticks_lapic {} pit {} tsc {} pit_perdidos {} lapic_perdidos {} periodo {} reloj {}",
+                    let _ = write!(s, " ticks_lapic {} pit {} tsc {} pit_lost {} lapic_lost {} periodo {} reloj {}",
                         lapic, pit, tsc, tsc.saturating_sub(pit),
                         crate::arch::smp::LAPIC_TICKS_LOST.load(Ordering::SeqCst),
                         n.lapic_period.load(Ordering::SeqCst), if clock_ok { "OK" } else { "fuera" });
@@ -314,7 +314,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 let _ = write!(s, "nucleo {} ok {} errores {}\n", i, r.ok_per_core[i], r.err_per_core[i]);
                 errors += r.err_per_core[i];
             }
-            let _ = write!(s, "contador: {} esperado: {}\nmarcos_libres: {} -> {}\nsin_respuesta: {}\ntlb_shootdown: {}\n",
+            let _ = write!(s, "contador: {} esperado: {}\nmarcos_free: {} -> {}\nsin_response: {}\ntlb_shootdown: {}\n",
                 r.counter, r.expected_counter, r.free_before, r.free_after, r.unresponsive,
                 if r.tlb_ok { "acusado" } else { "SIN ACUSE" });
             let ok = errors == 0 && r.counter == r.expected_counter && r.free_before == r.free_after

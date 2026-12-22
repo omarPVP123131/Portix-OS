@@ -206,7 +206,7 @@ fn leader_asleep(code: i32) -> ! {
         eprintln!("[T034-ERROR] no se prepararon los dos hilos");
         process::exit(97);
     }
-    println!("[T034-LIDER] exit(2) antes del cierre del grupo");
+    println!("[T034-LEADER] exit(2) antes del cierre del grupo");
     let _ = io::stdout().flush();
     // syscall 60 termina sólo el hilo actual, sin desenrollar marcos Rust.
     unsafe { syscall(60, 0); }
@@ -230,10 +230,10 @@ fn test_wait(code: i32, asleep: bool) -> bool {
     let returned = unsafe { waitpid(child, &mut status, 0) };
     let ok = returned == child && status == expected;
     if asleep {
-        println!("[T034-WAIT-DORMIDO] hijo={child} code={code} esperado={expected} observado={status} pid_correcto={} {}",
+        println!("[T034-WAIT-SLEEPING] hijo={child} code={code} esperado={expected} observado={status} pid_correct={} {}",
                  returned == child, if ok { "OK" } else { "FALLO" });
     } else {
-        println!("[T034-WAIT] code={code} esperado={expected} observado={status} pid_correcto={} {}",
+        println!("[T034-WAIT] code={code} esperado={expected} observado={status} pid_correct={} {}",
                  returned == child, if ok { "OK" } else { "FALLO" });
     }
     ok
@@ -258,7 +258,7 @@ fn test_sigkill_real() -> bool {
     let mut status = -1;
     let returned = unsafe { waitpid(child, &mut status, 0) };
     let ok = ready && sent && returned == child && status == 9;
-    println!("[T034-SIGKILL] esperado=9 observado={status} pid_correcto={} {}",
+    println!("[T034-SIGKILL] esperado=9 observado={status} pid_correct={} {}",
              returned == child, if ok { "OK" } else { "FALLO" });
     ok
 }
@@ -271,7 +271,7 @@ extern "C" fn ap_victim(_: *mut std::ffi::c_void) -> *mut std::ffi::c_void {
         eprintln!("[T034-ERROR] la víctima no ejecuta en CPU 1: {cpu}");
         process::exit(97);
     }
-    println!("[T034-VICTIMA] hilo activo en CPU 1");
+    println!("[T034-VICTIM] hilo activo en CPU 1");
     let _ = io::stdout().flush();
     AP_VICTIM_READY.store(true, Ordering::SeqCst);
     loop { thread::sleep(Duration::from_secs(1)); }
@@ -297,7 +297,7 @@ fn prepare_victim(fd: i32) -> ! {
         process::exit(95);
     }
     unsafe { close(fd); }
-    println!("[T034-VICTIMA] líder llama exit(2) con hilos vivos");
+    println!("[T034-VICTIM] líder llama exit(2) con hilos vivos");
     let _ = io::stdout().flush();
     unsafe { syscall(60, 0); }
     eprintln!("[T034-ERROR] exit(2) de víctima volvió");
@@ -326,7 +326,7 @@ fn test_sigkill_threads() -> bool {
     // El verificador comprueba también la traza del núcleo que confirma que
     // el líder había salido antes de que se recoja su estado.
     thread::sleep(Duration::from_millis(500));
-    println!("[T034-PADRE] SIGKILL a hijo={child}");
+    println!("[T034-PARENT] SIGKILL a hijo={child}");
     let _ = io::stdout().flush();
     let sent = unsafe { kill(child, 9) } == 0;
     let mut status = -1;
@@ -334,7 +334,7 @@ fn test_sigkill_threads() -> bool {
     let rc_exists = unsafe { kill(child, 0) };
     let no_process = rc_exists == -1 && io::Error::last_os_error().raw_os_error() == Some(3);
     let ok = ready && sent && returned == child && status == 9 && no_process;
-    println!("[T034-SIGKILL-HILOS] hijo={child} listo={ready} envio={sent} esperado=9 observado={status} pid_correcto={} sin_proceso={no_process} {}",
+    println!("[T034-SIGKILL-THREADS] hijo={child} listo={ready} envio={sent} esperado=9 observado={status} pid_correct={} no_process={no_process} {}",
              returned == child, if ok { "OK" } else { "FALLO" });
     ok
 }

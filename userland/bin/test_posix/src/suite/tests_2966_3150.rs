@@ -26,7 +26,7 @@ pub(crate) fn run() {
         if f == 0 {
             println!("[TEST 2966] ptrace_traceme: el hijo se declara trazable por su padre con 0 y un segundo TRACEME da EPERM");
         } else {
-            println!("[TEST 2966] FAIL: traceme fallos_hijo={} (1 el primero fallo, 2 el segundo no dio EPERM)", f);
+            println!("[TEST 2966] FAIL: traceme failures_child={} (1 el primero fallo, 2 el segundo no dio EPERM)", f);
         }
     }
 
@@ -120,7 +120,7 @@ pub(crate) fn run() {
         if at == 0 && co == 0 && one == -1 && st == 0 {
             println!("[TEST 2973] ptrace_cont: el hijo enganchado sigue con 0; sobre el pid 1, EPERM");
         } else {
-            println!("[TEST 2973] FAIL: attach={} cont_hijo={} cont_pid1={} status={:#x}", at, co, one, st);
+            println!("[TEST 2973] FAIL: attach={} cont_child={} cont_pid1={} status={:#x}", at, co, one, st);
         }
     }
 
@@ -264,7 +264,7 @@ pub(crate) fn run() {
         if failures == 0 {
             println!("[TEST 2993] tras borrar /tmp/sh_symlink, lstat da ENOENT y su destino /bin/sh sigue ahi como fichero regular");
         } else {
-            println!("[TEST 2993] FAIL: fallos_sonda={:#x} (bits: 0 el enlace sigue, 1 /bin/sh no esta o no es regular)", failures);
+            println!("[TEST 2993] FAIL: failures_probe={:#x} (bits: 0 el enlace sigue, 1 /bin/sh no esta o no es regular)", failures);
         }
     }
 
@@ -362,7 +362,7 @@ pub(crate) fn run() {
             if failures & (mask | 1) == 0 {
                 println!("[TEST {}] {}", n, ok_text);
             } else {
-                println!("[TEST {}] FAIL: fallos_sonda={:#x} (bits: 0 imagenes, 1 ext2 limpio, 2 ext2 con errores, 3 FAT32 coherente, 4 FAT32 incoherente, 5 fsck -n, 6 ni ext2 ni FAT32)", n, failures);
+                println!("[TEST {}] FAIL: failures_probe={:#x} (bits: 0 imagenes, 1 ext2 limpio, 2 ext2 con errores, 3 FAT32 coherente, 4 FAT32 incoherente, 5 fsck -n, 6 ni ext2 ni FAT32)", n, failures);
             }
         };
         report(3057, (1 << 3) | (1 << 4), "fsck valida el sector de arranque FAT32: coherente da rc 0 y con 3 sectores por cluster da INCOHERENTE y rc 4");
@@ -700,7 +700,7 @@ pub(crate) fn run() {
         if addr > 0 && r0 == 0 && r3 == 0 && r4 == 0 && then_buf == 0 && rbad == -22 {
             println!("[TEST 3148] sys_madvise: normal y willneed aceptados, dontneed descarta la pagina (relee 0), consejo invalido EINVAL");
         } else {
-            println!("[TEST 3148] madvise failed: {} {} {} tras_dontneed={:#x} {}", r0, r3, r4, then_buf, rbad);
+            println!("[TEST 3148] madvise failed: {} {} {} after_dontneed={:#x} {}", r0, r3, r4, then_buf, rbad);
         }
     }
 
@@ -743,7 +743,7 @@ pub(crate) fn run() {
                 && portix_rt::process::wexitstatus(st) == 3 && from_child == 0x0FED_CBA9_8765_4321 {
                 println!("[TEST 3150] map_shared | map_anonymous shared memory allocation verified");
             } else {
-                println!("[TEST 3150] shared memory mismatch: val={:#x} del_hijo={:#x} hijo={} st={:#x}", val, from_child, child, st);
+                println!("[TEST 3150] shared memory mismatch: val={:#x} of_child={:#x} hijo={} st={:#x}", val, from_child, child, st);
             }
         } else {
             println!("[TEST 3150] map_shared | map_anonymous mmap failed: {}", addr);

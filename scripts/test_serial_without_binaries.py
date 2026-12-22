@@ -20,7 +20,7 @@ que el defecto puede volver:
 1. Un punto de escritura nuevo que mande memoria cruda al puerto serie sin
    codificar (el `write_bytes_raw` de `serial.rs` y sus llamadores).
 2. Que se pierda alguna de las salvaguardas que hoy lo impiden: el aviso
-   `[SERIE-BULTO]` para escrituras >= 256 B, el limite de tamano del hexdump,
+   `[SERIAL-BULK]` para escrituras >= 256 B, el limite de tamano del hexdump,
    o la sustitucion por `.` de los bytes no imprimibles.
 
 La medicion real sobre la serie capturada de una pasada completa vive en
@@ -56,8 +56,8 @@ class TransportSafeguards(unittest.TestCase):
         caceria como la que costo este ticket.
         """
         self.assertIn(
-            "SERIE-BULTO", self.serial,
-            "desaparecio el aviso [SERIE-BULTO] que identifica los volcados",
+            "SERIAL-BULK", self.serial,
+            "desaparecio el aviso [SERIAL-BULK] que identifica los volcados",
         )
         self.assertIn(
             "s.len() >= 256", self.serial,
@@ -146,7 +146,7 @@ class MeasurementRealSerial(unittest.TestCase):
 
     CANDIDATES = (
         ROOT / "build/headless_serial.log",
-        Path("/home/user/serial_integro.log"),
+        Path("/home/user/serial_whole.log"),
     )
 
     def _capture(self):

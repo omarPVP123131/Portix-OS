@@ -9,7 +9,7 @@
 # probe_gui_linux_ecosystem.py, pasos 0-8). Las capturas, el serie y el log
 # quedan en build/sonda-gui/, que el workflow sube como artefacto.
 #
-# Se lee sin token: cada [MEDICION], [SCREENSHOT] y el [RESUMEN ECOSISTEMA] van
+# Se lee sin token: cada [MEASURE], [SCREENSHOT] y el [RESUMEN ECOSISTEMA] van
 # como anotación y al resumen del paso. Sale con != 0 si la sonda falla, si se
 # corta por el límite o si una captura falta o no muestra nada
 # (scripts/capture_png.py).
@@ -18,28 +18,28 @@ limit=${1:-270m}
 out_dir=build/sonda-gui
 mkdir -p "$out_dir"
 log="$out_dir/sonda.log"
-echo "::notice title=sonda gui::límite $limit; imagen build/dist/portix.img"
+echo "::notice title=gui probe::límite $limit; imagen build/dist/portix.img"
 timeout --signal=INT --kill-after=60s "$limit" \
   python3 -u scripts/probe_gui_linux_ecosystem.py --img build/dist/portix.img \
   --cache-local --evidence build/sonda-gui 2>&1 | tee "$log"
 rc=${PIPESTATUS[0]}
-[ "$rc" = 124 ] && echo "::error title=sonda gui::cortada por el límite de $limit"
+[ "$rc" = 124 ] && echo "::error title=gui probe::cortada por el límite de $limit"
 
 clean=$(sed 's/\x1b\[[0-9;]*m//g' "$log")
 # Hasta 10 anotaciones de cada nivel por paso: las mediciones como notice, el
 # resumen y las capturas aparte.
-grep -a "^\[IMG-SHA256\]\|^\[MEDICION" <<<"$clean" | head -n 9 | while IFS= read -r l; do
-  l=${l//%/%25}; echo "::notice title=sonda gui (medición)::${l:0:400}"
+grep -a "^\[IMG-SHA256\]\|^\[MEASURE" <<<"$clean" | head -n 9 | while IFS= read -r l; do
+  l=${l//%/%25}; echo "::notice title=gui probe (medición)::${l:0:400}"
 done
-summary=$(grep -a "^\[RESUMEN ECOSISTEMA\]" <<<"$clean" | tail -1)
-echo "::notice title=sonda gui (resumen)::${summary:-sin resumen: la sonda no llegó al final} (rc=$rc)"
+summary=$(grep -a "^\[SUMMARY ECOSYSTEM\]" <<<"$clean" | tail -1)
+echo "::notice title=gui probe (resumen)::${summary:-sin resumen: la sonda no llegó al final} (rc=$rc)"
 # Avisos (máx. ~10): las capturas y lo que la sonda copia del invitado
 # sangrado («  [ECO-BUILD…», «  error:», NEEDED…).
 grep -a "^\[SCREENSHOT\]" <<<"$clean" | head -n 5 | while IFS= read -r l; do
-  l=${l//%/%25}; echo "::warning title=sonda gui (captura)::${l:0:300}"
+  l=${l//%/%25}; echo "::warning title=gui probe (captura)::${l:0:300}"
 done
 grep -a "^  .*\(\[ECO-BUILD\|\[GUI-BUILD\|error:\|Error\|FAILED\)" <<<"$clean" | head -n 4 | while IFS= read -r l; do
-  l=${l//%/%25}; echo "::warning title=sonda gui (invitado)::${l:0:400}"
+  l=${l//%/%25}; echo "::warning title=gui probe (invitado)::${l:0:400}"
 done
 # Errores (máx. ~10): los [FAIL] y cada bloque [DIAG …] con su contenido (las
 # líneas que lo siguen), troceado: sin token es lo único que permite saber por
@@ -53,7 +53,7 @@ def esc(x):
 errores = 0
 for l in lineas:
     if l.startswith("[FAIL]") and errores < 2:
-        print(f"::error title=sonda gui (fallo)::{esc(l[:300])}")
+        print(f"::error title=gui probe (fallo)::{esc(l[:300])}")
         errores += 1
 SIGUIENTE = re.compile(r"^\[(MEDICION|PASS|FAIL|SCREENSHOT|RESUMEN|INFO|IMG-SHA256|DIAG)")
 for i, l in enumerate(lineas):
@@ -70,21 +70,21 @@ for i, l in enumerate(lineas):
     for n, trozo in enumerate(trozos, 1):
         if errores >= 7:
             break
-        print(f"::error title=sonda gui ({l[1:].split(']')[0].lower()} {n}/{len(trozos)})::{esc(trozo)}")
+        print(f"::error title=gui probe ({l[1:].split(']')[0].lower()} {n}/{len(trozos)})::{esc(trozo)}")
         errores += 1
 PY
 
 python3 scripts/capture_png.py build/sonda-gui > "$out_dir/capturas.txt" 2>&1
 rc_cap=$?
 cat "$out_dir/capturas.txt"
-capture_failures=$(grep -a "FALLO" "$out_dir/capturas.txt" | sed 's/^\[CAPTURA\] //' | paste -sd ';' -)
-[ -n "$capture_failures" ] && echo "::error title=sonda gui (capturas)::${capture_failures:0:900}"
+capture_failures=$(grep -a "FALLO" "$out_dir/capturas.txt" | sed 's/^\[CAPTURE\] //' | paste -sd ';' -)
+[ -n "$capture_failures" ] && echo "::error title=gui probe (capturas)::${capture_failures:0:900}"
 
 {
   echo "## Sonda del ecosistema gráfico"
   echo ""
   echo '```'
-  grep -a "^\[IMG-SHA256\]\|^\[MEDICION\|^\[RESUMEN ECOSISTEMA\]" <<<"$clean"
+  grep -a "^\[IMG-SHA256\]\|^\[MEASURE\|^\[SUMMARY ECOSYSTEM\]" <<<"$clean"
   cat "$out_dir/capturas.txt"
   echo "rc sonda=$rc capturas=$rc_cap"
   echo '```'

@@ -372,9 +372,9 @@ pub fn get_devsuite_report() -> String {
 
     out.push_str(&format!("\n  >> RESULTADO: {}/{} comprobaciones correctas\n", pass, total));
     if pass == total {
-        out.push_str("\n[DEVSUITE-OPERATIVO] Suite de desarrollo, trazador y profiler operativos.\n");
+        out.push_str("\n[DEVSUITE-OPERATIONAL] Suite de desarrollo, trazador y profiler operativos.\n");
     } else {
-        out.push_str("\n[DEVSUITE-FALLO] Algun componente de la suite no esta operativo.\n");
+        out.push_str("\n[DEVSUITE-FAILURE] Algun componente de la suite no esta operativo.\n");
     }
     out
 }

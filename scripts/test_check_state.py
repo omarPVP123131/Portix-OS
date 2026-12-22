@@ -37,18 +37,18 @@ class VerifyState(unittest.TestCase):
         self.assertEqual(v.check(self.tmp), [])
 
     def test_version_of_readme(self):
-        pub = self.state()["version_publicada"]
+        pub = self.state()["version_published"]
         self.change("readme.md", f"badge/versión-v{pub}-", "badge/versión-v9.9.9-")
         self.assertTrue(any("insignia" in e for e in v.check(self.tmp)))
 
     def test_total_of_readme(self):
-        e = self.state()["certificacion"]
+        e = self.state()["certification"]
         t = e["total"]
-        self.change("readme.md", f"**{t}/{t}/{e['fallos']}**", "**1/1/0**")
+        self.change("readme.md", f"**{t}/{t}/{e['failures']}**", "**1/1/0**")
         self.assertTrue(any("readme.md" in x and "Estado ahora" in x for x in v.check(self.tmp)))
 
     def test_stage_of_roadmap(self):
-        stage = self.state()["etapa_en_curso"]
+        stage = self.state()["current_stage"]
         self.change("ROADMAP.md", f"**etapa en curso:** {stage} ", "**etapa en curso:** Z ")
         self.assertTrue(any("ROADMAP.md" in e for e in v.check(self.tmp)))
 
@@ -56,7 +56,7 @@ class VerifyState(unittest.TestCase):
         e = self.state()
         # Un total que la cabecera no puede citar: con «+ 1» la prueba dependía de
         # que ese número no fuera el de una certificación anterior (3112 + 1 = 3113 lo es).
-        e["certificacion"]["total"] = 999_999
+        e["certification"]["total"] = 999_999
         (self.tmp / "docs/estado.json").write_text(json.dumps(e), encoding="utf-8")
         self.assertTrue(any("CHANGELOG.md" in x for x in v.check(self.tmp)))
 
@@ -101,7 +101,7 @@ class VerifyState(unittest.TestCase):
     def test_prereleases_of_code(self):
         """T-232: el código puede llevar la publicada, la de desarrollo o una preversión de ésta."""
         e = self.state()
-        pub, dev = e["version_publicada"], e["version_en_desarrollo"]
+        pub, dev = e["version_published"], e["version_in_development"]
         for good in (pub, dev, f"{dev}-alpha.1", f"{dev}-alpha.12", f"{dev}-rc.2"):
             self.put_version(good)
             self.assertFalse([x for x in v.check(self.tmp) if "version.rs" in x], good)

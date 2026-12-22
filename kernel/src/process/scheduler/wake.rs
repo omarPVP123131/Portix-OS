@@ -61,7 +61,7 @@ pub unsafe fn wake_blocked() {
         // cerrojo, alguien lo retiene mientras espera: las esperas con plazo
         // se quedan colgadas y hay que decirlo, no dejarlo en silencio.
         if in_a_row == 50 {
-            serial::write_str("[ESPERA-ATASCADA] 50 barridos sin cerrojo de procesos (el despertador por tiempo esta ciego)\n");
+            serial::write_str("[WAIT-STUCK] 50 barridos sin cerrojo de procesos (el despertador por tiempo esta ciego)\n");
             STUCK_WAIT.fetch_add(1, O::Relaxed);
         }
         return;
@@ -115,7 +115,7 @@ pub unsafe fn wake_blocked() {
             }
         }
     }
-    // [HITO2] Antes de seguir se resuelven las esperas de futex SIN plazo: si el
+    // [MILESTONE2] Antes de seguir se resuelven las esperas de futex SIN plazo: si el
     // que debía despertarlas murió, nadie lo va a hacer y el sistema entero se
     // queda en `hlt` (AUTOMOC de CMake). Se llama fuera del cerrojo de procesos
     // porque el vigilante toma el de la tabla de futex y, al despertar a alguien,
@@ -167,15 +167,15 @@ pub fn watch_wait_clock() {
     let (l, sc, d) = (WAKE_CALLS.load(core::sync::atomic::Ordering::Relaxed),
                       WAKE_WITHOUT_LOCK.load(core::sync::atomic::Ordering::Relaxed),
                       WAKE_WOKEN.load(core::sync::atomic::Ordering::Relaxed));
-    serial::write_str("[ESPERA-ATASCADA] el barrido no corre: ticks=");
+    serial::write_str("[WAIT-STUCK] el barrido no corre: ticks=");
     serial::write_usize(now as usize);
-    serial::write_str(" ultimo_barrido=");
+    serial::write_str(" last_sweep=");
     serial::write_usize(last as usize);
-    serial::write_str(" bloqueados_con_plazo=");
+    serial::write_str(" blocked_with_deadline=");
     serial::write_usize(last_with_deadline() as usize);
     serial::write_str(" llamadas=");
     serial::write_usize(l as usize);
-    serial::write_str(" sin_cerrojo=");
+    serial::write_str(" without_lock=");
     serial::write_usize(sc as usize);
     serial::write_str(" despertados=");
     serial::write_usize(d as usize);
@@ -221,7 +221,7 @@ pub fn wait_hlt_preemptible() {
         // esta espera tenía el cerrojo grande y nadie tiene el VFS.
         crate::drivers::storage::vfs::flush_if_due();
         // [T-026/b203] Cierre diferido del líder de consola. Cuando un hilo del
-        // grupo muere en un AP, `cerrar_lider_dormido` deja al líder con
+        // grupo muere en un AP, `close_leader_sleeping` deja al líder con
         // `exit_alone` + SIGKILL interno y estado Ready para que lo termine el
         // BSP. Si el líder está durmiendo en un bucle de espera que NO mira
         // señales (futex, nanosleep, poll, tcp…), ese aviso se perdía: el líder

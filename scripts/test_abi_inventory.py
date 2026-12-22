@@ -46,7 +46,7 @@ class Inventory(unittest.TestCase):
         nat, lin = self.inv["nativa"], self.inv["linux"]
         expected = {
             "constantes nativas": len(nat["constantes"]),
-            "nativas con brazo": len(nat["con_brazo"]),
+            "nativas con brazo": len(nat["with_arm"]),
             "linux traducidas": len(lin["traducidas"]),
             "linux sin traducir": len(lin["faltan"]),
             "choques": len(self.inv["choques"]),

@@ -41,19 +41,19 @@ fn note(name: &[u8], kind: u32, desc: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn nota_sola() {
+fn note_single() {
     assert_eq!(portix_note_version(&note(b"Portix\0", 1, &1u32.to_le_bytes())), Some(1));
 }
 
 #[test]
-fn detras_de_la_de_gnu() {
+fn behind_de_la_de_gnu() {
     let mut v = note(b"GNU\0", 3, &[0xAB; 20]);
     v.extend(note(b"Portix\0", 1, &7u32.to_le_bytes()));
     assert_eq!(portix_note_version(&v), Some(7));
 }
 
 #[test]
-fn otro_tipo_otro_nombre_o_cortada() {
+fn other_type_other_name_or_cut() {
     assert_eq!(portix_note_version(&note(b"Portix\0", 2, &1u32.to_le_bytes())), None);
     assert_eq!(portix_note_version(&note(b"Portiz\0", 1, &1u32.to_le_bytes())), None);
     assert_eq!(portix_note_version(&note(b"Portix\0", 1, &[1, 0])), None);

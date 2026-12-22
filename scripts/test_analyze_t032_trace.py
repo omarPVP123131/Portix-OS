@@ -51,57 +51,57 @@ def example(value_final=0x58):
 class AnalyzeTrace(unittest.TestCase):
     def test_two_polls_and_transitions(self):
         r = a.analyze(example())
-        self.assertTrue(r["cobertura_del_patron"])
-        self.assertEqual(r["primer_sondeo"]["identify_ejecutado_qemu"], 1)
-        self.assertEqual(r["segundo_sondeo"]["identify_ejecutado_qemu"], 1)
-        self.assertEqual(r["lecturas"]["primero_status_antes_identify"]["transiciones"], ["0xd0", "0x50"])
-        self.assertEqual(r["lecturas"]["segundo_alt_durante_reset"]["por_valor"], {"0x00": 2})
-        self.assertEqual(r["lecturas"]["segundo_alt_tras_seleccion"]["primera"], "0x50")
-        self.assertEqual(r["lecturas"]["segundo_alt_tras_identify"]["primera"], "0x58")
-        self.assertFalse(r["segundo_sondeo"]["qemu_mismo_state_tras_seleccionar_slave"])
-        self.assertEqual(r["segundo_sondeo"]["qemu_state_master"], "0x2")
-        self.assertEqual(r["segundo_sondeo"]["qemu_state_tras_seleccionar_slave"], "0x3")
+        self.assertTrue(r["pattern_coverage"])
+        self.assertEqual(r["first_poll"]["identify_executed_qemu"], 1)
+        self.assertEqual(r["second_poll"]["identify_executed_qemu"], 1)
+        self.assertEqual(r["lecturas"]["first_status_before_identify"]["transiciones"], ["0xd0", "0x50"])
+        self.assertEqual(r["lecturas"]["second_alt_during_reset"]["by_value"], {"0x00": 2})
+        self.assertEqual(r["lecturas"]["second_alt_after_select"]["primera"], "0x50")
+        self.assertEqual(r["lecturas"]["second_alt_after_identify"]["primera"], "0x58")
+        self.assertFalse(r["second_poll"]["qemu_same_state_after_select_slave"])
+        self.assertEqual(r["second_poll"]["qemu_state_master"], "0x2")
+        self.assertEqual(r["second_poll"]["qemu_state_after_select_slave"], "0x3")
 
     def test_same_instance_qemu_after_select_slave(self):
         s = example(); s[-1] = write(0x1f1, 0, state=0x2)
         r = a.analyze(s)
-        self.assertTrue(r["cobertura_del_patron"])
-        self.assertTrue(r["segundo_sondeo"]["qemu_mismo_state_tras_seleccionar_slave"])
+        self.assertTrue(r["pattern_coverage"])
+        self.assertTrue(r["second_poll"]["qemu_same_state_after_select_slave"])
 
     def test_state_zero_observed_no_transforms_in_success(self):
         r = a.analyze(example(0))
-        self.assertTrue(r["cobertura_del_patron"])
-        self.assertEqual(r["lecturas"]["segundo_alt_tras_identify"]["primera"], "0x00")
-        self.assertNotIn("arranque_ok", r)  # cobertura no equivale a PASS
+        self.assertTrue(r["pattern_coverage"])
+        self.assertEqual(r["lecturas"]["second_alt_after_identify"]["primera"], "0x00")
+        self.assertNotIn("boot_ok", r)  # cobertura no equivale a PASS
 
     def test_identify_no_sent_is_datum_no_success(self):
         trace = example()
         i = trace.index(write(0x1f7, 0xec), 12)
         trace[i:i + 3] = []  # no emite IDENTIFY y pasa al slave
         r = a.analyze(trace)
-        self.assertTrue(r["cobertura_del_patron"])
-        self.assertFalse(r["segundo_sondeo"]["identify_escrito"])
-        self.assertEqual(r["segundo_sondeo"]["identify_ejecutado_qemu"], 0)
+        self.assertTrue(r["pattern_coverage"])
+        self.assertFalse(r["second_poll"]["identify_written"])
+        self.assertEqual(r["second_poll"]["identify_executed_qemu"], 0)
 
     def test_truncated_and_state_missing_are_incomplete(self):
-        self.assertFalse(a.analyze(example()[:-2])["cobertura_del_patron"])
+        self.assertFalse(a.analyze(example()[:-2])["pattern_coverage"])
         s = [l for l in example() if l != alt(0x58)]
-        self.assertFalse(a.analyze(s)["cobertura_del_patron"])
+        self.assertFalse(a.analyze(s)["pattern_coverage"])
         s = [l for l in example() if l != alt(0x50)]
-        self.assertFalse(a.analyze(s)["cobertura_del_patron"])
+        self.assertFalse(a.analyze(s)["pattern_coverage"])
 
     def test_command_without_event_of_run_no_is_coverage(self):
         s = example(); i = len(s) - 1 - s[::-1].index(runs()); s.pop(i)
-        self.assertFalse(a.analyze(s)["cobertura_del_patron"])
+        self.assertFalse(a.analyze(s)["pattern_coverage"])
 
     def test_others_ports_and_bus_no_mix(self):
         s = example(); pos = s.index(alt(0x50))
         s[pos:pos] = [alt(0x7f, 0x376, 0x1), alt(0xff, 0x3f6, 0x9),
                       read(0x1f7, 0xee, 0x9), runs(bus=0x9)]
         r = a.analyze(s)
-        self.assertTrue(r["cobertura_del_patron"])
-        self.assertEqual(r["lecturas"]["segundo_alt_tras_seleccion"]["por_valor"], {"0x50": 1})
-        self.assertEqual(r["segundo_sondeo"]["identify_ejecutado_qemu"], 1)
+        self.assertTrue(r["pattern_coverage"])
+        self.assertEqual(r["lecturas"]["second_alt_after_select"]["by_value"], {"0x50": 1})
+        self.assertEqual(r["second_poll"]["identify_executed_qemu"], 1)
 
     def test_histogram_bounded(self):
         l = a.Reads()
@@ -109,9 +109,9 @@ class AnalyzeTrace(unittest.TestCase):
             l.aggregate(i % 2)
         r = l.result()
         self.assertEqual(r["cantidad"], 10000)
-        self.assertEqual(r["por_valor"], {"0x00": 5000, "0x01": 5000})
+        self.assertEqual(r["by_value"], {"0x00": 5000, "0x01": 5000})
         self.assertEqual(len(r["transiciones"]), 32)
-        self.assertEqual(r["transiciones_omitidas"], 9968)
+        self.assertEqual(r["transitions_omitidas"], 9968)
         self.assertEqual(r["ultima"], "0x01")
 
     def test_gzip_and_file_flat(self):
@@ -128,7 +128,7 @@ class AnalyzeTrace(unittest.TestCase):
         out = io.StringIO()
         with patch("sys.argv", ["analizador", "/no/existe/traza.gz"]), contextlib.redirect_stdout(out):
             self.assertEqual(a.main(), 1)
-        self.assertIn('"cobertura_del_patron": false', out.getvalue())
+        self.assertIn('"pattern_coverage": false', out.getvalue())
 
     def test_cli_no_accepts_gzip_truncated_although_has_window(self):
         with tempfile.TemporaryDirectory() as d:
@@ -139,7 +139,7 @@ class AnalyzeTrace(unittest.TestCase):
             out = io.StringIO()
             with patch("sys.argv", ["analizador", str(z)]), contextlib.redirect_stdout(out):
                 self.assertEqual(a.main(), 1)
-            self.assertIn('"cobertura_del_patron": false', out.getvalue())
+            self.assertIn('"pattern_coverage": false', out.getvalue())
             self.assertIn('"error":', out.getvalue())
 
 

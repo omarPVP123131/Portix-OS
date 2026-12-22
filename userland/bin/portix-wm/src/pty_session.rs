@@ -90,7 +90,7 @@ pub struct PtySession {
     pub ready: bool,
     first_output_ms: u64,
     was_alternate: bool,
-    /// Lo tecleado desde el último Intro (para la contabilidad «[WM-ENTRADA]» del gestor).
+    /// Lo tecleado desde el último Intro (para la contabilidad «[WM-INPUT]» del gestor).
     pub pending: String,
 }
 

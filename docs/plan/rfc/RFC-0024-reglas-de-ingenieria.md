@@ -42,7 +42,7 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
    solo `core` y `alloc`. Añadir una dependencia es una decisión de diseño y se pregunta (RFC-0001).
 2. **El núcleo es `no_std`.**
 3. **Un cambio está hecho** cuando `scripts/build.py --no-run` sale con 0 y pasan las pruebas que pide
-   su ticket; lo que certifica pasa por la suite completa de la CI (`[suite completa]`).
+   su ticket; lo que certifica pasa por la suite completa de la CI (`[full suite]`).
 4. **Todo cambio queda en el `CHANGELOG.md`**; si cambia una decisión, también en su RFC, en el mismo
    commit (regla 5 de `rfc/README.md`).
 5. **Las zonas críticas no se tocan sin preguntar:** arranque (`boot/`), `kernel/linker.ld`,

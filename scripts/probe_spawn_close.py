@@ -3,7 +3,7 @@
 
 Carga `t_spawn_stress` (estático, compilado en el anfitrión) en el invitado y lo
 ejecuta N veces seguidas bajo afinidad multi-CPU. Criterio de cierre: las N
-pasadas terminan con «T-SPAWN-FIN ... TODO-OK» y cero «T-SPAWN-FALLO».
+pasadas terminan con «T-SPAWN-END ... ALL-OK» y cero «T-SPAWN-FAILURE».
 
 Uso: python3 -u scripts/probe_spawn_close.py --img build/dist/portix.img [--rounds 20]
 """
@@ -53,18 +53,18 @@ def main() -> int:
         for v in range(1, args.rounds + 1):
             idx = r.get_log_len()
             r.send_command(f"run /tmp/t_spawn_stress {args.threads} {args.spawns}")
-            ok, _ = r.wait_for_pattern("T-SPAWN-FIN", start_idx=idx, timeout=600)
+            ok, _ = r.wait_for_pattern("T-SPAWN-END", start_idx=idx, timeout=600)
             with r.log_lock:
                 t = r.log[idx:]
-            all_ok = ok and "TODO-OK" in t and "T-SPAWN-FALLO" not in t
+            all_ok = ok and "ALL-OK" in t and "T-SPAWN-FAILURE" not in t
             green += 1 if all_ok else 0
-            end = [l for l in t.splitlines() if "T-SPAWN-FIN" in l]
-            print(f"[VUELTA {v}/{args.rounds}] ok={all_ok} {end[-1].strip() if end else '(sin FIN)'}",
+            end = [l for l in t.splitlines() if "T-SPAWN-END" in l]
+            print(f"[LAP {v}/{args.rounds}] ok={all_ok} {end[-1].strip() if end else '(sin FIN)'}",
                   flush=True)
             r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=120)
 
-        print(f"[RESUMEN SPAWN] verdes={green}/{args.rounds} "
-              f"{'CIERRE-OK' if green == args.rounds else 'SIN-CIERRE'}", flush=True)
+        print(f"[SUMMARY SPAWN] verdes={green}/{args.rounds} "
+              f"{'CLOSE-OK' if green == args.rounds else 'NO-CLOSE'}", flush=True)
         return 0 if green == args.rounds else 3
     finally:
         try:

@@ -44,9 +44,9 @@ miden:
 - **Memoria disponible en reposo:** `MemAvailable` de `/proc/meminfo` a los
   15 s de arrancar.
 
-`build/baseline/resultados.json` guarda los datos completos: versiones,
+`build/baseline/results.json` guarda los datos completos: versiones,
 núcleo, `meminfo`, mínimos y máximos, y los bytes de trazas serie de Portix.
-`--table resultados.json` vuelve a dibujar la tabla. En la CI, el job
+`--table results.json` vuelve a dibujar la tabla. En la CI, el job
 `images` la ejecuta con KVM en cada suite completa: deja la tabla en el
 resumen del job y en una anotación, y no hace fallar el run.
 
@@ -59,15 +59,15 @@ Desde T-220 tampoco puede fallar en silencio:
 - cada sistema con error da una anotación `::error` y el script sale 1, también
   con `--ci`: el paso queda en rojo (no frena la release, que sigue con
   `continue-on-error`);
-- la medida de Portix espera `BANCO-FIN` o `BANCO-ERROR`: px-bench sale al primer
-  fallo, y esperar sólo `BANCO-FIN` colgaba la medida una hora;
+- la medida de Portix espera `BENCH-END` o `BENCH-ERROR`: px-bench sale al primer
+  fallo, y esperar sólo `BENCH-END` colgaba la medida una hora;
 - `build/baseline/<sistema>_consola.log` guarda la consola según llega, y el
   script dice por dónde va (arranque, prompt, descarga, px-bench).
 
 Portix descarga px-bench con `curl`, que lo guarda 0644; desde T-189 `execve`
 exige el permiso de ejecución, así que el script hace `chmod 755` antes de
 lanzarlo (la medida `fork` + `execve` lo necesita). En Alpine y Debian, el disco
-de px-bench se busca por su etiqueta (`findfs LABEL=BANCO`): Linux sondea los
+de px-bench se busca por su etiqueta (`findfs LABEL=BENCH`): Linux sondea los
 discos en paralelo y `sda` y `sdb` no siempre salen en el mismo orden.
 
 ## Resultados
@@ -355,7 +355,7 @@ QEMU lo ofrece (`scripts/qemu_console.py`): las trazas son las mismas, pero
 van en una notificación por línea en vez de una salida de la VM por byte. Con
 virtio activo, el UART sólo se lee una vez por tick si está vacío (antes, en
 cada vuelta de los bucles de lectura). `baseline.py --accesses` separa ahora
-las fases por la hora de llegada de cada línea `BANCO`. Las notificaciones
+las fases por la hora de llegada de cada línea `BENCH`. Las notificaciones
 virtio no salen en la traza: QEMU las atiende por ioeventfd y, con KVM, no
 llegan al proceso de QEMU.
 

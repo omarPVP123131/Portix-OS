@@ -147,14 +147,14 @@ class ShutdownMixin:
             while time.monotonic() < t_lim:
                 with nv.log_lock:
                     log_nv = nv.log
-                if "[MODO DEGRADADO]" in log_nv or "PID=1 registered" in log_nv:
+                if "[DEGRADED MODE]" in log_nv or "PID=1 registered" in log_nv:
                     break
                 time.sleep(0.5)
             time.sleep(2.0)
             with nv.log_lock:
                 idx = len(nv.log)
-            nv.send_command("echo RAIZ-NVME-VIVA")
-            alive, _ = nv.wait_for_pattern("RAIZ-NVME-VIVA", start_idx=idx, timeout=15.0, ignore_echo="echo RAIZ-NVME-VIVA")
+            nv.send_command("echo NVME-ROOT-ALIVE")
+            alive, _ = nv.wait_for_pattern("NVME-ROOT-ALIVE", start_idx=idx, timeout=15.0, ignore_echo="echo NVME-ROOT-ALIVE")
             # [T-105, lote 5] Apagado ACPI S5 (antes marcador PENDIENTE 3249): `poweroff`
             # escribe SLP_EN en PM1a y QEMU sale por si solo con codigo 0. Esta maquina
             # no lleva -no-reboot: un triple fallo la reiniciaria y QEMU seguiria vivo.
@@ -183,7 +183,7 @@ class ShutdownMixin:
             root = "[EXT2] montado en / (raiz): device=" in log_nv and " origen=/dev/nvme0n1p3" in log_nv
             boot = "FAT de arranque montada en /boot" in log_nv
             pid1 = "PID=1 registered" in log_nv
-            degraded = "[MODO DEGRADADO]" in log_nv
+            degraded = "[DEGRADED MODE]" in log_nv
             ok = registered and root and boot and pid1 and alive and not degraded
             if not ok:
                 print(f"    [DEBUG FAIL LOG]: registrado={registered} raiz={root} boot={boot} pid1={pid1} viva={alive} degradado={degraded} cola={log_nv[-1500:]!r}")

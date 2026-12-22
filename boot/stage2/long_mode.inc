@@ -247,7 +247,7 @@ build_bootinfo:
     mov  dword [BOOTINFO_BASE + 0xC4], BOOTINFO_FW_COUNT
     mov  dword [BOOTINFO_BASE + 0xC8], BOOTINFO_FW_ENTRY_SIZE
 
-    ; [ISO-RAIZ] Módulo MODULE_ROOTFS si se cargó la raíz desde el CD.
+    ; [ISO-ROOT] Módulo MODULE_ROOTFS si se cargó la raíz desde el CD.
     mov  eax, [rd_size]
     test eax, eax
     jz   .no_module

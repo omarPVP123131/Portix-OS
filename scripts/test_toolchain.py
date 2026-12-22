@@ -112,23 +112,23 @@ class Push(unittest.TestCase):
         self.assertEqual(tc.problems_push([self.commit("T-1: algo")], "T-1: algo"), [])
 
     def test_upload_own_with_suite_full_passes(self):
-        c = self.commit("Nightly: 2026-12-15 → 2027-01-10 [suite completa]", ["rust-toolchain.toml"])
+        c = self.commit("Nightly: 2026-12-15 → 2027-01-10 [full suite]", ["rust-toolchain.toml"])
         self.assertEqual(tc.problems_push([c], c["message"]), [])
 
     def test_upload_without_suite_full_fails(self):
         c = self.commit("Nightly: 2027-01-10", ["rust-toolchain.toml"])
         failures = tc.problems_push([c], c["message"])
         self.assertEqual(len(failures), 1)
-        self.assertIn("[suite completa]", failures[0])
+        self.assertIn("[full suite]", failures[0])
 
     def test_upload_mixed_in_other_commit_fails(self):
-        c = self.commit("T-300: arreglo de algo [suite completa]", ["rust-toolchain.toml", "kernel/src/x.rs"])
+        c = self.commit("T-300: arreglo de algo [full suite]", ["rust-toolchain.toml", "kernel/src/x.rs"])
         failures = tc.problems_push([c], c["message"])
         self.assertEqual(len(failures), 1)
         self.assertIn("commit propio", failures[0])
 
     def test_suite_full_looks_in_last_commit_of_push(self):
-        upload = self.commit("Nightly: 2027-01-10 [suite completa]", ["rust-toolchain.toml"])
+        upload = self.commit("Nightly: 2027-01-10 [full suite]", ["rust-toolchain.toml"])
         behind = self.commit("Docs: una errata")
         self.assertEqual(len(tc.problems_push([upload, behind], behind["message"])), 1)
 

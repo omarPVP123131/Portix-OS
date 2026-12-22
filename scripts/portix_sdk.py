@@ -100,7 +100,7 @@ def cmd_new(app_name, target_dir):
     """Crea un nuevo proyecto de aplicación nativa en Rust para Portix OS."""
     app_dir = os.path.join(target_dir, app_name)
     if os.path.exists(app_dir):
-        print(f"{YELLOW}[AVISO] El directorio '{app_dir}' ya existe.{RESET}")
+        print(f"{YELLOW}[NOTICE] El directorio '{app_dir}' ya existe.{RESET}")
         return False
 
     os.makedirs(os.path.join(app_dir, "src"), exist_ok=True)

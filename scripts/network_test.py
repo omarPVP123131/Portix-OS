@@ -30,7 +30,7 @@ def try_it(nic: str) -> bool:
         res["dhcp"] = r.wait_for_pattern("Lease Bound", timeout=60)[0]
         res["resolv.conf"] = r.wait_for_pattern("/etc/resolv.conf actualizado", timeout=30)[0]
         for command, patron, key in [
-            ("run curl http://10.0.2.2:8000/index.txt", "HTTP/1.0 200 OK", "http_anfitrion"),
+            ("run curl http://10.0.2.2:8000/index.txt", "HTTP/1.0 200 OK", "http_host"),
             ("run curl http://deb.debian.org/debian/", "registro A recibido", "dns_real"),
             ("ifconfig", "RX packets", "ifconfig"),
         ]:

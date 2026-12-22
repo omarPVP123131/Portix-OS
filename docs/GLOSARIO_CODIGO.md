@@ -18,7 +18,7 @@ congelados en `scripts/names_debt.txt` y salen cuando su zona se renombra.
 
 ## Qué no se traduce
 
-- **Trazas por la serie** y **etiquetas de las comprobaciones** (`[T249-COLA-LLENA]`, «Escritorio: …»):
+- **Trazas por la serie** y **etiquetas de las comprobaciones** (`[T249-QUEUE-FULL]`, «Escritorio: …»):
   la suite y las sondas las buscan literalmente. Son cadenas y el comprobador no las mira.
 - **Textos de pantalla** (consola, menús, ayuda, mensajes de error): RFC-0015.
 - *(Ya no.)* Los nombres de programa, las órdenes de la consola y sus subórdenes **sí** pasan al inglés desde

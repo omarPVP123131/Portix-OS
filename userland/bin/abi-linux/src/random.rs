@@ -108,7 +108,7 @@ pub fn check(envp: *const *const u8) -> i32 {
     let ones: u32 = reads.iter().flat_map(|r| r.iter()).map(|b| b.count_ones()).sum();
     // 2560 bits: la media es 1280 y la desviación, 25; se acepta ±5 desviaciones.
     let balanced = (1155..=1405).contains(&ones);
-    println!("[T059] lecturas getrandom={},{} urandom={},{} random={} distintas={} sin_ceros={} unos={}/2560",
+    println!("[T059] lecturas getrandom={},{} urandom={},{} random={} distintas={} without_zeros={} unos={}/2560",
         sizes[0], sizes[1], sizes[2], sizes[3], sizes[4], distinct as u8, no_zero as u8, ones);
 
     // El hijo: fork y execve de este mismo programa (el camino de exec.rs).
@@ -128,10 +128,10 @@ pub fn check(envp: *const *const u8) -> i32 {
     println!("[T059] hijo pid={} wait4={} estado={:#x}", pid, waited, status);
 
     if own && all_sizes && distinct && no_zero && balanced && child_ok {
-        println!("[T059-AZAR-PASS] getrandom, /dev/urandom y /dev/random no repiten; AT_RANDOM en run y en execve");
+        println!("[T059-RANDOM-PASS] getrandom, /dev/urandom y /dev/random no repiten; AT_RANDOM en run y en execve");
         0
     } else {
-        println!("[T059-AZAR-FAIL] lecturas repetidas, cortas o sesgadas, o falta AT_RANDOM");
+        println!("[T059-RANDOM-FAIL] lecturas repetidas, cortas o sesgadas, o falta AT_RANDOM");
         1
     }
 }

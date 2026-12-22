@@ -2,7 +2,7 @@
 //!
 //! Las sondas son números privados de la puerta `syscall` del núcleo (isr.asm y syscall/mod.rs):
 //!   marco       0x5F0B  syscall, swapgs, pila del núcleo, 20 registros y 16 XMM, sysretq
-//!   marco_iretq 0x5F0E  lo mismo, saliendo siempre con iretq
+//!   frame_iretq 0x5F0E  lo mismo, saliendo siempre con iretq
 //!   rust        0x5F0C  + llamada a linux_syscall_dispatch (vuelve al entrar)
 //!   envoltura   0x5F0D  + prólogo y epílogo (cerrojos, señales, planificador)
 //!   getppid     110     + el cuerpo de getppid (ABI Linux)
@@ -15,9 +15,9 @@ use linux_rt::sys::{self, call, call0};
 use crate::read_tsc;
 use crate::smp::smp_number;
 
-/// `gs_invalido` de /proc/smp: veces que el núcleo se encontró con un GS que no era el suyo.
+/// `gs_invalid` de /proc/smp: veces que el núcleo se encontró con un GS que no era el suyo.
 fn gs_invalid_count() -> u64 {
-    smp_number("gs_invalido:", " ")
+    smp_number("gs_invalid:", " ")
 }
 
 pub(crate) fn syscall_breakdown(n: u64) -> i32 {
@@ -39,11 +39,11 @@ pub(crate) fn syscall_breakdown(n: u64) -> i32 {
     let measure_and_count = |name: &str, nr: u64| -> u64 {
         println!("[SYSCALL] sonda {} (nr {:#x})...", name, nr);
         let c = measure(nr);
-        println!("[SYSCALL] sonda {}: {} ciclos, gs_invalido={}", name, c, gs_invalid_count());
+        println!("[SYSCALL] sonda {}: {} ciclos, gs_invalid={}", name, c, gs_invalid_count());
         c
     };
     let frame = measure_and_count("marco", 0x5F0B);
-    let iretq_frame = measure_and_count("marco_iretq", 0x5F0E);
+    let iretq_frame = measure_and_count("frame_iretq", 0x5F0E);
     let rust = measure_and_count("rust", 0x5F0C);
     let wrapper = measure_and_count("envoltura", 0x5F0D);
     let getppid = measure_and_count("getppid", sys::GETPPID);
@@ -94,7 +94,7 @@ pub(crate) fn syscall_breakdown(n: u64) -> i32 {
     println!("[SYSCALL] ciclos/llamada (mejor de 5): marco={} rust={} envoltura={} getppid={}",
              frame, rust, wrapper, getppid);
     println!("[SYSCALL] salida: marco con sysretq={} con iretq={}", frame, iretq_frame);
-    println!("[SYSCALL] reparto: entrada+marco+salida={} llamada_rust={} prologo+epilogo={} cuerpo={}",
+    println!("[SYSCALL] reparto: entrada+marco+salida={} call_rust={} prologo+epilogo={} cuerpo={}",
              frame, rust.saturating_sub(frame), wrapper.saturating_sub(rust), getppid.saturating_sub(wrapper));
     0
 }

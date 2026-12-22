@@ -136,7 +136,7 @@ pub(super) fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64,
     }
     // read de 0 bytes sobre un fd válido: 0 sin tocar nada (semántica Linux).
     if count == 0 { return (0, 0); }
-    // [HITO2-DIAG] /dev/udmabuf comparte DeviceType::Null con /dev/null
+    // [MILESTONE2-DIAG] /dev/udmabuf comparte DeviceType::Null con /dev/null
     // (leer null no es rutina): registrar para ver si Mesa sondea el fd
     // tras el open — escenario de la fase6.
     if let FdType::Device(info) = &entry.fd_type {
@@ -217,7 +217,7 @@ pub(super) fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64,
                 }
             }
             if total_read == 0 && no_bloqueante && process::pipe_has_writers(pid) {
-                // [HITO2-DEFECTO8] Traza temporal: quién y cuándo recibe EAGAIN.
+                // [MILESTONE2-DEFECT8] Traza temporal: quién y cuándo recibe EAGAIN.
                 serial::write_str("[PIPE-EAGAIN] read no bloqueante, sin datos\n");
                 return (-11, 0); // -EAGAIN on non-blocking pipe with active writers
             }
@@ -252,7 +252,7 @@ pub(super) fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64,
             } else if !process::pipe_has_data(pid) && process::pipe_has_writers(pid) {
                 return (-11, 0); // -EAGAIN (O_NONBLOCK o MSG_DONTWAIT)
             }
-            // [DBUS-TRAZA] que bytes llegan en sentido servidor->cliente con trace_enabled().
+            // [DBUS-TRACE] que bytes llegan en sentido servidor->cliente con trace_enabled().
             if serial::trace_enabled() {
                 let mut m = [0u8; 24];
                 let mut n = 0usize;

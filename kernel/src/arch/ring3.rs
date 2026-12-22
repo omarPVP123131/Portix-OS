@@ -7,7 +7,7 @@ pub unsafe extern "C" fn enter_ring3_setup() {
     // Sin proceso actual no hay nada que ejecutar en Ring 3: se registra y se detiene
     // la CPU en lugar de entrar en panico (zero unwrap/expect en el nucleo).
     let Some(proc) = crate::process::current_process() else {
-        crate::drivers::serial::write_str("[R3-FALLO] enter_ring3_setup sin proceso actual\n");
+        crate::drivers::serial::write_str("[R3-FAILURE] enter_ring3_setup sin proceso actual\n");
         loop { core::arch::asm!("cli; hlt"); }
     };
 

@@ -34,7 +34,7 @@ fn text(vt: &Vt, y: usize) -> String { String::from_utf8(vt.row_text(y)).unwrap(
 // ── 4021 · Colores SGR 30-37 y 40-47 ─────────────────────────────────────────
 
 #[test]
-fn t4021_colores_sgr_30_37_y_40_47() {
+fn t4021_sgr_colors_30_37_40_47() {
     let mut vt = Vt::new(4, 40);
     for n in 0..8u8 {
         vt.feed(format!("\x1b[3{}m\x1b[4{}m{}", n, 7 - n, (b'A' + n) as char).as_bytes());
@@ -62,7 +62,7 @@ fn t4021_colores_sgr_30_37_y_40_47() {
 // ── 4023 · Cursor: CSI fila;col H y movimientos relativos ────────────────────
 
 #[test]
-fn t4023_cursor_csi_fila_col_h_y_movimientos_relativos() {
+fn t4023_cursor_csi_row_col_h_relative_moves() {
     let mut vt = Vt::new(10, 40);
     vt.feed(b"\x1b[3;10H");
     assert_eq!((vt.x, vt.y), (9, 2), "fila y columna empiezan en 1");
@@ -95,7 +95,7 @@ fn t4023_cursor_csi_fila_col_h_y_movimientos_relativos() {
 // ── 4024 · Borrado: CSI 2J y CSI K ────────────────────────────────────────────
 
 #[test]
-fn t4024_borrado_csi_2j_y_csi_k() {
+fn t4024_csi_2j_and_csi_k_erase() {
     let mut vt = Vt::new(4, 12);
     vt.feed(b"abcdefgh\r\nijklmnop\r\nqrstuvwx");
     vt.feed(b"\x1b[1;4H\x1b[K");
@@ -119,15 +119,15 @@ fn t4024_borrado_csi_2j_y_csi_k() {
 
 // ── 3181 · Paso entre gráficos y texto ────────────────────────────────────────
 
-fn celdas_pintadas(ops: &[Op]) -> usize { ops.iter().filter(|o| matches!(o, Op::Cell { cursor: false, .. })).count() }
+fn cells_painted(ops: &[Op]) -> usize { ops.iter().filter(|o| matches!(o, Op::Cell { cursor: false, .. })).count() }
 
 #[test]
-fn t3181_paso_limpio_entre_graficos_y_texto() {
+fn t3181_clean_switch_graphics_text() {
     let mut vt = Vt::new(4, 10);
     let mut p = Screen::new(&vt);
     vt.feed(b"consola");
     let ops = p.changes(&mut vt);
-    assert_eq!(celdas_pintadas(&ops), 40, "la primera vez se pinta todo");
+    assert_eq!(cells_painted(&ops), 40, "la primera vez se pinta todo");
     assert!(p.up_to_date(&vt));
     // Un programa se queda con el framebuffer: la consola sigue al día pero no pinta.
     p.graphics_mode(true);
@@ -139,7 +139,7 @@ fn t3181_paso_limpio_entre_graficos_y_texto() {
     p.graphics_mode(false);
     let ops = p.changes(&mut vt);
     assert!(!ops.iter().any(|o| matches!(o, Op::ScrollUp(_))), "nada que mover: lo pintado no vale");
-    assert_eq!(celdas_pintadas(&ops), 40);
+    assert_eq!(cells_painted(&ops), 40);
     assert_eq!(ops.iter().filter(|o| matches!(o, Op::Cell { cursor: true, .. })).count(), 1);
     assert!(p.up_to_date(&vt));
     assert_eq!(text(&vt, 0), "mientras");
@@ -148,16 +148,16 @@ fn t3181_paso_limpio_entre_graficos_y_texto() {
     assert!(p.changes(&mut vt).is_empty());
     // Pedir el mismo modo dos veces no repinta nada de más.
     p.graphics_mode(false);
-    assert_eq!(celdas_pintadas(&p.changes(&mut vt)), 0);
+    assert_eq!(cells_painted(&p.changes(&mut vt)), 0);
     // `invalidar` (el editor del núcleo tapó la consola) repinta todo otra vez.
     p.invalidate();
-    assert_eq!(celdas_pintadas(&p.changes(&mut vt)), 40);
+    assert_eq!(cells_painted(&p.changes(&mut vt)), 40);
 }
 
 // ── Repintado por diferencias ─────────────────────────────────────────────────
 
 #[test]
-fn repintado_por_diferencias_y_subida_de_pixeles() {
+fn repaint_diffs_pixel_rise() {
     let mut vt = Vt::new(5, 20);
     let mut p = Screen::new(&vt);
     vt.feed(b"1\r\n2\r\n3\r\n4\r\n5");
@@ -165,13 +165,13 @@ fn repintado_por_diferencias_y_subida_de_pixeles() {
     vt.feed(b"6");
     let ops = p.changes(&mut vt);
     // La celda del '6' (donde estaba el cursor) y el cursor nuevo.
-    assert_eq!(celdas_pintadas(&ops), 1);
+    assert_eq!(cells_painted(&ops), 1);
     assert_eq!(ops.len(), 2);
     // Una línea más con la pantalla llena: se mueven los píxeles una fila.
     vt.feed(b"\r\nseis");
     let ops = p.changes(&mut vt);
     assert_eq!(ops.first(), Some(&Op::ScrollUp(1)));
-    assert!(celdas_pintadas(&ops) <= 20 + 1, "la fila nueva y la celda del cursor viejo: {}", celdas_pintadas(&ops));
+    assert!(cells_painted(&ops) <= 20 + 1, "la fila nueva y la celda del cursor viejo: {}", cells_painted(&ops));
     assert!(p.up_to_date(&vt));
     // Una ráfaga de dos líneas: una sola subida de 2.
     vt.feed(b"\r\na\r\nb");
@@ -187,7 +187,7 @@ fn repintado_por_diferencias_y_subida_de_pixeles() {
 }
 
 #[test]
-fn el_cursor_se_borra_al_moverse_y_el_oculto_no_se_pinta() {
+fn cursor_erased_on_move_hidden_not_painted() {
     let mut vt = Vt::new(3, 10);
     let mut p = Screen::new(&vt);
     let _ = p.changes(&mut vt);
@@ -201,12 +201,12 @@ fn el_cursor_se_borra_al_moverse_y_el_oculto_no_se_pinta() {
 }
 
 #[test]
-fn un_cambio_de_tamano_repinta_entera() {
+fn resize_repaints_whole() {
     let mut vt = Vt::new(3, 10);
     let mut p = Screen::new(&vt);
     let _ = p.changes(&mut vt);
     vt.redimensionar(4, 12);
-    assert_eq!(celdas_pintadas(&p.changes(&mut vt)), 48);
+    assert_eq!(cells_painted(&p.changes(&mut vt)), 48);
     assert!(p.up_to_date(&vt));
 }
 '''
@@ -218,13 +218,13 @@ TESTS_RUST = re.findall(r"#\[test\]\nfn (\w+)\(\)", TESTS)
 # sección de la consola de texto) los cuenta y cada uno pasa solo si pasan todas las suyas.
 TITLES = [
     ("TEST 3181: la consola de texto pasa a graficos y vuelve repintandose entera (anfitrion)",
-     ["t3181_paso_limpio_entre_graficos_y_texto", "un_cambio_de_tamano_repinta_entera"]),
+     ["t3181_clean_switch_graphics_text", "resize_repaints_whole"]),
     ("TEST 4021: la consola de texto pinta los colores SGR 30-37 y 40-47 (anfitrion)",
-     ["t4021_colores_sgr_30_37_y_40_47"]),
+     ["t4021_sgr_colors_30_37_40_47"]),
     ("TEST 4023: la consola de texto coloca el cursor con CSI fila;col H y movimientos relativos (anfitrion)",
-     ["t4023_cursor_csi_fila_col_h_y_movimientos_relativos", "el_cursor_se_borra_al_moverse_y_el_oculto_no_se_pinta"]),
+     ["t4023_cursor_csi_row_col_h_relative_moves", "cursor_erased_on_move_hidden_not_painted"]),
     ("TEST 4024: la consola de texto borra con CSI 2J y CSI K y repinta solo lo que cambia (anfitrion)",
-     ["t4024_borrado_csi_2j_y_csi_k", "repintado_por_diferencias_y_subida_de_pixeles"]),
+     ["t4024_csi_2j_and_csi_k_erase", "repaint_diffs_pixel_rise"]),
 ]
 
 
@@ -244,8 +244,8 @@ def results() -> tuple[dict[str, bool] | None, str]:
     if not compiler:
         return None, "sin rustc en el anfitrion"
     with tempfile.TemporaryDirectory() as tmp:
-        source = Path(tmp) / "t112_consola_host.rs"
-        binary = Path(tmp) / "t112_consola_host"
+        source = Path(tmp) / "t112_console_host.rs"
+        binary = Path(tmp) / "t112_console_host"
         source.write_text(harness(), encoding="utf-8")
         r = subprocess.run([compiler, toolchain.more(ROOT), "--edition=2021", "--test", str(source),
                             "-o", str(binary)], cwd=ROOT, capture_output=True, text=True, timeout=300)
@@ -279,13 +279,13 @@ class TextConsole(unittest.TestCase):
 
     def test_failure_kills_its_title(self):
         state = {p: True for p in TESTS_RUST}
-        state["t4024_borrado_csi_2j_y_csi_k"] = False
+        state["t4024_csi_2j_and_csi_k_erase"] = False
         rows = by_title(state)
         self.assertEqual([b for _, b, _ in rows], [True, True, True, False])
         self.assertEqual([b for _, b, _ in by_title(None)], [False] * 4)
 
     def test_console_of_kernel(self):
-        output = host_rust.run(self, "t112_consola_host", harness())
+        output = host_rust.run(self, "t112_console_host", harness())
         self.assertIn(f"test result: ok. {len(TESTS_RUST)} passed", output)
 
 

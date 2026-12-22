@@ -498,7 +498,7 @@ impl IntelHdaController {
         use alloc::format;
         let mut out = alloc::string::String::new();
         if !self.is_hardware_present {
-            out.push_str("[SILICIO-AUSENTE] Controlador de audio no presente: no se emiten metricas.\n");
+            out.push_str("[SILICON-ABSENT] Controlador de audio no presente: no se emiten metricas.\n");
             return out;
         }
         out.push_str(&format!("[HDA] MMIO=0x{:016x} GCAP=0x{:04x} V{}.{} CRST={}\n",

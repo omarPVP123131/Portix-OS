@@ -223,9 +223,9 @@ pub(super) fn cmd_wcondtest(program: &str) -> i32 {
     }
 
     // ── Fase B: condición verdadera + condición encadenada ──────────────────
-    println!("[SESSION-COND-FASE] arrancando fase B (condicion VERDADERA)");
+    println!("[SESSION-COND-PHASE] arrancando fase B (condicion VERDADERA)");
     let child_b = match spawn_traced(program, &mut st) { Some(h) => h, None => return 1 };
-    println!("[SESSION-COND-FASE] fase B: objetivo lanzado y detenido en execve (pid={})", child_b);
+    println!("[SESSION-COND-PHASE] fase B: objetivo lanzado y detenido en execve (pid={})", child_b);
     let pid_b = child_b;
     // (1) el watchpoint con la condición verdadera: rax == PID del objetivo
     if !arm_watch_cond(child_b, datum, CREG_RAX, COP_EQ, pid_b) {

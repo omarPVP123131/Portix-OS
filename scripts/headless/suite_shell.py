@@ -58,7 +58,7 @@ class ShellSuiteMixin:
         self.execute_and_verify("ping 127.0.0.1", "[PING] 3 paquetes transmitidos, 3 recibidos, 0% perdidos", "Bucle local IPv4: ICMP Echo a 127.0.0.1 con origen 127.0.0.1 (antes se perdia el 100 %)", timeout=12.0)
         self.execute_and_verify("run curl --with-local-server=8450 https://[::1]:8450/api/status", "[HTTPD-TLS] conexion TCP aceptada de [::1]:", "Servidor TCP/IPv6: accept4() devuelve sockaddr_in6 (28 B) con el par [::1]:puerto real", timeout=60.0, telemetria="t024-accept4")
         self.execute_and_verify("run curl --with-local-server=8450 https://[::1]:8450/api/status", f"[CURL] HTTP/1.1 200 OK (Content-Length: {_API_STATUS_LENGTH})", "HTTPS por bucle local IPv6: httpd (hijo fork+execve) y curl en Ring 3 a la vez; SAN IP:::1 del certificado validado", timeout=60.0)
-        self.execute_and_verify("run curl --with-local-server=8450 https://[::1]:8450/api/status", "[HTTPD-TLS-RESUMEN] atendidas=1 ", "Servidor HTTPS en el invitado atendio 1 conexion real y curl lo recogio con waitpid", timeout=60.0)
+        self.execute_and_verify("run curl --with-local-server=8450 https://[::1]:8450/api/status", "[HTTPD-TLS-SUMMARY] atendidas=1 ", "Servidor HTTPS en el invitado atendio 1 conexion real y curl lo recogio con waitpid", timeout=60.0)
         self.execute_and_verify("run curl --with-local-server=8451 https://127.0.0.1:8451/api/status", "[HTTPD-TLS] conexion TCP aceptada de 127.0.0.1:", "Servidor TCP por bucle local IPv4: accept() con el par 127.0.0.1:puerto real", timeout=60.0)
         self.execute_and_verify("run curl --with-local-server=8451 https://127.0.0.1:8451/api/status", f"[CURL] HTTP/1.1 200 OK (Content-Length: {_API_STATUS_LENGTH})", "HTTPS por bucle local IPv4 (127.0.0.1) entre dos procesos de usuario concurrentes", timeout=60.0)
         # [T-105, lote 4] RFC 6066: una IP literal no va en el SNI (antes curl mandaba 127.0.0.1 y ::1).
@@ -102,15 +102,15 @@ class ShellSuiteMixin:
         # ── [TRIGÉSIMA CUARTA] SACK (RFC 2018), cola fuera de orden, MSS IPv6 y pérdidas inyectadas ──
         self.execute_and_verify("run curl --with-local-server=8452 https://[::1]:8452/blob", "[TCP-SACK] el par acepta SACK (SACK-Permitted en el SYN-ACK)", "SACK negociado en el apreton de manos (opcion 4 en SYN y SYN-ACK)", timeout=60.0)
         self.execute_and_verify("run curl --with-local-server=8452 https://[::1]:8452/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Transferencia grande por bucle local IPv6 (64 KiB en HTTPS entre dos procesos): MSS efectivo 1440 sobre IPv6 (antes 1460 -> trama de 1534 B descartada y RTO infinito)", timeout=60.0)
-        self.execute_and_verify("tcp drop-tx 12", "[TCP-PRUEBA] no se enviara adrede el segmento de datos saliente numero 12", "Inyeccion de fallo: el emisor omitira un segmento de datos (queda en la cola de retransmision)", timeout=5.0)
+        self.execute_and_verify("tcp drop-tx 12", "[TCP-TEST] no se enviara adrede el segmento de datos saliente numero 12", "Inyeccion de fallo: el emisor omitira un segmento de datos (queda en la cola de retransmision)", timeout=5.0)
         self.execute_and_verify("run curl --with-local-server=8453 https://[::1]:8453/blob", "[TCP-SACK] hueco cerrado: ", "Con el segmento perdido: bloques SACK en los ACK, retransmision solo del hueco y fusion de la cola fuera de orden", timeout=60.0)
-        self.execute_and_verify("tcp drop-tx 12", "[TCP-PRUEBA] no se enviara adrede", "Inyeccion de fallo (segunda vez) para verificar la integridad del cuerpo", timeout=5.0)
+        self.execute_and_verify("tcp drop-tx 12", "[TCP-TEST] no se enviara adrede", "Inyeccion de fallo (segunda vez) para verificar la integridad del cuerpo", timeout=5.0)
         self.execute_and_verify("run curl --with-local-server=8454 https://[::1]:8454/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Cuerpo integro (64 KiB) pese al segmento perdido: recuperacion real por SACK", timeout=60.0)
         # ── [TRIGÉSIMA NOVENA-B] recuperacion guiada por SACK (RFC 6675) y PAWS dirigida (RFC 7323 5.3) ──
-        self.execute_and_verify("tcp drop-tx 12", "[TCP-PRUEBA] no se enviara adrede", "Inyeccion de fallo (tercera vez) para la retransmision selectiva", timeout=5.0)
+        self.execute_and_verify("tcp drop-tx 12", "[TCP-TEST] no se enviara adrede", "Inyeccion de fallo (tercera vez) para la retransmision selectiva", timeout=5.0)
         self.execute_and_verify("run curl --with-local-server=8457 https://[::1]:8457/blob", "[TCP-SACK] retransmision selectiva del hueco (seq=", "Recuperacion guiada por SACK (RFC 6675): con 3 segmentos posteriores confirmados selectivamente se retransmite SOLO el hueco, antes que el conteo de ACK duplicados", timeout=60.0)
         self.execute_and_verify("run curl --with-local-server=8458 https://[::1]:8458/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Cuerpo integro tras la retransmision selectiva", timeout=60.0)
-        self.execute_and_verify("tcp stale-ts 10", "[TCP-PRUEBA] antes del segmento de datos saliente numero 10 se emitira un duplicado con marca de tiempo antigua (PAWS)", "Inyeccion de fallo: duplicado con TSval antiguo (segmento rezagado de otra encarnacion)", timeout=5.0)
+        self.execute_and_verify("tcp stale-ts 10", "[TCP-TEST] antes del segmento de datos saliente numero 10 se emitira un duplicado con marca de tiempo antigua (PAWS)", "Inyeccion de fallo: duplicado con TSval antiguo (segmento rezagado de otra encarnacion)", timeout=5.0)
         self.execute_and_verify("run curl --with-local-server=8459 https://[::1]:8459/blob", "[TCP-7323] PAWS: segmento con marca de tiempo antigua descartado (seq=", "PAWS dirigida: el receptor descarta el segmento con TSval antiguo y repite el ACK; el segmento legitimo se acepta", timeout=60.0)
         self.execute_and_verify("run curl --with-local-server=8460 https://[::1]:8460/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Cuerpo integro (64 KiB) pese al duplicado con marca antigua", timeout=60.0)
         self.execute_and_verify("tcp", "descartes PAWS=1", "Contador RFC 7323 de descartes PAWS = 1 (antes siempre 0: sin inyector)", timeout=10.0)
@@ -123,7 +123,7 @@ class ShellSuiteMixin:
         self.execute_and_verify("run curl --with-local-server=8456 https://[::1]:8456/blob", "[TCP-7323] cierre con marcas de tiempo verificadas: ", "RTT medido por TSecr en cada ACK (sin la restriccion de Karn) y ventana del par leida con escala; el cuerpo de 64 KiB llega integro con MSS reducido en 12 B por la opcion", timeout=60.0)
         self.execute_and_verify("tcp", "[TCP-7323] escalado de ventana: factor local 2^1 (bufer 128 KiB), conexiones con WS=", "Contadores RFC 7323 en 'tcp' (conexiones con WS/TS, muestras RTT por TSecr, descartes PAWS)", timeout=10.0)
         self.execute_and_verify("tcp", "[TCP-SACK] fuera de orden guardados=", "Contadores SACK reales en 'tcp' (guardados, huecos cerrados, ACK con SACK enviados/recibidos, confirmados por SACK)", timeout=10.0)
-        self.execute_and_verify("tcp drop-rx 6", "[TCP-PRUEBA] se descartara adrede el segmento de datos entrante numero 6", "Inyeccion de fallo: se descartara un segmento entrante de la proxima transferencia", timeout=5.0)
+        self.execute_and_verify("tcp drop-rx 6", "[TCP-TEST] se descartara adrede el segmento de datos entrante numero 6", "Inyeccion de fallo: se descartara un segmento entrante de la proxima transferencia", timeout=5.0)
         self.execute_and_verify("run curl http://10.0.2.2:8000/gcc-toolchain.pkg", "[TCP-OOO] hueco de 1440 bytes: segmento fuera de orden guardado", "Perdida con un par sin SACK (slirp): los segmentos posteriores se guardan fuera de orden en vez de descartarse", timeout=40.0)
         tam_pkg = os.path.getsize(os.path.join(os.path.dirname(SCRIPTS_DIR), "build", "packages", "gcc-toolchain.pkg"))
         self.execute_and_verify("run curl http://10.0.2.2:8000/gcc-toolchain.pkg", f"[CURL] cuerpo completo: {tam_pkg}/{tam_pkg} bytes", "Descarga integra tras la perdida: ACK duplicados -> retransmision del par -> hueco cerrado y fusion de la cola", timeout=40.0)
@@ -134,7 +134,7 @@ class ShellSuiteMixin:
         # retransmite, se libera la red y la descarga termina bien.
         idx = self.get_log_len()
         self.send_command("run curl --pause-ms=1500 http://10.0.2.2:8000/index.txt")
-        found, _ = self.wait_for_pattern("[CURL-PAUSA]", start_idx=idx, timeout=15.0)
+        found, _ = self.wait_for_pattern("[CURL-PAUSE]", start_idx=idx, timeout=15.0)
         if found:
             self.hold_network(True)
             threading.Timer(3.2, lambda: self.hold_network(False)).start()
@@ -233,7 +233,7 @@ class ShellSuiteMixin:
         self.execute_and_verify("run curl --tls-echo 10.0.2.2:8446", "[TLS-KEYUPDATE-OK] rotacion de claves verificada en ambos sentidos: KeyUpdate tx=1 rx=1", "TLS 1.3: KeyUpdate bidireccional contra openssl s_server", timeout=40.0)
         idx_sni_openssl = self.get_log_len()
         self.https_client_to_portix(port=18443, delay=2.5)
-        self.execute_and_verify("run httpd --https 8443 2 60", "[HTTPD-TLS-RESUMEN] atendidas=2 reanudadas=1 keyupdate_cliente=2", "httpd HTTPS real: 2 conexiones OpenSSL->Portix (ECDSA P-256 + reanudacion PSK + KeyUpdate)", timeout=90.0)
+        self.execute_and_verify("run httpd --https 8443 2 60", "[HTTPD-TLS-SUMMARY] atendidas=2 reanudadas=1 client_keyupdate=2", "httpd HTTPS real: 2 conexiones OpenSSL->Portix (ECDSA P-256 + reanudacion PSK + KeyUpdate)", timeout=90.0)
         for _ in range(100):
             if self.https_portix_result is not None: break
             time.sleep(0.1)
@@ -249,7 +249,7 @@ class ShellSuiteMixin:
         self.check_pattern("SNI='localhost' handshake completo", "TLS 1.3: httpd lee el SNI localhost del ClientHello de OpenSSL (T-105)", start_idx=idx_sni_openssl, timeout=2.0)
         # ── [TLS 1.3 completo] HelloRetryRequest, ECDHE secp256r1 y mTLS en el servidor de Portix ──
         self.mtls_clients_to_portix(delay=2.5)
-        self.execute_and_verify("run httpd --https 8443 2 60 mtls", "[HTTPD-TLS-RESUMEN] atendidas=2 reanudadas=0 keyupdate_cliente=0 hrr=1 secp256r1=1 mtls_autenticadas=2 mtls_rechazadas=1",
+        self.execute_and_verify("run httpd --https 8443 2 60 mtls", "[HTTPD-TLS-SUMMARY] atendidas=2 reanudadas=0 client_keyupdate=0 hrr=1 secp256r1=1 mtls_autenticadas=2 mtls_rejected=1",
                                 "httpd mTLS: cliente sin certificado rechazado (certificate_required); HRR X448->X25519 y ECDHE P-256 con cliente 'portix-client' autenticado", timeout=90.0)
         for _ in range(100):
             if len(getattr(self, "s_client_results", [])) >= 3: break
@@ -274,7 +274,7 @@ class ShellSuiteMixin:
             self.s_client_to_portix(["-sigalgs", "ECDSA+SHA256"], "sig-p256")
         if self._section_active():  # [2.1.1] sección omitida: sin clientes contra el invitado
             threading.Thread(target=_sig_go, daemon=True).start()
-        self.execute_and_verify("run httpd --https 8443 3 60 - all", "[HTTPD-TLS-RESUMEN] atendidas=3 ", "httpd con tres identidades (P-256 principal + RSA + Ed25519): tres clientes openssl con sigalgs distintos atendidos", timeout=90.0)
+        self.execute_and_verify("run httpd --https 8443 3 60 - all", "[HTTPD-TLS-SUMMARY] atendidas=3 ", "httpd con tres identidades (P-256 principal + RSA + Ed25519): tres clientes openssl con sigalgs distintos atendidos", timeout=90.0)
         for _ in range(100):
             if len(getattr(self, "s_client_results", [])) >= 3: break
             time.sleep(0.1)
@@ -344,7 +344,7 @@ class ShellSuiteMixin:
         # [FRENTE C-4] Estres real fork -> execve -> waitpid desde Ring 3 y
         # comprobacion de que los marcos rastreados vuelven al valor previo.
         frames_before = self._tracked_frames()
-        self.execute_and_verify("run portix-bench forkexec 100", "[FORKEXEC-PASS] ciclos=100 fallos_fork=0 fallos_wait=0 salidas_anomalas=0", "Procesos: 100 ciclos fork+execve+waitpid reales sin fallos", timeout=60.0)
+        self.execute_and_verify("run portix-bench forkexec 100", "[FORKEXEC-PASS] ciclos=100 failures_fork=0 failures_wait=0 exits_abnormal=0", "Procesos: 100 ciclos fork+execve+waitpid reales sin fallos", timeout=60.0)
         frames_after = self._tracked_frames()
         label = "Procesos: sin fuga de marcos tras 100 fork+exec (/proc/frames estable)"
         ok = frames_before is not None and frames_before == frames_after
@@ -355,7 +355,7 @@ class ShellSuiteMixin:
         # [T-056, RFC-0004] Un nativo sin privilegios no llega al hardware (T-283: antes lo
         # probaba `abi-linux privileged`; un binario de Linux ya no llega a int 0x80 en strict).
         self.execute_and_verify("run abi-portix privileged", "[PORTIX-ABI-HW-PASS]", "ABI nativa: sin root, EPERM en las llamadas de hardware (T-056)", timeout=10.0)
-        self.execute_and_verify("run abi-linux clock", "[LINUX-ABI-HORA-PASS]", "ABI Linux: sin root, EPERM en settimeofday (164) y clock_settime (227) (T-103)", timeout=10.0); random_check.run(self); border_check.run(self)  # [T-059] CSPRNG (3); [T-058] frontera de ABI (3)
+        self.execute_and_verify("run abi-linux clock", "[LINUX-ABI-CLOCK-PASS]", "ABI Linux: sin root, EPERM en settimeofday (164) y clock_settime (227) (T-103)", timeout=10.0); random_check.run(self); border_check.run(self)  # [T-059] CSPRNG (3); [T-058] frontera de ABI (3)
         self.execute_and_verify("cat /proc/abi", "Numeros sin traduccion vistos : 999", "ABI Linux: fallback medido en /proc/abi (999 contabilizado)", timeout=10.0)
         # [2.2.0] vDSO (AT_SYSINFO_EHDR): clock_gettime/gettimeofday/time sin
         # syscall, entre dos lecturas del syscall, sin retroceder al cambiar de
@@ -363,7 +363,7 @@ class ShellSuiteMixin:
         # datos no se puede escribir desde Ring 3.
         idx_vdso = self.get_log_len()
         self.execute_and_verify("run vdso-check", "[VDSO-PASS]", "vDSO: clock_gettime/gettimeofday/time sin syscall, coherentes con el nucleo y entre CPUs", timeout=60.0)
-        self.execute_and_verify("run vdso-check adjust", "[VDSO-AJUSTE-PASS]", "vDSO: la hora ajustada por la ABI de Linux (227/164) se ve con su fraccion de segundo (T-103)", timeout=60.0)
+        self.execute_and_verify("run vdso-check adjust", "[VDSO-ADJUST-PASS]", "vDSO: la hora ajustada por la ABI de Linux (227/164) se ve con su fraccion de segundo (T-103)", timeout=60.0)
         self.check_pattern("[VDSO-RO-PASS]", "vDSO: pagina de datos de solo lectura (escribir da SIGSEGV)", start_idx=idx_vdso, timeout=2.0)
         # [FRENTE C-3] El top de simbolos del profiler nombra funciones reales
         # del ELF y su reparto coincide con el medido por TSC (+-12 puntos).

@@ -133,7 +133,7 @@ struct Surface {
     app_id: String,
     opaque_region: Vec<Rect>,
     input_region: Option<Vec<Rect>>,
-    // [HITO2] wp_viewport: destino (px enteros) y origen (wl_fixed crudo).
+    // [MILESTONE2] wp_viewport: destino (px enteros) y origen (wl_fixed crudo).
     vp_dest: Option<(i32, i32)>,
     vp_src: Option<(i32, i32, i32, i32)>,
     // [T-181] zxdg_toplevel_decoration_v1 de la ventana (0 = sin negociar).
@@ -371,7 +371,7 @@ fn monotonic_ms() -> u32 {
     (ts.tv_sec as u32).wrapping_mul(1000).wrapping_add((ts.tv_nsec / 1_000_000) as u32)
 }
 
-// [HITO2] Estado del portapapeles compartido por TODOS los clientes de este
+// [MILESTONE2] Estado del portapapeles compartido por TODOS los clientes de este
 // compositor (el WM es un unico proceso: clientes distintos, un solo ClipSel).
 // El dueno ofrece tipos MIME con wl_data_source.offer; el cliente enfocado
 // recibe wl_data_device.data_offer+selection y puede pedir el contenido con
@@ -429,7 +429,7 @@ struct Client {
     once: bool,
     done: bool,
     failed: bool,
-    // [HITO2] Portapapeles entre procesos (ver ClipSel global).
+    // [MILESTONE2] Portapapeles entre procesos (ver ClipSel global).
     viewports: Vec<(u32, u32)>,
     data_device: u32,
     data_sources: Vec<(u32, Vec<String>)>,

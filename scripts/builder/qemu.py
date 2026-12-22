@@ -24,7 +24,7 @@ def run_qemu():
     net_args = ["-netdev", "user,id=u1", "-device", "e1000,netdev=u1"]
 
     # ── SILICIO REAL: discos con patrón conocido y controladoras reales ─────
-    # Sin estos dispositivos el kernel imprime [SILICIO-AUSENTE] y el ensayo de
+    # Sin estos dispositivos el kernel imprime [SILICON-ABSENT] y el ensayo de
     # hardware no tiene nada que medir; con ellos lee su identidad por MMIO/DMA
     # y hace ensayos de ida y vuelta sobre bloques de verdad.
     silicon_args = []
@@ -45,7 +45,7 @@ def run_qemu():
         ]
         log("  Silicio: NVMe + AHCI/SATA + xHCI/USB + HDA (QEMU)")
     else:
-        log("  Silicio: desactivado (--no-silicon): el kernel debe reportar [SILICIO-AUSENTE]")
+        log("  Silicio: desactivado (--no-silicon): el kernel debe reportar [SILICON-ABSENT]")
 
     if display_mode == "none" or display_mode == "headless":
         base = ["-cpu","max","-m","256M","-vga",vga_type,"-serial","stdio",

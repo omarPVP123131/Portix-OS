@@ -37,7 +37,7 @@ pub(super) fn spawn_wayland_process(listener_fd: i32, path: &[u8], args: &[&[u8]
     spawn_wayland_process_gl(listener_fd, path, args, full_gui_env, debug_wl, false)
 }
 
-// [HITO2] gl=true: NO se fuerza GSK_RENDERER=cairo (sesion GTK4 con GL real).
+// [MILESTONE2] gl=true: NO se fuerza GSK_RENDERER=cairo (sesion GTK4 con GL real).
 pub(super) fn spawn_wayland_process_gl(listener_fd: i32, path: &[u8], args: &[&[u8]], full_gui_env: bool, debug_wl: bool, gl: bool) -> Result<i32, i64> {
     spawn_wayland_process_env(listener_fd, path, args, full_gui_env, debug_wl, gl, &[])
 }
@@ -123,7 +123,7 @@ fn blit_surface_buffer(
         _ => return false,
     };
     let _ = needed;
-    // [HITO2] wp_viewport: rect origen (wl_fixed/256) y tamano destino.
+    // [MILESTONE2] wp_viewport: rect origen (wl_fixed/256) y tamano destino.
     let (src_x, src_y, src_w, src_h) = match s.vp_src {
         Some((x, y, w, h)) if w > 0 && h > 0 => (
             (x >> 8).max(0) as usize, (y >> 8).max(0) as usize,
@@ -165,7 +165,7 @@ fn blit_surface_buffer(
 /// cada repintado, dentro de la ventana y en su posición del orden Z.
 pub struct WaylandServer {
     listener: i32,
-    // [HITO2] Hasta 4 clientes simultaneos (slots 0..3): la multiventana real
+    // [MILESTONE2] Hasta 4 clientes simultaneos (slots 0..3): la multiventana real
     // exige componer, enfocar y enrutar entrada por cliente, no en serie.
     clients: Vec<Option<Client>>,
     closed_keys_sent: u32,
@@ -331,7 +331,7 @@ impl WaylandServer {
             }
             changed = true;
         }
-        // [HITO2] wl_data_source.cancelled pendiente a la fuente anterior
+        // [MILESTONE2] wl_data_source.cancelled pendiente a la fuente anterior
         // (otro cliente tomo el portapapeles). encolar deja rastro TXH; si la
         // cola se llena, la vuelta siguiente desconecta al cliente.
         loop {
@@ -354,7 +354,7 @@ impl WaylandServer {
             }
             changed = true;
         }
-        // [HITO2] Reenvios del portapapeles: fd del destino al dueno (send).
+        // [MILESTONE2] Reenvios del portapapeles: fd del destino al dueno (send).
         loop {
             let forward = { let c = clip(); if c.reenvios.is_empty() { None } else { Some(c.reenvios.remove(0)) } };
             let Some((owner_fd, source, mime, fd)) = forward else { break };

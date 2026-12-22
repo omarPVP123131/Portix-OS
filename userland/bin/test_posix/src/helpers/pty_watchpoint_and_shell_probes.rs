@@ -333,17 +333,17 @@ fn run_program(argv: &[&str]) -> i32 {
 }
 
 pub(crate) fn script_file_probe() -> u32 {
-    let failing = "echo uno > /tmp/t105_guion.txt\n# comentario\necho dos >> /tmp/t105_guion.txt\nwc -c /t105/no/existe > /tmp/t105_null.txt\n";
+    let failing = "echo uno > /tmp/t105_script.txt\n# comentario\necho dos >> /tmp/t105_script.txt\nwc -c /t105/no/existe > /tmp/t105_null.txt\n";
     let passing = "wc -c /t105/no/existe > /tmp/t105_null.txt\ntrue\n";
-    if portix_rt::fs::write("/tmp/t105_falla.sh", failing.as_bytes()).is_err()
-        || portix_rt::fs::write("/tmp/t105_pasa.sh", passing.as_bytes()).is_err() {
+    if portix_rt::fs::write("/tmp/t105_fails.sh", failing.as_bytes()).is_err()
+        || portix_rt::fs::write("/tmp/t105_passes.sh", passing.as_bytes()).is_err() {
         return 1;
     }
     let mut failures = 0u32;
-    let rc_failing = run_program(&["/bin/sh", "/tmp/t105_falla.sh"]);
-    if read_text_file("/tmp/t105_guion.txt") != "uno\ndos\n" { failures |= 1 << 1; }
+    let rc_failing = run_program(&["/bin/sh", "/tmp/t105_fails.sh"]);
+    if read_text_file("/tmp/t105_script.txt") != "uno\ndos\n" { failures |= 1 << 1; }
     if rc_failing != 1 { failures |= 1 << 2; }
-    if run_program(&["/bin/sh", "/tmp/t105_pasa.sh"]) != 0 { failures |= 1 << 3; }
+    if run_program(&["/bin/sh", "/tmp/t105_passes.sh"]) != 0 { failures |= 1 << 3; }
     failures
 }
 
@@ -470,13 +470,13 @@ pub(crate) fn fsck_image_probe() -> u32 {
 const FILTER_INPUT: &str = "alfa\nbeta\nalfabeto\n";
 
 pub(crate) fn stream_filter_probe() -> u32 {
-    if portix_rt::fs::write("/tmp/t105_filtro.txt", FILTER_INPUT.as_bytes()).is_err() { return 1; }
+    if portix_rt::fs::write("/tmp/t105_filter.txt", FILTER_INPUT.as_bytes()).is_err() { return 1; }
     let mut failures = 0u32;
-    let rc_match = run_sh("cat /tmp/t105_filtro.txt | grep alfa > /tmp/t105_grep.txt");
+    let rc_match = run_sh("cat /tmp/t105_filter.txt | grep alfa > /tmp/t105_grep.txt");
     if rc_match != 0 || read_text_file("/tmp/t105_grep.txt") != "alfa\nalfabeto\n" { failures |= 1 << 1; }
-    let rc_none = run_sh("cat /tmp/t105_filtro.txt | grep zeta > /tmp/t105_grep0.txt");
+    let rc_none = run_sh("cat /tmp/t105_filter.txt | grep zeta > /tmp/t105_grep0.txt");
     if rc_none != 1 || !read_text_file("/tmp/t105_grep0.txt").is_empty() { failures |= 1 << 2; }
-    let rc_wc = run_sh("cat /tmp/t105_filtro.txt | wc > /tmp/t105_wc.txt");
+    let rc_wc = run_sh("cat /tmp/t105_filter.txt | wc > /tmp/t105_wc.txt");
     let counts = read_text_file("/tmp/t105_wc.txt");
     let expected_bytes = alloc::format!("{}", FILTER_INPUT.len());
     let counts: Vec<&str> = counts.split_whitespace().collect();

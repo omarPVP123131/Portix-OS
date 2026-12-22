@@ -57,8 +57,8 @@ def evaluate(case:str,text:str,console:bool,control:bool)->tuple[bool,str]:
     bad=any(e!=allowed for e in errors) or (old and OK[case] in text)
     missing=[x for x in required if x not in text]
     valid=bool(console and leader and child_ok and switched is not False and not bad and not missing)
-    sw=switched if switched is not None else 'no_aplica'
-    return valid,f'consola={console} líder={pid} salida={leader} hijos={child_ok} cesión={sw} faltan={missing} fallo_inesperado={bad}'
+    sw=switched if switched is not None else 'no_applies'
+    return valid,f'consola={console} líder={pid} salida={leader} hijos={child_ok} cesión={sw} faltan={missing} failure_unexpected={bad}'
 
 def main()->int:
     ap=argparse.ArgumentParser();ap.add_argument('--img',type=Path,required=True);ap.add_argument('--serial',type=Path)

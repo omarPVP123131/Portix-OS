@@ -33,7 +33,7 @@ def detect_tautologies_test_posix(root):
         src = posix_suite_sources.text(root)
     except OSError:
         return []
-    labels = ("PENDIENTE:", "SIN-SUSTRATO:", "RESUMEN-DE-EPOCA:", "NO-VERIFICADO:")
+    labels = ("PENDING:", "NO-SUBSTRATE:", "EPOCH-SUMMARY:", "UNVERIFIED:")
     parts = _re.split(r'(?=println!\("\[TEST (?:\d+)\])', src)
     bad = []
     for part in parts:
@@ -41,8 +41,8 @@ def detect_tautologies_test_posix(root):
         if not m:
             continue
         n = int(m.group(1))
-        if any(e in part for e in labels) or _re.search(r"SIN-SUSTRATO \(T-\d+\):", part):
-            continue  # [T-154] SIN-SUSTRATO lleva su ticket: "SIN-SUSTRATO (T-NNN):"
+        if any(e in part for e in labels) or _re.search(r"NO-SUBSTRATE \(T-\d+\):", part):
+            continue  # [T-154] NO-SUBSTRATE lleva su ticket: "NO-SUBSTRATE (T-NNN):"
         if "verified" not in part.split("\n", 1)[0].lower():
             continue
         # Buscamos el contexto: lineas previas al println hasta el bloque anterior.
@@ -107,7 +107,7 @@ def _verify_openssl():
         output = subprocess.run([_path_openssl(), "version"], capture_output=True,
                                 text=True, check=True).stdout.strip()
     except Exception as e:
-        log(f"[FALTA] openssl no ejecutable: {e}"); sys.exit(1)
+        log(f"[MISSING] openssl no ejecutable: {e}"); sys.exit(1)
     m = re.match(r"OpenSSL (\d+)\.(\d+)", output)
     if m and (int(m.group(1)), int(m.group(2))) < (3, 4):
         log(f"[ERROR] {output}: se necesita OpenSSL >= 3.4 (-not_before/-not_after).")
@@ -120,11 +120,11 @@ def check_tools():
     step("VERIFICANDO HERRAMIENTAS")
     for t in ["nasm","cargo","qemu-system-x86_64","openssl"]:
         p = find_tool(t)
-        if not p: log(f"[FALTA] {t}"); sys.exit(1)
+        if not p: log(f"[MISSING] {t}"); sys.exit(1)
         log(f"[OK]    {t} -> {p}")
     _verify_openssl()
     oc = find_tool("objcopy","x86_64-w64-mingw32-objcopy","x86_64-linux-gnu-objcopy")
-    if not oc: log("[FALTA] objcopy"); sys.exit(1)
+    if not oc: log("[MISSING] objcopy"); sys.exit(1)
     state.OBJCOPY = oc; log(f"[OK]    objcopy -> {oc}")
     for t in ["qemu-img","xorriso","genisoimage","mkisofs"]:
         p = find_tool(t)

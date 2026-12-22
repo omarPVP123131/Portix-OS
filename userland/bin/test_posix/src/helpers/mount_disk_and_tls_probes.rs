@@ -334,11 +334,11 @@ fn t209_identity(path: &str) -> Result<(u32, u64, u64), i64> {
 }
 
 /// Firmas que el runner escribe en el disco GPT de prueba (scripts/image_paths.py).
-const T105_GPT_P1_HEAD: &[u8] = b"PORTIX-T105-GPT-P1-INICIO";
-const T105_GPT_P1_TAIL: &[u8] = b"PORTIX-T105-GPT-P1-FIN";
-const T105_GPT_P5_HEAD: &[u8] = b"PORTIX-T105-GPT-P5-INICIO";
-const T105_GPT_P5_TAIL: &[u8] = b"PORTIX-T105-GPT-P5-FIN";
-const T105_GPT_OUTSIDE: &[u8] = b"PORTIX-T105-GPT-FUERA";
+const T105_GPT_P1_HEAD: &[u8] = b"PORTIX-T105-GPT-P1-START";
+const T105_GPT_P1_TAIL: &[u8] = b"PORTIX-T105-GPT-P1-END";
+const T105_GPT_P5_HEAD: &[u8] = b"PORTIX-T105-GPT-P5-START";
+const T105_GPT_P5_TAIL: &[u8] = b"PORTIX-T105-GPT-P5-END";
+const T105_GPT_OUTSIDE: &[u8] = b"PORTIX-T105-GPT-OUTSIDE";
 const T105_GPT_P1_BYTES: usize = 2048 * 512;
 const T105_GPT_P5_BYTES: usize = 128 * 512;
 
@@ -458,7 +458,7 @@ pub(crate) fn t209_nodes() -> Result<String, String> {
         if !list.iter().any(|x| x == n) { failures.push_str(&alloc::format!(" getdents(/dev) sin {} como DT_BLK;", n)); }
     }
     match t090_read_node("/dev/nvme0n1", 512) {
-        Ok(b) if b.len() == 512 && b.starts_with(b"PORTIX-NVME-SILICIO-LBA0") => {}
+        Ok(b) if b.len() == 512 && b.starts_with(b"PORTIX-NVME-SILICON-LBA0") => {}
         other => failures.push_str(&alloc::format!(" /dev/nvme0n1 no lee la firma del bloque 0: {:?};", other.map(|v| v.len()))),
     }
     if !failures.is_empty() { return Err(failures); }
@@ -479,7 +479,7 @@ pub(crate) fn t209_4k() -> Result<String, String> {
     if !nvme.lines().any(|l| l.trim_start().starts_with("nvme0n2") && l.contains("bloques de 4096 B")) {
         return Err(alloc::format!(" /proc/nvme no da el namespace 2 de 4096 B: {:?}", nvme.lines().filter(|l| l.contains("nvme0n")).collect::<Vec<_>>()));
     }
-    let (Some(lp0), Some(rmw0)) = (t209_counter("lecturas_parciales"), t209_counter("escrituras_rmw")) else {
+    let (Some(lp0), Some(rmw0)) = (t209_counter("reads_partial"), t209_counter("writes_rmw")) else {
         return Err(String::from(" /proc/nvme sin la linea «Traduccion a 512 B»"));
     };
     let dev = "/dev/nvme0n2p1";
@@ -507,12 +507,12 @@ pub(crate) fn t209_4k() -> Result<String, String> {
         if source.starts_with("UUID=") && portix_rt::fs::unlink(&written) != 0 { failures.push_str(&alloc::format!(" {}: unlink(escrito.txt) fallo;", source)); }
         if t090_umount(T209_POINT) != 0 { failures.push_str(&alloc::format!(" umount2 tras {} fallo;", source)); }
     }
-    let (lp1, rmw1) = (t209_counter("lecturas_parciales").unwrap_or(0), t209_counter("escrituras_rmw").unwrap_or(0));
+    let (lp1, rmw1) = (t209_counter("reads_partial").unwrap_or(0), t209_counter("writes_rmw").unwrap_or(0));
     if lp1 <= lp0 || rmw1 <= rmw0 {
-        failures.push_str(&alloc::format!(" /proc/nvme no conto la traduccion: lecturas_parciales {}->{} escrituras_rmw {}->{};", lp0, lp1, rmw0, rmw1));
+        failures.push_str(&alloc::format!(" /proc/nvme no conto la traduccion: reads_partial {}->{} writes_rmw {}->{};", lp0, lp1, rmw0, rmw1));
     }
     if !failures.is_empty() { for _ in 0..4 { if t090_umount(T209_POINT) != 0 { break; } } return Err(failures); }
-    Ok(alloc::format!("{} (ext2 de 1 KiB, namespace de 4096 B) se monta por nodo, LABEL= y UUID=; lo escrito llega al disco; lecturas_parciales +{} escrituras_rmw +{}",
+    Ok(alloc::format!("{} (ext2 de 1 KiB, namespace de 4096 B) se monta por nodo, LABEL= y UUID=; lo escrito llega al disco; reads_partial +{} writes_rmw +{}",
         dev, lp1 - lp0, rmw1 - rmw0))
 }
 // ── [T-105, lote 3] Sondas de las pruebas convertidas de llamadas al sistema ──

@@ -21,7 +21,7 @@ EVIDENCE = ROOT / "docs/evidencias/b203"
 def classify_boot(serial):
     """Sólo aprueba disco real, raíz ext2 e init; un modo degradado es fallo."""
     text = serial.replace("\r", "")
-    if "[MODO DEGRADADO]" in text:
+    if "[DEGRADED MODE]" in text:
         return False, True, "el núcleo entró en modo degradado"
     if "[R3] init process PID=1 registered" not in text:
         return False, False, "init aún no aparece"
@@ -107,7 +107,7 @@ def pass_no(image, output, deadline, trace=None):
                 if not enabled_trace:
                     detail = "QMP no activó la traza de estado alternativo"
                     break
-            if active_trace and ("[FS] dev0_kind=" in serial or "[MODO DEGRADADO]" in serial):
+            if active_trace and ("[FS] dev0_kind=" in serial or "[DEGRADED MODE]" in serial):
                 disabled_trace = switch_alternative_state(r, False)
                 active_trace = False
                 if not disabled_trace:
@@ -143,8 +143,8 @@ def pass_no(image, output, deadline, trace=None):
                 detail += "; traza alternativa no cubrió el reset primario"
         duration = time.monotonic() - start
         header = (f"imagen={image}\nqemu={cmd}\nplazo_vm_s={deadline:g}\n"
-                    f"traza_alternativa_activada={enabled_trace} desactivada={disabled_trace}\n"
-                    f"duracion_total_s={duration:.2f}\nresultado={'PASS' if ok else 'FAIL'}\n"
+                    f"trace_alternative_activated={enabled_trace} desactivada={disabled_trace}\n"
+                    f"duration_total_s={duration:.2f}\nresultado={'PASS' if ok else 'FAIL'}\n"
                     f"detalle={detail}\n--- SERIE ---\n")
         with output.open("x", encoding="utf8") as f:
             f.write(header + serial)

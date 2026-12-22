@@ -327,7 +327,7 @@ pub fn free_user_pages_scattered(cr3: u64, lo: usize, hi: usize) {
 /// entra así por FMASK), deja pasar las interrupciones pendientes un instante
 /// y vuelve a cerrarlas. En un bucle largo del núcleo (liberar cientos de
 /// miles de páginas al morir la JVM) el BSP pasaba hasta 884 ms sin atender
-/// el PIT: `irq0_perdidos` en `/proc/smp` lo delataba. Con IF=1 no hace nada.
+/// el PIT: `irq0_lost` en `/proc/smp` lo delataba. Con IF=1 no hace nada.
 /// [T-026] Diagnóstico (/proc/smp): respiros que abrieron IF, los saltados por
 /// una sección irqsave, y el peor tramo con IF=0 que ALCANZÓ un respiro
 /// (microsegundos desde el último tick del PIT) con el fichero:línea del sitio.

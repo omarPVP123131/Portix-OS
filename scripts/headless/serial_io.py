@@ -135,11 +135,11 @@ class SerialMixin:
         return int(m.group(1)) if m else None
 
     def _check_top_symbols(self):
-        label = "Profiler: top de simbolos reales (quemar_fnv/quemar_collatz) coincide con TSC"
+        label = "Profiler: top de simbolos reales (burn_fnv/burn_collatz) coincide con TSC"
         idx = self.get_log_len()
         self.send_command("run portix-bench cpu 2")
         ok, out = self.wait_for_pattern("[CPU-BENCH-DONE]", start_idx=idx, timeout=40.0)
-        msh = re.search(r"\[CPU-BENCH-SHARE\] quemar_fnv=(\d+)% quemar_collatz=(\d+)%", out) if ok else None
+        msh = re.search(r"\[CPU-BENCH-SHARE\] burn_fnv=(\d+)% burn_collatz=(\d+)%", out) if ok else None
         share_tsc = int(msh.group(1)) if msh else -1
         self.wait_for_pattern("root@portix:", start_idx=self.get_log_len() - 1, timeout=5.0)
         idx = self.get_log_len()
@@ -148,7 +148,7 @@ class SerialMixin:
         # banner se elimino del nucleo, asi que ok2 era False SIEMPRE y el test
         # fallaba aunque las mediciones coincidieran (47% vs 46%). Ahora se espera
         # el token real del subsistema de desarrollo.
-        ok2, out2 = self.wait_for_pattern("[DEVSUITE-OPERATIVO]", start_idx=idx, timeout=20.0)
+        ok2, out2 = self.wait_for_pattern("[DEVSUITE-OPERATIONAL]", start_idx=idx, timeout=20.0)
         out2 = re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", out2)
         hot = {}
         for mh in re.finditer(r"^\s*(\d+)\s+(\d+)\s+\d+\s+0x[0-9a-fA-F]+\s+(\S+)\s*$", out2, re.M):
@@ -202,7 +202,7 @@ class SerialMixin:
         self.results["Nucleo vivo hasta el final de la pasada (T-246)"] = False
         try:
             with self.log_lock:
-                with open(os.path.join("build", "headless_serial_fallo.log"), "w", encoding="utf-8", errors="replace") as fh:
+                with open(os.path.join("build", "headless_serial_failure.log"), "w", encoding="utf-8", errors="replace") as fh:
                     fh.write(self.log)
         except OSError:
             pass
@@ -301,18 +301,18 @@ class SerialMixin:
                             _p = self.qmp("human-monitor-command", {"command-line": f"x/48gx 0x{_rsp:x}"})
                             _pt = _json.loads(_p.decode(errors="replace")).get("return", "")
                             _ret = [w for w in _re.findall(r"0x(ffffffff80[0-9a-f]{6})", _pt)]
-                            print(f"    [QMP PILA cpu{_cpu}]: {' '.join(_ret[:24])}")
+                            print(f"    [QMP STACK cpu{_cpu}]: {' '.join(_ret[:24])}")
                         _cpu = -1
             except Exception as _e:
                 print(f"    [QMP REGS]: no disponible ({_e!r})")
             with self.log_lock:
                 _bytes = len(self.log) - idx
-                print(f"    [DEBUG FAIL TIEMPO]: {time.monotonic() - _t_ini:.1f} s de pared esperando (plazo {timeout:.0f} s), {_bytes} bytes de serie recibidos, hora {time.strftime('%H:%M:%S')}")
+                print(f"    [DEBUG FAIL TIME]: {time.monotonic() - _t_ini:.1f} s de pared esperando (plazo {timeout:.0f} s), {_bytes} bytes de serie recibidos, hora {time.strftime('%H:%M:%S')}")
                 print(f"    [DEBUG FAIL LOG]: {repr(self.log[idx:])}")
                 # [T-025 E3] volcado inmediato del log serie completo hasta este fallo:
                 # permite diagnosticar sin esperar al cierre de la pasada (~50 min).
                 try:
-                    with open(os.path.join("build", "headless_serial_fallo.log"), "w", encoding="utf-8", errors="replace") as _fh:
+                    with open(os.path.join("build", "headless_serial_failure.log"), "w", encoding="utf-8", errors="replace") as _fh:
                         _fh.write(self.log)
                 except Exception:
                     pass
@@ -390,7 +390,7 @@ class SerialMixin:
                 print(f"    [DEBUG FAIL LOG]: {repr(span[-1500:])}")
                 similar = _similar_lines(pattern, span, regex)
             if similar:
-                print(f"    [DEBUG PARECIDO]: {' ⏎ '.join(similar)}")
+                print(f"    [DEBUG SIMILAR]: {' ⏎ '.join(similar)}")
         self.results[label] = found
         return found
 

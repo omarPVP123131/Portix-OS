@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[1]
 BIN=ROOT/'build/packages/t006-sigsuspend-ignarrival'
 NAME='/usr/local/t006-ignarrival'
 READY='[T006-SIGSUSPEND-IGA-READY]'
-BLOCKED='[T006-SIGSUSPEND-IGA-BLOCKED-PASS] sigtimedwait=2 cola_vacia=1'
+BLOCKED='[T006-SIGSUSPEND-IGA-BLOCKED-PASS] sigtimedwait=2 queue_empty=1'
 PASS='[T006-SIGSUSPEND-IGA-PASS] envios=40 ignoradas=1 despertar=1 restore=1'
 OLD='[T006-SIGSUSPEND-IGA-OLD] RT ignoradas agotaron cola durante espera'
 
@@ -28,7 +28,7 @@ def evaluate(text,console,control):
     errors=re.findall(r'\[T006-SIGSUSPEND-IGA-(?:FAIL|OLD)\]',text)
     bad=any(e!='[T006-SIGSUSPEND-IGA-OLD]' or not control for e in errors)
     ok=bool(console and leader and child_ok and switched and BLOCKED in text and marker in text and not bad)
-    return ok,f'consola={console} líder={pid} salida={leader} hijo={child} hijo_ok={child_ok} cesión={switched} fallo_inesperado={bad}'
+    return ok,f'consola={console} líder={pid} salida={leader} hijo={child} child_ok={child_ok} cesión={switched} failure_unexpected={bad}'
 
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('--img',type=Path,required=True); ap.add_argument('--serial',type=Path)

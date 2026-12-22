@@ -73,7 +73,7 @@ pub fn dispatch(
             }
         },
         b"welcome" => {
-            t.write_line("  [ASISTENTE] Asistente de Inicio y Centro de Bienvenida Activo", LineColor::Success);
+            t.write_line("  [WIZARD] Asistente de Inicio y Centro de Bienvenida Activo", LineColor::Success);
             t.write_line("  - Todo el software integrado esta disponible desde el Segundo Uno", LineColor::Normal);
             t.write_line("  - Compatibilidad binaria Linux (ELF x86-64, musl; glibc en curso): ver `pkg`", LineColor::Normal);
             t.write_line("  - Suite de Benchmarks Bare-Metal: Listo en /bin/portix-bench", LineColor::Normal);
@@ -123,7 +123,7 @@ pub fn dispatch(
                 }
             }
             let l1 = alloc::format!(
-                "  [SILICIO] NVMe {} | SATA {} | USB {} | HDA {} | veredicto {}",
+                "  [SILICON] NVMe {} | SATA {} | USB {} | HDA {} | veredicto {}",
                 if res.nvme_present { if res.nvme_operational && res.nvme_round_trip && res.nvme_signature_ok { "verificado" } else { "presente sin verificar" } } else { "ausente" },
                 if res.sata_present { if res.sata_round_trip && res.sata_signature_ok { "verificado" } else { "presente sin verificar" } } else { "ausente" },
                 if res.usb_present { if res.usb_descriptor { "descriptor leido" } else { "presente sin descriptor" } } else { "ausente" },
@@ -338,11 +338,11 @@ pub fn dispatch(
             for i in 1..crate::arch::smp::MAX_CORES {
                 let nu = &crate::arch::smp::CORES[i];
                 if !nu.online.load(core::sync::atomic::Ordering::SeqCst) { continue; }
-                extra.push_str(&alloc::format!(" nucleo{}: arrancados={} vueltas_ocioso={}", i,
+                extra.push_str(&alloc::format!(" nucleo{}: arrancados={} laps_idle={}", i,
                     nu.processes_started.load(core::sync::atomic::Ordering::SeqCst),
                     nu.idle_iterations.load(core::sync::atomic::Ordering::SeqCst)));
             }
-            let msg = alloc::format!("[SMP] planificacion_en_ap={} nucleos_en_linea={} nproc={}{}",
+            let msg = alloc::format!("[SMP] scheduling_in_ap={} cores_online={} nproc={}{}",
                 if crate::arch::smp::smp_scheduling_active() { "on" } else { "off" }, n, crate::arch::smp::cpu_count(), extra);
             t.write_line(&msg, LineColor::Info);
         }
@@ -373,17 +373,17 @@ pub fn dispatch(
             let a = core::str::from_utf8(args).unwrap_or("").trim();
             if let Some(n) = a.strip_prefix("drop-rx ").and_then(|v| v.trim().parse::<u32>().ok()) {
                 crate::net::tcp::DROP_RX.store(n, core::sync::atomic::Ordering::Relaxed);
-                t.write_line(&alloc::format!("[TCP-PRUEBA] se descartara adrede el segmento de datos entrante numero {} de la proxima transferencia", n), LineColor::Info);
+                t.write_line(&alloc::format!("[TCP-TEST] se descartara adrede el segmento de datos entrante numero {} de la proxima transferencia", n), LineColor::Info);
                 return;
             }
             if let Some(n) = a.strip_prefix("drop-tx ").and_then(|v| v.trim().parse::<u32>().ok()) {
                 crate::net::tcp::DROP_TX.store(n, core::sync::atomic::Ordering::Relaxed);
-                t.write_line(&alloc::format!("[TCP-PRUEBA] no se enviara adrede el segmento de datos saliente numero {} de la proxima transferencia", n), LineColor::Info);
+                t.write_line(&alloc::format!("[TCP-TEST] no se enviara adrede el segmento de datos saliente numero {} de la proxima transferencia", n), LineColor::Info);
                 return;
             }
             if let Some(n) = a.strip_prefix("stale-ts ").and_then(|v| v.trim().parse::<u32>().ok()) {
                 crate::net::tcp::STALE_TS.store(n, core::sync::atomic::Ordering::Relaxed);
-                t.write_line(&alloc::format!("[TCP-PRUEBA] antes del segmento de datos saliente numero {} se emitira un duplicado con marca de tiempo antigua (PAWS)", n), LineColor::Info);
+                t.write_line(&alloc::format!("[TCP-TEST] antes del segmento de datos saliente numero {} se emitira un duplicado con marca de tiempo antigua (PAWS)", n), LineColor::Info);
                 return;
             }
             let v = crate::net::tcp::tcp_snapshot();
@@ -571,7 +571,7 @@ b"cat" | b"type"
         b"insmod" => {
             let arg_str = core::str::from_utf8(args).unwrap_or("").trim();
             if arg_str.is_empty() {
-                t.write_line("  Uso: insmod <ruta_al_modulo.ko>", LineColor::Warning);
+                t.write_line("  Uso: insmod <path_al_module.ko>", LineColor::Warning);
             } else {
                 cmd_insmod(t, arg_str);
             }
@@ -579,7 +579,7 @@ b"cat" | b"type"
         b"rmmod" => {
             let arg_str = core::str::from_utf8(args).unwrap_or("").trim();
             if arg_str.is_empty() {
-                t.write_line("  Uso: rmmod <nombre_del_modulo>", LineColor::Warning);
+                t.write_line("  Uso: rmmod <name_of_module>", LineColor::Warning);
             } else {
                 match crate::lkm::unload_module(arg_str) {
                     Ok(_) => t.write_line(&alloc::format!("  [OK] Modulo '{}' descargado.", arg_str), LineColor::Success),

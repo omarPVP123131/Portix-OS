@@ -586,9 +586,9 @@ pub(crate) fn run(my_pid: u64) {
         let aff_ok = portix_rt::syscall::sys_sched_getaffinity(my_pid as i64, 8, &mut mask) == 8;
 
         if sock_ok && rlim_ok && pgid_ok && sid_ok && pkey_ok && mmap_ok && sync_ok && vhang_ok && vfs_ok && aff_ok {
-            println!("[TEST 1300] SIN-SUSTRATO (T-199): socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1300] NO-SUBSTRATE (T-199): socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1300] SIN-SUSTRATO (T-199): socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1300] NO-SUBSTRATE (T-199): socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 

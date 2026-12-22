@@ -38,11 +38,11 @@ else
     # (T-179: una página de biblioteca que no se pudo leer quedaba a cero y el
     # hijo de uv_spawn de AutoMoc moría con 127). Sin el trazador de llamadas:
     # encenderlo apaga las syscalls sin el cerrojo grande y oculta ese fallo.
-    echo "[ECO-DIAG] qt6: falló cmake --build; $(/bin/busybox grep mmap_fichero_perezoso /proc/smp 2>/dev/null || true)"
+    echo "[ECO-DIAG] qt6: falló cmake --build; $(/bin/busybox grep mmap_lazy_file /proc/smp 2>/dev/null || true)"
 fi
-# Siempre: rellenos_aplazados > 0 con rellenos_fallidos 0 es el caso de T-179
+# Siempre: fills_deferred > 0 con fills_failed 0 es el caso de T-179
 # resuelto (la página se lee al repetir la syscall con el cerrojo grande).
-echo "[ECO-BUILD] $(/bin/busybox grep mmap_fichero_perezoso /proc/smp 2>/dev/null || true)"
+echo "[ECO-BUILD] $(/bin/busybox grep mmap_lazy_file /proc/smp 2>/dev/null || true)"
 
 # ── 2. SDL2 con Meson + Ninja ────────────────────────────────────────────────
 /bin/busybox rm -rf "$BUILD/sdl2"
@@ -67,7 +67,7 @@ else
 fi
 
 if [ -n "$FAILURES" ]; then
-    echo "[ECO-BUILD-FALLO]$FAILURES"
+    echo "[ECO-BUILD-FAILURE]$FAILURES"
     exit 1
 fi
 echo "[ECO-BUILD-OK] ecosistema Qt6/CMake + SDL2/Meson + EGL compilado dentro de Portix OS"

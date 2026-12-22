@@ -12,9 +12,9 @@ pub(crate) fn run() {
         let mut mid = 0i32;
         let res = portix_rt::syscall::sys_name_to_handle_at(-100, b"/nonexistent_handle_target\0".as_ptr(), &mut fh, &mut mid, 0);
         if res == -2 {
-            println!("[TEST 1839] SIN-SUSTRATO (T-197): name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1839] NO-SUBSTRATE (T-197): name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1839] SIN-SUSTRATO (T-197): name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1839] NO-SUBSTRATE (T-197): name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -23,9 +23,9 @@ pub(crate) fn run() {
         let fh_bad = portix_rt::syscall::FileHandle { handle_bytes: 4, handle_type: 1, f_handle: [0u8; 16] };
         let res = portix_rt::syscall::sys_open_by_handle_at(-100, &fh_bad, 0);
         if res == -22 {
-            println!("[TEST 1840] SIN-SUSTRATO (T-197): open_by_handle_at Short Handle EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1840] NO-SUBSTRATE (T-197): open_by_handle_at Short Handle EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1840] SIN-SUSTRATO (T-197): open_by_handle_at Short Handle EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1840] NO-SUBSTRATE (T-197): open_by_handle_at Short Handle EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -34,9 +34,9 @@ pub(crate) fn run() {
         let fh = portix_rt::syscall::FileHandle { handle_bytes: 16, handle_type: 1, f_handle: [0u8; 16] };
         let res = portix_rt::syscall::sys_open_by_handle_at(999, &fh, 0);
         if res == -9 {
-            println!("[TEST 1841] SIN-SUSTRATO (T-197): open_by_handle_at Bad DFD EBADF (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1841] NO-SUBSTRATE (T-197): open_by_handle_at Bad DFD EBADF (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1841] SIN-SUSTRATO (T-197): open_by_handle_at Bad DFD EBADF (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1841] NO-SUBSTRATE (T-197): open_by_handle_at Bad DFD EBADF (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -70,9 +70,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_remap_file_pages(0x2000_0001, 4096, 0, 0, 0);
         if res == -22 {
-            println!("[TEST 1844] SIN-SUSTRATO (T-202): remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1844] NO-SUBSTRATE (T-202): remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1844] SIN-SUSTRATO (T-202): remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1844] NO-SUBSTRATE (T-202): remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -80,9 +80,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_remap_file_pages(0x2000_0000, 0, 0, 0, 0);
         if res == -22 {
-            println!("[TEST 1845] SIN-SUSTRATO (T-202): remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1845] NO-SUBSTRATE (T-202): remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1845] SIN-SUSTRATO (T-202): remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1845] NO-SUBSTRATE (T-202): remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -90,9 +90,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_remap_file_pages(0x2000_0000, 4096, 0, 0, 1);
         if res == -22 {
-            println!("[TEST 1846] SIN-SUSTRATO (T-202): remap_file_pages Bad Flags EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1846] NO-SUBSTRATE (T-202): remap_file_pages Bad Flags EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1846] SIN-SUSTRATO (T-202): remap_file_pages Bad Flags EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1846] NO-SUBSTRATE (T-202): remap_file_pages Bad Flags EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -100,9 +100,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_remap_file_pages(0x2000_0000, 4096, 0, 0, 0);
         if res == 0 {
-            println!("[TEST 1847] SIN-SUSTRATO (T-202): remap_file_pages Valid 4KB (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1847] NO-SUBSTRATE (T-202): remap_file_pages Valid 4KB (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1847] SIN-SUSTRATO (T-202): remap_file_pages Valid 4KB (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1847] NO-SUBSTRATE (T-202): remap_file_pages Valid 4KB (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -141,9 +141,9 @@ pub(crate) fn run() {
         let remap_ok = portix_rt::syscall::sys_remap_file_pages(0x2000_0000, 4096, 0, 0, 0) == 0;
 
         if fs_ok && l_ok && f_ok && remap_ok {
-            println!("[TEST 1850] SIN-SUSTRATO (T-202): fsopen, landlock_create_ruleset, fanotify_init, remap_file_pages (sys_fsopen, sys_landlock_create_ruleset, sys_fanotify_init, sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1850] NO-SUBSTRATE (T-202): fsopen, landlock_create_ruleset, fanotify_init, remap_file_pages (sys_fsopen, sys_landlock_create_ruleset, sys_fanotify_init, sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1850] SIN-SUSTRATO (T-202): fsopen, landlock_create_ruleset, fanotify_init, remap_file_pages (sys_fsopen, sys_landlock_create_ruleset, sys_fanotify_init, sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1850] NO-SUBSTRATE (T-202): fsopen, landlock_create_ruleset, fanotify_init, remap_file_pages (sys_fsopen, sys_landlock_create_ruleset, sys_fanotify_init, sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -659,9 +659,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_setns(-1, 0);
         if res == -9 {
-            println!("[TEST 1889] SIN-SUSTRATO (T-201): setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1889] NO-SUBSTRATE (T-201): setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1889] SIN-SUSTRATO (T-201): setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1889] NO-SUBSTRATE (T-201): setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -669,9 +669,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_unshare(0);
         if res == 0 {
-            println!("[TEST 1890] SIN-SUSTRATO (T-201): unshare Valid 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1890] NO-SUBSTRATE (T-201): unshare Valid 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1890] SIN-SUSTRATO (T-201): unshare Valid 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1890] NO-SUBSTRATE (T-201): unshare Valid 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -679,9 +679,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_unshare(0x0000_0001);
         if res == -22 {
-            println!("[TEST 1891] SIN-SUSTRATO (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1891] NO-SUBSTRATE (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1891] SIN-SUSTRATO (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1891] NO-SUBSTRATE (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 

@@ -107,11 +107,11 @@ pub(super) fn verify_cert_verify(leaf: &Certificate, mb: &[u8], th: &[u8; 32], s
         (PublicKey::EcP256(k), SIG_ECDSA_SECP256R1_SHA256) => ("ecdsa_secp256r1_sha256", k.verify_der(&sha256(&signed), sig)),
         (PublicKey::EcP384(k), SIG_ECDSA_SECP384R1_SHA384) => ("ecdsa_secp384r1_sha384", k.verify_der(&crypto::sha384(&signed), sig)),
         (PublicKey::Ed25519(k), SIG_ED25519) => ("ed25519", k.verify(&signed, sig)),
-        (PublicKey::EcP256(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] clave P-256 con algoritmo 0x{:04x}", alg)),
-        (PublicKey::EcP384(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] clave P-384 con algoritmo 0x{:04x}", alg)),
-        (PublicKey::Ed25519(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] clave Ed25519 con algoritmo 0x{:04x}", alg)),
-        (PublicKey::EcOther, _) => return Err(String::from("[TLS-SIG-ALG-NO-SOPORTADO] curva EC distinta de P-256/P-384")),
-        _ => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] algoritmo de firma 0x{:04x}", alg)),
+        (PublicKey::EcP256(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-UNSUPPORTED] clave P-256 con algoritmo 0x{:04x}", alg)),
+        (PublicKey::EcP384(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-UNSUPPORTED] clave P-384 con algoritmo 0x{:04x}", alg)),
+        (PublicKey::Ed25519(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-UNSUPPORTED] clave Ed25519 con algoritmo 0x{:04x}", alg)),
+        (PublicKey::EcOther, _) => return Err(String::from("[TLS-SIG-ALG-UNSUPPORTED] curva EC distinta de P-256/P-384")),
+        _ => return Err(alloc::format!("[TLS-SIG-ALG-UNSUPPORTED] algoritmo de firma 0x{:04x}", alg)),
     };
     if !ok { return Err(String::from("[TLS-CERT-VERIFY-FAIL] la firma sobre el transcript NO verifica")); }
     Ok(name)
@@ -347,11 +347,11 @@ impl TlsClient {
                         (PublicKey::EcP256(k), SIG_ECDSA_SECP256R1_SHA256) => { client.server_sig = "ecdsa_secp256r1_sha256"; k.verify_der(&sha256(&signed), sig) }
                         (PublicKey::EcP384(k), SIG_ECDSA_SECP384R1_SHA384) => { client.server_sig = "ecdsa_secp384r1_sha384"; k.verify_der(&crypto::sha384(&signed), sig) }
                         (PublicKey::Ed25519(k), SIG_ED25519) => { client.server_sig = "ed25519"; k.verify(&signed, sig) }
-                        (PublicKey::EcP256(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] clave P-256 con algoritmo 0x{:04x}", alg)),
-                        (PublicKey::EcP384(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] clave P-384 con algoritmo 0x{:04x}", alg)),
-                        (PublicKey::Ed25519(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] clave Ed25519 con algoritmo 0x{:04x}", alg)),
-                        (PublicKey::EcOther, _) => return Err(String::from("[TLS-SIG-ALG-NO-SOPORTADO] curva EC distinta de P-256/P-384")),
-                        _ => return Err(alloc::format!("[TLS-SIG-ALG-NO-SOPORTADO] algoritmo de firma 0x{:04x}", alg)),
+                        (PublicKey::EcP256(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-UNSUPPORTED] clave P-256 con algoritmo 0x{:04x}", alg)),
+                        (PublicKey::EcP384(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-UNSUPPORTED] clave P-384 con algoritmo 0x{:04x}", alg)),
+                        (PublicKey::Ed25519(_), _) => return Err(alloc::format!("[TLS-SIG-ALG-UNSUPPORTED] clave Ed25519 con algoritmo 0x{:04x}", alg)),
+                        (PublicKey::EcOther, _) => return Err(String::from("[TLS-SIG-ALG-UNSUPPORTED] curva EC distinta de P-256/P-384")),
+                        _ => return Err(alloc::format!("[TLS-SIG-ALG-UNSUPPORTED] algoritmo de firma 0x{:04x}", alg)),
                     };
                     if !ok { return Err(String::from("[TLS-CERT-VERIFY-FAIL] la firma del servidor sobre el transcript NO verifica")); }
                     log(&alloc::format!("[TLS] CertificateVerify: firma {} del servidor verificada sobre el transcript", client.server_sig));

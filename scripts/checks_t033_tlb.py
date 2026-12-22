@@ -24,7 +24,7 @@ def result_tlb(text, mode):
         return False, True, "la sonda informó un error", None
     ap = "1" if mode == "hilos" else "sin-hilo"
     literals = (
-        f"[T033-TLB] listo modo={mode} cpu_lider=0 cpu_ap={ap} paginas=4096",
+        f"[T033-TLB] listo modo={mode} cpu_leader=0 cpu_ap={ap} paginas=4096",
         f"[T033-TLB] modo={mode} comienza=mmap paginas=4096",
         f"[T033-TLB] modo={mode} comienza=munmap paginas=4096",
         f"[T033-TLB] modo={mode} proteccion=3-antes-3-despues errno=12 reutilizacion=OK",

@@ -287,5 +287,63 @@ class Repository(unittest.TestCase):
             self.assertIn(term, spanish)
 
 
+class MachineMarkers(unittest.TestCase):
+    """T-289: el comprobador también mira lo que lee una máquina."""
+
+    LEXICON = ("sonda\nsin\nbase\nbanco\ninicio\nciclos\nlectura\nserie\nsuite\ncompleta\nimagenes\n"
+               "captura\nbloque\ntabla\nproceso\nleer\nhijo\nsal\npestana\nsolapa\nventana\nteclado\n"
+               "marcos\ncontador\nesperado\n")
+
+    def scan_one(self, text: str, rel: str = "scripts/demo.py"):
+        root = make_tree({rel: text}, lexicon=self.LEXICON)
+        path = root / rel
+        return co.spanish_markers(path, co.load_lexicon(root), text)
+
+    def test_series_banner_in_spanish_fails(self):
+        found = self.scan_one('println!("[SONDA-SIN-BASE] arranque");\n')
+        self.assertEqual(found, {"[SONDA-SIN-BASE]": 1})
+
+    def test_banner_in_english_passes(self):
+        self.assertEqual(self.scan_one('println!("[PROBE-READY] boot");\n'), {})
+
+    def test_machine_marker_without_brackets_fails(self):
+        found = self.scan_one('println!("BANCO-INICIO version=1");\n')
+        self.assertEqual(found, {"BANCO-INICIO": 1})
+
+    def test_snake_case_key_fails_and_english_key_passes(self):
+        self.assertEqual(self.scan_one('r = {"ciclos_lectura": 3}\n'), {"ciclos_lectura": 1})
+        self.assertEqual(self.scan_one('r = {"read_cycles": 3}\n'), {})
+
+    def test_bare_snake_key_fails(self):
+        found = self.scan_one('write!(s, "marcos_free {} tabla_procesos {}", a, b);\n')
+        self.assertEqual(found, {"marcos_free": 1, "tabla_procesos": 1})
+
+    def test_declared_identifiers_are_not_markers(self):
+        root = make_tree({"kernel/a.rs": 'fn tabla_procesos() {}\n'}, lexicon=self.LEXICON)
+        path = root / "kernel/a.rs"
+        lexicon = co.load_lexicon(root)
+        names = co.spanish_identifiers(path, lexicon)
+        self.assertEqual(co.spanish_markers(path, lexicon, identifiers=set(names)), {})
+
+    def test_screen_text_and_comments_stay_in_spanish(self):
+        text = ('// [CIERRE RED] comentario\n'
+                'println!("[MODIFICADO]");  // texto de pantalla\n'
+                'Uso: seq [PRIMERO] [PASO]\n')
+        self.assertEqual(self.scan_one(text), {})
+
+    def test_commit_mark_and_artifacts_fail(self):
+        found = self.scan_one('FULL: contains "[suite completa]"\nname: portix-os-imagenes-${sha}\n',
+                              rel="scripts/demo.yml")
+        self.assertIn("[suite completa]", found)
+        self.assertIn("portix-os-imagenes", found)
+        self.assertEqual(self.scan_one('FULL: contains "[full suite]"\nname: portix-os-images-${sha}\n',
+                                       rel="scripts/demo.yml"), {})
+
+    def test_standard_names_are_not_spanish(self):
+        self.assertEqual(self.scan_one('x = "FIN-WAIT-2"; y = "CRC-32";\n'), {})
+        self.assertEqual(self.scan_one('let a = sockaddr_in { sin_addr, sin_family, sin_port, sin_zero };\n'), {})
+        self.assertEqual(self.scan_one('let s = siginfo { ssi_signo, ssi_code, ssi_addr };\n'), {})
+
+
 if __name__ == "__main__":
     unittest.main()

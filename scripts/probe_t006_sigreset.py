@@ -52,7 +52,7 @@ def evaluate(case: str, text: str, console: bool, control: bool) -> tuple[bool, 
     failure = not control and bool(re.search(r"\[T006-SIGRESET[^\]]*-(?:FAIL|OLD)\]", text))
     ok = bool(console and leader_ok and not missing and child_ok and not failure)
     detail = (f"consola={console} pid={pid} líder={leader_ok} "
-              f"faltan={missing} hijo={child_ok} fallo_inesperado={failure}")
+              f"faltan={missing} hijo={child_ok} failure_unexpected={failure}")
     return ok, detail
 
 def main() -> int:

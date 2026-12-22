@@ -11,7 +11,7 @@ use super::*;
 /// `smp on` (87a/87b, b198), así que el segundo núcleo planifica desde el
 /// arranque sin que nadie lo pida. `smp off` sigue siendo el control negativo.
 /// [T-027] Ticks del LAPIC de los AP que no se entregaron y hubo que compensar
-/// con el TSC (se publica en `/proc/smp` como `lapic_perdidos`).
+/// con el TSC (se publica en `/proc/smp` como `lapic_lost`).
 pub static LAPIC_TICKS_LOST: AtomicU64 = AtomicU64::new(0);
 
 // [FIX EXIT-DEADLOCK-3] Watchdog del BSP sobre el latido de los AP. Si un AP

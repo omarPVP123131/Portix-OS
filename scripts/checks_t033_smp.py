@@ -11,7 +11,7 @@ def expected_lines(mode):
     if mode not in MODES + ADDITIONAL_MODES:
         raise ValueError("modo inválido")
     prefix = f"[T033-SMP] modo={mode} "
-    lines = [prefix + "inicio cpu_lider=0 cpu_ap=1 paginas=1"]
+    lines = [prefix + "inicio cpu_leader=0 cpu_ap=1 paginas=1"]
     if mode in ("munmap", "control-munmap", "frames"):
         lines.append(prefix + "fase=presente valor=49")
         if mode == "control-munmap":
@@ -34,7 +34,7 @@ def expected_lines(mode):
         else:
             lines.extend((prefix + "fase=protegida senal=11 codigo=2 direccion=correcta faltas=1",
                            prefix + "fase=restaurada valor=77"))
-    lines.append(prefix + "fin cpu_lider=0 cpu_ap=1")
+    lines.append(prefix + "fin cpu_leader=0 cpu_ap=1")
     if not mode.startswith("control-"):
         lines.append(f"[T033-SMP] PASS modo={mode}")
     return lines

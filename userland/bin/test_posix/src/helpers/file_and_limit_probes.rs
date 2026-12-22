@@ -57,7 +57,7 @@ pub(crate) fn t167_probe_stress() -> u32 {
     t221_step(0, 6, victim);
     let w = sc::sys_waitpid(victim as i32, &mut st, 0);
     t221_step(0, 7, w);
-    println!("[T4965-SONDA] 20000 PEEKDATA y 20000 CLEARWATCHPOINTS con la otra CPU girando sobre la tabla: ESRCH en PEEK={} en CLEAR={} otros={} (primero={}) carga={:?}", esrch_peek, esrch_clear, others, first, load);
+    println!("[T4965-PROBE] 20000 PEEKDATA y 20000 CLEARWATCHPOINTS con la otra CPU girando sobre la tabla: ESRCH en PEEK={} en CLEAR={} otros={} (primero={}) carga={:?}", esrch_peek, esrch_clear, others, first, load);
     let mut f = 0u32;
     if esrch_peek != 0 { f |= 1; }
     if esrch_clear != 0 { f |= 2; }
@@ -81,7 +81,7 @@ pub(crate) fn t171_probe_input() -> u32 {
     let mut ev = sc::MouseEvent { x: 0x4966, y: 0x4966, buttons: 0x5a, scroll_delta: 0x4966 };
     let r_raton = sc::sys_get_mouse(&mut ev);
     let r_key = sc::sys_poll_key();
-    println!("[T4966-SONDA] uid 1001: GET_MOUSE={} (x={:#x} y={:#x} botones={:#x} rueda={:#x}) POLL_KEY={}", r_raton, ev.x, ev.y, ev.buttons, ev.scroll_delta, r_key);
+    println!("[T4966-PROBE] uid 1001: GET_MOUSE={} (x={:#x} y={:#x} botones={:#x} rueda={:#x}) POLL_KEY={}", r_raton, ev.x, ev.y, ev.buttons, ev.scroll_delta, r_key);
     let mut f = 0u32;
     if r_raton != -1 { f |= 1; }
     if ev.x != 0x4966 || ev.y != 0x4966 || ev.buttons != 0x5a || ev.scroll_delta != 0x4966 { f |= 2; }
@@ -188,7 +188,7 @@ pub(crate) fn t173_probe_send() -> u32 {
     for d in [d_root, d_1001] {
         if d > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(d as i32, &mut st, 0); }
     }
-    println!("[T4967-SONDA] SYS_SEND 1001->root={} 1001->1001={} root->1001={}; buzon de root={} buzon de 1001={} (esperado -1, 0, 0; 0 y 2)", r1, r2, r3, n_root, n_1001);
+    println!("[T4967-PROBE] SYS_SEND 1001->root={} 1001->1001={} root->1001={}; buzon de root={} buzon de 1001={} (esperado -1, 0, 0; 0 y 2)", r1, r2, r3, n_root, n_1001);
     if r1 != -1 { f |= 1; }
     if n_root != 0 { f |= 2; }
     if r2 != 0 { f |= 4; }
@@ -290,7 +290,7 @@ pub(crate) fn t178_probe_socketpair() -> u32 {
     if total != TOTAL { f |= 32; }
     if bad != 0 { f |= 4; }
     let _ = sc::sys_close(a0);
-    println!("[T4968-SONDA] socketpair: primera lectura={} segunda={} (esperado 4000 y 0); como libuv={} de {} bytes, {} distintos", n1, n2, total, TOTAL, bad);
+    println!("[T4968-PROBE] socketpair: primera lectura={} segunda={} (esperado 4000 y 0); como libuv={} de {} bytes, {} distintos", n1, n2, total, TOTAL, bad);
     f
 }
 
@@ -308,10 +308,10 @@ fn t179_byte(i: usize) -> u8 {
     (i.wrapping_mul(13).wrapping_add(101) % 251) as u8 | 1
 }
 
-/// Campo `nombre` de la linea `mmap_fichero_perezoso:` de /proc/smp.
+/// Campo `nombre` de la linea `mmap_lazy_file:` de /proc/smp.
 fn t179_smp_field(name: &str) -> Option<u64> {
     let t = portix_rt::fs::read_to_string("/proc/smp").ok()?;
-    let l = t.lines().find(|l| l.starts_with("mmap_fichero_perezoso:"))?;
+    let l = t.lines().find(|l| l.starts_with("mmap_lazy_file:"))?;
     let mut it = l.split_whitespace();
     while let Some(w) = it.next() { if w == name { return it.next()?.parse().ok(); } }
     None
@@ -336,7 +336,7 @@ pub(crate) fn t179_probe_fill() -> u32 {
     let _ = sc::sys_unlink(T179_PATH.as_ptr());
     if portix_rt::fs::write("/t4969.dat", &data).is_err() { return 1; }
     let _ = sc::sys_sync();
-    let deferred0 = t179_smp_field("rellenos_aplazados").unwrap_or(0);
+    let deferred0 = t179_smp_field("fills_deferred").unwrap_or(0);
     if portix_rt::fs::write("/proc/sys/vm/drop_caches", b"3").is_err() { let _ = sc::sys_unlink(T179_PATH.as_ptr()); return 1; }
     // [T-283] El mapeo, el stat por la ABI de Linux y la comparacion de las paginas los hace
     // `abi-linux posix 4969 <ruta> <bytes>` (binario de Linux): el stat de Linux es el que se
@@ -350,9 +350,9 @@ pub(crate) fn t179_probe_fill() -> u32 {
     if r != 0 { f |= 2; }
     if bad1 != 0 { f |= 4; }
     if bad02 != 0 { f |= 8; }
-    let deferred1 = t179_smp_field("rellenos_aplazados").unwrap_or(0);
+    let deferred1 = t179_smp_field("fills_deferred").unwrap_or(0);
     let _ = sc::sys_unlink(T179_PATH.as_ptr());
-    println!("[T4969-SONDA] stat de la ruta mapeada={} (esperado 0); bytes distintos: pagina 1={} paginas 0 y 2={}; rellenos aplazados en intentos: {}", r, bad1, bad02, deferred1.saturating_sub(deferred0));
+    println!("[T4969-PROBE] stat de la ruta mapeada={} (esperado 0); bytes distintos: pagina 1={} paginas 0 y 2={}; rellenos aplazados en intentos: {}", r, bad1, bad02, deferred1.saturating_sub(deferred0));
     f
 }
 
@@ -428,7 +428,7 @@ pub(crate) fn t172_utimensat_root() -> u32 {
         // Para la sonda: fechas conocidas otra vez.
         let _ = t172_utimensat(-100, path.as_ptr(), Some([1_600_000_000, 0, 1_700_000_000, 0]));
         let _ = t172_utimensat(-100, path2.as_ptr(), Some([1_600_000_000, 0, 1_700_000_000, 0]));
-        println!("[T4970-SONDA] root {}: explicito={} stat={:?} omit={} futimens={} now={} null={}",
+        println!("[T4970-PROBE] root {}: explicito={} stat={:?} omit={} futimens={} now={} null={}",
             core::str::from_utf8(&path[..path.len() - 1]).unwrap_or("?"), r1, s1, r2, r3, r4, r5);
         if !(ok2 && ok3 && ok4 && ok5) { f |= 64; }
     }
@@ -446,7 +446,7 @@ pub(crate) fn t172_probe_utimensat(_r: i32) -> u32 {
         let e2 = t172_utimensat(-100, path2.as_ptr(), Some([1, 0, 2, 0]));
         let n2 = t172_utimensat(-100, path2.as_ptr(), None);
         let after_n2 = t172_stat(path2);
-        println!("[T4970-SONDA] uid=1001 {}: explicito={} (EPERM) stat={:?} ahora={} (EACCES); 0666: explicito={} (EPERM) ahora={} (0) stat={:?}",
+        println!("[T4970-PROBE] uid=1001 {}: explicito={} (EPERM) stat={:?} ahora={} (EACCES); 0666: explicito={} (EPERM) ahora={} (0) stat={:?}",
             core::str::from_utf8(&path[..path.len() - 1]).unwrap_or("?"), e, after_e, n, e2, n2, after_n2);
         if e != -1 || e2 != -1 { f |= 1; }
         if !matches!(after_e, Some((_, _, 1_600_000_000, 1_700_000_000, _))) { f |= 2; }
@@ -480,7 +480,7 @@ pub(crate) fn t172_utimes_root() -> u32 {
         let r3 = t172_utimes(path, Some([1, 1_000_000, 2, 0]));
         if r3 != -22 { f |= 64; }
         let _ = t172_utimes(path, Some([1_500_000_000, 0, 1_500_000_001, 0]));
-        println!("[T4971-SONDA] root {}: utimes={} stat={:?} null={} stat={:?} usec_malo={} (EINVAL)",
+        println!("[T4971-PROBE] root {}: utimes={} stat={:?} null={} stat={:?} usec_bad={} (EINVAL)",
             core::str::from_utf8(&path[..path.len() - 1]).unwrap_or("?"), r1, s1, r2, s2, r3);
     }
     f
@@ -493,7 +493,7 @@ pub(crate) fn t172_probe_utimes(_r: i32) -> u32 {
     for path in paths.iter() {
         let e = t172_utimes(path, Some([1, 0, 2, 0]));
         let s = t172_stat(path);
-        println!("[T4971-SONDA] uid=1001 {}: utimes explicito={} (EPERM) stat={:?}",
+        println!("[T4971-PROBE] uid=1001 {}: utimes explicito={} (EPERM) stat={:?}",
             core::str::from_utf8(&path[..path.len() - 1]).unwrap_or("?"), e, s);
         if e != -1 { f |= 1; }
         if !matches!(s, Some((_, _, 1_500_000_000, 1_500_000_001, _))) { f |= 2; }
@@ -540,7 +540,7 @@ pub(crate) fn t172_probe_setrlimit() -> u32 {
     if s5 != 0 { f |= 32; }
     if s6 != -1 { f |= 64; }
     if g7 != (0, 1 << 19, 1 << 20) { f |= 128; }
-    println!("[T4972-SONDA] setrlimit(FSIZE)={} getrlimit={:?} hijo_estado={} setrlimit(STACK)={} getrlimit={:?} blando>duro={} (EINVAL); uid 1001: bajar={} subir={} (EPERM) getrlimit={:?}",
+    println!("[T4972-PROBE] setrlimit(FSIZE)={} getrlimit={:?} child_state={} setrlimit(STACK)={} getrlimit={:?} blando>duro={} (EINVAL); uid 1001: bajar={} subir={} (EPERM) getrlimit={:?}",
         s1, g1, st, s3, g3, s4, s5, s6, g7);
     f
 }
@@ -561,7 +561,7 @@ pub(crate) fn t172_probe_prlimit(r: i32) -> u32 {
     let raise = sc::RLimit64 { rlim_cur: 0, rlim_max: 8192 };
     let s = sc::sys_prlimit64(0, 4, &raise, core::ptr::null_mut());
     if s != -1 { f |= 8; }
-    println!("[T4973-SONDA] uid=1001 leer R={} (EPERM) bajar propio={} propio={}/{} subir={} (EPERM)",
+    println!("[T4973-PROBE] uid=1001 leer R={} (EPERM) bajar propio={} propio={}/{} subir={} (EPERM)",
         read_r, b, owned.rlim_cur, owned.rlim_max, s);
     f
 }
@@ -608,7 +608,7 @@ pub(crate) fn t172_fchown_root() -> u32 {
     let s = t172_stat(path);
     if r != 0 { f |= 1; }
     if !matches!(s, Some((1001, 1002, _, _, _))) { f |= 2; }
-    println!("[T4974-SONDA] root fchown(ext2, 1001, 1002)={} stat={:?}", r, s);
+    println!("[T4974-PROBE] root fchown(ext2, 1001, 1002)={} stat={:?}", r, s);
     f
 }
 
@@ -633,7 +633,7 @@ pub(crate) fn t172_probe_fchown(_r: i32) -> u32 {
     let e = if e2 >= 0 { sc::sys_fchown(e2 as i32, u32::MAX, 1003) } else { -99 };
     if e2 >= 0 { let _ = sc::sys_close(e2 as i32); }
     let se = t172_stat(b"/t172_fc.dat\0");
-    println!("[T4974-SONDA] uid=1001 gid=1002 (+1003): fchown(propio, -1, 1003)={} stat={:?} grupo 1004={} (EPERM) dueno 0={} (EPERM) /etc/hostname={} (EPERM) ext2 propio a 1003={} stat={:?}",
+    println!("[T4974-PROBE] uid=1001 gid=1002 (+1003): fchown(propio, -1, 1003)={} stat={:?} grupo 1004={} (EPERM) dueno 0={} (EPERM) /etc/hostname={} (EPERM) ext2 propio a 1003={} stat={:?}",
         a, sa, b, c, d, e, se);
     if a != 0 { f |= 1; }
     if !matches!(sa, Some((1001, 1003, _, _, _))) { f |= 2; }
@@ -657,7 +657,7 @@ pub(crate) fn t172_probe_madvise(r: i32) -> u32 {
     let b = if yo >= 0 { sc::sys_process_madvise(yo as i32, iov.as_ptr(), 1, portix_rt::MADV_WILLNEED, 0) } else { -99 };
     if pr >= 0 { let _ = sc::sys_close(pr as i32); }
     if yo >= 0 { let _ = sc::sys_close(yo as i32); }
-    println!("[T4975-SONDA] uid=1001 process_madvise(R)={} (EPERM) sobre si mismo={} (EINVAL)", a, b);
+    println!("[T4975-PROBE] uid=1001 process_madvise(R)={} (EPERM) sobre si mismo={} (EINVAL)", a, b);
     if a != -1 { f |= 1; }
     if b != -22 { f |= 2; }
     f
@@ -674,7 +674,7 @@ pub(crate) fn t172_mknod_blocks() -> u32 {
     let qb = t172_stat(b"/tmp/t172_blk2\0").is_some();
     let c = sc::sys_mknod(b"/t172_blk.dat\0".as_ptr(), 0o060600, 0x800);
     let qc = t172_stat(b"/t172_blk.dat\0").is_some();
-    println!("[T4976-SONDA] root mknod(/tmp, S_IFBLK)={} nodo={} mknodat(/tmp)={} nodo={} mknod(ext2)={} nodo={} (EPERM y sin nodo)", a, qa, b, qb, c, qc);
+    println!("[T4976-PROBE] root mknod(/tmp, S_IFBLK)={} nodo={} mknodat(/tmp)={} nodo={} mknod(ext2)={} nodo={} (EPERM y sin nodo)", a, qa, b, qb, c, qc);
     if a != -1 { f |= 1; }
     if qa { f |= 2; }
     if b != -1 { f |= 4; }
@@ -689,7 +689,7 @@ pub(crate) fn t172_probe_mknod(_r: i32) -> u32 {
     use portix_rt::syscall as sc;
     let a = sc::sys_mknod(b"/tmp/t172_blk\0".as_ptr(), 0o060600, 0x800);
     let q = t172_stat(b"/tmp/t172_blk\0").is_some();
-    println!("[T4976-SONDA] uid=1001 mknod(S_IFBLK)={} nodo={} (EPERM y sin nodo)", a, q);
+    println!("[T4976-PROBE] uid=1001 mknod(S_IFBLK)={} nodo={} (EPERM y sin nodo)", a, q);
     let mut f = 0u32;
     if a != -1 { f |= 1; }
     if q { f |= 2; }

@@ -27,7 +27,7 @@ StudioWindow::StudioWindow(QWidget *parent) : QMainWindow(parent) {
     layout->addWidget(quit);
     setCentralWidget(central);
     connect(btn, &QPushButton::clicked, this, [this] { step_event(); });
-    connect(quit, &QPushButton::clicked, this, [this] { write_state("salir_boton"); close(); });
+    connect(quit, &QPushButton::clicked, this, [this] { write_state("exit_button"); close(); });
     write_state("inicio");
     status_->setText("Eventos procesados: 0 | Modo visual: Zafiro Portix");
 }
@@ -66,6 +66,6 @@ void StudioWindow::keyPressEvent(QKeyEvent *event) {
                QGuiApplication::clipboard()->text().toUtf8().constData()); fflush(stdout);
         return;
     }
-    if (text == "q" || text == "Q") { write_state("salir_tecla"); close(); return; }
+    if (text == "q" || text == "Q") { write_state("exit_key"); close(); return; }
     QMainWindow::keyPressEvent(event);
 }

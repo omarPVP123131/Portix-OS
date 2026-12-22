@@ -215,7 +215,7 @@ unsafe fn init_cpu_features() {
 // ── [CICLO 49] Autocomprobación de la mitad superior ─────────────────────────
 /// Comprueba, nada más entrar en Rust, que el núcleo ejecuta de verdad en la
 /// mitad superior y que su mapa es coherente con la física. Si algo falla se
-/// imprime `[HH-FALLO]` y se detiene la máquina: nunca se sigue arrancando con
+/// imprime `[HH-FAILURE]` y se detiene la máquina: nunca se sigue arrancando con
 /// un mapa de memoria dudoso.
 fn verify_upper_half() {
     use mem::paging::{self, KERNEL_PHYS_BASE, KERNEL_VMA_OFFSET};
@@ -235,7 +235,7 @@ fn verify_upper_half() {
         && translated == Some(main_pa)
         && table_ok;
     { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
-        drivers::serial::write_str(if ok { "[HH] nucleo en mitad superior: rip=" } else { "[HH-FALLO] mapa de la mitad superior incoherente: rip=" });
+        drivers::serial::write_str(if ok { "[HH] nucleo en mitad superior: rip=" } else { "[HH-FAILURE] mapa de la mitad superior incoherente: rip=" });
         drivers::serial::write_hex(rip);
         drivers::serial::write_str(" rsp=");
         drivers::serial::write_hex(rsp);
@@ -408,7 +408,7 @@ unsafe {
         // del nucleo solamente, y un mensaje inequivoco por el serie y la
         // pantalla. La suite comprueba este camino arrancando sin P3.
         crate::drivers::storage::vfs::mark_degraded_mode();
-        serial::write_str("[MODO DEGRADADO] raiz ext2 no montada o sin /bin/init: sin PID 1; consola del nucleo solamente\n");
+        serial::write_str("[DEGRADED MODE] raiz ext2 no montada o sin /bin/init: sin PID 1; consola del nucleo solamente\n");
         term.write_line("MODO DEGRADADO: raiz ext2 no montada o sin /bin/init.", console::terminal::LineColor::Error);
         term.write_line("No hay PID 1 ni programas de usuario; solo la consola del nucleo.", console::terminal::LineColor::Error);
     }

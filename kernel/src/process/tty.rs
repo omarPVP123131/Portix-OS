@@ -185,9 +185,9 @@ pub fn tty_pump_from_irq() {
 /// cada proceso vivo. Sólo lee; no toma cerrojos.
 pub fn smp_dump() {
     use crate::drivers::serial as uart;
-    uart::write_str("[VOLCADO-SMP] cpus=");
+    uart::write_str("[SMP-DUMP] cpus=");
     uart::write_usize(crate::arch::smp::cores_online());
-    uart::write_str(" cerrojo_grande dueno=");
+    uart::write_str(" lock_big dueno=");
     uart::write_usize(crate::arch::bkl::owner() as usize);
     uart::write_str("\n");
     for i in 0..crate::arch::smp::cores_online().min(crate::arch::percpu::MAX_CPUS) {
@@ -195,7 +195,7 @@ pub fn smp_dump() {
         uart::write_str("  cpu "); uart::write_usize(i);
         uart::write_str(" pid="); uart::write_usize(b.pid_actual.load(core::sync::atomic::Ordering::Relaxed) as usize);
         let (nr, phase) = crate::syscall::last_syscall(i);
-        uart::write_str(" ultima_syscall="); uart::write_usize(nr as usize);
+        uart::write_str(" last_syscall="); uart::write_usize(nr as usize);
         uart::write_str(if phase == 1 { " (dentro)" } else { " (salio)" });
         uart::write_str("\n");
     }

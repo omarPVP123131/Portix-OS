@@ -206,7 +206,7 @@ pub(super) fn needs_invalidation(before: &[u64; 3], after: &[u64; 3], old_leaf: 
 }
 
 /// [2.2.0] Invalidaciones de TLB que `map_lazy`/`unmap_page` se ahorran
-/// porque la entrada no era presente (/proc/smp `tlb_evitadas`).
+/// porque la entrada no era presente (/proc/smp `tlb_avoided`).
 pub static INVALIDATIONS_AVOIDED: AtomicU64 = AtomicU64::new(0);
 
 /// Reserva perezosa de una página con `prot` (sin marco). Sustituye cualquier

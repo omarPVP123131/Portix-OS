@@ -175,7 +175,7 @@ pub(crate) fn run() {
         if failures == 0 {
             println!("[TEST 2823] SO_PEERCRED de un socketpair AF_UNIX da el pid, el uid y el gid del proceso y optlen 12");
         } else {
-            println!("[TEST 2823] FAIL: fallos_sonda={:#x} (bits: 0 socketpair, 1 getsockopt, 2 optlen no es 12, 3 pid, 4 uid o gid)", failures);
+            println!("[TEST 2823] FAIL: failures_probe={:#x} (bits: 0 socketpair, 1 getsockopt, 2 optlen no es 12, 3 pid, 4 uid o gid)", failures);
         }
     }
 
@@ -263,18 +263,18 @@ pub(crate) fn run() {
         if switch_failures == 0 {
             println!("[TEST 2839] FS_BASE por proceso: el hijo hereda la del padre y pone la suya, y tras dormir y ceder la CPU cada uno sigue con la suya");
         } else {
-            println!("[TEST 2839] FAIL: fallos_sonda={:#x} (bits: 0 ARCH_SET_FS del padre, 2 sin respuesta del hijo, 3 la base del padre cambio, 4 el hijo no heredo la base, 5 ARCH_SET_FS del hijo, 6 la base del hijo cambio)", switch_failures);
+            println!("[TEST 2839] FAIL: failures_probe={:#x} (bits: 0 ARCH_SET_FS del padre, 2 sin respuesta del hijo, 3 la base del padre cambio, 4 el hijo no heredo la base, 5 ARCH_SET_FS del hijo, 6 la base del hijo cambio)", switch_failures);
         }
         let clone_failures = clone_settls_probe();
         if clone_failures == 0 {
             println!("[TEST 2840] clone con CLONE_SETTLS: el hijo arranca con FS_BASE = tls y lee su bloque por %fs:0; la base del padre no cambia");
         } else {
-            println!("[TEST 2840] FAIL: fallos_sonda={:#x} (bits: 0 la base del hijo no es tls, 1 %fs:0 del hijo no es la marca, 4 clone fallo, 5 waitpid, 6 el hijo murio por senal, 7 la base del padre cambio)", clone_failures);
+            println!("[TEST 2840] FAIL: failures_probe={:#x} (bits: 0 la base del hijo no es tls, 1 %fs:0 del hijo no es la marca, 4 clone fallo, 5 waitpid, 6 el hijo murio por senal, 7 la base del padre cambio)", clone_failures);
         }
         if deref_failures == 0 && clone_failures & 0b11 == 0 {
             println!("[TEST 2841] mov %fs:0 lee la primera palabra del bloque de la base, en el padre, en el hijo de fork y en el de clone");
         } else {
-            println!("[TEST 2841] FAIL: fallos_sonda={:#x} clone={:#x} (bits: 0 ARCH_SET_FS, 1 %fs:0 del padre antes del fork, 2 %fs:0 del padre despues, 7 %fs:0 del hijo)", deref_failures, clone_failures);
+            println!("[TEST 2841] FAIL: failures_probe={:#x} clone={:#x} (bits: 0 ARCH_SET_FS, 1 %fs:0 del padre antes del fork, 2 %fs:0 del padre despues, 7 %fs:0 del hijo)", deref_failures, clone_failures);
         }
     }
 
@@ -551,7 +551,7 @@ pub(crate) fn run() {
             if failures & (mask | AR_SETUP_BITS) == 0 {
                 println!("[TEST {}] {}", n, ok_text);
             } else {
-                println!("[TEST {}] FAIL: fallos_sonda={:#x} (bits: 0 preparacion, 1 ar rcs, 2 cabecera global, 3 cabecera de miembro, 4 relleno, 5 fecha, 6 ar t, 7 ar x, 8 ar d)", n, failures);
+                println!("[TEST {}] FAIL: failures_probe={:#x} (bits: 0 preparacion, 1 ar rcs, 2 cabecera global, 3 cabecera de miembro, 4 relleno, 5 fecha, 6 ar t, 7 ar x, 8 ar d)", n, failures);
             }
         };
         report(2906, 1 << 2, "ar rcs escribe la cabecera global !<arch> al principio del archivo");
@@ -681,37 +681,37 @@ pub(crate) fn run() {
         if split == 0 {
             println!("[TEST 2927] sh: 2> manda el stderr de fdisk a su fichero y el stdout queda aparte");
         } else {
-            println!("[TEST 2927] FAIL: fallos_sonda={:#x} (bits: 0 rc, 1 stdout sin el uso o con el aviso, 2 stderr sin el aviso o con el uso)", split);
+            println!("[TEST 2927] FAIL: failures_probe={:#x} (bits: 0 rc, 1 stdout sin el uso o con el aviso, 2 stderr sin el aviso o con el uso)", split);
         }
         let merged = stderr_merge_probe();
         if merged == 0 {
             println!("[TEST 2928] sh: > fichero 2>&1 junta el stdout y el stderr de fdisk en el mismo fichero");
         } else {
-            println!("[TEST 2928] FAIL: fallos_sonda={:#x} (bits: 0 rc, 1 falta el uso, 2 falta el aviso)", merged);
+            println!("[TEST 2928] FAIL: failures_probe={:#x} (bits: 0 rc, 1 falta el uso, 2 falta el aviso)", merged);
         }
         let and = and_operator_probe();
         if and == 0 {
             println!("[TEST 2930] sh: && ejecuta la segunda orden solo si la primera termina con 0 y devuelve el codigo de la ultima ejecutada");
         } else {
-            println!("[TEST 2930] FAIL: fallos_sonda={:#x} (bits: 0 true && echo no escribio, 1 false && echo escribio, 2 codigos de salida)", and);
+            println!("[TEST 2930] FAIL: failures_probe={:#x} (bits: 0 true && echo no escribio, 1 false && echo escribio, 2 codigos de salida)", and);
         }
         let or = or_operator_probe();
         if or == 0 {
             println!("[TEST 2931] sh: || ejecuta la segunda orden solo si la primera falla y devuelve el codigo de la ultima ejecutada");
         } else {
-            println!("[TEST 2931] FAIL: fallos_sonda={:#x} (bits: 0 false || echo no escribio, 1 true || echo escribio, 2 codigos de salida)", or);
+            println!("[TEST 2931] FAIL: failures_probe={:#x} (bits: 0 false || echo no escribio, 1 true || echo escribio, 2 codigos de salida)", or);
         }
         let status = exit_status_probe();
         if status == 0 {
             println!("[TEST 2932] sh: $? vale 1 tras false y tras wc de un fichero que no existe, y 0 tras true");
         } else {
-            println!("[TEST 2932] FAIL: fallos_sonda={:#x} (bits: 0 tras false, 1 tras true, 2 tras wc)", status);
+            println!("[TEST 2932] FAIL: failures_probe={:#x} (bits: 0 tras false, 1 tras true, 2 tras wc)", status);
         }
         let script = script_file_probe();
         if script == 0 {
             println!("[TEST 2933] sh guion.sh ejecuta cada linea en orden y devuelve el codigo de la ultima");
         } else {
-            println!("[TEST 2933] FAIL: fallos_sonda={:#x} (bits: 0 preparacion, 1 salida del guion, 2 codigo con wc al final, 3 codigo con true al final)", script);
+            println!("[TEST 2933] FAIL: failures_probe={:#x} (bits: 0 preparacion, 1 salida del guion, 2 codigo con wc al final, 3 codigo con true al final)", script);
         }
     }
 
@@ -721,12 +721,12 @@ pub(crate) fn run() {
         if portix_rt::syscall::sys_pipe(p.as_mut_ptr()) == 0 {
             let dup_res = portix_rt::dup2(p[0], 10);
             let _ = portix_rt::syscall::sys_close(p[0]);
-            let w = portix_rt::syscall::sys_write(p[1], b"DUP2-DATOS".as_ptr(), 10);
+            let w = portix_rt::syscall::sys_write(p[1], b"DUP2-DATA".as_ptr(), 10);
             let mut buf = [0u8; 16];
             let r = portix_rt::syscall::sys_read(10, buf.as_mut_ptr(), 16);
             let _ = portix_rt::syscall::sys_close(p[1]);
             let _ = portix_rt::syscall::sys_close(10);
-            if dup_res == 10 && w == 10 && r == 10 && &buf[..10] == b"DUP2-DATOS" {
+            if dup_res == 10 && w == 10 && r == 10 && &buf[..10] == b"DUP2-DATA" {
                 println!("[TEST 2934] dup2 a fd 10: lee los 10 bytes de la tuberia tras cerrar el original verified");
             } else {
                 println!("[TEST 2934] dup2 table failed: res={} w={} r={}", dup_res, w, r);
@@ -756,13 +756,13 @@ pub(crate) fn run() {
         if info == 0 {
             println!("[TEST 2939] pkg info tcc da nombre, dependencias musl, musl-dev y el estado de installed.db; un paquete que no existe da rc 1");
         } else {
-            println!("[TEST 2939] FAIL: fallos_sonda={:#x} (bits: 0 rc, 1 nombre, 2 dependencias, 3 estado, 4 paquete inexistente)", info);
+            println!("[TEST 2939] FAIL: failures_probe={:#x} (bits: 0 rc, 1 nombre, 2 dependencias, 3 estado, 4 paquete inexistente)", info);
         }
         let search = pkg_search_probe();
         if search == 0 {
             println!("[TEST 2940] pkg search make lista make-utils y un termino sin coincidencias lo dice");
         } else {
-            println!("[TEST 2940] FAIL: fallos_sonda={:#x} (bits: 0 rc, 1 falta make-utils, 2 resultado que no coincide, 3 busqueda sin coincidencias)", search);
+            println!("[TEST 2940] FAIL: failures_probe={:#x} (bits: 0 rc, 1 falta make-utils, 2 resultado que no coincide, 3 busqueda sin coincidencias)", search);
         }
     }
 }

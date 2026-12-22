@@ -308,14 +308,14 @@ impl TlsServer {
             let (_ctx, chain) = parse_certificate_msg(&cm[4..])?;
             if chain.is_empty() {
                 let _ = rec.send(REC_ALERT, &[2, ALERT_CERT_REQUIRED]);
-                return Err(String::from("[TLS-SRV-MTLS-RECHAZADO] el cliente no presento certificado (alerta certificate_required)"));
+                return Err(String::from("[TLS-SRV-MTLS-REJECTED] el cliente no presento certificado (alerta certificate_required)"));
             }
             let th_cert = sha256(&transcript);
             let cv = hr.next_encrypted(&mut rec)?;
             if cv[0] != HS_CERT_VERIFY { let _ = rec.send(REC_ALERT, &[2, ALERT_BAD_CERT]); return Err(String::from("[TLS-SRV] falta CertificateVerify del cliente")); }
-            let alg = match verify_cert_verify(&chain[0], &cv[4..], &th_cert, false) { Ok(a) => a, Err(e) => { let _ = rec.send(REC_ALERT, &[2, ALERT_BAD_CERT]); return Err(alloc::format!("[TLS-SRV-MTLS-RECHAZADO] {}", e)); } };
+            let alg = match verify_cert_verify(&chain[0], &cv[4..], &th_cert, false) { Ok(a) => a, Err(e) => { let _ = rec.send(REC_ALERT, &[2, ALERT_BAD_CERT]); return Err(alloc::format!("[TLS-SRV-MTLS-REJECTED] {}", e)); } };
             transcript.extend_from_slice(&cv);
-            let anchor = match x509::validate_chain_opt(&chain, &cfg.client_ca, None, now) { Ok(a) => a, Err(e) => { let _ = rec.send(REC_ALERT, &[2, ALERT_BAD_CERT]); return Err(alloc::format!("[TLS-SRV-MTLS-RECHAZADO] cadena del cliente: {}", e)); } };
+            let anchor = match x509::validate_chain_opt(&chain, &cfg.client_ca, None, now) { Ok(a) => a, Err(e) => { let _ = rec.send(REC_ALERT, &[2, ALERT_BAD_CERT]); return Err(alloc::format!("[TLS-SRV-MTLS-REJECTED] cadena del cliente: {}", e)); } };
             log(&alloc::format!("[TLS-SRV] cliente autenticado (mTLS): CN='{}' firma {} verificada, cadena -> raiz '{}'", chain[0].subject_cn, alg, anchor));
             client_cn = Some(chain[0].subject_cn.clone());
         }

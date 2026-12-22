@@ -49,7 +49,7 @@ pub(crate) fn munmap_after_fork(n: u64) -> i32 {
         let _ = fault_phases();
         scale_op("fallos", k);
         let f = fault_phases();
-        println!("[ESCALA] munmap {}: mmap {} tocar {} munmap {} ciclos/pagina", label, f[0] / k, f[1] / k, f[2] / k);
+        println!("[SCALE] munmap {}: mmap {} tocar {} munmap {} ciclos/pagina", label, f[0] / k, f[1] / k, f[2] / k);
     };
     let k = (n / 20).max(256);
     let f0 = fork_exit_best();
@@ -59,9 +59,9 @@ pub(crate) fn munmap_after_fork(n: u64) -> i32 {
     round("tras 3 fork", k);
     round("larga", k * 10);
     let f2 = fork_exit_best();
-    println!("[ESCALA] munmap fork+exit: {} ciclos al empezar, {} tras {} paginas, {} tras {}",
+    println!("[SCALE] munmap fork+exit: {} ciclos al empezar, {} tras {} paginas, {} tras {}",
              f0, f1, 2 * k, f2, 13 * k);
-    println!("[ESCALA] fin");
+    println!("[SCALE] fin");
     0
 }
 
@@ -81,7 +81,7 @@ pub(crate) fn fork_cow(n: u64) -> i32 {
         // SAFETY: mmap anónimo sin dirección fija y brk: no tocan memoria del proceso en uso.
         let m = unsafe { call6(sys::MMAP, 0, pm * 4096, 3, 0x22, u64::MAX, 0) };
         if m < 0 {
-            println!("[ESCALA-FALLO] bifurcar mmap {} MiB", mib);
+            println!("[SCALE-FAILURE] bifurcar mmap {} MiB", mib);
             return 1;
         }
         // SAFETY: la de arriba.
@@ -90,7 +90,7 @@ pub(crate) fn fork_cow(n: u64) -> i32 {
         // SAFETY: la de arriba (sólo crece el montículo de `brk`, que nada más usa).
         let b1 = unsafe { call(sys::BRK, b0 + pb * 4096, 0, 0) } as u64;
         if b1 < b0 + pb * 4096 {
-            println!("[ESCALA-FALLO] bifurcar brk {} MiB", mib);
+            println!("[SCALE-FAILURE] bifurcar brk {} MiB", mib);
             // SAFETY: deshace el mapeo de arriba, que nadie más usa.
             unsafe { call(sys::MUNMAP, m as u64, pm * 4096, 0) };
             return 1;
@@ -116,10 +116,10 @@ pub(crate) fn fork_cow(n: u64) -> i32 {
         // fork, escribe lo suyo y sale; el padre no debe verlo.
         let (mut there, mut back) = ([0i32; 2], [0i32; 2]);
         if sys::pipe(&mut there) != 0 || sys::pipe(&mut back) != 0 {
-            println!("[ESCALA-FALLO] pipe");
+            println!("[SCALE-FAILURE] pipe");
             return 1;
         }
-        let fast0 = smp_number("cow_sin_cerrojo_grande:", " ");
+        let fast0 = smp_number("cow_without_big_lock:", " ");
         let t0 = read_tsc();
         let child = sys::fork();
         if child == 0 {
@@ -132,13 +132,13 @@ pub(crate) fn fork_cow(n: u64) -> i32 {
             sys::exit_group(0);
         }
         if child < 0 {
-            println!("[ESCALA-FALLO] fork");
+            println!("[SCALE-FAILURE] fork");
             return 1;
         }
         let t1 = read_tsc();
         write(0xB000);
         let t2 = read_tsc();
-        let fast = smp_number("cow_sin_cerrojo_grande:", " ").saturating_sub(fast0);
+        let fast = smp_number("cow_without_big_lock:", " ").saturating_sub(fast0);
         let mut c = [0u8; 1];
         sys::write(there[1] as u64, &c);
         sys::read(back[0] as u64, &mut c);
@@ -160,7 +160,7 @@ pub(crate) fn fork_cow(n: u64) -> i32 {
         if !correct {
             failures += 1;
         }
-        println!("[ESCALA] bifurcar {} MiB: fork+exit {} ciclos; fork con hijo vivo {} ciclos; escribir con hijo vivo {} ciclos/pagina ({} de {} sin cerrojo grande); escribir tras salir {} ciclos/pagina; {}",
+        println!("[SCALE] bifurcar {} MiB: fork+exit {} ciclos; fork con hijo vivo {} ciclos; escribir con hijo vivo {} ciclos/pagina ({} de {} sin cerrojo grande); escribir tras salir {} ciclos/pagina; {}",
                  mib, fork_exit, t1 - t0, (t2 - t1) / pages, fast, pages, (t4 - t3) / pages,
                  if correct { "cada uno ve lo suyo" } else { "MEZCLA DE DATOS" });
         if mib == 16 {
@@ -173,7 +173,7 @@ pub(crate) fn fork_cow(n: u64) -> i32 {
                 write(0xE000);
                 let (mut ready, mut go) = ([0i32; 2], [0i32; 2]);
                 if sys::pipe(&mut ready) != 0 || sys::pipe(&mut go) != 0 {
-                    println!("[ESCALA-FALLO] pipe");
+                    println!("[SCALE-FAILURE] pipe");
                     return 1;
                 }
                 let child = sys::fork();
@@ -195,7 +195,7 @@ pub(crate) fn fork_cow(n: u64) -> i32 {
                     sys::exit_group(0);
                 }
                 if child < 0 {
-                    println!("[ESCALA-FALLO] fork");
+                    println!("[SCALE-FAILURE] fork");
                     return 1;
                 }
                 let mut c = [0u8; 1];
@@ -224,7 +224,7 @@ pub(crate) fn fork_cow(n: u64) -> i32 {
                 let common = t_end_parent.min(t_end_child).saturating_sub(t.max(t_child));
                 let shortest = (t_end_parent - t).min(t_end_child.saturating_sub(t_child)).max(1);
                 let overlap = if ok { common * 100 / shortest } else { 0 };
-                println!("[ESCALA] bifurcar a la vez {} MiB {}: padre {} hijo {} ciclos/pagina, solapados {}%; {}",
+                println!("[SCALE] bifurcar a la vez {} MiB {}: padre {} hijo {} ciclos/pagina, solapados {}%; {}",
                          mib, if lockless { "sin cerrojo grande" } else { "con cerrojo grande" },
                          dt_parent, dt_child, overlap,
                          if ok { "cada uno ve lo suyo" } else { "MEZCLA DE DATOS" });
@@ -244,10 +244,10 @@ pub(crate) fn fork_cow(n: u64) -> i32 {
             // SAFETY: páginas 0..3 del mapeo de arriba (pm >= 192).
             let parent_ok = (0..3).all(|i| unsafe { core::ptr::read_volatile(page(i)) } == 0xD000 ^ i);
             let child_ok = (st >> 8) & 0xff == 0 && st & 0x7f == 0;
-            println!("[ESCALA] bifurcar semantica: madvise, mprotect y escritura del nucleo {}",
+            println!("[SCALE] bifurcar semantica: madvise, mprotect y escritura del nucleo {}",
                      if parent_ok && child_ok { "correctos" } else { "INCORRECTOS" });
             if !(parent_ok && child_ok) {
-                println!("[ESCALA-FALLO] bifurcar semantica: estado hijo {:#x} padre {}", st, parent_ok);
+                println!("[SCALE-FAILURE] bifurcar semantica: estado hijo {:#x} padre {}", st, parent_ok);
                 failures += 1;
             }
         }
@@ -258,9 +258,9 @@ pub(crate) fn fork_cow(n: u64) -> i32 {
         }
     }
     if failures > 0 {
-        println!("[ESCALA-FALLO] bifurcar: {} tamaños con datos mezclados", failures);
+        println!("[SCALE-FAILURE] bifurcar: {} tamaños con datos mezclados", failures);
     }
-    println!("[ESCALA] fin");
+    println!("[SCALE] fin");
     if failures > 0 { 1 } else { 0 }
 }
 

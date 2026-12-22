@@ -139,7 +139,7 @@ no.
 | El firmware no ve el USB | Imagen UEFI en modo BIOS o al revés; Secure Boot activo. |
 | Pantalla negra tras el cargador | Sin modo VESA/GOP compatible. Prueba la otra ruta de firmware. |
 | Teclado o ratón muertos | Sin emulación PS/2 del firmware; el driver xHCI sólo se ha probado en QEMU. |
-| Sin red | Drivers de red cableada: Intel e1000, AMD PCnet y virtio-net, probados sólo en QEMU. El arranque dice qué tarjetas ve (`[NET-SIN-TARJETA]`). |
+| Sin red | Drivers de red cableada: Intel e1000, AMD PCnet y virtio-net, probados sólo en QEMU. El arranque dice qué tarjetas ve (`[NET-NO-CARD]`). |
 | No hay bash (MODO DEGRADADO) | Con la ISO: poca RAM para cargar la raíz (la terminal da el motivo). Con disco: mira `[EXT2]` en `dmesg -g ext2` o en el log serie. |
 
 **Consola serie:** el núcleo escribe su log en **COM1 a 115200 8N1**. Con un

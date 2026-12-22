@@ -18,7 +18,7 @@ pub(crate) fn run() {
         fn getlk(fd: i32, t: i16, ini: i64, len: i64) -> Flock { let mut f = fl(t, ini, len); if portix_rt::syscall::sys_fcntl(fd, 5, &mut f as *mut Flock as usize) != 0 { f.l_type = -1; } f }
         fn nap(m: i64) { let ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: m * 1_000_000 }; let _ = portix_rt::syscall::sys_nanosleep(&ts, core::ptr::null_mut()); }
         fn wait(h: i64) -> i32 { let mut st = -1; if h > 0 { portix_rt::waitpid(h as i32, &mut st, 0); } if portix_rt::wifexited(st) { portix_rt::wexitstatus(st) } else { 200 + (st & 0x7f) } }
-        let path = b"/tmp/cerrojo_4917\0";
+        let path = b"/tmp/lock_4917\0";
         let fd = sc::sys_open(path.as_ptr(), portix_rt::fs::O_RDWR | portix_rt::fs::O_CREAT) as i32;
         let data = [b'x'; 100];
         if fd >= 0 { sc::sys_write(fd, data.as_ptr(), 100); }
@@ -95,7 +95,7 @@ pub(crate) fn run() {
         if fd >= 0 && p_set == 0 && p_flock == 0 && p_un == 0 && p_flun == 0 && e1 == 0 && after_exit && e2 == 0 && e3 == 0 && p_w == 0 && e4 == 0 {
             println!("[TEST 4917] cerrojos de ficheros reales entre procesos: F_GETLK da pid y rango del dueno, -EAGAIN por rango, flock por descripcion abierta, F_SETLKW espera, salir y cerrar otro fd los sueltan, rangos partidos y -EDEADLK");
         } else {
-            println!("[TEST 4917] cerrojos de ficheros fallidos: fd={} set={} flock={} un={} flun={} hijo1={} tras_salida={} hijo2={} hijo3={} padre_w={} hijo4={}", fd, p_set, p_flock, p_un, p_flun, e1, after_exit, e2, e3, p_w, e4);
+            println!("[TEST 4917] cerrojos de ficheros fallidos: fd={} set={} flock={} un={} flun={} hijo1={} after_output={} hijo2={} hijo3={} parent_w={} hijo4={}", fd, p_set, p_flock, p_un, p_flun, e1, after_exit, e2, e3, p_w, e4);
         }
     }
 

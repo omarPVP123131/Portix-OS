@@ -100,7 +100,7 @@ class TlbLifecycle(unittest.TestCase):
 
     def test_exec_stack_only_after_quiescence(self):
         body = function_body(SYSCALL, "fn sys_execve(")
-        self.assertNotIn("if era_hilo && old_cr3_pendiente", body)
+        self.assertNotIn("if was_thread && old_cr3_pending", body)
         self.assertNotIn("old_cr3 != paging::read_cr3()", body)
         guard = body.index("if old_cr3_pending != 0 && old_cr3_pending != new_cr3")
         free = body.index("paging::free_user_frames_contiguous(old_us_phys")
@@ -385,8 +385,8 @@ class LeaderClosure(unittest.TestCase):
         proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
         # T-261: el módulo entero incluye un comentario del planificador que la nombra; lo que
         # no puede volver es la función ni una llamada.
-        self.assertNotIn('cerrar_lider_dormido(', proc)
-        self.assertNotIn('cerrar_lider_dormido', SYSCALL)
+        self.assertNotIn('close_leader_sleeping(', proc)
+        self.assertNotIn('close_leader_sleeping', SYSCALL)
         for signature in ['fn sys_exit_thread(', 'fn sys_exit_group(']:
             body = function_body(SYSCALL, signature)
             self.assertIn('request_leader_close(', body)

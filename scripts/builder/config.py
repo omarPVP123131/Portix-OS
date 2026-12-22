@@ -90,7 +90,7 @@ BOOT_PART_IMG     = IMAGES_JOB / "portix-boot-part.img"
 EXT2_PART_MB      = 2048                                 # [CICLO 51 / L3] RAIZ ext2 real (rootfs completo); 384 desde b187: gcc+tcc+musl-dev+25 .deb no cabian en 256 (ENOSPC en coreutils); 1024 desde b191: OpenJDK 21 (199 MB) + python3 + gcc no cabian en 384 (ENOSPC al descargar el .deb de 42 MB); 2048 desde b204: rustc 1.85 (639 MB instalados) no cabia en 1024 junto a gcc+python3+java
 QUEUE_AB_SECTORS  = 2048                                 # [2.1.1] 1 MiB tras P3 para el registro A/B (ab_slot.rs)
 EXT2_PART_IMG     = IMAGES_JOB / "portix-ext2-part.img"
-# [ISO-RAIZ] Raiz ext2 empaquetada (PXRDISK1) que las ISO llevan para arrancar
+# [ISO-ROOT] Raiz ext2 empaquetada (PXRDISK1) que las ISO llevan para arrancar
 # con el sistema completo (bash, nano...) sin disco: ver _package_root_ram.
 ROOTFS_PXR        = IMAGES_JOB / "rootfs.pxr"
 EXT2_STAGING      = BUILD / "rootfs-ext2"                # arbol exportado de la FAT para `mke2fs -d`

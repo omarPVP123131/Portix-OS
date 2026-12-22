@@ -65,7 +65,7 @@ pub(super) fn setup_user_handler(
     if (saved_cs & 3) != 3 {
         return Ok(false);
     }
-    // [HITO2] Fuera del rango de pila el código no puede redirigir la señal:
+    // [MILESTONE2] Fuera del rango de pila el código no puede redirigir la señal:
     // con la pila del núcleo (CS de Ring 0) eso lo decide la comprobación de
     // abajo, y la pila de usuario todavía no se ha tocado, así que no hay nada
     // que reparar. Aquí SÍ hay que hacerlo: si la interrupción llegó justo
@@ -118,7 +118,7 @@ pub(super) fn setup_user_handler(
     }
     let slot = frame_ptr - 8;
 
-    // [HITO2] El marco (y el slot del retorno) caen por debajo de la pila ya
+    // [MILESTONE2] El marco (y el slot del retorno) caen por debajo de la pila ya
     // tocada por el usuario: se materializan esas páginas en vez de rechazar la
     // señal. Es lo que Linux hace y lo que faltaba tras arreglar la página de
     // RSP: con `alloca(8192)` en el manejador, `frame_ptr` quedaba sin mapear y

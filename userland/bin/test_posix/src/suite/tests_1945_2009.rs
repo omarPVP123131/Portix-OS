@@ -74,9 +74,9 @@ pub(crate) fn run() {
         let info_ok = portix_rt::syscall::sys_sysinfo(&mut si) == 0;
 
         if kcmp_ok && un_ok && per_ok && rand_ok && info_ok {
-            println!("[TEST 1950] SIN-SUSTRATO (T-201): kcmp, unshare, personality, getrandom y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1950] NO-SUBSTRATE (T-201): kcmp, unshare, personality, getrandom y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1950] SIN-SUSTRATO (T-201): kcmp, unshare, personality, getrandom y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1950] NO-SUBSTRATE (T-201): kcmp, unshare, personality, getrandom y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -180,9 +180,9 @@ pub(crate) fn run() {
         };
         let res = portix_rt::syscall::sys_rseq(&mut rseq_struct, 32, 0, 0);
         if res == 0 {
-            println!("[TEST 1958] SIN-SUSTRATO (T-202): sys_rseq Valid Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1958] NO-SUBSTRATE (T-202): sys_rseq Valid Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1958] SIN-SUSTRATO (T-202): sys_rseq Valid Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1958] NO-SUBSTRATE (T-202): sys_rseq Valid Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -197,9 +197,9 @@ pub(crate) fn run() {
         };
         let res = portix_rt::syscall::sys_rseq(&mut rseq_struct, 16, 0, 0);
         if res == -22 {
-            println!("[TEST 1959] SIN-SUSTRATO (T-202): sys_rseq Bad Len EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1959] NO-SUBSTRATE (T-202): sys_rseq Bad Len EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1959] SIN-SUSTRATO (T-202): sys_rseq Bad Len EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1959] NO-SUBSTRATE (T-202): sys_rseq Bad Len EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -207,9 +207,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_rseq(core::ptr::null_mut(), 32, 0, 0);
         if res == -14 {
-            println!("[TEST 1960] SIN-SUSTRATO (T-202): sys_rseq Null Ptr EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1960] NO-SUBSTRATE (T-202): sys_rseq Null Ptr EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1960] SIN-SUSTRATO (T-202): sys_rseq Null Ptr EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1960] NO-SUBSTRATE (T-202): sys_rseq Null Ptr EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -220,9 +220,9 @@ pub(crate) fn run() {
         let res = portix_rt::syscall::sys_io_uring_setup(32, &mut params);
         if res >= 0 {
             ring_fd = res;
-            println!("[TEST 1961] SIN-SUSTRATO (T-195): io_uring_setup Valid Entries (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
+            println!("[TEST 1961] NO-SUBSTRATE (T-195): io_uring_setup Valid Entries (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
         } else {
-            println!("[TEST 1961] SIN-SUSTRATO (T-195): io_uring_setup Valid Entries (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1961] NO-SUBSTRATE (T-195): io_uring_setup Valid Entries (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -231,9 +231,9 @@ pub(crate) fn run() {
         let mut params = portix_rt::syscall::IoUringParams::default();
         let res = portix_rt::syscall::sys_io_uring_setup(0, &mut params);
         if res == -22 {
-            println!("[TEST 1962] SIN-SUSTRATO (T-195): io_uring_setup Zero Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1962] NO-SUBSTRATE (T-195): io_uring_setup Zero Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1962] SIN-SUSTRATO (T-195): io_uring_setup Zero Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1962] NO-SUBSTRATE (T-195): io_uring_setup Zero Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -242,9 +242,9 @@ pub(crate) fn run() {
         let mut params = portix_rt::syscall::IoUringParams::default();
         let res = portix_rt::syscall::sys_io_uring_setup(8192, &mut params);
         if res == -22 {
-            println!("[TEST 1963] SIN-SUSTRATO (T-195): io_uring_setup Excess Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1963] NO-SUBSTRATE (T-195): io_uring_setup Excess Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1963] SIN-SUSTRATO (T-195): io_uring_setup Excess Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1963] NO-SUBSTRATE (T-195): io_uring_setup Excess Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -252,9 +252,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_io_uring_enter(ring_fd, 1, 0, 0, core::ptr::null());
         if res == 1 {
-            println!("[TEST 1964] SIN-SUSTRATO (T-195): io_uring_enter Submit (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1964] NO-SUBSTRATE (T-195): io_uring_enter Submit (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1964] SIN-SUSTRATO (T-195): io_uring_enter Submit (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1964] NO-SUBSTRATE (T-195): io_uring_enter Submit (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -262,9 +262,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_io_uring_register(ring_fd, 0, core::ptr::null(), 0);
         if res == 0 {
-            println!("[TEST 1965] SIN-SUSTRATO (T-195): io_uring_register Opcode 0 (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1965] NO-SUBSTRATE (T-195): io_uring_register Opcode 0 (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1965] SIN-SUSTRATO (T-195): io_uring_register Opcode 0 (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1965] NO-SUBSTRATE (T-195): io_uring_register Opcode 0 (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -272,9 +272,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_close(ring_fd);
         if res == 0 {
-            println!("[TEST 1966] SIN-SUSTRATO (T-195): close io_uring Cleanup (usa el descriptor de sys_io_uring_setup, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
+            println!("[TEST 1966] NO-SUBSTRATE (T-195): close io_uring Cleanup (usa el descriptor de sys_io_uring_setup, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1966] SIN-SUSTRATO (T-195): close io_uring Cleanup (usa el descriptor de sys_io_uring_setup, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1966] NO-SUBSTRATE (T-195): close io_uring Cleanup (usa el descriptor de sys_io_uring_setup, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -316,9 +316,9 @@ pub(crate) fn run() {
         let res = portix_rt::syscall::sys_fspick(-100, b"/etc\0".as_ptr(), 0);
         if res >= 0 {
             fs_fd = res;
-            println!("[TEST 1970] SIN-SUSTRATO (T-196): fspick Valid Existing Dir (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fs_fd);
+            println!("[TEST 1970] NO-SUBSTRATE (T-196): fspick Valid Existing Dir (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fs_fd);
         } else {
-            println!("[TEST 1970] SIN-SUSTRATO (T-196): fspick Valid Existing Dir (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1970] NO-SUBSTRATE (T-196): fspick Valid Existing Dir (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -326,9 +326,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_fspick(-100, b"/nonexistent\0".as_ptr(), 0);
         if res == -2 {
-            println!("[TEST 1971] SIN-SUSTRATO (T-196): fspick Nonexistent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1971] NO-SUBSTRATE (T-196): fspick Nonexistent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1971] SIN-SUSTRATO (T-196): fspick Nonexistent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1971] NO-SUBSTRATE (T-196): fspick Nonexistent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -336,9 +336,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_fsconfig(fs_fd, 0, b"source\0".as_ptr(), core::ptr::null(), 0);
         if res == 0 {
-            println!("[TEST 1972] SIN-SUSTRATO (T-196): fsconfig Valid Cmd (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1972] NO-SUBSTRATE (T-196): fsconfig Valid Cmd (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1972] SIN-SUSTRATO (T-196): fsconfig Valid Cmd (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1972] NO-SUBSTRATE (T-196): fsconfig Valid Cmd (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -346,9 +346,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_close(fs_fd);
         if res == 0 {
-            println!("[TEST 1973] SIN-SUSTRATO (T-196): close fs_fd Cleanup (usa el descriptor de sys_fspick, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
+            println!("[TEST 1973] NO-SUBSTRATE (T-196): close fs_fd Cleanup (usa el descriptor de sys_fspick, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1973] SIN-SUSTRATO (T-196): close fs_fd Cleanup (usa el descriptor de sys_fspick, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1973] NO-SUBSTRATE (T-196): close fs_fd Cleanup (usa el descriptor de sys_fspick, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -511,9 +511,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_kexec_load(0, 0, core::ptr::null(), 0);
         if res == 0 {
-            println!("[TEST 1987] SIN-SUSTRATO (T-199): kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1987] NO-SUBSTRATE (T-199): kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1987] SIN-SUSTRATO (T-199): kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1987] NO-SUBSTRATE (T-199): kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -521,9 +521,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_kexec_load(0, 32, core::ptr::null(), 0);
         if res == -22 {
-            println!("[TEST 1988] SIN-SUSTRATO (T-199): kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1988] NO-SUBSTRATE (T-199): kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1988] SIN-SUSTRATO (T-199): kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1988] NO-SUBSTRATE (T-199): kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -615,9 +615,9 @@ pub(crate) fn run() {
         let mut ldt_buf = [0u8; 8];
         let res = portix_rt::syscall::sys_modify_ldt(0, ldt_buf.as_mut_ptr() as usize, ldt_buf.len());
         if res == 0 {
-            println!("[TEST 1997] SIN-SUSTRATO (T-202): modify_ldt Read Func 0 (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1997] NO-SUBSTRATE (T-202): modify_ldt Read Func 0 (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1997] SIN-SUSTRATO (T-202): modify_ldt Read Func 0 (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1997] NO-SUBSTRATE (T-202): modify_ldt Read Func 0 (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -626,9 +626,9 @@ pub(crate) fn run() {
         let mut ldt_buf = [0u8; 8];
         let res = portix_rt::syscall::sys_modify_ldt(99, ldt_buf.as_mut_ptr() as usize, ldt_buf.len());
         if res == -22 {
-            println!("[TEST 1998] SIN-SUSTRATO (T-202): modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1998] NO-SUBSTRATE (T-202): modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1998] SIN-SUSTRATO (T-202): modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1998] NO-SUBSTRATE (T-202): modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -636,9 +636,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_vhangup();
         if res == 0 {
-            println!("[TEST 1999] SIN-SUSTRATO (T-199): vhangup No-Op (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1999] NO-SUBSTRATE (T-199): vhangup No-Op (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1999] SIN-SUSTRATO (T-199): vhangup No-Op (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1999] NO-SUBSTRATE (T-199): vhangup No-Op (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 

@@ -26,10 +26,10 @@ pub fn check() -> i32 {
     println!("[ABI-LINUX] setresuid(1001)={} euid={}: clock_settime={} settimeofday={} hora antes={} despues={}",
         su, euid, cs, st, a, b);
     if su == 0 && euid == 1001 && cs == -1 && st == -1 && b - a <= 2 {
-        println!("[LINUX-ABI-HORA-PASS] binario de Linux sin privilegios: EPERM en settimeofday y clock_settime, la hora no se mueve");
+        println!("[LINUX-ABI-CLOCK-PASS] binario de Linux sin privilegios: EPERM en settimeofday y clock_settime, la hora no se mueve");
         0
     } else {
-        println!("[LINUX-ABI-HORA-FAIL] un binario de Linux sin privilegios cambia la hora o la llamada no responde como Linux");
+        println!("[LINUX-ABI-CLOCK-FAIL] un binario de Linux sin privilegios cambia la hora o la llamada no responde como Linux");
         1
     }
 }

@@ -206,7 +206,7 @@ pub fn init() -> usize {
     INITIALIZED.store(true, Ordering::Release);
     drop(e);
     { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
-        serial::write_str("[MARCOS] asignador de marcos fisicos: ");
+        serial::write_str("[FRAMES] asignador de marcos fisicos: ");
         serial::write_usize(registered);
         serial::write_str(" marcos (");
         serial::write_usize(registered * PAGE_SIZE / (1024 * 1024));
@@ -392,7 +392,7 @@ pub fn allocate_contiguous(n: usize) -> Option<usize> {
 
 fn warn_double_free(p: usize) {
     let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
-    serial::write_str("[MARCOS] AVISO: doble liberacion de 0x");
+    serial::write_str("[FRAMES] AVISO: doble liberacion de 0x");
     serial::write_hex(p);
     serial::write_str("\n");
 }
@@ -452,7 +452,7 @@ pub fn free_contiguous(paddr: usize, n: usize) {
     for k in 0..n { free(paddr + k * PAGE_SIZE); }
 }
 
-/// (total, libres, pico_usados, respaldo_heap). `libres` incluye los marcos
+/// (total, libres, pico_usados, backup_heap). `libres` incluye los marcos
 /// guardados en las cachés por CPU (son libres: cualquiera puede recibirlos).
 pub fn stats() -> (usize, usize, usize, u64) {
     let e = STATE.lock();

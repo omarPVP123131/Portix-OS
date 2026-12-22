@@ -305,7 +305,7 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
     // defecto (1). Con 0 no se pierden: quedan en el registro del nucleo (syslog/dmesg) y solo
     // dejan de salir por la consola (UART o virtio-console). Como sysctl en
     // Linux, solo root puede escribirlo (EACCES) y un valor que no es 0/1 da EINVAL. El runner
-    // comprueba ademas que entre [T4939-INICIO] y el PASS la serie no lleva el [FORK] del hijo.
+    // comprueba ademas que entre [T4939-START] y el PASS la serie no lleva el [FORK] del hijo.
     // Va antes de la TEST 25: necesita root (escritura y syslog READ_ALL).
     {
         use portix_rt::syscall as sc;
@@ -329,7 +329,7 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
         let euid = portix_rt::geteuid();
         let (n0, b0) = read_node();
         let default_ok = n0 == 2 && &b0[..2] == b"1\n";
-        let marker = b"[T4939-INICIO]\n";
+        let marker = b"[T4939-START]\n";
         let _ = sc::sys_write(1, marker.as_ptr(), marker.len());
         let w0 = write_node(b"0\n");
         let (n1, b1) = read_node();
@@ -608,7 +608,7 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
         if enoent == 3 && listed > 20 && ghosts == 0 && !invented_listed && real_files {
             println!("[TEST 4942] /proc sin nodos inventados: ebpf, portix_dfs y release dan ENOENT; los {} que lista existen", listed);
         } else {
-            println!("[TEST 4942] FAIL: enoent={} listados={} fantasmas={} inventado_listado={} reales={}",
+            println!("[TEST 4942] FAIL: enoent={} listados={} fantasmas={} invented_listing={} reales={}",
                 enoent, listed, ghosts, invented_listed, real_files);
         }
     }
@@ -638,7 +638,7 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
                 (blk, irq, port, inb, outb, mmio)
             };
             let signature = sector[510] == 0x55 && sector[511] == 0xAA;
-            println!("[T4943-HIJO] uid=1001: block_read={} (firma MBR leida={}) reg_irq={} ioport={} ioread={} iowrite={} mmap_device={}",
+            println!("[T4943-CHILD] uid=1001: block_read={} (firma MBR leida={}) reg_irq={} ioport={} ioread={} iowrite={} mmap_device={}",
                 blk, signature, irq, port, inb, outb, mmio);
             let mut failures = 0i32;
             if blk != -38 { failures |= 1; }
@@ -668,7 +668,7 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
         if euid == 0 && failures == 0 && root_high == 0 && root_low == 0 && root_blk == -38 && args_ok {
             println!("[TEST 4943] llamadas de hardware cerradas: sin root EPERM en REG_IRQ, IOPORT, IOREAD, IOWRITE y MMAP_DEVICE; BLOCK_READ retirada (ENOSYS); root registra un puerto");
         } else {
-            println!("[TEST 4943] FAIL: llamadas de hardware abiertas: euid={} fallos_hijo=0x{:x} (1 block_read, 2 reg_irq, 4 ioport, 8 ioread, 16 iowrite, 32 mmap_device) root: ioport alta={} baja={} block_read={} mmap_device con argumentos malos={:?}",
+            println!("[TEST 4943] FAIL: llamadas de hardware abiertas: euid={} failures_child=0x{:x} (1 block_read, 2 reg_irq, 4 ioport, 8 ioread, 16 iowrite, 32 mmap_device) root: ioport alta={} baja={} block_read={} mmap_device con argumentos malos={:?}",
                 euid, failures, root_high, root_low, root_blk, root_args);
         }
     }
@@ -730,7 +730,7 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
         if failures == 0 && r_tz == -22 && r_tz0 == 0 && r_before == -22 && root_ok {
             println!("[TEST 4944] cambiar la hora es de root: root la mueve +3600.25 s y la deshace; uid 1001 recibe EPERM y la hora no se mueve; zona horaria y hora anterior al monotono dan EINVAL");
         } else {
-            println!("[TEST 4944] FAIL: fallos_hijo=0x{:x} (1 clock_settime, 2 settimeofday, 4 la hora se movio) tz={} tz0={} antes_del_monotono={} root: mover={} volver={} movido_ns={} resto_ns={}", failures, r_tz, r_tz0, r_before, r_move, r_restore, moved, rest);
+            println!("[TEST 4944] FAIL: failures_child=0x{:x} (1 clock_settime, 2 settimeofday, 4 la hora se movio) tz={} tz0={} before_of_monotono={} root: mover={} volver={} moved_ns={} rest_ns={}", failures, r_tz, r_tz0, r_before, r_move, r_restore, moved, rest);
         }
     }
     (my_pid, cwd_buf)

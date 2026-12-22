@@ -98,7 +98,7 @@ do_cdrom_load:
     ret
 
 ; ══════════════════════════════════════════════════════════════════════════════
-; load_ramdisk_cd — [ISO-RAIZ]
+; load_ramdisk_cd — [ISO-ROOT]
 ;
 ; [T-236] La ISO lleva la raíz una sola vez, como \PORTIX\ROOTFS.PXR dentro de
 ; la FAT de UEFI (efi.img). build.py (scripts/iso_rootfs.py) escribe en

@@ -124,7 +124,7 @@ Qt6 dentro de Portix y necesita KVM, así que corre en la CI:
 
 - **Dónde:** el workflow [`gui-probe.yml`](../.github/workflows/gui-probe.yml), con el
   guion `scripts/ci_gui_probe.sh`.
-- **Cuándo:** a mano, con «[sonda gui]» en el commit y cada domingo sobre master.
+- **Cuándo:** a mano, con «[gui probe]» en el commit y cada domingo sobre master.
 - **Resultado:**
   - Las capturas, el serie y el log van al artefacto `sonda-gui-<commit>`.
   - Cada captura tiene que mostrar algo: 16 colores distintos o más

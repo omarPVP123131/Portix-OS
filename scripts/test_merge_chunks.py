@@ -19,12 +19,12 @@ class AggregateChunks(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
-    def _json(self, chunk, checks, mode="trozo"):
+    def _json(self, chunk, checks, mode="chunk"):
         path = os.path.join(self.dir.name, f"{chunk}.json")
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"modo": mode, "trozo": chunk, "total": len(checks),
-                       "pasan": sum(ok for _, ok in checks), "omitidas": 0,
-                       "comprobaciones": [{"nombre": n, "ok": ok, "seccion": ""} for n, ok in checks]}, f)
+            json.dump({"mode": mode, "chunk": chunk, "total": len(checks),
+                       "passing": sum(ok for _, ok in checks), "skipped": 0,
+                       "checks": [{"name": n, "ok": ok, "section": ""} for n, ok in checks]}, f)
         return path
 
     def _all(self, extra=None):
@@ -80,7 +80,7 @@ class AggregateChunks(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("ya venía", out)
         paths = self._all()
-        paths[0] = self._json(sorted(self.chunks)[0], [("x", True)], mode="completa")
+        paths[0] = self._json(sorted(self.chunks)[0], [("x", True)], mode="full")
         ok, out = self._aggregate(paths, len(self.chunks) + 1)
         self.assertFalse(ok)
         self.assertIn("no es un trozo válido", out)

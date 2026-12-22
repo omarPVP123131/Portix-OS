@@ -42,13 +42,13 @@ pub(super) fn top_window_at(wins: &[Window], ws: usize, px: usize, py: usize) ->
     window_logic::window_at(wins, ws, px, py)
 }
 
-/// [HITO2] Lanza los clientes Wayland que piden `--wayland-exec` (uno por grupo), `--wayland-client`,
+/// [MILESTONE2] Lanza los clientes Wayland que piden `--wayland-exec` (uno por grupo), `--wayland-client`,
 /// `--wayland-terminal` o `--wayland-gtk4`. Devuelve el pid del cliente principal (-1 si no arrancó).
 pub(super) fn launch_wayland_clients(server: &wayland::WaylandServer, exec_groups: &[Vec<&[u8]>], exec_cmd: &[&[u8]],
                                      launch_exec: bool, launch_terminal: bool, launch_gtk4: bool, wayland_gl: bool,
                                      wayland_children: &mut Vec<i32>) -> i32 {
     let mut wayland_child = -1i32;
-    // [HITO2] Un hijo por cada --wayland-exec (slots 0..3 del servidor).
+    // [MILESTONE2] Un hijo por cada --wayland-exec (slots 0..3 del servidor).
     if launch_exec && exec_groups.len() > 1 {
         for group in exec_groups {
             match server.launch_exec_env(group[0], &group[..], env_for(group[0])) {
@@ -97,7 +97,7 @@ pub(super) fn launch_wayland_clients(server: &wayland::WaylandServer, exec_group
     wayland_child
 }
 
-/// [HITO2] Estado por slot: ventana 11+slot por cliente simultaneo. Ajusta el marco al tamaño y al
+/// [MILESTONE2] Estado por slot: ventana 11+slot por cliente simultaneo. Ajusta el marco al tamaño y al
 /// título de cada superficie y la muestra u oculta según tenga frame. Devuelve qué ranuras tienen
 /// frame y si hay que repintar.
 pub(super) fn update_wayland_slots(server: &wayland::WaylandServer, wins: &mut [Window], fb: &Framebuffer,

@@ -242,7 +242,7 @@ fn pause_frames(mode: &str, phase: &str, a: *mut c_void, b: *mut c_void, c: *mut
     if mode != "frames" { return; }
     // Ventana de observación, no control de la corrección: el ejecutor pausa
     // QEMU por QMP y lee las tablas del CR3 a través de memoria física.
-    println!("[T033-MARCOS] fase={phase} a=0x{:x} b=0x{:x} c=0x{:x}", a as usize, b as usize, c as usize);
+    println!("[T033-FRAMES] fase={phase} a=0x{:x} b=0x{:x} c=0x{:x}", a as usize, b as usize, c as usize);
     let _ = io::stdout().flush();
     thread::sleep(Duration::from_secs(2));
 }
@@ -365,7 +365,7 @@ fn main() {
     }
     if !install_handler() || !pin_leader() { eprintln!("[T033-SMP-ERROR] modo={mode} manejador o CPU líder falló"); process::exit(3); }
     let tid = match create_worker() { Some(t) => t, None => { eprintln!("[T033-SMP-ERROR] modo={mode} trabajador CPU 1 falló"); process::exit(4); } };
-    println!("[T033-SMP] modo={mode} inicio cpu_lider=0 cpu_ap=1 paginas=1");
+    println!("[T033-SMP] modo={mode} inicio cpu_leader=0 cpu_ap=1 paginas=1");
     let _ = io::stdout().flush();
     let ok = match mode {
         "munmap" => test_munmap(mode, false),
@@ -384,7 +384,7 @@ fn main() {
     if cpu_actual() != Some(0) || CPU_AP_FINAL.load(Ordering::SeqCst) != 1 {
         eprintln!("[T033-SMP-ERROR] modo={mode} CPU final distinta"); process::exit(6);
     }
-    println!("[T033-SMP] modo={mode} fin cpu_lider=0 cpu_ap=1");
+    println!("[T033-SMP] modo={mode} fin cpu_leader=0 cpu_ap=1");
     if !ok { process::exit(1); }
     println!("[T033-SMP] PASS modo={mode}");
 }

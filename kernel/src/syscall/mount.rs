@@ -22,7 +22,7 @@
 // Propio de Portix: el errno solo no explica nada (EINVAL vale para «no hay
 // ext2» y para «es ext4»). Cada `mount`/`umount2` deja su resultado y su
 // motivo en `/proc/self/mount_reason` del proceso que llama (y en la serie,
-// `[MONTAJE]`), en vez de en dmesg para todos como Linux.
+// `[MOUNT]`), en vez de en dmesg para todos como Linux.
 
 // Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
 #![deny(clippy::undocumented_unsafe_blocks)]
@@ -60,7 +60,7 @@ fn record(operation: &str, e: i32, reason: &str) -> i32 {
     let line = alloc::format!("{}: {} ({}): {}\n", operation, errno_name(e), -e, reason);
     {
         let _l = serial::block();
-        serial::write_str("[MONTAJE] ");
+        serial::write_str("[MOUNT] ");
         serial::write_str(&line);
     }
     let pid = process::current_pid();

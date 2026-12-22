@@ -195,7 +195,7 @@ pub fn cmd_cat(t: &mut Terminal, args: &[u8]) {
 pub fn cmd_touch(t: &mut Terminal, args: &[u8]) {
     let args = trim(args);
     if args.is_empty() {
-        t.write_line("  Uso: touch <nombre_archivo>", LineColor::Warning);
+        t.write_line("  Uso: touch <name_file>", LineColor::Warning);
         return;
     }
 

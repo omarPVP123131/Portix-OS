@@ -18,7 +18,7 @@
 // `"stack-probes": {"kind": "inline"}` desde T-251, así que un marco de más de 4 KiB baja de
 // página en página y no puede saltarse la guarda (antes `cmd_mv` restaba 66 KiB de golpe). El acceso da #PF; si la CPU ya no puede apilar
 // el marco del #PF, da #DF, que corre en su propia pila (IST1). Los dos manejadores
-// reconocen la guarda y escriben `[PILA-DESBORDADA]` antes de parar.
+// reconocen la guarda y escriben `[STACK-OVERFLOW]` antes de parar.
 //
 // Reservar una guarda nueva parte, si hace falta, la página de 2 MiB del mapa directo e
 // invalida la TLB de todas las CPU. Para no pagar ese shootdown en cada `fork`, los bloques
@@ -87,7 +87,7 @@ pub fn allocate() -> Option<KernelStack> {
     if ptr.is_null() { return None; }
     let base = ptr as usize;
     if let Err(reason) = paging::set_kernel_stack_guard(base) {
-        serial::write_str("[PILA] no se pudo poner la guarda: ");
+        serial::write_str("[STACK] no se pudo poner la guarda: ");
         serial::write_str(reason);
         serial::write_str("\n");
         // SAFETY: el bloque es de `alloc_zeroed` con este mismo `layout` y no se ha publicado.
@@ -128,7 +128,7 @@ pub fn report_overflow(source: &str, fault_addr: u64, rip: u64, rsp: u64) {
     let guard = (fault_addr as usize) & !(PAGE_SIZE - 1);
     // La línea sale entera aunque otra CPU escriba a la vez (el runner la busca literal).
     let _line = serial::block();
-    serial::write_str("[PILA-DESBORDADA] pila de nucleo desbordada (");
+    serial::write_str("[STACK-OVERFLOW] pila de nucleo desbordada (");
     serial::write_str(source);
     serial::write_str("): pid=");
     serial::write_usize(crate::arch::percpu::pid_actual() as usize);
@@ -148,13 +148,13 @@ pub fn report_overflow(source: &str, fault_addr: u64, rip: u64, rsp: u64) {
 }
 
 /// [T-251] Prueba: recursión sin fin sobre la pila de núcleo del proceso que escribe
-/// `overflow_stack` en `/proc/dbg` (solo root). Con la guarda acaba en `[PILA-DESBORDADA]` y
+/// `overflow_stack` en `/proc/dbg` (solo root). Con la guarda acaba en `[STACK-OVERFLOW]` y
 /// el núcleo se para; sin ella escribe debajo de la pila (lo que pasó en T-244). La usa una
 /// arrancada aparte del runner, nunca la suite principal.
 pub fn exhaust_for_test() -> i64 {
     if let Some(p) = crate::process::current_process() {
         let _line = serial::block();
-        serial::write_str("[PILA-PRUEBA] recursion sin fin en la pila de nucleo: pid=");
+        serial::write_str("[STACK-TEST] recursion sin fin en la pila de nucleo: pid=");
         serial::write_usize(p.pid as usize);
         serial::write_str(" base=");
         serial::write_hex(p.kernel_stack_base);

@@ -139,9 +139,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_sendmmsg(-1, 0, 1, 0);
         if res == -9 {
-            println!("[TEST 2022] SIN-SUSTRATO (T-202): sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2022] NO-SUBSTRATE (T-202): sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2022] SIN-SUSTRATO (T-202): sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2022] NO-SUBSTRATE (T-202): sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -207,9 +207,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_acct(core::ptr::null());
         if res == 0 {
-            println!("[TEST 2027] SIN-SUSTRATO (T-199): acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2027] NO-SUBSTRATE (T-199): acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2027] SIN-SUSTRATO (T-199): acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2027] NO-SUBSTRATE (T-199): acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -234,9 +234,9 @@ pub(crate) fn run() {
         let mut adj_buf = [0u8; 208];
         let res = portix_rt::syscall::sys_clock_adjtime(0, adj_buf.as_mut_ptr());
         if res == 0 {
-            println!("[TEST 2032] SIN-SUSTRATO (T-199): clock_adjtime Clock 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2032] NO-SUBSTRATE (T-199): clock_adjtime Clock 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2032] SIN-SUSTRATO (T-199): clock_adjtime Clock 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2032] NO-SUBSTRATE (T-199): clock_adjtime Clock 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -245,9 +245,9 @@ pub(crate) fn run() {
         let mut adj_buf = [0u8; 208];
         let res = portix_rt::syscall::sys_clock_adjtime(99, adj_buf.as_mut_ptr());
         if res == -22 {
-            println!("[TEST 2033] SIN-SUSTRATO (T-199): clock_adjtime Bad Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2033] NO-SUBSTRATE (T-199): clock_adjtime Bad Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2033] SIN-SUSTRATO (T-199): clock_adjtime Bad Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2033] NO-SUBSTRATE (T-199): clock_adjtime Bad Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -256,9 +256,9 @@ pub(crate) fn run() {
         let mut adj_buf = [0u8; 208];
         let res = portix_rt::syscall::sys_adjtimex(adj_buf.as_mut_ptr());
         if res == 0 {
-            println!("[TEST 2034] SIN-SUSTRATO (T-199): adjtimex Query (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2034] NO-SUBSTRATE (T-199): adjtimex Query (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2034] SIN-SUSTRATO (T-199): adjtimex Query (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2034] NO-SUBSTRATE (T-199): adjtimex Query (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -419,9 +419,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_kexec_file_load(-1, -1, 0, core::ptr::null(), 0);
         if res == -9 {
-            println!("[TEST 2049] SIN-SUSTRATO (T-199): kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2049] NO-SUBSTRATE (T-199): kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2049] SIN-SUSTRATO (T-199): kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2049] NO-SUBSTRATE (T-199): kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 

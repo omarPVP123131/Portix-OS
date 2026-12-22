@@ -163,7 +163,7 @@ la tabla la genera una macro y los tipos impiden saltársela.
 - **2026-12-16 · T-251: el desbordamiento de la pila de núcleo ya es un fallo con nombre.** Cada
   pila de núcleo es un bloque de 32 KiB con una página de guarda no presente en su base y 28 KiB
   utilizables (`process/kernel_stack.rs`). Tocar la guarda da `#DF` en su pila IST1, que escribe
-  `[PILA-DESBORDADA]` con CR2, RSP y RIP antes de parar: sin memoria pisada. Hacía falta además
+  `[STACK-OVERFLOW]` con CR2, RSP y RIP antes de parar: sin memoria pisada. Hacía falta además
   activar las sondas de pila del objetivo, que no estaban, para que un marco grande no se salte la
   guarda. `build.py` falla si una llamada al sistema con un `#PF` encima no cabe en los 28 KiB.
   Prueba: una arrancada aparte desborda a propósito la pila de un proceso y debe acabar en su

@@ -131,12 +131,12 @@ def main() -> int:
         help_closed = click_confirmed(r, *CLOSE_HELP, "[PORTIX-WM] Ayuda vista")
         time.sleep(2)
         capture_png(r, evidence / "1-terminal-sh.png")
-        print(f"[MEDICION 1] terminal_sh={v['1_terminal_sh']} abierta={bool(opened)} listo={bool(ready)} aviso={notice} "
-              f"ayuda_cerrada_al_intento={help_closed}", flush=True)
+        print(f"[MEASURE 1] terminal_sh={v['1_terminal_sh']} abierta={bool(opened)} listo={bool(ready)} aviso={notice} "
+              f"help_closed_al_attempt={help_closed}", flush=True)
 
         # ── 2. Sin eco doble ─────────────────────────────────────────────────
         focused = click_confirmed(r, *TERMINAL, f"[WM-CLICK] x={TERMINAL[0]} y={TERMINAL[1]} ws=1 consumido=false top=Some(1)")
-        print(f"[FOCO] terminal_al_intento={focused}", flush=True)
+        print(f"[FOCUS] terminal_al_attempt={focused}", flush=True)
         time.sleep(1)
         idx = run_line(r, "echo T248 una vez")
         wait_line(r, idx, lambda l: l == "T248 una vez", 20)
@@ -144,7 +144,7 @@ def main() -> int:
         ls = pty_lines(r, idx)
         v["2_eco_simple"] = ls.count("T248 una vez") == 1 and not any(l == "echo T248 una vez" for l in ls) \
             and sum(1 for l in ls if l.endswith("echo T248 una vez")) == 1
-        print(f"[MEDICION 2] eco_simple={v['2_eco_simple']} lineas={ls[:6]!r}", flush=True)
+        print(f"[MEASURE 2] eco_simple={v['2_eco_simple']} lineas={ls[:6]!r}", flush=True)
 
         # ── 3. Línea de 300 caracteres ───────────────────────────────────────
         # Las filas de la rejilla (80 columnas) se escriben una a una: unidas, la línea sale
@@ -155,9 +155,9 @@ def main() -> int:
             time.sleep(0.5)
         time.sleep(1)
         times = "".join(pty_lines(r, idx)).count(LONG_LINE)
-        v["3_linea_300"] = times == 2
+        v["3_line_300"] = times == 2
         capture_png(r, evidence / "3-linea-larga.png")
-        print(f"[MEDICION 3] linea_300={v['3_linea_300']} veces={times} (2 esperadas)", flush=True)
+        print(f"[MEASURE 3] line_300={v['3_line_300']} veces={times} (2 esperadas)", flush=True)
 
         # ── 4. La orden del aviso, tal cual, en esa Terminal ─────────────────
         idx = run_line(r, INSTALL_BASE)
@@ -172,10 +172,10 @@ def main() -> int:
                 state = "fallo"
                 break
             time.sleep(1)
-        v["4_orden_del_aviso"] = state == "ok"
+        v["4_command_of_notice"] = state == "ok"
         time.sleep(3)
         capture_png(r, evidence / "4-pkg-deb-add.png")
-        print(f"[MEDICION 4] orden_del_aviso={v['4_orden_del_aviso']} estado={state} "
+        print(f"[MEASURE 4] command_of_notice={v['4_command_of_notice']} estado={state} "
               f"ultimas={pty_lines(r, idx)[-4:]!r}", flush=True)
 
         # ── 5. exit + Intro: bash ────────────────────────────────────────────
@@ -184,17 +184,17 @@ def main() -> int:
         time.sleep(1)
         hmp(r, "sendkey ret")
         bash_ready, _ = r.wait_for_pattern("[WM-PTY] bash listo", start_idx=idx, timeout=60)
-        v["5_bash_tras_instalar"] = bool(bash_ready)
+        v["5_bash_after_install"] = bool(bash_ready)
         time.sleep(2)
         capture_png(r, evidence / "5-terminal-bash.png")
-        print(f"[MEDICION 5] bash_tras_instalar={v['5_bash_tras_instalar']}", flush=True)
+        print(f"[MEASURE 5] bash_after_install={v['5_bash_after_install']}", flush=True)
     finally:
         if r is not None:
             with r.log_lock:
-                (evidence / "SONDA-SIN-BASE.serial.log").write_text(r.log, errors="replace")
+                (evidence / "PROBE-NO-BASE.serial.log").write_text(r.log, errors="replace")
             r.close()
     ok = len(v) == 5 and all(v.values())
-    print(f"[RESUMEN SIN BASE] {'PASS' if ok else 'FAIL'} " + " ".join(f"{k}={x}" for k, x in v.items()), flush=True)
+    print(f"[SUMMARY NO BASE] {'PASS' if ok else 'FAIL'} " + " ".join(f"{k}={x}" for k, x in v.items()), flush=True)
     return 0 if ok else 1
 
 

@@ -376,7 +376,7 @@ static void kb_key(void *data, struct wl_keyboard *kb, uint32_t serial,
         render_frame(app);
     } else if (key == KEY_Q || key == KEY_ESC) {
         app->key_events++;
-        persist_state(app, "salir_tecla");
+        persist_state(app, "exit_key");
         printf("[WL-STUDIO] key=salir teclas=%d\n", app->key_events);
         fflush(stdout);
         app->running = false;
@@ -429,7 +429,7 @@ static void ptr_button(void *data, struct wl_pointer *p, uint32_t serial,
         render_frame(app);
     } else if (x >= 256 && x < 456 && y >= 248 && y < 292) {
         app->click_events++;
-        persist_state(app, "salir_clic");
+        persist_state(app, "exit_click");
         printf("[WL-STUDIO] click=salir clics=%d x=%d y=%d\n",
                app->click_events, x, y);
         fflush(stdout);

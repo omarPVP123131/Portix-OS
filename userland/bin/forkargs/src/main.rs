@@ -16,7 +16,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // Alinea el final del heap a página y sitúa la cadena en sus últimos 16 bytes.
     let end = ((cur as usize) + 0x1000) & !0xFFF;
     if sys_brk(end) < end as i64 { println!("[FORKARGS-FAIL] brk extend"); return 1; }
-    let msg = b"ARG-AL-BORDE-OK\0"; // 16 bytes exactos
+    let msg = b"ARG-AT-BORDER-OK\0"; // 16 bytes exactos
     let dst = (end - msg.len()) as *mut u8;
     unsafe { core::ptr::copy_nonoverlapping(msg.as_ptr(), dst, msg.len()); }
     println!("[FORKARGS] argumento en 0x{:x} (brk=0x{:x}, {} bytes antes del fin de pagina)", dst as usize, end, msg.len());
@@ -35,7 +35,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // Regresión 2: `munmap` sobre el texto del programa debe rechazarse (EINVAL)
     // y el proceso debe seguir vivo y ejecutando código de esa página.
     let r = portix_rt::syscall::sys_munmap(0x2000_0000, 0x1000);
-    if r == -22 { println!("[MUNMAP-TEXT-PROTEGIDO] munmap(0x20000000) -> EINVAL y el proceso sigue vivo"); }
+    if r == -22 { println!("[MUNMAP-TEXT-PROTECTED] munmap(0x20000000) -> EINVAL y el proceso sigue vivo"); }
     else { println!("[MUNMAP-TEXT-FAIL] munmap(0x20000000) -> {}", r); }
     // Regresión 3: estado POSIX de waitpid: exit(3) -> WIFEXITED, WEXITSTATUS=3.
     let pid2 = sys_fork();

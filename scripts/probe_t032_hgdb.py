@@ -66,7 +66,7 @@ def validate_evidence_injection(gdb_log, trace, variant):
     if not gdb_log.is_file() or gdb_log.stat().st_size == 0:
         return False, "log host-GDB ausente/vacío"
     text = gdb_log.read_text(encoding="utf8", errors="replace")
-    marker = "force_absent_slave_with_stale_atapi" if variant == "firma_atapi" else "force_absent_slave_selected"
+    marker = "force_absent_slave_with_stale_atapi" if variant == "signature_atapi" else "force_absent_slave_selected"
     if marker not in text or "INJECT skip_callback" not in text or "INJECT release_scheduled" not in text:
         return False, "GDB no confirma estado inyectado y callback reprogramado"
     if not trace.is_file() or trace.stat().st_size == 0:
@@ -95,7 +95,7 @@ def main(argv=None):
     if actual != args.sha256:
         print(f"[FAIL] SHA de imagen {actual} != {args.sha256}; no se lanza la inyección")
         return 1
-    variant = "firma_atapi" if args.injection == "atapi-signature" else "race"
+    variant = "signature_atapi" if args.injection == "atapi-signature" else "race"
     serial = ROOT / f"docs/evidencias/b203/t032-hgdb-{variant}-{args.label}.log"
     trace = serial.with_name(serial.stem + "-ide.log")
     gdb_log = ROOT / f"docs/evidencias/t032/continuacion/hgdb-{variant}-{args.label}.gdb.log"
@@ -109,7 +109,7 @@ def main(argv=None):
     os.environ["T032_HGDB_SCRIPT"] = "injection_atapi_signature.gdb" if args.injection == "atapi-signature" else "injection.gdb"
     os.environ["T032_HGDB_LOG"] = str(gdb_log)
     probe.PortixHeadlessRunner = RunnerQmpQuit
-    print(f"[INFO] imagen_sha={actual}; inyección={args.injection}; evidencia={serial.name}", flush=True)
+    print(f"[INFO] image_sha={actual}; inyección={args.injection}; evidencia={serial.name}", flush=True)
     ok, detail, duration = probe.pass_no(image, serial, args.timeout, trace)
     after = probe.sha256(image)
     evidence_ok, evidence_detail = validate_evidence_injection(gdb_log, trace, variant)

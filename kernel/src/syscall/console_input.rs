@@ -327,7 +327,7 @@ pub fn pump_keyboard_from_irq() {
         None => return,
     };
     // [T-191] Desde el tick: sin tomas con espera (las contaría el contador
-    // `cerrojos_con_espera_en_aviso_irq` de /proc/ipc).
+    // `locks_with_wait_notice_irq` de /proc/ipc).
     if any {
         let _mark = crate::arch::spinlock::enter_irq_notification();
         crate::arch::isr_handlers::wake_stdin_blocked();

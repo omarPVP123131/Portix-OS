@@ -6,7 +6,7 @@
 # Arranca la imagen recién construida (build/dist/portix.img) con KVM, instala dentro
 # `pkg deb-add chocolate-doom freedoom`, mide el icono «DOOM» de portix-wm (sin y con DOOM)
 # y un timedemo con sus fps (scripts/probe_doom.py). Capturas, serie y log en
-# build/sonda-doom/, que el workflow sube como artefacto. Cada [MEDICION] y el
+# build/sonda-doom/, que el workflow sube como artefacto. Cada [MEASURE] y el
 # [RESUMEN DOOM] van como anotación (se leen sin token). Sale con != 0 si la sonda falla,
 # si se corta por el límite o si una captura falta o no muestra nada.
 set -u
@@ -14,19 +14,19 @@ limit=${1:-90m}
 out_dir=build/sonda-doom
 mkdir -p "$out_dir"
 log="$out_dir/sonda.log"
-echo "::notice title=sonda doom::límite $limit; imagen build/dist/portix.img"
+echo "::notice title=doom probe::límite $limit; imagen build/dist/portix.img"
 timeout --signal=INT --kill-after=60s "$limit" \
   python3 -u scripts/probe_doom.py --img build/dist/portix.img \
   --cache-local --evidence "$out_dir" 2>&1 | tee "$log"
 rc=${PIPESTATUS[0]}
-[ "$rc" = 124 ] && echo "::error title=sonda doom::cortada por el límite de $limit"
+[ "$rc" = 124 ] && echo "::error title=doom probe::cortada por el límite de $limit"
 
 clean=$(sed 's/\x1b\[[0-9;]*m//g' "$log")
-grep -a "^\[IMG-SHA256\]\|^\[MEDICION\|^\[SCREENSHOT\]" <<<"$clean" | head -n 8 | while IFS= read -r l; do
-  l=${l//%/%25}; echo "::notice title=sonda doom::${l:0:400}"
+grep -a "^\[IMG-SHA256\]\|^\[MEASURE\|^\[SCREENSHOT\]" <<<"$clean" | head -n 8 | while IFS= read -r l; do
+  l=${l//%/%25}; echo "::notice title=doom probe::${l:0:400}"
 done
-summary=$(grep -a "^\[RESUMEN DOOM\]" <<<"$clean" | tail -1)
-echo "::notice title=sonda doom (resumen)::${summary:-sin resumen: la sonda no llegó al final} (rc=$rc)"
+summary=$(grep -a "^\[SUMMARY DOOM\]" <<<"$clean" | tail -1)
+echo "::notice title=doom probe (resumen)::${summary:-sin resumen: la sonda no llegó al final} (rc=$rc)"
 # Los [FAIL] y cada bloque [DIAG …] troceado: sin token es lo único que dice por qué falló.
 python3 - "$log" <<'PY'
 import re, sys
@@ -37,7 +37,7 @@ def esc(x):
 errores = 0
 for l in lineas:
     if l.startswith("[FAIL]") and errores < 2:
-        print(f"::error title=sonda doom (fallo)::{esc(l[:300])}")
+        print(f"::error title=doom probe (fallo)::{esc(l[:300])}")
         errores += 1
 SIGUIENTE = re.compile(r"^\[(MEDICION|PASS|FAIL|SCREENSHOT|RESUMEN|INFO|IMG-SHA256|DIAG)")
 for i, l in enumerate(lineas):
@@ -53,18 +53,18 @@ for i, l in enumerate(lineas):
     for n, k in enumerate(range(0, len(texto) or 1, 900), 1):
         if errores >= 8:
             break
-        print(f"::error title=sonda doom ({l[1:].split(']')[0].lower()} {n})::{esc(texto[k:k + 900] or '(vacío)')}")
+        print(f"::error title=doom probe ({l[1:].split(']')[0].lower()} {n})::{esc(texto[k:k + 900] or '(vacío)')}")
         errores += 1
 PY
 
 rc_cap=0
-for f in DOOM-TIMEDEMO.png DOOM-ESCRITORIO.png DOOM-ESCRITORIO-2.png; do
+for f in DOOM-TIMEDEMO.png DOOM-DESKTOP.png DOOM-DESKTOP-2.png; do
   python3 - "$out_dir/$f" <<'PY' || rc_cap=1
 import sys
 sys.path.insert(0, "scripts")
 from capture_png import valid_capture, MIN_COLORS
 ok, colores = valid_capture(sys.argv[1])
-print(f"[CAPTURA] {sys.argv[1]} {'OK' if ok else 'FALLO'} colores={colores} (minimo {MIN_COLORS})")
+print(f"[CAPTURE] {sys.argv[1]} {'OK' if ok else 'FALLO'} colores={colores} (minimo {MIN_COLORS})")
 sys.exit(0 if ok else 1)
 PY
 done
@@ -73,7 +73,7 @@ done
   echo "## DOOM dentro de Portix (T-226)"
   echo ""
   echo '```'
-  grep -a "^\[IMG-SHA256\]\|^\[MEDICION\|^\[RESUMEN DOOM\]" <<<"$clean"
+  grep -a "^\[IMG-SHA256\]\|^\[MEASURE\|^\[SUMMARY DOOM\]" <<<"$clean"
   echo "rc sonda=$rc capturas=$rc_cap"
   echo '```'
 } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

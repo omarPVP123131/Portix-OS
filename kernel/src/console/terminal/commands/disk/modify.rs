@@ -10,7 +10,7 @@ use super::*;
 pub fn cmd_rm(t: &mut Terminal, args: &[u8]) {
     let args = trim(args);
     if args.is_empty() {
-        t.write_line("  Uso: rm <archivo_o_directorio>", LineColor::Warning);
+        t.write_line("  Uso: rm <file_or_directory>", LineColor::Warning);
         return;
     }
 
@@ -92,7 +92,7 @@ pub fn cmd_rm(t: &mut Terminal, args: &[u8]) {
 pub fn cmd_stat(t: &mut Terminal, args: &[u8]) {
     let args = trim(args);
     if args.is_empty() {
-        t.write_line("  Uso: stat <archivo_o_directorio>", LineColor::Warning);
+        t.write_line("  Uso: stat <file_or_directory>", LineColor::Warning);
         return;
     }
 

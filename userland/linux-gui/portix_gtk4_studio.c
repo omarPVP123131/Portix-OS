@@ -73,7 +73,7 @@ static void on_step_clicked(GtkButton *btn, gpointer user_data) {
 static void on_quit_clicked(GtkButton *btn, gpointer user_data) {
     (void)btn;
     StudioState *st = user_data;
-    write_state_file(st, "salir_boton");
+    write_state_file(st, "exit_button");
     printf("[GTK4-STUDIO] salir por boton eventos=%d\n", st->events);
     fflush(stdout);
     g_application_quit(G_APPLICATION(st->app));
@@ -117,7 +117,7 @@ static gboolean on_key_pressed(GtkEventControllerKey *ctrl,
     }
     if (keyval == GDK_KEY_q || keyval == GDK_KEY_Q ||
         ((state & GDK_CONTROL_MASK) && (keyval == GDK_KEY_q || keyval == GDK_KEY_Q))) {
-        write_state_file(st, "salir_tecla");
+        write_state_file(st, "exit_key");
         printf("[GTK4-STUDIO] salir por tecla eventos=%d\n", st->events);
         fflush(stdout);
         g_application_quit(G_APPLICATION(st->app));
@@ -181,7 +181,7 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
     GDBusConnection *bus = g_application_get_dbus_connection(G_APPLICATION(app));
     const char *uname = bus ? g_dbus_connection_get_unique_name(bus) : NULL;
     snprintf(st->dbus_name, sizeof(st->dbus_name), "%s", uname ? uname : "none");
-    printf("[GTK4-STUDIO] app_id=org.portix.Gtk4Studio gtk=%u.%u.%u dbus_conectado=%d nombre_unico=%s\n",
+    printf("[GTK4-STUDIO] app_id=org.portix.Gtk4Studio gtk=%u.%u.%u dbus_connected=%d name_single=%s\n",
            gtk_get_major_version(),
            gtk_get_minor_version(),
            gtk_get_micro_version(),

@@ -42,7 +42,7 @@ fn vector_rfc8439_2_3_2() {
 }
 
 #[test]
-fn vector_rfc8439_a1_clave_cero() {
+fn vector_rfc8439_a1_key_zero() {
     assert_eq!(hex(&block(&[0; 8], 0, &[0; 3])),
         "76b8e0ada0f13d90405d6ae55386bd28bdd219b8a08ded1aa836efcc8b770dc7\
          da41597c5157488d7724e03fb8d84a376a43b8f41518a11cc387b669b2ee6586");
@@ -52,7 +52,7 @@ fn vector_rfc8439_a1_clave_cero() {
 }
 
 #[test]
-fn borra_la_clave_y_no_repite() {
+fn erases_key_and_no_repeat() {
     let mut g = KeyErasingGenerator::empty();
     g.seed(&[1, 2, 3, 4, 5, 6, 7, 8], &[9, 10, 11]);
     let mut a = [0u8; 100];
@@ -78,7 +78,7 @@ fn borra_la_clave_y_no_repite() {
 }
 
 #[test]
-fn resiembra_mezcla() {
+fn resiembra_mix() {
     let mut a = KeyErasingGenerator::empty();
     let mut b = KeyErasingGenerator::empty();
     a.seed(&[7; 8], &[1, 2, 3]);
@@ -92,7 +92,7 @@ fn resiembra_mezcla() {
 }
 
 #[test]
-fn proporcion_de_unos() {
+fn ratio_of_some() {
     let mut g = KeyErasingGenerator::empty();
     g.seed(&[0xdead_beef; 8], &[0; 3]);
     let mut buf = [0u8; 256];
@@ -106,8 +106,8 @@ fn proporcion_de_unos() {
 }
 '''
 
-TESTS_RUST = ["vector_rfc8439_2_3_2", "vector_rfc8439_a1_clave_cero", "borra_la_clave_y_no_repite",
-                "resiembra_mezcla", "proporcion_de_unos"]
+TESTS_RUST = ["vector_rfc8439_2_3_2", "vector_rfc8439_a1_key_zero", "erases_key_and_no_repeat",
+                "resiembra_mix", "ratio_of_some"]
 
 
 def harness() -> str:

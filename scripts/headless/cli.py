@@ -26,7 +26,7 @@ def run_with_cleanup(runner):
         passed = sum(1 for ok in runner.results.values() if ok)
         print(f"\n{BOLD}{RED}PASADA INTERRUMPIDA: el nucleo esta parado.{RESET} {halted}")
         print(f"  TOTAL: {total} | {GREEN}PASSED: {passed}{RESET} | {RED}FAILED: {total - passed}{RESET} (las pruebas que faltaban no se ejecutan)")
-        print("  Registro serie hasta el fallo: build/headless_serial_fallo.log")
+        print("  Registro serie hasta el fallo: build/headless_serial_failure.log")
         try:
             runner.close()
         except Exception as exc:
@@ -71,11 +71,11 @@ def main():
     for _s in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(_s, lambda *_sig, **_k: sys.exit(1))
     # [2.1.1] Tiempo de cada fase ("[*] ..."), escrito línea a línea en
-    # build/tiempos_secciones.txt (segundos desde el inicio <TAB> fase) para que
+    # build/times_sections.txt (segundos desde el inicio <TAB> fase) para que
     # sobreviva aunque un timeout corte la suite. Sólo observa: no cambia nada.
     import builtins
     _t_ini = time.monotonic()
-    _timings_path = os.path.join(PROJECT_ROOT, "build", "tiempos_secciones.txt")
+    _timings_path = os.path.join(PROJECT_ROOT, "build", "times_sections.txt")
     try:
         os.makedirs(os.path.dirname(_timings_path), exist_ok=True)
         open(_timings_path, "w").close()

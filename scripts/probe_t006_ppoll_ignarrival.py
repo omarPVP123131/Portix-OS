@@ -38,7 +38,7 @@ def evaluate(case,text,console,control):
     missing=[x for x in required if x not in text]
     blocked=text.count(BLOCKED)>=len(selected)
     ok=bool(console and leader and child_ok and switched and blocked and not missing and not bad)
-    return ok,f'consola={console} líder={pid} salida={leader} hijos={children} hijos_ok={child_ok} cesión={switched} bloqueadas={blocked} faltan={missing} fallo_inesperado={bad}'
+    return ok,f'consola={console} líder={pid} salida={leader} hijos={children} children_ok={child_ok} cesión={switched} bloqueadas={blocked} faltan={missing} failure_unexpected={bad}'
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--img',type=Path,required=True);ap.add_argument('--serial',type=Path)

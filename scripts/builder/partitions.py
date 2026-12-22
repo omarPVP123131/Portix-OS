@@ -310,7 +310,7 @@ def _build_data_part(ks):
                 with fs.openbin(f"/usr/src/linux-gui/{_gui_name}", "w") as f:
                     f.write(_gui_src.read_bytes())
                 log(f"  FAT create /usr/src/linux-gui/{_gui_name}")
-        # [HITO2] Fuentes del ecosistema: Qt6/CMake y SDL2/Meson en subdirectorios.
+        # [MILESTONE2] Fuentes del ecosistema: Qt6/CMake y SDL2/Meson en subdirectorios.
         for _eco_dir, _eco_files in (
             ("cmake-qt6", ("CMakeLists.txt", "main.cpp", "studio_window.h", "studio_window.cpp", "portix-toolchain.cmake")),
             ("meson-sdl2", ("meson.build", "portix_sdl2_studio.c")),

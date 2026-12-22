@@ -204,7 +204,7 @@ pub(super) fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage
         return (0, 0);
     }
 
-    // [HITO2] Una senal entregable con manejador instalado (SIGCHLD de libuv, o
+    // [MILESTONE2] Una senal entregable con manejador instalado (SIGCHLD de libuv, o
     // cualquiera que la aplicacion haya puesto) rompe la espera con EINTR, como
     // en Linux: el proceso vuelve a Ring 3, corre su manejador, recolecta al
     // hijo y llama otra vez. Antes se dormia aqui y el SIGCHLD no lo sacaba

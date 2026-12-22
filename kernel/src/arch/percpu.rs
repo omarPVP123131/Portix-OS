@@ -200,7 +200,7 @@ pub fn install(index: usize, apic_id: u32) {
 /// temprano) devuelve el del BSP.
 /// [2.2.0] APIC ID de esta CPU si su bloque ya está instalado y GS apunta a
 /// él; `None` si no (arranque temprano de un AP). Sin efectos: a diferencia de
-/// `actual()`, un GS que no apunta a ningún bloque no cuenta como `gs_invalido`.
+/// `actual()`, un GS que no apunta a ningún bloque no cuenta como `gs_invalid`.
 #[inline]
 pub fn installed_apic_id() -> Option<u32> {
     let p: u64;
@@ -238,7 +238,7 @@ fn current_gs_invalid(p: u64) -> &'static PerCpu {
     {
         // GS no instalado (arranque temprano: no cuenta) o invariante swapgs
         // roto tras `install()`: se contabiliza para que /proc/smp lo delate
-        // (la suite exige `gs_invalido: 0`).
+        // (la suite exige `gs_invalid: 0`).
         if !unsafe { (*core::ptr::addr_of!(BLOCKS[0])).installed.load(Ordering::Relaxed) } {
             return unsafe { &*core::ptr::addr_of!(BLOCKS[0]) };
         }

@@ -82,7 +82,7 @@ fn resolve_dns(sock: &UdpSocket, host: &str, dns_server: [u8; 4]) -> Option<[u8;
     let query = build_dns_query(host, 1);
     if let Err(e) = sock.send_to(&query, dns_server, 53) {
         // [2.1.1] Decir la causa real: sin tarjeta no es «sin respuesta DNS».
-        println!("[CURL-SIN-RED] {}", portix_rt::net::explain_net_error(e));
+        println!("[CURL-NO-NETWORK] {}", portix_rt::net::explain_net_error(e));
         return None;
     }
     // [FRENTE B] Respuesta DNS REAL: se espera (recvfrom bloqueante, 5 s) y se
@@ -338,7 +338,7 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
     }
     println!("[CURL] Conexion TCP establecida (handshake completado)");
     if pause_ms > 0 {
-        println!("[CURL-PAUSA] esperando {} ms antes de enviar la peticion", pause_ms);
+        println!("[CURL-PAUSE] esperando {} ms antes de enviar la peticion", pause_ms);
         let ts = portix_rt::syscall::Timespec { tv_sec: (pause_ms / 1000) as i64, tv_nsec: ((pause_ms % 1000) * 1_000_000) as i64 };
         let _ = portix_rt::syscall::sys_nanosleep(&ts as *const _, core::ptr::null_mut());
     }

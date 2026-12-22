@@ -73,8 +73,8 @@ def evaluate(case: str, text: str, console: bool, control: bool) -> tuple[bool, 
     allowed = marker.split("]")[0] + "]" if control and case in OLD else None
     unexpected = any(failure != allowed for failure in failures)
     ok = bool(console and exit_ok and child_ok and switched is not False and not missing and not unexpected)
-    detail_switch = switched if switched is not None else "no_aplica"
-    return ok, f"consola={console} líder={pid} salida={exit_ok} hijos={child_ok} cesión={detail_switch} faltan={missing} fallo_inesperado={unexpected}"
+    detail_switch = switched if switched is not None else "no_applies"
+    return ok, f"consola={console} líder={pid} salida={exit_ok} hijos={child_ok} cesión={detail_switch} faltan={missing} failure_unexpected={unexpected}"
 
 
 def main() -> int:

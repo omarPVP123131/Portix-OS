@@ -41,7 +41,7 @@ fn basic() -> i32 {
         ok += 1;
         println!("  [OK] getpid()    [39]  -> {}", pid);
     } else {
-        println!("  [FALLO] getpid() [39]  -> {}", pid);
+        println!("  [FAILURE] getpid() [39]  -> {}", pid);
     }
 
     // 2) getppid (110)
@@ -51,7 +51,7 @@ fn basic() -> i32 {
         ok += 1;
         println!("  [OK] getppid()   [110] -> {}", ppid);
     } else {
-        println!("  [FALLO] getppid() [110] -> {}", ppid);
+        println!("  [FAILURE] getppid() [110] -> {}", ppid);
     }
 
     // 3) getuid (102) / geteuid (107)
@@ -59,9 +59,9 @@ fn basic() -> i32 {
     let euid = call0(sys::GETEUID);
     total += 2;
     if uid >= 0 { ok += 1; println!("  [OK] getuid()    [102] -> {}", uid); }
-    else { println!("  [FALLO] getuid() [102] -> {}", uid); }
+    else { println!("  [FAILURE] getuid() [102] -> {}", uid); }
     if euid >= 0 { ok += 1; println!("  [OK] geteuid()   [107] -> {}", euid); }
-    else { println!("  [FALLO] geteuid() [107] -> {}", euid); }
+    else { println!("  [FAILURE] geteuid() [107] -> {}", euid); }
 
     // 4) write (1) con el mensaje real, por la misma puerta
     let w = sys::write(1, MSG);
@@ -70,7 +70,7 @@ fn basic() -> i32 {
         ok += 1;
         println!("  [OK] write(1)    [1]   -> {} bytes entregados", w);
     } else {
-        println!("  [FALLO] write(1) [1]   -> {}", w);
+        println!("  [FAILURE] write(1) [1]   -> {}", w);
     }
 
     // 5) uname (63) con estructura de 390 bytes del ABI Linux
@@ -83,7 +83,7 @@ fn basic() -> i32 {
         let sysname = core::str::from_utf8(&buf[0..6]).unwrap_or("?");
         println!("  [OK] uname()     [63]  -> sysname='{}' (struct con relleno del ABI)", sysname.trim_end_matches('\0'));
     } else {
-        println!("  [FALLO] uname()  [63]  -> {}", u);
+        println!("  [FAILURE] uname()  [63]  -> {}", u);
     }
 
     // 7) [FRENTE C-5] Numero Linux sin traduccion (999 no existe en ningun kernel Linux
@@ -95,7 +95,7 @@ fn basic() -> i32 {
         ok += 1;
         println!("  [OK] syscall 999 (inexistente) -> ENOSYS(-38): fallback medido, sin ejecutar nada nativo");
     } else {
-        println!("  [FALLO] syscall 999 (inexistente) -> {} (se esperaba -38 ENOSYS)", e);
+        println!("  [FAILURE] syscall 999 (inexistente) -> {} (se esperaba -38 ENOSYS)", e);
     }
 
     println!("  Resultado: {}/{} llamadas del ABI Linux atendidas por el kernel", ok, total);

@@ -308,7 +308,7 @@ def identifiers(path: Path, source: str) -> list[tuple[int, str]]:
 
 def words_of(identifier: str) -> list[str]:
     """Las palabras de un identificador, en minúsculas: `TablaDeProcesos2` → tabla, de, procesos;
-    `HTTPServidor` → http, servidor; `señal_pendiente` → señal, pendiente."""
+    `HTTPServidor` → http, servidor; `señpending_alt` → señal, pendiente."""
     words = []
     for part in re.split(r"[\W_\d]+", identifier):
         start = 0
@@ -525,11 +525,95 @@ class Scan:
     names: dict[str, dict[str, int]]   # ruta → {identificador en español: línea}
     sizes: dict[str, int]              # ruta → líneas
     paths: dict[str, list[str]] = field(default_factory=dict)  # ruta → palabras en español de su nombre
+    markers: dict[str, dict[str, int]] = field(default_factory=dict)  # ruta → {rótulo o clave en español: línea}
+
+
+# ── Lo que lee una máquina: rótulos entre corchetes, marcadores y claves (T-289, RFC-0026) ──────
+
+MARKER_TAG = re.compile(r"\[([A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+)+)\]")
+MARKER_RUN = re.compile(r"(?<![A-Za-z0-9_])([A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+)+)(?![a-z0-9_])")
+MARKER_SPACE_TAG = re.compile(r"\[([A-Z][A-Z ]*[A-Z])\]")
+MARKER_KEY = re.compile(r'"([a-z0-9]+(?:_[a-z0-9]+)+)"')
+MARKER_BARE_KEY = re.compile(r"(?<![A-Za-z0-9_])([a-z][a-z0-9]*(?:_[a-z0-9]+)+)(?![A-Za-z0-9_])")
+MARKER_ARTIFACT = re.compile(r"(?<![A-Za-z0-9_-])(portix-os-[a-z0-9]+(?:-[a-z0-9]+)*)")
+MARKER_COMMENT = re.compile(r"^\s*(//|#|\*|/\*|--|;)")
+MARKER_INLINE_COMMENT = re.compile(r"\s(?://|#)\s")
+MARKER_USAGE = re.compile(r"^\s*(Uso|Usage):")
+# Texto de pantalla para personas (la política lo deja en español), no rótulos de máquina.
+MARKER_KEEP = {"MODIFICADO", "ASISTENTE", "ADVERTENCIA", "PELIGRO", "AVISO", "CIERRE", "ETIQUETA"}
+# Nombres estándar (no son español) y nombres de evidencia histórica que no se tocan.
+MARKER_ALLOWED = {"FIN-WAIT-2", "serie_suite113"}
+# Nombres estándar de C/Linux (POSIX, signalfd, TCP): no son español.
+MARKER_ALLOWED |= {f"sin_{w}" for w in ("addr","family","zero","port")} | {f"sin6_{w}" for w in ("addr","family","flowinfo","port","scope_id")} \
+    | {f"ssi_{w}" for w in ("signo","errno","code","pid","uid","fd","tid","band","overrun","trapno","status","int","ptr","addr","addr_lsb","addr_lo","addr_hi","arch","call","line","timerid","sys")}
+MARKER_ALLOWED |= {"snd_una","snd_nxt","snd_wnd","snd_wscale"}
+MARKER_ALLOWED |= {"si_signo", "si_errno", "si_code", "si_pid", "si_uid", "si_status", "si_addr", "si_band"}
+# El Torito es el nombre de la norma de arranque ISO.
+MARKER_ALLOWED |= {"read_el_torito", "test_patch_bit_writes_el_torito_table"}
+# La prueba de T-288 cita los nombres viejos a propósito (falla si vuelven).
+# Cita los nombres viejos a propósito (falla si vuelven) o traduce evidencia histórica.
+MARKER_SKIP = {"scripts/test_t288_abi_names_host.py", "scripts/test_code_order.py",
+               "scripts/test_checks_b203.py"}
+
+
+def spanish_markers(path: Path, lexicon: "Lexicon", source: str | None = None,
+                    identifiers: set[str] | None = None) -> dict[str, int]:
+    """Rótulo, marcador o clave leído por una máquina con palabras en español → primera línea.
+
+    Rótulos de la serie entre corchetes (`[SILICON-PASS]`), marcadores sin corchete
+    (`T-SPAWN-END`), claves snake_case entre comillas (`ext2_write_cycles`), la marca de los
+    commits (`[full suite]`) y los nombres de artefacto de la CI. No mira comentarios (el
+    texto para personas sigue en español), las líneas `Uso:`/`Usage:` ni los marcadores de
+    pantalla de MARKER_KEEP."""
+    if source is None:
+        source = path.read_text(encoding="utf-8", errors="replace")
+    found: dict[str, int] = {}
+
+    def spanish(token: str, sep: str) -> bool:
+        return any(lexicon.spanish_words(w) for w in token.split(sep))
+
+    for number, line in enumerate(source.split("\n"), 1):
+        if MARKER_USAGE.match(line) or MARKER_COMMENT.match(line) or "Uso: " in line or "Usage: " in line:
+            continue
+        code = MARKER_INLINE_COMMENT.split(line, 1)[0]
+        for m in MARKER_TAG.finditer(code):
+            tag = m.group(1)
+            if tag not in MARKER_KEEP and tag not in MARKER_ALLOWED and spanish(tag, "-"):
+                found.setdefault(f"[{tag}]", number)
+        for m in MARKER_SPACE_TAG.finditer(code):
+            tag = m.group(1)
+            if tag not in MARKER_KEEP and spanish(tag, " "):
+                found.setdefault(f"[{tag}]", number)
+        for m in MARKER_RUN.finditer(code):
+            run = m.group(1)
+            if run in MARKER_ALLOWED:
+                continue
+            if f"[{run}]" not in found and spanish(run, "-"):
+                found.setdefault(run, number)
+        for m in MARKER_KEY.finditer(code):
+            key = m.group(1)
+            if key in MARKER_ALLOWED:
+                continue
+            if any(len(w) > 2 and lexicon.spanish_words(w) for w in key.split("_")):
+                found.setdefault(key, number)
+        for m in MARKER_BARE_KEY.finditer(code):
+            key = m.group(1)
+            if key in MARKER_ALLOWED or identifiers and key in identifiers:
+                continue
+            if any(len(w) > 2 and lexicon.spanish_words(w) for w in key.split("_")):
+                found.setdefault(key, number)
+        for m in MARKER_ARTIFACT.finditer(code):
+            name = m.group(1)
+            if spanish(name.removeprefix("portix-os-"), "-"):
+                found.setdefault(name, number)
+        if "[" + "suite completa]" in code:
+            found.setdefault("[" + "suite completa]", number)
+    return found
 
 
 def scan(root: Path = ROOT, lexicon: Lexicon | None = None) -> Scan:
     lexicon = lexicon or load_lexicon(root)
-    names, sizes, paths = {}, {}, {}
+    names, sizes, paths, markers = {}, {}, {}, {}
     for path in code_files(root):
         rel = path.relative_to(root).as_posix()
         found = spanish_identifiers(path, lexicon)
@@ -539,7 +623,13 @@ def scan(root: Path = ROOT, lexicon: Lexicon | None = None) -> Scan:
         words = spanish_path_words(rel, lexicon)
         if words:
             paths[rel] = words
-    return Scan(names, sizes, paths)
+        if rel in MARKER_SKIP:
+            continue
+        # Los identificadores declarados no son rótulos: los mira la regla de nombres.
+        found_m = spanish_markers(path, lexicon, identifiers=set(names.get(rel, {})))
+        if found_m:
+            markers[rel] = found_m
+    return Scan(names, sizes, paths, markers)
 
 
 def problems(result: Scan, names_debt: dict[str, set[str]], size_debt: dict[str, int],
@@ -566,6 +656,10 @@ def problems(result: Scan, names_debt: dict[str, set[str]], size_debt: dict[str,
             if rel not in file_debt:
                 failures.append(f"{rel}: nombre de fichero en español ({', '.join(words)}); ponle el nombre en "
                                 f"inglés del glosario ({GLOSSARY_FILE})")
+    for rel, found in sorted(result.markers.items()):
+        for name, line in sorted(found.items(), key=lambda kv: kv[1]):
+            failures.append(f"{rel}:{line}: rótulo, marcador o clave leído por una máquina en español "
+                            f"`{name}`; usa el inglés (T-289)")
     return failures
 
 
@@ -650,7 +744,9 @@ def main(argv: list[str]) -> int:
     note = f"; {stale} entradas ya arregladas (quítalas con --update-debt)" if stale else ""
     print(f"[PASS] Orden del código: ningún nombre nuevo en español ni fichero de más de {MAX_LINES} líneas "
           f"fuera de la deuda (nombres: {sum(map(len, names_debt.values()))} en {len(names_debt)} ficheros; "
-          f"tamaño: {len(size_debt)} ficheros; nombres de fichero en español: {len(file_debt)}){note}")
+          f"tamaño: {len(size_debt)} ficheros; nombres de fichero en español: {len(file_debt)}; "
+          f"rótulos, marcadores y claves leídos por una máquina en español: "
+          f"{sum(len(v) for v in result.markers.values())} en {len(result.markers)} ficheros){note}")
     return 0
 
 

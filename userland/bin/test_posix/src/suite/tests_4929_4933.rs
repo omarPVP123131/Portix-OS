@@ -105,7 +105,7 @@ pub(crate) fn run() {
         // Errores (como root) y el padre sigue sin jaula.
         let e = [
             sc::sys_chroot(core::ptr::null()) as i64,                              // -EFAULT
-            sc::sys_chroot(b"/no_existe_4930\0".as_ptr()) as i64,                  // -ENOENT
+            sc::sys_chroot(b"/no_exists_4930\0".as_ptr()) as i64,                  // -ENOENT
             sc::sys_chroot(b"/usr/local/t4930/etc/marca\0".as_ptr()) as i64,       // -ENOTDIR
         ];
         // Hijo enjaulado: manda sus resultados por una tuberia.
@@ -170,7 +170,7 @@ pub(crate) fn run() {
             let _ = sc::sys_setresuid(1001, 1001, 1001);
             let mut f = 0i32;
             if sc::sys_chroot(root.as_ptr()) != -1 { f |= 1; }
-            if sc::sys_chroot(b"/no_existe_4930\0".as_ptr()) != -2 { f |= 2; }
+            if sc::sys_chroot(b"/no_exists_4930\0".as_ptr()) != -2 { f |= 2; }
             if read_cage(b"/usr/local/t4930/etc/marca\0") != 1 { f |= 4; }
             exit(f);
         }
@@ -221,7 +221,7 @@ pub(crate) fn run() {
             let t0 = now_ms();
             let mut seen = false;
             // Cede en cada vuelta: en la misma CPU el padre necesita turno para escribir (un
-            // bucle de syscalls no se desaloja solo; ver docs/historico/PENDIENTES.md); si el hijo esta
+            // bucle de syscalls no se desaloja solo; ver docs/historico/PENDINGS.md); si el hijo esta
             // en la otra CPU sin nadie mas listo, ceder no cambia de CR3 ni vacia su TLB.
             while now_ms() - t0 < 10000 {
                 if unsafe { core::ptr::read_volatile(c) } == 0x5E { seen = true; break; }
@@ -417,7 +417,7 @@ pub(crate) fn run() {
         if c_comp == 0 && worst_ms <= 500 && cpu_asleep <= 10 && yielded[0] <= 240 && yielded[1] <= 240 {
             println!("[TEST 4932] Planificador: un bucle de syscalls no acapara la CPU (peor espera del otro proceso {} ms), dormir no cuenta como CPU ({} ticks en 40 suenos) y sched_yield cede de verdad ({} y {} cesiones en 60 turnos)", worst_ms, cpu_asleep, yielded[0], yielded[1]);
         } else {
-            println!("[TEST 4932] planificador fallido: competidor={} peor_espera_ms={} cpus(comp ini,fin, med ini,fin)={:?} cpu_dormido={} cedidas={:?}", c_comp, worst_ms, cpus, cpu_asleep, yielded);
+            println!("[TEST 4932] planificador fallido: competidor={} worst_wait_ms={} cpus(comp ini,fin, med ini,fin)={:?} cpu_sleeping={} cedidas={:?}", c_comp, worst_ms, cpus, cpu_asleep, yielded);
         }
         if pag > 0 { let _ = sc::sys_munmap(pag as usize, 4096); }
     }
@@ -584,7 +584,7 @@ pub(crate) fn run() {
         if ok_a && ok_b && ok_c && ok_d && ok_e && invalid == -22 {
             println!("[TEST 4933] Contabilidad real de CPU y memoria: {} ms de calculo suman {} ms de CPU (reloj CPUTIME {} ms, sin retrocesos), dormir 200 ms suma {} ms, wait4 da {} ms del hijo y RUSAGE_CHILDREN sube {} ms, el hilo terminado deja {} ms en RUSAGE_SELF ({} ms propios) y tocar 4 MiB sube VmRSS {} kB (maxrss {} kB tras munmap)", wall, cpu_a, clock_a, cpu_b, child_cpu, children_rise, from_others, thread_cpu, m1 - m0, x2);
         } else {
-            println!("[TEST 4933] contabilidad fallida: A(pared={} cpu={} reloj={} retrocesos={}) B(dormido={}) C(w={} hijo={} ms_hijo={} sube={}) D(tid={} ctid={} hilo={} otros={} principal={}) E(p={} munmap={} rss={},{},{} maxrss={},{},{}) who5={}",
+            println!("[TEST 4933] contabilidad fallida: A(pared={} cpu={} reloj={} retrocesos={}) B(dormido={}) C(w={} hijo={} ms_child={} sube={}) D(tid={} ctid={} hilo={} otros={} principal={}) E(p={} munmap={} rss={},{},{} maxrss={},{},{}) who5={}",
                 wall, cpu_a, clock_a, regressions, cpu_b, w, child, child_cpu, children_rise, tid, THREAD_TID_4933.load(Ordering::SeqCst), thread_cpu, from_others, from_main, p, des, m0, m1, m2, x0, x1, x2, invalid);
         }
     }

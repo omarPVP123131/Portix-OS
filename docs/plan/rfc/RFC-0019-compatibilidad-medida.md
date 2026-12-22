@@ -29,7 +29,7 @@ Ninguna abierta.
 
 - **Antes del plan** · aprobada en «Después» del ROADMAP; `MODELO_DOS_ABIS.md` «Compatibilidad en dos niveles».
 - **2026-12-07** · incorporada al plan maestro sin cambios (commit `a5db771`).
-- **2026-12-11 · T-154 →** las llamadas de Linux que hoy dan `ENOSYS` y tienen pruebas `SIN-SUSTRATO` en
+- **2026-12-11 · T-154 →** las llamadas de Linux que hoy dan `ENOSYS` y tienen pruebas `NO-SUBSTRATE` en
   `test_posix` se agrupan por familia en tickets de esta RFC, en espera de la etapa F: `io_uring` (T-195),
   la API de montaje nueva (T-196), `fanotify` y *handles* (T-197), cuotas y FUSE (T-198), administración
   (T-199), eBPF y `perf_event_open` (T-200) y llamadas sueltas (T-202). Cada prueba lleva su ticket en el

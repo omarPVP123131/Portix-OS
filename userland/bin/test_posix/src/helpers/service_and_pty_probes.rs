@@ -196,7 +196,7 @@ pub(crate) fn t257_stat_follows_ramfs_links() -> Result<String, String> {
         sc::sys_symlink(b"/etc/passwd\0".as_ptr(), b"/tmp/t257_x\0".as_ptr()) as i64,
         sc::sys_symlink(b"t257_d\0".as_ptr(), b"/tmp/t257_dl\0".as_ptr()) as i64,
         sc::sys_symlink(b"../tmp/t257_f\0".as_ptr(), b"/tmp/t257_up\0".as_ptr()) as i64,
-        sc::sys_symlink(b"/tmp/t257_nada\0".as_ptr(), b"/tmp/t257_r\0".as_ptr()) as i64,
+        sc::sys_symlink(b"/tmp/t257_nothing\0".as_ptr(), b"/tmp/t257_r\0".as_ptr()) as i64,
         sc::sys_symlink(b"t257_b\0".as_ptr(), b"/tmp/t257_a\0".as_ptr()) as i64,
         sc::sys_symlink(b"t257_a\0".as_ptr(), b"/tmp/t257_b\0".as_ptr()) as i64,
         sc::sys_setxattr(b"/tmp/t257_f\0".as_ptr(), b"user.t257\0".as_ptr(), b"destino".as_ptr(), 7, 0) as i64,

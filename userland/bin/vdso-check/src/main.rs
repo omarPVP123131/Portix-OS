@@ -135,7 +135,7 @@ unsafe fn vdso_sym(eh: usize, name: &[u8]) -> usize {
 static FAILURES: AtomicU64 = AtomicU64::new(0);
 
 fn check(ok: bool, what: &str) {
-    if ok { println!("  [OK] {}", what); } else { FAILURES.fetch_add(1, Ordering::Relaxed); println!("  [FALLO] {}", what); }
+    if ok { println!("  [OK] {}", what); } else { FAILURES.fetch_add(1, Ordering::Relaxed); println!("  [FAILURE] {}", what); }
 }
 
 extern "C" fn segv_handler(sig: i32) {
@@ -205,7 +205,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         prev = t;
     }
     check(backwards == 0 && steps > 0,
-          fmt_line(format_args!("200000 lecturas: 0 retrocesos (retrocesos={} pasos={} paso_min={} ns)", backwards, steps, min_step)));
+          fmt_line(format_args!("200000 lecturas: 0 retrocesos (retrocesos={} pasos={} step_min={} ns)", backwards, steps, min_step)));
 
     // 3) Cambios de CPU (ABI Linux: sched_getaffinity 204, sched_setaffinity
     //    203, sched_yield 24, getcpu 309): el reloj sigue sin retroceder.
@@ -391,10 +391,10 @@ fn adjust(cgt: ClockGettime, gtod: Gettimeofday, tim: Time) -> i32 {
           fmt_line(format_args!("EINVAL: CLOCK_MONOTONIC={} hora 0 (antes del monotono)={} zona horaria={}", r_mono, r_zero, r_tz)));
     let f = FAILURES.load(Ordering::Relaxed);
     if f == 0 {
-        println!("[VDSO-AJUSTE-PASS] la hora se ajusta por la ABI de Linux y el vDSO la sigue con la fraccion de segundo");
+        println!("[VDSO-ADJUST-PASS] la hora se ajusta por la ABI de Linux y el vDSO la sigue con la fraccion de segundo");
         0
     } else {
-        println!("[VDSO-AJUSTE-FAIL] {} comprobaciones fallidas", f);
+        println!("[VDSO-ADJUST-FAIL] {} comprobaciones fallidas", f);
         1
     }
 }

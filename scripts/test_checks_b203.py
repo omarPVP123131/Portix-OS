@@ -21,9 +21,9 @@ else:
 
 VERIFICATION = "[DEB] libstdc++6_14.2.0-19_amd64.deb: Size OK, SHA256 ab1fa05837aa7a92 OK, control: libstdc++6 14.2.0-19"
 INSTALL = "[DEB] libstdc++6 14.2.0-19 instalado (8 entradas)"
-PLAN = "[DEB-OK] instalados: otro_1 libstdc++6_14.2.0-19 rustc_1"
+PLAN = "[DEB-OK] instalados: other_1 libstdc++6_14.2.0-19 rustc_1"
 GOOD_SERIAL = VERIFICATION + "\n" + INSTALL + "\n" + PLAN + "\n"
-COUNTER = "mmap_fichero_perezoso: tramos_vivos 0 registrados 971 paginas_desde_fichero 47268 bytes 193413058"
+COUNTER = "mmap_lazy_file: spans_alive 0 registrados 971 pages_from_file 47268 bytes 193413058"
 SLOW_MMAP = "[SYS] MMAP perezoso addr=0x300000000000 pages=34389 prot=1 fd=4"
 EAGER_MMAP = "[SYS] MMAP addr=0x300000000000 pages=30000 fd=4"
 
@@ -76,12 +76,12 @@ class CountersMmap(unittest.TestCase):
 
     def test_counter_with_padding_of_t179(self):
         # Línea de /proc/smp desde f6dfa29 (T-179): sigue con dos contadores.
-        line = COUNTER + " rellenos_fallidos 0 rellenos_aplazados 3"
+        line = COUNTER + " fills_failed 0 fills_deferred 3"
         self.assertEqual(pages_from_file(line + "\r\n"), 47268)
-        self.assertIsNone(pages_from_file(COUNTER + " rellenos_fallidos 0"))
+        self.assertIsNone(pages_from_file(COUNTER + " fills_failed 0"))
 
     def test_absent_incomplete_and_ambiguous(self):
-        self.assertIsNone(pages_from_file("mmap_fichero_perezoso:"))
+        self.assertIsNone(pages_from_file("mmap_lazy_file:"))
         self.assertIsNone(pages_from_file(COUNTER.replace("bytes 193413058", "bytes")))
         self.assertIsNone(pages_from_file(COUNTER + "\n" + COUNTER))
 
@@ -102,8 +102,8 @@ class CountersMmap(unittest.TestCase):
         self.assertEqual(verify_mappings_java("sin mapeos de Java"), (False, 0, 0))
 
     def test_mapping_of_other_section_no_is_valid(self):
-        whole_serial = SLOW_MMAP + "\nINICIO-JAVA\nsin mapeos de Java"
-        window = whole_serial.split("INICIO-JAVA", 1)[1]
+        whole_serial = SLOW_MMAP + "\nJAVA-START\nsin mapeos de Java"
+        window = whole_serial.split("JAVA-START", 1)[1]
         self.assertTrue(verify_mappings_java(whole_serial)[0])
         self.assertFalse(verify_mappings_java(window)[0])
 
@@ -111,7 +111,7 @@ class CountersMmap(unittest.TestCase):
 class LimitsIRQ(unittest.TestCase):
     @staticmethod
     def line(lost, gap):
-        return f"irq0_perdidos: {lost} irq0_peor_hueco_us: {gap} irq0_sitio: pid 9 syscall 11 rip 0xff\n"
+        return f"irq0_lost: {lost} irq0_worst_gap_us: {gap} irq0_spot: pid 9 syscall 11 rip 0xff\n"
 
     def test_two_limits_strict(self):
         self.assertEqual(verify_irq_java(self.line(599, 299999)), (True, 599, 299999))
@@ -119,7 +119,7 @@ class LimitsIRQ(unittest.TestCase):
         self.assertEqual(verify_irq_java(self.line(599, 300000)), (False, 599, 300000))
 
     def test_absent_ambiguous_or_incomplete_fails(self):
-        for text in ("", self.line(1, 2) * 2, "irq0_perdidos: 1 irq0_peor_hueco_us: 2\n"):
+        for text in ("", self.line(1, 2) * 2, "irq0_lost: 1 irq0_worst_gap_us: 2\n"):
             self.assertEqual(verify_irq_java(text), (False, None, None))
 
     @with_evidence(Path(__file__).resolve().parents[1] / "docs/evidencias/b203/t033-version-aislada118.log")
@@ -168,6 +168,15 @@ class RealRecords(unittest.TestCase):
                     self.skipTest(f"evidencia retirada: {path.name}")
                 with gzip.open(path, "rt", encoding="utf-8", errors="replace") as f:
                     serial = f.read()
+                # La evidencia guardada (T-289) usa los nombres en español de su época;
+                # se traducen aquí a los de hoy para verificarla con los predicados vivos.
+                for old, new in (("mmap_fichero_perezoso", "mmap_lazy_file"),
+                                 ("tramos_vivos", "spans_alive"),
+                                 ("paginas_desde_fichero", "pages_from_file"),
+                                 ("rellenos_fallidos", "fills_failed"),
+                                 ("irq0_peor_hueco_us", "irq0_worst_gap_us"),
+                                 ("irq0_sitio", "irq0_spot")):
+                    serial = serial.replace(old, new)
                 self.assertTrue(verify_libstdcpp(serial)[0])
                 deb = serial.index("run pkg deb-add openjdk-21-jre-headless")
                 before = serial.rfind("cat /proc/smp", 0, deb)

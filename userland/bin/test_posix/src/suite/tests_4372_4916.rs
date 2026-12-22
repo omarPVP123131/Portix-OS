@@ -9,8 +9,8 @@ pub(crate) fn run() {
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4372] SIN-SUSTRATO (T-130): KVM_RUN Execution Loop and VM-Exit Reason Translation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 4372] NO-SUBSTRATE (T-130): KVM_RUN Execution Loop and VM-Exit Reason Translation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
 
@@ -19,74 +19,74 @@ pub(crate) fn run() {
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4419] SIN-SUSTRATO (T-200): eBPF Dynamic Tracepoint Registry and Context Dispatcher (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 4419] NO-SUBSTRATE (T-200): eBPF Dynamic Tracepoint Registry and Context Dispatcher (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4420. eBPF BPF_MAP_TYPE_HASH Real-Time Metrics Aggregator
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4420] SIN-SUSTRATO (T-200): eBPF BPF_MAP_TYPE_HASH Real-Time Metrics Aggregator (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 4420] NO-SUBSTRATE (T-200): eBPF BPF_MAP_TYPE_HASH Real-Time Metrics Aggregator (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4422. Syscall Latency Histogram Profiling via eBPF Engine
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4422] SIN-SUSTRATO (T-200): Syscall Latency Histogram Profiling via eBPF Engine (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // PENDING hasta que exista una comprobacion real.
+        println!("[TEST 4422] NO-SUBSTRATE (T-200): Syscall Latency Histogram Profiling via eBPF Engine (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
 
     // ── Época CCXLI: Ultra-Rendimiento Microarquitectónico de CPU & HugePages ──
     {
-        println!("[TEST 4546] SIN-SUSTRATO (T-204): Transparent Huge Pages (THP) 2MB Mapping (los procesos solo tienen paginas de 4 KB; sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4547] SIN-SUSTRATO (T-204): Massive 1GB HugePages Continuous Allocation (los procesos solo tienen paginas de 4 KB; sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4546] NO-SUBSTRATE (T-204): Transparent Huge Pages (THP) 2MB Mapping (los procesos solo tienen paginas de 4 KB; sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4547] NO-SUBSTRATE (T-204): Massive 1GB HugePages Continuous Allocation (los procesos solo tienen paginas de 4 KB; sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCXLII: Pila Gráfica Nativa DRM/KMS en Rust ──
     {
-        println!("[TEST 4556] SIN-SUSTRATO (T-125): DRM/KMS Primary Connector Detection (eDP & HDMI) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4560] SIN-SUSTRATO (T-125): Primary and Hardware Cursor Plane PlaneType Multiplexing (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4556] NO-SUBSTRATE (T-125): DRM/KMS Primary Connector Detection (eDP & HDMI) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4560] NO-SUBSTRATE (T-125): Primary and Hardware Cursor Plane PlaneType Multiplexing (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings ──
     {
-        println!("[TEST 4609] SIN-SUSTRATO (T-155): Interactive Process Table CFS Priority Nice Adjustment (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4609] NO-SUBSTRATE (T-155): Interactive Process Table CFS Priority Nice Adjustment (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCL: Ecosistema Flatpak & Contenedores OCI Ligeros ──
     {
-        println!("[TEST 4637] SIN-SUSTRATO (T-201): Shared-Kernel Namespaces Isolation (PID, Mount, Net, IPC, UTS) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4638] SIN-SUSTRATO (T-201): cgroups v2 Hierarchical CPU and Memory Hard Caps (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4639] SIN-SUSTRATO (T-201): Virtual Ethernet Pair (veth) and Private Bridge Networking (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4642] SIN-SUSTRATO (T-079): Seccomp-BPF Syscall Filter Enforcement on Ring-3 Apps (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4637] NO-SUBSTRATE (T-201): Shared-Kernel Namespaces Isolation (PID, Mount, Net, IPC, UTS) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4638] NO-SUBSTRATE (T-201): cgroups v2 Hierarchical CPU and Memory Hard Caps (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4639] NO-SUBSTRATE (T-201): Virtual Ethernet Pair (veth) and Private Bridge Networking (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4642] NO-SUBSTRATE (T-079): Seccomp-BPF Syscall Filter Enforcement on Ring-3 Apps (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLVII: Orquestación Ligera de Contenedores pbox ──
     {
-        println!("[TEST 4709] SIN-SUSTRATO (T-201): Dedicated cgroups v2 Memory & CPU Hard Limits per Service (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4709] NO-SUBSTRATE (T-201): Dedicated cgroups v2 Memory & CPU Hard Limits per Service (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLXI: Expansión de Linux ABI 450+ Syscalls & clone3 ──
     {
-        println!("[TEST 4747] SIN-SUSTRATO (T-201): clone3 Direct Insertion into cgroups v2 Hierarchy (CLONE_INTO_CGROUP) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4747] NO-SUBSTRATE (T-201): clone3 Direct Insertion into cgroups v2 Hierarchy (CLONE_INTO_CGROUP) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLXII: futex_waitv (FUTEX2) & Sincronización Proton Gaming ──
     {
-        println!("[TEST 4762] SIN-SUSTRATO (T-155): Real-time Mutex Priority Inheritance Protocol Enforcement (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4762] NO-SUBSTRATE (T-155): Real-time Mutex Priority Inheritance Protocol Enforcement (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLXIII: io_uring de Alto Rendimiento & Netlink AF_NETLINK ──
     {
-        println!("[TEST 4766] SIN-SUSTRATO (T-195): io_uring_setup Submission and Completion Queue Rings (SQ/CQ) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4774] SIN-SUSTRATO (T-125): /sys/class/drm Hardware Connector and Mode Introspection (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4766] NO-SUBSTRATE (T-195): io_uring_setup Submission and Completion Queue Rings (SQ/CQ) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4774] NO-SUBSTRATE (T-125): /sys/class/drm Hardware Connector and Mode Introspection (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLXXII: Épica 27 — Sistema Base Inmutable con Particionado Dual A/B ──
     {
-        println!("[TEST 4860] SIN-SUSTRATO (T-009): Hardware Watchdog Auto-Rollback to Prior Slot after 2 Boot Failures (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4860] NO-SUBSTRATE (T-009): Hardware Watchdog Auto-Rollback to Prior Slot after 2 Boot Failures (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
     }
 
 
@@ -319,8 +319,8 @@ pub(crate) fn run() {
         let path = "/tmp/mmap_off.dat";
         let mut img = alloc::vec![0u8; 8192 + 64];
         for (i, b) in img.iter_mut().enumerate() { *b = (i % 251) as u8; }
-        img[4096..4096 + 8].copy_from_slice(b"PAGINA-2");
-        img[8192..8192 + 8].copy_from_slice(b"PAGINA-3");
+        img[4096..4096 + 8].copy_from_slice(b"PAGE-2");
+        img[8192..8192 + 8].copy_from_slice(b"PAGE-3");
         let ok_written = if let Ok(f) = portix_rt::File::open(path, portix_rt::O_CREAT | portix_rt::O_RDWR | portix_rt::O_TRUNC) {
             f.write(&img).map(|n| n == img.len()).unwrap_or(false)
         } else { false };
@@ -333,10 +333,10 @@ pub(crate) fn run() {
                 let pa = unsafe { core::slice::from_raw_parts(a as *const u8, 4096) };
                 let pb = unsafe { core::slice::from_raw_parts(b as *const u8, 4096) };
                 let tail_zero = pb[64..].iter().all(|&x| x == 0);
-                if &pa[..8] == b"PAGINA-2" && pa[8..] == img[4096 + 8..8192] && &pb[..8] == b"PAGINA-3" && tail_zero {
-                    println!("[TEST 4905] mmap con offset verificado: off=4096 -> 'PAGINA-2' (4088 bytes iguales), off=8192 -> 'PAGINA-3' y cola a cero");
+                if &pa[..8] == b"PAGE-2" && pa[8..] == img[4096 + 8..8192] && &pb[..8] == b"PAGE-3" && tail_zero {
+                    println!("[TEST 4905] mmap con offset verificado: off=4096 -> 'PAGE-2' (4088 bytes iguales), off=8192 -> 'PAGE-3' y cola a cero");
                 } else {
-                    println!("[TEST 4905] mmap con offset fallido: pa={:?} pb={:?} cola_cero={}", &pa[..8], &pb[..8], tail_zero);
+                    println!("[TEST 4905] mmap con offset fallido: pa={:?} pb={:?} queue_zero={}", &pa[..8], &pb[..8], tail_zero);
                 }
                 let _ = portix_rt::syscall::sys_munmap(a as usize, 4096);
                 let _ = portix_rt::syscall::sys_munmap(b as usize, 4096);
@@ -524,7 +524,7 @@ pub(crate) fn run() {
         if ok {
             println!("[TEST 4911] VFS por contrato (L1): mkdir EEXIST=-17, rmdir ENOTEMPTY=-39, rmdir/mkdir ENOTDIR=-20, unlink EISDIR=-21, readlink EINVAL=-22, ENOENT=-2, rename EXDEV=-18");
         } else {
-            println!("[TEST 4911] L1 fallido: mk1={} mk2={} fd={} rm_lleno={} rm_fich={} un_dir={} rl={} mk_bajo={} un1={} un2={} rm_ok={} rm2={} rn={}",
+            println!("[TEST 4911] L1 fallido: mk1={} mk2={} fd={} rm_full={} rm_fich={} un_dir={} rl={} mk_low={} un1={} un2={} rm_ok={} rm2={} rn={}",
                 r_mk1, r_mk2, fd, r_rm_full, r_rm_fich, r_un_dir, r_rl, r_mk_under, r_un1, r_un2, r_rm_ok, r_rm2, r_rn);
         }
     }

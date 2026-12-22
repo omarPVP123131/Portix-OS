@@ -37,14 +37,14 @@ class PosixSuiteMixin:
 
         
         # [CICLO 46] Las pruebas de test_posix que eran tautologicas (sin ningun
-        # syscall ni comprobacion real) ahora imprimen "[TEST N] NO-VERIFICADO".
-        # No cuentan como PASS ni como FAIL: son PENDIENTES y se listan aparte.
+        # syscall ni comprobacion real) ahora imprimen "[TEST N] UNVERIFIED".
+        # No cuentan como PASS ni como FAIL: son PENDINGS y se listan aparte.
         import re as _re
-        # [CICLO 47] Tres categorias con etiqueta propia: PENDIENTE (convertible),
-        # SIN-SUSTRATO (sin HW/subsistema real) y RESUMEN-DE-EPOCA (sin prueba propia).
+        # [CICLO 47] Tres categorias con etiqueta propia: PENDING (convertible),
+        # NO-SUBSTRATE (sin HW/subsistema real) y EPOCH-SUMMARY (sin prueba propia).
         _cats = {}
-        # [T-154] Las SIN-SUSTRATO llevan su ticket: "SIN-SUSTRATO (T-NNN):".
-        for _n, _c in _re.findall(r'\[TEST (\d+)\] (PENDIENTE|SIN-SUSTRATO|RESUMEN-DE-EPOCA|NO-VERIFICADO)(?: \(T-\d+\))?:', posix_log):
+        # [T-154] Las NO-SUBSTRATE llevan su ticket: "NO-SUBSTRATE (T-NNN):".
+        for _n, _c in _re.findall(r'\[TEST (\d+)\] (PENDING|NO-SUBSTRATE|EPOCH-SUMMARY|UNVERIFIED)(?: \(T-\d+\))?:', posix_log):
             _cats[_n] = _c
         _unverified = set(_cats)
         self.pending = getattr(self, "pending", [])
@@ -63,7 +63,7 @@ class PosixSuiteMixin:
                 # [T-105, lote 6] portix-wl leyo los pixeles del cliente: su [T006-FRAME]
                 # del segundo frame lleva el mismo FNV-1a que calculo el cliente.
                 _h = _re.search(r'\[TEST 5023\] portix-wl compone .*hash=(\d+) ', posix_log)
-                _fr = f"[T006-FRAME] seq=2 surface=8 buffer=16 64x64 formato=1 hash={_h.group(1)} no_uniforme=true" if _h else None
+                _fr = f"[T006-FRAME] seq=2 surface=8 buffer=16 64x64 formato=1 hash={_h.group(1)} no_uniform=true" if _h else None
                 if _fr is None or _fr not in posix_log:
                     print(f"    --> falta el [T006-FRAME] del servidor con el hash del cliente: {_fr}")
                     pattern = "\0no-esta"
@@ -71,7 +71,7 @@ class PosixSuiteMixin:
                 # [2.2.0] Ademas del PASS de dentro: entre la marca y el PASS la serie no
                 # puede llevar el fork ni el exit del hijo (sólo van a dmesg con 0).
                 _h = _re.search(r'\[TEST 4939\] process_traces: .*\(hijo=(\d+)\)', posix_log)
-                _i = posix_log.find("[T4939-INICIO]")
+                _i = posix_log.find("[T4939-START]")
                 _f = posix_log.find("[TEST 4939] process_traces:")
                 _v = posix_log[_i:_f] if (_h and 0 <= _i < _f) else None
                 if _v is None or f"created child PID={_h.group(1)}\n" in _v.replace("\r", "") \
@@ -108,21 +108,21 @@ class PosixSuiteMixin:
         # Estos chequeos exigen EVIDENCIA MEDIDA en el arranque: identidad leída
         # del controlador, firma escrita por el anfitrión en el bloque 0 y ensayo
         # de ida y vuelta. Si el hardware no está presente, el kernel imprime
-        # [SILICIO-AUSENTE] y estos chequeos FALLAN: la suite no puede pasar
+        # [SILICON-ABSENT] y estos chequeos FALLAN: la suite no puede pasar
         # "porque sí" con telemetría inventada.
         print("\n[*] Ensayo de silicio real (NVMe, AHCI/SATA, xHCI/USB, HDA):")
         sil_log = self.log
         sil_checks = [
-            ("[SILICIO-PASS]", "Silicio: veredicto global [SILICIO-PASS]"),
-            ("[SILICIO-NVME-LBA0]", "Silicio NVMe: bloque 0 leído por DMA"),
+            ("[SILICON-PASS]", "Silicio: veredicto global [SILICON-PASS]"),
+            ("[SILICON-NVME-LBA0]", "Silicio NVMe: bloque 0 leído por DMA"),
             ("firma del anfitrion=COINCIDE", "Silicio NVMe/SATA/USB: firma del bloque 0 COINCIDE"),
-            ("[SILICIO-NVME-ROUNDTRIP]", "Silicio NVMe: escritura y relectura reales"),
-            ("[SILICIO-SATA] controlador=SI disco=SI", "Silicio SATA: disco real operado por DMA"),
-            ("[SILICIO-USB-DESCRIPTOR]", "Silicio USB: descriptor leído por EP0 (control real)"),
-            ("[SILICIO-USB] controlador=SI descriptor=SI almacenamiento=SI", "Silicio USB: almacenamiento masivo verificado"),
-            ("[SILICIO-USB-ROUNDTRIP]", "Silicio USB: escritura y relectura por Bulk-Only"),
-            ("[SILICIO-HDA] controlador=SI codecs=1 identidad_por_verbos=SI", "Silicio HDA: identidad del códec por verbos"),
-            ("identidad_por_verbos=SI vendor=0x000000001AF4", "Silicio HDA: VendorID real del códec"),
+            ("[SILICON-NVME-ROUNDTRIP]", "Silicio NVMe: escritura y relectura reales"),
+            ("[SILICON-SATA] controlador=SI disco=SI", "Silicio SATA: disco real operado por DMA"),
+            ("[SILICON-USB-DESCRIPTOR]", "Silicio USB: descriptor leído por EP0 (control real)"),
+            ("[SILICON-USB] controlador=SI descriptor=SI almacenamiento=SI", "Silicio USB: almacenamiento masivo verificado"),
+            ("[SILICON-USB-ROUNDTRIP]", "Silicio USB: escritura y relectura por Bulk-Only"),
+            ("[SILICON-HDA] controlador=SI codecs=1 identity_by_verbs=SI", "Silicio HDA: identidad del códec por verbos"),
+            ("identity_by_verbs=SI vendor=0x000000001AF4", "Silicio HDA: VendorID real del códec"),
         ]
         for patron, label in sil_checks:
             if patron in sil_log:
@@ -132,8 +132,8 @@ class PosixSuiteMixin:
                 print(f"  {RED}✗{RESET} {label:52} [FAIL]")
                 self.results[label] = False
         # Un veredicto FAIL con hardware presente invalida el arranque entero.
-        fail_label = "Silicio: sin [SILICIO-FAIL] con hardware presente"
-        if "[SILICIO-FAIL]" not in sil_log:
+        fail_label = "Silicio: sin [SILICON-FAIL] con hardware presente"
+        if "[SILICON-FAIL]" not in sil_log:
             print(f"  {GREEN}✓{RESET} {fail_label:52} [PASS]")
             self.results[fail_label] = True
         else:

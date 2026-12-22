@@ -141,7 +141,7 @@ crea desde el código o la CI, no a mano).
 | Qué | Hoy | Propuesta |
 |---|---|---|
 | `ABI_SYSCALLS.md` | a mano (ya lo pide el ROADMAP) | script desde `numbers.rs` y el despachador |
-| `PRUEBAS_PENDIENTES_TEST_POSIX.md` (2 626 líneas) | a mano | script desde `test_posix` |
+| `PENDING_TESTS_TEST_POSIX.md` (2 626 líneas) | a mano | script desde `test_posix` |
 | Versión y total certificado | a mano en 14+ sitios | un solo fichero de estado (p. ej. `docs/estado.json`) que lee todo lo demás |
 
 ### Sitio público (`docs/docs.json`, Mintlify)

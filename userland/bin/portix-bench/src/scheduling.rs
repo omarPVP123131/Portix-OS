@@ -61,7 +61,7 @@ fn competitor(mode: &str, ini: u64, ms: u64) -> i32 {
         if t >= end { break; }
     }
     core::hint::black_box(h);
-    println!("[DESALOJO] competidor modo={} cpu={}->{} vueltas={} fuera={} ms en {} huecos(>=30 ms), peor hueco={} ms",
+    println!("[PREEMPT] competidor modo={} cpu={}->{} vueltas={} fuera={} ms en {} huecos(>=30 ms), peor hueco={} ms",
              mode, cpu0, cpu_actual(), rounds, outside, gaps, max_gap);
     0
 }
@@ -88,7 +88,7 @@ fn wakeup_meter(n: usize, ms: u64, t_ini: u64) -> i32 {
     }
     let mut cpu: u32 = u32::MAX;
     let _ = portix_rt::syscall::sys_getcpu(&mut cpu, core::ptr::null_mut(), core::ptr::null_mut());
-    println!("[DESALOJO] medidor cpu={} suenos={} de {} ms: media={} ms peor={} ms tardios(>{} ms)={}{} primer_turno={} ms",
+    println!("[PREEMPT] medidor cpu={} suenos={} de {} ms: media={} ms peor={} ms tardios(>{} ms)={}{} first_turn={} ms",
              cpu, n, ms, total / n as u64, worst, ms + 120, late, list, first);
     0
 }
@@ -110,7 +110,7 @@ fn busy_meter(ini: u64, ms: u64) -> i32 {
         if t >= end { break; }
     }
     core::hint::black_box(h);
-    println!("[DESALOJO] medidor activo cpu={}->{} {} ms: fuera={} ms en {} huecos(>=30 ms), peor hueco={} ms, largos(>230 ms)={}",
+    println!("[PREEMPT] medidor activo cpu={}->{} {} ms: fuera={} ms en {} huecos(>=30 ms), peor hueco={} ms, largos(>230 ms)={}",
              cpu0, cpu_actual(), ms, outside, gaps, worst, long_gaps);
     0
 }
@@ -136,7 +136,7 @@ pub(super) fn measure_preemption(mode: &str, meter: &str) -> i32 {
         let mut status: i32 = 0;
         let _ = sys_waitpid(children[i] as i32, &mut status as *mut i32, 0);
     }
-    println!("[DESALOJO-FIN] modo={} medidor={}", mode, meter);
+    println!("[PREEMPT-END] modo={} medidor={}", mode, meter);
     0
 }
 
@@ -151,20 +151,20 @@ pub(super) fn key_burst(n: usize) -> i32 {
         sys_exit(key_reader(n));
     }
     if pid < 0 {
-        println!("[TECLAS-FALLO] fork rc={}", pid);
+        println!("[KEYS-FAILURE] fork rc={}", pid);
         return 1;
     }
     let mascara: u64 = 0b10;
     let rc_af = portix_rt::syscall::sys_sched_setaffinity(pid, 8, &mascara);
-    println!("[TECLAS] hijo {} con afinidad CPU 1: rc={}", pid, rc_af);
+    println!("[KEYS] hijo {} con afinidad CPU 1: rc={}", pid, rc_af);
     let mut status: i32 = 0;
     let start = mono_ms();
     loop {
         let w = sys_waitpid(pid as i32, &mut status as *mut i32, 1 /* WNOHANG */);
         if w == pid { break; }
-        if w < 0 { println!("[TECLAS-FALLO] waitpid rc={}", w); return 1; }
+        if w < 0 { println!("[KEYS-FAILURE] waitpid rc={}", w); return 1; }
         if mono_ms().wrapping_sub(start) > 40_000 {
-            println!("[TECLAS-FALLO] el hijo no termino en 40 s (ninguna CPU lo tomo?)");
+            println!("[KEYS-FAILURE] el hijo no termino en 40 s (ninguna CPU lo tomo?)");
             let _ = portix_rt::syscall::sys_kill(pid as i32, 9);
             let _ = sys_waitpid(pid as i32, &mut status as *mut i32, 0);
             return 1;
@@ -177,7 +177,7 @@ pub(super) fn key_burst(n: usize) -> i32 {
 fn key_reader(n: usize) -> i32 {
     let mut cpu: u32 = u32::MAX;
     let _ = portix_rt::syscall::sys_getcpu(&mut cpu, core::ptr::null_mut(), core::ptr::null_mut());
-    println!("[TECLAS] listo n={} cpu={}", n, cpu);
+    println!("[KEYS] listo n={} cpu={}", n, cpu);
     let mut received: Vec<u8> = Vec::with_capacity(n);
     let mut last = mono_ms();
     let mut extra = 0usize;
@@ -205,7 +205,7 @@ fn key_reader(n: usize) -> i32 {
     let _ = portix_rt::syscall::sys_getcpu(&mut end_cpu, core::ptr::null_mut(), core::ptr::null_mut());
     match first_mismatch {
         None if received.len() == n && extra == 0 => {
-            println!("[TECLAS-OK] {} bytes en orden, ninguno perdido ni repetido (cpu {})", n, end_cpu);
+            println!("[KEYS-OK] {} bytes en orden, ninguno perdido ni repetido (cpu {})", n, end_cpu);
             0
         }
         _ => {
@@ -213,7 +213,7 @@ fn key_reader(n: usize) -> i32 {
             let ini = i.saturating_sub(8);
             let end = (i + 8).min(received.len());
             let seen = core::str::from_utf8(&received[ini..end]).unwrap_or("?");
-            println!("[TECLAS-FALLO] recibidos={} esperados={} sobrantes={} primer_desvio={} cerca='{}' (cpu {})",
+            println!("[KEYS-FAILURE] recibidos={} esperados={} sobrantes={} first_detour={} cerca='{}' (cpu {})",
                      received.len(), n, extra, i, seen, end_cpu);
             1
         }
@@ -231,7 +231,7 @@ pub(super) fn wm_keyboard_with_stdin_reader() -> i32 {
     use portix_rt::syscall::{sys_pipe, sys_read, sys_write, sys_close, sys_kill, sys_nanosleep, Timespec};
     let mut stolen_pipe = [0i32; 2];
     if sys_pipe(stolen_pipe.as_mut_ptr()) != 0 {
-        println!("[T247-FALLO] pipe");
+        println!("[T247-FAILURE] pipe");
         return 1;
     }
     let reader = sys_fork();
@@ -247,7 +247,7 @@ pub(super) fn wm_keyboard_with_stdin_reader() -> i32 {
         sys_exit(0);
     }
     if reader < 0 {
-        println!("[T247-FALLO] fork del lector rc={}", reader);
+        println!("[T247-FAILURE] fork del lector rc={}", reader);
         return 1;
     }
     let _ = sys_close(stolen_pipe[1]);
@@ -278,7 +278,7 @@ pub(super) fn wm_keyboard_with_stdin_reader() -> i32 {
         stolen.extend(buf[..n as usize].iter().copied().filter(|&b| b != b'\n' && b != b'\r'));
     }
     let _ = sys_close(stolen_pipe[0]);
-    println!("[T247-RESULTADO] wm_rc={} bytes_robados_por_stdin={} '{}'", wm_rc, stolen.len(),
+    println!("[T247-RESULT] wm_rc={} bytes_stolen_by_stdin={} '{}'", wm_rc, stolen.len(),
              core::str::from_utf8(&stolen).unwrap_or("?"));
     if wm_rc == 0 && stolen.is_empty() { 0 } else { 1 }
 }

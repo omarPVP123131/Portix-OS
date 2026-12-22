@@ -57,18 +57,18 @@ def save() -> int:
             hashes[rel] = h
     MANIFEST.parent.mkdir(parents=True, exist_ok=True)
     MANIFEST.write_text(json.dumps(hashes, sort_keys=True), encoding="utf-8")
-    print(f"[CACHE-FUENTES] manifiesto con {len(hashes)} ficheros en {MANIFEST.relative_to(ROOT)}")
+    print(f"[CACHE-SOURCES] manifiesto con {len(hashes)} ficheros en {MANIFEST.relative_to(ROOT)}")
     return 0
 
 
 def restore() -> int:
     if not MANIFEST.exists():
-        print("[CACHE-FUENTES] sin manifiesto (caché vacía): compilación completa")
+        print("[CACHE-SOURCES] sin manifiesto (caché vacía): compilación completa")
         return 0
     try:
         previous = json.loads(MANIFEST.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        print(f"[CACHE-FUENTES] manifiesto ilegible ({e}): compilación completa")
+        print(f"[CACHE-SOURCES] manifiesto ilegible ({e}): compilación completa")
         return 0
     equal = changed = 0
     for rel in versionados():
@@ -81,7 +81,7 @@ def restore() -> int:
             equal += 1
         else:
             changed += 1  # fecha de ahora: cargo los ve más nuevos que lo compilado
-    print(f"[CACHE-FUENTES] {equal} ficheros sin cambios (fecha fija), {changed} cambiados o nuevos")
+    print(f"[CACHE-SOURCES] {equal} ficheros sin cambios (fecha fija), {changed} cambiados o nuevos")
     return 0
 
 

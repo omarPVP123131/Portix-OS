@@ -27,7 +27,7 @@ def process(pid="33", output="100", code="0", pid_output=None):
     return ("root@portix:$ run /bin/busybox expr 45 + 55\r\n"
             f"[R3] enter PID={pid} name='/bin/busybox' entry=0x400000\r\n"
             f"{output}\n"
-            f"PROC: exit PID={pid_output or pid} name='/bin/busybox' code={code} marcos_libres=3\r\n"
+            f"PROC: exit PID={pid_output or pid} name='/bin/busybox' code={code} frames_free=3\r\n"
             "root@portix:$ ")
 
 

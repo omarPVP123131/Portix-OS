@@ -347,7 +347,7 @@ pub(crate) fn t166_init_reaps_orphans() -> Result<String, String> {
 struct T207Stack([u8; 16384]);
 static mut T207_STACK: T207Stack = T207Stack([0; 16384]);
 static T207_DATUM: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0x7207_7207);
-/// Paginas libres segun /proc/meminfo (MemFree, el contador `marcos_libres`).
+/// Paginas libres segun /proc/meminfo (MemFree, el contador `frames_free`).
 pub(crate) fn t207_free_frames() -> i64 {
     let t = read_text_file("/proc/meminfo");
     t207_field(&t, "MemFree:").map(|kb| kb / 4).unwrap_or(-1)

@@ -221,8 +221,8 @@ def create(payload, init, sha_init, shell, sha_shell, destination, root_mib=64):
                 if f.read(len(source)) != source:
                     raise RuntimeError(f"payload alterado: {binary_name}")
         print(f"[PASS] MBR, stage2 y kernel v52 exactos; FAT32 y ext2 nuevos", flush=True)
-        print(f"[RESULTADO] {destination} bytes={destination.stat().st_size} sha256={sha256(destination)}", flush=True)
-        print("[AVISO] Rootfs e imagen nuevos, NO son la imagen histórica v52; no certifican b203.", flush=True)
+        print(f"[RESULT] {destination} bytes={destination.stat().st_size} sha256={sha256(destination)}", flush=True)
+        print("[NOTICE] Rootfs e imagen nuevos, NO son la imagen histórica v52; no certifican b203.", flush=True)
     except BaseException:
         if created:
             destination.unlink(missing_ok=True)

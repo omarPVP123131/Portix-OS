@@ -140,7 +140,7 @@ def install_from_iso(base_command: list[str], iso: Path, image: Path, disk: Path
     command = [*base_command, "-serial", "stdio",
                "-drive", f"format=raw,file={iso},media=cdrom", "-boot", "order=d",
                "-drive", f"format=raw,file={disk},if=ide,index=1,media=disk"]
-    print(f"[ARRANQUE] instalar: {' '.join(command)}", flush=True)
+    print(f"[BOOT] instalar: {' '.join(command)}", flush=True)
     console = _SerialConsole(command, log)
     try:
         found = console.wait_for((READY_MARKER, *failure_markers), deadline)

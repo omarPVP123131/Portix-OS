@@ -1,11 +1,11 @@
 {
-  "_comentario": "Fuente única de la versión, la etapa y el último total certificado (T-054, RFC-0011). Si cambia, se cambia aquí y scripts/check_state.py dice qué documento hay que corregir.",
-  "version_publicada": "2.1.1",
-  "version_en_desarrollo": "2.2.0",
-  "etapa_en_curso": "0",
-  "certificacion": {
+  "_comment": "Fuente única de la versión, la etapa y el último total certificado (T-054, RFC-0011). Si cambia, se cambia aquí y scripts/check_state.py dice qué documento hay que corregir.",
+  "version_published": "2.1.1",
+  "version_in_development": "2.2.0",
+  "current_stage": "0",
+  "certification": {
     "total": 3305,
-    "fallos": 0,
+    "failures": 0,
     "commit": "c0befb8",
     "run": 50992488839
   }

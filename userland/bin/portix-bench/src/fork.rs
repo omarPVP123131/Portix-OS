@@ -16,23 +16,23 @@ use super::*;
 
 /// [2.2.0] Claves de /proc/exec_profile, en el orden en que se guardan.
 const EXEC_KEYS: [&str; 42] = [
-    "tsc_hz", "exec_llamadas", "exec_ciclos", "exec_bytes_abiertos",
-    "exec_ciclos_ruta", "exec_ciclos_abrir", "exec_ciclos_elf", "exec_ciclos_espacio",
-    "exec_ciclos_segmentos", "exec_ciclos_interprete", "exec_ciclos_argumentos", "exec_ciclos_pila",
-    "exec_ciclos_publicar", "exec_ciclos_simbolos", "exec_ciclos_cr3", "exec_ciclos_liberar",
-    "fork_llamadas", "fork_ciclos", "salida_liberaciones", "salida_ciclos_liberar",
+    "tsc_hz", "exec_calls", "exec_cycles", "exec_bytes_opened",
+    "exec_cycles_path", "exec_cycles_open", "exec_cycles_elf", "exec_cycles_space",
+    "exec_cycles_segments", "exec_cycles_interpreter", "exec_cycles_args", "exec_cycles_stack",
+    "exec_cycles_publish", "exec_cycles_symbols", "exec_cycles_cr3", "exec_cycles_release",
+    "fork_calls", "fork_cycles", "output_liberaciones", "output_cycles_release",
     // 20..: reparto interno de `segmentos`
-    "seg_paginas", "seg_traducir", "seg_asignar", "seg_mapear", "seg_retener", "seg_copiar", "seg_ceros",
+    "seg_pages", "seg_translate", "seg_alloc", "seg_map", "seg_retain", "seg_copy", "seg_zeros",
     // 27..: tramos alrededor de execve y fallos de página
-    "tramo_hijo_n", "tramo_hijo_ciclos", "tramo_vida_n", "tramo_vida_ciclos",
-    "tramo_recoger_n", "tramo_recoger_ciclos", "fallos_pagina", "fallos_pagina_ciclos",
+    "span_child_n", "span_child_cycles", "span_life_n", "span_life_cycles",
+    "span_collect_n", "span_collect_cycles", "failures_page", "failures_page_cycles",
     // 35..: reparto de la "vida" (syscalls del programa, espera del BKL, salida)
-    "vida_sys_n", "vida_sys_ciclos", "vida_bkl_ciclos", "vida_salida_n", "vida_salida_ciclos",
+    "life_sys_n", "life_sys_cycles", "life_bkl_cycles", "life_output_n", "life_output_cycles",
     // 40..: caché de imágenes ELF de execve
-    "imagenes_aciertos", "imagenes_fallos",
+    "images_hits", "images_failures",
 ];
 
-/// [2.2.0] Lee /proc/exec_profile entero (las líneas `vida_sc` lo alargan).
+/// [2.2.0] Lee /proc/exec_profile entero (las líneas `life_sc` lo alargan).
 fn read_exec_profile() -> Vec<u8> {
     use portix_rt::syscall::{sys_open, sys_read, sys_close};
     let mut buf = alloc::vec![0u8; 16384];
@@ -49,12 +49,12 @@ fn read_exec_profile() -> Vec<u8> {
     buf
 }
 
-/// Líneas `vida_sc <num> <n> <ciclos>` de /proc/exec_profile.
+/// Líneas `life_sc <num> <n> <ciclos>` de /proc/exec_profile.
 fn lifetime_syscalls(text: &[u8]) -> Vec<(u64, u64, u64)> {
     let mut v = Vec::new();
     for line in core::str::from_utf8(text).unwrap_or("").lines() {
         let mut it = line.split(' ');
-        if it.next() != Some("vida_sc") { continue; }
+        if it.next() != Some("life_sc") { continue; }
         let num: u64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
         let n: u64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
         let c: u64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
@@ -163,7 +163,7 @@ pub(super) fn forkexec_stress(cycles: u64, argv_prog: *const *const u8, nargs: u
     for i in 4..16 {
         phases.push_str(&alloc::format!(" {}={}", &EXEC_KEYS[i][12..], ns(d(i) / execs)));
     }
-    println!("[FORKEXEC] media por ciclo: {} us; execve={} ns (n={}, {} KiB abiertos) fork={} ns (n={}) liberar_al_salir={} ns (n={})",
+    println!("[FORKEXEC] media por ciclo: {} us; execve={} ns (n={}, {} KiB abiertos) fork={} ns (n={}) release_al_exit={} ns (n={})",
              us(media), ns(d(2) / execs), d(1), d(3) / execs / 1024,
              ns(d(17) / d(16).max(1)), d(16), ns(d(19) / d(18).max(1)), d(18));
     println!("[FORKEXEC] execve por fases (ns):{}; imagen en cache: aciertos={} fallos={}", phases, d(40), d(41));
@@ -193,10 +193,10 @@ pub(super) fn forkexec_stress(cycles: u64, argv_prog: *const *const u8, nargs: u
     println!("[FORKEXEC] vida por ciclo (ns): syscalls={} (n={}, bkl={}) salida={} (n={}) resto={}; fallos de pagina={}; por syscall (num x veces = ns):{}",
              ns(sys), d(35) / nv, ns(d(37) / nv), ns(sal), d(38), ns(lifetime.saturating_sub(sys + sal)), d(33), txt);
     if fork_failures == 0 && wait_failures == 0 && odd_exits == 0 {
-        println!("[FORKEXEC-PASS] ciclos={} fallos_fork=0 fallos_wait=0 salidas_anomalas=0", cycles);
+        println!("[FORKEXEC-PASS] ciclos={} failures_fork=0 failures_wait=0 exits_abnormal=0", cycles);
         0
     } else {
-        println!("[FORKEXEC-FAIL] ciclos={} fallos_fork={} fallos_wait={} salidas_anomalas={}",
+        println!("[FORKEXEC-FAIL] ciclos={} failures_fork={} failures_wait={} exits_abnormal={}",
                  cycles, fork_failures, wait_failures, odd_exits);
         1
     }

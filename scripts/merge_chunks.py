@@ -2,7 +2,7 @@
 """Une los resultados de los trozos de la suite completa y decide si certifican.
 
 La CI reparte la suite completa en trozos paralelos (``headless_runner.py
---chunk NOMBRE``); cada uno deja ``build/resultados.json``. Este script los junta:
+--chunk NOMBRE``); cada uno deja ``build/results.json``. Este script los junta:
 
 * tienen que estar TODOS los trozos de ``CHUNKS``, cada uno una sola vez;
 * una comprobación que aparezca en varios trozos (arranque, cierre) tiene que
@@ -15,7 +15,7 @@ runner cae en algún trozo: una sección nueva sin trozo no se ejecutaría nunca
 
 Uso:
     python3 scripts/merge_chunks.py --coverage
-    python3 scripts/merge_chunks.py trozo-*/resultados.json [--expected 3106]
+    python3 scripts/merge_chunks.py chunk-*/results.json [--expected 3106]
 Sale 0 sólo si certifica.
 """
 import argparse
@@ -40,8 +40,8 @@ EXPECTED = 3305  # comprobaciones de la suite completa (la release exige todas).
 # 3661 -> 3557 en la etapa 2a: 104 'verified' de test_posix que solo comprobaban que
 # un fichero existia, una constante o getpid pasan a PENDIENTE/RESUMEN-DE-EPOCA.
 # 3557 -> 3146 en la etapa 2c: 45 syscalls nativas que fingian exito devuelven -ENOSYS;
-# sus 412 pruebas pasan a SIN-SUSTRATO y TEST 4914 comprueba el -ENOSYS (+1).
-# 3146 -> 3048: IPC System V (maqueta) -> -ENOSYS; 99 a SIN-SUSTRATO y TEST 4915 (+1).
+# sus 412 pruebas pasan a NO-SUBSTRATE y TEST 4914 comprueba el -ENOSYS (+1).
+# 3146 -> 3048: IPC System V (maqueta) -> -ENOSYS; 99 a NO-SUBSTRATE y TEST 4915 (+1).
 # 3048 -> 3049: temporizadores POSIX reales, TEST 4916 (+1).
 # 3049 -> 3050: cerrojos de ficheros reales, TEST 4917 (+1).
 # 3050 -> 3051: personality, ioprio_*, sync_file_range y mlock* reales, TEST 4918 (+1).
@@ -53,12 +53,12 @@ EXPECTED = 3305  # comprobaciones de la suite completa (la release exige todas).
 # 3056 -> 3057: futex compartidos entre procesos (clave fisica), TEST 4924 (+1).
 # 3057 -> 3058: MAP_SHARED de fichero como Linux, TEST 4925 (+1).
 # 3058 -> 3059: posicion compartida por la descripcion abierta, TEST 4926 (+1).
-# 3059 -> 3067: syslog real, TEST 4927 (+1) y 7 pruebas SIN-SUSTRATO de syslog que
+# 3059 -> 3067: syslog real, TEST 4927 (+1) y 7 pruebas NO-SUBSTRATE de syslog que
 #   pasan a contar (988, 989, 990, 1184, 1185, 1642, 1643).
 # 3067 -> 3068: init/finit/delete_module con CAP_SYS_MODULE y finit_module real, TEST 4928 (+1).
-# 3068 -> 3094: pkey_* como Linux sin PKU, TEST 4929 (+1) y 25 pruebas SIN-SUSTRATO de
+# 3068 -> 3094: pkey_* como Linux sin PKU, TEST 4929 (+1) y 25 pruebas NO-SUBSTRATE de
 #   pkey que pasan a contar (701-708, 745, 1116, 1609-1613, 1989-1992, 2493-2498).
-# 3094 -> 3107: chroot real con raiz por proceso, TEST 4930 (+1) y 12 pruebas SIN-SUSTRATO
+# 3094 -> 3107: chroot real con raiz por proceso, TEST 4930 (+1) y 12 pruebas NO-SUBSTRATE
 #   de chroot que pasan a contar (951-953, 1161-1163, 1548, 2015, 2016, 2451-2453).
 # 3107 -> 3108: process_vm_readv/writev con copia real, TEST 4931 (+1); 17 pruebas que
 #   solo pasaban contra el falso se reescriben (ya contaban).
@@ -133,7 +133,7 @@ EXPECTED = 3305  # comprobaciones de la suite completa (la release exige todas).
 #   process_madvise y mknod de bloques con la regla de Linux; TEST 4970 a 4976 (+7).
 # (3133 -> 3145: T-187 … T-181, cada paso en el CHANGELOG.)
 # 3145 -> 3152: T-185 (RFC-0014): /dev/dri/card0 con pruebas que cuentan; TEST 4052 a
-#   4054 (antes PENDIENTE y SIN-SUSTRATO) y 4989 a 4992 (+7).
+#   4054 (antes PENDIENTE y NO-SUBSTRATE) y 4989 a 4992 (+7).
 # 3152 -> 3159: T-190 (RFC-0025): las señales despiertan las esperas sin plazo de
 #   SYS_RECV, waitpid, la consola y los futex, y los huérfanos se recogen solos;
 #   TEST 4993 a 4999 (+7).
@@ -155,7 +155,7 @@ EXPECTED = 3305  # comprobaciones de la suite completa (la release exige todas).
 # 3179 -> 3183: T-237 (RFC-0013): iconv con los conversores base de glibc: compilar, descargar
 #   y ejecutar t237_iconv con la raíz de la imagen, y otra vez tras `pkg deb-add hello` (+4).
 # 3183 -> 3184: T-251 (RFC-0006): una arrancada aparte desborda a propósito la pila de núcleo
-#   de un proceso y debe acabar en su página de guarda (`[PILA-DESBORDADA]`) (+1).
+#   de un proceso y debe acabar en su página de guarda (`[STACK-OVERFLOW]`) (+1).
 # 3184 -> 3185: T-166 (RFC-0014): /bin/init corre como pid 1, adopta a los huérfanos y los
 #   recoge; TEST 5018 (+1).
 # 3185 -> 3195: T-105 lote 3 convierte diez marcadores PENDIENTE en pruebas que pueden fallar
@@ -235,11 +235,11 @@ def check_quick():
     extra = sorted(set(union) - set(t["QUICK_SECTIONS"]))
     repeated = sorted({p for p in union if union.count(p) > 1})
     for p in missing:
-        print(f"[FALTA] la rápida no ejecuta {p!r} en ningún trozo")
+        print(f"[MISSING] la rápida no ejecuta {p!r} en ningún trozo")
     for p in extra:
-        print(f"[FALTA] {p!r} está en un trozo de la rápida pero no en QUICK_SECTIONS")
+        print(f"[MISSING] {p!r} está en un trozo de la rápida pero no en QUICK_SECTIONS")
     for p in repeated:
-        print(f"[FALTA] {p!r} está en varios trozos de la rápida")
+        print(f"[MISSING] {p!r} está en varios trozos de la rápida")
     ok = not (missing or extra or repeated)
     print(f"[{'PASS' if ok else 'FAIL'}] rápida: {len(union)} secciones en {len(t['QUICK_CHUNKS'])} trozos")
     return ok
@@ -254,15 +254,15 @@ def check_split(chunks):
     orphan = [t for t in runner_sections()
                  if not any(p in t.lower() for tr in chunks.values() for p in tr["secciones"])]
     for t in orphan:
-        print(f"[FALTA] sección sin trozo: {t}")
+        print(f"[MISSING] sección sin trozo: {t}")
     # Un patrón que no casa con ninguna sección es una errata en CHUNKS.
     titles = [t.lower() for t in runner_sections()]
     loose = [(n, p) for n, tr in chunks.items() for p in tr["secciones"] if not any(p in t for t in titles)]
     for n, p in loose:
-        print(f"[FALTA] el patrón {p!r} del trozo {n} no casa con ninguna sección")
+        print(f"[MISSING] el patrón {p!r} del trozo {n} no casa con ninguna sección")
     dep = [n for n, tr in chunks.items() if tr["dependientes"]]
     if len(dep) != 1:
-        print(f"[FALTA] debe haber exactamente un trozo con dependientes (hay {dep})")
+        print(f"[MISSING] debe haber exactamente un trozo con dependientes (hay {dep})")
     ok = not orphan and not loose and len(dep) == 1
     print(f"[{'PASS' if ok else 'FAIL'}] reparto: {len(titles)} secciones en {len(chunks)} trozos")
     return ok
@@ -278,17 +278,17 @@ def aggregate(paths, expected, chunks):
         except (OSError, ValueError) as exc:
             errors.append(f"{path}: ilegible ({exc})")
             continue
-        if d.get("modo") != "trozo" or d.get("trozo") not in chunks:
-            errors.append(f"{path}: no es un trozo válido (modo={d.get('modo')!r}, trozo={d.get('trozo')!r})")
+        if d.get("mode") != "chunk" or d.get("chunk") not in chunks:
+            errors.append(f"{path}: no es un trozo válido (mode={d.get('mode')!r}, chunk={d.get('chunk')!r})")
             continue
-        if d["trozo"] in seen:
-            errors.append(f"{path}: el trozo {d['trozo']} ya venía en {seen[d['trozo']]}")
+        if d["chunk"] in seen:
+            errors.append(f"{path}: el trozo {d['chunk']} ya venía en {seen[d['chunk']]}")
             continue
-        seen[d["trozo"]] = path
-        for c in d.get("comprobaciones", []):
-            ok_prev, where = result.get(c["nombre"], (True, []))
-            result[c["nombre"]] = (ok_prev and bool(c["ok"]), where + [d["trozo"]])
-        print(f"  trozo {d['trozo']:<11} {d.get('pasan')}/{d.get('total')} ({d.get('omitidas')} omitidas)")
+        seen[d["chunk"]] = path
+        for c in d.get("checks", []):
+            ok_prev, where = result.get(c["name"], (True, []))
+            result[c["name"]] = (ok_prev and bool(c["ok"]), where + [d["chunk"]])
+        print(f"  trozo {d['chunk']:<11} {d.get('passing')}/{d.get('total')} ({d.get('skipped')} skipped)")
     missing = sorted(set(chunks) - set(seen))
     if missing:
         errors.append(f"faltan trozos: {', '.join(missing)}")
@@ -310,7 +310,7 @@ def aggregate(paths, expected, chunks):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("results", nargs="*", help="build/resultados.json de cada trozo")
+    ap.add_argument("results", nargs="*", help="build/results.json de cada trozo")
     ap.add_argument("--expected", type=int, default=EXPECTED)
     ap.add_argument("--coverage", action="store_true", help="sólo comprobar que cada sección tiene trozo")
     a = ap.parse_args()

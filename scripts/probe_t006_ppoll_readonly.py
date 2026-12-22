@@ -22,7 +22,7 @@ def evaluate(case,text,console,control):
     allowed=marker.split(']')[0]+']' if control else None
     bad=any(x!=allowed for x in errors) or (control and OK[case] in text)
     missing=[m for m in required if m not in text]
-    return bool(console and exited and not bad and not missing),f'consola={console} líder={pid} salida={exited} faltan={missing} fallo_inesperado={bad}'
+    return bool(console and exited and not bad and not missing),f'consola={console} líder={pid} salida={exited} faltan={missing} failure_unexpected={bad}'
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--img',type=Path,required=True);ap.add_argument('--serial',type=Path)
     ap.add_argument('--control-v51b',action='store_true');args=ap.parse_args();img=args.img.resolve()

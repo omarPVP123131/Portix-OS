@@ -399,7 +399,7 @@ pub(crate) fn load_segments_source(cr3: u64, source: &mut ElfSource, load_bias: 
 
     if chunked {
         let (tot, free_count, peak, fallback) = crate::mem::frame_alloc::stats();
-        serial::line(format_args!("[ELF] imagen cargada por trozos desde disco: {} bytes marcos={}/{} pico={} respaldo_heap={} refs_pico={} tabla_llena={}\n",
+        serial::line(format_args!("[ELF] imagen cargada por trozos desde disco: {} bytes marcos={}/{} pico={} backup_heap={} refs_peak={} table_full={}\n",
             source.len(), free_count, tot, peak, fallback as usize,
             crate::mem::frames::PEAK_TRACKED.load(core::sync::atomic::Ordering::Relaxed) as usize,
             crate::mem::frames::TABLE_FULL.load(core::sync::atomic::Ordering::Relaxed) as usize));

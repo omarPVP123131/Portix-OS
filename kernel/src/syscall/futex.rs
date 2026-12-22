@@ -59,7 +59,7 @@ pub struct Esperador {
     pub woken: bool,
     /// tick absoluto del PIT en que vence, 0 = sin plazo
     pub deadline: u64,
-    /// [HITO2] tick en que se inscribió (vigilante de esperas sin plazo)
+    /// [MILESTONE2] tick en que se inscribió (vigilante de esperas sin plazo)
     pub since: u64,
     /// [2.2.0] posición en el vector de `futex_waitv` (0 en `FUTEX_WAIT`):
     /// un mismo proceso puede tener varias entradas, una por futex vigilado.
@@ -101,7 +101,7 @@ pub enum Wait {
     Block { deadline: u64 },
 }
 
-/// [HITO2] Relee la palabra del futex con la tabla ya bloqueada. Sólo se toca
+/// [MILESTONE2] Relee la palabra del futex con la tabla ya bloqueada. Sólo se toca
 /// memoria de usuario si el espacio de direcciones de `cr3` es el que está
 /// activo en esta CPU (que es el caso normal: la syscall corre en el contexto
 /// del proceso que llama). Si no lo es, no se inventa un veredicto: se devuelve
@@ -142,7 +142,7 @@ pub fn prepare_wait(pid: u64, cr3: u64, uaddr: usize, key: (u64, usize), val: u3
         }
         return Wait::Block { deadline: e.deadline };
     }
-    // [HITO2] Relectura BAJO EL CERROJO. La primera lectura la hizo el llamador
+    // [MILESTONE2] Relectura BAJO EL CERROJO. La primera lectura la hizo el llamador
     // con `copy_from_user` antes de entrar aquí, y entre esa lectura y el
     // registro en la tabla cabía un `FUTEX_WAKE`: quien despertaba no veía
     // ninguna entrada, devolvía 0 (nadie a quien despertar) y el que iba a
@@ -320,7 +320,7 @@ pub fn pi_ready(pid: u64) {
     WAKEUPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
 }
 
-/// [HITO2] Vigilante de esperas SIN plazo. Un `FUTEX_WAIT` sin plazo sólo
+/// [MILESTONE2] Vigilante de esperas SIN plazo. Un `FUTEX_WAIT` sin plazo sólo
 /// despierta si otro hilo ejecuta `FUTEX_WAKE`, y eso no siempre pasa: si el que
 /// debía despertar murió, si se quedó esperando él también, o si nunca reconoció
 /// el estado, el esperador queda inscrito para siempre. Con dos CPUs y un `hlt`

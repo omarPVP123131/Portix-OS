@@ -673,9 +673,9 @@ pub(crate) fn run(my_pid: u64) {
         let path = b"/etc/hostname\0";
         let res = portix_rt::syscall::sys_futimesat(-100, path.as_ptr(), core::ptr::null());
         if res == 0 {
-            println!("[TEST 868] SIN-SUSTRATO (T-202): sys_futimesat Path (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 868] NO-SUBSTRATE (T-202): sys_futimesat Path (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 868] SIN-SUSTRATO (T-202): sys_futimesat Path (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 868] NO-SUBSTRATE (T-202): sys_futimesat Path (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -685,9 +685,9 @@ pub(crate) fn run(my_pid: u64) {
         let times = [1000i64, 0i64, 2000i64, 0i64];
         let res = portix_rt::syscall::sys_futimesat(-100, path.as_ptr(), times.as_ptr() as *const u8);
         if res == 0 {
-            println!("[TEST 869] SIN-SUSTRATO (T-202): sys_futimesat Buffer (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 869] NO-SUBSTRATE (T-202): sys_futimesat Buffer (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 869] SIN-SUSTRATO (T-202): sys_futimesat Buffer (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 869] NO-SUBSTRATE (T-202): sys_futimesat Buffer (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -696,9 +696,9 @@ pub(crate) fn run(my_pid: u64) {
         let path = b"/nonexistent_file_t\0";
         let res = portix_rt::syscall::sys_futimesat(-100, path.as_ptr(), core::ptr::null());
         if res == -2 {
-            println!("[TEST 870] SIN-SUSTRATO (T-202): sys_futimesat Nonexistent ENOENT (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 870] NO-SUBSTRATE (T-202): sys_futimesat Nonexistent ENOENT (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 870] SIN-SUSTRATO (T-202): sys_futimesat Nonexistent ENOENT (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 870] NO-SUBSTRATE (T-202): sys_futimesat Nonexistent ENOENT (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -709,12 +709,12 @@ pub(crate) fn run(my_pid: u64) {
             let res = portix_rt::syscall::sys_futimesat(fd, core::ptr::null(), core::ptr::null());
             portix_rt::syscall::sys_close(fd);
             if res == 0 {
-                println!("[TEST 871] SIN-SUSTRATO (T-202): sys_futimesat Dirfd (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+                println!("[TEST 871] NO-SUBSTRATE (T-202): sys_futimesat Dirfd (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
             } else {
-                println!("[TEST 871] SIN-SUSTRATO (T-202): sys_futimesat Dirfd (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+                println!("[TEST 871] NO-SUBSTRATE (T-202): sys_futimesat Dirfd (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
             }
         } else {
-            println!("[TEST 871] SIN-SUSTRATO (T-202): sys_futimesat Dirfd (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 871] NO-SUBSTRATE (T-202): sys_futimesat Dirfd (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -722,9 +722,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let res = portix_rt::syscall::sys_futimesat(-5, core::ptr::null(), core::ptr::null());
         if res == -9 {
-            println!("[TEST 872] SIN-SUSTRATO (T-202): sys_futimesat Bad Dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 872] NO-SUBSTRATE (T-202): sys_futimesat Bad Dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 872] SIN-SUSTRATO (T-202): sys_futimesat Bad Dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 872] NO-SUBSTRATE (T-202): sys_futimesat Bad Dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 

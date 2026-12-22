@@ -11,7 +11,7 @@ import repo_c as c  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 GCC = shutil.which("gcc")
-SCRIPT_SH = "scripts/guion_prueba.sh"
+SCRIPT_SH = "scripts/script_test.sh"
 
 
 class Inventory(unittest.TestCase):
@@ -56,10 +56,10 @@ class Inventory(unittest.TestCase):
         self.assertEqual(c.check_scripts_py(self.tmp), [])
 
     def test_c_new_outside_of_inventory_fails(self):
-        self.write("scripts/guest_probes/t999_nueva.c", "int main(void){return 0;}\n")
+        self.write("scripts/guest_probes/t999_new.c", "int main(void){return 0;}\n")
         e = c.check_inventory(self.tmp)
         self.assertEqual(len(e), 1, e)
-        self.assertIn("scripts/guest_probes/t999_nueva.c: C que no está en el inventario", e[0])
+        self.assertIn("scripts/guest_probes/t999_new.c: C que no está en el inventario", e[0])
 
     def test_of_outside_no_count(self):
         self.write("userland/linux-gui/terceros.c", "int x\n")        # ni compila: da igual
@@ -78,7 +78,7 @@ class Inventory(unittest.TestCase):
         self.change(SCRIPT_SH, "-Wall -Wextra -Werror)", ")")
         e = c.check_scripts(self.tmp)
         self.assertEqual(len(e), 1, e)
-        self.assertIn("guion_prueba.sh:4:", e[0])
+        self.assertIn("script_test.sh:4:", e[0])
 
     def test_script_shell_command_new_without_werror_fails(self):
         p = self.tmp / SCRIPT_SH
@@ -112,7 +112,7 @@ class Inventory(unittest.TestCase):
 
     @unittest.skipUnless(GCC, "sin gcc")
     def test_warning_new_in_probe_of_suite_fails(self):
-        self.change("scripts/guest_probes/t005_threads.c", "int main", "static int sin_usar;\nint main")
+        self.change("scripts/guest_probes/t005_threads.c", "int main", "static int without_use;\nint main")
         e = c.check_compilation(self.tmp)
         self.assertEqual(len(e), 1, e)
         self.assertIn("scripts/guest_probes/t005_threads.c", e[0])
@@ -123,7 +123,7 @@ class Inventory(unittest.TestCase):
         # Lo que pilló la CI (gcc de Ubuntu): `write` con warn_unused_result solo con _FORTIFY_SOURCE.
         rel = "userland/c_linux/px-bench.c"
         p = self.tmp / rel
-        p.write_text(p.read_text(encoding="utf-8") + '\nvoid px_prueba_write(int fd) { write(fd, "x", 1); }\n',
+        p.write_text(p.read_text(encoding="utf-8") + '\nvoid px_test_write(int fd) { write(fd, "x", 1); }\n',
                      encoding="utf-8")
         e = c.check_compilation(self.tmp)
         self.assertEqual(len(e), 1, e)           # un error por variante, con o sin FORTIFY del gcc

@@ -31,8 +31,8 @@ class VerdictT024(unittest.TestCase):
             (True, 30, 1.0), (True, 40, 0.1),
         ])
         item = probe.iteration(0)
-        self.assertTrue(item["accept_dentro_plazo"])
-        self.assertFalse(item["accept_tardio"])
+        self.assertTrue(item["accept_inside_deadline"])
+        self.assertFalse(item["accept_late"])
         self.assertTrue(item["ok"])
 
     def test_accept_late_measures_but_fails(self):
@@ -41,11 +41,11 @@ class VerdictT024(unittest.TestCase):
             (True, 20, 1.0), (True, 30, 1.0), (True, 40, 0.1),
         ])
         item = probe.iteration(0)
-        self.assertFalse(item["accept_dentro_plazo"])
-        self.assertTrue(item["accept_tardio"])
+        self.assertFalse(item["accept_inside_deadline"])
+        self.assertTrue(item["accept_late"])
         self.assertEqual(item["accept_s"], 62.0)
         self.assertTrue(item["http_ok"])
-        self.assertIn("diagnostico_timeout", item)
+        self.assertIn("diagnostics_timeout", item)
         self.assertFalse(item["ok"])
 
     def test_patterns_concurrent_search_in_whole_command(self):
@@ -105,7 +105,7 @@ class VerdictT024(unittest.TestCase):
         self.assertIsNone(last_epoch("sin reloj del invitado"))
 
     def test_boot_degraded_is_failure_functional_no_of_harness(self):
-        self.assertEqual(classify_error("[MODO DEGRADADO] sin PID 1"), ("guest_boot_failed", 2))
+        self.assertEqual(classify_error("[DEGRADED MODE] sin PID 1"), ("guest_boot_failed", 2))
         self.assertEqual(classify_error("arranque normal"), ("harness_error", 1))
 
 

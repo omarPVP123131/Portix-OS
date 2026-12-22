@@ -79,10 +79,10 @@ static int child(void) {
     const char *t = getenv("T017_TID");
     long pid = (long)getpid(), tid = (long)syscall(SYS_gettid);
     long pid_before = e ? atol(e) : -1, tid_exec = t ? atol(t) : -1;
-    printf("T017-hijo: pid=%ld tid=%ld ppid=%ld pid_antes=%ld tid_que_hizo_exec=%ld\n",
+    printf("T017-hijo: pid=%ld tid=%ld ppid=%ld pid_before=%ld tid_that_did_exec=%ld\n",
            pid, tid, (long)getppid(), pid_before, tid_exec);
     if (pid == pid_before && pid_before > 0) printf("T017-1: ok (el PID del proceso se conserva aunque exec lo hizo un hilo)\n");
-    else { printf("T017-1: FALLO pid=%ld pid_antes=%ld\n", pid, pid_before); failures++; }
+    else { printf("T017-1: FALLO pid=%ld pid_before=%ld\n", pid, pid_before); failures++; }
     if (tid == pid) printf("T017-2: ok (gettid == getpid: el hilo que hizo exec es ahora el lider)\n");
     else { printf("T017-2: FALLO tid=%ld pid=%ld\n", tid, pid); failures++; }
     if (tid_exec > 0 && tid_exec != pid) {

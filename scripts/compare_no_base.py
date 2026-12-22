@@ -48,7 +48,7 @@ def partitions(img: Path) -> list[tuple[int, int, int]]:
 def ext2_start(img: Path) -> int:
     p3 = partitions(img)[2]
     if p3[0] != 0x83 or p3[1] == 0:
-        raise SystemExit(f"[SIN-BASE] {img}: la partición 3 no es la raíz ext2 ({p3})")
+        raise SystemExit(f"[NO-BASE] {img}: la partición 3 no es la raíz ext2 ({p3})")
     return p3[1] * SECTOR
 
 
@@ -70,12 +70,12 @@ def dump_ext2(img: Path, dest: Path) -> None:
     debugfs = shutil.which("debugfs") or next(
         (p for p in ("/sbin/debugfs", "/usr/sbin/debugfs") if os.path.exists(p)), None)
     if not debugfs:
-        raise SystemExit("[SIN-BASE] falta debugfs (e2fsprogs)")
+        raise SystemExit("[NO-BASE] falta debugfs (e2fsprogs)")
     dest.mkdir(parents=True)
     device = f"{img}?offset={ext2_start(img)}"
     r = subprocess.run([debugfs, "-R", f"rdump / {dest}", device], capture_output=True, text=True)
     if r.returncode != 0 or not any(dest.iterdir()):
-        raise SystemExit(f"[SIN-BASE] debugfs no pudo volcar {img}: {r.stderr[-600:]}")
+        raise SystemExit(f"[NO-BASE] debugfs no pudo volcar {img}: {r.stderr[-600:]}")
 
 
 def fingerprint(root: Path) -> dict[str, tuple[str, int, str]]:
@@ -104,10 +104,10 @@ def main() -> int:
 
     start = ext2_start(a.full)
     if ext2_start(a.without_base) != start:
-        print(f"[SIN-BASE] FALLO la raíz ext2 empieza en {ext2_start(a.without_base)} y no en {start}")
+        print(f"[NO-BASE] FALLO la raíz ext2 empieza en {ext2_start(a.without_base)} y no en {start}")
         return 1
     same, detail = compare_prefix(a.full, a.without_base, start)
-    print(f"[SIN-BASE] {'OK   ' if same else 'FALLO'} antes de la raíz (arranque, FAT32, núcleo): {detail}")
+    print(f"[NO-BASE] {'OK   ' if same else 'FALLO'} antes de la raíz (arranque, FAT32, núcleo): {detail}")
     ok &= same
 
     with tempfile.TemporaryDirectory(prefix="sin-base-") as tmp:
@@ -116,19 +116,19 @@ def main() -> int:
         dump_ext2(a.without_base, tmp / "sin-base")
         import base_packages
         installed = base_packages.inject(tmp / "sin-base")
-        print(f"[SIN-BASE] sistema base aplicado a la sin base en el anfitrión: {' '.join(installed)}")
+        print(f"[NO-BASE] sistema base aplicado a la sin base en el anfitrión: {' '.join(installed)}")
         hc, hs = fingerprint(tmp / "completa"), fingerprint(tmp / "sin-base")
         only_full = sorted(set(hc) - set(hs))
         only_other = sorted(set(hs) - set(hc))
         differing = sorted(k for k in set(hc) & set(hs) if hc[k] != hs[k])
-        print(f"[SIN-BASE] raíz: {len(hc)} entradas en la completa, {len(hs)} en la sin base + sistema base; "
+        print(f"[NO-BASE] raíz: {len(hc)} entradas en la completa, {len(hs)} en la sin base + sistema base; "
               f"solo en la completa {len(only_full)}, solo en la otra {len(only_other)}, distintas {len(differing)}")
         for title, items in (("solo en la completa", only_full), ("solo en la sin base + base", only_other),
                               ("distintas", differing)):
             for k in items[:15]:
-                print(f"[SIN-BASE]   {title}: /{k} {hc.get(k)} {hs.get(k)}")
+                print(f"[NO-BASE]   {title}: /{k} {hc.get(k)} {hs.get(k)}")
         ok &= not (only_full or only_other or differing)
-    print(f"[SIN-BASE] {'PASS' if ok else 'FAIL'}: la sin base es la completa menos el sistema base, byte a byte")
+    print(f"[NO-BASE] {'PASS' if ok else 'FAIL'}: la sin base es la completa menos el sistema base, byte a byte")
     return 0 if ok else 1
 
 

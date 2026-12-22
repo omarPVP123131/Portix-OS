@@ -70,7 +70,7 @@ class PackageSuiteMixin:
         # [CICLO 49] Nucleo en la mitad superior (0xFFFFFFFF80200000) — evidencia impresa por rust_main
         self.check_pattern("[HH] nucleo en mitad superior: rip=0xFFFFFFFF80", "HH: el nucleo ejecuta enlazado en la mitad superior (rip >= 0xFFFFFFFF80000000)", start_idx=0, timeout=2.0)
         # [CICLO 50 / Fase B.4] asignador de marcos fisicos construido desde el mapa del firmware
-        self.check_pattern("[MARCOS] asignador de marcos fisicos: ", "B.4: asignador de marcos fisicos inicializado desde el mapa de memoria del firmware", start_idx=0, timeout=2.0)
+        self.check_pattern("[FRAMES] asignador de marcos fisicos: ", "B.4: asignador de marcos fisicos inicializado desde el mapa de memoria del firmware", start_idx=0, timeout=2.0)
         # [CICLO 51 / L2] la particion ext2 creada por mke2fs del anfitrion se monta en /
         # `lba=` va separado del prefijo porque el serial intercala `\r` entre
         # `serial::write_str` y `write_usize` (antes se buscaba "lba=" en la
@@ -109,7 +109,7 @@ class PackageSuiteMixin:
         idx_t029_package = self.get_log_len()
         self.execute_and_verify("run pkg install busybox-static", "[+] SHA-256 verificado: ", "T1: busybox-static de Alpine descargado por HTTPS y verificado por SHA-256", timeout=60.0)
         register_package_busybox(self, idx_t029_package, "T-029: descarga HTTPS, SHA-256 completo e instalación de BusyBox Alpine")
-        run_busybox(self, self.send_command, "run /bin/busybox echo HOLA-MUNDO-ALPINE", "HOLA-MUNDO-ALPINE", "T-029: ELF C externo imprime saludo y sale 0")
+        run_busybox(self, self.send_command, "run /bin/busybox echo HELLO-WORLD-ALPINE", "HELLO-WORLD-ALPINE", "T-029: ELF C externo imprime saludo y sale 0")
         run_busybox(self, self.send_command, "run /bin/busybox expr 45 + 55", "100", "T-029: ELF C externo calcula 45 + 55 = 100 y sale 0")
 
     def _validate_t1_alpine_ext2(self):
@@ -134,8 +134,8 @@ class PackageSuiteMixin:
         # de /proc/smp. Con PORTIX_SMP=1 QEMU solo expone una LAPIC y el nucleo debe declararlo.
         n_smp = int(os.environ.get("PORTIX_SMP", "2"))
         idx_smp = self.get_log_len()
-        self.execute_and_verify("cat /proc/smp", f"nucleos_madt: {n_smp}", f"T-025: la MADT lista exactamente {n_smp} LAPIC (las de QEMU -smp {n_smp})", timeout=5.0)
-        self.check_pattern(f"nucleos_en_linea: {n_smp}", f"T-025: {n_smp} nucleos en linea (BSP + AP arrancados de verdad)", start_idx=idx_smp, timeout=2.0)
+        self.execute_and_verify("cat /proc/smp", f"cores_madt: {n_smp}", f"T-025: la MADT lista exactamente {n_smp} LAPIC (las de QEMU -smp {n_smp})", timeout=5.0)
+        self.check_pattern(f"cores_online: {n_smp}", f"T-025: {n_smp} nucleos en linea (BSP + AP arrancados de verdad)", start_idx=idx_smp, timeout=2.0)
         # [2.2.0] Caché activa en todas las CPU: un AP sale de INIT-SIPI con CR0.CD y
         # CR0.NW puestos y, hasta que el trampolín los limpió, corría sin caché (con
         # KVM, la vida de px-bench --noop en un AP costaba ~760 µs). /proc/smp da el
@@ -146,31 +146,31 @@ class PackageSuiteMixin:
         patron_cr0 = "cr0:" + "".join(rf" {i}=0x[89][0-9a-f]{{7}}" for i in range(n_smp)) + r"(?![0-9a-f(]| \d)"
         self.check_pattern(patron_cr0, f"2.2.0: las {n_smp} CPU con la cache activa (CR0.CD=0, CR0.NW=0)", start_idx=idx_smp, timeout=2.0, regex=True)
         if getattr(self, "smp_on_global", False):
-            self.check_pattern(f"nucleos_planificables: {n_smp}", f"T-025 E3d: nproc={n_smp} con la planificacion SMP encendida", start_idx=idx_smp, timeout=2.0)
+            self.check_pattern(f"cores_planificables: {n_smp}", f"T-025 E3d: nproc={n_smp} con la planificacion SMP encendida", start_idx=idx_smp, timeout=2.0)
         else:
-            self.check_pattern("nucleos_planificables: 1", "T-025 E1: con `smp off` nproc vuelve a 1, sin mentir", start_idx=idx_smp, timeout=2.0)
+            self.check_pattern("cores_planificables: 1", "T-025 E1: con `smp off` nproc vuelve a 1, sin mentir", start_idx=idx_smp, timeout=2.0)
         if n_smp >= 2:
-            self.check_pattern("nucleo 1 apic 1 visto 1 en_linea", "T-025: el AP 1 leyo su propio APIC ID (1) de su LAPIC", start_idx=idx_smp, timeout=2.0)
-            self.check_pattern("ipi_prueba 1 -> 2 OK", "T-025: IPI 0xF0 atendida por el AP (contador 1 -> 2)", start_idx=idx_smp, timeout=2.0)
+            self.check_pattern("nucleo 1 apic 1 visto 1 online", "T-025: el AP 1 leyo su propio APIC ID (1) de su LAPIC", start_idx=idx_smp, timeout=2.0)
+            self.check_pattern("ipi_test 1 -> 2 OK", "T-025: IPI 0xF0 atendida por el AP (contador 1 -> 2)", start_idx=idx_smp, timeout=2.0)
             idx_smp2 = self.get_log_len()
-            self.execute_and_verify("cat /proc/smp", "ipi_prueba 2 -> 3 OK", "T-025: segunda IPI, el contador del AP avanza otra vez (2 -> 3)", timeout=5.0)
+            self.execute_and_verify("cat /proc/smp", "ipi_test 2 -> 3 OK", "T-025: segunda IPI, el contador del AP avanza otra vez (2 -> 3)", timeout=5.0)
             if self._section_active():
                 with self.log_lock:
                     chunk = self.log[idx_smp2:]
                 # Solo cuenta si la salida de /proc/smp llego de verdad (si no, es FAIL, no PASS vacio).
                 # [T-027] La prueba mide IPIs: el desvío del temporizador LAPIC
                 # publica `reloj fuera` y NO debe hacerla fallar. Sigue fallando
-                # si hay una IPI realmente sin respuesta (ipi_prueba ... FALLO),
+                # si hay una IPI realmente sin respuesta (ipi_test ... FALLO),
                 # un tr de AP incorrecto o si no llegó la salida.
                 import re as _re
-                bad_ipi = _re.search(r"ipi_prueba \d+ -> \d+ FALLO", chunk) is not None
+                bad_ipi = _re.search(r"ipi_test \d+ -> \d+ FALLO", chunk) is not None
                 bad_frame = _re.search(r" tr 0x[0-9a-f]+ FALLO", chunk) is not None
-                fail = bad_ipi or bad_frame or ("nucleos_en_linea" not in chunk)
+                fail = bad_ipi or bad_frame or ("cores_online" not in chunk)
                 label_f = "T-025: ninguna IPI sin respuesta (sin FALLO en /proc/smp)"
                 self.results[label_f] = not fail
                 print(f"  {GREEN}✓{RESET} {label_f:42} [PASS]" if not fail else f"  {RED}✗{RESET} {label_f:42} [FAIL]")
         else:
-            self.check_pattern("un_nucleo: la MADT solo lista un procesador", "T-025: con una sola LAPIC el nucleo lo declara (sin inventar nucleos)", start_idx=idx_smp, timeout=2.0)
+            self.check_pattern("un_kernel: la MADT solo lista un procesador", "T-025: con una sola LAPIC el nucleo lo declara (sin inventar nucleos)", start_idx=idx_smp, timeout=2.0)
         # [T-025 E2] Estrés concurrente real de los cerrojos del núcleo: todos los núcleos en línea
         # (AP + BSP a la vez) asignan/firman/liberan marcos y bloques del montículo y pelean por un
         # contador bajo Spinlock; después TLB shootdown con acuse. Sin cerrojo el contador sale corto
@@ -185,7 +185,7 @@ class PackageSuiteMixin:
         # ventana swapgs..iretq). Debe ser 0 aquí y al final de la suite (comprobado: sin `cli` en
         # `enter_ring3` contaba 2 por el primer `run`).
         idx_e3b = self.get_log_len()
-        self.execute_and_verify("cat /proc/smp", "gs_invalido: 0 ", "T-025 E3a: invariante swapgs/GS por CPU intacto (gs_invalido: 0)", timeout=5.0)
+        self.execute_and_verify("cat /proc/smp", "gs_invalid: 0 ", "T-025 E3a: invariante swapgs/GS por CPU intacto (gs_invalid: 0)", timeout=5.0)
         # [T-025 E3b] TSS/GDT por CPU y temporizador LAPIC por AP, verificados EN cada AP:
         #  - `tr 0x28 OK`: el AP ejecuta `str` y devuelve el selector de su TSS (antes los AP no cargaban `tr`).
         #  - direcciones de TSS distintas por nucleo (una TSS por CPU, no la del BSP compartida).
@@ -196,7 +196,7 @@ class PackageSuiteMixin:
             with self.log_lock:
                 chunk = self.log[idx_e3b:]
             lines = [l for l in chunk.splitlines() if l.startswith("nucleo ") and " tss 0x" in l]
-            aps = [l for l in lines if " en_linea " in l]
+            aps = [l for l in lines if " online " in l]
             tss = [_re.search(r" tss (0x[0-9a-f]+)", l).group(1) for l in lines if _re.search(r" tss (0x[0-9a-f]+)", l)]
             ok_tr = len(aps) == n_smp - 1 and all(" tr 0x28 OK" in l for l in aps)
             ok_tss = len(tss) == n_smp and len(set(tss)) == n_smp
@@ -211,8 +211,8 @@ class PackageSuiteMixin:
             # [85ª] Medida publicada (T-011): ticks del PIT que el BSP perdio frente al TSC desde que
             # arranco el AP. No es veredicto todavia: primero se mide en la suite completa.
             for l in aps:
-                m = _re.search(r"ticks_lapic (\d+) pit (\d+) tsc (\d+) pit_perdidos (\d+)", l)
-                if m: print(f"    [E3b] medido: lapic={m.group(1)} pit={m.group(2)} tsc={m.group(3)} pit_perdidos={m.group(4)}")
+                m = _re.search(r"ticks_lapic (\d+) pit (\d+) tsc (\d+) pit_lost (\d+)", l)
+                if m: print(f"    [E3b] medido: lapic={m.group(1)} pit={m.group(2)} tsc={m.group(3)} pit_lost={m.group(4)}")
         # [T-025 E3c] Procesos en los AP, medidos: `parallel` lanza 2 hijos de CPU pura y compara con el
         # mismo trabajo en serie. Con `smp off` (por defecto en 3c) la aceleracion debe rondar 1,0 (control
         # negativo: la medida no se inventa); con `smp on` y 2 vCPU debe superar 1,25 y algun hijo debe
@@ -220,22 +220,22 @@ class PackageSuiteMixin:
         if n_smp >= 2:
             import re as _re
             def _acel(chunk):
-                m = _re.search(r"aceleracion=(\d+)\.(\d+) hijos_correctos=(\d+)/(\d+) serie_correcta=(\w+)", chunk)
+                m = _re.search(r"aceleracion=(\d+)\.(\d+) children_correct=(\d+)/(\d+) serial_correct=(\w+)", chunk)
                 if not m: return None
                 return (int(m.group(1)) + int(m.group(2)) / 100.0, m.group(3) == m.group(4) and m.group(5).lower() == "true")
             if getattr(self, "smp_on_global", False):
-                self.execute_and_verify("smp off", "[SMP] planificacion_en_ap=off", "T-025 E3d: `smp off` para el control negativo (la suite corre con smp on)", timeout=5.0)
-            self.execute_and_verify("smp", "[SMP] planificacion_en_ap=off nucleos_en_linea=%d nproc=1" % n_smp, "T-025 E3c: planificacion en los AP apagada (por defecto en 3c) y nproc=1 (sin prometer paralelo que no se usa)", timeout=5.0)
+                self.execute_and_verify("smp off", "[SMP] scheduling_in_ap=off", "T-025 E3d: `smp off` para el control negativo (la suite corre con smp on)", timeout=5.0)
+            self.execute_and_verify("smp", "[SMP] scheduling_in_ap=off cores_online=%d nproc=1" % n_smp, "T-025 E3c: planificacion en los AP apagada (por defecto en 3c) y nproc=1 (sin prometer paralelo que no se usa)", timeout=5.0)
             idx_p0 = self.get_log_len()
-            self.execute_and_verify("run parallel 2 40", "[PARALELO] serie=", "T-025 E3c: `parallel` (fork x2, 40M iteraciones por hijo) termina con smp off", timeout=120.0)
+            self.execute_and_verify("run parallel 2 40", "[PARALLEL] serie=", "T-025 E3c: `parallel` (fork x2, 40M iteraciones por hijo) termina con smp off", timeout=120.0)
             with self.log_lock: t0 = self.log[idx_p0:]
             a0 = _acel(t0)
             lab = "T-025 E3c: control negativo: con smp off la aceleracion medida ronda 1,0 (<= 1,25) y los hijos devuelven el resultado correcto"
             ok0 = a0 is not None and a0[1] and a0[0] <= 1.25
             self.results[lab] = ok0; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (aceleracion={a0[0] if a0 else '?'})" if ok0 else f"  {RED}✗{RESET} {lab:42} [FAIL] (aceleracion={a0[0] if a0 else '?'})")
-            self.execute_and_verify("smp on", "[SMP] planificacion_en_ap=on nucleos_en_linea=%d nproc=%d" % (n_smp, n_smp), f"T-025 E3c: `smp on` -> nproc={n_smp} (cpu_count real = nucleos en linea)", timeout=5.0)
+            self.execute_and_verify("smp on", "[SMP] scheduling_in_ap=on cores_online=%d nproc=%d" % (n_smp, n_smp), f"T-025 E3c: `smp on` -> nproc={n_smp} (cpu_count real = nucleos en linea)", timeout=5.0)
             idx_p1 = self.get_log_len()
-            self.execute_and_verify("run parallel 2 40", "[PARALELO] serie=", "T-025 E3c: `parallel` termina con smp on (hijos repartidos entre BSP y AP)", timeout=120.0)
+            self.execute_and_verify("run parallel 2 40", "[PARALLEL] serie=", "T-025 E3c: `parallel` termina con smp on (hijos repartidos entre BSP y AP)", timeout=120.0)
             with self.log_lock: t1 = self.log[idx_p1:]
             a1 = _acel(t1)
             lab = "T-025 E3c: PARALELISMO MEDIDO: 2 hijos en 2 nucleos -> aceleracion >= 1,25 frente al mismo trabajo en serie"
@@ -243,67 +243,67 @@ class PackageSuiteMixin:
             self.results[lab] = ok1; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (aceleracion={a1[0] if a1 else '?'})" if ok1 else f"  {RED}✗{RESET} {lab:42} [FAIL] (aceleracion={a1[0] if a1 else '?'})")
             lab = "T-025 E3c: algun hijo corrio en la CPU 1 (getcpu muestreado 64 veces desde el bucle) y ninguno en una CPU inexistente"
             # [b198] Un hijo puede migrar al BSP justo antes de terminar: se usa la máscara de
-            # CPUs observadas durante el bucle (`cpus_vistas`), no sólo la última.
-            _masks = [int(x, 16) for x in _re.findall(r"\[PARALELO-HIJO\] k=\d+ cpu=\d+ cpus_vistas=0x([0-9a-fA-F]+)", t1)]
+            # CPUs observadas durante el bucle (`cpus_views`), no sólo la última.
+            _masks = [int(x, 16) for x in _re.findall(r"\[PARALLEL-CHILD\] k=\d+ cpu=\d+ cpus_views=0x([0-9a-fA-F]+)", t1)]
             cpus = sorted({b for m in _masks for b in range(64) if m >> b & 1})
             okc = len(_masks) >= 2 and 1 in cpus and all(c < n_smp for c in cpus)
             self.results[lab] = okc; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (cpus={cpus})" if okc else f"  {RED}✗{RESET} {lab:42} [FAIL] (cpus={cpus})")
             self.execute_and_verify("smp", "arrancados=", "T-025 E3c: el AP contabiliza procesos arrancados desde su bucle ocioso", timeout=5.0)
             if self._section_active():
                 with self.log_lock: tro = self.log[idx_p1:]
-                m = _re.search(r"nucleo1: arrancados=(\d+) vueltas_ocioso=(\d+)", tro)
+                m = _re.search(r"nucleo1: arrancados=(\d+) laps_idle=(\d+)", tro)
                 lab = "T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0)"
                 oka = m is not None and int(m.group(1)) >= 1 and int(m.group(2)) >= 1
                 self.results[lab] = oka; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] ({m.group(0) if m else '?'})" if oka else f"  {RED}✗{RESET} {lab:42} [FAIL] ({m.group(0) if m else '?'})")
             self.execute_and_verify("run forkargs", "[WAIT-STATUS-POSIX-OK]", "T-025 E3c: fork+execve+waitpid con smp on (hijos en cualquier nucleo, estado POSIX correcto)", timeout=30.0)
-            self.execute_and_verify("smp off", "[SMP] planificacion_en_ap=off", "T-025 E3c: `smp off` vuelve a planificar solo en el BSP", timeout=5.0)
+            self.execute_and_verify("smp off", "[SMP] scheduling_in_ap=off", "T-025 E3c: `smp off` vuelve a planificar solo en el BSP", timeout=5.0)
             if getattr(self, "smp_on_global", False):
-                self.execute_and_verify("smp on", "[SMP] planificacion_en_ap=on", "T-025 E3d: se vuelve a encender para el resto de la suite", timeout=5.0)
+                self.execute_and_verify("smp on", "[SMP] scheduling_in_ap=on", "T-025 E3d: se vuelve a encender para el resto de la suite", timeout=5.0)
             idx_gs = self.get_log_len()
-            self.execute_and_verify("cat /proc/smp", "gs_invalido: 0 ", "T-025 E3c: GS por CPU intacto tras ejecutar procesos en los AP (gs_invalido: 0)", timeout=5.0)
-            self.check_pattern("sin_acuse: 0 ", "T-025 85a: ningun TLB shootdown sin acuse en 500 ms (los tardios >10 ms se cuentan aparte)", start_idx=idx_gs, timeout=2.0)
+            self.execute_and_verify("cat /proc/smp", "gs_invalid: 0 ", "T-025 E3c: GS por CPU intacto tras ejecutar procesos en los AP (gs_invalid: 0)", timeout=5.0)
+            self.check_pattern("without_ack: 0 ", "T-025 85a: ningun TLB shootdown sin acuse en 500 ms (los tardios >10 ms se cuentan aparte)", start_idx=idx_gs, timeout=2.0)
             # [85ª, defecto 20] Medida publicada (T-011): ticks del PIT perdidos por el BSP con IF=0 y el peor
             # hueco (ya compensados en el reloj por el TSC). Veredicto en T-026 cuando el nucleo respire.
             with self.log_lock:
                 _tr = self.log[idx_gs:]
-            _m = _re.search(r"irq0_perdidos: (\d+) irq0_peor_hueco_us: (\d+) irq0_sitio: pid (\d+) syscall (\d+) rip (0x[0-9a-f]+)", _tr)
-            if _m: print(f"    [defecto 20] medido: irq0_perdidos={_m.group(1)} peor_hueco_us={_m.group(2)} sitio pid={_m.group(3)} syscall={_m.group(4)} rip={_m.group(5)}")
+            _m = _re.search(r"irq0_lost: (\d+) irq0_worst_gap_us: (\d+) irq0_spot: pid (\d+) syscall (\d+) rip (0x[0-9a-f]+)", _tr)
+            if _m: print(f"    [defecto 20] medido: irq0_lost={_m.group(1)} worst_gap_us={_m.group(2)} sitio pid={_m.group(3)} syscall={_m.group(4)} rip={_m.group(5)}")
             # [86ª, T-026] Veredicto: el nucleo respira en sus caminos largos (ATA por sector, mmap de fichero,
             # carga de ELF, fork, consola ociosa con IF=1). Build 77 medía 914-922 ms (consola sorda entre dos
             # `run`) y 275-335 ticks perdidos; con T-026, 49-65 ms y 30-52. Umbrales con margen: 200 ms y 150.
             # [T-042] El hueco del PIT mide DOS cosas: si el núcleo retiene IF=0 y si el
             # anfitrión dejó de dar CPU al vCPU. `/proc/smp` publica ahora el veredicto
-            # (`irq0_hueco_dentro`): 1 = el hueco entero cayó dentro de una syscall con
+            # (`irq0_gap_inside`): 1 = el hueco entero cayó dentro de una syscall con
             # IF=0 (culpa del núcleo, y se nombra la syscall); 0 = el BSP estaba en modo
             # usuario o en `hlt` con IF=1, así que el retraso es del anfitrión (medido
             # con símbolos: el hueco de 499 ms de la pasada anterior ocurrió en el
             # `sti; hlt; cli` de `ipv6::ping6_rtt`, no en un tramo `cli`).
-            _md = _re.search(r"irq0_hueco_dentro: (\S+) irq0_hueco_ventana_us: (\d+)", _tr)
-            _inside = _md.group(1) if _md else "sin_medir"
-            _vent = _re.search(r"ventanas_if0: abiertas (\d+) peor_us (\d+) pid (\d+) abi (\w+) nr (\d+)", _tr)
-            if _vent: print(f"    [T-026] ventanas IF=0: abiertas={_vent.group(1)} peor_us={_vent.group(2)} pid={_vent.group(3)} abi={_vent.group(4)} nr={_vent.group(5)}")
-            print(f"    [T-026] atribucion del peor hueco: dentro_if0={_inside}" + (" (externo: el BSP no retenia IF=0)" if _inside == "0" else ""))
-            lab = "T-026: el BSP no retiene IF=0 mas de 200 ms (huecos con dentro_if0=0 se informan como del anfitrion)"
+            _md = _re.search(r"irq0_gap_inside: (\S+) irq0_gap_window_us: (\d+)", _tr)
+            _inside = _md.group(1) if _md else "without_measure"
+            _vent = _re.search(r"windows_if0: abiertas (\d+) worst_us (\d+) pid (\d+) abi (\w+) nr (\d+)", _tr)
+            if _vent: print(f"    [T-026] ventanas IF=0: abiertas={_vent.group(1)} worst_us={_vent.group(2)} pid={_vent.group(3)} abi={_vent.group(4)} nr={_vent.group(5)}")
+            print(f"    [T-026] atribucion del peor hueco: inside_if0={_inside}" + (" (externo: el BSP no retenia IF=0)" if _inside == "0" else ""))
+            lab = "T-026: el BSP no retiene IF=0 mas de 200 ms (huecos con inside_if0=0 se informan como del anfitrion)"
             _gap = int(_m.group(2)) if _m else 0
             okh = _m is not None and (_gap < 200_000 or _inside == "0")
             self.results[lab] = okh
-            _det = f"peor_hueco_us={_m.group(2) if _m else '?'} dentro_if0={_inside}"
+            _det = f"worst_gap_us={_m.group(2) if _m else '?'} inside_if0={_inside}"
             # Sitio del hueco y la peor ventana IF=0 en el motivo: en la CI sólo
             # llega a las anotaciones la línea del FAIL (los logs piden token).
             if _m: _det += f" sitio=pid {_m.group(3)} syscall {_m.group(4)} rip {_m.group(5)}"
-            if _vent: _det += f" peor_ventana={_vent.group(2)}us pid {_vent.group(3)} {_vent.group(4)} nr {_vent.group(5)}"
+            if _vent: _det += f" worst_window={_vent.group(2)}us pid {_vent.group(3)} {_vent.group(4)} nr {_vent.group(5)}"
             print(f"  {GREEN}✓{RESET} {lab:42} [PASS] ({_det})" if okh else f"  {RED}✗{RESET} {lab:42} [FAIL] ({_det})")
             # La instrumentacion tiene que estar publicada: sin ventanas medidas, el
             # veredicto de arriba no valdria nada (prueba que puede fallar).
             lab = "T-026: /proc/smp publica las ventanas con IF=0 y su atribucion (instrumentacion viva)"
             okv = _vent is not None and _md is not None
-            self.results[lab] = okv; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (abiertas={_vent.group(1) if _vent else '?'})" if okv else f"  {RED}✗{RESET} {lab:42} [FAIL] (faltan lineas ventanas_if0/irq0_hueco_dentro)")
+            self.results[lab] = okv; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (abiertas={_vent.group(1) if _vent else '?'})" if okv else f"  {RED}✗{RESET} {lab:42} [FAIL] (faltan lineas windows_if0/irq0_gap_inside)")
             lab = "T-026: ticks del PIT perdidos por el BSP hasta aqui < 150 (build 77: 275-335)"
             okp = _m is not None and int(_m.group(1)) < 150
-            self.results[lab] = okp; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (irq0_perdidos={_m.group(1) if _m else '?'})" if okp else f"  {RED}✗{RESET} {lab:42} [FAIL] (irq0_perdidos={_m.group(1) if _m else '?'})")
-            _m = _re.search(r"acuses_tardios: (\d+) peor_acuse_us: (\d+)", _tr)
-            if _m: print(f"    [TLB] medido: acuses_tardios={_m.group(1)} peor_acuse_us={_m.group(2)}")
-        self.check_pattern("T013-EJECUTADO hola", "T-013: el fichero creado en /usr/bin se ejecuta via PATH", start_idx=idx_t001, timeout=2.0)
+            self.results[lab] = okp; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (irq0_lost={_m.group(1) if _m else '?'})" if okp else f"  {RED}✗{RESET} {lab:42} [FAIL] (irq0_lost={_m.group(1) if _m else '?'})")
+            _m = _re.search(r"acks_late: (\d+) worst_ack_us: (\d+)", _tr)
+            if _m: print(f"    [TLB] medido: acks_late={_m.group(1)} worst_ack_us={_m.group(2)}")
+        self.check_pattern("T013-EXECUTED hola", "T-013: el fichero creado en /usr/bin se ejecuta via PATH", start_idx=idx_t001, timeout=2.0)
         self.check_pattern("T001 por b: contenido-t001", "T-001: el contenido se lee por el segundo nombre", start_idx=idx_t001, timeout=2.0)
         self.check_pattern("T001 ln dir: EPERM", "T-001: ln de un directorio -> EPERM", start_idx=idx_t001, timeout=2.0)
         self.check_pattern("T001 ln exdev: EXDEV", "T-001: ln entre ext2 y ramfs -> EXDEV", start_idx=idx_t001, timeout=2.0)
@@ -411,7 +411,7 @@ class PackageSuiteMixin:
         self.idx_t002 = idx_t002  # [T-272] lo lee T-004
         self.execute_and_verify("run /bin/busybox sh /usr/src/test_t002.sh", "[T002-PASS] enlaces simbolicos de Alpine seguidos y tcc enlaza contra libc.so", "T-002: guion busybox: enlaces simbolicos de musl-dev seguidos por ext2 y tcc enlaza (PASS condicional)", timeout=120.0)
         self.check_pattern("T002 libc.so readlink: ../../lib/ld-musl-x86_64.so.1", "T-002: /usr/lib/libc.so es el enlace simbolico relativo que trae musl-dev (readlink)", start_idx=idx_t002, timeout=2.0)
-        self.check_pattern("T002 libc.so tipo lstat: symbolic link", "T-002: lstat ve el enlace (metadatos_sin_seguir)", start_idx=idx_t002, timeout=2.0)
+        self.check_pattern("T002 libc.so tipo lstat: symbolic link", "T-002: lstat ve el enlace (metadata_without_keep)", start_idx=idx_t002, timeout=2.0)
         self.check_pattern("T002 libc.so tipo stat: regular file", "T-002: stat sigue el enlace hasta ld-musl (fichero regular)", start_idx=idx_t002, timeout=2.0)
         self.check_pattern("T002 libc.so por el enlace: 4 bytes, ELF: 1", "T-002: open+read a traves del enlace devuelve la cabecera ELF de ld-musl (antes: bloques basura)", start_idx=idx_t002, timeout=2.0)
         self.check_pattern("T002 ld-musl por el enlace de lib: 662120 = 662120", "T-002: /lib/libc.musl-x86_64.so.1 -> ld-musl-x86_64.so.1 (662 120 bytes, musl 1.2.5-r13)", start_idx=idx_t002, timeout=2.0)

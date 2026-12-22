@@ -11,7 +11,7 @@ else:
 def serial(mode="munmap", pid=7):
     code = 1 if mode.startswith("control-") else 0
     lines = [f"[R3] enter PID={pid} name='{NAME}' entry=0x1", *expected_lines(mode),
-              f"PROC: exit PID={pid} name='{NAME}' code={code} marcos_libres=100"]
+              f"PROC: exit PID={pid} name='{NAME}' code={code} frames_free=100"]
     return "\n".join(lines) + "\n"
 
 
@@ -72,7 +72,7 @@ class VerificationSMP(unittest.TestCase):
         self.assertFalse(result_smp(t, "control-munmap")[0])
 
     def test_control_no_accepts_two_errors(self):
-        t = serial("control-munmap").replace("fin cpu_lider", "fin cpu_lider", 1)
+        t = serial("control-munmap").replace("fin cpu_leader", "fin cpu_leader", 1)
         pos = t.index("[T033-SMP] modo=control-munmap fin")
         t = t[:pos] + "[T033-SMP-ERROR] otro\n" + t[pos:]
         self.assertFalse(result_smp(t, "control-munmap")[0])

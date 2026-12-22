@@ -147,7 +147,7 @@ pub fn flush_tlb_page_en(cr3: u64, vaddr: usize) {
 }
 
 /// [2.2.0] Invalidaciones de páginas de un espacio ajeno cargado en otra CPU
-/// (antes se omitían). Se publica en /proc/smp como `tlb_ajenas`.
+/// (antes se omitían). Se publica en /proc/smp como `tlb_foreign`.
 pub static TLB_FOREIGN: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 // [Fase B.1] Las tablas se tocan SIEMPRE por su alias alto: funciona igual

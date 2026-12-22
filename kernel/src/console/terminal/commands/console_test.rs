@@ -98,12 +98,12 @@ fn verify(t: &mut Terminal) -> Result<(), u8> {
     // 6. La consola del núcleo de verdad: la línea queda en la fila de encima del cursor, con el
     //    color de su clase (Success = SGR 92, verde claro de la paleta).
     let step = 6;
-    t.write_line("  [CONSOLA] linea de prueba en verde", LineColor::Success);
+    t.write_line("  [CONSOLE] linea de prueba en verde", LineColor::Success);
     let ok = terminal_r3::with_state(|vt, _| {
         let y = vt.y.checked_sub(1)?;
         let row = vt.row_text(y);
         let x = row.iter().position(|&b| b == b'[')?;
-        Some(contains(&row, b"[CONSOLA] linea de prueba en verde") && vt.cell(x, y).fg == PALETTE16[10])
+        Some(contains(&row, b"[CONSOLE] linea de prueba en verde") && vt.cell(x, y).fg == PALETTE16[10])
     }).flatten().unwrap_or(false);
     if !ok { return Err(step); }
 

@@ -227,7 +227,7 @@ impl Drop for DrmMmapGuard {
 ///    W. Limitación conocida: PROT_NONE queda legible (no escribible, no
 ///    ejecutable) porque la PTE sigue presente.
 /// [T-026] Perfil (ciclos TSC acumulados) del bucle de páginas de `sys_mmap`:
-/// 0 pte_cruda/unmap, 1 translate+mprotect, 2 copy_to_user(cero), 3 translate+alloc_page,
+/// 0 pte_raw/unmap, 1 translate+mprotect, 2 copy_to_user(cero), 3 translate+alloc_page,
 /// 4 map_page_user, 5 nº páginas sustituidas, 6 nº páginas nuevas.
 #[allow(clippy::declare_interior_mutable_const)]
 const ZERO_U64: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
@@ -267,7 +267,7 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
             process::FdType::FsFile(_) => {}
             process::FdType::Device(info) if info.dev_type == process::DeviceType::Drm => {}
             process::FdType::Device(info) if info.dev_type == process::DeviceType::Null => {
-                // [HITO2-DIAG] mmap del stub /dev/udmabuf (fase6): ¿Mesa
+                // [MILESTONE2-DIAG] mmap del stub /dev/udmabuf (fase6): ¿Mesa
                 // mapea el ctrl fd tras el open? Comportamiento = ENODEV.
                 serial::write_str("[NULL-MMAP] fd=");
                 serial::write_usize(fd as usize);
@@ -293,7 +293,7 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
     // [T-006] wl_shm exige páginas comunes en memfd escriturable, no copias
     // privadas sincronizadas en munmap. MAP_FIXED queda explícitamente fuera
     // de este primer camino en vez de conservar semántica incorrecta.
-    // [HITO2] CUALQUIER memfd (también MAP_PRIVATE/PROT_READ) mapea sus
+    // [MILESTONE2] CUALQUIER memfd (también MAP_PRIVATE/PROT_READ) mapea sus
     // páginas comunes: el camino perezoso registra el VMA por RUTA y lo lee
     // del VFS en el #PF, pero un memfd NO vive en el VFS (su contenido está
     // en shared_pages). mmap(PROT_READ, MAP_PRIVATE, fd_de_memfd) devolvía
@@ -367,7 +367,7 @@ pub(super) fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, 
             }
         }
         // [T-026 / T-043] Este bucle costaba 213 ms seguidos con IF=0 (medido en
-        // `breathe()` con símbolos: `peor_tramo_us 212912 en mod.rs`). La causa
+        // `breathe()` con símbolos: `worst_span_us 212912 en mod.rs`). La causa
         // no era el recorrido de tablas, eran los **shootdowns de TLB por
         // página**: cada `unmap_page` invalidaba en el otro núcleo y esperaba
         // acuse (~830 µs bajo TCG), y el `map_lazy` siguiente volvía a
@@ -690,7 +690,7 @@ pub(super) fn sys_munmap(addr: usize, len: usize) -> i32 {
     // el orden anterior era además el peligroso —se liberaba el marco ANTES de
     // quitar la PTE—: con otro CPU en el mismo espacio, entre una cosa y otra el
     // marco podía reutilizarse mientras su traducción vieja seguía viva. Medido
-    // antes del arreglo en el `munmap` de la JVM: `peor_tramo_us 75 380` con IF=0.
+    // antes del arreglo en el `munmap` de la JVM: `worst_span_us 75 380` con IF=0.
     // [2.2.0] UN shootdown por munmap (hasta `MUNMAP_BATCH` páginas con marco),
     // que cubre también las tablas que quedan vacías: antes era uno por tanda
     // de 128 páginas más otro por las tablas (~2,7 por munmap de 256 páginas

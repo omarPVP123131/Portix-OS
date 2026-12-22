@@ -97,13 +97,13 @@ class T048NonBlockingReader(unittest.TestCase):
             "import os,sys,time\n"
             "os.write(1, b'A' * (1 << 16))\n"      # borde exacto
             "time.sleep(0.5)\n"
-            "os.write(1, b'PROGRESO-TRAS-BORDE')\n"
+            "os.write(1, b'PROGRESS-AFTER-BORDER')\n"
             "time.sleep(3600)\n")
         r, h = self._boot(child)
         self.assertTrue(self._wait(lambda: r._reader_bytes >= (1 << 16)),
                         "el lector no capturó los 65536 bytes")
         self.assertTrue(
-            self._wait(lambda: "PROGRESO-TRAS-BORDE" in r.log, deadline=6.0),
+            self._wait(lambda: "PROGRESS-AFTER-BORDER" in r.log, deadline=6.0),
             "el lector no progresó tras el borde de 64 KiB (bloqueado en os.read)")
 
     def test_edge_followed_of_more_data(self):
@@ -113,12 +113,12 @@ class T048NonBlockingReader(unittest.TestCase):
             "for _ in range(3):\n"
             "    os.write(1, b'A' * (1 << 16))\n"
             "time.sleep(0.4)\n"
-            "os.write(1, b'COLA-FINAL')\n"
+            "os.write(1, b'QUEUE-END')\n"
             "time.sleep(3600)\n")
         r, h = self._boot(child)
         self.assertTrue(self._wait(lambda: r._reader_bytes >= (3 << 16), deadline=10.0),
                         f"capturado {r._reader_bytes} de {3 << 16}")
-        self.assertTrue(self._wait(lambda: "COLA-FINAL" in r.log, deadline=6.0),
+        self.assertTrue(self._wait(lambda: "QUEUE-END" in r.log, deadline=6.0),
                         "la cola posterior a las ráfagas nunca llegó")
 
     def test_multiple_bursts_of_64k(self):

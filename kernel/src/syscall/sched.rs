@@ -105,7 +105,7 @@ pub(super) fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
             SHORT_SLEEPS.fetch_add(1, O::Relaxed);
             if deficit > SLEEP_WORST_DEFICIT.load(O::Relaxed) { SLEEP_WORST_DEFICIT.store(deficit, O::Relaxed); }
             if SLEEP_NOTICE.fetch_add(1, O::Relaxed) < 20 {
-                serial::write_str("[SUENO-CORTO] pid=");
+                serial::write_str("[SHORT-SLEEP] pid=");
                 serial::write_usize(process::current_pid() as usize);
                 serial::write_str(" pedido=");
                 serial::write_usize(ticks as usize);

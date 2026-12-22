@@ -63,8 +63,8 @@ class GptTestDiskTest(unittest.TestCase):
         for _, first, count, signature in images.T105_GPT_PARTITIONS:
             head = self.image[first * SECTOR:]
             tail = self.image[(first + count - 1) * SECTOR:]
-            self.assertTrue(head.startswith(signature + b"-INICIO"))
-            self.assertTrue(tail.startswith(signature + b"-FIN"))
+            self.assertTrue(head.startswith(signature + b"-START"))
+            self.assertTrue(tail.startswith(signature + b"-END"))
         self.assertTrue(self.image[4224 * SECTOR:].startswith(images.T105_GPT_OUTSIDE))
 
     def test_image_is_deterministic(self):

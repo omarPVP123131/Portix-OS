@@ -15,9 +15,9 @@ pub(crate) fn run() {
         } else { -1 };
         let payload_matches = nbytes == 5 && &rcv_buf[8..13] == b"HELLO";
         if payload_matches {
-            println!("[TEST 1575] SIN-SUSTRATO (T-101): msgrcv Receive Payload (sys_msgctl, sys_msgget, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1575] NO-SUBSTRATE (T-101): msgrcv Receive Payload (sys_msgctl, sys_msgget, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1575] SIN-SUSTRATO (T-101): msgrcv Receive Payload (sys_msgctl, sys_msgget, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", nbytes);
+            println!("[TEST 1575] NO-SUBSTRATE (T-101): msgrcv Receive Payload (sys_msgctl, sys_msgget, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", nbytes);
         }
         }
 
@@ -28,9 +28,9 @@ pub(crate) fn run() {
             portix_rt::syscall::sys_msgctl(msqid, portix_rt::syscall::IPC_RMID, core::ptr::null_mut()) == 0
         } else { false };
         if rm_ok {
-            println!("[TEST 1576] SIN-SUSTRATO (T-101): msgctl IPC_RMID Deletion (sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1576] NO-SUBSTRATE (T-101): msgctl IPC_RMID Deletion (sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1576] SIN-SUSTRATO (T-101): msgctl IPC_RMID Deletion (sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1576] NO-SUBSTRATE (T-101): msgctl IPC_RMID Deletion (sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -38,9 +38,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_msgget(-10, portix_rt::syscall::IPC_CREAT);
         if res == -22 {
-            println!("[TEST 1577] SIN-SUSTRATO (T-101): msgget Negative Key EINVAL (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1577] NO-SUBSTRATE (T-101): msgget Negative Key EINVAL (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1577] SIN-SUSTRATO (T-101): msgget Negative Key EINVAL (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1577] NO-SUBSTRATE (T-101): msgget Negative Key EINVAL (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -49,9 +49,9 @@ pub(crate) fn run() {
         let msg = [0u8; 16];
         let res = portix_rt::syscall::sys_msgsnd(-1, msg.as_ptr(), 4, 0);
         if res == -22 {
-            println!("[TEST 1578] SIN-SUSTRATO (T-101): msgsnd Bad Msqid EINVAL (sys_msgctl, sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1578] NO-SUBSTRATE (T-101): msgsnd Bad Msqid EINVAL (sys_msgctl, sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1578] SIN-SUSTRATO (T-101): msgsnd Bad Msqid EINVAL (sys_msgctl, sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1578] NO-SUBSTRATE (T-101): msgsnd Bad Msqid EINVAL (sys_msgctl, sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -64,9 +64,9 @@ pub(crate) fn run() {
         } else { -1 };
         if msqid >= 0 { let _ = portix_rt::syscall::sys_msgctl(msqid, portix_rt::syscall::IPC_RMID, core::ptr::null_mut()); }
         if res == -11 {
-            println!("[TEST 1579] SIN-SUSTRATO (T-101): msgrcv Empty EAGAIN (sys_msgsnd, sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1579] NO-SUBSTRATE (T-101): msgrcv Empty EAGAIN (sys_msgsnd, sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1579] SIN-SUSTRATO (T-101): msgrcv Empty EAGAIN (sys_msgsnd, sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1579] NO-SUBSTRATE (T-101): msgrcv Empty EAGAIN (sys_msgsnd, sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -244,7 +244,7 @@ pub(crate) fn run() {
         if res == -4 && SIG_LAST.load(Ordering::SeqCst) == 14 && dt >= 50 && after & (1u64 << 14) != 0 {
             println!("[TEST 1594] sys_rt_sigsuspend valid invocation returns -EINTR verified");
         } else {
-            println!("[TEST 1594] unexpected: {} (handler={} ticks={} mascara_despues=0x{:x})", res, SIG_LAST.load(Ordering::SeqCst), dt, after);
+            println!("[TEST 1594] unexpected: {} (handler={} ticks={} mascara_after=0x{:x})", res, SIG_LAST.load(Ordering::SeqCst), dt, after);
         }
         }
 
@@ -285,9 +285,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_sendmmsg(-1, 0, 1, 0);
         if res == -9 {
-            println!("[TEST 1598] SIN-SUSTRATO (T-202): sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1598] NO-SUBSTRATE (T-202): sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1598] SIN-SUSTRATO (T-202): sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1598] NO-SUBSTRATE (T-202): sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -323,9 +323,9 @@ pub(crate) fn run() {
         let tid_ok = portix_rt::syscall::sys_set_tid_address(&mut tid) == portix_rt::syscall::sys_getpid() as i32;
 
         if shm_ok && sem_ok && tid_ok {
-            println!("[TEST 1600] SIN-SUSTRATO (T-101): shmget, shmat, shmdt, shmctl y mas (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1600] NO-SUBSTRATE (T-101): shmget, shmat, shmdt, shmctl y mas (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1600] SIN-SUSTRATO (T-101): shmget, shmat, shmdt, shmctl y mas (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1600] NO-SUBSTRATE (T-101): shmget, shmat, shmdt, shmctl y mas (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -334,10 +334,10 @@ pub(crate) fn run() {
         let mut params = portix_rt::syscall::IoUringParams::default();
         let ring_fd = portix_rt::syscall::sys_io_uring_setup(32, &mut params);
         if ring_fd >= 0 && params.sq_entries == 32 && params.cq_entries == 64 {
-            println!("[TEST 1601] SIN-SUSTRATO (T-195): io_uring_setup Valid Setup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1601] NO-SUBSTRATE (T-195): io_uring_setup Valid Setup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
             let _ = portix_rt::syscall::sys_close(ring_fd);
         } else {
-            println!("[TEST 1601] SIN-SUSTRATO (T-195): io_uring_setup Valid Setup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
+            println!("[TEST 1601] NO-SUBSTRATE (T-195): io_uring_setup Valid Setup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
         }
         }
 
@@ -350,9 +350,9 @@ pub(crate) fn run() {
         } else { -1 };
         if ring_fd >= 0 { let _ = portix_rt::syscall::sys_close(ring_fd); }
         if res == 2 {
-            println!("[TEST 1602] SIN-SUSTRATO (T-195): io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1602] NO-SUBSTRATE (T-195): io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1602] SIN-SUSTRATO (T-195): io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1602] NO-SUBSTRATE (T-195): io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -365,9 +365,9 @@ pub(crate) fn run() {
         } else { -1 };
         if ring_fd >= 0 { let _ = portix_rt::syscall::sys_close(ring_fd); }
         if res == 0 {
-            println!("[TEST 1603] SIN-SUSTRATO (T-195): io_uring_register Config (sys_io_uring_enter, sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1603] NO-SUBSTRATE (T-195): io_uring_register Config (sys_io_uring_enter, sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1603] SIN-SUSTRATO (T-195): io_uring_register Config (sys_io_uring_enter, sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1603] NO-SUBSTRATE (T-195): io_uring_register Config (sys_io_uring_enter, sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -376,9 +376,9 @@ pub(crate) fn run() {
         let mut params = portix_rt::syscall::IoUringParams::default();
         let res = portix_rt::syscall::sys_io_uring_setup(0, &mut params);
         if res == -22 {
-            println!("[TEST 1604] SIN-SUSTRATO (T-195): io_uring_setup Zero Entries EINVAL (sys_io_uring_register, sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1604] NO-SUBSTRATE (T-195): io_uring_setup Zero Entries EINVAL (sys_io_uring_register, sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1604] SIN-SUSTRATO (T-195): io_uring_setup Zero Entries EINVAL (sys_io_uring_register, sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1604] NO-SUBSTRATE (T-195): io_uring_setup Zero Entries EINVAL (sys_io_uring_register, sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -386,9 +386,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_io_uring_enter(-1, 1, 0, 0, core::ptr::null());
         if res == -9 {
-            println!("[TEST 1605] SIN-SUSTRATO (T-195): io_uring_enter Bad FD EBADF (sys_io_uring_register, sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1605] NO-SUBSTRATE (T-195): io_uring_enter Bad FD EBADF (sys_io_uring_register, sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1605] SIN-SUSTRATO (T-195): io_uring_enter Bad FD EBADF (sys_io_uring_register, sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1605] NO-SUBSTRATE (T-195): io_uring_enter Bad FD EBADF (sys_io_uring_register, sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -401,9 +401,9 @@ pub(crate) fn run() {
         } else { -1 };
         if ring_fd >= 0 { let _ = portix_rt::syscall::sys_close(ring_fd); }
         if res == -22 {
-            println!("[TEST 1606] SIN-SUSTRATO (T-195): io_uring_register Bad Opcode EINVAL (sys_io_uring_setup, sys_io_uring_enter, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1606] NO-SUBSTRATE (T-195): io_uring_register Bad Opcode EINVAL (sys_io_uring_setup, sys_io_uring_enter, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1606] SIN-SUSTRATO (T-195): io_uring_register Bad Opcode EINVAL (sys_io_uring_setup, sys_io_uring_enter, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1606] NO-SUBSTRATE (T-195): io_uring_register Bad Opcode EINVAL (sys_io_uring_setup, sys_io_uring_enter, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -412,9 +412,9 @@ pub(crate) fn run() {
         let mut rseq_struct = [0u8; 32];
         let res = portix_rt::syscall::sys_rseq(rseq_struct.as_mut_ptr() as *mut portix_rt::syscall::Rseq, 32, 0, 0);
         if res == 0 {
-            println!("[TEST 1607] SIN-SUSTRATO (T-202): rseq Valid Registration (sys_io_uring_register, sys_io_uring_setup, sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1607] NO-SUBSTRATE (T-202): rseq Valid Registration (sys_io_uring_register, sys_io_uring_setup, sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1607] SIN-SUSTRATO (T-202): rseq Valid Registration (sys_io_uring_register, sys_io_uring_setup, sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1607] NO-SUBSTRATE (T-202): rseq Valid Registration (sys_io_uring_register, sys_io_uring_setup, sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -423,9 +423,9 @@ pub(crate) fn run() {
         let mut rseq_struct = [0u8; 32];
         let res = portix_rt::syscall::sys_rseq(rseq_struct.as_mut_ptr() as *mut portix_rt::syscall::Rseq, 16, 0, 0);
         if res == -22 {
-            println!("[TEST 1608] SIN-SUSTRATO (T-202): rseq Bad Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1608] NO-SUBSTRATE (T-202): rseq Bad Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1608] SIN-SUSTRATO (T-202): rseq Bad Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1608] NO-SUBSTRATE (T-202): rseq Bad Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -674,9 +674,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_kexec_load(0, 0, core::ptr::null(), 0);
         if res == 0 {
-            println!("[TEST 1631] SIN-SUSTRATO (T-199): kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1631] NO-SUBSTRATE (T-199): kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1631] SIN-SUSTRATO (T-199): kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1631] NO-SUBSTRATE (T-199): kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -684,9 +684,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_kexec_load(0, 32, core::ptr::null(), 0);
         if res == -22 {
-            println!("[TEST 1632] SIN-SUSTRATO (T-199): kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1632] NO-SUBSTRATE (T-199): kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1632] SIN-SUSTRATO (T-199): kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1632] NO-SUBSTRATE (T-199): kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -694,9 +694,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_kexec_file_load(-1, -1, 0, core::ptr::null(), 0);
         if res == -9 {
-            println!("[TEST 1633] SIN-SUSTRATO (T-199): kexec_file_load Bad FD EBADF (sys_kexec_load, sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1633] NO-SUBSTRATE (T-199): kexec_file_load Bad FD EBADF (sys_kexec_load, sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1633] SIN-SUSTRATO (T-199): kexec_file_load Bad FD EBADF (sys_kexec_load, sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1633] NO-SUBSTRATE (T-199): kexec_file_load Bad FD EBADF (sys_kexec_load, sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 

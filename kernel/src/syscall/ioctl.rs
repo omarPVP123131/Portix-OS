@@ -29,7 +29,7 @@ pub(super) fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
         Some(e) => e,
         None => return -9,
     };
-    // [HITO2-DIAG] TODO ioctl sobre Null (/dev/udmabuf comparte tipo con
+    // [MILESTONE2-DIAG] TODO ioctl sobre Null (/dev/udmabuf comparte tipo con
     // /dev/null): el guard solo capturaba UDMABUF_CREATE (0x7542) y en
     // v46+ hubo 0 llamadas — ver qué cmd real hace Mesa tras el open.
     if let process::FdType::Device(info) = &entry.fd_type {
@@ -50,7 +50,7 @@ pub(super) fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
         }
     }
 
-    // [HITO2] /dev/udmabuf: UDMABUF_CREATE devuelve el NUEVO fd como valor
+    // [MILESTONE2] /dev/udmabuf: UDMABUF_CREATE devuelve el NUEVO fd como valor
     // del ioctl (asi lo hace el driver real de Linux). El stub anterior caia
     // en el default del match (-EINVAL) y Mesa (libgallium), que sondea
     // /dev/udmabuf al iniciar junto a /proc/stat, desreferenciaba el

@@ -147,7 +147,7 @@ pub fn get_tracer_report() -> String {
     out.push_str("    schedule_tick             : muestreo del planificador (100 Hz)\n");
     out.push_str("    Medida                    : rdtsc antes/despues del despacho, sin bloqueos\n");
 
-    out.push_str("\n[DEVSUITE-OPERATIVO] Trazador de syscalls con TSC operativo.\n");
+    out.push_str("\n[DEVSUITE-OPERATIONAL] Trazador de syscalls con TSC operativo.\n");
     out
 }
 
@@ -256,7 +256,7 @@ pub fn get_profiler_report() -> String {
     out.push_str("    funciones : atribucion con la tabla .symtab del ELF (/proc/<pid>/symbols)\n");
     out.push_str("    Ring 3    : solo las muestras de usuario pueden nombrar funciones del ELF\n");
 
-    out.push_str("\n[DEVSUITE-OPERATIVO] Profiler de CPU por proceso operativo.\n");
+    out.push_str("\n[DEVSUITE-OPERATIONAL] Profiler de CPU por proceso operativo.\n");
     out
 }
 
@@ -278,6 +278,6 @@ pub fn get_dbg_report() -> String {
     out.push_str("    profiler on | profiler off: controla el muestreo de CPU\n");
     out.push_str("    profiler                  : tabla de perfiles por proceso\n");
     out.push_str("    /bin/dbg <pid> [accion]   : depurador de Ring 3 (shell, maps, mem, syscalls)\n");
-    out.push_str("\n[DEVSUITE-OPERATIVO] Canal de depuracion del kernel operativo.\n");
+    out.push_str("\n[DEVSUITE-OPERATIONAL] Canal de depuracion del kernel operativo.\n");
     out
 }

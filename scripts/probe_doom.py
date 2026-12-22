@@ -16,7 +16,7 @@ Esta sonda hace lo mismo que haría el usuario, sobre la imagen recién construi
      entregadas por el compositor (clic, q, q, Enter, y), se sale por el menú «Quit Game» y el
      proceso termina con estado 0 ([WM-DOOM] terminado ... status=0).
 
-Nada se da por bueno sin su medición impresa ([MEDICION n]); un fallo sale con != 0.
+Nada se da por bueno sin su medición impresa ([MEASURE n]); un fallo sale con != 0.
 Con KVM (la CI) tarda unos minutos; con TCG, bastante más.
 
     python3 scripts/probe_doom.py --img build/dist/portix.img --cache-local --evidence build/sonda-doom
@@ -96,7 +96,7 @@ def main() -> int:
     os.environ.pop("PORTIX_KEEP_IMG", None)
     evid = args.evidence.resolve()
     evid.mkdir(parents=True, exist_ok=True)
-    serial_path = evid / "SONDA-DOOM.serial.log"
+    serial_path = evid / "PROBE-DOOM.serial.log"
 
     r = None
     v: dict[str, bool] = {}
@@ -132,11 +132,11 @@ def main() -> int:
         close_session_wm(r, idx)
         with r.log_lock:
             t1 = clean_noise(r.log[idx:])
-        v["1_icono_sin_doom"] = (bool(warning) and DOOM_BIN in t1 and PKGS_DOOM in t1
+        v["1_icon_without_doom"] = (bool(warning) and DOOM_BIN in t1 and PKGS_DOOM in t1
                                  and PKGS_DOOM_GL in t1)
-        print(f"[MEDICION 1] icono_sin_doom={v['1_icono_sin_doom']}", flush=True)
-        if not v["1_icono_sin_doom"]:
-            print("[DIAG ICONO SIN DOOM]\n" + t1[-2500:], flush=True)
+        print(f"[MEASURE 1] icon_without_doom={v['1_icon_without_doom']}", flush=True)
+        if not v["1_icon_without_doom"]:
+            print("[DIAG ICON WITHOUT DOOM]\n" + t1[-2500:], flush=True)
 
         # ── 2. pkg deb-add chocolate-doom freedoom ───────────────────────────
         t0 = time.monotonic()
@@ -146,12 +146,12 @@ def main() -> int:
                                            args.install_timeout)
         dt_inst = time.monotonic() - t0
         t_ls = run_wait(r, f"run /bin/busybox ls -l {DOOM_BIN} /usr/share/games/doom/ {' '.join(LIBS_GL)}", 30)
-        v["2_instalado_dentro"] = (inst and inst_gl and DOOM_BIN in t_ls and "freedoom1.wad" in t_ls
+        v["2_installed_inside"] = (inst and inst_gl and DOOM_BIN in t_ls and "freedoom1.wad" in t_ls
                                    and "freedoom2.wad" in t_ls and all(l in t_ls for l in LIBS_GL)
                                    and "No such file" not in t_ls)
-        print(f"[MEDICION 2] instalado_dentro={v['2_instalado_dentro']} ({dt_inst:.0f}s)", flush=True)
-        if not v["2_instalado_dentro"]:
-            print("[DIAG INSTALACION]\n" + t_ls[-2000:], flush=True)
+        print(f"[MEASURE 2] installed_inside={v['2_installed_inside']} ({dt_inst:.0f}s)", flush=True)
+        if not v["2_installed_inside"]:
+            print("[DIAG INSTALL]\n" + t_ls[-2000:], flush=True)
             return 2
 
         # ── 3. Timedemo bajo portix-wm: frame, captura y fps ────────────────
@@ -174,7 +174,7 @@ def main() -> int:
                 print("  " + line.strip()[:200], flush=True)
         v["3_timedemo"] = bool(frame) and snap and bool(end_demo) and res is not None and res[0] > 0
         detail = f"gametics={res[0]} realtics={res[1]} fps={res[2]:.1f}" if res else "sin resultado"
-        print(f"[MEDICION 3] timedemo={v['3_timedemo']} frame={bool(frame)} captura={snap} {detail}",
+        print(f"[MEASURE 3] timedemo={v['3_timedemo']} frame={bool(frame)} captura={snap} {detail}",
               flush=True)
         if not v["3_timedemo"]:
             print("[DIAG TIMEDEMO]\n" + t3[-4000:], flush=True)
@@ -199,7 +199,7 @@ def main() -> int:
             if geo:
                 x, y, w, h = geo
                 box = (x + 2, y + 30, max(1, w - 4), max(1, h - 32))  # superficie, sin marco
-            a, b = evid / "DOOM-ESCRITORIO.png", evid / "DOOM-ESCRITORIO-2.png"
+            a, b = evid / "DOOM-DESKTOP.png", evid / "DOOM-DESKTOP-2.png"
             snap_a = capture_png(r, a)
             time.sleep(3.0)
             snap_b = capture_png(r, b)
@@ -207,7 +207,7 @@ def main() -> int:
                 colors = different_colors(a, box=box)
                 changes = different_pixels(a, b, box)
                 painting = (colors or 0) >= MIN_COLORS and (changes or 0) >= MIN_CHANGED_PIXELS
-        print(f"[INFO] ventana DOOM caja={box} colores={colors} pixeles_cambiados={changes}", flush=True)
+        print(f"[INFO] ventana DOOM caja={box} colores={colors} pixels_changed={changes}", flush=True)
 
         finished, state = False, None
         if frame4 and box:
@@ -232,19 +232,19 @@ def main() -> int:
         close_session_wm(r, idx, timeout=60)
         with r.log_lock:
             t4 = clean_noise(r.log[idx:])
-        v["4a_icono_lanza_y_pinta"] = bool(launched) and bool(frame4) and painting
-        v["4b_teclas_y_salida_limpia"] = bool(finished) and state == 0
-        print(f"[MEDICION 4a] icono_lanza_y_pinta={v['4a_icono_lanza_y_pinta']} frame={bool(frame4)} "
-              f"colores={colors} pixeles_cambiados={changes}", flush=True)
-        print(f"[MEDICION 4b] teclas_y_salida_limpia={v['4b_teclas_y_salida_limpia']} status={state}",
+        v["icon_launches_and_paints"] = bool(launched) and bool(frame4) and painting
+        v["keys_and_clean_output"] = bool(finished) and state == 0
+        print(f"[MEASURE 4a] icon_launches_y_paints={v['icon_launches_and_paints']} frame={bool(frame4)} "
+              f"colores={colors} pixels_changed={changes}", flush=True)
+        print(f"[MEASURE 4b] keys_y_output_clean={v['keys_and_clean_output']} status={state}",
               flush=True)
-        if not (v["4a_icono_lanza_y_pinta"] and v["4b_teclas_y_salida_limpia"]):
-            print("[DIAG ICONO CON DOOM]\n" + t4[-3500:], flush=True)
+        if not (v["icon_launches_and_paints"] and v["keys_and_clean_output"]):
+            print("[DIAG ICON WITH DOOM]\n" + t4[-3500:], flush=True)
 
         with r.log_lock:
             serial_path.write_text(r.log, encoding="utf-8", errors="replace")
         summary = " ".join(f"{k}={val}" for k, val in v.items())
-        print(f"[RESUMEN DOOM] {summary}" + (f" fps={res[2]:.1f}" if res else ""), flush=True)
+        print(f"[SUMMARY DOOM] {summary}" + (f" fps={res[2]:.1f}" if res else ""), flush=True)
         return 0 if all(v.values()) else 3
     finally:
         if r is not None:

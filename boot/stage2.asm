@@ -93,7 +93,7 @@ BOOTINFO_RANGES_COUNT    equ 7
 BOOTINFO_FW_OFFSET       equ 0x1A00
 BOOTINFO_FW_ENTRY_SIZE   equ 24
 BOOTINFO_FW_COUNT        equ 0
-; [ISO-RAIZ] Tabla de módulos (una entrada de 32 bytes: base, longitud, tipo,
+; [ISO-ROOT] Tabla de módulos (una entrada de 32 bytes: base, longitud, tipo,
 ; flags, reservado). Mismo tamaño total que el cargador UEFI (0x1B00).
 BOOTINFO_MOD_OFFSET      equ 0x1A80
 BOOTINFO_MOD_ENTRY_SIZE  equ 32
@@ -101,7 +101,7 @@ BOOTINFO_TOTAL_SIZE      equ 0x1B00
 MODULE_ROOTFS            equ 1
 BI_FLAG_MODULES          equ 0x00000100
 
-; [ISO-RAIZ] Raíz ext2 empaquetada (blob PXRDISK1) que sigue al núcleo dentro
+; [ISO-ROOT] Raíz ext2 empaquetada (blob PXRDISK1) que sigue al núcleo dentro
 ; de boot_cd.img. Se copia aquí: tras el back buffer del núcleo (0x5000000 +
 ; 3 MiB) y dentro del mapa físico directo de 1 GiB. El núcleo lo recibe como
 ; módulo MODULE_ROOTFS en el bootinfo y lo excluye del asignador de marcos.

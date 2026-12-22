@@ -17,14 +17,14 @@ _INSTALLED = re.compile(
 )
 _COMPLETED_PLAN = re.compile(r"(?m)^\[DEB-OK\] instalados: ([^\n]+)$")
 _COUNTER = re.compile(
-    r"(?m)^mmap_fichero_perezoso: tramos_vivos (\d+) registrados (\d+) "
+    r"(?m)^mmap_lazy_file: spans_alive (\d+) registrados (\d+) "
     # [T-179] Desde f6dfa29 la línea sigue con los dos contadores de rellenos.
-    r"paginas_desde_fichero (\d+) bytes (\d+)"
-    r"(?: rellenos_fallidos \d+ rellenos_aplazados \d+)?[ \t]*$"
+    r"pages_from_file (\d+) bytes (\d+)"
+    r"(?: fills_failed \d+ fills_deferred \d+)?[ \t]*$"
 )
 _LAZY = re.compile(r"\[SYS\] MMAP perezoso addr=0x[0-9A-Fa-f]+ pages=(\d+) prot=\d+ fd=\d+")
 _EAGER = re.compile(r"\[SYS\] MMAP addr=0x[0-9A-Fa-f]+ pages=(\d+) fd=\d+")
-_IRQ = re.compile(r"(?m)^irq0_perdidos: (\d+) irq0_peor_hueco_us: (\d+) irq0_sitio: pid (\d+) syscall (\d+) rip (0x[0-9a-fA-F]+)[ \t]*$")
+_IRQ = re.compile(r"(?m)^irq0_lost: (\d+) irq0_worst_gap_us: (\d+) irq0_spot: pid (\d+) syscall (\d+) rip (0x[0-9a-fA-F]+)[ \t]*$")
 
 
 def verify_libstdcpp(serial):

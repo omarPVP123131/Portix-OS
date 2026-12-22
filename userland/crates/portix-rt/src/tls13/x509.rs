@@ -222,7 +222,7 @@ pub fn verify_signature(child: &Certificate, issuer: &Certificate) -> Result<(),
         (PublicKey::EcP384(k), SigAlg::EcdsaSha384) => if k.verify_der(&crate::tls13::crypto::sha384(&child.tbs), &child.signature) { Ok(()) } else { Err("firma ECDSA P-384 invalida") },
         (PublicKey::EcP384(k), SigAlg::EcdsaSha256) => if k.verify_der(&crate::tls::sha256(&child.tbs), &child.signature) { Ok(()) } else { Err("firma ECDSA P-384/SHA-256 invalida") },
         (PublicKey::Ed25519(k), SigAlg::Ed25519) => if k.verify(&child.tbs, &child.signature) { Ok(()) } else { Err("firma Ed25519 invalida") },
-        (PublicKey::EcOther, _) => Err("[TLS-SIG-ALG-NO-SOPORTADO] curva EC del emisor distinta de P-256/P-384"),
+        (PublicKey::EcOther, _) => Err("[TLS-SIG-ALG-UNSUPPORTED] curva EC del emisor distinta de P-256/P-384"),
         (PublicKey::Rsa(_), SigAlg::EcdsaSha256) | (PublicKey::Rsa(_), SigAlg::EcdsaSha384) => Err("firma ECDSA con clave RSA: incoherente"),
         _ => Err("algoritmo de firma desconocido"),
     }

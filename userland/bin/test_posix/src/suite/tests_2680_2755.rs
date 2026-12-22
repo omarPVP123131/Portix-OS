@@ -369,14 +369,14 @@ pub(crate) fn run() {
         // [T-004] Antes bastaba con que existieran dos stubs de 512 B. Ahora se exige que
         // /lib64/ld-linux-x86-64.so.2 (el de Debian, instalado por `pkg deb-add`) sea un
         // ELF64 ET_DYN x86-64 de verdad y que libc.so.6 de glibc esté en el FHS de Debian.
-        // Si glibc no está instalada la prueba queda PENDIENTE (fuera del cómputo), no PASS.
+        // Si glibc no está instalada la prueba queda PENDING (fuera del cómputo), no PASS.
         let mut cab = [0u8; 64];
         let n = match portix_rt::File::open("/lib64/ld-linux-x86-64.so.2", portix_rt::O_RDONLY) {
             Ok(f) => f.read(&mut cab).unwrap_or(0),
             Err(_) => 0,
         };
         if n == 0 {
-            println!("[TEST 2718] PENDIENTE: glibc no instalada en esta imagen (/lib64/ld-linux-x86-64.so.2 ausente); se verifica tras `pkg deb-add libc6`");
+            println!("[TEST 2718] PENDING: glibc no instalada en esta imagen (/lib64/ld-linux-x86-64.so.2 ausente); se verifica tras `pkg deb-add libc6`");
         } else {
             let magic = n >= 64 && &cab[0..4] == b"\x7fELF" && cab[4] == 2 && cab[5] == 1;
             let et_dyn = u16::from_le_bytes([cab[16], cab[17]]) == 3;
@@ -609,7 +609,7 @@ pub(crate) fn run() {
             mremap_moved = ret_remap as usize;
             println!("[TEST 2739] syscall sys_mremap page expansion and memory remapping (MREMAP_MAYMOVE) verified");
         } else {
-            println!("[TEST 2739] mremap expand failed: region={:#x} ret={} datos_conservados={}", old_addr, ret_remap, keeps);
+            println!("[TEST 2739] mremap expand failed: region={:#x} ret={} data_conservados={}", old_addr, ret_remap, keeps);
         }
     }
 
@@ -653,7 +653,7 @@ pub(crate) fn run() {
         if failures == 0 {
             println!("[TEST 2743] CR0.WP: read de /dev/zero del hijo sobre una pagina COW compartida rompe la copia; el hijo ve los ceros y el padre conserva sus 0x11");
         } else {
-            println!("[TEST 2743] FAIL: fallos_sonda={:#x} (bits: 0 sin respuesta del hijo, 1 open de /dev/zero, 2 read no dio 256, 3 el hijo no ve ceros, 4 la pagina del padre cambio)", failures);
+            println!("[TEST 2743] FAIL: failures_probe={:#x} (bits: 0 sin respuesta del hijo, 1 open de /dev/zero, 2 read no dio 256, 3 el hijo no ve ceros, 4 la pagina del padre cambio)", failures);
         }
     }
 

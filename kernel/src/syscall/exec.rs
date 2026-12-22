@@ -144,7 +144,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
         return SyscallResult(-2i64 as u64, 0);
     };
 
-    // [HITO2] Shebang (#!): resolver la cadena de interpretes (max. 4 niveles)
+    // [MILESTONE2] Shebang (#!): resolver la cadena de interpretes (max. 4 niveles)
     // y recordar (interprete, arg-opcional) para reescribir argv mas abajo,
     // como hace Linux: [interp_final, optN, ..., interp1, opt1, script, args...]
     // [2.2.0] El guion va en argv tal como lo ve el proceso (sin su raíz).
@@ -232,7 +232,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
     const MAX_ENVP: usize = 1024;
     let mut argv_strs = copy_user_str_array(argv);
     let mut envp_strs = copy_user_str_array(envp);
-    // [HITO2] Reescritura de argv para shebang (ver cadena_interp arriba).
+    // [MILESTONE2] Reescritura de argv para shebang (ver cadena_interp arriba).
     if !interp_string.is_empty() {
         let mut new_value: alloc::vec::Vec<alloc::vec::Vec<u8>> = alloc::vec::Vec::new();
         new_value.push(interp_string[interp_string.len() - 1].0.clone());
@@ -466,7 +466,7 @@ pub(super) fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp:
         if close { process::fd_close(proc, i); }
     }
 
-    // [HITO2] POSIX: execve restablece a SIG_DFL los manejadores CAPTURADOS
+    // [MILESTONE2] POSIX: execve restablece a SIG_DFL los manejadores CAPTURADOS
     // (los ignorados SIG_IGN y la mascara de bloqueo se conservan). Sin esto
     // un hijo heredaba el handler SIGCHLD del padre (p. ej. busybox sh) en
     // una direccion de la imagen vieja y el padre moria con #PF al salir el hijo.

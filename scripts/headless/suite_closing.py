@@ -16,7 +16,7 @@ class ClosingSuiteMixin:
         print("\n[*] Kernel Memory Integrity & Silent Fault Scan:")
         # [T-025 E3a] tras TODA la suite (miles de syscalls, señales, hilos, excepciones, reinicios) el
         # contador de lecturas con GS inválido sigue a cero: ningún camino rompió el invariante swapgs.
-        self.execute_and_verify("cat /proc/smp", "gs_invalido: 0 ", "T-025 E3a: invariante swapgs/GS por CPU intacto al final de la suite (gs_invalido: 0)", timeout=5.0)
+        self.execute_and_verify("cat /proc/smp", "gs_invalid: 0 ", "T-025 E3a: invariante swapgs/GS por CPU intacto al final de la suite (gs_invalid: 0)", timeout=5.0)
         self._check_whole_serial_lines()
         # Un #PF no es una anomalía por sí mismo: la suite provoca fallos de
         # página a propósito (copy-on-write, paginación por demanda, swap-in) y
@@ -110,9 +110,9 @@ class ClosingSuiteMixin:
 
         # ── PRUEBA NEGATIVA DE SILICIO ─────────────────────────────────────
         # Se arranca OTRA vez, ahora SIN los dispositivos: el kernel debe
-        # declarar [SILICIO-AUSENTE] y no puede imprimir ningún [SILICIO-PASS].
+        # declarar [SILICON-ABSENT] y no puede imprimir ningún [SILICON-PASS].
         # Así un "PASS" sin hardware es imposible.
-        negative_label = "Silicio negativo: [SILICIO-AUSENTE] sin hardware (sin PASS falso)"
+        negative_label = "Silicio negativo: [SILICON-ABSENT] sin hardware (sin PASS falso)"
         print(f"\n[*] Prueba negativa de silicio (arranque sin NVMe/SATA/USB/HDA):")
         no_hw = None
         try:
@@ -121,23 +121,23 @@ class ClosingSuiteMixin:
             no_hw = PortixHeadlessRunner(self._img_original, is_iso=self.is_iso,
                                           timeout=self.timeout, verbose=False, silicon=False, keep=False)
             no_hw.start_qemu()
-            # [CICLO 50] se espera al VEREDICTO ([SILICIO-AUSENTE] o [SILICIO-PASS]), no a la cabecera
-            # "[SILICIO] =====": con la VM principal aun viva, 2 s tras la cabecera no bastaban (carrera).
+            # [CICLO 50] se espera al VEREDICTO ([SILICON-ABSENT] o [SILICON-PASS]), no a la cabecera
+            # "[SILICON] =====": con la VM principal aun viva, 2 s tras la cabecera no bastaban (carrera).
             t_lim = time.monotonic() + 120.0
             while time.monotonic() < t_lim:
                 with no_hw.log_lock:
                     log_neg = no_hw.log
-                if "[SILICIO-AUSENTE]" in log_neg or "[SILICIO-PASS]" in log_neg:
+                if "[SILICON-ABSENT]" in log_neg or "[SILICON-PASS]" in log_neg:
                     break
                 time.sleep(0.5)
             time.sleep(1.0)
             with no_hw.log_lock:
                 log_neg = no_hw.log
             rc_neg = no_hw.proc.poll() if getattr(no_hw, "proc", None) else "sin-proceso"
-            if not (("[SILICIO-AUSENTE]" in log_neg) and ("[SILICIO-PASS]" not in log_neg)):
+            if not (("[SILICON-ABSENT]" in log_neg) and ("[SILICON-PASS]" not in log_neg)):
                 print(f"    [DEBUG FAIL LOG]: qemu rc={rc_neg} bytes={len(log_neg)} cola={log_neg[-1200:]!r}")
             no_hw.close()
-            ok_neg = ("[SILICIO-AUSENTE]" in log_neg) and ("[SILICIO-PASS]" not in log_neg)
+            ok_neg = ("[SILICON-ABSENT]" in log_neg) and ("[SILICON-PASS]" not in log_neg)
         except Exception as exc:
             print(f"    --> excepción en la prueba negativa: {exc}")
             ok_neg = False
@@ -191,14 +191,14 @@ class ClosingSuiteMixin:
             _secc = lambda k: _re.sub(r"\x1b\[[0-9;]*m", "", self.section_of.get(k, "")).strip().removeprefix("[*] Validating ").rstrip(":")
             with open("build/resultados.json.tmp", "w", encoding="utf-8") as f:
                 _json.dump({
-                    "modo": "rapida" if self.quick else ("trozo" if self.chunk else ("solo" if self.only else "completa")),
-                    "trozo": self.chunk,
+                    "mode": "quick" if self.quick else ("chunk" if self.chunk else ("solo" if self.only else "completa")),
+                    "chunk": self.chunk,
                     "solo": self.only or [],
                     "total": len(self.results),
-                    "pasan": sum(1 for v in self.results.values() if v),
-                    "omitidas": self.omitidas,
+                    "passing": sum(1 for v in self.results.values() if v),
+                    "skipped": self.omitidas,
                     "pendientes": len(getattr(self, "pending", [])),
-                    "comprobaciones": [{"nombre": k, "ok": bool(v), "seccion": _secc(k)} for k, v in self.results.items()],
+                    "checks": [{"name": k, "ok": bool(v), "section": _secc(k)} for k, v in self.results.items()],
                 }, f, ensure_ascii=False, indent=0)
             os.replace("build/resultados.json.tmp", "build/resultados.json")  # nunca a medias
         except Exception as exc:
@@ -226,7 +226,7 @@ class ClosingSuiteMixin:
             print(f"  {YELLOW}--only {','.join(self.only)}: {self.omitidas} comprobaciones OMITIDAS. Resultado parcial, NO certificable: la suite completa es obligatoria antes de cerrar.{RESET}")
         _pend = len(getattr(self, "pending", []))
         if _pend:
-            print(f"  {YELLOW}PENDIENTES (no verificadas, fuera del computo): {_pend}{RESET}  -> ver [TEST n] PENDIENTE/SIN-SUSTRATO/RESUMEN-DE-EPOCA en build/posix_log.txt")
+            print(f"  {YELLOW}PENDIENTES (no verificadas, fuera del computo): {_pend}{RESET}  -> ver [TEST n] PENDIENTE/NO-SUBSTRATE/EPOCH-SUMMARY en build/posix_log.txt")
             _d = ", ".join(f"{k}: {v}" for k, v in sorted(getattr(self, "pending_by_category", {}).items()))
             if _d: print(f"  {YELLOW}  desglose -> {_d}{RESET}")
         print(f"{BOLD}{CYAN}======================================================================{RESET}\n")

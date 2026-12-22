@@ -31,8 +31,8 @@ class DiagnosisTransportT024(unittest.TestCase):
             with contextlib.redirect_stdout(output):
                 runner._transport_diagnosis()
             text = output.getvalue()
-            self.assertIn("pipe_con_datos=si", text)
-            self.assertIn("[DEBUG LECTOR PILA]:", text)
+            self.assertIn("pipe_with_data=si", text)
+            self.assertIn("[DEBUG STACK READER]:", text)
             self.assertNotIn("no disponible", text)
             self.assertEqual(os.read(reader, 1), b"X")
         finally:
@@ -51,10 +51,10 @@ class DiagnosisTransportT024(unittest.TestCase):
         self.assertEqual(wall, 5.0)
         text = output.getvalue()
         self.assertIn("pared=5.000s", text)
-        self.assertIn("bytes_orden=3", text)
-        self.assertIn("lector_lecturas=+5", text)
-        self.assertIn("lector_bytes=+50", text)
-        self.assertIn("lector_edad=0.500s", text)
+        self.assertIn("bytes_command=3", text)
+        self.assertIn("reader_reads=+5", text)
+        self.assertIn("reader_bytes=+50", text)
+        self.assertIn("reader_age=0.500s", text)
 
     def test_telemetry_epoch_uses_last_value_of_this_command(self):
         runner = PortixHeadlessRunner.__new__(PortixHeadlessRunner)
@@ -64,7 +64,7 @@ class DiagnosisTransportT024(unittest.TestCase):
         with contextlib.redirect_stdout(output):
             runner._telemetria_t024_epoch(0, 1.25)
         self.assertIn("epoch=102", output.getvalue())
-        self.assertIn("accept_pared=1.250s", output.getvalue())
+        self.assertIn("accept_wall=1.250s", output.getvalue())
 
 
 if __name__ == "__main__":

@@ -50,9 +50,9 @@ impl XhciController {
         serial::write_hex(self.input_ctx.paddr as usize);
         serial::write_str(" ctx_out=");
         serial::write_hex(self.output_ctx.paddr as usize);
-        serial::write_str(" anillo_in=");
+        serial::write_str(" ring_in=");
         serial::write_hex(self.bulk_in_ring.paddr as usize);
-        serial::write_str(" anillo_out=");
+        serial::write_str(" ring_out=");
         serial::write_hex(self.bulk_out_ring.paddr as usize);
         serial::write_str(" datos=");
         serial::write_hex(self.data_buf.paddr as usize);
@@ -355,7 +355,7 @@ impl XhciController {
         out.push_str("╚══════════════════════════════════════════════════════════════════════╝\n\n");
         if !self.is_hardware_present {
             out.push_str("Estado de Silicio   : AUSENTE — ningún controlador xHCI respondió en el bus PCI\n");
-            out.push_str("[SILICIO-AUSENTE] No se emiten métricas de hardware inexistente.\n");
+            out.push_str("[SILICON-ABSENT] No se emiten métricas de hardware inexistente.\n");
             return out;
         }
         out.push_str(&format!("Estado de Silicio   : PRESENTE (MMIO=0x{:016x})\n", self.mmio_base));
@@ -393,15 +393,15 @@ impl XhciController {
                                   self.capacity_sectors, self.capacity_sectors * 512 / 1_048_576));
             out.push_str(&format!("Sectores Transferidos: {}\n", self.sectors_transferred));
             if self.round_trip_ok {
-                out.push_str(&format!("Ensayo de Silicio   : ESCRITURA+LECTURA verificada en el bloque {} [SILICIO-VERIFICADO]\n",
+                out.push_str(&format!("Ensayo de Silicio   : ESCRITURA+LECTURA verificada en el bloque {} [SILICON-VERIFIED]\n",
                                       self.round_trip_lba));
             }
         }
         // [Auditoria 12-11-2026] El PASS solo si hubo ensayo real sobre el dispositivo.
         if self.round_trip_ok {
-            out.push_str("\n[XHCI-OPERATIVO] Controlador xHCI operado por anillos TRB; ensayo superado.\n");
+            out.push_str("\n[XHCI-OPERATIONAL] Controlador xHCI operado por anillos TRB; ensayo superado.\n");
         } else {
-            out.push_str("\n[XHCI-NO-VERIFICADO] Controlador presente sin ensayo: no se afirma operativo.\n");
+            out.push_str("\n[XHCI-UNVERIFIED] Controlador presente sin ensayo: no se afirma operativo.\n");
         }
         out
     }

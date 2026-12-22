@@ -302,11 +302,11 @@ def main() -> int:
     try:
         result = execute(args)
     except Exception as e:
-        print(f"[T021-SONDA-ERROR] {e}", file=sys.stderr)
+        print(f"[T021-PROBE-ERROR] {e}", file=sys.stderr)
         return 2
     (args.work_dir / "resultado.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     print(json.dumps(result, indent=2, sort_keys=True))
-    print("[T021-SONDA-PASS]" if result.get("ok") else "[T021-SONDA-FAIL]")
+    print("[T021-PROBE-PASS]" if result.get("ok") else "[T021-PROBE-FAIL]")
     return 0 if result.get("ok") else 1
 
 

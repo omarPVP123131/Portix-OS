@@ -96,7 +96,7 @@ pub fn start_console(c: &mut Console) {
     conn.paint();
     c.present_full();
     *STATE.lock() = Some(conn);
-    crate::drivers::serial::write_str("[CONSOLA] consola de texto a pantalla completa: ");
+    crate::drivers::serial::write_str("[CONSOLE] consola de texto a pantalla completa: ");
     crate::drivers::serial::write_usize(cols);
     crate::drivers::serial::write_str("x");
     crate::drivers::serial::write_usize(rows);
@@ -177,7 +177,7 @@ pub fn hand_over_screen(pid: u64) {
         None => d[0] = pid,
     }
     if !GRAPHICS.swap(true, Ordering::AcqRel) {
-        crate::drivers::serial::write_str("[CONSOLA] pantalla en modo grafico (pid ");
+        crate::drivers::serial::write_str("[CONSOLE] pantalla en modo grafico (pid ");
         crate::drivers::serial::write_usize(pid as usize);
         crate::drivers::serial::write_str(")\n");
     }
@@ -196,7 +196,7 @@ pub fn release_screen(pid: u64) {
     if !remaining && GRAPHICS.swap(false, Ordering::AcqRel) {
         RETURNS_TO_TEXT.fetch_add(1, Ordering::AcqRel);
         PENDING.store(true, Ordering::Release);
-        crate::drivers::serial::write_str("[CONSOLA] pantalla de vuelta en modo texto\n");
+        crate::drivers::serial::write_str("[CONSOLE] pantalla de vuelta en modo texto\n");
     }
 }
 

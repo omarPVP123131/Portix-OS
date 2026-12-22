@@ -13,7 +13,7 @@ PYTHON = sys.executable
 CHECKS = [
     ("Pruebas unitarias del anfitrión", [PYTHON, "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py"]),
     ("Auditoría estricta de test_posix", [PYTHON, "scripts/audit_tests.py", "--strict"]),
-    ("Cada SIN-SUSTRATO de test_posix con un ticket abierto", [PYTHON, "scripts/check_no_substrate.py"]),
+    ("Cada NO-SUBSTRATE de test_posix con un ticket abierto", [PYTHON, "scripts/check_no_substrate.py"]),
     ("Estructura y enlaces del changelog", [PYTHON, "scripts/check_changelog.py"]),
     ("Enlaces de la documentación", [PYTHON, "scripts/check_links.py"]),
     ("Sellos de versión en el código", [PYTHON, "scripts/bump_version.py", "--check"]),

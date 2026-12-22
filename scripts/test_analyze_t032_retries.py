@@ -34,9 +34,9 @@ class Reintentos(unittest.TestCase):
             "ide_reset IDEstate 0x100\n"]
         r = a.analyze(lines)
         self.assertTrue(r["cobertura"])
-        self.assertFalse(r["reset_antes_identify"])
-        self.assertFalse(r["identify_apunta_a_master_inicial"])
-        self.assertEqual(r["muestra_intentos"][0]["estado_alt_despues"], "0x00")
+        self.assertFalse(r["reset_before_identify"])
+        self.assertFalse(r["identify_points_to_initial_master"])
+        self.assertEqual(r["sample_attempts"][0]["state_alt_after"], "0x00")
 
     def test_retries_with_slave_before_of_identify_no_break_coverage(self):
         lines = start() + attempt("0xa0", "0x200", "0x200", "0x00")
@@ -46,31 +46,31 @@ class Reintentos(unittest.TestCase):
         lines += [port("ide_ioport_write", "0x1f7", "0xec"), cmd()]
         r = a.analyze(lines)
         self.assertTrue(r["cobertura"])
-        self.assertTrue(r["reset_antes_identify"])
-        self.assertTrue(r["identify_apunta_a_master_inicial"])
-        self.assertEqual((r["intentos_antes_identify"], r["intentos_a0"], r["intentos_b0"]), (3, 2, 1))
-        self.assertEqual(r["intentos_antes_reset_master"], 2)
+        self.assertTrue(r["reset_before_identify"])
+        self.assertTrue(r["identify_points_to_initial_master"])
+        self.assertEqual((r["attempts_before_identify"], r["attempts_a0"], r["attempts_b0"]), (3, 2, 1))
+        self.assertEqual(r["attempts_before_reset_master"], 2)
 
     def test_without_identify_no_infers_success(self):
         r = a.analyze(start() + ["ide_reset IDEstate 0x100\n"])
         self.assertFalse(r["cobertura"])
-        self.assertIsNone(r["identify_apunta_a_master_inicial"])
-        self.assertIsNone(r["reset_antes_identify"])
+        self.assertIsNone(r["identify_points_to_initial_master"])
+        self.assertIsNone(r["reset_before_identify"])
 
     def test_other_bus_and_reset_foreign_no_count(self):
         lines = start() + ["ide_reset IDEstate 0x999\n", cmd("0x999", "0x999")]
         lines += attempt("0xa0", "0x200", "0x100", "0x50")
         lines += ["ide_reset IDEstate 0x100\n", port("ide_ioport_write", "0x1f7", "0xec"), cmd()]
         r = a.analyze(lines)
-        self.assertEqual(len(r["reset_master_lineas"]), 1)
-        self.assertTrue(r["identify_apunta_a_master_inicial"])
+        self.assertEqual(len(r["reset_master_lines"]), 1)
+        self.assertTrue(r["identify_points_to_initial_master"])
 
     def test_sample_bounded_without_lose_counts(self):
         lines = start()
         for _ in range(20): lines += attempt("0xa0", "0x200", "0x200", "0x00")
         r = a.analyze(lines)
-        self.assertEqual(r["intentos_antes_identify"], 20)
-        self.assertEqual(len(r["muestra_intentos"]), 16)
+        self.assertEqual(r["attempts_before_identify"], 20)
+        self.assertEqual(len(r["sample_attempts"]), 16)
 
     def test_gzip_truncated_no_accepts(self):
         with tempfile.TemporaryDirectory() as d:

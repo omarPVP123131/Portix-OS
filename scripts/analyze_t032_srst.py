@@ -28,30 +28,30 @@ def analyze(lines):
     second_master = False
     second_slave = False
     data = {
-        "bus_primario": None, "primer_master_state": None,
-        "srst_primario_linea": None, "reset_master_lineas": [],
-        "seleccion_master_linea": None, "state_antes_seleccion_master": None,
-        "state_despues_seleccion_master": None, "estado_alternativo_tras_seleccion": None,
-        "escritura_identify_master_linea": None, "ejecucion_identify_master_linea": None,
-        "state_identify_master": None, "seleccion_slave_linea": None,
-        "state_tras_seleccion_slave": None, "lineas_leidas": 0,
+        "bus_primary": None, "first_master_state": None,
+        "srst_primary_line": None, "reset_master_lines": [],
+        "select_master_line": None, "state_before_select_master": None,
+        "state_after_select_master": None, "state_alternate_after_select": None,
+        "write_identify_master_line": None, "run_identify_master_line": None,
+        "state_identify_master": None, "select_slave_line": None,
+        "state_after_select_slave": None, "lines_read": 0,
     }
     for n, line in enumerate(lines, 1):
-        data["lineas_leidas"] = n
+        data["lines_read"] = n
         reset = RESET.match(line)
-        if reset and phase == "segundo" and data["primer_master_state"] is not None:
-            if int(reset[1], 16) == int(data["primer_master_state"], 16):
-                data["reset_master_lineas"].append(n)
+        if reset and phase == "segundo" and data["first_master_state"] is not None:
+            if int(reset[1], 16) == int(data["first_master_state"], 16):
+                data["reset_master_lines"].append(n)
             continue
         if line.startswith("ide_bus_exec_cmd "):
             m = PATRON_EJEC.match(line)
             if not m or bus is None or int(m[1], 16) != bus or int(m[3], 16) != 0xec:
                 continue
-            if phase == "primero" and first_identify and data["primer_master_state"] is None:
-                data["primer_master_state"] = m[2]
-            elif phase == "segundo" and second_master and not second_slave and data["escritura_identify_master_linea"] is not None and data["state_identify_master"] is None:
+            if phase == "primero" and first_identify and data["first_master_state"] is None:
+                data["first_master_state"] = m[2]
+            elif phase == "segundo" and second_master and not second_slave and data["write_identify_master_line"] is not None and data["state_identify_master"] is None:
                 data["state_identify_master"] = m[2]
-                data["ejecucion_identify_master_linea"] = n
+                data["run_identify_master_line"] = n
             continue
         if not line.startswith(("ide_ctrl_write ", "ide_ioport_read ", "ide_ioport_write ", "ide_status_read ")):
             continue
@@ -62,14 +62,14 @@ def analyze(lines):
         if event == "ide_ctrl_write" and port == 0x3f6:
             if phase == "antes" and value == 0x04:
                 phase, bus = "primero", bus_event
-                data["bus_primario"] = f"0x{bus:x}"
+                data["bus_primary"] = f"0x{bus:x}"
             elif bus_event == bus and phase == "primero" and value == 0x00:
                 released = True
             elif bus_event == bus and phase == "primero" and value == 0x04:
                 phase = "entre"
             elif bus_event == bus and phase == "entre" and value == 0x06:
                 phase = "segundo"
-                data["srst_primario_linea"] = n
+                data["srst_primary_line"] = n
             continue
         if bus is None or bus_event != bus:
             continue
@@ -84,31 +84,31 @@ def analyze(lines):
             if event == "ide_ioport_write" and port == 0x1f6:
                 if value == 0xa0 and not second_master:
                     second_master = True
-                    data["seleccion_master_linea"] = n
-                    data["state_antes_seleccion_master"] = state
+                    data["select_master_line"] = n
+                    data["state_before_select_master"] = state
                 elif value == 0xb0 and second_master and not second_slave:
                     second_slave = True
-                    data["seleccion_slave_linea"] = n
-            elif event == "ide_status_read" and port == 0x3f6 and second_master and not second_slave and data["state_despues_seleccion_master"] is None:
-                data["state_despues_seleccion_master"] = state
-                data["estado_alternativo_tras_seleccion"] = f"0x{value:02x}"
-            elif event == "ide_ioport_write" and port == 0x1f7 and value == 0xec and second_master and not second_slave and data["escritura_identify_master_linea"] is None:
-                data["escritura_identify_master_linea"] = n
-            elif event == "ide_ioport_write" and port == 0x1f1 and second_slave and data["state_tras_seleccion_slave"] is None:
-                data["state_tras_seleccion_slave"] = state
-    master = data["primer_master_state"]
-    after = data["state_despues_seleccion_master"]
+                    data["select_slave_line"] = n
+            elif event == "ide_status_read" and port == 0x3f6 and second_master and not second_slave and data["state_after_select_master"] is None:
+                data["state_after_select_master"] = state
+                data["state_alternate_after_select"] = f"0x{value:02x}"
+            elif event == "ide_ioport_write" and port == 0x1f7 and value == 0xec and second_master and not second_slave and data["write_identify_master_line"] is None:
+                data["write_identify_master_line"] = n
+            elif event == "ide_ioport_write" and port == 0x1f1 and second_slave and data["state_after_select_slave"] is None:
+                data["state_after_select_slave"] = state
+    master = data["first_master_state"]
+    after = data["state_after_select_master"]
     command = data["state_identify_master"]
-    reset_first = next(iter(data["reset_master_lineas"]), None)
-    sel = data["seleccion_master_linea"]
-    ident = data["escritura_identify_master_linea"]
-    data["coincide_con_primer_master"] = (int(master, 16) == int(after, 16)) if master and after else None
-    data["identify_apunta_al_primer_master"] = (int(master, 16) == int(command, 16)) if master and command else None
-    data["reset_master_antes_de_seleccion"] = (reset_first < sel) if reset_first is not None and sel is not None else None
-    data["reset_master_antes_de_identify"] = (reset_first < ident) if reset_first is not None and ident is not None else None
-    data["cobertura"] = all((master, data["srst_primario_linea"], sel, after, ident,
-                              data["ejecucion_identify_master_linea"],
-                              data["seleccion_slave_linea"], data["state_tras_seleccion_slave"]))
+    reset_first = next(iter(data["reset_master_lines"]), None)
+    sel = data["select_master_line"]
+    ident = data["write_identify_master_line"]
+    data["matches_first_master"] = (int(master, 16) == int(after, 16)) if master and after else None
+    data["identify_points_first_master"] = (int(master, 16) == int(command, 16)) if master and command else None
+    data["reset_master_before_select"] = (reset_first < sel) if reset_first is not None and sel is not None else None
+    data["reset_master_before_identify"] = (reset_first < ident) if reset_first is not None and ident is not None else None
+    data["cobertura"] = all((master, data["srst_primary_line"], sel, after, ident,
+                              data["run_identify_master_line"],
+                              data["select_slave_line"], data["state_after_select_slave"]))
     return data
 
 

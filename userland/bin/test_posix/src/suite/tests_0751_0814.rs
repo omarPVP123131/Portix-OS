@@ -300,9 +300,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         fan_fd = portix_rt::syscall::sys_fanotify_init(portix_rt::FAN_CLOEXEC, 0);
         if fan_fd >= 0 {
-            println!("[TEST 779] SIN-SUSTRATO (T-197): sys_fanotify_init Instance Creation (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fan_fd);
+            println!("[TEST 779] NO-SUBSTRATE (T-197): sys_fanotify_init Instance Creation (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fan_fd);
         } else {
-            println!("[TEST 779] SIN-SUSTRATO (T-197): sys_fanotify_init Instance Creation (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fan_fd);
+            println!("[TEST 779] NO-SUBSTRATE (T-197): sys_fanotify_init Instance Creation (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fan_fd);
         }
     }
 
@@ -310,9 +310,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_fanotify_init(0x80000000, 0);
         if ret == -22 {
-            println!("[TEST 780] SIN-SUSTRATO (T-197): sys_fanotify_init Invalid Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 780] NO-SUBSTRATE (T-197): sys_fanotify_init Invalid Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 780] SIN-SUSTRATO (T-197): sys_fanotify_init Invalid Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 780] NO-SUBSTRATE (T-197): sys_fanotify_init Invalid Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -321,9 +321,9 @@ pub(crate) fn run(my_pid: u64) {
         let p = b"/etc\0";
         let ret = portix_rt::syscall::sys_fanotify_mark(fan_fd, portix_rt::FAN_MARK_ADD, portix_rt::FAN_ACCESS, -100, p.as_ptr());
         if ret == 0 {
-            println!("[TEST 781] SIN-SUSTRATO (T-197): sys_fanotify_mark Directory Access (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 781] NO-SUBSTRATE (T-197): sys_fanotify_mark Directory Access (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 781] SIN-SUSTRATO (T-197): sys_fanotify_mark Directory Access (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 781] NO-SUBSTRATE (T-197): sys_fanotify_mark Directory Access (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -332,9 +332,9 @@ pub(crate) fn run(my_pid: u64) {
         let p = b"/etc\0";
         let ret = portix_rt::syscall::sys_fanotify_mark(fan_fd, 0x800, portix_rt::FAN_ACCESS, -100, p.as_ptr());
         if ret == -22 {
-            println!("[TEST 782] SIN-SUSTRATO (T-197): sys_fanotify_mark Invalid Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 782] NO-SUBSTRATE (T-197): sys_fanotify_mark Invalid Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 782] SIN-SUSTRATO (T-197): sys_fanotify_mark Invalid Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 782] NO-SUBSTRATE (T-197): sys_fanotify_mark Invalid Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -343,9 +343,9 @@ pub(crate) fn run(my_pid: u64) {
         let p = b"/etc\0";
         let ret = portix_rt::syscall::sys_fanotify_mark(fan_fd, portix_rt::FAN_MARK_ADD, 0, -100, p.as_ptr());
         if ret == -22 {
-            println!("[TEST 783] SIN-SUSTRATO (T-197): sys_fanotify_mark Zero Mask EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 783] NO-SUBSTRATE (T-197): sys_fanotify_mark Zero Mask EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 783] SIN-SUSTRATO (T-197): sys_fanotify_mark Zero Mask EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 783] NO-SUBSTRATE (T-197): sys_fanotify_mark Zero Mask EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -354,9 +354,9 @@ pub(crate) fn run(my_pid: u64) {
         let p = b"/etc\0";
         let ret = portix_rt::syscall::sys_fanotify_mark(-1, portix_rt::FAN_MARK_ADD, portix_rt::FAN_ACCESS, -100, p.as_ptr());
         if ret == -9 {
-            println!("[TEST 784] SIN-SUSTRATO (T-197): sys_fanotify_mark Invalid FD EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 784] NO-SUBSTRATE (T-197): sys_fanotify_mark Invalid FD EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 784] SIN-SUSTRATO (T-197): sys_fanotify_mark Invalid FD EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 784] NO-SUBSTRATE (T-197): sys_fanotify_mark Invalid FD EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -365,9 +365,9 @@ pub(crate) fn run(my_pid: u64) {
         let p = b"/nonexistent_dir_path\0";
         let ret = portix_rt::syscall::sys_fanotify_mark(fan_fd, portix_rt::FAN_MARK_ADD, portix_rt::FAN_ACCESS, -100, p.as_ptr());
         if ret == -2 {
-            println!("[TEST 785] SIN-SUSTRATO (T-197): sys_fanotify_mark Nonexistent ENOENT (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 785] NO-SUBSTRATE (T-197): sys_fanotify_mark Nonexistent ENOENT (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 785] SIN-SUSTRATO (T-197): sys_fanotify_mark Nonexistent ENOENT (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 785] NO-SUBSTRATE (T-197): sys_fanotify_mark Nonexistent ENOENT (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
         let _ = portix_rt::syscall::sys_close(fan_fd);
     }
@@ -379,9 +379,9 @@ pub(crate) fn run(my_pid: u64) {
         let p = b"/etc/hostname\0";
         let ret = portix_rt::syscall::sys_name_to_handle_at(-100, p.as_ptr(), &mut f_handle, &mut mount_id, 0);
         if ret == 0 && f_handle.handle_bytes == 16 && f_handle.handle_type == 1 {
-            println!("[TEST 786] SIN-SUSTRATO (T-197): sys_name_to_handle_at Handle Generation (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", f_handle.handle_bytes, f_handle.handle_type);
+            println!("[TEST 786] NO-SUBSTRATE (T-197): sys_name_to_handle_at Handle Generation (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", f_handle.handle_bytes, f_handle.handle_type);
         } else {
-            println!("[TEST 786] SIN-SUSTRATO (T-197): sys_name_to_handle_at Handle Generation (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", ret, f_handle.handle_bytes);
+            println!("[TEST 786] NO-SUBSTRATE (T-197): sys_name_to_handle_at Handle Generation (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", ret, f_handle.handle_bytes);
         }
     }
 
@@ -391,9 +391,9 @@ pub(crate) fn run(my_pid: u64) {
         let mut h = portix_rt::FileHandle::default();
         let ret = portix_rt::syscall::sys_name_to_handle_at(-100, p.as_ptr(), &mut h, core::ptr::null_mut(), 0);
         if ret == -2 {
-            println!("[TEST 787] SIN-SUSTRATO (T-197): sys_name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 787] NO-SUBSTRATE (T-197): sys_name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 787] SIN-SUSTRATO (T-197): sys_name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 787] NO-SUBSTRATE (T-197): sys_name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -401,9 +401,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_name_to_handle_at(-100, core::ptr::null(), &mut f_handle, core::ptr::null_mut(), 0);
         if ret == -14 {
-            println!("[TEST 788] SIN-SUSTRATO (T-197): sys_name_to_handle_at Null EFAULT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 788] NO-SUBSTRATE (T-197): sys_name_to_handle_at Null EFAULT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 788] SIN-SUSTRATO (T-197): sys_name_to_handle_at Null EFAULT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 788] NO-SUBSTRATE (T-197): sys_name_to_handle_at Null EFAULT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -413,9 +413,9 @@ pub(crate) fn run(my_pid: u64) {
         let mut h = portix_rt::FileHandle::default();
         let ret = portix_rt::syscall::sys_name_to_handle_at(-100, p.as_ptr(), &mut h, core::ptr::null_mut(), 999);
         if ret == -22 {
-            println!("[TEST 789] SIN-SUSTRATO (T-197): sys_name_to_handle_at Invalid Flags EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 789] NO-SUBSTRATE (T-197): sys_name_to_handle_at Invalid Flags EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 789] SIN-SUSTRATO (T-197): sys_name_to_handle_at Invalid Flags EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 789] NO-SUBSTRATE (T-197): sys_name_to_handle_at Invalid Flags EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -427,12 +427,12 @@ pub(crate) fn run(my_pid: u64) {
             let n = portix_rt::syscall::sys_read(h_fd, read_buf.as_mut_ptr(), read_buf.len());
             let _ = portix_rt::syscall::sys_close(h_fd);
             if n > 0 {
-                println!("[TEST 790] SIN-SUSTRATO (T-197): sys_open_by_handle_at Handle Open & Read (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", n);
+                println!("[TEST 790] NO-SUBSTRATE (T-197): sys_open_by_handle_at Handle Open & Read (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", n);
             } else {
-                println!("[TEST 790] SIN-SUSTRATO (T-197): sys_open_by_handle_at Handle Open & Read (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", n);
+                println!("[TEST 790] NO-SUBSTRATE (T-197): sys_open_by_handle_at Handle Open & Read (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", n);
             }
         } else {
-            println!("[TEST 790] SIN-SUSTRATO (T-197): sys_open_by_handle_at Handle Open & Read (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", h_fd);
+            println!("[TEST 790] NO-SUBSTRATE (T-197): sys_open_by_handle_at Handle Open & Read (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", h_fd);
         }
     }
 
@@ -442,9 +442,9 @@ pub(crate) fn run(my_pid: u64) {
         bad_h.handle_bytes = 2;
         let ret = portix_rt::syscall::sys_open_by_handle_at(-100, &bad_h, 0);
         if ret == -22 {
-            println!("[TEST 791] SIN-SUSTRATO (T-197): sys_open_by_handle_at Invalid Bytes EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 791] NO-SUBSTRATE (T-197): sys_open_by_handle_at Invalid Bytes EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 791] SIN-SUSTRATO (T-197): sys_open_by_handle_at Invalid Bytes EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 791] NO-SUBSTRATE (T-197): sys_open_by_handle_at Invalid Bytes EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -452,9 +452,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_open_by_handle_at(-100, core::ptr::null(), 0);
         if ret == -14 {
-            println!("[TEST 792] SIN-SUSTRATO (T-197): sys_open_by_handle_at Null EFAULT (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 792] NO-SUBSTRATE (T-197): sys_open_by_handle_at Null EFAULT (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 792] SIN-SUSTRATO (T-197): sys_open_by_handle_at Null EFAULT (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 792] NO-SUBSTRATE (T-197): sys_open_by_handle_at Null EFAULT (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -503,9 +503,9 @@ pub(crate) fn run(my_pid: u64) {
         let page_addr = 0x21000000usize;
         let ret = portix_rt::syscall::sys_remap_file_pages(page_addr, 4096, 3, 0, 0);
         if ret == 0 {
-            println!("[TEST 796] SIN-SUSTRATO (T-202): sys_remap_file_pages Memory Remapping (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 796] NO-SUBSTRATE (T-202): sys_remap_file_pages Memory Remapping (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 796] SIN-SUSTRATO (T-202): sys_remap_file_pages Memory Remapping (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 796] NO-SUBSTRATE (T-202): sys_remap_file_pages Memory Remapping (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -513,9 +513,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_remap_file_pages(0x21000001usize, 4096, 3, 0, 0);
         if ret == -22 {
-            println!("[TEST 797] SIN-SUSTRATO (T-202): sys_remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 797] NO-SUBSTRATE (T-202): sys_remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 797] SIN-SUSTRATO (T-202): sys_remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 797] NO-SUBSTRATE (T-202): sys_remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -523,9 +523,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_remap_file_pages(0x21000000usize, 0, 3, 0, 0);
         if ret == -22 {
-            println!("[TEST 798] SIN-SUSTRATO (T-202): sys_remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 798] NO-SUBSTRATE (T-202): sys_remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 798] SIN-SUSTRATO (T-202): sys_remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 798] NO-SUBSTRATE (T-202): sys_remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -533,9 +533,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_remap_file_pages(0x1000usize, 4096, 3, 0, 0);
         if ret == -12 {
-            println!("[TEST 799] SIN-SUSTRATO (T-202): sys_remap_file_pages Bounds ENOMEM (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 799] NO-SUBSTRATE (T-202): sys_remap_file_pages Bounds ENOMEM (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 799] SIN-SUSTRATO (T-202): sys_remap_file_pages Bounds ENOMEM (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 799] NO-SUBSTRATE (T-202): sys_remap_file_pages Bounds ENOMEM (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -560,9 +560,9 @@ pub(crate) fn run(my_pid: u64) {
         let fan_ok = if fan >= 0 { portix_rt::syscall::sys_close(fan) == 0 } else { false };
 
         if aff_ok && vfs_ok && ring_ok && uffd_ok && mq_ok && fan_ok {
-            println!("[TEST 800] SIN-SUSTRATO (T-197): Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 800] NO-SUBSTRATE (T-197): Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 800] SIN-SUSTRATO (T-197): Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {}]", aff_ok, vfs_ok, ring_ok, uffd_ok, mq_ok, fan_ok);
+            println!("[TEST 800] NO-SUBSTRATE (T-197): Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {}]", aff_ok, vfs_ok, ring_ok, uffd_ok, mq_ok, fan_ok);
         }
     }
 

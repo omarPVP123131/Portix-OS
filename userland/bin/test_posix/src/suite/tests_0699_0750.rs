@@ -133,9 +133,9 @@ pub(crate) fn run(my_pid: u64) {
         let mut rseq_obj = portix_rt::Rseq::default();
         let ret = portix_rt::syscall::sys_rseq(&mut rseq_obj, 32, 0, 0);
         if ret == 0 {
-            println!("[TEST 709] SIN-SUSTRATO (T-202): rseq Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 709] NO-SUBSTRATE (T-202): rseq Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 709] SIN-SUSTRATO (T-202): rseq Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 709] NO-SUBSTRATE (T-202): rseq Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -144,9 +144,9 @@ pub(crate) fn run(my_pid: u64) {
         let mut rseq_obj = portix_rt::Rseq::default();
         let ret = portix_rt::syscall::sys_rseq(&mut rseq_obj, 16, 0, 0);
         if ret == -22 {
-            println!("[TEST 710] SIN-SUSTRATO (T-202): rseq Invalid Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 710] NO-SUBSTRATE (T-202): rseq Invalid Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 710] SIN-SUSTRATO (T-202): rseq Invalid Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 710] NO-SUBSTRATE (T-202): rseq Invalid Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -154,9 +154,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_rseq(core::ptr::null_mut(), 32, 0, 0);
         if ret == -14 {
-            println!("[TEST 711] SIN-SUSTRATO (T-202): rseq Null Pointer EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 711] NO-SUBSTRATE (T-202): rseq Null Pointer EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 711] SIN-SUSTRATO (T-202): rseq Null Pointer EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 711] NO-SUBSTRATE (T-202): rseq Null Pointer EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -165,10 +165,10 @@ pub(crate) fn run(my_pid: u64) {
         let mut params = portix_rt::IoUringParams::default();
         let ring_fd = portix_rt::syscall::sys_io_uring_setup(64, &mut params);
         if ring_fd >= 0 {
-            println!("[TEST 712] SIN-SUSTRATO (T-195): io_uring_setup Instance (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
+            println!("[TEST 712] NO-SUBSTRATE (T-195): io_uring_setup Instance (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
             portix_rt::syscall::sys_close(ring_fd);
         } else {
-            println!("[TEST 712] SIN-SUSTRATO (T-195): io_uring_setup Instance (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
+            println!("[TEST 712] NO-SUBSTRATE (T-195): io_uring_setup Instance (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
         }
     }
 
@@ -179,9 +179,9 @@ pub(crate) fn run(my_pid: u64) {
         let ok = ring_fd >= 0 && params.sq_entries == 32 && params.cq_entries == 64;
         if ring_fd >= 0 { portix_rt::syscall::sys_close(ring_fd); }
         if ok {
-            println!("[TEST 713] SIN-SUSTRATO (T-195): io_uring_setup Params (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 713] NO-SUBSTRATE (T-195): io_uring_setup Params (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 713] SIN-SUSTRATO (T-195): io_uring_setup Params (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {}]", ring_fd, params.sq_entries, params.cq_entries);
+            println!("[TEST 713] NO-SUBSTRATE (T-195): io_uring_setup Params (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {}]", ring_fd, params.sq_entries, params.cq_entries);
         }
     }
 
@@ -190,9 +190,9 @@ pub(crate) fn run(my_pid: u64) {
         let mut params = portix_rt::IoUringParams::default();
         let ret = portix_rt::syscall::sys_io_uring_setup(0, &mut params);
         if ret == -22 {
-            println!("[TEST 714] SIN-SUSTRATO (T-195): io_uring_setup entries=0 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 714] NO-SUBSTRATE (T-195): io_uring_setup entries=0 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 714] SIN-SUSTRATO (T-195): io_uring_setup entries=0 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 714] NO-SUBSTRATE (T-195): io_uring_setup entries=0 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -201,9 +201,9 @@ pub(crate) fn run(my_pid: u64) {
         let mut params = portix_rt::IoUringParams::default();
         let ret = portix_rt::syscall::sys_io_uring_setup(5000, &mut params);
         if ret == -22 {
-            println!("[TEST 715] SIN-SUSTRATO (T-195): io_uring_setup entries>4096 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 715] NO-SUBSTRATE (T-195): io_uring_setup entries>4096 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 715] SIN-SUSTRATO (T-195): io_uring_setup entries>4096 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 715] NO-SUBSTRATE (T-195): io_uring_setup entries>4096 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -211,9 +211,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_io_uring_setup(64, core::ptr::null_mut());
         if ret == -14 {
-            println!("[TEST 716] SIN-SUSTRATO (T-195): io_uring_setup Null EFAULT (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 716] NO-SUBSTRATE (T-195): io_uring_setup Null EFAULT (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 716] SIN-SUSTRATO (T-195): io_uring_setup Null EFAULT (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 716] NO-SUBSTRATE (T-195): io_uring_setup Null EFAULT (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -229,9 +229,9 @@ pub(crate) fn run(my_pid: u64) {
             -1
         };
         if ret == 4 {
-            println!("[TEST 717] SIN-SUSTRATO (T-195): io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 717] NO-SUBSTRATE (T-195): io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         } else {
-            println!("[TEST 717] SIN-SUSTRATO (T-195): io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 717] NO-SUBSTRATE (T-195): io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -239,9 +239,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_io_uring_enter(-1, 1, 0, 0, core::ptr::null());
         if ret == -9 {
-            println!("[TEST 718] SIN-SUSTRATO (T-195): io_uring_enter Bad FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 718] NO-SUBSTRATE (T-195): io_uring_enter Bad FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 718] SIN-SUSTRATO (T-195): io_uring_enter Bad FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 718] NO-SUBSTRATE (T-195): io_uring_enter Bad FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -257,9 +257,9 @@ pub(crate) fn run(my_pid: u64) {
             -1
         };
         if ret == 0 {
-            println!("[TEST 719] SIN-SUSTRATO (T-195): io_uring_register Dispatch (sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 719] NO-SUBSTRATE (T-195): io_uring_register Dispatch (sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 719] SIN-SUSTRATO (T-195): io_uring_register Dispatch (sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 719] NO-SUBSTRATE (T-195): io_uring_register Dispatch (sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -267,9 +267,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_io_uring_register(-1, 0, core::ptr::null(), 0);
         if ret == -9 {
-            println!("[TEST 720] SIN-SUSTRATO (T-195): io_uring_register Bad FD EBADF (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 720] NO-SUBSTRATE (T-195): io_uring_register Bad FD EBADF (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 720] SIN-SUSTRATO (T-195): io_uring_register Bad FD EBADF (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 720] NO-SUBSTRATE (T-195): io_uring_register Bad FD EBADF (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -279,9 +279,9 @@ pub(crate) fn run(my_pid: u64) {
         let ring_fd = portix_rt::syscall::sys_io_uring_setup(16, &mut params);
         let ret = if ring_fd >= 0 { portix_rt::syscall::sys_close(ring_fd) } else { -1 };
         if ret == 0 {
-            println!("[TEST 721] SIN-SUSTRATO (T-195): io_uring Close Cleanup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 721] NO-SUBSTRATE (T-195): io_uring Close Cleanup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 721] SIN-SUSTRATO (T-195): io_uring Close Cleanup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 721] NO-SUBSTRATE (T-195): io_uring Close Cleanup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -367,9 +367,9 @@ pub(crate) fn run(my_pid: u64) {
         let dname = b"portix.lan";
         let ret = portix_rt::syscall::sys_setdomainname(dname.as_ptr(), dname.len());
         if ret == 0 {
-            println!("[TEST 727] SIN-SUSTRATO (T-168): setdomainname NIS Domain (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 727] NO-SUBSTRATE (T-168): setdomainname NIS Domain (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 727] SIN-SUSTRATO (T-168): setdomainname NIS Domain (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 727] NO-SUBSTRATE (T-168): setdomainname NIS Domain (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -377,9 +377,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_setdomainname(b"test".as_ptr(), 0);
         if ret == -22 {
-            println!("[TEST 728] SIN-SUSTRATO (T-168): setdomainname len=0 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 728] NO-SUBSTRATE (T-168): setdomainname len=0 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 728] SIN-SUSTRATO (T-168): setdomainname len=0 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 728] NO-SUBSTRATE (T-168): setdomainname len=0 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -388,9 +388,9 @@ pub(crate) fn run(my_pid: u64) {
         let buf = [b'a'; 70];
         let ret = portix_rt::syscall::sys_setdomainname(buf.as_ptr(), buf.len());
         if ret == -22 {
-            println!("[TEST 729] SIN-SUSTRATO (T-168): setdomainname len>64 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 729] NO-SUBSTRATE (T-168): setdomainname len>64 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 729] SIN-SUSTRATO (T-168): setdomainname len>64 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 729] NO-SUBSTRATE (T-168): setdomainname len>64 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -398,9 +398,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_setdomainname(core::ptr::null(), 10);
         if ret == -14 {
-            println!("[TEST 730] SIN-SUSTRATO (T-168): setdomainname Null EFAULT (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 730] NO-SUBSTRATE (T-168): setdomainname Null EFAULT (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 730] SIN-SUSTRATO (T-168): setdomainname Null EFAULT (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 730] NO-SUBSTRATE (T-168): setdomainname Null EFAULT (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -408,9 +408,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_swapon(b"/swapfile\0".as_ptr(), 0);
         if ret == 0 {
-            println!("[TEST 731] SIN-SUSTRATO (T-199): swapon Validation (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 731] NO-SUBSTRATE (T-199): swapon Validation (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 731] SIN-SUSTRATO (T-199): swapon Validation (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 731] NO-SUBSTRATE (T-199): swapon Validation (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -418,9 +418,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_swapon(core::ptr::null(), 0);
         if ret == -14 {
-            println!("[TEST 732] SIN-SUSTRATO (T-199): swapon Null Path EFAULT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 732] NO-SUBSTRATE (T-199): swapon Null Path EFAULT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 732] SIN-SUSTRATO (T-199): swapon Null Path EFAULT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 732] NO-SUBSTRATE (T-199): swapon Null Path EFAULT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -428,9 +428,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_swapon(b"/swapfile\0".as_ptr(), -1);
         if ret == -22 {
-            println!("[TEST 733] SIN-SUSTRATO (T-199): swapon Negative Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 733] NO-SUBSTRATE (T-199): swapon Negative Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 733] SIN-SUSTRATO (T-199): swapon Negative Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 733] NO-SUBSTRATE (T-199): swapon Negative Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -438,9 +438,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_swapoff(b"/swapfile\0".as_ptr());
         if ret == 0 {
-            println!("[TEST 734] SIN-SUSTRATO (T-199): swapoff Validation (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 734] NO-SUBSTRATE (T-199): swapoff Validation (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 734] SIN-SUSTRATO (T-199): swapoff Validation (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 734] NO-SUBSTRATE (T-199): swapoff Validation (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -448,9 +448,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_swapoff(core::ptr::null());
         if ret == -14 {
-            println!("[TEST 735] SIN-SUSTRATO (T-199): swapoff Null Path EFAULT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 735] NO-SUBSTRATE (T-199): swapoff Null Path EFAULT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 735] SIN-SUSTRATO (T-199): swapoff Null Path EFAULT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 735] NO-SUBSTRATE (T-199): swapoff Null Path EFAULT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -458,9 +458,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_ioperm(0x80, 1, 1);
         if ret == 0 {
-            println!("[TEST 736] SIN-SUSTRATO (T-139): ioperm Port Permissions (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 736] NO-SUBSTRATE (T-139): ioperm Port Permissions (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 736] SIN-SUSTRATO (T-139): ioperm Port Permissions (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 736] NO-SUBSTRATE (T-139): ioperm Port Permissions (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -468,9 +468,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_ioperm(0x10001, 1, 1);
         if ret == -22 {
-            println!("[TEST 737] SIN-SUSTRATO (T-139): ioperm Out-of-Range EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 737] NO-SUBSTRATE (T-139): ioperm Out-of-Range EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 737] SIN-SUSTRATO (T-139): ioperm Out-of-Range EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 737] NO-SUBSTRATE (T-139): ioperm Out-of-Range EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -478,9 +478,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_ioperm(0x80, 1, 2);
         if ret == -22 {
-            println!("[TEST 738] SIN-SUSTRATO (T-139): ioperm Invalid Turn_on EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 738] NO-SUBSTRATE (T-139): ioperm Invalid Turn_on EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 738] SIN-SUSTRATO (T-139): ioperm Invalid Turn_on EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 738] NO-SUBSTRATE (T-139): ioperm Invalid Turn_on EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -489,9 +489,9 @@ pub(crate) fn run(my_pid: u64) {
         let ret0 = portix_rt::syscall::sys_iopl(0);
         let ret3 = portix_rt::syscall::sys_iopl(3);
         if ret0 == 0 && ret3 == 0 {
-            println!("[TEST 739] SIN-SUSTRATO (T-139): iopl Level Switching (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 739] NO-SUBSTRATE (T-139): iopl Level Switching (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 739] SIN-SUSTRATO (T-139): iopl Level Switching (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", ret0, ret3);
+            println!("[TEST 739] NO-SUBSTRATE (T-139): iopl Level Switching (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", ret0, ret3);
         }
     }
 
@@ -499,9 +499,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_iopl(4);
         if ret == -22 {
-            println!("[TEST 740] SIN-SUSTRATO (T-139): iopl Level>3 EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 740] NO-SUBSTRATE (T-139): iopl Level>3 EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 740] SIN-SUSTRATO (T-139): iopl Level>3 EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 740] NO-SUBSTRATE (T-139): iopl Level>3 EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -509,10 +509,10 @@ pub(crate) fn run(my_pid: u64) {
     {
         let uffd = portix_rt::syscall::sys_userfaultfd(0);
         if uffd >= 0 {
-            println!("[TEST 741] SIN-SUSTRATO (T-202): userfaultfd Creation (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", uffd);
+            println!("[TEST 741] NO-SUBSTRATE (T-202): userfaultfd Creation (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", uffd);
             portix_rt::syscall::sys_close(uffd);
         } else {
-            println!("[TEST 741] SIN-SUSTRATO (T-202): userfaultfd Creation (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", uffd);
+            println!("[TEST 741] NO-SUBSTRATE (T-202): userfaultfd Creation (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", uffd);
         }
     }
 
@@ -520,9 +520,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let ret = portix_rt::syscall::sys_userfaultfd(0xFF0000);
         if ret == -22 {
-            println!("[TEST 742] SIN-SUSTRATO (T-202): userfaultfd Invalid Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 742] NO-SUBSTRATE (T-202): userfaultfd Invalid Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 742] SIN-SUSTRATO (T-202): userfaultfd Invalid Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 742] NO-SUBSTRATE (T-202): userfaultfd Invalid Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -531,9 +531,9 @@ pub(crate) fn run(my_pid: u64) {
         let uffd = portix_rt::syscall::sys_userfaultfd(0);
         let ret = if uffd >= 0 { portix_rt::syscall::sys_close(uffd) } else { -1 };
         if ret == 0 {
-            println!("[TEST 743] SIN-SUSTRATO (T-202): userfaultfd Close Cleanup (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 743] NO-SUBSTRATE (T-202): userfaultfd Close Cleanup (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 743] SIN-SUSTRATO (T-202): userfaultfd Close Cleanup (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 743] NO-SUBSTRATE (T-202): userfaultfd Close Cleanup (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -546,9 +546,9 @@ pub(crate) fn run(my_pid: u64) {
         if ring_fd >= 0 { portix_rt::syscall::sys_close(ring_fd); }
         if uffd >= 0 { portix_rt::syscall::sys_close(uffd); }
         if ok {
-            println!("[TEST 744] SIN-SUSTRATO (T-202): io_uring + uffd Coexistence (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 744] NO-SUBSTRATE (T-202): io_uring + uffd Coexistence (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 744] SIN-SUSTRATO (T-202): io_uring + uffd Coexistence (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", ring_fd, uffd);
+            println!("[TEST 744] NO-SUBSTRATE (T-202): io_uring + uffd Coexistence (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", ring_fd, uffd);
         }
     }
 
@@ -649,9 +649,9 @@ pub(crate) fn run(my_pid: u64) {
         let uffd = portix_rt::syscall::sys_userfaultfd(0);
         let uffd_ok = if uffd >= 0 { portix_rt::syscall::sys_close(uffd) == 0 } else { false };
         if aff_ok && vfs_ok && ring_ok && uffd_ok {
-            println!("[TEST 750] SIN-SUSTRATO (T-202): Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 750] NO-SUBSTRATE (T-202): Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 750] SIN-SUSTRATO (T-202): Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {}]", aff_ok, vfs_ok, ring_ok, uffd_ok);
+            println!("[TEST 750] NO-SUBSTRATE (T-202): Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {}]", aff_ok, vfs_ok, ring_ok, uffd_ok);
         }
     }
 }

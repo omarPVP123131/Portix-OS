@@ -36,13 +36,13 @@ def main():
     print("  SONDA DE ARRANQUE UEFI (OVMF)")
     print("=" * 72)
     if ovmf is None or not img.exists():
-        print(f"  [FALLO] OVMF={ovmf} imagen={img.exists()}")
+        print(f"  [FAILURE] OVMF={ovmf} imagen={img.exists()}")
         print("\nSONDA UEFI: 0/4 comprobaciones PASS")
         return 1
     try:
         copy = private_copy(img)
     except (OSError, ValueError) as e:
-        print(f"  [FALLO] No se pudo aislar el disco UEFI: {e}")
+        print(f"  [FAILURE] No se pudo aislar el disco UEFI: {e}")
         print("\nSONDA UEFI: 0/4 comprobaciones PASS")
         return 1
     cmd = ["qemu-system-x86_64", "-bios", ovmf, "-m", "512M", "-smp", "2",
@@ -71,7 +71,7 @@ def main():
             else:
                 time.sleep(0.2)
     except OSError as e:
-        print(f"  [FALLO] No se pudo iniciar QEMU: {e}")
+        print(f"  [FAILURE] No se pudo iniciar QEMU: {e}")
     finally:
         if p is not None:
             try:
@@ -80,13 +80,13 @@ def main():
                 p.wait(timeout=3)
             except Exception as e:
                 finished = False
-                print(f"  [FALLO] QEMU sigue activo; copia conservada en {copy}: {e}")
+                print(f"  [FAILURE] QEMU sigue activo; copia conservada en {copy}: {e}")
         if finished:
             try:
                 copy.unlink()
             except OSError as e:
                 finished = False
-                print(f"  [FALLO] No se pudo retirar la copia UEFI: {e}")
+                print(f"  [FAILURE] No se pudo retirar la copia UEFI: {e}")
     text = buf.decode("utf-8", "replace")
     (ROOT / "build" / ".uefi_probe.log").write_text(text)
     passes = 0

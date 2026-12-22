@@ -412,7 +412,7 @@ fn report_lost() {
     let p = LOST.load(Ordering::Relaxed);
     if p != LOST_REPORTED.load(Ordering::Relaxed) {
         LOST_REPORTED.store(p, Ordering::Relaxed);
-        for &b in b"[SERIE-SIN-TURNO] escrituras perdidas=" { write_byte(b); }
+        for &b in b"[SERIAL-NO-TURN] escrituras perdidas=" { write_byte(b); }
         write_num(p as u64);
         write_byte(b'\n');
     }
@@ -491,7 +491,7 @@ pub fn write_bytes_raw(s: &[u8]) {
         if SEEN.fetch_add(1, Ordering::Relaxed) < 60 {
             let loc = core::panic::Location::caller();
             let _g = match acquire() { Some(g) => g, None => SerialGuard(false) };
-            for &b in b"[SERIE-BULTO] n=" { write_byte(b); }
+            for &b in b"[SERIAL-BULK] n=" { write_byte(b); }
             write_num(s.len() as u64);
             for &b in b" pid=" { write_byte(b); }
             write_num(crate::arch::percpu::pid_actual() as u64);
@@ -514,7 +514,7 @@ pub fn write_bytes_raw(s: &[u8]) {
 /// con dos CPU reales (KVM), las trazas de la otra CPU se intercalaban carácter
 /// a carácter con la salida del programa (`ClassCastExcepti` + `SCHED[1]`), lo
 /// que rompía T-022, T010 y T-004c sólo en la CI. Toma el turno por bloque y,
-/// a diferencia de `write_bytes_raw`, sin el rastro `[SERIE-BULTO]` (un bloque
+/// a diferencia de `write_bytes_raw`, sin el rastro `[SERIAL-BULK]` (un bloque
 /// de usuario de 256 B es normal) y sin descartar nunca los datos: si no hay
 /// turno se escribe igual, porque perder salida de usuario es peor.
 pub fn write_bytes_user(s: &[u8]) {

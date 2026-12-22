@@ -66,7 +66,7 @@ impl Client {
         log_txh(self.fd, bytes);
         if self.overflowed || self.tx_bytes + bytes.len() > TX_QUEUE_MAX {
             if !self.overflowed {
-                println!("[T249-COLA-LLENA] fd={} pendientes={} nuevos={} limite={}",
+                println!("[T249-QUEUE-FULL] fd={} pendientes={} nuevos={} limite={}",
                          self.fd, self.tx_bytes, bytes.len(), TX_QUEUE_MAX);
             }
             self.overflowed = true;
@@ -165,10 +165,10 @@ impl Client {
                 put32(&mut out, 3);
             }
             Kind::DataDeviceManager => {
-                // [HITO2] wl_data_device_manager v3: sin eventos al enlazar.
+                // [MILESTONE2] wl_data_device_manager v3: sin eventos al enlazar.
             }
             Kind::XdgWmBase => {
-                // [HITO2] xdg_wm_base v2-v6 negociado por el cliente (Qt6 pide v6):
+                // [MILESTONE2] xdg_wm_base v2-v6 negociado por el cliente (Qt6 pide v6):
                 // solo cambia la version aceptada; el wire de v2 es compatible
                 // con get_xdg_surface/create_positioner ya implementados.
             }
@@ -373,15 +373,15 @@ impl Client {
             self.remove(cb);
         }
         if self.frames <= 4 {
-            println!("[T006-FRAME] seq={} surface={} buffer={} {}x{} formato={} hash={} no_uniforme={}",
+            println!("[T006-FRAME] seq={} surface={} buffer={} {}x{} formato={} hash={} no_uniform={}",
                      self.frames, surface_id, buffer_id, b.width, b.height, b.format, hash, nonuniform);
         }
         if let Some((key_seq, previous_hash)) = input_frame {
-            println!("[T006-INPUT-FRAME] tecla={} frame={} hash={} hash_anterior={} no_uniforme=true",
+            println!("[T006-INPUT-FRAME] tecla={} frame={} hash={} hash_previous={} no_uniform=true",
                      key_seq, self.frames, hash, previous_hash);
         }
         if let Some((btn_seq, previous_hash)) = button_frame {
-            println!("[T006-BUTTON-FRAME] boton={} frame={} hash={} hash_anterior={} no_uniforme=true",
+            println!("[T006-BUTTON-FRAME] boton={} frame={} hash={} hash_previous={} no_uniform=true",
                      btn_seq, self.frames, hash, previous_hash);
         }
         if nonuniform {
@@ -396,7 +396,7 @@ impl Client {
             // compone y se libera como cualquier otro, pero todavía no cuenta como ventana real
             // (valid_frames, [T006-WINDOW], foco y puntero esperan al primer frame no uniforme).
             // Antes cortaba al cliente con rc=-22 y moría por SIGPIPE (run 49642763329).
-            println!("[T006-UNIFORME] frame={} de un solo color: se compone; la ventana espera a uno no uniforme",
+            println!("[T006-UNIFORM] frame={} de un solo color: se compone; la ventana espera a uno no uniforme",
                      self.frames);
         }
         Some(out)
@@ -417,7 +417,7 @@ impl Client {
         put32(out, 0); // group
     }
 
-    // [HITO2] Entrega la seleccion vigente a ESTE cliente si esta enfocado:
+    // [MILESTONE2] Entrega la seleccion vigente a ESTE cliente si esta enfocado:
     // data_offer + offer(mime)* + selection en su wl_data_device.
     fn deliver_selection(&mut self) -> Result<bool, i64> {
         if self.data_device == 0 { return Ok(false); }

@@ -27,7 +27,7 @@ sus etapas, y la mayor si no se nombra una RFC aprobada que rompa la ABI (`--bre
 Mientras una etapa está abierta, el código lleva la preversión de la versión en desarrollo, para
 que `uname -r`, el banner y `/etc/os-release` digan qué se está probando:
 
-1. En el commit del ticket (el que lleva `[suite completa]`): `python3 scripts/bump_version.py
+1. En el commit del ticket (el que lleva `[full suite]`): `python3 scripts/bump_version.py
    --alpha` (2.1.1 → 2.2.0-alpha.1, alpha.1 → alpha.2…), compilar (actualiza los `Cargo.lock`) y
    abrir en `CHANGELOG.md` la sección `[2.2.0-alpha.N]`. Así la suite completa certifica las
    cadenas que llevará la imagen. Los arreglos que hagan falta para ponerla en verde no suben N.
@@ -81,7 +81,7 @@ tag se acumula en la sección `[Sin publicar]` del `CHANGELOG.md` hasta su relea
    versión y fecha en `CHANGELOG.md`; poner al día `ROADMAP.md`, `readme.md` y
    esta página.
 2. `python3 scripts/check_repo.py` en verde, y una suite completa en la CI sobre
-   ese commit (`[suite completa]` en el mensaje) para no gastar el tag.
+   ese commit (`[full suite]` en el mensaje) para no gastar el tag.
 3. `git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z`. El primer paso de la
    CI exige que el tag sea la versión de `kernel/src/version.rs`.
 4. El workflow `.github/workflows/build.yml` construye en GitHub las imágenes
@@ -98,7 +98,7 @@ tag se acumula en la sección `[Sin publicar]` del `CHANGELOG.md` hasta su relea
 | `portix.vdi`, `portix.vmdk` | `portix.img` para VirtualBox / VMware |
 | `kernel.elf.xz` | núcleo con símbolos (`addr2line`, `gdb`) |
 | `portix-os-X.Y.Z-src.tar.gz`, `.zip` | `git archive` del commit construido |
-| `SHA256SUMS`, `LEEME-ARTEFACTOS.md` | sumas e instrucciones |
+| `SHA256SUMS`, `ARTIFACTS-README.md` | sumas e instrucciones |
 
 ### Reconstruir las imágenes de una versión
 

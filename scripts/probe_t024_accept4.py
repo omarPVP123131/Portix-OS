@@ -33,7 +33,7 @@ else:
 REPO = Path(__file__).resolve().parents[1]
 ACCEPTED = "[HTTPD-TLS] conexion TCP aceptada de [::1]:"
 HTTP_OK = "[CURL] HTTP/1.1 200 OK (Content-Length: 175)"
-SUMMARY = "[HTTPD-TLS-RESUMEN] atendidas=1 "
+SUMMARY = "[HTTPD-TLS-SUMMARY] atendidas=1 "
 BEFORE_ACCEPT = "[CURL] servidor local lanzado:"
 EPOCH_RE = re.compile(r"\bepoch=(\d+)\)")
 
@@ -46,7 +46,7 @@ def last_epoch(text: str) -> int | None:
 
 def classify_error(log: str) -> tuple[str, int]:
     """Un arranque degradado es fallo del invitado (2), no del arnés (1)."""
-    if "[MODO DEGRADADO]" in log or "MODO DEGRADADO: raiz ext2" in log:
+    if "[DEGRADED MODE]" in log or "MODO DEGRADADO: raiz ext2" in log:
         return "guest_boot_failed", 2
     return "harness_error", 1
 
@@ -73,15 +73,15 @@ class Probe:
     def _pause_qemu(self, start: int) -> dict[str, object]:
         """Inyección de causalidad, nunca parte de una pasada A/B normal."""
         diag: dict[str, object] = {
-            "solicitada_s": self.pause_s,
-            "marca_previa": BEFORE_ACCEPT,
-            "antes_accept": False,
+            "requested_s": self.pause_s,
+            "mark_previous": BEFORE_ACCEPT,
+            "before_accept": False,
             "stop": False,
             "cont": False,
             "ok": False,
         }
         ok, _pos, _wait = self._wait(BEFORE_ACCEPT, start, 20.0)
-        diag["antes_accept"] = ok
+        diag["before_accept"] = ok
         if not ok:
             return diag
         p = getattr(self.c, "p", None)
@@ -104,46 +104,46 @@ class Probe:
         """Sólo tras un fallo: observa el pipe y pide volcado sin alargar el plazo."""
         diag: dict[str, object] = {
             "lector": "select/read sincrono; sin hilo lector",
-            "qemu_vivo": None,
-            "pipe_con_datos": None,
-            "volcado_solicitado": False,
-            "volcado_smp": False,
+            "qemu_alive": None,
+            "pipe_with_data": None,
+            "flush_requested": False,
+            "flush_smp": False,
             "_inicio_volcado": len(self.c.log),
         }
         p = getattr(self.c, "p", None)
         if p is None:
             return diag
         try:
-            diag["qemu_vivo"] = p.poll() is None
-            diag["pipe_con_datos"] = bool(select.select([p.stdout.fileno()], [], [], 0)[0])
+            diag["qemu_alive"] = p.poll() is None
+            diag["pipe_with_data"] = bool(select.select([p.stdout.fileno()], [], [], 0)[0])
         except Exception as exc:
             diag["pipe_error"] = repr(exc)
         try:
             p.stdin.write(b"\x1d")
             p.stdin.flush()
-            diag["volcado_solicitado"] = True
+            diag["flush_requested"] = True
         except Exception as exc:
-            diag["volcado_error"] = repr(exc)
+            diag["flush_error"] = repr(exc)
         return diag
 
     def _finish(self, item: dict[str, object], start: int, t0: float) -> dict[str, object]:
         item["total_s"] = time.monotonic() - t0
-        item["bytes_serie"] = len(self.c.log) - start
+        item["bytes_serial"] = len(self.c.log) - start
         actual = last_epoch(self.c.log[start:])
         if actual is not None:
             item["guest_epoch"] = actual
             if self.previous_epoch is not None:
                 item["guest_delta_s"] = actual - self.previous_epoch
             self.previous_epoch = actual
-        diag = item.get("diagnostico_timeout")
+        diag = item.get("diagnostics_timeout")
         if isinstance(diag, dict):
             beginning = int(diag.pop("_inicio_volcado", start))
-            diag["volcado_smp"] = "[VOLCADO-SMP]" in self.c.log[beginning:]
+            diag["flush_smp"] = "[SMP-DUMP]" in self.c.log[beginning:]
         conditions = [
-            item["accept_dentro_plazo"], item["http_ok"],
-            item["resumen_ok"], item["prompt_ok"],
+            item["accept_inside_deadline"], item["http_ok"],
+            item["summary_ok"], item["prompt_ok"],
         ]
-        pause = item.get("pausa_qemu")
+        pause = item.get("pause_qemu")
         if isinstance(pause, dict):
             conditions.append(bool(pause.get("ok")))
         item["ok"] = all(conditions)
@@ -170,15 +170,15 @@ class Probe:
         item: dict[str, object] = {
             "iteracion": number,
             "puerto": port,
-            "accept_dentro_plazo": False,
-            "accept_tardio": False,
+            "accept_inside_deadline": False,
+            "accept_late": False,
             "http_ok": False,
-            "resumen_ok": False,
+            "summary_ok": False,
             "prompt_ok": False,
         }
         pause_this = number + 1 == self.pause_iter
         if pause_this:
-            item["pausa_qemu"] = self._pause_qemu(start)
+            item["pause_qemu"] = self._pause_qemu(start)
         # En una inyección, esperar la marca previa y la propia pausa también
         # forman parte del silencio hasta accept. Descontarlos del presupuesto
         # evita que SIGSTOP amplíe el timeout que T-024 pretende medir.
@@ -187,13 +187,13 @@ class Probe:
             ACCEPTED, start, max(0.0, self.timeout - previous),
         )
         item["accept_s"] = previous + wait_accept
-        item["accept_dentro_plazo"] = ok
+        item["accept_inside_deadline"] = ok
         if not ok:
-            item["diagnostico_timeout"] = self._diagnose_timeout()
+            item["diagnostics_timeout"] = self._diagnose_timeout()
         if not ok and self.late > 0:
             # Diagnóstico de la llegada tardía histórica; no cambia el veredicto.
             late, pos, wait_extra = self._wait(ACCEPTED, start, self.late)
-            item["accept_tardio"] = late
+            item["accept_late"] = late
             item["accept_s"] = float(item["accept_s"]) + wait_extra
         if pos < 0:
             return self._finish(item, start, t0)
@@ -205,8 +205,8 @@ class Probe:
         item["http_ok"] = ok_http
         if pos_http < 0:
             return self._finish(item, start, t0)
-        ok_summary, pos_summary, item["resumen_s"] = self._wait(SUMMARY, start, self.timeout)
-        item["resumen_ok"] = ok_summary
+        ok_summary, pos_summary, item["summary_s"] = self._wait(SUMMARY, start, self.timeout)
+        item["summary_ok"] = ok_summary
         if pos_summary >= 0:
             last = max(pos_http + len(HTTP_OK), pos_summary + len(SUMMARY))
             ok_prompt, _pos_prompt, item["prompt_s"] = self._wait(
@@ -262,17 +262,17 @@ def main() -> int:
         "image_sha256": sha256_file(origin),
         "timeout_s": args.timeout,
         "late_window_s": args.late,
-        "pausa_qemu_iter": args.qemu_pause_iter,
-        "pausa_qemu_s": args.qemu_pause_s,
-        "pausa_inducida_no_espontanea": args.qemu_pause_iter != 0,
-        "iteraciones_solicitadas": args.iterations,
+        "pause_qemu_iter": args.qemu_pause_iter,
+        "pause_qemu_s": args.qemu_pause_s,
+        "pause_induced_no_spontaneous": args.qemu_pause_iter != 0,
+        "iterations_solicitadas": args.iterations,
         "iteraciones": probe.iterations,
         "ok": False,
     }
     rc = 1
     try:
         probe.run(args.iterations)
-        accepted = [i for i in probe.iterations if i.get("accept_dentro_plazo") or i.get("accept_tardio")]
+        accepted = [i for i in probe.iterations if i.get("accept_inside_deadline") or i.get("accept_late")]
         result["max_accept_s"] = max((float(i["accept_s"]) for i in accepted), default=None)
         result["ok"] = len(probe.iterations) == args.iterations and all(
             i.get("ok") for i in probe.iterations

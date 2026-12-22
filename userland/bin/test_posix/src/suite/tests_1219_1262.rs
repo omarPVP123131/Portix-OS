@@ -540,9 +540,9 @@ pub(crate) fn run(my_pid: u64) {
         let efd_ok = if efd >= 0 { portix_rt::syscall::sys_close(efd as i32) == 0 } else { false };
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && pkey_ok && arch_ok && fsuid_ok && fsgid_ok && vhangup_ok && sync_ok && efd_ok {
-            println!("[TEST 1250] SIN-SUSTRATO (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1250] NO-SUBSTRATE (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1250] SIN-SUSTRATO (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1250] NO-SUBSTRATE (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 

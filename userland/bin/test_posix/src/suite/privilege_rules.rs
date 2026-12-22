@@ -34,7 +34,7 @@ pub(crate) fn run() {
             && get == 0 && ga.sched_nice == 7 && ga.sched_policy == 0 && dl == -1 && rrq == 0 && iv.tv_sec == 0 && iv.tv_nsec == 100_000_000 {
             println!("[TEST 4945] planificacion honesta: FIFO/RR/BATCH/DEADLINE dan EPERM; sched_setattr aplica el nice y sched_getattr lo devuelve; cuanto de 100 ms");
         } else {
-            println!("[TEST 4945] FAIL: fifo={} rr={} batch={} otro_prio={} otro={} set7={} visto={} get={} nice={} pol={} deadline={} rr_q={} {}.{:09}",
+            println!("[TEST 4945] FAIL: fifo={} rr={} batch={} other_prio={} otro={} set7={} visto={} get={} nice={} pol={} deadline={} rr_q={} {}.{:09}",
                 fifo, rr, batch, other_prio, other, set7, seen, get, ga.sched_nice, ga.sched_policy, dl, rrq, iv.tv_sec, iv.tv_nsec);
         }
     }
@@ -80,7 +80,7 @@ pub(crate) fn run() {
             && nh as isize == n as isize - 1 - anidados && np == n - 1 && rest[0] == ids[1] && nx == -2 {
             println!("[TEST 4946] statmount y listmount reales: {} montajes como en /proc/mounts, una raiz de tipo {} y sus {} hijos; paginacion y ENOENT", n, root_kind, nh);
         } else {
-            println!("[TEST 4946] FAIL: n={} de_disco={} anidados={} malos={} raices={} tipo={:#x} raiz_en_proc={} hijos={} paginados={} id_falso={}", n, from_disk, anidados, bad, roots, kind, root_kind, nh, np, nx);
+            println!("[TEST 4946] FAIL: n={} de_disk={} anidados={} malos={} raices={} tipo={:#x} root_en_proc={} hijos={} paginados={} id_false={}", n, from_disk, anidados, bad, roots, kind, root_kind, nh, np, nx);
         }
     }
 
@@ -286,7 +286,7 @@ pub(crate) fn run() {
             let _ = sc::sys_waitpid(child as i32, &mut st, 0);
             let own_ok = at == 0 && pk == 0 && read_before == 0x4948_1111 && po == 0 && pk2 == 0 && vh == 0x4948_2222
                 && gr == 0 && sr == 0 && co == 0 && ki == 0;
-            println!("[T4948-SONDA] uid=1001 victima root={:?} victima 1001={:?} autorizada: peek={} regs={} hijo: attach={} peek={} poke={} peek2={} getregs={} setregs={} cont={} kill={} pidfd_getfd: root={} 1001={} hijo={} kcmp: root={} 1001={} hijo={}",
+            println!("[T4948-PROBE] uid=1001 victima root={:?} victima 1001={:?} autorizada: peek={} regs={} hijo: attach={} peek={} poke={} peek2={} getregs={} setregs={} cont={} kill={} pidfd_getfd: root={} 1001={} hijo={} kcmp: root={} 1001={} hijo={}",
                 r_root, r_1001, pt_peek, pt_regs, at, pk, po, pk2, gr, sr, co, ki, gf_root, gf_1001, gf_child, kc_root, kc_1001, kc_child);
             let mut failures = 0i32;
             if r_root.iter().any(|&r| r != -1) { failures |= 1; }
@@ -337,12 +337,12 @@ pub(crate) fn run() {
         if failures >= 0 && failures & 0x0f == 0 && prctl_failures == 0 && root_ok {
             println!("[TEST 4948] ptrace con credenciales: uid 1001 recibe EPERM en ATTACH, PEEK, POKE, GETREGS, SETREGS, CONT y KILL sobre un proceso de root y sobre uno propio que no desciende de el; su hijo y quien lo autoriza con PR_SET_PTRACER siguen depurables; root tambien");
         } else {
-            println!("[TEST 4948] FAIL: fallos_sonda={} (1 victima root, 2 victima 1001, 4 hijo propio, 8 autorizada) prctl_fallos={} (1 pid inexistente aceptado, 2 PR_SET_PTRACER rechazado) root_peek={} valor={:#x}", failures, prctl_failures, root_peek, v);
+            println!("[TEST 4948] FAIL: failures_probe={} (1 victima root, 2 victima 1001, 4 hijo propio, 8 autorizada) prctl_failures={} (1 pid inexistente aceptado, 2 PR_SET_PTRACER rechazado) root_peek={} valor={:#x}", failures, prctl_failures, root_peek, v);
         }
         if failures >= 0 && failures & 0xf0 == 0 {
             println!("[TEST 4949] pidfd_getfd y kcmp con credenciales: pidfd_getfd sobre un proceso de root o ajeno da EPERM y sobre el hijo propio funciona; kcmp da EPERM con root y 1 con el mismo uid");
         } else {
-            println!("[TEST 4949] FAIL: fallos_sonda={} (16 pidfd_getfd ajeno, 32 pidfd_getfd del hijo, 64 kcmp con root, 128 kcmp del mismo uid)", failures);
+            println!("[TEST 4949] FAIL: failures_probe={} (16 pidfd_getfd ajeno, 32 pidfd_getfd del hijo, 64 kcmp con root, 128 kcmp del mismo uid)", failures);
         }
     }
 
@@ -471,7 +471,7 @@ pub(crate) fn run() {
             let u = sc::sys_umount2(b"/mnt/t4951\0".as_ptr(), 0);
             let u_root = sc::sys_umount2(b"/\0".as_ptr(), 0);
             let m_odd = sc::sys_mount(b"none\0".as_ptr(), b"/mnt/t4951b\0".as_ptr(), b"inventadofs\0".as_ptr(), 0, 0);
-            println!("[T4951-SONDA] uid=1001 mount={} umount2={} umount2(/)={} mount(tipo inventado)={}", m, u, u_root, m_odd);
+            println!("[T4951-PROBE] uid=1001 mount={} umount2={} umount2(/)={} mount(tipo inventado)={}", m, u, u_root, m_odd);
             let mut f = 0i32;
             if m != -1 { f |= 1; }
             if u != -1 { f |= 2; }
@@ -491,7 +491,7 @@ pub(crate) fn run() {
         if base == 0 && failures == 0 && table_same && end == 0 && final_ == initial && with_base != initial {
             println!("[TEST 4951] montar es de root: como uid 1001, mount y umount2 (tambien sobre /) dan EPERM y /proc/mounts no cambia");
         } else {
-            println!("[TEST 4951] FAIL: base={} fallos_sonda={} (1 mount, 2 umount2, 4 umount2 de /, 8 mount con tipo inventado) tabla_igual={} fin={} final_igual={}",
+            println!("[TEST 4951] FAIL: base={} failures_probe={} (1 mount, 2 umount2, 4 umount2 de /, 8 mount con tipo inventado) table_equal={} fin={} final_equal={}",
                 base, failures, table_same, end, final_ == initial);
         }
     }
@@ -504,7 +504,7 @@ pub(crate) fn run() {
         let read = || portix_rt::fs::read_to_string("/proc/mounts").unwrap_or_default();
         let dir = b"/mnt/t4952\0";
         let before = read();
-        let invented = sc::sys_mount(b"none\0".as_ptr(), dir.as_ptr(), b"portixfs_inventado\0".as_ptr(), 0, 0);
+        let invented = sc::sys_mount(b"none\0".as_ptr(), dir.as_ptr(), b"portixfs_invented\0".as_ptr(), 0, 0);
         let empty = sc::sys_mount(b"none\0".as_ptr(), dir.as_ptr(), b"\0".as_ptr(), 0, 0);
         let null = sc::sys_mount(b"none\0".as_ptr(), dir.as_ptr(), core::ptr::null(), 0, 0);
         let after = read();
@@ -516,7 +516,7 @@ pub(crate) fn run() {
         if invented == -19 && empty == -19 && null == -22 && after == before && real == 0 && desm == 0 {
             println!("[TEST 4952] tipo de sistema de ficheros desconocido: ENODEV (tambien el vacio), sin tipo EINVAL, la tabla no cambia; tmpfs sigue montando");
         } else {
-            println!("[TEST 4952] FAIL: inventado={} vacio={} (se esperaba -19) nulo={} (se esperaba -22) tabla_igual={} tmpfs={} umount2={}",
+            println!("[TEST 4952] FAIL: inventado={} vacio={} (se esperaba -19) nulo={} (se esperaba -22) table_equal={} tmpfs={} umount2={}",
                 invented, empty, null, after == before, real, desm);
         }
     }
@@ -704,7 +704,7 @@ pub(crate) fn run() {
         if res.failures == 0 && res.pend == [0, 0, 1] {
             println!("[TEST 4953] kill con la regla de Linux: como uid 1001, las cinco vias de envio a un proceso de root dan EPERM (tambien la senal 0 y kill(1, 9)); SIGCONT solo dentro de la sesion; a un proceso propio, si");
         } else {
-            println!("[TEST 4953] FAIL: fallos_sonda={:#x} (bits: 0 kill URG, 1 kill 0, 2 tgkill, 3 rt_sigqueueinfo, 4 rt_tgsigqueueinfo, 5 pidfd URG, 6 pidfd 0, 7 kill(1,0), 8 kill(1,URG), 9 CONT otra sesion, 10 CONT misma sesion, 11 propio, 12 KILL, 13 kill(1,KILL)) pendiente R={} R2={} O={} (se esperaba 0 0 1)",
+            println!("[TEST 4953] FAIL: failures_probe={:#x} (bits: 0 kill URG, 1 kill 0, 2 tgkill, 3 rt_sigqueueinfo, 4 rt_tgsigqueueinfo, 5 pidfd URG, 6 pidfd 0, 7 kill(1,0), 8 kill(1,URG), 9 CONT otra sesion, 10 CONT misma sesion, 11 propio, 12 KILL, 13 kill(1,KILL)) pendiente R={} R2={} O={} (se esperaba 0 0 1)",
                 res.failures, res.pend[0], res.pend[1], res.pend[2]);
         }
     }
@@ -717,7 +717,7 @@ pub(crate) fn run() {
         if res.failures == 0 && res.pend == [0, 0, 1] {
             println!("[TEST 4954] kill(-1) como uid 1001 solo alcanza a los procesos propios (ni a los de root ni a si mismo) y al grupo de otro da EPERM");
         } else {
-            println!("[TEST 4954] FAIL: fallos_sonda={:#x} (bits: 0 kill(-1) no dio 0, 1 se la envio a si misma, 2 grupo ajeno no dio EPERM) pendiente R={} R2={} O={} (se esperaba 0 0 1)",
+            println!("[TEST 4954] FAIL: failures_probe={:#x} (bits: 0 kill(-1) no dio 0, 1 se la envio a si misma, 2 grupo ajeno no dio EPERM) pendiente R={} R2={} O={} (se esperaba 0 0 1)",
                 res.failures, res.pend[0], res.pend[1], res.pend[2]);
         }
     }

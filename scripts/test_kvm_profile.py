@@ -20,7 +20,7 @@ class TestHistogramas(unittest.TestCase):
              "{ ecx:       3221225728, write:          0 } hitcount:          4\n"
              "{ ecx:        0x4b564d00, write:          1 } hitcount:          2\n")
         h = kvm_profile.parse_histograms(t, amd=False)
-        self.assertEqual(h["kvm_exit"], {"IO": 1234, "DR": 12, "motivo_99": 1})
+        self.assertEqual(h["kvm_exit"], {"IO": 1234, "DR": 12, "reason_99": 1})
         self.assertEqual(h["kvm_msr"], {"TSC_DEADLINE w": 99, "FS_BASE r": 4, "0x4b564d00 w": 2})
 
     def test_svm_and_ports(self):
@@ -34,7 +34,7 @@ class TestHistogramas(unittest.TestCase):
              "{ port:       1021, rw:          0 } hitcount:        109\n"
              "{ port:      0x510, rw:          1 } hitcount:          3\n")
         h = kvm_profile.parse_histograms(t, amd=True)
-        self.assertEqual(h["kvm_exit"], {"CPUID": 15, "IO": 4762, "NPF_MMIO": 204, "motivo_65535": 1})
+        self.assertEqual(h["kvm_exit"], {"CPUID": 15, "IO": 4762, "NPF_MMIO": 204, "reason_65535": 1})
         self.assertEqual(h["kvm_pio"], {"PIC1_CMD w": 4000, "SERIE_LSR r": 109, "0x510 w": 3})
 
     def test_without_data(self):

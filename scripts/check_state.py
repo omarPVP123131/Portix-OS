@@ -31,7 +31,7 @@ STATE = ROOT / "docs" / "estado.json"
 HISTORICAL = {
     "CHANGELOG.md": "registro de cada versión: cada entrada lleva el total de su momento",
     "docs/VERSIONADO.md": "tabla de versiones publicadas, cada una con su total",
-    "docs/PRUEBAS_PENDIENTES_TEST_POSIX.md": "historia de cada prueba; se generará desde test_posix",
+    "docs/PENDING_TESTS_TEST_POSIX.md": "historia de cada prueba; se generará desde test_posix",
     "docs/plan/AUDITORIA_DOCUMENTACION.md": "cita las cifras viejas como evidencia del problema",
     "docs/LINEA_BASE.md": "cada medida cita la suite de su run",
 }
@@ -42,12 +42,12 @@ WITH_RUN = re.compile(r"(?<![\d.])\d{4}/\d{4}(?:/\d+)?,? en la run \d+")
 
 def load(root: Path = ROOT) -> dict:
     data = json.loads((root / "docs" / "estado.json").read_text(encoding="utf-8"))
-    for c in ("version_publicada", "version_en_desarrollo", "etapa_en_curso", "certificacion"):
+    for c in ("version_published", "version_in_development", "current_stage", "certification"):
         if c not in data:
             raise ValueError(f"docs/estado.json: falta «{c}»")
-    for c in ("total", "fallos", "commit", "run"):
-        if c not in data["certificacion"]:
-            raise ValueError(f"docs/estado.json: falta «certificacion.{c}»")
+    for c in ("total", "failures", "commit", "run"):
+        if c not in data["certification"]:
+            raise ValueError(f"docs/estado.json: falta «certification.{c}»")
     return data
 
 
@@ -65,8 +65,8 @@ def check(root: Path = ROOT) -> list[str]:
     except (OSError, ValueError) as ex:
         return [str(ex)]
     errors: list[str] = []
-    pub, dev, stage = e["version_publicada"], e["version_en_desarrollo"], e["etapa_en_curso"]
-    cert = e["certificacion"]
+    pub, dev, stage = e["version_published"], e["version_in_development"], e["current_stage"]
+    cert = e["certification"]
     total = cert["total"]
 
     vrs = root / "kernel" / "src" / "version.rs"
@@ -90,8 +90,8 @@ def check(root: Path = ROOT) -> list[str]:
         errors.append(f"readme.md: falta «**En desarrollo:** {dev}»")
     if f"**Etapa en curso:** {stage}" not in readme:
         errors.append(f"readme.md: falta «**Etapa en curso:** {stage}»")
-    if f"**{total}/{total}/{cert['fallos']}**" not in readme or str(cert["run"]) not in readme:
-        errors.append(f"readme.md: «Estado ahora» no cita {total}/{total}/{cert['fallos']} ni el run {cert['run']}")
+    if f"**{total}/{total}/{cert['failures']}**" not in readme or str(cert["run"]) not in readme:
+        errors.append(f"readme.md: «Estado ahora» no cita {total}/{total}/{cert['failures']} ni el run {cert['run']}")
     roadmap = read("ROADMAP.md")
     for txt in (f"**Versión publicada:** {pub}", f"**en desarrollo:** {dev}",
                 f"**etapa en curso:** {stage} "):
@@ -108,9 +108,9 @@ def check(root: Path = ROOT) -> list[str]:
         errors.append(f"PLAN_MAESTRO §3: etapas en curso {in_course}, estado.json dice «{stage}»")
 
     cab = read("CHANGELOG.md").split("## [Sin publicar]", 1)[-1].split("\n### ", 1)[0]
-    if f"**{total}/{total}/{cert['fallos']}**" not in cab or str(cert["run"]) not in cab:
+    if f"**{total}/{total}/{cert['failures']}**" not in cab or str(cert["run"]) not in cab:
         errors.append(f"CHANGELOG.md [Sin publicar]: la cabecera no cita {total}/{total}/"
-                       f"{cert['fallos']} ni el run {cert['run']}")
+                       f"{cert['failures']} ni el run {cert['run']}")
 
     for f in current(root):
         rel = f.relative_to(root).as_posix()
@@ -136,9 +136,9 @@ def main() -> int:
     if errors:
         return 1
     d = load()
-    print(f"[PASS] Estado: publicada {d['version_publicada']}, en desarrollo {d['version_en_desarrollo']}, "
-          f"etapa {d['etapa_en_curso']}, certificado {d['certificacion']['total']}/"
-          f"{d['certificacion']['total']} (run {d['certificacion']['run']})")
+    print(f"[PASS] Estado: publicada {d['version_published']}, en desarrollo {d['version_in_development']}, "
+          f"etapa {d['current_stage']}, certificado {d['certification']['total']}/"
+          f"{d['certification']['total']} (run {d['certification']['run']})")
     return 0
 
 

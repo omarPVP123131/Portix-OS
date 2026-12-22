@@ -188,7 +188,7 @@ pub unsafe fn pick_next_ready() -> *mut Process {
 /// CPU lo tiene como actual, algo eligió mal. Se deja constancia en el serie.
 pub fn warn_if_double(pid: u64, where_cpu: &str) {
     if let Some(c) = crate::process::running_cpu(pid) {
-        serial::write_str("[DOBLE] cpu ");
+        serial::write_str("[DOUBLE] cpu ");
         serial::write_usize(crate::arch::percpu::current_index());
         serial::write_str(" reanuda PID ");
         serial::write_usize(pid as usize);
@@ -255,7 +255,7 @@ pub(super) unsafe fn count_itimer(t: *mut [u64; 2], p: *mut Process, sig: u32) {
 }
 
 pub unsafe fn prepare_cpu_for(next: *mut Process) {
-    warn_if_double((*next).pid, "preparar_cpu_para");
+    warn_if_double((*next).pid, "prepare_cpu_for");
     (*next).state = ProcessState::Running;
     (*next).interruptible_wait = crate::process::WAIT_NONE; // [T-190]
     (*next).en_cpu = crate::arch::percpu::current_index() as u8;

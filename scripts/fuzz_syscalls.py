@@ -11,7 +11,7 @@ dos ABI mientras otro hilo mapea, protege y desmapea la memoria a la que
 apuntan. Vigila el serie hasta agotar los minutos pedidos y apunta cada parada
 con la semilla que la reproduce:
 
-  * `[PORTIX-FUZZ-PARADA]` — el hijo de una ronda murió por una señal, salió con
+  * `[PORTIX-FUZZ-STOP]` — el hijo de una ronda murió por una señal, salió con
     error o no terminó (lo informa el propio portix-fuzz);
   * pánico o excepción del núcleo (`=== KERNEL PANIC ===`, `[EXCEPTION-K]`...);
   * QEMU termina solo (triple fallo con -no-reboot);
@@ -50,11 +50,11 @@ import install_check  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ci_boot.LOGS / "fuzz-informe.json"
 
-START_MARKER = "[PORTIX-FUZZ-ESTRES]"
-ROUND_MARKER = "[PORTIX-FUZZ-RONDA]"
-STOP_MARKER = "[PORTIX-FUZZ-PARADA]"
-PASS_MARKER = "[PORTIX-FUZZ-ESTRES-PASS]"
-FAIL_MARKER = "[PORTIX-FUZZ-ESTRES-FAIL]"
+START_MARKER = "[PORTIX-FUZZ-STRESS]"
+ROUND_MARKER = "[PORTIX-FUZZ-ROUND]"
+STOP_MARKER = "[PORTIX-FUZZ-STOP]"
+PASS_MARKER = "[PORTIX-FUZZ-STRESS-PASS]"
+FAIL_MARKER = "[PORTIX-FUZZ-STRESS-FAIL]"
 KERNEL_FAILURE_MARKERS = (*ci_boot.FAILURE, "[EXCEPTION-K]")
 SMP_DUMP_KEY = b"\x1d"  # ^]: process::smp_dump() en el serie
 
@@ -69,9 +69,9 @@ START_TIMEOUT_SECONDS = 60
 MIN_RUN_SECONDS = 30
 MAX_ANNOTATIONS = 8
 
-ROUND_RE = re.compile(r"\[PORTIX-FUZZ-RONDA\] n=(\d+) semilla=(0x[0-9a-fA-F]+) t=\d+s llamadas=(\d+)")
-STOP_RE = re.compile(r"\[PORTIX-FUZZ-PARADA\] tipo=(\S+) ronda=(\d+) semilla=(0x[0-9a-fA-F]+)")
-TOTALS_RE = re.compile(r"\[PORTIX-FUZZ-ESTRES-(?:PASS|FAIL)\].*?(\d+) rondas, (\d+) llamadas")
+ROUND_RE = re.compile(r"\[PORTIX-FUZZ-ROUND\] n=(\d+) semilla=(0x[0-9a-fA-F]+) t=\d+s llamadas=(\d+)")
+STOP_RE = re.compile(r"\[PORTIX-FUZZ-STOP\] tipo=(\S+) ronda=(\d+) semilla=(0x[0-9a-fA-F]+)")
+TOTALS_RE = re.compile(r"\[PORTIX-FUZZ-STRESS-(?:PASS|FAIL)\].*?(\d+) rondas, (\d+) llamadas")
 HEX_RE = re.compile(r"0x[0-9a-fA-F]+")
 NUMBER_RE = re.compile(r"\b\d+\b")
 RUST_LIBRARY_RE = re.compile(r"\S*/lib/rustlib/src/rust/")
@@ -142,7 +142,7 @@ def calls_before_last_round(text: str) -> int:
 
 
 def userland_stops(text: str, log: str, boot: int) -> list[Stop]:
-    """Paradas que informa portix-fuzz (`[PORTIX-FUZZ-PARADA]`)."""
+    """Paradas que informa portix-fuzz (`[PORTIX-FUZZ-STOP]`)."""
     return [Stop(kind=kind, signature=f"portix-fuzz: {kind}", seed=seed.lower(), round=int(number),
                  log=log, boot=boot)
             for kind, number, seed in STOP_RE.findall(text)]
@@ -289,7 +289,7 @@ def record_stops(result: BootResult, text: str) -> None:
 def report(master: int, minutes: float, boots: list[BootResult]) -> dict:
     stops = [stop for boot in boots for stop in boot.stops]
     return {
-        "semilla_maestra": f"{master:#018x}",
+        "seed_master": f"{master:#018x}",
         "minutos": minutes,
         "rondas": sum(b.rounds for b in boots),
         "llamadas": sum(b.calls for b in boots),
@@ -305,7 +305,7 @@ def publish(summary: dict) -> None:
     REPORT.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     distinct = summary["distintas"]
     line = (f"{summary['rondas']} rondas, {summary['llamadas']} llamadas, {len(summary['paradas'])} paradas "
-            f"({len(distinct)} distintas) en {summary['minutos']} min; semilla maestra {summary['semilla_maestra']}")
+            f"({len(distinct)} distintas) en {summary['minutos']} min; semilla maestra {summary['seed_master']}")
     print(f"[FUZZ] {line}", flush=True)
     for group in distinct:
         print(f"[FUZZ] parada x{group['veces']}: {group['firma']} (semilla {group['semilla']}, "

@@ -25,7 +25,7 @@ pub static TICKS: AtomicU64 = AtomicU64::new(0);
 // el reloj del sistema se atrasaba (medido: 7-8 % con -smp 2 bajo TCG).
 // Aquí se mide cada hueco con el TSC y, si el TSC ya está calibrado, se añaden
 // los ticks que faltan para que el reloj no mienta; la pérdida se publica
-// (`/proc/smp`: `irq0_perdidos`, `irq0_peor_hueco_us`, `irq0_sitio`).
+// (`/proc/smp`: `irq0_lost`, `irq0_worst_gap_us`, `irq0_spot`).
 pub static TSC_LAST_TICK: AtomicU64 = AtomicU64::new(0);
 pub static IRQ0_LOST: AtomicU64 = AtomicU64::new(0);
 pub static IRQ0_WORST_GAP_US: AtomicU64 = AtomicU64::new(0);
@@ -53,7 +53,7 @@ pub static IRQ0_SITE_RIP: AtomicU64 = AtomicU64::new(0);
 // estas ventanas. Si la ventana estaba cerrada, el invitado no tenía IF=0: el
 // vCPU simplemente no recibió CPU del anfitrión (bajo TCG, con el host cargado,
 // esto es medible y no se arregla dentro del kernel). Antes esto no se podía
-// distinguir: `irq0_sitio` mezclaba el pid actual con la ÚLTIMA syscall de la
+// distinguir: `irq0_spot` mezclaba el pid actual con la ÚLTIMA syscall de la
 // CPU, que podía ser de otro proceso y de otro momento.
 const MAX_CPU_WINDOW: usize = crate::arch::percpu::MAX_CPUS;
 /// [2.2.0] Los campos de la ventana de cada CPU, juntos en una línea de caché
@@ -127,7 +127,7 @@ pub fn if_open() -> bool {
 impl If0Window {
     /// Sólo abre ventana si esta CPU entra con IF=0 (la ABI Linux entra así por
     /// FMASK; la nativa hace `sti` en la puerta y corre con IF=1). Medir lo que
-    /// no es IF=0 fue justo el error que hacía inútil `irq0_sitio`.
+    /// no es IF=0 fue justo el error que hacía inútil `irq0_spot`.
     #[inline(always)]
     pub fn open_if_if0(nr: u64, abi: u64, a1: u64, a2: u64, a3: u64) -> Self {
         if if_open() {
@@ -282,13 +282,13 @@ pub extern "C" fn pit_tick() -> u64 {
                     if us >= 150_000 {
                         let s = crate::drivers::serial::write_str;
                         let n = crate::drivers::serial::write_usize;
-                        s("[IRQ0-HUECO] us="); n(us as usize);
+                        s("[IRQ0-GAP] us="); n(us as usize);
                         s(" perdidos="); n(lost as usize);
-                        s(" dentro_if0="); s(if inside { "1" } else { "0" });
+                        s(" inside_if0="); s(if inside { "1" } else { "0" });
                         s(" pid="); n(window_pid as usize);
                         s(" nr="); n((nr_abi & 0xFFFF_FFFF) as usize);
                         s(" abi="); s(if (nr_abi >> 32) & 0xF == 1 { "linux" } else { "nativa" });
-                        s(" ventana_us="); n(open_us as usize);
+                        s(" window_us="); n(open_us as usize);
                         s(" tsc="); n(now as usize);
                         s("\n");
                     }

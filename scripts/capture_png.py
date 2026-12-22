@@ -167,7 +167,7 @@ def main(argv: list[str]) -> int:
     for name in CAPTURES:
         ok, n = valid_capture(folder / name)
         state = "OK" if ok else "FALLO"
-        print(f"[CAPTURA] {name} {state} colores={n if n is not None else 'ilegible'} (mínimo {MIN_COLORS})")
+        print(f"[CAPTURE] {name} {state} colores={n if n is not None else 'ilegible'} (mínimo {MIN_COLORS})")
         failures += not ok
     return 1 if failures else 0
 

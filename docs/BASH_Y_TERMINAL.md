@@ -166,4 +166,4 @@ La CI (`.github/workflows/build.yml`) activa `PORTIX_REQUIRE_BASE=1` y
   sirve el runner de pruebas (`10.0.2.2:8443`); fuera de la suite, usa
   `pkg deb-update` + `pkg deb-add`.
 - Mientras bash hace crecer su pila, el núcleo registra en serie una línea
-  `[PILA] #PF ... pagina de pila extendida mapeada` por página: es informativo.
+  `[STACK] #PF ... pagina de pila extendida mapeada` por página: es informativo.

@@ -221,7 +221,7 @@ pub fn install(dest: usize, notify: &mut dyn FnMut(String), yield_now: &mut dyn 
         return Err(alloc::format!("el disco tiene {} MiB; hacen falta {} MiB",
             total / 2048, (needed + 2047) / 2048));
     }
-    serial::write_str("[INSTALAR] destino device=");
+    serial::write_str("[INSTALL] destino device=");
     serial::write_usize(dest);
     serial::write_str("\n");
 
@@ -265,7 +265,7 @@ pub fn install(dest: usize, notify: &mut dyn FnMut(String), yield_now: &mut dyn 
     let mut sb = [0u8; 1024];
     read(dest, ext2_lba + 2, &mut sb)?;
     if sb[56] != 0x53 || sb[57] != 0xEF { return Err(String::from("la ext2 copiada no tiene la firma 0xEF53")); }
-    serial::write_str("[INSTALAR] completado; cesiones=");
+    serial::write_str("[INSTALL] completado; cesiones=");
     serial::write_usize(yielder.times as usize);
     serial::write_str("\n");
     Ok(())

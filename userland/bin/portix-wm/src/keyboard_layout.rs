@@ -61,7 +61,7 @@ pub(super) fn cycle() {
     let saved = File::open(SAVED, O_WRONLY | O_CREAT | O_TRUNC)
         .and_then(|f| f.write(alloc::format!("{}\n", name).as_bytes()))
         .is_ok();
-    println!("[WM-TECLADO] distribucion={} aplicada={} guardada={}", name,
+    println!("[WM-KEYBOARD] distribucion={} aplicada={} guardada={}", name,
              if applied { "si" } else { "no" }, if saved { "si" } else { "no" });
 }
 

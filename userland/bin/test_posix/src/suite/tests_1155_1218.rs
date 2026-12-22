@@ -202,9 +202,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let r = portix_rt::syscall::sys_sendmmsg(-1, 0, 1, 0);
         if r == -9 {
-            println!("[TEST 1172] SIN-SUSTRATO (T-202): sys_sendmmsg Bad fd EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1172] NO-SUBSTRATE (T-202): sys_sendmmsg Bad fd EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1172] SIN-SUSTRATO (T-202): sys_sendmmsg Bad fd EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1172] NO-SUBSTRATE (T-202): sys_sendmmsg Bad fd EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -221,9 +221,9 @@ pub(crate) fn run(my_pid: u64) {
             }
         }
         if ok {
-            println!("[TEST 1173] SIN-SUSTRATO (T-202): recvmmsg/sendmmsg Zero vlen EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1173] NO-SUBSTRATE (T-202): recvmmsg/sendmmsg Zero vlen EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1173] SIN-SUSTRATO (T-202): recvmmsg/sendmmsg Zero vlen EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1173] NO-SUBSTRATE (T-202): recvmmsg/sendmmsg Zero vlen EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -264,9 +264,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let r = portix_rt::syscall::sys_semtimedop(-1, 0x1000, 1, 0);
         if r == -22 {
-            println!("[TEST 1177] SIN-SUSTRATO (T-101): sys_semtimedop Invalid semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1177] NO-SUBSTRATE (T-101): sys_semtimedop Invalid semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1177] SIN-SUSTRATO (T-101): sys_semtimedop Invalid semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", r);
+            println!("[TEST 1177] NO-SUBSTRATE (T-101): sys_semtimedop Invalid semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", r);
         }
     }
 
@@ -274,9 +274,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let r = portix_rt::syscall::sys_semtimedop(0, 0, 1, 0);
         if r == -14 {
-            println!("[TEST 1178] SIN-SUSTRATO (T-101): sys_semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1178] NO-SUBSTRATE (T-101): sys_semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1178] SIN-SUSTRATO (T-101): sys_semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", r);
+            println!("[TEST 1178] NO-SUBSTRATE (T-101): sys_semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", r);
         }
     }
 
@@ -284,9 +284,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let r = portix_rt::syscall::sys_acct(core::ptr::null());
         if r == 0 {
-            println!("[TEST 1179] SIN-SUSTRATO (T-199): sys_acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1179] NO-SUBSTRATE (T-199): sys_acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1179] SIN-SUSTRATO (T-199): sys_acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1179] NO-SUBSTRATE (T-199): sys_acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -294,15 +294,15 @@ pub(crate) fn run(my_pid: u64) {
     {
         let r = portix_rt::syscall::sys_acct(b"/nonexistent_acct_file.log\0".as_ptr());
         if r == -2 {
-            println!("[TEST 1180] SIN-SUSTRATO (T-199): sys_acct Nonexistent File ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1180] NO-SUBSTRATE (T-199): sys_acct Nonexistent File ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1180] SIN-SUSTRATO (T-199): sys_acct Nonexistent File ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1180] NO-SUBSTRATE (T-199): sys_acct Nonexistent File ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
     // 1184. syslog: OPEN sin privilegio -> -EPERM
     {
-        // [2.2.0] syslog real (antes SIN-SUSTRATO). test_posix ya no es root aqui.
+        // [2.2.0] syslog real (antes NO-SUBSTRATE). test_posix ya no es root aqui.
         let r = portix_rt::syscall::sys_syslog(1, 0, 0);
         if r == -1 {
             println!("[TEST 1184] syslog OPEN sin privilegio devuelve -EPERM (dmesg_restrict=0 solo deja READ_ALL y SIZE_BUFFER)");
@@ -313,7 +313,7 @@ pub(crate) fn run(my_pid: u64) {
 
     // 1185. syslog: accion 99 sin privilegio -> -EPERM
     {
-        // [2.2.0] syslog real (antes SIN-SUSTRATO). test_posix ya no es root aqui.
+        // [2.2.0] syslog real (antes NO-SUBSTRATE). test_posix ya no es root aqui.
         let r = portix_rt::syscall::sys_syslog(99, 0, 0);
         if r == -1 {
             println!("[TEST 1185] syslog con accion 99 y sin privilegio devuelve -EPERM");
@@ -326,9 +326,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let r = portix_rt::syscall::sys_vhangup();
         if r == 0 {
-            println!("[TEST 1186] SIN-SUSTRATO (T-199): sys_vhangup Invocation (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1186] NO-SUBSTRATE (T-199): sys_vhangup Invocation (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1186] SIN-SUSTRATO (T-199): sys_vhangup Invocation (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1186] NO-SUBSTRATE (T-199): sys_vhangup Invocation (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -336,9 +336,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let r = portix_rt::syscall::sys_modify_ldt(5, 0x1000, 16);
         if r == -22 {
-            println!("[TEST 1187] SIN-SUSTRATO (T-202): sys_modify_ldt Invalid Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1187] NO-SUBSTRATE (T-202): sys_modify_ldt Invalid Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1187] SIN-SUSTRATO (T-202): sys_modify_ldt Invalid Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1187] NO-SUBSTRATE (T-202): sys_modify_ldt Invalid Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -346,9 +346,9 @@ pub(crate) fn run(my_pid: u64) {
     {
         let r = portix_rt::syscall::sys_modify_ldt(0, 0, 16);
         if r == -14 {
-            println!("[TEST 1188] SIN-SUSTRATO (T-202): sys_modify_ldt Null Pointer EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1188] NO-SUBSTRATE (T-202): sys_modify_ldt Null Pointer EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1188] SIN-SUSTRATO (T-202): sys_modify_ldt Null Pointer EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1188] NO-SUBSTRATE (T-202): sys_modify_ldt Null Pointer EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -522,9 +522,9 @@ pub(crate) fn run(my_pid: u64) {
         let sync_ok = portix_rt::syscall::sys_sync() == 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && pkey_ok && arch_ok && fsuid_ok && fsgid_ok && vhangup_ok && ustat_ok && sync_ok {
-            println!("[TEST 1200] SIN-SUSTRATO (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1200] NO-SUBSTRATE (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1200] SIN-SUSTRATO (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1200] NO-SUBSTRATE (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 

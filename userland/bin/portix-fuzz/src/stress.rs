@@ -19,7 +19,7 @@
 //!   recoge, parada «inmortal» y el estrés acaba.
 //!
 //! Cada ronda imprime su semilla ANTES de empezar, así que si el núcleo entra
-//! en pánico o se cuelga, la última línea `[PORTIX-FUZZ-RONDA]` del serie dice
+//! en pánico o se cuelga, la última línea `[PORTIX-FUZZ-ROUND]` del serie dice
 //! qué semilla lo reproduce (`portix-fuzz --seed <semilla> --rounds 1`). Con
 //! varias CPU el orden entre hilos no se repite exactamente: la semilla fija
 //! las llamadas y los argumentos, no el entrelazado.
@@ -132,7 +132,7 @@ struct RoundResult {
 /// Ejecuta el estrés completo; devuelve el código de salida del programa.
 pub fn run(options: &StressOptions) -> i32 {
     println!(
-        "[PORTIX-FUZZ-ESTRES] semilla={:#018x} segundos={} hilos={} ronda={}s rondas={}",
+        "[PORTIX-FUZZ-STRESS] semilla={:#018x} segundos={} hilos={} ronda={}s rondas={}",
         options.seed, options.secs, options.workers, options.round_secs, options.rounds
     );
     let start = sys_uptime();
@@ -148,7 +148,7 @@ pub fn run(options: &StressOptions) -> i32 {
             break;
         }
         println!(
-            "[PORTIX-FUZZ-RONDA] n={} semilla={:#018x} t={}s llamadas={}",
+            "[PORTIX-FUZZ-ROUND] n={} semilla={:#018x} t={}s llamadas={}",
             round, seed, (sys_uptime() - start) / TICKS_PER_SECOND, total_calls
         );
         let result = run_one_round(seed, options);
@@ -156,7 +156,7 @@ pub fn run(options: &StressOptions) -> i32 {
         if let Some(kind) = result.stop {
             stops += 1;
             println!(
-                "[PORTIX-FUZZ-PARADA] tipo={} ronda={} semilla={:#018x} reproducir: portix-fuzz --seed {:#x} --rounds 1 --round-secs {} --threads {}",
+                "[PORTIX-FUZZ-STOP] tipo={} ronda={} semilla={:#018x} reproducir: portix-fuzz --seed {:#x} --rounds 1 --round-secs {} --threads {}",
                 kind, round, seed, seed, options.round_secs, options.workers
             );
             if kind.is_fatal() {
@@ -169,13 +169,13 @@ pub fn run(options: &StressOptions) -> i32 {
     let elapsed = (sys_uptime() - start) / TICKS_PER_SECOND;
     if stops == 0 {
         println!(
-            "[PORTIX-FUZZ-ESTRES-PASS] {} rondas, {} llamadas en {} s sin paradas (semilla {:#018x})",
+            "[PORTIX-FUZZ-STRESS-PASS] {} rondas, {} llamadas en {} s sin paradas (semilla {:#018x})",
             round, total_calls, elapsed, options.seed
         );
         0
     } else {
         println!(
-            "[PORTIX-FUZZ-ESTRES-FAIL] {} paradas en {} rondas, {} llamadas en {} s (semilla {:#018x})",
+            "[PORTIX-FUZZ-STRESS-FAIL] {} paradas en {} rondas, {} llamadas en {} s (semilla {:#018x})",
             stops, round, total_calls, elapsed, options.seed
         );
         1

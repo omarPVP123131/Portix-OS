@@ -111,7 +111,7 @@ impl Client {
                 let mimes = self.data_sources.iter().find(|(sid, _)| *sid == source)
                     .map(|(_, m)| m.clone()).unwrap_or_default();
                 let c = clip();
-                // [HITO2] wl_data_source.cancelled a la fuente anterior cuando
+                // [MILESTONE2] wl_data_source.cancelled a la fuente anterior cuando
                 // otro cliente (o la misma con source nuevo) toma el
                 // portapapeles: sin ese evento el cliente antiguo seguía
                 // creyéndose dueño y clipboard()->text() devolvía su caché

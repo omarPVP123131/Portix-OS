@@ -253,9 +253,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_setdomainname(b"portix.lab\0".as_ptr(), 10);
         if res == 0 {
-            println!("[TEST 2443] SIN-SUSTRATO (T-168): setdomainname Valid 0 (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2443] NO-SUBSTRATE (T-168): setdomainname Valid 0 (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2443] SIN-SUSTRATO (T-168): setdomainname Valid 0 (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2443] NO-SUBSTRATE (T-168): setdomainname Valid 0 (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -263,9 +263,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_setdomainname(b"portix.lab\0".as_ptr(), 0);
         if res == -22 {
-            println!("[TEST 2444] SIN-SUSTRATO (T-168): setdomainname Zero Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2444] NO-SUBSTRATE (T-168): setdomainname Zero Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2444] SIN-SUSTRATO (T-168): setdomainname Zero Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2444] NO-SUBSTRATE (T-168): setdomainname Zero Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -274,9 +274,9 @@ pub(crate) fn run() {
         let act_allow: u32 = 3; // SECCOMP_RET_ALLOW
         let res = portix_rt::syscall::sys_seccomp(2, 0, &act_allow as *const u32 as *const u8);
         if res == 0 {
-            println!("[TEST 2445] SIN-SUSTRATO (T-079): seccomp Action ALLOW 0 (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2445] NO-SUBSTRATE (T-079): seccomp Action ALLOW 0 (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2445] SIN-SUSTRATO (T-079): seccomp Action ALLOW 0 (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2445] NO-SUBSTRATE (T-079): seccomp Action ALLOW 0 (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -284,9 +284,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_seccomp(99, 0, core::ptr::null());
         if res == -22 {
-            println!("[TEST 2446] SIN-SUSTRATO (T-079): seccomp Bad Op EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2446] NO-SUBSTRATE (T-079): seccomp Bad Op EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2446] SIN-SUSTRATO (T-079): seccomp Bad Op EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2446] NO-SUBSTRATE (T-079): seccomp Bad Op EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -366,9 +366,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_unshare(0);
         if res == 0 {
-            println!("[TEST 2454] SIN-SUSTRATO (T-201): unshare 0 Returns 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2454] NO-SUBSTRATE (T-201): unshare 0 Returns 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2454] SIN-SUSTRATO (T-201): unshare 0 Returns 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2454] NO-SUBSTRATE (T-201): unshare 0 Returns 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -376,9 +376,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_unshare(0x0002_0000);
         if res == 0 {
-            println!("[TEST 2455] SIN-SUSTRATO (T-201): unshare CLONE_FS 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2455] NO-SUBSTRATE (T-201): unshare CLONE_FS 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2455] SIN-SUSTRATO (T-201): unshare CLONE_FS 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2455] NO-SUBSTRATE (T-201): unshare CLONE_FS 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -386,9 +386,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_unshare(1);
         if res == -22 {
-            println!("[TEST 2456] SIN-SUSTRATO (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2456] NO-SUBSTRATE (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2456] SIN-SUSTRATO (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2456] NO-SUBSTRATE (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -396,9 +396,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_setns(-1, 0);
         if res == -9 {
-            println!("[TEST 2457] SIN-SUSTRATO (T-201): setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2457] NO-SUBSTRATE (T-201): setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2457] SIN-SUSTRATO (T-201): setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2457] NO-SUBSTRATE (T-201): setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -406,9 +406,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_vhangup();
         if res == 0 {
-            println!("[TEST 2460] SIN-SUSTRATO (T-199): vhangup Returns 0 (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2460] NO-SUBSTRATE (T-199): vhangup Returns 0 (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2460] SIN-SUSTRATO (T-199): vhangup Returns 0 (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2460] NO-SUBSTRATE (T-199): vhangup Returns 0 (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 

@@ -16,7 +16,7 @@ Qué produce en --output (fuera del repositorio):
   * kernel.elf.xz       núcleo con símbolos, para depurar (gdb, addr2line).
   * portix-os-<ver>-src.tar.gz y .zip   `git archive` del commit construido.
   * SHA256SUMS          sumas de todo lo anterior.
-  * LEEME-ARTEFACTOS.md qué es cada fichero y cómo arrancarlo.
+  * ARTIFACTS-README.md qué es cada fichero y cómo arrancarlo.
 
 Si falta alguna imagen que build.py debería haber generado, termina con error:
 una release no se publica a medias.
@@ -45,7 +45,7 @@ INVENTORY = [
 
 
 def log(msg: str) -> None:
-    print(f"[EMPAQUETAR] {msg}", flush=True)
+    print(f"[PACKAGE] {msg}", flush=True)
 
 
 def sha256(path: Path) -> str:
@@ -90,7 +90,7 @@ def main() -> int:
     inside_repo = output == ROOT or ROOT in output.parents
     inside_build = output == ROOT / "build" or (ROOT / "build") in output.parents
     if inside_repo and not inside_build:
-        print("[EMPAQUETAR] ERROR: la salida debe quedar fuera del repositorio (o dentro de build/, ignorado)", file=sys.stderr)
+        print("[PACKAGE] ERROR: la salida debe quedar fuera del repositorio (o dentro de build/, ignorado)", file=sys.stderr)
         return 2
     output.mkdir(parents=True, exist_ok=True)
 
@@ -116,7 +116,7 @@ def main() -> int:
         rows.append((destination.name, destination.stat().st_size, desc))
 
     if missing and not a.allow_missing:
-        print(f"[EMPAQUETAR] ERROR: build.py no generó: {', '.join(missing)}", file=sys.stderr)
+        print(f"[PACKAGE] ERROR: build.py no generó: {', '.join(missing)}", file=sys.stderr)
         return 1
 
     prefix = f"portix-os-{label}"
@@ -150,7 +150,7 @@ def main() -> int:
         "`gh attestation verify <fichero> --repo omarPVP123131/Portix-OS`.",
         "",
     ]
-    (output / "LEEME-ARTEFACTOS.md").write_text("\n".join(lines), encoding="utf-8")
+    (output / "ARTIFACTS-README.md").write_text("\n".join(lines), encoding="utf-8")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")

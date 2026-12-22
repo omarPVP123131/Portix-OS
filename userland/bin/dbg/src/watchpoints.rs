@@ -184,9 +184,9 @@ pub(super) fn cmd_buftest(program: &str) -> i32 {
     let ok_a = hits.len() >= 2 && distinct_slots >= 2 && attributed_ok && active_slots.len() == chunks.len();
 
     // ── Fase B: sólo la mitad alta del búfer: la mitad baja debe callar ─────
-    println!("[SESSION-COND-FASE] arrancando fase B (condicion VERDADERA)");
+    println!("[SESSION-COND-PHASE] arrancando fase B (condicion VERDADERA)");
     let child_b = match spawn_traced(program, &mut st) { Some(h) => h, None => return 1 };
-    println!("[SESSION-COND-FASE] fase B: objetivo lanzado y detenido en execve (pid={})", child_b);
+    println!("[SESSION-COND-PHASE] fase B: objetivo lanzado y detenido en execve (pid={})", child_b);
     let low_touched: Vec<u64> = hits.iter().filter(|g| g.1 < TAM / 2).map(|g| g.1).collect();
     for (a, l) in chunks.iter().filter(|(a, _)| *a >= frame + TAM / 2) {
         if sys_ptrace(PTRACE_SETWATCHPOINT, child_b as i64, *a as usize, watch_cfg(*l, DR7_RW_WRITE)) < 0 { return 1; }

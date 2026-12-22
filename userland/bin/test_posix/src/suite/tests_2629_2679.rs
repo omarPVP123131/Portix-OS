@@ -104,9 +104,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_modify_ldt(5, 0, 0);
         if res == -22 {
-            println!("[TEST 2638] SIN-SUSTRATO (T-202): modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2638] NO-SUBSTRATE (T-202): modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2638] SIN-SUSTRATO (T-202): modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2638] NO-SUBSTRATE (T-202): modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -115,9 +115,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_modify_ldt(0, 0, 16);
         if res == -14 {
-            println!("[TEST 2639] SIN-SUSTRATO (T-202): modify_ldt Null Ptr EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2639] NO-SUBSTRATE (T-202): modify_ldt Null Ptr EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2639] SIN-SUSTRATO (T-202): modify_ldt Null Ptr EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2639] NO-SUBSTRATE (T-202): modify_ldt Null Ptr EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -126,9 +126,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_bpf(0, 0, 4);
         if res == -22 {
-            println!("[TEST 2643] SIN-SUSTRATO (T-200): bpf Size < 8 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2643] NO-SUBSTRATE (T-200): bpf Size < 8 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2643] SIN-SUSTRATO (T-200): bpf Size < 8 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2643] NO-SUBSTRATE (T-200): bpf Size < 8 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -137,9 +137,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_bpf(0, 0, 5000);
         if res == -22 {
-            println!("[TEST 2644] SIN-SUSTRATO (T-200): bpf Size > 4096 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2644] NO-SUBSTRATE (T-200): bpf Size > 4096 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2644] SIN-SUSTRATO (T-200): bpf Size > 4096 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2644] NO-SUBSTRATE (T-200): bpf Size > 4096 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -148,9 +148,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_bpf(0, 0, 64);
         if res == -14 {
-            println!("[TEST 2645] SIN-SUSTRATO (T-200): bpf Null uattr EFAULT (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2645] NO-SUBSTRATE (T-200): bpf Null uattr EFAULT (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2645] SIN-SUSTRATO (T-200): bpf Null uattr EFAULT (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2645] NO-SUBSTRATE (T-200): bpf Null uattr EFAULT (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -160,9 +160,9 @@ pub(crate) fn run() {
         let attr = [0u8; 64];
         let res = portix_rt::syscall::sys_bpf(50, attr.as_ptr() as usize, 64);
         if res == -22 {
-            println!("[TEST 2646] SIN-SUSTRATO (T-200): bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2646] NO-SUBSTRATE (T-200): bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2646] SIN-SUSTRATO (T-200): bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2646] NO-SUBSTRATE (T-200): bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -172,10 +172,10 @@ pub(crate) fn run() {
         let attr = [0u8; 64];
         let fd = portix_rt::syscall::sys_bpf(5, attr.as_ptr() as usize, 64);
         if fd >= 0 {
-            println!("[TEST 2647] SIN-SUSTRATO (T-200): bpf Valid Cmd Alloc FD (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 2647] NO-SUBSTRATE (T-200): bpf Valid Cmd Alloc FD (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
             fd
         } else {
-            println!("[TEST 2647] SIN-SUSTRATO (T-200): bpf Valid Cmd Alloc FD (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 2647] NO-SUBSTRATE (T-200): bpf Valid Cmd Alloc FD (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
             -1
         }
     };
@@ -185,9 +185,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_close(bpf_fd as i32);
         if res == 0 {
-            println!("[TEST 2648] SIN-SUSTRATO (T-200): close bpf fd 0 (usa el descriptor de sys_bpf, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
+            println!("[TEST 2648] NO-SUBSTRATE (T-200): close bpf fd 0 (usa el descriptor de sys_bpf, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2648] SIN-SUSTRATO (T-200): close bpf fd 0 (usa el descriptor de sys_bpf, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2648] NO-SUBSTRATE (T-200): close bpf fd 0 (usa el descriptor de sys_bpf, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -196,9 +196,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_quotactl_fd(-1, 1, 0, 0);
         if res == -9 {
-            println!("[TEST 2649] SIN-SUSTRATO (T-198): quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2649] NO-SUBSTRATE (T-198): quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2649] SIN-SUSTRATO (T-198): quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2649] NO-SUBSTRATE (T-198): quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -212,9 +212,9 @@ pub(crate) fn run() {
         let gid = portix_rt::syscall::sys_getgid();
 
         if q_invalid == -22 && q_valid == 0 && pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2650] SIN-SUSTRATO (T-198): quotactl_fd, getuid, getgid (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2650] NO-SUBSTRATE (T-198): quotactl_fd, getuid, getgid (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2650] SIN-SUSTRATO (T-198): quotactl_fd, getuid, getgid (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {}]", q_invalid, q_valid, pid, uid, gid);
+            println!("[TEST 2650] NO-SUBSTRATE (T-198): quotactl_fd, getuid, getgid (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {}]", q_invalid, q_valid, pid, uid, gid);
         }
     }
 

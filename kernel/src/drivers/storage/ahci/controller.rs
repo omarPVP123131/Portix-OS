@@ -292,7 +292,7 @@ impl AhciController {
         out.push_str("╚══════════════════════════════════════════════════════════════════════╝\n\n");
         if !self.is_hardware_present {
             out.push_str("Estado de Silicio   : AUSENTE — ningún controlador AHCI respondió en el bus PCI\n");
-            out.push_str("[SILICIO-AUSENTE] No se emiten métricas de hardware inexistente.\n");
+            out.push_str("[SILICON-ABSENT] No se emiten métricas de hardware inexistente.\n");
             return out;
         }
         out.push_str(&format!("Estado de Silicio   : PRESENTE en PCI {:02x}:{:02x}.{}\n",
@@ -323,18 +323,18 @@ impl AhciController {
                 out.push_str(&format!("    I/O       : {} lecturas, {} escrituras, {} KiB\n",
                                       p.reads, p.writes, p.bytes_transferred / 1024));
                 if p.round_trip_ok {
-                    out.push_str("    Ensayo    : ESCRITURA+LECTURA verificada [SILICIO-VERIFICADO]\n");
+                    out.push_str("    Ensayo    : ESCRITURA+LECTURA verificada [SILICON-VERIFIED]\n");
                 }
             }
         }
         if with_disk == 0 {
-            out.push_str("\n[AVISO] El controlador existe pero no hay ningún disco ATA identificado.\n");
+            out.push_str("\n[NOTICE] El controlador existe pero no hay ningún disco ATA identificado.\n");
         }
         // [Auditoria 12-11-2026] Antes imprimía el PASS aunque no hubiera ni un disco.
         if with_disk == 0 {
-            out.push_str("\n[AHCI-NO-VERIFICADO] Controlador presente sin disco identificado: no se afirma operativo.\n");
+            out.push_str("\n[AHCI-UNVERIFIED] Controlador presente sin disco identificado: no se afirma operativo.\n");
         } else {
-            out.push_str("\n[AHCI-OPERATIVO] Controlador AHCI/SATA operado por MMIO/DMA con disco identificado.\n");
+            out.push_str("\n[AHCI-OPERATIONAL] Controlador AHCI/SATA operado por MMIO/DMA con disco identificado.\n");
         }
         out
     }

@@ -5,7 +5,7 @@ Es una auditoría independiente del runner; no arranca QEMU ni certifica una
 suite. El mensaje de SHA-256 demuestra que pkg informó haber verificado el
 paquete; este análisis de texto no vuelve a calcular el hash del .deb.
 
-Uso: python3 scripts/audit_evidence_b203.py build/serie_suite113e.log
+Uso: python3 scripts/audit_evidence_b203.py build/serial_suite113e.log
 """
 
 import argparse
@@ -20,10 +20,10 @@ _COMMAND_INSTALL = "run pkg deb-add openjdk-21-jre-headless"
 _COMMAND_JAVA = "run /usr/lib/jvm/java-21-openjdk-amd64/bin/java -cp /usr/local T010Java"
 _PROMPT = re.compile(r"(?m)^root@portix:[^\n]*?\$ ([^\n]+)$")
 _COUNTER = re.compile(
-    r"(?m)^mmap_fichero_perezoso: tramos_vivos (\d+) registrados (\d+) "
+    r"(?m)^mmap_lazy_file: spans_alive (\d+) registrados (\d+) "
     # [T-179] Desde f6dfa29 la línea sigue con los dos contadores de rellenos.
-    r"paginas_desde_fichero (\d+) bytes (\d+)"
-    r"(?: rellenos_fallidos \d+ rellenos_aplazados \d+)?\s*$"
+    r"pages_from_file (\d+) bytes (\d+)"
+    r"(?: fills_failed \d+ fills_deferred \d+)?\s*$"
 )
 _VERIFIED = re.compile(
     r"(?m)^\[DEB\] libstdc\+\+6_14\.2\.0-19_amd64\.deb: Size OK, "
@@ -112,7 +112,7 @@ def main(argv=None):
             result = audit(content)
         except (OSError, EOFError, ValueError) as exc:
             failures += 1
-            print(f"[FALLO] {path}: {exc}")
+            print(f"[FAILURE] {path}: {exc}")
             continue
         print(
             f"[PASS] {path}: libstdc++6 verificada e instalada según pkg "

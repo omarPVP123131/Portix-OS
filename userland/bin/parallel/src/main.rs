@@ -89,7 +89,7 @@ fn round(n: u64, iter: u64) -> (u64, u64, u64) {
             // bits 0-6: resumen. CPU y duración propia del hijo (desde que empezó a
             // correr hasta que acabó: si es ~serie/N, el núcleo le dio la CPU entera y
             // cualquier diferencia con el tiempo de pared es latencia de arranque).
-            println!("[PARALELO-HIJO] k={} cpu={} cpus_vistas={:#x} ms={} inicio=+{}ms", k, cpu_actual(), seen, now_ms().saturating_sub(th0), th0.saturating_sub(t0));
+            println!("[PARALLEL-CHILD] k={} cpu={} cpus_views={:#x} ms={} inicio=+{}ms", k, cpu_actual(), seen, now_ms().saturating_sub(th0), th0.saturating_sub(t0));
             sys_exit(r as i32);
         }
         pids[k as usize] = pid;
@@ -114,14 +114,14 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         if argc >= 3 { if let Some(v) = parse(*argv.add(2)) { millions = v.clamp(1, 10_000); } }
     }
     let iter = millions * 1_000_000;
-    println!("[PARALELO] hijos={} iteraciones_por_hijo={}M padre_en_cpu={}", children, millions, cpu_actual());
+    println!("[PARALLEL] hijos={} iterations_by_child={}M parent_en_cpu={}", children, millions, cpu_actual());
     // Serie: un solo hijo hace TODO el trabajo (hijos × iter).
     let (ms_serial, ok_serial, _) = round(1, iter * children);
     // Paralelo: `hijos` hijos a la vez.
     let (ms_parallel, ok_parallel, _) = round(children, iter);
     let acel_x100 = if ms_parallel > 0 { ms_serial * 100 / ms_parallel } else { 0 };
-    println!("[PARALELO] serie={}ms paralelo={}ms aceleracion={}.{:02} hijos_correctos={}/{} serie_correcta={}",
+    println!("[PARALLEL] serie={}ms paralelo={}ms aceleracion={}.{:02} children_correct={}/{} serial_correct={}",
         ms_serial, ms_parallel, acel_x100 / 100, acel_x100 % 100, ok_parallel, children, ok_serial == 1);
-    if ok_parallel != children || ok_serial != 1 { println!("[PARALELO-FAIL] algun hijo devolvio un resultado erroneo"); return 1; }
+    if ok_parallel != children || ok_serial != 1 { println!("[PARALLEL-FAIL] algun hijo devolvio un resultado erroneo"); return 1; }
     0
 }

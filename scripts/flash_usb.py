@@ -173,7 +173,7 @@ def main():
     # Protección de seguridad contra sobreescritura accidental del disco del sistema
     is_dangerous = any(d["path"] == target_dev and not d["is_usb"] for d in devices)
     if is_dangerous and not args.force:
-        print(f"\n{RED}{BOLD}[PELIGRO]{RESET} {target_dev} parece ser un disco fijo o de sistema.")
+        print(f"\n{RED}{BOLD}[DANGER]{RESET} {target_dev} parece ser un disco fijo o de sistema.")
         print("Para forzar la escritura use la bandera --force.")
         sys.exit(1)
 

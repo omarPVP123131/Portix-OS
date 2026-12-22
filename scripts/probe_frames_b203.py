@@ -82,7 +82,7 @@ def report_capture(phase, cr3, addresses, capture):
         datum = capture[name]
         physical = "ninguna" if datum["fisica"] is None else f"0x{datum['fisica']:x}"
         byte = "ninguno" if datum["byte"] is None else str(datum["byte"])
-        print(f"[T033-MARCOS-QMP] fase={phase} cr3=0x{cr3:x} {name}=0x{addresses[name]:x} pte=0x{datum['pte']:016x} fisica={physical} byte={byte}", flush=True)
+        print(f"[T033-FRAMES-QMP] fase={phase} cr3=0x{cr3:x} {name}=0x{addresses[name]:x} pte=0x{datum['pte']:016x} fisica={physical} byte={byte}", flush=True)
 
 
 def try_frames(r, limit=40):
@@ -186,7 +186,7 @@ def run_in_vm(r):
         ok, ready = base.try_it(r, mode, limit=25)
         results.append((mode, ok))
         if not ready:
-            print("[INCOMPLETA] Consola ocupada; no se inspeccionan marcos", flush=True)
+            print("[INCOMPLETE] Consola ocupada; no se inspeccionan marcos", flush=True)
             return results, True
     ok, _ = try_frames(r)
     results.append(("frames", ok))
@@ -235,7 +235,7 @@ def main():
     failed = len(results) - approved
     skipped = 3 - len(results)
     valid = len(results) == 3 and failed == 0 and downloaded and inspection and intact and closing_ok
-    print(f"T-033 MARCOS RESULTADO: casos={len(results)}/3; aprobados={approved}; fallidos={failed}; omitidos={skipped}; integridad_ext2={'PASS' if inspection else 'FAIL'}; no certifica b203", flush=True)
+    print(f"T-033 MARCOS RESULTADO: casos={len(results)}/3; aprobados={approved}; fallidos={failed}; omitidos={skipped}; integrity_ext2={'PASS' if inspection else 'FAIL'}; no certifica b203", flush=True)
     return 0 if valid else 1
 
 

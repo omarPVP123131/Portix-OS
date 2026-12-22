@@ -32,7 +32,7 @@ def _spans_with_data(f, tam):
 
 
 def _package_root_ram():
-    """[ISO-RAIZ] Empaqueta la raiz ext2 final (con bash/nano) para las ISO.
+    """[ISO-ROOT] Empaqueta la raiz ext2 final (con bash/nano) para las ISO.
 
     Al arrancar desde CD no hay disco con la raiz: sin esto la ISO arrancaba
     en MODO DEGRADADO, sin /bin/init ni bash. El cargador (stage2 o UEFI) deja
@@ -71,7 +71,7 @@ def _package_root_ram():
 
 
 def _check_contiguous_in_fat(img, directory83, name83):
-    """[ISO-RAIZ] El cargador UEFI lee KERNEL.BIN y ROOTFS.PXR como un tramo
+    """[ISO-ROOT] El cargador UEFI lee KERNEL.BIN y ROOTFS.PXR como un tramo
     contiguo desde su primer cluster: se verifica la cadena FAT de verdad.
     [T-239] FAT16 (ESP de la ISO) o FAT32 (ESP de portix.img): iso_rootfs.fat_file_extent."""
     with open(img, "rb") as f:

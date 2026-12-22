@@ -162,7 +162,7 @@ def compress_y_verify(original):
         raise
     compressed = sha256(destination)
     original.unlink()
-    return {"archivo": str(destination), "sha256_contenido": before, "sha256_gzip": compressed}
+    return {"archivo": str(destination), "sha256_content": before, "sha256_gzip": compressed}
 
 
 def verify_output(mode, serial_text, hits):
@@ -172,7 +172,7 @@ def verify_output(mode, serial_text, hits):
     if hits[0]["al_real"] != 0x58:
         return False, "el disco no devolvió el estado 0x58 esperado en master"
     if mode == "control":
-        if any(h["al_despues"] != h["al_real"] for h in hits):
+        if any(h["alt_after"] != h["al_real"] for h in hits):
             return False, "el control modificó AL"
         if not (ok and concluded):
             return False, f"control no arrancó: {detail}"
@@ -181,12 +181,12 @@ def verify_output(mode, serial_text, hits):
         return False, "modo desconocido"
     s = serial_text.replace("\r", "")
     conditions = (
-        all(h["al_despues"] == 0 for h in hits),
+        all(h["alt_after"] == 0 for h in hits),
         not ok and concluded,
         "[ INF ] ATA  ningun drive detectado" in s,
         "[FS] dev0_kind=0" in s,
         "[FS] After mount block, mount_ok=0" in s,
-        "[MODO DEGRADADO] raiz ext2 no montada o sin /bin/init: sin PID 1" in s,
+        "[DEGRADED MODE] raiz ext2 no montada o sin /bin/init: sin PID 1" in s,
         "[EXT2] montado en / (raiz):" not in s,
         "[R3] init process PID=1 registered" not in s,
     )
@@ -210,10 +210,10 @@ def run(image, expected_sha, mode, label, deadline=30):
     compressed = trace.with_name(trace.name + ".gz")
     if any(p.exists() for p in (serial, metadata, trace, compressed)):
         raise FileExistsError("la etiqueta ya tiene evidencia; no se sobrescribe")
-    data = {"modo": mode, "imagen": str(image), "sha256_imagen": expected_sha,
-             "sha256_kernel_v52": KERNEL_SHA256, "direccion_test": f"0x{BP:016x}",
+    data = {"modo": mode, "imagen": str(image), "sha256_image": expected_sha,
+             "sha256_kernel_v52": KERNEL_SHA256, "direction_test": f"0x{BP:016x}",
              "naturaleza": "pausas de GDB" + (" y AL forzado; NO es fallo natural" if mode == "inject" else " sin inyección"),
-             "hits": [], "resultado_experimento": "FAIL", "resultado_arranque": "desconocido"}
+             "hits": [], "result_experiment": "FAIL", "result_boot": "desconocido"}
     r = None
     g = None
     serial_text = ""
@@ -234,11 +234,11 @@ def run(image, expected_sha, mode, label, deadline=30):
             if qmp(r, "query-status").get("status") != "paused":
                 raise RuntimeError("QEMU no se pausó antes de conectar GDB")
             g = RemoteGdb(sock)
-            data["gdb_capacidades"] = g.command("qSupported:multiprocess+")
+            data["gdb_capabilities"] = g.command("qSupported:multiprocess+")
             if not g.command("?").startswith("T05"):
                 raise RuntimeError("GDB no informó una pausa comprobable")
             instruction = g.memory(BP, len(INSTRUCTIONS))
-            data["instruccion_en_memoria"] = instruction.hex()
+            data["instruction_in_memory"] = instruction.hex()
             if instruction != INSTRUCTIONS:
                 raise RuntimeError("la instrucción en memoria no coincide con el kernel v52")
             if not switch_alternative_state(r, True):
@@ -269,7 +269,7 @@ def run(image, expected_sha, mode, label, deadline=30):
                     raise RuntimeError("ZF no refleja el valor de AL después de test")
                 data["hits"].append({"slot": slot, "rip": f"0x{rip:016x}",
                     "base": f"0x{r12:04x}", "control": f"0x{rbp:04x}",
-                    "al_real": rax & 0xff, "al_despues": after & 0xff, "zf": zf})
+                    "al_real": rax & 0xff, "alt_after": after & 0xff, "zf": zf})
                 if slot == 0 and g.command(f"Z0,{BP:x},1") != "OK":
                     raise RuntimeError("no se pudo reinstalar breakpoint para el segundo slot")
             g.command("c", wait=False)
@@ -279,7 +279,7 @@ def run(image, expected_sha, mode, label, deadline=30):
                     serial_text = r.log
                 if trace.exists() and trace.stat().st_size > LIMIT_TRACE:
                     raise RuntimeError("traza superó 128 MiB")
-                if alternative_active and ("[FS] dev0_kind=" in serial_text or "[MODO DEGRADADO]" in serial_text):
+                if alternative_active and ("[FS] dev0_kind=" in serial_text or "[DEGRADED MODE]" in serial_text):
                     if not switch_alternative_state(r, False):
                         raise RuntimeError("QMP no desactivó lecturas de estado alternativo")
                     alternative_active = False
@@ -287,7 +287,7 @@ def run(image, expected_sha, mode, label, deadline=30):
                 ok, concluded, _ = classify_boot(serial_text)
                 if mode == "control" and ok and concluded:
                     break
-                if mode == "inject" and "[MODO DEGRADADO] raiz ext2 no montada o sin /bin/init: sin PID 1" in serial_text:
+                if mode == "inject" and "[DEGRADED MODE] raiz ext2 no montada o sin /bin/init: sin PID 1" in serial_text:
                     break
                 if r.proc.poll() is not None:
                     raise RuntimeError("QEMU terminó antes del resultado esperado")
@@ -295,7 +295,7 @@ def run(image, expected_sha, mode, label, deadline=30):
             else:
                 raise RuntimeError(f"agotado el plazo de {deadline:g} s")
             full, detail = verify_output(mode, serial_text, data["hits"])
-            data["resultado_arranque"] = "PASS" if ok else "FAIL_DELIBERADO" if mode == "inject" else "FAIL"
+            data["result_boot"] = "PASS" if ok else "FAIL_DELIBERADO" if mode == "inject" else "FAIL"
         except Exception as e:
             detail = f"{type(e).__name__}: {e}"
         finally:
@@ -312,7 +312,7 @@ def run(image, expected_sha, mode, label, deadline=30):
                 if any(v is False for v in r.results.values()):
                     full = False
                     detail += "; error al cerrar recursos del runner"
-            data["traza_alternativa_desactivada"] = alternative_disabled
+            data["trace_alternative_disabled"] = alternative_disabled
             if not trace.is_file() or not trace.stat().st_size:
                 full = False
                 detail += "; traza ausente o vacía"
@@ -321,21 +321,21 @@ def run(image, expected_sha, mode, label, deadline=30):
                 detail += "; traza no cubrió el reset primario"
             try:
                 final_sha = sha256(image)
-                data["sha256_imagen_al_final"] = final_sha
+                data["sha256_image_at_end"] = final_sha
                 if final_sha != expected_sha:
                     full = False
                     detail += "; imagen de entrada cambió"
             except OSError as e:
                 full = False
-                data["sha256_imagen_al_final"] = None
+                data["sha256_image_at_end"] = None
                 detail += f"; no se pudo verificar la imagen de entrada: {e}"
             if trace.is_file() and trace.stat().st_size:
                 try:
-                    data["traza_comprimida"] = compress_y_verify(trace)
+                    data["trace_comprimida"] = compress_y_verify(trace)
                 except Exception as e:
                     full = False
                     detail += f"; compresión de traza: {e}"
-            data["resultado_experimento"] = "PASS" if full else "FAIL"
+            data["result_experiment"] = "PASS" if full else "FAIL"
             data["detalle"] = detail
             with serial.open("x", encoding="utf8") as f:
                 f.write(serial_text)

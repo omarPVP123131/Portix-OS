@@ -68,7 +68,7 @@ class GlibcSuiteMixin:
         self.check_pattern("T004 pila: 100001 bytes (argumento de 100000 bytes via pila extendida)", "T-004: argumento de 100 KB (> 64 KiB iniciales) sobre la pila de usuario extensible", start_idx=idx_t004, timeout=2.0)
         idx_t004b = self.get_log_len()
         self.execute_and_verify("run /bin/busybox sh /usr/src/test_t004b.sh", "[T004B-PASS] InRelease real aceptado y InRelease manipulado rechazado (firma OpenPGP verificada de verdad)", "T-004: guion busybox: InRelease real aceptado, InRelease con un byte cambiado rechazado", timeout=60.0)
-        self.check_pattern("[DEB-VERIFY-RECHAZADO] /tmp/InRelease.mal: la firma RSA del emisor B8E5F13176D2A7A75220028078DBA3BC47EF2265 NO verifica: contenido alterado o firma falsa", "T-004: el rechazo nombra la causa exacta (firma de clave confiada que no cuadra con el contenido)", start_idx=idx_t004b, timeout=2.0)
+        self.check_pattern("[DEB-VERIFY-REJECTED] /tmp/InRelease.mal: la firma RSA del emisor B8E5F13176D2A7A75220028078DBA3BC47EF2265 NO verifica: contenido alterado o firma falsa", "T-004: el rechazo nombra la causa exacta (firma de clave confiada que no cuadra con el contenido)", start_idx=idx_t004b, timeout=2.0)
         # [T-237] `pkg deb-add hello` acaba de reinstalar libc6 entero: los conversores quitados vuelven.
         self.execute_and_verify("run /usr/local/t237 full", "[T237-PASS] iconv full: UTF-16, ISO-8859-1 e IBM037 como se espera", "T-237: tras reinstalar libc6 con pkg deb-add, IBM037 vuelve a convertir (el resto de gconv se recupera asi)", timeout=60.0)
         # [T-004c] glibc en ancho: 21 .deb mas (bash, coreutils, grep, sed, findutils, diffutils y sus
@@ -146,7 +146,7 @@ class GlibcSuiteMixin:
         # la informacion de depuracion de la std) va al ext2 (/usr/local): /tmp es un ramfs en el
         # monticulo del nucleo con tope de 4 MiB por fichero (defecto 31).
         print("\n[*] Validating T-005b (rustc 1.85 de Debian instalado por pkg compila y ejecuta un programa dentro de Portix):")
-        _t005b_src = os.path.join(os.path.dirname(SCRIPTS_DIR), "build", "packages", "t005_hola.rs")
+        _t005b_src = os.path.join(os.path.dirname(SCRIPTS_DIR), "build", "packages", "t005_hello.rs")
         with open(_t005b_src, "w") as _f:
             _f.write('fn fib(n: u64) -> u64 { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }\n'
                      'fn main() {\n'
@@ -159,7 +159,7 @@ class GlibcSuiteMixin:
         self.execute_and_verify("run pkg deb-add rustc", "[DEB-OK] instalados:", "T-005b: pkg deb-add rustc despliega rustc 1.85.1 y sus dependencias (libstd-rust, libllvm19, gcc-14) en el ext2", timeout=2100.0)
         print(f"    [T-005b] medido: pkg deb-add rustc = {time.monotonic() - _t0_t005b:.1f} s de pared")
         self.check_pattern("[DEB] plan (", "T-005b: plan de dependencias de rustc resuelto sobre Packages.gz", start_idx=idx_t005b, timeout=2.0)
-        self.execute_and_verify("run curl -o /usr/local/hola.rs http://10.0.2.2:8000/t005_hola.rs", "guardado exitosamente en '/usr/local/hola.rs'", "T-005b: fuente Rust descargado al ext2", timeout=60.0)
+        self.execute_and_verify("run curl -o /usr/local/hola.rs http://10.0.2.2:8000/t005_hello.rs", "guardado exitosamente en '/usr/local/hola.rs'", "T-005b: fuente Rust descargado al ext2", timeout=60.0)
         idx_t005b_version = self.get_log_len()
         self.execute_and_verify("run /usr/bin/rustc --version", "rustc 1.85.1", "T-005b: /usr/bin/rustc de Debian arranca (librustc_driver + libLLVM dinamicas) e imprime su version", timeout=300.0)
         idx_t005b2 = self.get_log_len()

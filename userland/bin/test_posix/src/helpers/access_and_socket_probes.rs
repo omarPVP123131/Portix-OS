@@ -8,18 +8,18 @@ use crate::*;
 pub(crate) fn t223_root() -> Result<alloc::string::String, alloc::string::String> {
     use portix_rt::syscall as sc;
     let clear = || {
-        for r in [&b"/tmp/t223_ocupado\0"[..], b"/tmp/t223_s\0", b"/tmp/t223_r/rel.sock\0", b"/tmp/t223_m1\0", b"/tmp/t223_m2\0", b"/tmp/t223_b\0"] {
+        for r in [&b"/tmp/t223_occupied\0"[..], b"/tmp/t223_s\0", b"/tmp/t223_r/rel.sock\0", b"/tmp/t223_m1\0", b"/tmp/t223_m2\0", b"/tmp/t223_b\0"] {
             let _ = sc::sys_unlink(r.as_ptr());
         }
         let _ = sc::sys_rmdir(b"/tmp/t223_r\0".as_ptr());
     };
     clear();
     // (1) Un fichero ya ocupa la ruta: EADDRINUSE, y el fichero no se toca.
-    let fd = sc::sys_open(b"/tmp/t223_ocupado\0".as_ptr(), 0x42);
+    let fd = sc::sys_open(b"/tmp/t223_occupied\0".as_ptr(), 0x42);
     t223_close(fd as i32);
-    let (r_file, s) = t223_bind(b"/tmp/t223_ocupado");
+    let (r_file, s) = t223_bind(b"/tmp/t223_occupied");
     t223_close(s);
-    let file_remains = t223_stat(b"/tmp/t223_ocupado\0").map(|(m, _)| m & 0o170000 == 0o100000).unwrap_or(false);
+    let file_remains = t223_stat(b"/tmp/t223_occupied\0").map(|(m, _)| m & 0o170000 == 0o100000).unwrap_or(false);
     // (2) El nodo de un socket cerrado se queda: otro bind da EADDRINUSE; tras unlink, vale.
     let (r_a, s) = t223_bind(b"/tmp/t223_s");
     t223_close(s);
@@ -149,7 +149,7 @@ pub(crate) fn t223_probe_1001() -> u32 {
     let (r, s) = t223_bind(b"t223_urel");
     t223_close(s);
     if r != 0 || !t223_es_socket(b"/tmp/t223_urel\0") { f |= 8; }
-    println!("[T5015-SONDA] uid 1001: bits {:#x}", f);
+    println!("[T5015-PROBE] uid 1001: bits {:#x}", f);
     f
 }
 
@@ -434,7 +434,7 @@ pub(crate) fn t187_access() -> u32 {
     let c = t187_as(0, 1001, t187_probe_real_0);
     if a >= u32::MAX - 1 || b >= u32::MAX - 1 || c >= u32::MAX - 1 { f |= 1 << 30; }
     else { f |= (a << 8) | ((b & 3) << 20) | ((c & 3) << 22); }
-    println!("[T4980-SONDA] root={:#x} uid1001={:#x} real1001_ef0={:#x} real0_ef1001={:#x}", f & 0xff, a, b, c);
+    println!("[T4980-PROBE] root={:#x} uid1001={:#x} real1001_ef0={:#x} real0_ef1001={:#x}", f & 0xff, a, b, c);
     t187_cleanup();
     f
 }
@@ -561,7 +561,7 @@ pub(crate) fn t189_dac() -> u32 {
     if !modes { f |= 1 << 19; }
     let a = t187_as(1001, 1001, t189_probe_1001);
     if a >= u32::MAX - 1 { f |= 1 << 30; } else { f |= a; }
-    println!("[T4981-SONDA] root={:#x} uid1001={:#x} tmp={:?}", f & 0xff_0000, a, t189_mode("/tmp"));
+    println!("[T4981-PROBE] root={:#x} uid1001={:#x} tmp={:?}", f & 0xff_0000, a, t189_mode("/tmp"));
     t189_cleanup();
     f
 }

@@ -7,13 +7,13 @@ código de salida del proceso. Un fallo del núcleo debe hacer FALLAR la sonda.
 Modos y predicados (todos medidos, ninguno acepta un mensaje genérico):
 
   direct N         `[T034-AP] cpu=1 exit_group=N` y `PROC: exit ... code=N`
-  asleep N         `[T034-LIDER] exit(2) antes del cierre del grupo`,
+  asleep N         `[T034-LEADER] exit(2) antes del cierre del grupo`,
                    `[T034-AP] cpu=1 exit_group=N` y `code=N`
-  wait N           `[T034-WAIT] code=N esperado=E observado=E pid_correcto=true OK`
-  wait-asleep N    `[T034-WAIT-DORMIDO] ... OK`
-  sigkill          `[T034-SIGKILL] esperado=9 observado=9 pid_correcto=true OK`
-  sigkill-threads  `[T034-SIGKILL-HILOS] ... esperado=9 observado=9 pid_correcto=true
-                   sin_proceso=true OK`
+  wait N           `[T034-WAIT] code=N esperado=E observado=E pid_correct=true OK`
+  wait-asleep N    `[T034-WAIT-SLEEPING] ... OK`
+  sigkill          `[T034-SIGKILL] esperado=9 observado=9 pid_correct=true OK`
+  sigkill-threads  `[T034-SIGKILL-THREADS] ... esperado=9 observado=9 pid_correct=true
+                   no_process=true OK`
   control          modo inválido -> código 2 (la sonda puede fallar)
 
 En cualquier modo la aparición de `[T034-ERROR]` anula el resultado.
@@ -43,15 +43,15 @@ NAME = "/usr/local/t034"
 CASES = [
     ("direct", ["direct", "42"], r"\[T034-AP\] cpu=1 exit_group=42", 42),
     ("asleep", ["asleep", "7"], r"\[T034-AP\] cpu=1 exit_group=7", 7),
-    ("wait", ["wait", "42"], r"\[T034-WAIT\] code=42 esperado=10752 observado=10752 pid_correcto=true OK", 0),
-    ("wait-asleep", ["wait-asleep", "7"], r"\[T034-WAIT-DORMIDO\] .* esperado=1792 observado=1792 pid_correcto=true OK", 0),
-    ("sigkill", ["sigkill"], r"\[T034-SIGKILL\] esperado=9 observado=9 pid_correcto=true OK", 0),
+    ("wait", ["wait", "42"], r"\[T034-WAIT\] code=42 esperado=10752 observado=10752 pid_correct=true OK", 0),
+    ("wait-asleep", ["wait-asleep", "7"], r"\[T034-WAIT-SLEEPING\] .* esperado=1792 observado=1792 pid_correct=true OK", 0),
+    ("sigkill", ["sigkill"], r"\[T034-SIGKILL\] esperado=9 observado=9 pid_correct=true OK", 0),
     ("sigkill-threads", ["sigkill-threads"],
-     r"\[T034-SIGKILL-HILOS\] .* esperado=9 observado=9 pid_correcto=true sin_proceso=true OK", 0),
+     r"\[T034-SIGKILL-THREADS\] .* esperado=9 observado=9 pid_correct=true no_process=true OK", 0),
 ]
 # El líder dormido debe imprimir su línea antes del cierre del grupo.
-EXTRA = {"asleep": r"\[T034-LIDER\] exit\(2\) antes del cierre del grupo",
-         "wait-asleep": r"\[T034-LIDER\] exit\(2\) antes del cierre del grupo"}
+EXTRA = {"asleep": r"\[T034-LEADER\] exit\(2\) antes del cierre del grupo",
+         "wait-asleep": r"\[T034-LEADER\] exit\(2\) antes del cierre del grupo"}
 
 
 def sha256(p):
@@ -74,7 +74,7 @@ def compile_it():
 
 
 def run(vm, arguments, limit=90):
-    """Envía `run <args>` y devuelve (texto, código_de_salida o None)."""
+    """Envía `run <args>` y devuelve (texto, códictate_de_output o None)."""
     mark = len(vm.log)
     vm.send("run " + " ".join([NAME] + list(arguments)))
     end = time.monotonic() + limit

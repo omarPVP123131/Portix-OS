@@ -6,7 +6,7 @@ mete líneas enteras entre medias o retiene el turno y un trozo se pierde. Así
 fallaron en la CI `[SYS] MMAP perezoso … off=` (T1b) y `[TCP-7323] el par
 acepta escalado de ventana …` (RFC 7323) aunque el núcleo hacía lo correcto.
 
-Esta prueba busca en el núcleo los `serial::write_str("[ETIQUETA] …")` que no
+Esta prueba busca en el núcleo los `serial::write_str("[TAG] …")` que no
 terminan la línea y falla si `headless_runner.py` espera un texto que empieza
 por ese trozo y sigue después: esa traza tiene que ir con `serial::line`.
 """

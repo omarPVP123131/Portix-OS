@@ -7,8 +7,8 @@ from probe_t006_sigreset import NAME, evaluate
 def log(marker, leader_code=0, child_code=None):
     s=f"PROC: create PID=3 name='{NAME}' entry=0x400000\n{marker}\n"
     if child_code is not None:
-        s+=f"PROC: exit PID=4 name='{NAME}' code={child_code << 8} marcos_libres=10\n"
-    return s+f"PROC: exit PID=3 name='{NAME}' code={leader_code} marcos_libres=10\n"
+        s+=f"PROC: exit PID=4 name='{NAME}' code={child_code << 8} frames_free=10\n"
+    return s+f"PROC: exit PID=3 name='{NAME}' code={leader_code} frames_free=10\n"
 
 class TestProbeReset(unittest.TestCase):
     def test_accepts_candidate_strict(self):

@@ -34,7 +34,7 @@ LAYOUT_PROC = {                          # por slot (stride en nm: PROCESS_TABLE
     "pid": (0, "<Q"),
     "ppid": (8, "<Q"),
     "estado": (16, "<B"),
-    "nombre": (17, "32s"),
+    "name": (17, "32s"),
     "cr3": (64, "<Q"),
     "kernel_rsp": (72, "<Q"),
     "kbase": (96, "<Q"),
@@ -154,7 +154,7 @@ def main():
         log()
         log(f"--- simbolos ({args.kernel}) ---")
     else:
-        log(f"[AVISO] no existe {args.kernel}: solo estado de CPUs")
+        log(f"[NOTICE] no existe {args.kernel}: solo estado de CPUs")
 
     def read_u64(name):
         for cand in (name, name.removeprefix("TLB_")):

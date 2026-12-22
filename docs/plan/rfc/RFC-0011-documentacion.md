@@ -73,7 +73,7 @@ propagan, sin cabecera de estado, texto aspiracional, comprobaciones solo de for
   `--display=headless`, el sistema base de 25 paquetes y no de 6, el color de fondo, las mejoras
   ya medidas que `LINEA_BASE.md` no recogía). Cada cabecera cita ahora ese commit. El usuario eligió:
   - la convención de commits de `CONTRIBUTING.md` es la que se usa («T-NNN: …» y
-    `[suite completa]`); se retira la de `tipo(alcance):`, que no seguía ningún commit;
+    `[full suite]`); se retira la de `tipo(alcance):`, que no seguía ningún commit;
   - las secciones de `PREREQUISITES.md` fuera de Debian/Ubuntu quedan marcadas «sin probar» y
     T-192 las prueba o las retira;
   - `STORAGE.md` estaba desfasado de raíz: se archiva en `docs/historico/` y T-193 escribe uno

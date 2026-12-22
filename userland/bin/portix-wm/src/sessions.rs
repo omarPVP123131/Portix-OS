@@ -55,7 +55,7 @@ impl Sessions {
     /// abierta no lanza otra (la instalación en marcha no se corta).
     pub(super) fn open_recovery(&mut self, win: &Window, install: bool) {
         if let Some(s) = self.recovery.as_mut().filter(|s| s.alive) {
-            println!("[WM-RECUPERACION] ya hay una abierta: se muestra esa");
+            println!("[WM-RECOVERY] ya hay una abierta: se muestra esa");
             if install { s.notice("Ya hay una consola de recuperacion abierta: escribe install en ella."); }
             return;
         }
@@ -64,9 +64,9 @@ impl Sessions {
         let args: [&[u8]; 2] = [b"/bin/recovery\0", b"install"];
         let n = if install { 2 } else { 1 };
         let name = if install { "asistente de instalacion" } else { "consola de recuperacion" };
-        match pty_session::PtySession::spawn("WM-RECUPERACION", name, &args[..n], self.envp, rows, cols) {
+        match pty_session::PtySession::spawn("WM-RECOVERY", name, &args[..n], self.envp, rows, cols) {
             Ok(s) => self.recovery = Some(s),
-            Err(e) => println!("[WM-RECUPERACION] no se pudo abrir: {}", e),
+            Err(e) => println!("[WM-RECOVERY] no se pudo abrir: {}", e),
         }
     }
 

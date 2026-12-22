@@ -35,14 +35,14 @@ def run_in_vm(r):
         ok, detail = False, "arranque excedió 30 s"
     print(f"[{'PASS' if ok else 'FAIL'}] T-033 arranque: {detail}", flush=True)
     if not ok:
-        print("[INCOMPLETA] Java no se ejecutó; no se reintenta el arranque", flush=True)
+        print("[INCOMPLETE] Java no se ejecutó; no se reintenta el arranque", flush=True)
         return 1
 
-    if not r.execute_and_verify("echo JAVA-VERSION-LISTA", "JAVA-VERSION-LISTA", "Consola lista", timeout=10):
-        print("[INCOMPLETA] Consola no respondió; Java no se ejecutó", flush=True)
+    if not r.execute_and_verify("echo JAVA-VERSION-READY", "JAVA-VERSION-READY", "Consola lista", timeout=10):
+        print("[INCOMPLETE] Consola no respondió; Java no se ejecutó", flush=True)
         return 1
     idx = r.get_log_len()
-    reading = r.execute_and_verify("cat /proc/smp", "mmap_fichero_perezoso:", "Contador antes de Java", timeout=8)
+    reading = r.execute_and_verify("cat /proc/smp", "mmap_lazy_file:", "Contador antes de Java", timeout=8)
     with r.log_lock:
         before = pages_from_file(r.log[idx:])
     if not reading or before is None:
@@ -60,7 +60,7 @@ def run_in_vm(r):
     ok, available, _ = run_java(r, command, mode, limit, progress=True)
     failures = int(not ok)
     if not available:
-        print("[INCOMPLETA] Contador final omitido: Java no terminó en la ventana diagnóstica", flush=True)
+        print("[INCOMPLETE] Contador final omitido: Java no terminó en la ventana diagnóstica", flush=True)
         return max(failures, 1)
 
     if not r.serial_trace(False):

@@ -56,8 +56,8 @@ fn queue_gap() -> bool {
 /// Libera de verdad. BKL y nadie sobre `m.cr3`. Devuelve los marcos que volvieron
 /// a la lista libre (los compartidos por COW que aún tienen otro dueño no).
 fn release_mm(m: &DetachedMm) -> u64 {
-    assert!(crate::arch::bkl::is_owner(), "liberar_mm requires BKL");
-    assert!(paging::read_cr3() != m.cr3, "liberar_mm: espacio cargado en esta CPU");
+    assert!(crate::arch::bkl::is_owner(), "release_mm requires BKL");
+    assert!(paging::read_cr3() != m.cr3, "release_mm: espacio cargado en esta CPU");
     // Marcos devueltos por ESTA CPU (con el BKL y sin ceder la CPU): la
     // diferencia del contador global mezclaba lo que asignaban las demás.
     let before = crate::mem::frame_alloc::FREED_TOTAL.of_this_cpu();
@@ -85,7 +85,7 @@ fn release_mm(m: &DetachedMm) -> u64 {
         serial::write_usize(m.pid as usize);
         serial::write_str(" liberados=");
         serial::write_usize(n as usize);
-        serial::write_str(" marcos_libres=");
+        serial::write_str(" frames_free=");
         serial::write_usize(free);
         serial::write_str("/");
         serial::write_usize(tot);
@@ -158,7 +158,7 @@ pub fn retry_pending_mms() {
 /// final), `rss_at_death` y `freed_on_exit`. Con la cola llena y el
 /// espacio en uso no se toca nada: lo libera `process_exit` al recogerlo.
 pub fn release_mm_on_exit(pid: u64) {
-    assert!(crate::arch::bkl::is_owner(), "liberar_mm_al_salir requires BKL");
+    assert!(crate::arch::bkl::is_owner(), "release_mm_al_exit requires BKL");
     retry_pending_mms();
     let data = with_process(pid, |p| {
         if p.is_thread || p.exec_retiring || p.exec_parked || p.cr3 == 0 { None }
@@ -247,6 +247,9 @@ pub fn process_exit(pid: u64, code: i32) {
                 .map_or(true, |end| rsp >= base && rsp < end),
                 "process_exit would release its active kernel stack");
         }
+        // SAFETY: `guard` da acceso exclusivo a la entrada (nadie más la toca), el proceso ya no
+        // corre en ninguna CPU y aquí sólo se leen contadores del propio proceso y se escribe al
+        // puerto serie; no se desreferencia nada colgado ni se suelta el cerrojo grande.
         unsafe {
             // [T-003] balance de marcos físicos al salir (detecta fugas); antes de
             // tomar la línea, que corta las interrupciones.
@@ -260,16 +263,16 @@ pub fn process_exit(pid: u64, code: i32) {
             serial::write_str("' code=");
             serial::write_usize(code as usize);
             {
-                serial::write_str(" marcos_libres="); serial::write_usize(free);
+                serial::write_str(" frames_free="); serial::write_usize(free);
                 serial::write_str("/"); serial::write_usize(tot);
                 serial::write_str(" pico="); serial::write_usize(peak);
-                serial::write_str(" respaldo_heap="); serial::write_usize(fallback as usize);
+                serial::write_str(" backup_heap="); serial::write_usize(fallback as usize);
                 // [T-041] Liberaciones rechazadas por no ser RAM del firmware.
-                serial::write_str(" liberados_ignorados=");
+                serial::write_str(" released_ignored=");
                 serial::write_usize(crate::mem::frame_alloc::FREES_IGNORED.load(core::sync::atomic::Ordering::Relaxed) as usize);
             }
             if (*ptr).exception_signals > 0 { // [T-020]
-                serial::write_str(" senales_por_excepcion="); serial::write_usize((*ptr).exception_signals as usize);
+                serial::write_str(" signals_by_exception="); serial::write_usize((*ptr).exception_signals as usize);
             }
             serial::write_str("\n");
             }

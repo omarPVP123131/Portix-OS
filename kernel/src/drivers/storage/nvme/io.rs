@@ -147,7 +147,7 @@ impl NvmeControllerState {
         if !self.is_hardware_present {
             out.push_str("Estado de Silicio   : AUSENTE — ningún controlador NVMe respondió en el bus PCI\n");
             out.push_str("Almacenamiento      : ninguno declarado (el kernel no inventa capacidad)\n\n");
-            out.push_str("[SILICIO-AUSENTE] No hay controlador NVMe; no se emiten métricas de hardware.\n");
+            out.push_str("[SILICON-ABSENT] No hay controlador NVMe; no se emiten métricas de hardware.\n");
             return out;
         }
 
@@ -161,9 +161,9 @@ impl NvmeControllerState {
         out.push_str(&format!("Juego de comandos   : CSS NVM {}\n", if self.cap_css_nvm { "soportado" } else { "NO declarado" }));
 
         if !self.is_initialized {
-            out.push_str("\n[AVISO] El controlador está presente pero NO quedó operativo:\n");
+            out.push_str("\n[NOTICE] El controlador está presente pero NO quedó operativo:\n");
             out.push_str("        no hay colas activas ni almacenamiento utilizable.\n");
-            out.push_str("[SILICIO-PRESENTE-NO-OPERATIVO] No se declaran métricas de I/O.\n");
+            out.push_str("[SILICON-PRESENT-NOT-OPERATIONAL] No se declaran métricas de I/O.\n");
             return out;
         }
 
@@ -179,7 +179,7 @@ impl NvmeControllerState {
             out.push_str(&format!("  nvme0n{:<12}: {} bloques de {} B{}\n", nsid, nsze, 1u32 << lbads,
                 if lbads > 9 { " (sectores de 512 traducidos por el driver)" } else { "" }));
         }
-        out.push_str(&format!("Traduccion a 512 B  : lecturas_parciales={} escrituras_rmw={} vaciados={}\n",
+        out.push_str(&format!("Traduccion a 512 B  : reads_partial={} writes_rmw={} vaciados={}\n",
                               self.partial_reads, self.rmw_writes, self.flushes));
         out.push_str(&format!("Profundidad Colas   : Admin SQ/CQ={}, I/O SQ/CQ={}\n",
                               NVME_ADMIN_QUEUE_ENTRIES, NVME_IO_QUEUE_ENTRIES));
@@ -190,7 +190,7 @@ impl NvmeControllerState {
                               self.total_bytes_read / 1024, self.total_bytes_written / 1024));
         out.push_str(&format!("Errores de Comando  : {}\n", self.errors));
         if self.round_trip_ok {
-            out.push_str(&format!("Ensayo de Silicio   : ESCRITURA+LECTURA verificada en el bloque {} [SILICIO-VERIFICADO]\n",
+            out.push_str(&format!("Ensayo de Silicio   : ESCRITURA+LECTURA verificada en el bloque {} [SILICON-VERIFIED]\n",
                                   self.round_trip_lba));
         } else {
             out.push_str("Ensayo de Silicio   : pendiente (ejecuta `silicio` para forzarlo)\n");
@@ -199,9 +199,9 @@ impl NvmeControllerState {
         // puede afirmar el controlador operativo si el ensayo de lectura/escritura
         // sobre silicio se hizo de verdad. Si no, lo dice.
         if self.round_trip_ok {
-            out.push_str("\n[NVME-OPERATIVO] Controlador NVMe operado por MMIO/DMA; ensayo de silicio superado.\n");
+            out.push_str("\n[NVME-OPERATIONAL] Controlador NVMe operado por MMIO/DMA; ensayo de silicio superado.\n");
         } else {
-            out.push_str("\n[NVME-NO-VERIFICADO] Controlador NVMe detectado; sin ensayo de silicio no se afirma operativo.\n");
+            out.push_str("\n[NVME-UNVERIFIED] Controlador NVMe detectado; sin ensayo de silicio no se afirma operativo.\n");
         }
         out
     }

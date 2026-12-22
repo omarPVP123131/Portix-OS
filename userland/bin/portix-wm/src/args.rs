@@ -23,7 +23,7 @@ pub(super) fn argument_exec_slice<'a>(argc: i32, argv: *const *const u8) -> allo
     argument_exec_multi(argc, argv).into_iter().next().unwrap_or_default()
 }
 
-// [HITO2] Todos los comandos tras cada --wayland-exec (multiventana).
+// [MILESTONE2] Todos los comandos tras cada --wayland-exec (multiventana).
 pub(super) fn argument_exec_multi<'a>(argc: i32, argv: *const *const u8) -> alloc::vec::Vec<alloc::vec::Vec<&'a [u8]>> {
     let mut groups: alloc::vec::Vec<alloc::vec::Vec<&'a [u8]>> = alloc::vec::Vec::new();
     if argc <= 1 || argv.is_null() { return groups; }

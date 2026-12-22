@@ -6,7 +6,7 @@ use super::*;
 
 // [H2] Trazas de resolución de #PF limitadas: una compilación ninja/make en
 // Ring 3 genera miles de fallos COW y de crecimiento de pila (stack-clash), y
-// cada uno imprimía DOS líneas al serial (2460 [PILA] + 1638 [COW] en una sola
+// cada uno imprimía DOS líneas al serial (2460 [STACK] + 1638 [COW] en una sola
 // compilación de Qt6): el transporte serie se saturaba (2-5 kB/s) y todo iba a
 // paso de tortuga. El escáner de la suite no exige que APAREZCAN todos los
 // fallos: sólo que todo «#PF CR2=» impreso tenga su resolución — suprimir las
@@ -188,8 +188,8 @@ fn isr_page_fault_body(ec: u64) -> u64 {
         .map_or(true, |pte| pte == 0);
     if ec & 1 == 0 && ec & 4 != 0 && real_gap { // [T-004] pila de usuario extensible (8 MiB)
         if crate::mem::paging::grow_stack(current_cr3, cr2 as usize) {
-            if pf_trace_allowed(&PF_STACK_TRACES, "[PILA]") {
-                pf_line("[PILA]");
+            if pf_trace_allowed(&PF_STACK_TRACES, "[STACK]") {
+                pf_line("[STACK]");
                 crate::drivers::serial::write_str(" pagina de pila extendida mapeada\n");
             }
             crate::process::count_fault(false);
@@ -231,7 +231,7 @@ fn isr_page_fault_body(ec: u64) -> u64 {
     let has_handler = is_from_ring3() && crate::process::signals::has_handler(crate::process::signals::SIGSEGV);
     if !has_handler {
         pf_line("[EXCEPTION]");
-        // [HITO2-DIAG] Imagen que contiene el RIP: los offsets en libgallium
+        // [MILESTONE2-DIAG] Imagen que contiene el RIP: los offsets en libgallium
         // exigían la base de carga real (fase6 #PF CR2=0x1B en SDL2/GTK4);
         // offset de fichero = vma.offset + (rip - vma.inicio).
         if let Some((ini, _end, path, plen, off)) =
@@ -248,7 +248,7 @@ fn isr_page_fault_body(ec: u64) -> u64 {
             crate::drivers::serial::write_str(" +0x");
             crate::drivers::serial::write_hex(f.rip as usize - ini);
         }
-        // [HITO2-DIAG] pila de usuario: los slots0..3 incluyen la dirección
+        // [MILESTONE2-DIAG] pila de usuario: los slots0..3 incluyen la dirección
         // de retorno al llamador (fase6: qué call-site de Mesa invocó
         // wl_proxy_create_wrapper con el puntero corrupto0x3).
         for k in 0..4usize {

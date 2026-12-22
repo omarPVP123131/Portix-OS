@@ -5,7 +5,7 @@
  * Bajo carga multi-CPU, lanza procesos con posix_spawn de glibc en bucle desde
  * varios hilos y comprueba que ninguna llamada devuelve EFAULT (el síntoma:
  * lectura de usuario con traducción vieja). Un fallo imprime
- * «T-SPAWN-FALLO errno=...» y sale con rc=1.
+ * «T-SPAWN-FAILURE errno=...» y sale con rc=1.
  *
  * Compilar ESTÁTICO en el anfitrión y ejecutar dentro del invitado:
  *   gcc -O2 -static -pthread t_spawn_stress.c -o t_spawn_stress
@@ -39,7 +39,7 @@ static void *worker(void *arg) {
         pid_t pid = 0;
         int rc = posix_spawn(&pid, "/bin/busybox", NULL, NULL, argv, environ);
         if (rc != 0) {
-            fprintf(stderr, "T-SPAWN-FALLO errno=%d (%s) hilo=%ld i=%d\n",
+            fprintf(stderr, "T-SPAWN-FAILURE errno=%d (%s) hilo=%ld i=%d\n",
                     rc, strerror(rc), cpu, i);
             __sync_fetch_and_add(&failures, 1);
             continue;
@@ -54,7 +54,7 @@ static void *worker(void *arg) {
 int main(int argc, char **argv) {
     if (argc > 1) threads = atoi(argv[1]);
     if (argc > 2) spawns = atoi(argv[2]);
-    printf("T-SPAWN-INICIO hilos=%d spawns/hilo=%d\n", threads, spawns);
+    printf("T-SPAWN-START hilos=%d spawns/hilo=%d\n", threads, spawns);
     fflush(stdout);
 
     pthread_t th[16];
@@ -64,7 +64,7 @@ int main(int argc, char **argv) {
     for (int t = 0; t < threads; t++)
         pthread_join(th[t], NULL);
 
-    printf("T-SPAWN-FIN hechos=%d fallos=%d %s\n", done, failures,
-           failures == 0 ? "TODO-OK" : "FALLOS");
+    printf("T-SPAWN-END hechos=%d fallos=%d %s\n", done, failures,
+           failures == 0 ? "ALL-OK" : "FALLOS");
     return failures == 0 ? 0 : 1;
 }

@@ -24,7 +24,7 @@
 //
 // Regla de arranque (esto es lo que hace que el A/B sirva de algo):
 //   1. Se lee el registro. Cabecera 1 y 2 deben coincidir y el CRC cuadrar.
-//      Si ambas estan corruptas -> arranque en Slot A con [AB-REGISTRO-CORRUPTO].
+//      Si ambas estan corruptas -> arranque en Slot A con [AB-RECORD-CORRUPT].
 //   2. Intentos = intentos + 1, se escribe ANTES de montar nada.
 //   3. Si intentos > max_intentos -> rollback: se cambia de slot, se resetea
 //      el contador y se marca [AB-ROLLBACK] con el motivo.
@@ -40,7 +40,7 @@
 // raiz ext2. Ahora solo se escribe si el disco tiene la distribucion de
 // Portix (P1 0x83 en LBA 1, P2 0xEF, P3 0x83) y P3 termina antes del
 // registro; build.py deja 1 MiB libre detras de P3 para eso. En otro disco el
-// estado vive en memoria y se informa con [AB-DISCO-AJENO].
+// estado vive en memoria y se informa con [AB-FOREIGN-DISK].
 
 #![allow(dead_code)]
 
@@ -277,9 +277,9 @@ pub fn init_boot() {
 
     if source == StateSource::NoDisk || source == StateSource::ForeignDisk {
         serial::log("A/B", if source == StateSource::NoDisk {
-            "[AB-SIN-DISCO] no hay disco primario; A/B no puede persistir"
+            "[AB-NO-DISK] no hay disco primario; A/B no puede persistir"
         } else {
-            "[AB-DISCO-AJENO] el disco primario no tiene la distribucion de Portix; A/B en memoria, nada escrito"
+            "[AB-FOREIGN-DISK] el disco primario no tiene la distribucion de Portix; A/B en memoria, nada escrito"
         });
         let mut st = AB.lock();
         st.reg = reg; st.source = source; st.lba_base = base;
@@ -291,12 +291,12 @@ pub fn init_boot() {
         reg.active_slot = 0;
         reg.attempts = 1;
         reg.max_attempts = 3;
-        serial::log("A/B", "[AB-REGISTRO-CORRUPTO] cabeceras ilegibles; arranque en Slot A");
+        serial::log("A/B", "[AB-RECORD-CORRUPT] cabeceras ilegibles; arranque en Slot A");
     } else if source == StateSource::FirstBoot {
         reg.active_slot = 0;
         reg.attempts = 1;
         reg.max_attempts = 3;
-        serial::log("A/B", "[AB-NUEVO] sin registro previo; creado en Slot A");
+        serial::log("A/B", "[AB-NEW] sin registro previo; creado en Slot A");
     } else {
         // Arranque normal: se cuenta el intento ANTES de montar.
         reg.attempts = reg.attempts.saturating_add(1);
@@ -312,7 +312,7 @@ pub fn init_boot() {
     }
 
     let written = write_record(&reg, base);
-    serial::log("A/B", if written { "[AB-REGISTRO] escrito en disco (2 copias + latido)" }
+    serial::log("A/B", if written { "[AB-RECORD] escrito en disco (2 copias + latido)" }
                         else { "[AB-ERROR] no se pudo persistir el registro" });
 
     if rollback {

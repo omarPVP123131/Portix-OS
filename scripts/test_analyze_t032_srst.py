@@ -40,41 +40,41 @@ class TestAnalyzeSRST(unittest.TestCase):
     def test_control_reset_before_and_master_real(self):
         d = s.analyze(sample())
         self.assertTrue(d["cobertura"])
-        self.assertTrue(d["reset_master_antes_de_seleccion"])
-        self.assertTrue(d["identify_apunta_al_primer_master"])
-        self.assertTrue(d["coincide_con_primer_master"])
-        self.assertEqual(d["estado_alternativo_tras_seleccion"], "0x50")
+        self.assertTrue(d["reset_master_before_select"])
+        self.assertTrue(d["identify_points_first_master"])
+        self.assertTrue(d["matches_first_master"])
+        self.assertEqual(d["state_alternate_after_select"], "0x50")
 
     def test_failure_reset_late_and_master_no_selected(self):
         d = s.analyze(sample(reset_before=False, master_works=False))
         self.assertTrue(d["cobertura"])
-        self.assertFalse(d["reset_master_antes_de_seleccion"])
-        self.assertFalse(d["reset_master_antes_de_identify"])
-        self.assertFalse(d["coincide_con_primer_master"])
-        self.assertFalse(d["identify_apunta_al_primer_master"])
-        self.assertEqual(d["state_despues_seleccion_master"], d["state_tras_seleccion_slave"])
-        self.assertEqual(d["estado_alternativo_tras_seleccion"], "0x00")
+        self.assertFalse(d["reset_master_before_select"])
+        self.assertFalse(d["reset_master_before_identify"])
+        self.assertFalse(d["matches_first_master"])
+        self.assertFalse(d["identify_points_first_master"])
+        self.assertEqual(d["state_after_select_master"], d["state_after_select_slave"])
+        self.assertEqual(d["state_alternate_after_select"], "0x00")
 
     def test_without_reset_observed_no_invents_command(self):
         d = s.analyze(sample(reset_until_final=False))
         self.assertTrue(d["cobertura"])
-        self.assertIsNone(d["reset_master_antes_de_seleccion"])
-        self.assertIsNone(d["reset_master_antes_de_identify"])
+        self.assertIsNone(d["reset_master_before_select"])
+        self.assertIsNone(d["reset_master_before_identify"])
 
     def test_events_of_others_buses_no_mix(self):
         lines = sample()
         lines.insert(1, ctrl("0x06", "0x20"))
         lines.insert(4, ejec("0xfff", "0x20"))
         d = s.analyze(lines)
-        self.assertEqual(d["primer_master_state"], "0xaaa")
-        self.assertEqual(d["bus_primario"], "0x10")
+        self.assertEqual(d["first_master_state"], "0xaaa")
+        self.assertEqual(d["bus_primary"], "0x10")
         self.assertTrue(d["cobertura"])
 
     def test_no_reclaim_coverage_if_missing_identify(self):
         lines = [x for x in sample() if not x.startswith("ide_bus_exec_cmd")]
         d = s.analyze(lines)
         self.assertFalse(d["cobertura"])
-        self.assertIsNone(d["coincide_con_primer_master"])
+        self.assertIsNone(d["matches_first_master"])
 
     def test_gzip_crc_and_truncation_check_until_final(self):
         with tempfile.TemporaryDirectory() as d:
@@ -92,10 +92,10 @@ class TestAnalyzeSRST(unittest.TestCase):
             self.skipTest("trazas reales no presentes")
         a, b = s.analyze_file(bad), s.analyze_file(good)
         self.assertTrue(a["cobertura"] and b["cobertura"])
-        self.assertFalse(a["coincide_con_primer_master"])
-        self.assertFalse(a["reset_master_antes_de_identify"])
-        self.assertTrue(b["coincide_con_primer_master"])
-        self.assertTrue(b["reset_master_antes_de_identify"])
+        self.assertFalse(a["matches_first_master"])
+        self.assertFalse(a["reset_master_before_identify"])
+        self.assertTrue(b["matches_first_master"])
+        self.assertTrue(b["reset_master_before_identify"])
 
 
 if __name__ == "__main__":

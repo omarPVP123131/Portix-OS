@@ -98,7 +98,7 @@ pub fn stop_child(pid: i32) -> i32 {
     }
     let _ = syscall::sys_kill(pid, 9);
     let _ = syscall::sys_waitpid(pid, &mut status, 0);
-    println!("[T006-CLIENT] pid={} terminado_forzado status={}", pid, status);
+    println!("[T006-CLIENT] pid={} finished_forced status={}", pid, status);
     status
 }
 
@@ -166,7 +166,7 @@ pub fn run_gl(once: bool, launch_client: bool) -> i32 {
     run_exec_gl(once, None, launch_client)
 }
 
-// [HITO2] Igual que run_exec pero el cliente NO recibe GSK_RENDERER=cairo.
+// [MILESTONE2] Igual que run_exec pero el cliente NO recibe GSK_RENDERER=cairo.
 pub fn run_exec_gl(once: bool, exec_cmd: Option<(&[u8], &[&[u8]])>, launch_default: bool) -> i32 {
     let fb = match Framebuffer::acquire() {
         Some(fb) => fb,
@@ -247,13 +247,13 @@ pub fn run_wm_sim() -> i32 {
             }
         }
         if now.wrapping_sub(start) > 60_000 {
-            println!("[T249-SIM] tope de 60 s vueltas={} vuelta_max_ms={}", iterations, max_iteration_ms);
+            println!("[T249-SIM] tope de 60 s vueltas={} lap_max_ms={}", iterations, max_iteration_ms);
             server.shutdown();
             return 1;
         }
         yield_now();
     }
-    println!("[T249-SIM] fin vueltas={} vuelta_max_ms={}", iterations, max_iteration_ms);
+    println!("[T249-SIM] fin vueltas={} lap_max_ms={}", iterations, max_iteration_ms);
     server.shutdown();
     0
 }

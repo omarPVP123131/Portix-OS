@@ -52,7 +52,7 @@ FLOW = """jobs:
 def load(root: Path, guide: str, flow: str):
     (root / "PREREQUISITES.md").write_text(guide, encoding="utf-8")
     (root / "platforms.yml").write_text(flow, encoding="utf-8")
-    spec = importlib.util.spec_from_file_location("probar_prerequisitos_prueba", PATH)
+    spec = importlib.util.spec_from_file_location("test_prerequisitos_test", PATH)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     mod.GUIDE = root / "PREREQUISITES.md"
@@ -115,7 +115,7 @@ class Prerequisites(unittest.TestCase):
             mod.script("Linux — Nada")
 
     def test_guide_real_meets(self):
-        spec = importlib.util.spec_from_file_location("probar_prerequisitos_real", PATH)
+        spec = importlib.util.spec_from_file_location("test_prerequisitos_real", PATH)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         self.assertEqual(mod.check(), [])

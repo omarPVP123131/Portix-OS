@@ -506,7 +506,7 @@ pub(crate) fn run() {
     // 40. chdir(/) and getcwd() Root Directory Verification
     // El SYSCALL crudo de Linux getcwd devuelve la longitud (con NUL), no el
     // puntero: es el wrapper de libc quien devuelve el búfer. Portix sigue ese
-    // contrato ([HITO2], glibc/cmake dependen de él), así que "/" = 2 bytes.
+    // contrato ([MILESTONE2], glibc/cmake dependen de él), así que "/" = 2 bytes.
     {
         let ch_res = portix_rt::syscall::sys_chdir(b"/\0".as_ptr());
         let mut cwd_buf = [0u8; 64];

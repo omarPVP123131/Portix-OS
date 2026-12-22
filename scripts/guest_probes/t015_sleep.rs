@@ -5,7 +5,7 @@
 // salir mal y las tres se cuentan por separado:
 //   * la vuelta no avanza ni un tick            -> retorno inmediato
 //   * la vuelta avanza menos de lo pedido       -> retorno corto (defecto real)
-//   * el núcleo declara `[SUENO-CORTO]`         -> lo mismo visto desde dentro
+//   * el núcleo declara `[SHORT-SLEEP]`         -> lo mismo visto desde dentro
 //
 // Se compara contra lo que el propio núcleo cuenta en la línea `suenos:`, de
 // modo que el PASS exige que las dos vistas coincidan: ni el fixture se
@@ -45,7 +45,7 @@ fn main() {
         std::process::exit(1);
     };
     let short_sleeps_before = read("cortos").unwrap_or(0);
-    println!("[T015] vueltas={} espera={} ms ticks_iniciales={}", laps, ms, t_start);
+    println!("[T015] vueltas={} espera={} ms ticks_initial={}", laps, ms, t_start);
 
     let mut zeros = 0usize;
     let mut short_sleeps = 0usize;
@@ -66,11 +66,11 @@ fn main() {
         if d < smallest { smallest = d; }
         if d > largest { largest = d; }
         sum += d;
-        println!("[T015] i={} ticks={} delta={} pared_ms={}", i, after, d, wall);
+        println!("[T015] i={} ticks={} delta={} wall_ms={}", i, after, d, wall);
     }
     let short_sleeps_kernel = read("cortos").map(|v| v.saturating_sub(short_sleeps_before)).unwrap_or(0);
-    let worst_deficit = read("peor_deficit_ticks").unwrap_or(0);
-    println!("[T015-STATS] ceros={} cortos={} menor_delta={} mayor_delta={} media={} cortos_kernel={} peor_deficit={}",
+    let worst_deficit = read("worst_deficit_ticks").unwrap_or(0);
+    println!("[T015-STATS] ceros={} cortos={} smaller_delta={} larger_delta={} media={} short_kernel={} worst_deficit={}",
              zeros, short_sleeps, smallest, largest, sum / (laps as u64).max(1), short_sleeps_kernel, worst_deficit);
     if zeros > 0 || short_sleeps > 0 || short_sleeps_kernel > 0 {
         println!("[T015-FAIL] hay sueños que no durmieron lo pedido (ceros={} cortos={} kernel={})",

@@ -75,7 +75,7 @@ pub(super) unsafe fn leave_cpu_for_affinity(cur: *mut Process, current_rsp: u64)
     (*cur).kernel_rsp = current_rsp;
     (*cur).state = ProcessState::Ready;
     { let _line = crate::drivers::serial::block(); // una sola linea en la serie
-        serial::write_str("[AFINIDAD] pid=");
+        serial::write_str("[AFFINITY] pid=");
         serial::write_usize((*cur).pid as usize);
         serial::write_str(" deja la CPU ");
         serial::write_usize(crate::arch::percpu::current_index());

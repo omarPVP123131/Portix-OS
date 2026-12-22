@@ -23,13 +23,13 @@ Se escribe con el teclado PS/2 o por el puerto serie. Las dos entradas van a la 
 
 La consola interpreta la salida como xterm: colores SGR (16, 256 y 24 bits), cursor (`CSI fila;col H` y movimientos relativos), borrado (`CSI 2J`, `CSI K`), regiones de desplazamiento, pantalla alterna `?1049`, autoajuste y tabuladores. También responde a `CSI 6n` y a DA. No pinta cada byte que llega. Guarda lo que ya está en la pantalla y, cuando toca, pinta solo las celdas que cambiaron. Si la pantalla subió, mueve los píxeles en vez de repintarlos. Así un programa que imprime miles de líneas no se frena esperando a la pantalla.
 
-**Paso a gráficos.** Cuando un programa mapea el framebuffer (`portix-wm`, DOOM, un cliente Wayland), la consola deja de pintar, aunque sigue apuntando lo que llega. Cuando el último programa gráfico suelta la pantalla o termina, la consola se repinta entera. En la serie se ve `[CONSOLA] pantalla en modo grafico (pid N)` y después `[CONSOLA] pantalla de vuelta en modo texto`.
+**Paso a gráficos.** Cuando un programa mapea el framebuffer (`portix-wm`, DOOM, un cliente Wayland), la consola deja de pintar, aunque sigue apuntando lo que llega. Cuando el último programa gráfico suelta la pantalla o termina, la consola se repinta entera. En la serie se ve `[CONSOLE] pantalla en modo grafico (pid N)` y después `[CONSOLE] pantalla de vuelta en modo texto`.
 
 ## Cambiar entre el escritorio y la consola
 
-`init` abre `portix-wm --session` al arrancar, y el núcleo apunta ese proceso como **la sesión de escritorio** (`[ESCRITORIO] sesion de escritorio pid=N al frente` en la serie).
+`init` abre `portix-wm --session` al arrancar, y el núcleo apunta ese proceso como **la sesión de escritorio** (`[DESKTOP] sesion de escritorio pid=N al frente` en la serie).
 
-- **Ctrl+Alt+F2** para la sesión con SIGSTOP y le quita el teclado. En cuanto deja de correr, la consola se repinta entera (`[ESCRITORIO] consola al frente; sesion pid=N parada`). Parada no gasta CPU.
+- **Ctrl+Alt+F2** para la sesión con SIGSTOP y le quita el teclado. En cuanto deja de correr, la consola se repinta entera (`[DESKTOP] consola al frente; sesion pid=N parada`). Parada no gasta CPU.
 - **Ctrl+Alt+F1** le devuelve la pantalla y el teclado y la reanuda con SIGCONT. `portix-wm` repinta todo al reanudarse. Si no hay sesión, la consola lo dice y sugiere `desktop`.
 - **Si la sesión muere**, la consola queda delante e `init` la abre otra vez (`init: el escritorio termino de forma inesperada …`). Tras **3 fallos en un minuto** deja de intentarlo y avisa: `init: el escritorio fallo 3 veces en un minuto … Escribe 'desktop' para intentarlo otra vez.`
 - **La orden `desktop`** en la consola pone la sesión delante, como Ctrl+Alt+F1. Si no hay sesión, se la pide a `init` (SIGUSR1), que la abre de nuevo y olvida los fallos.

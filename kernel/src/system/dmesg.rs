@@ -74,7 +74,7 @@ pub fn apply_switch() {
     crate::syscall::abi_gate::apply_config_file(); // [T-058] /etc/portix/abi
     if vfs::tam_fs(SWITCH_PATH).is_some() {
         serial::set_trace(true);
-        serial::write_str("[DEPURACION] /etc/portix/debug presente: trazas detalladas activadas\n");
+        serial::write_str("[DEBUG] /etc/portix/debug presente: trazas detalladas activadas\n");
     }
 }
 

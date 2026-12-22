@@ -98,9 +98,9 @@ def run(image, expected, mode, label, wait=12, deadline=30):
     record = prefix.with_name(prefix.name + "-resultado.json")
     if serial.exists() or record.exists():
         raise FileExistsError("la etiqueta ya tiene evidencia; no se sobrescribe")
-    data = {"modo": mode, "imagen": str(image), "sha256_imagen": expected,
+    data = {"modo": mode, "imagen": str(image), "sha256_image": expected,
              "sha256_stage2_v52": STAGE2_SHA256,
-             "resultado_experimento": "FAIL", "resultado_arranque": "desconocido"}
+             "result_experiment": "FAIL", "result_boot": "desconocido"}
     r = None; serial_text = ""; ok = False; detail = "no ejecutado"
     try:
         r = hr.PortixHeadlessRunner(str(image), verbose=False, silicon=True, keep=False)
@@ -121,7 +121,7 @@ def run(image, expected, mode, label, wait=12, deadline=30):
                 if concluded or r.proc.poll() is not None: break
                 time.sleep(0.05)
             ok, _, detail = classify_boot(serial_text)
-            data["resultado_arranque"] = "PASS" if ok else "FAIL"
+            data["result_boot"] = "PASS" if ok else "FAIL"
         else:
             time.sleep(wait)
             if r.proc.poll() is not None:
@@ -135,12 +135,12 @@ def run(image, expected, mode, label, wait=12, deadline=30):
             devices = [b["device"] for b in blocks]
             with r.log_lock: serial_text = r.log
             regs = extract_records(text); ram = extract_bytes(memory)
-            data.update({"espera_s": wait, "registros_crudos": text,
-                          "memoria_cruda": memory, "dispositivos": devices,
+            data.update({"wait_s": wait, "registers_raw": text,
+                          "memory_raw": memory, "dispositivos": devices,
                           "registros": {k: f"0x{v:x}" for k, v in regs.items()},
-                          "bytes_bucle": ram.hex()})
+                          "bytes_loop": ram.hex()})
             ok, detail = check_loop(regs, ram, image, serial_text, devices)
-            data["resultado_arranque"] = "NO_LLEGO_AL_KERNEL_AL_MUESTREO" if ok else "NO_CONCLUYENTE"
+            data["result_boot"] = "NO_LLEGO_AL_KERNEL_AL_MUESTREO" if ok else "NO_CONCLUYENTE"
     except Exception as e:
         ok = False; detail = f"{type(e).__name__}: {e}"
     finally:
@@ -151,11 +151,11 @@ def run(image, expected, mode, label, wait=12, deadline=30):
             if any(v is False for v in r.results.values()):
                 ok = False; detail += "; error al cerrar recursos propios"
         try:
-            final_sha = sha256(image); data["sha256_imagen_al_final"] = final_sha
+            final_sha = sha256(image); data["sha256_image_at_end"] = final_sha
             if final_sha != expected: ok = False; detail += "; imagen de entrada cambió"
         except OSError as e:
             ok = False; detail += f"; no se pudo verificar la imagen: {e}"
-        data["resultado_experimento"] = "PASS" if ok else "FAIL"
+        data["result_experiment"] = "PASS" if ok else "FAIL"
         data["detalle"] = detail
         with serial.open("x", encoding="utf8") as f: f.write(serial_text)
         with record.open("x", encoding="utf8") as f:

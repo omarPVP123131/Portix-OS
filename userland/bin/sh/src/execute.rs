@@ -45,7 +45,7 @@ fn execute_simple(cmd_line: &str) -> i32 {
         }
     }
 
-    // [HITO2] Builtins POSIX minimos: ':' y 'true' salen 0, 'false' sale 1.
+    // [MILESTONE2] Builtins POSIX minimos: ':' y 'true' salen 0, 'false' sale 1.
     // Las lineas de enlace de CMake son ': && gcc ... && :'.
     if cmd == ":" || cmd == "true" { return 0; }
     if cmd == "false" { return 1; }
@@ -163,7 +163,7 @@ fn execute_simple(cmd_line: &str) -> i32 {
     if cmd.starts_with('/') || cmd.starts_with('.') || cmd.contains('/') {
         resolved_path.extend_from_slice(cmd.as_bytes());
     } else {
-        // [HITO2] Buscar en PATH (los compiladores del SDK viven en /usr/bin,
+        // [MILESTONE2] Buscar en PATH (los compiladores del SDK viven en /usr/bin,
         // no en /bin): primer candidato ejecutable; si ninguno, /bin/<cmd>.
         let path_env = env_get("PATH")
             .unwrap_or_else(|| alloc::string::String::from("/bin:/usr/bin"));

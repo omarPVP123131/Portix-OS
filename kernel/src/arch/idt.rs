@@ -324,7 +324,7 @@ pub unsafe fn init_idt() {
     // trampa (0xEF): con IF=1 una IRQ0 podía colarse ANTES de la primera
     // instrucción de `int80_handler` (su `swapgs` condicional), con CS=0x08 ya
     // en la pila; la IRQ no intercambiaba GS y corría el núcleo con el GS del
-    // usuario (`gs_invalido` crecía ~1 por cada 100 ms de procesos con int 0x80).
+    // usuario (`gs_invalid` crecía ~1 por cada 100 ms de procesos con int 0x80).
     // `syscall_entry` ya entra con IF=0 por FMASK: mismo contrato para ambas.
     IDT[0x80].set(h!(int80_handler), 0, GATE_INT_R3);
 

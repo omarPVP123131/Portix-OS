@@ -85,7 +85,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         }
         // [T-256] Cada CPU muestrea a su proceso actual. Antes sólo el BSP: un
         // proceso que corría entero en un AP no dejaba ni una muestra (la CI vio
-        // `n=0/0` con el TSC midiendo 78 % para `quemar_fnv`, hoy `burn_fnv`). `sample` y la
+        // `n=0/0` con el TSC midiendo 78 % para `burn_fnv`, hoy `burn_fnv`). `sample` y la
         // atribución de símbolos sólo usan `try_lock`: desde el tick de un AP
         // pierden la muestra si el cerrojo está ocupado, nunca esperan.
         if pid != 0 && (in_user || sample_rip >= 0x1000) {

@@ -104,7 +104,7 @@ pub fn verify_file(path: &str) -> i32 {
     let Ok(t) = core::str::from_utf8(&b) else { println!("[DEB-FAIL] {} no es UTF-8", path); return 1; };
     match crate::pgp::verify_cleartext(t, &keys) {
         Ok(f) => { println!("[DEB-VERIFY-OK] {}: firma OpenPGP {} válida de la clave {} (creada {})", path, f.hash, crate::pgp::hex20(&f.fingerprint), f.created); 0 }
-        Err(e) => { println!("[DEB-VERIFY-RECHAZADO] {}: {}", path, e); 1 }
+        Err(e) => { println!("[DEB-VERIFY-REJECTED] {}: {}", path, e); 1 }
     }
 }
 

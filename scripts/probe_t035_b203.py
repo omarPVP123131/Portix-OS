@@ -130,7 +130,7 @@ def run_in_vm(r, modes, limit):
         approved, ready = try_it(r, mode, limit)
         results.append((mode, approved))
         if not ready:
-            print("[INCOMPLETA] Se omiten los siguientes modos: la consola no está disponible", flush=True)
+            print("[INCOMPLETE] Se omiten los siguientes modos: la consola no está disponible", flush=True)
             break
     return results, True
 
@@ -186,7 +186,7 @@ def main():
     failed = len(results) - approved
     skipped = len(modes) - len(results)
     valid = (not failed and not skipped and downloaded and inspection and intact and closing_ok)
-    print(f"T-035 RESULTADO: casos={len(results)}/{len(modes)}; aprobados={approved}; fallidos={failed}; omitidos={skipped}; integridad_ext2={'PASS' if inspection else 'FAIL'}; no certifica b203", flush=True)
+    print(f"T-035 RESULTADO: casos={len(results)}/{len(modes)}; aprobados={approved}; fallidos={failed}; omitidos={skipped}; integrity_ext2={'PASS' if inspection else 'FAIL'}; no certifica b203", flush=True)
     return 0 if valid else 1
 
 

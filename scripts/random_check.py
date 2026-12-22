@@ -56,10 +56,10 @@ def run(runner) -> None:
         runner.omitidas += CHECKS
         return
     idx = runner.get_log_len()
-    runner.execute_and_verify(COMMAND, "[T059-AZAR-PASS]", READS_LABEL, timeout=20.0)
+    runner.execute_and_verify(COMMAND, "[T059-RANDOM-PASS]", READS_LABEL, timeout=20.0)
     idx2 = runner.get_log_len()
     runner.send_command(COMMAND)
-    runner.wait_for_pattern("[T059-AZAR-", start_idx=idx2, timeout=20.0)
+    runner.wait_for_pattern("[T059-RANDOM-", start_idx=idx2, timeout=20.0)
     # El hijo puede escribir su línea un instante después del resultado del padre.
     deadline = time.monotonic() + 3.0
     while time.monotonic() < deadline:

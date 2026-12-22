@@ -60,14 +60,14 @@ PKGS_ECO_SDL_EGL = "libsdl2-dev libegl-dev libgles-dev libgl-dev libxkbcommon-de
 
 PHASE_A_SH = """#!/bin/busybox sh
 cd /tmp || exit 1
-echo "[FASE-A] shebang-ok pwd=$(pwd)"
+echo "[PHASE-A] shebang-ok pwd=$(pwd)"
 """
 
 # La consola `run` no pasa por execve (carga ELF directamente), así que el
 # shebang se ejerce desde un script intérprete: busybox sh sí hace
 # fork+execve de la ruta, y el kernel resuelve el `#!`.
 PHASE_A_RUN_SH = """/tmp/prueba_faseA.sh
-echo "[FASE-A] inner-rc=$?"
+echo "[PHASE-A] inner-rc=$?"
 """
 
 
@@ -139,7 +139,7 @@ def _run_synced(r: PortixHeadlessRunner, command: str,
 def run_wait(r: PortixHeadlessRunner, command: str, timeout: float = 60.0) -> str:
     t0 = time.monotonic()
     end, text = _run_synced(r, command, timeout)
-    print(f"    [PASO] {command[:70]} fin={end} dt={time.monotonic() - t0:.0f}s",
+    print(f"    [STEP] {command[:70]} fin={end} dt={time.monotonic() - t0:.0f}s",
           flush=True)
     return text
 
@@ -227,7 +227,7 @@ def main() -> int:
     prepare_packages_http()
     evid_dir = args.evidence.resolve()
     evid_dir.mkdir(parents=True, exist_ok=True)
-    serial_path = evid_dir / "SONDA-ECOSISTEMA-GUI-LINUX.serial.log"
+    serial_path = evid_dir / "PROBE-GUI-LINUX-ECOSYSTEM.serial.log"
 
     r = None
     v: dict[str, bool] = {}
@@ -290,10 +290,10 @@ def main() -> int:
 
         # ── 0. Fase A en invitado: shebang + getcwd ─────────────────────
         t_fa = run_wait(r, "run /bin/busybox sh /tmp/prueba_faseA_run.sh", 30)
-        v["0_faseA_shebang_getcwd"] = "[FASE-A] shebang-ok pwd=/tmp" in t_fa
-        print(f"[MEDICION 0] faseA_shebang_getcwd={v['0_faseA_shebang_getcwd']}", flush=True)
+        v["0_faseA_shebang_getcwd"] = "[PHASE-A] shebang-ok pwd=/tmp" in t_fa
+        print(f"[MEASURE 0] faseA_shebang_getcwd={v['0_faseA_shebang_getcwd']}", flush=True)
         if not v["0_faseA_shebang_getcwd"]:
-            print("[DIAG FASE-A]\n" + t_fa[-1500:], flush=True)
+            print("[DIAG PHASE-A]\n" + t_fa[-1500:], flush=True)
 
         # ── 1. SDK completo (base Hito 1 + ecosistema) ──────────────────
         if args.reuse:
@@ -330,19 +330,19 @@ def main() -> int:
         t_sdk = run_wait(
             r, "run /bin/busybox ls -l /bin/gcc /usr/bin/x86_64-linux-gnu-gcc-14 "
                "/usr/bin/cmake /usr/bin/meson /usr/bin/ninja", 30)
-        v["1_sdk_ecosistema"] = all(k in t_sdk for k in (
+        v["1_sdk_ecosystem"] = all(k in t_sdk for k in (
             "/bin/gcc", "gcc-14", "cmake", "meson", "ninja"))
-        print(f"[MEDICION 1] sdk_ecosistema={v['1_sdk_ecosistema']}", flush=True)
+        print(f"[MEASURE 1] sdk_ecosystem={v['1_sdk_ecosystem']}", flush=True)
 
         # ── 2. Compilación base del Hito 1 (regresión) ──────────────────
         end, t_base = _run_synced(
             r, "run /bin/busybox sh /usr/src/linux-gui/build.sh", 600)
-        v["2_compilacion_base"] = (
+        v["2_build_base"] = (
             end and "[GUI-BUILD-OK]" in t_base
             and "compilado /usr/local/bin/portix-wl-studio" in t_base
             and "compilado /usr/local/bin/portix-gtk4-studio" in t_base)
-        print(f"[MEDICION 2] compilacion_base={v['2_compilacion_base']}", flush=True)
-        if not v["2_compilacion_base"]:
+        print(f"[MEASURE 2] build_base={v['2_build_base']}", flush=True)
+        if not v["2_build_base"]:
             print("[DIAG BASE]\n" + t_base[-3000:], flush=True)
             return 2
 
@@ -354,20 +354,20 @@ def main() -> int:
         for line in t_eco.splitlines():
             if any(k in line for k in ("[ECO-BUILD", "NEEDED", "error:", "Error", "FAILED")):
                 print("  " + line, flush=True)
-        v["3a_compilacion_qt6_cmake"] = (
+        v["3a_build_qt6_cmake"] = (
             end and "compilado /usr/local/bin/portix-qt6-studio" in t_eco
             and "libQt6Widgets.so.6" in t_eco)
-        v["3b_compilacion_sdl2_meson"] = (
+        v["3b_build_sdl2_meson"] = (
             end and "compilado /usr/local/bin/portix-sdl2-studio" in t_eco
             and "libSDL2-2.0.so.0" in t_eco)
-        v["3c_compilacion_egl"] = (
+        v["3c_build_egl"] = (
             end and "compilado /usr/local/bin/portix-egl-studio" in t_eco
             and "libEGL.so.1" in t_eco and "[ECO-BUILD-OK]" in t_eco)
-        print(f"[MEDICION 3a] compilacion_qt6_cmake={v['3a_compilacion_qt6_cmake']} ({dt:.1f}s)", flush=True)
-        print(f"[MEDICION 3b] compilacion_sdl2_meson={v['3b_compilacion_sdl2_meson']}", flush=True)
-        print(f"[MEDICION 3c] compilacion_egl={v['3c_compilacion_egl']}", flush=True)
-        if not all((v["3a_compilacion_qt6_cmake"], v["3b_compilacion_sdl2_meson"],
-                    v["3c_compilacion_egl"])):
+        print(f"[MEASURE 3a] build_qt6_cmake={v['3a_build_qt6_cmake']} ({dt:.1f}s)", flush=True)
+        print(f"[MEASURE 3b] build_sdl2_meson={v['3b_build_sdl2_meson']}", flush=True)
+        print(f"[MEASURE 3c] build_egl={v['3c_build_egl']}", flush=True)
+        if not all((v["3a_build_qt6_cmake"], v["3b_build_sdl2_meson"],
+                    v["3c_build_egl"])):
             print("[DIAG ECO]\n" + t_eco[-4000:], flush=True)
             return 2
 
@@ -378,7 +378,7 @@ def main() -> int:
         with r.log_lock:
             t_bus = clean_noise(r.log[idx:])
         bus_ok = "[BUS-OK]" in t_bus
-        print(f"[INFO] bus_sesion={bus_ok}", flush=True)
+        print(f"[INFO] bus_session={bus_ok}", flush=True)
 
         # ── 4. Qt6 Studio en solitario ──────────────────────────────────
         mouse_move_to(r, 0, 0)
@@ -399,12 +399,12 @@ def main() -> int:
         with r.log_lock:
             t_qt = clean_noise(r.log[idx:])
         t_qt_state = run_wait(r, "run /bin/cat /tmp/qt6-studio-state", 20)
-        print("[ESTADO QT6]\n" + "\n".join("  " + l for l in t_qt_state.splitlines() if "=" in l), flush=True)
-        v["4_qt6_ejecucion"] = (
+        print("[STATE QT6]\n" + "\n".join("  " + l for l in t_qt_state.splitlines() if "=" in l), flush=True)
+        v["4_qt6_run"] = (
             frame_qt and snap_qt
             and "[QT6-STUDIO] evento=1 tema=1" in t_qt
             and "eventos=1" in t_qt_state and "qt=6." in t_qt_state)
-        print(f"[MEDICION 4] qt6_ejecucion={v['4_qt6_ejecucion']}", flush=True)
+        print(f"[MEASURE 4] qt6_run={v['4_qt6_run']}", flush=True)
 
         # ── 5. Multiventana + clipboard cruzado + resize + cierre X ─────
         idx = r.get_log_len()
@@ -555,14 +555,14 @@ def main() -> int:
             print(f"[INFO] clipboard bidireccional gtk4_paste_qt6={gtk_paste} "
                   f"qt6_paste_gtk4={qt_paste} gtk4_state={t_gtk_state.strip()!r}",
                   flush=True)
-        v["5a_multiventana_dos_clientes"] = bool(slots_ok and snap_mw and geo0 and geo1)
-        v["5b_clipboard_entre_procesos"] = bool(clip_ok)
+        v["5a_multiventana_two_clients"] = bool(slots_ok and snap_mw and geo0 and geo1)
+        v["5b_clipboard_between_processes"] = bool(clip_ok)
         v["5c_resize_xdg_configure"] = bool(resize_ok)
-        v["5d_cierre_ventana_x"] = bool(closing_ok)
-        print(f"[MEDICION 5a] multiventana={v['5a_multiventana_dos_clientes']}", flush=True)
-        print(f"[MEDICION 5b] clipboard_entre_procesos={v['5b_clipboard_entre_procesos']}", flush=True)
-        print(f"[MEDICION 5c] resize={v['5c_resize_xdg_configure']}", flush=True)
-        print(f"[MEDICION 5d] cierre_X={v['5d_cierre_ventana_x']}", flush=True)
+        v["5d_close_window_x"] = bool(closing_ok)
+        print(f"[MEASURE 5a] multiventana={v['5a_multiventana_two_clients']}", flush=True)
+        print(f"[MEASURE 5b] clipboard_between_processes={v['5b_clipboard_between_processes']}", flush=True)
+        print(f"[MEASURE 5c] resize={v['5c_resize_xdg_configure']}", flush=True)
+        print(f"[MEASURE 5d] cierre_X={v['5d_close_window_x']}", flush=True)
 
         # ── 6. SDL2 Studio ──────────────────────────────────────────────
         idx = r.get_log_len()
@@ -578,18 +578,18 @@ def main() -> int:
             hmp(r, "sendkey q")
             time.sleep(1.5)
         # La sesion del WM debe cerrarse SIEMPRE antes de teclear el cat de
-        # estado (ver cerrar_sesion_wm).
+        # estado (ver close_session_wm).
         close_session_wm(r, idx)
         with r.log_lock:
             t_sdl = clean_noise(r.log[idx:])
         t_sdl_state = run_wait(r, "run /bin/cat /tmp/sdl2-studio-state", 20)
-        print("[ESTADO SDL2]\n" + "\n".join("  " + l for l in t_sdl_state.splitlines() if "=" in l), flush=True)
-        v["6_sdl2_ejecucion"] = (
+        print("[STATE SDL2]\n" + "\n".join("  " + l for l in t_sdl_state.splitlines() if "=" in l), flush=True)
+        v["6_sdl2_run"] = (
             frame_sdl and snap_sdl
             and "driver=wayland" in t_sdl
             and "[SDL2-STUDIO] evento=1" in t_sdl
             and "eventos=1" in t_sdl_state)
-        print(f"[MEDICION 6] sdl2_ejecucion={v['6_sdl2_ejecucion']}", flush=True)
+        print(f"[MEASURE 6] sdl2_run={v['6_sdl2_run']}", flush=True)
 
         # ── 7. EGL Studio (sin ventana: contexto surfaceless) ───────────
         idx = r.get_log_len()
@@ -608,7 +608,7 @@ def main() -> int:
             and "[EGL-STUDIO] dri=card0" in t_egl
             and "[EGL-STUDIO] renderer=" in t_egl
             and "frames=120" in t_egl_state)
-        print(f"[MEDICION 7] egl_gles2={v['7_egl_gles2']}", flush=True)
+        print(f"[MEASURE 7] egl_gles2={v['7_egl_gles2']}", flush=True)
 
         # ── 8. GTK4 con GL real (sin GSK_RENDERER=cairo forzado) ────────
         idx = r.get_log_len()
@@ -638,14 +638,14 @@ def main() -> int:
         v["8_gtk4_gl"] = (
             ok_gl and snap_gl
             and "gsk_renderer=GskGLRenderer" in t_gl_raw)
-        print(f"[MEDICION 8] gtk4_gl={v['8_gtk4_gl']} frame_marker={frame_gl}", flush=True)
+        print(f"[MEASURE 8] gtk4_gl={v['8_gtk4_gl']} frame_marker={frame_gl}", flush=True)
 
         run_wait(r, "run /bin/busybox sync", 20)
         with r.log_lock:
             serial_path.write_text(r.log, encoding="utf-8", errors="replace")
 
         summary = " ".join(f"{k}={val}" for k, val in v.items())
-        print(f"[RESUMEN ECOSISTEMA] {summary}", flush=True)
+        print(f"[SUMMARY ECOSYSTEM] {summary}", flush=True)
         return 0 if all(v.values()) else 3
     finally:
         if r is not None:

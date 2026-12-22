@@ -15,9 +15,9 @@ pub(crate) fn run() {
     let shmid_seg = {
         let id = portix_rt::syscall::sys_shmget(0, 4096, 0);
         if id >= 0 {
-            println!("[TEST 2351] SIN-SUSTRATO (T-101): shmget IPC_PRIVATE Alloc (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2351] NO-SUBSTRATE (T-101): shmget IPC_PRIVATE Alloc (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2351] SIN-SUSTRATO (T-101): shmget IPC_PRIVATE Alloc (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
+            println!("[TEST 2351] NO-SUBSTRATE (T-101): shmget IPC_PRIVATE Alloc (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
         }
         id
     };
@@ -26,9 +26,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_shmget(0, 0, 0);
         if res == -22 {
-            println!("[TEST 2352] SIN-SUSTRATO (T-101): shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2352] NO-SUBSTRATE (T-101): shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2352] SIN-SUSTRATO (T-101): shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2352] NO-SUBSTRATE (T-101): shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -36,9 +36,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_shmget(0, 32 * 1024 * 1024, 0);
         if res == -22 {
-            println!("[TEST 2353] SIN-SUSTRATO (T-101): shmget Excess Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2353] NO-SUBSTRATE (T-101): shmget Excess Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2353] SIN-SUSTRATO (T-101): shmget Excess Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2353] NO-SUBSTRATE (T-101): shmget Excess Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -46,9 +46,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_shmget(-1, 4096, 0);
         if res == -22 {
-            println!("[TEST 2354] SIN-SUSTRATO (T-101): shmget Neg Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2354] NO-SUBSTRATE (T-101): shmget Neg Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2354] SIN-SUSTRATO (T-101): shmget Neg Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2354] NO-SUBSTRATE (T-101): shmget Neg Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -56,9 +56,9 @@ pub(crate) fn run() {
     let attached_addr = {
         let addr = portix_rt::syscall::sys_shmat(shmid_seg, 0, 0);
         if addr >= 0x4000_0000_0000 {
-            println!("[TEST 2355] SIN-SUSTRATO (T-101): shmat Attach Segment (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0; antes devolvia una direccion sin mapear)");
+            println!("[TEST 2355] NO-SUBSTRATE (T-101): shmat Attach Segment (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0; antes devolvia una direccion sin mapear)");
         } else {
-            println!("[TEST 2355] SIN-SUSTRATO (T-101): shmat Attach Segment (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0; antes devolvia una direccion sin mapear) [valores: 0x{:x}]", addr);
+            println!("[TEST 2355] NO-SUBSTRATE (T-101): shmat Attach Segment (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0; antes devolvia una direccion sin mapear) [valores: 0x{:x}]", addr);
         }
         addr
     };
@@ -67,9 +67,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_shmat(-1, 0, 0) as isize;
         if res == -22 {
-            println!("[TEST 2356] SIN-SUSTRATO (T-101): shmat Bad Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2356] NO-SUBSTRATE (T-101): shmat Bad Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2356] SIN-SUSTRATO (T-101): shmat Bad Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2356] NO-SUBSTRATE (T-101): shmat Bad Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -77,9 +77,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_shmat(shmid_seg, 0x123, 0) as isize;
         if res == -22 {
-            println!("[TEST 2357] SIN-SUSTRATO (T-101): shmat Unaligned EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2357] NO-SUBSTRATE (T-101): shmat Unaligned EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2357] SIN-SUSTRATO (T-101): shmat Unaligned EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2357] NO-SUBSTRATE (T-101): shmat Unaligned EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -88,9 +88,9 @@ pub(crate) fn run() {
         let mut ds = portix_rt::syscall::ShmidDs::default();
         let res = portix_rt::syscall::sys_shmctl(shmid_seg, portix_rt::syscall::IPC_STAT, &mut ds);
         if res == 0 && ds.shm_segsz == 4096 && ds.shm_nattch == 1 {
-            println!("[TEST 2358] SIN-SUSTRATO (T-101): shmctl IPC_STAT Query (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2358] NO-SUBSTRATE (T-101): shmctl IPC_STAT Query (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2358] SIN-SUSTRATO (T-101): shmctl IPC_STAT Query (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", res, ds.shm_segsz, ds.shm_nattch);
+            println!("[TEST 2358] NO-SUBSTRATE (T-101): shmctl IPC_STAT Query (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", res, ds.shm_segsz, ds.shm_nattch);
         }
     }
 
@@ -98,9 +98,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_shmdt(attached_addr);
         if res == 0 {
-            println!("[TEST 2359] SIN-SUSTRATO (T-101): shmdt Detach Segment (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2359] NO-SUBSTRATE (T-101): shmdt Detach Segment (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2359] SIN-SUSTRATO (T-101): shmdt Detach Segment (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2359] NO-SUBSTRATE (T-101): shmdt Detach Segment (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -108,9 +108,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_shmctl(shmid_seg, portix_rt::syscall::IPC_RMID, core::ptr::null_mut());
         if res == 0 {
-            println!("[TEST 2360] SIN-SUSTRATO (T-101): shmctl IPC_RMID Cleanup (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2360] NO-SUBSTRATE (T-101): shmctl IPC_RMID Cleanup (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2360] SIN-SUSTRATO (T-101): shmctl IPC_RMID Cleanup (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2360] NO-SUBSTRATE (T-101): shmctl IPC_RMID Cleanup (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -118,9 +118,9 @@ pub(crate) fn run() {
     let semid_set = {
         let id = portix_rt::syscall::sys_semget(0, 4, 0);
         if id >= 0 {
-            println!("[TEST 2361] SIN-SUSTRATO (T-101): semget IPC_PRIVATE Alloc (sys_shmdt, sys_shmctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2361] NO-SUBSTRATE (T-101): semget IPC_PRIVATE Alloc (sys_shmdt, sys_shmctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2361] SIN-SUSTRATO (T-101): semget IPC_PRIVATE Alloc (sys_shmdt, sys_shmctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
+            println!("[TEST 2361] NO-SUBSTRATE (T-101): semget IPC_PRIVATE Alloc (sys_shmdt, sys_shmctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
         }
         id
     };
@@ -129,9 +129,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_semget(0, -1, 0);
         if res == -22 {
-            println!("[TEST 2362] SIN-SUSTRATO (T-101): semget Neg Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2362] NO-SUBSTRATE (T-101): semget Neg Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2362] SIN-SUSTRATO (T-101): semget Neg Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2362] NO-SUBSTRATE (T-101): semget Neg Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -139,9 +139,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_semget(0, 32, 0);
         if res == -22 {
-            println!("[TEST 2363] SIN-SUSTRATO (T-101): semget Excess Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2363] NO-SUBSTRATE (T-101): semget Excess Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2363] SIN-SUSTRATO (T-101): semget Excess Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2363] NO-SUBSTRATE (T-101): semget Excess Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -149,9 +149,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_semctl(semid_set, 0, portix_rt::syscall::SEM_SETVAL, 5);
         if res == 0 {
-            println!("[TEST 2364] SIN-SUSTRATO (T-101): semctl SEM_SETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2364] NO-SUBSTRATE (T-101): semctl SEM_SETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2364] SIN-SUSTRATO (T-101): semctl SEM_SETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2364] NO-SUBSTRATE (T-101): semctl SEM_SETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -159,9 +159,9 @@ pub(crate) fn run() {
     {
         let val = portix_rt::syscall::sys_semctl(semid_set, 0, portix_rt::syscall::SEM_GETVAL, 0);
         if val == 5 {
-            println!("[TEST 2365] SIN-SUSTRATO (T-101): semctl SEM_GETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2365] NO-SUBSTRATE (T-101): semctl SEM_GETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2365] SIN-SUSTRATO (T-101): semctl SEM_GETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", val);
+            println!("[TEST 2365] NO-SUBSTRATE (T-101): semctl SEM_GETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", val);
         }
     }
 
@@ -170,9 +170,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_semop(semid_set, &sop_increment, 1);
         if res == 0 {
-            println!("[TEST 2366] SIN-SUSTRATO (T-101): semop Increment +3 (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2366] NO-SUBSTRATE (T-101): semop Increment +3 (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2366] SIN-SUSTRATO (T-101): semop Increment +3 (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2366] NO-SUBSTRATE (T-101): semop Increment +3 (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -180,9 +180,9 @@ pub(crate) fn run() {
     {
         let val = portix_rt::syscall::sys_semctl(semid_set, 0, portix_rt::syscall::SEM_GETVAL, 0);
         if val == 8 {
-            println!("[TEST 2367] SIN-SUSTRATO (T-101): semctl SEM_GETVAL 8 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2367] NO-SUBSTRATE (T-101): semctl SEM_GETVAL 8 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2367] SIN-SUSTRATO (T-101): semctl SEM_GETVAL 8 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", val);
+            println!("[TEST 2367] NO-SUBSTRATE (T-101): semctl SEM_GETVAL 8 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", val);
         }
     }
 
@@ -190,9 +190,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_semctl(semid_set, 10, portix_rt::syscall::SEM_GETVAL, 0);
         if res == -22 {
-            println!("[TEST 2368] SIN-SUSTRATO (T-101): semctl Out-of-Bounds EINVAL (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2368] NO-SUBSTRATE (T-101): semctl Out-of-Bounds EINVAL (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2368] SIN-SUSTRATO (T-101): semctl Out-of-Bounds EINVAL (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2368] NO-SUBSTRATE (T-101): semctl Out-of-Bounds EINVAL (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -200,9 +200,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_semop(-1, &sop_increment, 1);
         if res == -22 {
-            println!("[TEST 2369] SIN-SUSTRATO (T-101): semop Bad Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2369] NO-SUBSTRATE (T-101): semop Bad Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2369] SIN-SUSTRATO (T-101): semop Bad Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2369] NO-SUBSTRATE (T-101): semop Bad Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -210,9 +210,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_semctl(semid_set, 0, portix_rt::syscall::IPC_RMID, 0);
         if res == 0 {
-            println!("[TEST 2370] SIN-SUSTRATO (T-101): semctl IPC_RMID Cleanup (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2370] NO-SUBSTRATE (T-101): semctl IPC_RMID Cleanup (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2370] SIN-SUSTRATO (T-101): semctl IPC_RMID Cleanup (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2370] NO-SUBSTRATE (T-101): semctl IPC_RMID Cleanup (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -220,9 +220,9 @@ pub(crate) fn run() {
     let msqid_q = {
         let id = portix_rt::syscall::sys_msgget(0, 0);
         if id >= 0 {
-            println!("[TEST 2371] SIN-SUSTRATO (T-101): msgget IPC_PRIVATE Alloc (sys_semop, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2371] NO-SUBSTRATE (T-101): msgget IPC_PRIVATE Alloc (sys_semop, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2371] SIN-SUSTRATO (T-101): msgget IPC_PRIVATE Alloc (sys_semop, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
+            println!("[TEST 2371] NO-SUBSTRATE (T-101): msgget IPC_PRIVATE Alloc (sys_semop, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
         }
         id
     };
@@ -231,9 +231,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_msgget(-1, 0);
         if res == -22 {
-            println!("[TEST 2372] SIN-SUSTRATO (T-101): msgget Neg Key EINVAL (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2372] NO-SUBSTRATE (T-101): msgget Neg Key EINVAL (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2372] SIN-SUSTRATO (T-101): msgget Neg Key EINVAL (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2372] NO-SUBSTRATE (T-101): msgget Neg Key EINVAL (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -244,9 +244,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_msgsnd(msqid_q, msg_send_buf.as_ptr(), 8, 0);
         if res == 0 {
-            println!("[TEST 2373] SIN-SUSTRATO (T-101): msgsnd Enqueue Message (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2373] NO-SUBSTRATE (T-101): msgsnd Enqueue Message (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2373] SIN-SUSTRATO (T-101): msgsnd Enqueue Message (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2373] NO-SUBSTRATE (T-101): msgsnd Enqueue Message (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -255,9 +255,9 @@ pub(crate) fn run() {
         let mut msqds = portix_rt::syscall::MsqidDs::default();
         let res = portix_rt::syscall::sys_msgctl(msqid_q, portix_rt::syscall::IPC_STAT, &mut msqds);
         if res == 0 && msqds.msg_qnum == 1 {
-            println!("[TEST 2374] SIN-SUSTRATO (T-101): msgctl IPC_STAT Qnum 1 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2374] NO-SUBSTRATE (T-101): msgctl IPC_STAT Qnum 1 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2374] SIN-SUSTRATO (T-101): msgctl IPC_STAT Qnum 1 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", res, msqds.msg_qnum);
+            println!("[TEST 2374] NO-SUBSTRATE (T-101): msgctl IPC_STAT Qnum 1 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", res, msqds.msg_qnum);
         }
     }
 
@@ -266,9 +266,9 @@ pub(crate) fn run() {
         let mut rcv_buf = [0u8; 16];
         let n = portix_rt::syscall::sys_msgrcv(msqid_q, rcv_buf.as_mut_ptr(), 8, 0, 0);
         if n == 8 && &rcv_buf[8..16] == b"PORTIX01" {
-            println!("[TEST 2375] SIN-SUSTRATO (T-101): msgrcv Dequeue Content (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2375] NO-SUBSTRATE (T-101): msgrcv Dequeue Content (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2375] SIN-SUSTRATO (T-101): msgrcv Dequeue Content (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", n);
+            println!("[TEST 2375] NO-SUBSTRATE (T-101): msgrcv Dequeue Content (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", n);
         }
     }
 
@@ -277,9 +277,9 @@ pub(crate) fn run() {
         let mut msqds = portix_rt::syscall::MsqidDs::default();
         let res = portix_rt::syscall::sys_msgctl(msqid_q, portix_rt::syscall::IPC_STAT, &mut msqds);
         if res == 0 && msqds.msg_qnum == 0 {
-            println!("[TEST 2376] SIN-SUSTRATO (T-101): msgctl IPC_STAT Qnum 0 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2376] NO-SUBSTRATE (T-101): msgctl IPC_STAT Qnum 0 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2376] SIN-SUSTRATO (T-101): msgctl IPC_STAT Qnum 0 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", res, msqds.msg_qnum);
+            println!("[TEST 2376] NO-SUBSTRATE (T-101): msgctl IPC_STAT Qnum 0 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", res, msqds.msg_qnum);
         }
     }
 
@@ -288,9 +288,9 @@ pub(crate) fn run() {
         let mut rcv_buf = [0u8; 16];
         let res = portix_rt::syscall::sys_msgrcv(msqid_q, rcv_buf.as_mut_ptr(), 8, 0, 0);
         if res == -11 {
-            println!("[TEST 2377] SIN-SUSTRATO (T-101): msgrcv Empty EAGAIN (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2377] NO-SUBSTRATE (T-101): msgrcv Empty EAGAIN (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2377] SIN-SUSTRATO (T-101): msgrcv Empty EAGAIN (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2377] NO-SUBSTRATE (T-101): msgrcv Empty EAGAIN (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -298,9 +298,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_msgsnd(msqid_q, msg_send_buf.as_ptr(), 256, 0);
         if res == -22 {
-            println!("[TEST 2378] SIN-SUSTRATO (T-101): msgsnd Excess Size EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2378] NO-SUBSTRATE (T-101): msgsnd Excess Size EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2378] SIN-SUSTRATO (T-101): msgsnd Excess Size EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2378] NO-SUBSTRATE (T-101): msgsnd Excess Size EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -308,9 +308,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_msgsnd(msqid_q, core::ptr::null(), 8, 0);
         if res == -14 {
-            println!("[TEST 2379] SIN-SUSTRATO (T-101): msgsnd Null Ptr EFAULT (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2379] NO-SUBSTRATE (T-101): msgsnd Null Ptr EFAULT (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2379] SIN-SUSTRATO (T-101): msgsnd Null Ptr EFAULT (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2379] NO-SUBSTRATE (T-101): msgsnd Null Ptr EFAULT (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -318,9 +318,9 @@ pub(crate) fn run() {
     {
         let res = portix_rt::syscall::sys_msgctl(msqid_q, portix_rt::syscall::IPC_RMID, core::ptr::null_mut());
         if res == 0 {
-            println!("[TEST 2380] SIN-SUSTRATO (T-101): msgctl IPC_RMID Cleanup (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2380] NO-SUBSTRATE (T-101): msgctl IPC_RMID Cleanup (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2380] SIN-SUSTRATO (T-101): msgctl IPC_RMID Cleanup (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2380] NO-SUBSTRATE (T-101): msgctl IPC_RMID Cleanup (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 

@@ -12,7 +12,7 @@ Qué comprueba:
   2. `headless_runner.py` no acepta como PASS ningún token marcado como banner.
   3. [T-106] Toda comprobación del runner que espera un rótulo PASS/OK de un
      programa propio (o una línea de `test_console`) está revisada en la sección
-     `rotulos_runner` de `banners.json` y cumple su clase: el emisor lo imprime
+     `runner_banners` de `banners.json` y cumple su clase: el emisor lo imprime
      tras una guarda, el runner lee además valores, verifica el efecto, etc.
 
 Los controles negativos garantizan que la prueba de verdad puede fallar: se
@@ -76,7 +76,7 @@ class UpToDateList(unittest.TestCase):
 
     def test_no_there_is_tokens_without_classify(self):
         data = load_data()
-        known = set(data["banners_nucleo"]["tokens"]) | set(data.get("reales", {}))
+        known = set(data["banners_kernel"]["tokens"]) | set(data.get("real", {}))
         in_code = tokens_in_code()
         new = in_code - known
         self.assertEqual(
@@ -88,7 +88,7 @@ class UpToDateList(unittest.TestCase):
 
     def test_control_negative_detector_sees_banner_new(self):
         """El detector tiene que ser capaz de FALLAR: si no, no prueba nada."""
-        known = set(load_data()["banners_nucleo"]["tokens"])
+        known = set(load_data()["banners_kernel"]["tokens"])
         self.assertNotIn("[EPIC-99-PASS]", known)
         # simulación: un token inventado sería detectado como nuevo
         self.assertTrue({"[EPIC-99-PASS]"} - known)
@@ -98,7 +98,7 @@ class RealConditional(unittest.TestCase):
     """Un token «real» sólo vale si se emite tras una comprobación."""
 
     def test_real_after_if(self):
-        real = set(load_data().get("reales", {}))
+        real = set(load_data().get("real", {}))
         loose, seen = [], set()
         for path in SOURCES:
             lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -117,7 +117,7 @@ class RealConditional(unittest.TestCase):
         self.assertEqual(real - seen, set(), "banners.json lista como reales tokens que ya no están en el código")
 
     def test_control_negative_pass_loose_sees(self):
-        lines = ["fn main() {", '    println!("x");', '    println!("[NUEVO-PASS] siempre");', "}"]
+        lines = ["fn main() {", '    println!("x");', '    println!("[NEW-PASS] siempre");', "}"]
         previous = "\n".join(lines[:3])
         self.assertIsNone(re.search(r"\bif\b|\bmatch\b|=>", previous))
 
@@ -127,7 +127,7 @@ class RunnerNoAcceptsBanners(unittest.TestCase):
 
     def test_runner_no_checks_banners_as_test(self):
         data = load_data()
-        commands_banner = set(data["banners_nucleo"]["comandos"])
+        commands_banner = set(data["banners_kernel"]["commands"])
         text = suite_source()
         culprits = []
         # una línea que lanza un comando de banner y espera un token *PASS*
@@ -261,9 +261,9 @@ def lines_without_guard(text_emitter, label, guards):
 
 def labels_failures(source_runner, data, root=ROOT):
     """Lista de problemas; vacía si cada comprobación cumple su clase."""
-    rr = data.get("rotulos_runner", {})
-    reviewed, emitters = rr.get("comprobaciones", {}), rr.get("emisores", {})
-    real = set(data.get("reales", {}))
+    rr = data.get("runner_banners", {})
+    reviewed, emitters = rr.get("checks", {}), rr.get("emitters", {})
+    real = set(data.get("real", {}))
     problems, views = [], set()
     for c in label_checks(source_runner):
         lbl, rot = c["etiqueta"], label_of(c["esperado"])
@@ -274,39 +274,39 @@ def labels_failures(source_runner, data, root=ROOT):
             problems.append(f"{where}: sin revisar en banners.json")
         elif klass == "real":
             if rot not in real:
-                problems.append(f"{where}: clase 'real' pero el token no está en 'reales'")
-        elif klass in ("condicional", "dato"):
+                problems.append(f"{where}: clase 'real' pero el token no está en 'real'")
+        elif klass in ("conditional", "data"):
             e = emitters.get(rot)
             if e is None:
-                problems.append(f"{where}: falta su emisor en 'emisores'")
+                problems.append(f"{where}: falta su emisor en 'emitters'")
                 continue
-            path = root / e["fichero"]
+            path = root / e["file"]
             if not path.exists():
-                problems.append(f"{where}: el emisor {e['fichero']} no existe")
+                problems.append(f"{where}: el emisor {e['file']} no existe")
                 continue
             text = path.read_text(encoding="utf-8", errors="replace")
-            if klass == "condicional":
-                without, n = lines_without_guard(text, rot, e["guardas"])
+            if klass == "conditional":
+                without, n = lines_without_guard(text, rot, e["guards"])
                 if n == 0:
-                    problems.append(f"{where}: {e['fichero']} ya no imprime el rótulo")
+                    problems.append(f"{where}: {e['file']} ya no imprime el rótulo")
                 for ln in without:
-                    problems.append(f"{where}: {e['fichero']}:{ln} lo imprime sin guarda")
+                    problems.append(f"{where}: {e['file']}:{ln} lo imprime sin guarda")
             else:
-                bad = [i + 1 for i, l in enumerate(text.splitlines()) if rot in l and e["solo_en"] not in l]
-                if bad or e["solo_en"] not in text:
-                    problems.append(f"{where}: {e['fichero']} imprime el dato por su cuenta (líneas {bad})")
-        elif isinstance(klass, dict) and "valores" in klass:
-            if c["values"] < klass["valores"]:
-                problems.append(f"{where}: lee {c['values']} valores y se exigen {klass['valores']}")
-        elif isinstance(klass, dict) and "efecto" in klass:
-            if c["next"] != klass["efecto"]:
-                problems.append(f"{where}: la comprobación siguiente no verifica el efecto «{klass['efecto']}»")
+                bad = [i + 1 for i, l in enumerate(text.splitlines()) if rot in l and e["only_in"] not in l]
+                if bad or e["only_in"] not in text:
+                    problems.append(f"{where}: {e['file']} imprime el dato por su cuenta (líneas {bad})")
+        elif isinstance(klass, dict) and "values" in klass:
+            if c["values"] < klass["values"]:
+                problems.append(f"{where}: lee {c['values']} valores y se exigen {klass['values']}")
+        elif isinstance(klass, dict) and "effect" in klass:
+            if c["next"] != klass["effect"]:
+                problems.append(f"{where}: la comprobación siguiente no verifica el efecto «{klass['effect']}»")
         else:
             problems.append(f"{where}: clase desconocida {klass!r}")
     for lbl in sorted(set(reviewed) - views):
         problems.append(f"banners.json revisa «{lbl[:70]}», que ya no está en el runner")
     # Fuera de las llamadas (tablas de tuplas, bucles): todo token PASS/OK del
-    # runner tiene que ser de una comprobación revisada o de la lista 'reales'.
+    # runner tiene que ser de una comprobación revisada o de la lista 'real'.
     known = {label_of(c["esperado"]) for c in label_checks(source_runner)} | real
     for n in ast.walk(ast.parse(source_runner)):
         if isinstance(n, ast.Constant) and isinstance(n.value, str):
@@ -342,7 +342,7 @@ class RunnerLabels(unittest.TestCase):
     )
 
     def _data(self, checks, emitters=None):
-        return {"reales": {}, "rotulos_runner": {"comprobaciones": checks, "emisores": emitters or {}}}
+        return {"real": {}, "runner_banners": {"checks": checks, "emitters": emitters or {}}}
 
     def test_control_negative_label_without_review(self):
         p = labels_failures(self.FAKE_RUNNER, self._data({}))
@@ -350,7 +350,7 @@ class RunnerLabels(unittest.TestCase):
         self.assertTrue(any("UI: menu" in x and "sin revisar" in x for x in p), p)
 
     def test_control_negative_few_values(self):
-        data = self._data({"A: termina": {"valores": 2}, "UI: todo": "real", "UI: menu": "real"})
+        data = self._data({"A: termina": {"values": 2}, "UI: todo": "real", "UI: menu": "real"})
         p = labels_failures(self.FAKE_RUNNER, data)
         self.assertTrue(any("lee 1 valores y se exigen 2" in x for x in p), p)
 
@@ -363,7 +363,7 @@ class RunnerLabels(unittest.TestCase):
         self.assertEqual(lines_without_guard("# imprime [A-PASS]\n", "[A-PASS]", ["x"]), ([], 0))
 
     def test_control_negative_entry_obsolete(self):
-        data = self._data({"A: termina": {"valores": 1}, "UI: todo": "real", "UI: menu": "real", "B: ya no existe": "real"})
+        data = self._data({"A: termina": {"values": 1}, "UI: todo": "real", "UI: menu": "real", "B: ya no existe": "real"})
         p = labels_failures(self.FAKE_RUNNER, data)
         self.assertTrue(any("B: ya no existe" in x for x in p), p)
 

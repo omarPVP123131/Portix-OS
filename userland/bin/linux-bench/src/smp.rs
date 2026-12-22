@@ -3,7 +3,7 @@
 use linux_rt::sys;
 
 /// Búfer de la lectura. Un solo hilo por proceso lee /proc/smp (los procesos de `scale` son
-/// fork y el hilo de `fallos_hilos` no lo lee).
+/// fork y el hilo de `failures_threads` no lo lee).
 static mut BUF: [u8; 16384] = [0; 16384];
 
 /// El número que sigue a `key` después de la primera aparición de `from` en /proc/smp

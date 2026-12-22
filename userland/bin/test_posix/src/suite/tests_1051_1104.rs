@@ -665,16 +665,16 @@ pub(crate) fn run(my_pid: u64) {
         let perf_ok = if perf_fd >= 0 { portix_rt::syscall::sys_close(perf_fd as i32) == 0 } else { false };
         let mem_ok = portix_rt::syscall::sys_set_mempolicy_home_node(0x20000000, 4096, 0, 0) == 0;
         let arch_ok = portix_rt::syscall::sys_arch_prctl(0x1002, 0) == 0;
-        let chroot_ok = portix_rt::syscall::sys_chroot(b"/no_existe_resumen\0".as_ptr()) == -2; // [2.2.0] chroot real: sin efectos aunque corra como root
+        let chroot_ok = portix_rt::syscall::sys_chroot(b"/no_summary_exists\0".as_ptr()) == -2; // [2.2.0] chroot real: sin efectos aunque corra como root
         let mut ru = portix_rt::syscall::RUsage::default();
         let rusage_ok = portix_rt::syscall::sys_getrusage(0, &mut ru) == 0;
         let prio_ok = portix_rt::syscall::sys_getpriority(0, 0) >= -20;
         let sync_ok = portix_rt::syscall::sys_sync() == 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && perf_ok && mem_ok && arch_ok && chroot_ok && rusage_ok && prio_ok && sync_ok {
-            println!("[TEST 1100] SIN-SUSTRATO (T-200): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1100] NO-SUBSTRATE (T-200): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1100] SIN-SUSTRATO (T-200): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, rusage_ok, prio_ok, sync_ok);
+            println!("[TEST 1100] NO-SUBSTRATE (T-200): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, rusage_ok, prio_ok, sync_ok);
         }
     }
 
@@ -746,9 +746,9 @@ pub(crate) fn run(my_pid: u64) {
             }
         }
         if shm_ok {
-            println!("[TEST 1104] SIN-SUSTRATO (T-101): SysV Shared Memory Lifecycle (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1104] NO-SUBSTRATE (T-101): SysV Shared Memory Lifecycle (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1104] SIN-SUSTRATO (T-101): SysV Shared Memory Lifecycle (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
+            println!("[TEST 1104] NO-SUBSTRATE (T-101): SysV Shared Memory Lifecycle (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
         }
     }
 }

@@ -208,6 +208,6 @@ pub fn get_maps_report(pid: u64) -> String {
     out.push_str("    El binario se carga como ELF PIE en 0x0000555555554000 + load_bias;\n");
     out.push_str("    el mapa se obtiene recorriendo PML4 -> PDPT -> PD -> PT con el CR3 real.\n");
 
-    out.push_str("\n[DEVSUITE-OPERATIVO] Mapa de memoria del proceso generado por recorrido real de tablas.\n");
+    out.push_str("\n[DEVSUITE-OPERATIONAL] Mapa de memoria del proceso generado por recorrido real de tablas.\n");
     out
 }

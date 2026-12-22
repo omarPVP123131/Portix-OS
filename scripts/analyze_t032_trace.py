@@ -47,34 +47,34 @@ class Reads:
     def result(self):
         return {
             "cantidad": sum(self.frequencies.values()),
-            "por_valor": dict(sorted(self.frequencies.items())),
+            "by_value": dict(sorted(self.frequencies.items())),
             "primera": self.first,
             "ultima": self.last,
             "transiciones": self.transitions,
-            "transiciones_omitidas": self.skipped_transitions,
+            "transitions_omitidas": self.skipped_transitions,
         }
 
 
 def analyze(lines):
     """Devuelve hechos observados, incluso si falta cobertura o IDENTIFY falla."""
     first = {
-        "reset_04": False, "liberacion_00": False, "seleccion_master": False,
-        "identify_escrito": False, "identify_ejecutado_qemu": 0,
-        "siguiente_reset_04": False,
+        "reset_04": False, "release_00": False, "select_master": False,
+        "identify_written": False, "identify_executed_qemu": 0,
+        "next_reset_04": False,
     }
     second = {
-        "reset_06": False, "liberacion_02": False, "seleccion_master": False,
-        "identify_escrito": False, "identify_ejecutado_qemu": 0,
-        "seleccion_slave": False,
+        "reset_06": False, "release_02": False, "select_master": False,
+        "identify_written": False, "identify_executed_qemu": 0,
+        "select_slave": False,
         # Son punteros de QEMU, comparables sólo dentro de una misma VM.
-        "qemu_state_master": None, "qemu_state_tras_seleccionar_slave": None,
-        "qemu_mismo_state_tras_seleccionar_slave": None,
+        "qemu_state_master": None, "qemu_state_after_select_slave": None,
+        "qemu_same_state_after_select_slave": None,
     }
     reads = {key: Reads() for key in (
-        "primero_status_antes_identify", "primero_status_despues_identify",
-        "segundo_alt_durante_reset", "segundo_alt_tras_liberacion",
-        "segundo_alt_tras_seleccion", "segundo_alt_tras_identify",
-        "segundo_status_tras_identify",
+        "first_status_before_identify", "first_status_after_identify",
+        "second_alt_during_reset", "second_alt_after_release",
+        "second_alt_after_select", "second_alt_after_identify",
+        "second_status_after_identify",
     )}
     phase = "antes"
     bus = None
@@ -84,10 +84,10 @@ def analyze(lines):
         if line.startswith("ide_bus_exec_cmd "):
             m = PATRON_EJEC.match(line)
             if m and bus is not None and int(m[1], 16) == bus and int(m[3], 16) == 0xec:
-                if phase == "primero" and first["identify_escrito"]:
-                    first["identify_ejecutado_qemu"] += 1
-                elif phase == "segundo" and second["identify_escrito"]:
-                    second["identify_ejecutado_qemu"] += 1
+                if phase == "primero" and first["identify_written"]:
+                    first["identify_executed_qemu"] += 1
+                elif phase == "segundo" and second["identify_written"]:
+                    second["identify_executed_qemu"] += 1
             continue
         if not line.startswith(("ide_ctrl_write ", "ide_ioport_read ",
                                  "ide_ioport_write ", "ide_status_read ")):
@@ -104,87 +104,87 @@ def analyze(lines):
             if bus != bus_event:
                 continue
             if phase == "primero" and value == 0x00:
-                first["liberacion_00"] = True
+                first["release_00"] = True
             elif phase == "primero" and value == 0x04:
-                first["siguiente_reset_04"] = True
-                phase = "entre_sondeos"
-            elif phase == "entre_sondeos" and value == 0x06:
+                first["next_reset_04"] = True
+                phase = "between_polls"
+            elif phase == "between_polls" and value == 0x06:
                 second["reset_06"] = True
                 phase = "segundo"
             elif phase == "segundo" and value == 0x02:
-                second["liberacion_02"] = True
+                second["release_02"] = True
             continue
         if bus is None or bus_event != bus:
             continue
-        if phase == "segundo" and second["seleccion_slave"]:
+        if phase == "segundo" and second["select_slave"]:
             # El evento de selección muestra el IDEState anterior; la primera
             # escritura de Features posterior permite observar el seleccionado.
             if event == "ide_ioport_write" and port == 0x1f1:
                 state = re.search(r"IDEState (0x[0-9a-fA-F]+)", line)
                 if state:
-                    second["qemu_state_tras_seleccionar_slave"] = state[1]
+                    second["qemu_state_after_select_slave"] = state[1]
                 if second["qemu_state_master"] is not None and state:
-                    second["qemu_mismo_state_tras_seleccionar_slave"] = (
+                    second["qemu_same_state_after_select_slave"] = (
                         int(second["qemu_state_master"], 16) == int(state[1], 16))
                 break
             # No incorporar lecturas del slave a los histogramas del master.
             if event == "ide_ioport_write" and port == 0x1f6:
                 break
             continue
-        if event == "ide_ioport_write" and port == 0x1f1 and phase == "segundo" and second["seleccion_master"]:
+        if event == "ide_ioport_write" and port == 0x1f1 and phase == "segundo" and second["select_master"]:
             state = re.search(r"IDEState (0x[0-9a-fA-F]+)", line)
             if state:
                 second["qemu_state_master"] = state[1]
         elif event == "ide_ioport_write" and port == 0x1f6:
-            if phase == "primero" and first["liberacion_00"] and value == 0xa0:
-                first["seleccion_master"] = True
-            elif phase == "segundo" and second["liberacion_02"]:
+            if phase == "primero" and first["release_00"] and value == 0xa0:
+                first["select_master"] = True
+            elif phase == "segundo" and second["release_02"]:
                 if value == 0xa0:
-                    second["seleccion_master"] = True
-                elif value == 0xb0 and second["seleccion_master"]:
-                    second["seleccion_slave"] = True
+                    second["select_master"] = True
+                elif value == 0xb0 and second["select_master"]:
+                    second["select_slave"] = True
         elif event == "ide_ioport_write" and port == 0x1f7 and value == 0xec:
-            if phase == "primero" and first["seleccion_master"]:
-                first["identify_escrito"] = True
-            elif phase == "segundo" and second["seleccion_master"]:
-                second["identify_escrito"] = True
+            if phase == "primero" and first["select_master"]:
+                first["identify_written"] = True
+            elif phase == "segundo" and second["select_master"]:
+                second["identify_written"] = True
         elif event == "ide_ioport_read" and port == 0x1f7:
-            if phase == "primero" and first["seleccion_master"]:
-                name = "primero_status_despues_identify" if first["identify_escrito"] else "primero_status_antes_identify"
+            if phase == "primero" and first["select_master"]:
+                name = "first_status_after_identify" if first["identify_written"] else "first_status_before_identify"
                 reads[name].aggregate(value)
-            elif phase == "segundo" and second["identify_escrito"]:
-                reads["segundo_status_tras_identify"].aggregate(value)
+            elif phase == "segundo" and second["identify_written"]:
+                reads["second_status_after_identify"].aggregate(value)
         elif event == "ide_status_read" and port == 0x3f6 and phase == "segundo":
-            if not second["liberacion_02"]:
-                name = "segundo_alt_durante_reset"
-            elif not second["seleccion_master"]:
-                name = "segundo_alt_tras_liberacion"
-            elif not second["identify_escrito"]:
-                name = "segundo_alt_tras_seleccion"
+            if not second["release_02"]:
+                name = "second_alt_during_reset"
+            elif not second["select_master"]:
+                name = "second_alt_after_release"
+            elif not second["identify_written"]:
+                name = "second_alt_after_select"
             else:
-                name = "segundo_alt_tras_identify"
+                name = "second_alt_after_identify"
             reads[name].aggregate(value)
     # No se exige IDENTIFY: una ausencia o un timeout legítimos son datos. La
     # cobertura sólo afirma que se observaron los límites y la lectura de reset.
-    coverage = all((first["reset_04"], first["liberacion_00"],
-                     first["seleccion_master"], first["siguiente_reset_04"],
-                     bool(reads["primero_status_antes_identify"].frequencies),
-                     not first["identify_escrito"] or (
-                         first["identify_ejecutado_qemu"] == 1 and
-                         bool(reads["primero_status_despues_identify"].frequencies)),
-                     second["reset_06"], second["liberacion_02"],
-                     second["seleccion_master"], second["seleccion_slave"],
-                     bool(reads["segundo_alt_durante_reset"].frequencies),
-                     bool(reads["segundo_alt_tras_seleccion"].frequencies),
-                     not second["identify_escrito"] or (
-                         second["identify_ejecutado_qemu"] == 1 and
-                         bool(reads["segundo_alt_tras_identify"].frequencies))))
+    coverage = all((first["reset_04"], first["release_00"],
+                     first["select_master"], first["next_reset_04"],
+                     bool(reads["first_status_before_identify"].frequencies),
+                     not first["identify_written"] or (
+                         first["identify_executed_qemu"] == 1 and
+                         bool(reads["first_status_after_identify"].frequencies)),
+                     second["reset_06"], second["release_02"],
+                     second["select_master"], second["select_slave"],
+                     bool(reads["second_alt_during_reset"].frequencies),
+                     bool(reads["second_alt_after_select"].frequencies),
+                     not second["identify_written"] or (
+                         second["identify_executed_qemu"] == 1 and
+                         bool(reads["second_alt_after_identify"].frequencies))))
     return {
         "alcance": "patrón de sondeos v52; no clasifica el arranque ni demuestra causalidad",
-        "cobertura_del_patron": coverage,
-        "lineas_leidas_hasta_fin_de_ventana": lines_read,
-        "primer_sondeo": first,
-        "segundo_sondeo": second,
+        "pattern_coverage": coverage,
+        "lines_read_until_window_end": lines_read,
+        "first_poll": first,
+        "second_poll": second,
         "lecturas": {k: v.result() for k, v in reads.items()},
     }
 
@@ -208,10 +208,10 @@ def main():
                 # ventana de análisis puede acabar mucho antes del archivo.
                 while f.read(1024 * 1024):
                     pass
-            result = {"traza": str(path), "lectura_completa": True, **result}
-            full &= result["cobertura_del_patron"]
+            result = {"traza": str(path), "read_full": True, **result}
+            full &= result["pattern_coverage"]
         except (OSError, EOFError) as e:
-            result = {"traza": str(path), "error": str(e), "cobertura_del_patron": False}
+            result = {"traza": str(path), "error": str(e), "pattern_coverage": False}
             full = False
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
     return 0 if full else 1

@@ -10,7 +10,7 @@ use super::*;
 #[no_mangle]
 #[allow(suspicious_runtime_symbol_definitions)]
 // [T-026] `rep stosq`/`rep movsq` en vez de un bucle de bytes `volatile`: el
-// perfil de `frame_alloc::allocate` (/proc/smp `marcos_perfil_mciclos`) daba ~78 000
+// perfil de `frame_alloc::allocate` (/proc/smp `frames_profile_mciclos`) daba ~78 000
 // ciclos por poner a cero un marco de 4 KiB (14 009 Mciclos en una pasada de la
 // JVM), diez veces más que copiar el mismo marco. Todo el núcleo pasa por aquí
 // (`write_bytes`, `copy_nonoverlapping`, `vec![0; n]`). Inline asm: el

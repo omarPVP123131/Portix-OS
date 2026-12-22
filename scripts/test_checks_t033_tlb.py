@@ -11,14 +11,14 @@ else:
 def serial(mode="hilos", pid=7):
     ap = "1" if mode == "hilos" else "sin-hilo"
     return (f"[R3] enter PID={pid} name='{NAME}' entry=0x1\n"
-            f"[T033-TLB] listo modo={mode} cpu_lider=0 cpu_ap={ap} paginas=4096\n"
+            f"[T033-TLB] listo modo={mode} cpu_leader=0 cpu_ap={ap} paginas=4096\n"
             f"[T033-TLB] modo={mode} comienza=mmap paginas=4096\n"
             f"[T033-TLB] modo={mode} fase=mmap paginas=4096 inicio=100 fin=200 delta=100\n"
             f"[T033-TLB] modo={mode} comienza=munmap paginas=4096\n"
             f"[T033-TLB] modo={mode} fase=munmap paginas=4096 inicio=200 fin=350 delta=150\n"
             f"[T033-TLB] modo={mode} proteccion=3-antes-3-despues errno=12 reutilizacion=OK\n"
             f"[T033-TLB] PASS modo={mode}\n"
-            f"PROC: exit PID={pid} name='{NAME}' code=0 marcos_libres=100\n")
+            f"PROC: exit PID={pid} name='{NAME}' code=0 frames_free=100\n")
 
 
 class T033TLB(unittest.TestCase):

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Tiempos de la suite por sección (build/tiempos_secciones.txt, que escribe
+# Tiempos de la suite por sección (build/times_sections.txt, que escribe
 # headless_runner.py línea a línea): resumen del paso y las 10 fases más largas
 # como anotaciones. Duración de cada fase = inicio de la siguiente - su inicio.
-f=build/tiempos_secciones.txt
+f=build/times_sections.txt
 [ -s "$f" ] || { echo "sin $f"; exit 0; }
 mkdir -p build/logs
 python3 - "$f" > build/logs/tiempos.txt <<'PY'

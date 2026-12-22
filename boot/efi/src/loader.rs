@@ -117,7 +117,7 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
     // LBA 0 = partition start = FAT32 VBR.
     let mut kernel_data: *mut u8 = core::ptr::null_mut();
     let mut kernel_size: usize = 0;
-    // [ISO-RAIZ] Raíz ext2 empaquetada (sólo existe en el ESP de las ISO).
+    // [ISO-ROOT] Raíz ext2 empaquetada (sólo existe en el ESP de las ISO).
     let mut rootfs_phys: u64 = 0;
     let mut rootfs_len: u64 = 0;
 
@@ -367,9 +367,9 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                                                 st = EFI_SUCCESS;
                                             }
                                             unsafe {
-                                                serial_puts(b"EFI:bss_fin="); hex64(bss_end);
+                                                serial_puts(b"EFI:bss_end="); hex64(bss_end);
                                                 serial_puts(b"EFI:bss_st="); hex64(st as u64);
-                                                serial_puts(b"EFI:bss_ocupadas="); hex64(used_pages);
+                                                serial_puts(b"EFI:bss_occupied="); hex64(used_pages);
                                             }
                                         }
                                     }
@@ -377,7 +377,7 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                             }
                         }
                     }
-                    // [ISO-RAIZ] ROOTFS.PXR: build.py comprueba que sus clústeres
+                    // [ISO-ROOT] ROOTFS.PXR: build.py comprueba que sus clústeres
                     // son contiguos (igual que KERNEL.BIN), así que basta con
                     // leer `rsz` bytes desde el primero.
                     if !kernel_data.is_null() && rcl >= 2 && rsz as usize >= 8192 && (rsz as usize) <= RAMDISK_MAX {
@@ -654,7 +654,7 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
     }
     core::ptr::write_unaligned(bi.add(0xC4) as *mut u32, fc);
 
-    // ── [ISO-RAIZ] Módulos: raíz ext2 en RAM ─────────────────────────────
+    // ── [ISO-ROOT] Módulos: raíz ext2 en RAM ─────────────────────────────
     if rootfs_len != 0 {
         core::ptr::write_unaligned(bi.add(0xCC) as *mut u32, BI_MOD_OFF);
         core::ptr::write_unaligned(bi.add(0xD0) as *mut u32, 1);

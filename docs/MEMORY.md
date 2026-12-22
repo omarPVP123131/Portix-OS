@@ -78,7 +78,7 @@ El `stage2` de BIOS escribe las entradas E820 directamente en este formato.
   mitad superior queda no presente con `KERNEL_STACK_GUARD_FLAG` (partiendo la página de 2 MiB
   del mapa directo, con shootdown de TLB), y quedan 28 KiB utilizables. Un desbordamiento toca la
   guarda: el `#PF` no puede apilar su marco y la CPU da `#DF`, que corre en su pila IST1; los dos
-  manejadores reconocen la guarda y escriben `[PILA-DESBORDADA]` con CR2, RSP y RIP antes de
+  manejadores reconocen la guarda y escriben `[STACK-OVERFLOW]` con CR2, RSP y RIP antes de
   parar, sin haber pisado nada. El objetivo del núcleo lleva `stack-probes` en línea, así que un
   marco de más de 4 KiB baja de página en página y no puede saltarse la guarda. Hasta 16 bloques
   liberados se guardan con la guarda puesta para no pagar un shootdown en cada `fork`.

@@ -167,7 +167,7 @@ pub fn handle_tcp_packet(src_ip: IpAddr, dst_ip: IpAddr, payload: &[u8]) {
                             data = &[];
                         } else if drop_hit(&DROP_RX) {
                             { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
-                                crate::drivers::serial::write_str("[TCP-PRUEBA] segmento de datos entrante descartado adrede (seq=");
+                                crate::drivers::serial::write_str("[TCP-TEST] segmento de datos entrante descartado adrede (seq=");
                                 crate::drivers::serial::write_usize(seg_seq as usize);
                                 crate::drivers::serial::write_str(", ");
                                 crate::drivers::serial::write_usize(data.len());

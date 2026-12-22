@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "build" / "dist"
 RUN = DIST / "pruebas" / "run"
 DISKS_SILICON = (
-    ("nvme0", DIST / "pruebas" / "nvme.img", 64, b"PORTIX-NVME-SILICIO-LBA0"),
+    ("nvme0", DIST / "pruebas" / "nvme.img", 64, b"PORTIX-NVME-SILICON-LBA0"),
     ("sata0", DIST / "pruebas" / "sata.img", 64, b"PORTIX-AHCI-SATA-LBA0"),
     ("usb0", DIST / "pruebas" / "usb.img", 16, b"PORTIX-XHCI-USB-LBA0"),
 )
@@ -253,7 +253,7 @@ def create_disk_t209(directory=None):
 # usan las entradas 1 y 5 y las 2-4 quedan vacías: una MBR no puede tener una
 # primaria 5 y, si el kernel leyera la MBR en vez de la GPT, saldría una sola
 # partición desde el LBA 1. Cada partición lleva una firma en su primer sector
-# («…-INICIO») y otra en el último («…-FIN»); justo detrás de la 5 hay una marca
+# («…-START») y otra en el último («…-END»); justo detrás de la 5 hay una marca
 # que su nodo no debe dejar ver. Solo se lee: no hace falta mke2fs.
 T105_GPT_MIB = 4
 T105_GPT_ENTRY_COUNT = 128
@@ -263,7 +263,7 @@ T105_GPT_PARTITIONS = (
     (0, 2048, 2048, b"PORTIX-T105-GPT-P1"),
     (4, 4096, 128, b"PORTIX-T105-GPT-P5"),
 )
-T105_GPT_OUTSIDE = b"PORTIX-T105-GPT-FUERA"
+T105_GPT_OUTSIDE = b"PORTIX-T105-GPT-OUTSIDE"
 T105_GPT_DISK_GUID = "6c1f0d2e-7a3b-4c59-9e10-5b2d8f4a1c73"
 LINUX_FILESYSTEM_GUID = "0fc63daf-8483-4772-8e79-3d69d8477de4"
 
@@ -298,9 +298,13 @@ def build_t105_gpt_image():
         name = f"portix-t105-p{slot + 1}".encode("utf-16-le")
         entries[o + 56:o + 56 + len(name)] = name
         assert first_usable <= first and first + count - 1 <= last_usable
-        image[first * sector:first * sector + len(signature) + 7] = signature + b"-INICIO"
+        # Escrituras de tamaño exacto: una asignación por slices de distinta longitud
+        # cambiaría el tamaño del bytearray (y con él el disco entero).
+        head = signature + b"-START"
+        tail = signature + b"-END"
+        image[first * sector:first * sector + len(head)] = head
         last = (first + count - 1) * sector
-        image[last:last + len(signature) + 4] = signature + b"-FIN"
+        image[last:last + len(tail)] = tail
     entries_crc = zlib.crc32(entries)
 
     def header(current, backup, entries_lba):
@@ -320,6 +324,8 @@ def build_t105_gpt_image():
 
     slot, first, count, _ = T105_GPT_PARTITIONS[-1]
     outside = (first + count) * sector
+    # La marca no puede crecer más allá del disco (el MBR protector cubre `sectors - 1`).
+    assert outside + len(T105_GPT_OUTSIDE) <= len(image)
     image[outside:outside + len(T105_GPT_OUTSIDE)] = T105_GPT_OUTSIDE
     return bytes(image)
 

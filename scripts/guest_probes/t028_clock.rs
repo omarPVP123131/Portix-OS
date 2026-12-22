@@ -54,7 +54,7 @@ fn main() {
                 children.push(std::process::Command::new("/bin/sleep").arg("60").spawn());
             }
             let alive = children.iter().filter(|h| h.is_ok()).count();
-            println!("[T028-RELOJ] hijos durmiendo={} iteraciones={}", alive, n);
+            println!("[T028-CLOCK] hijos durmiendo={} iteraciones={}", alive, n);
             let mut previous = ticks().unwrap_or(0);
             let mut repetitions = 0usize;
             let mut worst = 0u64;
@@ -63,7 +63,7 @@ fn main() {
                 let d = t.wrapping_sub(previous);
                 if d == 0 { repetitions += 1; } else { repetitions = 0; }
                 if d > worst { worst = d; }
-                println!("[T028-RELOJ] i={} ticks={} delta={} sin_avanzar={}", i, t, d, repetitions);
+                println!("[T028-CLOCK] i={} ticks={} delta={} without_advance={}", i, t, d, repetitions);
                 // Tres iteraciones seguidas (300 ms de plazo cada una) sin que el
                 // contador se mueva: el reloj no acompaña a las esperas.
                 if repetitions >= 3 {
@@ -73,8 +73,8 @@ fn main() {
                 std::thread::sleep(Duration::from_millis(100));
                 previous = t;
             }
-            println!("[T028-RELOJ-STATS] iteraciones={} peor_delta_ticks={} (una espera de 100 ms no deberia saltarse varias)", n, worst);
-            println!("[T028-RELOJ-PASS] el reloj sigue avanzando con todos los demas procesos durmiendo");
+            println!("[T028-CLOCK-STATS] iteraciones={} worst_delta_ticks={} (una espera de 100 ms no deberia saltarse varias)", n, worst);
+            println!("[T028-CLOCK-PASS] el reloj sigue avanzando con todos los demas procesos durmiendo");
         }
         other => {
             println!("[T028-FAIL] modo desconocido: {}", other);

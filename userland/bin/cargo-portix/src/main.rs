@@ -107,7 +107,7 @@ fn download_crate_over_network(crate_name: &str) -> bool {
     println!("[CARGO] cargo-portix {} - gestor de crates (HTTP/1.1 real sobre TCP)", portix_rt::PORTIX_VERSION);
     println!("[CARGO] Solicitando crate: '{}'", crate_name);
     if crate_name.starts_with("https://") {
-        println!("[CARGO-TLS-NO-IMPLEMENTADO] HTTPS no disponible todavia; use el repositorio http://");
+        println!("[CARGO-TLS-NOT-IMPLEMENTED] HTTPS no disponible todavia; use el repositorio http://");
         return false;
     }
     let base = "https://10.0.2.2:8443/crates/"; // TLS 1.3 real (portix_rt::tls13)

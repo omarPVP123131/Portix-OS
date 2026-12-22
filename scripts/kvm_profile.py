@@ -57,20 +57,20 @@ LOADS = [
     ("elf_echo", "run echo hola-perfil", None, 120),
     ("bench", "bench", None, 300),
     # [2.2.0] 2000 idas y vueltas de 1 byte entre dos procesos: salidas por vuelta.
-    ("pipe", f"run portix-bench pipe {2000}", "[TUBERIA", 300),
+    ("pipe", f"run portix-bench pipe {2000}", "[PIPE", 300),
     # [2.2.0] La misma con un aviso a virtio-console por línea (como antes de
     # agrupar, /proc/sys/portix/console_batch_us = 0): 2 trazas SCHED por vuelta.
     ("pipe_unbatched",
      "run sh -c 'echo 0 > /proc/sys/portix/console_batch_us && /bin/portix-bench pipe 2000; "
-     "echo 1000 > /proc/sys/portix/console_batch_us'", "[TUBERIA", 300),
+     "echo 1000 > /proc/sys/portix/console_batch_us'", "[PIPE", 300),
     # [2.2.0] La misma, con cada proceso fijado a una CPU: cada espera era un
     # `hlt` despertado por IPI (lo que acababa haciendo px-bench en la línea base).
     # Sin y con el sondeo antes de dormir (/proc/sys/portix/pipe_poll_us), en la
     # misma VM: la CI alterna Intel y AMD y sólo así la comparación es justa.
     ("pipe_cross_no_poll",
-     "run sh -c 'echo 0 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench pipe 2000 cross'", "[TUBERIA", 300),
+     "run sh -c 'echo 0 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench pipe 2000 cross'", "[PIPE", 300),
     ("pipe_cross",
-     "run sh -c 'echo 100 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench pipe 2000 cross'", "[TUBERIA", 300),
+     "run sh -c 'echo 100 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench pipe 2000 cross'", "[PIPE", 300),
     # [2.2.0] fork + execve + waitpid con el reparto de execve por fases
     # (/proc/exec_profile): primero /bin/true (9 KiB) y luego el px-bench de la
     # línea base (estático de glibc, ~900 KiB), que se copia en /root de la
@@ -88,15 +88,15 @@ LOADS = [
     # [2.2.0] Escalado con dos CPU (cómputo, getppid, stat y fallos de página):
     # uno solo frente a dos a la vez y esperas del cerrojo grande del núcleo.
     # Va en el aviso de `syscall` (cupo de 10 avisos por paso), justo antes.
-    ("scale", "run linux-bench scale 200000", "[ESCALA] fin", 300),
+    ("scale", "run linux-bench scale 200000", "[SCALE] fin", 300),
     # [2.2.0] munmap y fork+exit del mismo proceso antes y después de 130 000
     # páginas de mmap/munmap de 1 MiB: deben quedarse planos (antes crecían con
     # las tablas vacías que munmap no liberaba). También en el aviso de `syscall`.
-    ("munmap", "run linux-bench scale 200000 munmap", "[ESCALA] fin", 300),
+    ("munmap", "run linux-bench scale 200000 munmap", "[SCALE] fin", 300),
     # [2.2.0] fork de un proceso con 1, 16 y 64 MiB de memoria anónima tocada:
     # fork + exit, escribir con el hijo vivo y tras salir, y que cada proceso
     # vea sólo lo suyo. También en el aviso de `syscall`.
-    ("fork", "run linux-bench scale 200000 fork", "[ESCALA] fin", 300),
+    ("fork", "run linux-bench scale 200000 fork", "[SCALE] fin", 300),
     # [2.2.0] Desglose de una syscall vacía (hardware, marco, Rust, envoltura,
     # cuerpo): de dónde salen los ~950 ciclos de getppid en Intel. Va la última:
     # en AMD (run 47468269066) no terminó y dejó una CPU con el GS cambiado.
@@ -110,11 +110,11 @@ LOADS = [
     ("meta_open_samples", "run linux-bench meta 1000000 /root open", "[META] ciclos", 300),
     ("meta_create_samples", "run linux-bench meta 20000 /root create", "[META] ciclos", 300),
     # [2.2.0] munmap del padre antes y después de unos fork (sólo en local).
-    ("munmap_samples", "run linux-bench scale 200000 munmap", "[ESCALA] fin", 300),
+    ("munmap_samples", "run linux-bench scale 200000 munmap", "[SCALE] fin", 300),
     # Va en el aviso de `file` (cupo de 10 avisos por paso).
     # [2.2.0] 16 MiB en bloques de 64 KiB + fsync (lo que mide px-bench), con el
     # reparto del tiempo entre el ext2 y el IDE (/proc/disk_profile).
-    ("file", "run portix-bench file 16 2", "[FICHERO] fin", 300),
+    ("file", "run portix-bench file 16 2", "[FILE] fin", 300),
 ]
 # Cargas cortas que van juntas en un solo aviso de la CI (la última lo emite).
 BASIC_LOADS = ("idle", "help", "ls_bin", "elf_echo", "bench")
@@ -122,7 +122,7 @@ BASIC_LOADS = ("idle", "help", "ls_bin", "elf_echo", "bench")
 LOCAL_ONLY_LOADS = ("meta_stat_samples", "meta_open_samples", "meta_create_samples", "munmap_samples")
 # Cargas cuyo aviso se guarda y sale con el de la carga indicada.
 # Cargas adjuntas de las que la anotación sólo lleva las líneas con este prefijo.
-COMPACT_LOADS = {"fork": "[ESCALA] bifurcar", "scale": "[ESCALA]"}
+COMPACT_LOADS = {"fork": "[SCALE] bifurcar", "scale": "[SCALE]"}
 ATTACHED_LOADS = {"forkexec_true": "forkexec", "meta_samples": "file", "scale": "syscall", "munmap": "syscall", "fork": "syscall"}
 
 
@@ -250,7 +250,7 @@ def parse_histograms(text: str, amd: bool | None = None) -> dict[str, collection
         try:
             if "exit_reason" in fields:
                 v = int(fields["exit_reason"], 0)
-                actual[exit_names.get(v if amd else v & 0xFFFF, f"motivo_{v}")] += n
+                actual[exit_names.get(v if amd else v & 0xFFFF, f"reason_{v}")] += n
             elif "port" in fields:
                 port = int(fields["port"], 0)
                 meaning = "w" if int(fields.get("rw", "0"), 0) else "r"
@@ -477,18 +477,18 @@ def main() -> int:
     ap.add_argument("--load", action="append", choices=[c[0] for c in LOADS])
     a = ap.parse_args()
     if not IMG.exists() or not shutil.which("qemu-system-x86_64"):
-        print(f"[PERFIL] falta {IMG} o qemu-system-x86_64", file=sys.stderr)
+        print(f"[PROFILE] falta {IMG} o qemu-system-x86_64", file=sys.stderr)
         return 2
     LOGS.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="perfil-"))
     trace, hmp = tmp / "traza.log", tmp / "hmp.sock"
     acel = "kvm" if with_kvm() else "tcg"
-    print(f"[PERFIL] acelerador {acel}", flush=True)
+    print(f"[PROFILE] acelerador {acel}", flush=True)
     # [2.2.0] Como baseline.py: copia dispersa, caché writeback, flush real.
     disk = tmp / "portix.img"
     subprocess.run(["cp", "--sparse=always", str(IMG), str(disk)], check=True)
     if not a.load or any(c.startswith("forkexec") for c in a.load):
-        print(f"[PERFIL] {inject_bench(disk, tmp)}", flush=True)
+        print(f"[PROFILE] {inject_bench(disk, tmp)}", flush=True)
     vm = Vm(trace, hmp, disk)
     report = []
     ci = bool(os.environ.get("GITHUB_ACTIONS"))
@@ -504,7 +504,7 @@ def main() -> int:
     try:
         t0 = time.monotonic()
         if not vm.wait("init process PID=1 registered", 0, 120 if acel == "kvm" else 400):
-            print("[PERFIL] no llegó a PID 1", flush=True)
+            print("[PROFILE] no llegó a PID 1", flush=True)
             print(vm.text()[-2000:])
             return 1
         time.sleep(2)
@@ -514,10 +514,10 @@ def main() -> int:
             if vm.wait(PROMPT, ini, 10):
                 break
         else:
-            print("[PERFIL] la consola no contesta", flush=True)
+            print("[PROFILE] la consola no contesta", flush=True)
             print(vm.text()[-2000:])
             return 1
-        print(f"[PERFIL] prompt en {time.monotonic() - t0:.1f} s", flush=True)
+        print(f"[PROFILE] prompt en {time.monotonic() - t0:.1f} s", flush=True)
         time.sleep(3)
         for name, command, end, deadline in LOADS:
             if a.load and name not in a.load:
@@ -613,7 +613,7 @@ def main() -> int:
             record("básicas", basic)
     finally:
         vm.close()
-        (LOGS / "perfil_serie.log").write_text(vm.text(), errors="replace")
+        (LOGS / "profile_serial.log").write_text(vm.text(), errors="replace")
         shutil.rmtree(tmp, ignore_errors=True)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:

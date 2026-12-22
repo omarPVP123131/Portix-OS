@@ -344,7 +344,7 @@ extern "C" fn isr_ud_handler() -> u64 {
             let cr3 = crate::mem::paging::read_cr3();
             if crate::mem::paging::spurious_ud_fault(cr3, rip) {
                 UD_REINTENTOS.store(key, Ordering::Relaxed);
-                crate::drivers::serial::write_str("[UD-ESPURIO] RIP=");
+                crate::drivers::serial::write_str("[UD-SPURIOUS] RIP=");
                 crate::drivers::serial::write_hex(rip);
                 crate::drivers::serial::write_str(" purgada la TLB y reintentado\n");
                 return 0; // reanuda en el mismo RIP con la traducción fresca

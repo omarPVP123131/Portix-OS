@@ -245,52 +245,52 @@ fn run_self_tests() -> bool {
     let a = 42i64;
     let b = 58i64;
     let sum = a + b;
-    println!("[TEST MATEMATICO 1] Suma: {} + {} = {}", a, b, sum);
+    println!("[MATH TEST 1] Suma: {} + {} = {}", a, b, sum);
     if sum != 100 { return false; }
 
     let mul = 12i64 * 12i64;
-    println!("[TEST MATEMATICO 2] Multiplicacion: 12 * 12 = {}", mul);
+    println!("[MATH TEST 2] Multiplicacion: 12 * 12 = {}", mul);
     if mul != 144 { return false; }
 
     let div = 100i64 / 4i64;
-    println!("[TEST MATEMATICO 3] Division: 100 / 4 = {}", div);
+    println!("[MATH TEST 3] Division: 100 / 4 = {}", div);
     if div != 25 { return false; }
 
     let rem = 15i64 % 4i64;
-    println!("[TEST MATEMATICO 4] Modulo: 15 % 4 = {}", rem);
+    println!("[MATH TEST 4] Modulo: 15 % 4 = {}", rem);
     if rem != 3 { return false; }
 
     let pow = ipow(2, 10);
-    println!("[TEST MATEMATICO 5] Potencia: 2 ^ 10 = {}", pow);
+    println!("[MATH TEST 5] Potencia: 2 ^ 10 = {}", pow);
     if pow != 1024 { return false; }
 
     let sq = isqrt(144);
-    println!("[TEST MATEMATICO 6] Raiz Cuadrada: sqrt(144) = {}", sq);
+    println!("[MATH TEST 6] Raiz Cuadrada: sqrt(144) = {}", sq);
     if sq != 12 { return false; }
 
     let f = ifact(6);
-    println!("[TEST MATEMATICO 7] Factorial: fact(6) = {}", f);
+    println!("[MATH TEST 7] Factorial: fact(6) = {}", f);
     if f != 720 { return false; }
 
     // Evaluador de expresiones compuestas
     let expr1 = "(15 * 4) + (100 / 2)";
     let mut p1 = ExprParser::new(expr1);
     let r1 = p1.evaluate().unwrap_or(0);
-    println!("[TEST MATEMATICO 8] Evaluacion de expresion '{}' = {}", expr1, r1);
+    println!("[MATH TEST 8] Evaluacion de expresion '{}' = {}", expr1, r1);
     if r1 != 110 { return false; }
 
     let expr2 = "3 * (14 + 6)";
     let mut p2 = ExprParser::new(expr2);
     let r2 = p2.evaluate().unwrap_or(0);
-    println!("[TEST MATEMATICO 9] Evaluacion de expresion '{}' = {}", expr2, r2);
+    println!("[MATH TEST 9] Evaluacion de expresion '{}' = {}", expr2, r2);
     if r2 != 60 { return false; }
 
     // Detección de la librería externa instalada con cargo-portix
     let has_crate = file_exists("/tmp/libmath.rlib") || file_exists("/usr/lib/libmath.a");
     if has_crate {
-        println!("[TEST MATEMATICO 10] Libreria externa 'math' vinculada con exito desde /tmp/libmath.rlib [OK]");
+        println!("[MATH TEST 10] Libreria externa 'math' vinculada con exito desde /tmp/libmath.rlib [OK]");
     } else {
-        println!("[TEST MATEMATICO 10] Modulo matematico estandar integrado [OK]");
+        println!("[MATH TEST 10] Modulo matematico estandar integrado [OK]");
     }
 
     println!(">>> TODAS LAS PRUEBAS DE LA CALCULADORA EN RUST SUPERADAS [100% OK] <<<");

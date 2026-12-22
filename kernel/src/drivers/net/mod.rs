@@ -46,7 +46,7 @@ pub fn init() {
     }
     // Ninguna: decir qué hay y qué se reconoce, en vez de dejar que el
     // usuario lo descubra como «sin respuesta DNS».
-    serial::write_str("[NET-SIN-TARJETA] ninguna tarjeta de red compatible.");
+    serial::write_str("[NET-NO-CARD] ninguna tarjeta de red compatible.");
     for i in 0..bus.count {
         let dev = &bus.devices[i];
         if dev.class_code == 0x02 {

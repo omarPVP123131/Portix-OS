@@ -34,11 +34,11 @@ import check_state  # noqa: E402
 # Documentos que citan el pasado a propósito (registro, evidencia o generado).
 EXCLUDED = {
     "CHANGELOG.md": "registro histórico",
-    "docs/PRUEBAS_PENDIENTES_TEST_POSIX.md": "generado; historia de cada prueba",
+    "docs/PENDING_TESTS_TEST_POSIX.md": "generado; historia de cada prueba",
     "docs/plan/AUDITORIA_DOCUMENTACION.md": "cita los documentos viejos como evidencia",
 }
 # Ficheros .md que no viven en el repositorio (los genera la CI o el usuario).
-OUTSIDE_REPO = {"LEEME-ARTEFACTOS.md"}
+OUTSIDE_REPO = {"ARTIFACTS-README.md"}
 
 ARCHIVED_CONTEXT = re.compile(
     r"archiv|hist[óo]ric|origen|absorb|retirad|sustituye|antes del plan|aprobada en|aprobado|"
@@ -98,9 +98,9 @@ def without_origin(rel: str, line: str) -> str:
 
 
 # Documentos de referencia que llevan la cabecera de estado (RFC-0011 §3, regla 2; T-140).
-# Los generados (ABI_SYSCALLS, PRUEBAS_PENDIENTES_TEST_POSIX) dicen de dónde salen; readme,
+# Los generados (ABI_SYSCALLS, PENDING_TESTS_TEST_POSIX) dicen de dónde salen; readme,
 # ROADMAP y CHANGELOG tienen sus propias comprobaciones (check_state.py).
-GENERATED = {"ABI_SYSCALLS.md", "PRUEBAS_PENDIENTES_TEST_POSIX.md"}
+GENERATED = {"ABI_SYSCALLS.md", "PENDING_TESTS_TEST_POSIX.md"}
 HEADER = re.compile(
     r"^> \*\*Estado:\*\* (vigente|histórico|propuesta) · \*\*Depende de:\*\* (.+?) · "
     r"\*\*Revisado:\*\* (?:`([0-9a-f]{7,40})`|pendiente \((T-\d{3})\))$")

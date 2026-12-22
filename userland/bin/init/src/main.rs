@@ -2,7 +2,7 @@
 //!
 //! El núcleo lo deja listo al arrancar (`kernel/src/main.rs`) y le reasigna los
 //! huérfanos: cuando muere un proceso, sus hijos pasan a tener `ppid` 1
-//! (`process::recoger_huerfanos`). Cada vez que uno de ellos termina, o llega ya
+//! (`process::collect_orphans`). Cada vez que uno de ellos termina, o llega ya
 //! Zombie, el núcleo le manda SIGCHLD; init los recoge con `waitpid` para que
 //! no queden Zombie. Lo que hace se ve en `/proc/1/status` (SIGCHLD en
 //! `SigCgt`), en que los huérfanos desaparecen y en que, mientras espera, no

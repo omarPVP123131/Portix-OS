@@ -48,8 +48,8 @@ for i, l in enumerate(lineas):
         for marker in ("[DEBUG FAIL LOG]:", "--> ACTUAL LOG:"):
             if marker in s and not ctx:
                 ctx = s.split(marker, 1)[-1].strip()
-        if "[DEBUG PARECIDO]:" in s:
-            parecido = s.split("[DEBUG PARECIDO]:", 1)[-1].strip()[:500]
+        if "[DEBUG SIMILAR]:" in s:
+            parecido = s.split("[DEBUG SIMILAR]:", 1)[-1].strip()[:500]
     ctx = ctx.replace("\\r", "").replace("\\n", " ⏎ ")[-(700 - len(parecido)):]
     if parecido:
         ctx = f"parecido: {parecido}%0Avisto: {ctx}"

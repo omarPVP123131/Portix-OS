@@ -26,7 +26,7 @@ Freno de versiones (RFC-0003, T-142), también con --dry-run:
 - **Parche** (2.2.0 → 2.2.1): sin freno; solo lleva arreglos.
 - **Preversión** (`2.2.0-alpha.N`, `2.2.0-rc.N`; T-232): sin freno de etapa. Cada ticket que cierra
   con la suite completa en verde sube la alpha en su commit de registro (`--alpha` calcula la
-  siguiente: desde una final, la primera alpha de `version_en_desarrollo` de `docs/estado.json`).
+  siguiente: desde una final, la primera alpha de `version_in_development` de `docs/estado.json`).
   El freno se aplica al pasar a la versión final. Orden de SemVer: alpha < rc < final.
 
     python3 scripts/bump_version.py 2.2.0 --dry-run    # dice qué tickets faltan
@@ -85,7 +85,7 @@ def next_alpha(actual: str, in_development: str) -> str:
     if pre == "rc":
         raise ValueError(f"{actual} ya es candidata: lo siguiente es otra -rc o la final, no una alpha")
     if key(in_development) <= key(actual) or parts(in_development)[3]:
-        raise ValueError(f"version_en_desarrollo ({in_development}) tiene que ser una final mayor que {actual}")
+        raise ValueError(f"version_in_development ({in_development}) tiene que ser una final mayor que {actual}")
     return f"{in_development}-alpha.1"
 
 
@@ -253,7 +253,7 @@ def main():
         for old in sorted((v for v in candidates if key(v) < key(actual)), key=key):
             bad += [(f, i, l) for f, i, l in stamps(old) if f"v{old}" in l or f'"{old}"' in l or f" {old} " in l]
         for f, i, l in bad:
-            print(f"[SELLO VIEJO] {f.relative_to(ROOT)}:{i}: {l.strip()[:110]}")
+            print(f"[OLD STAMP] {f.relative_to(ROOT)}:{i}: {l.strip()[:110]}")
         print(f"[{'FAIL' if bad else 'PASS'}] versión {actual}: {len(bad)} sellos de otras versiones")
         return 1 if bad else 0
     state = json.loads((ROOT / "docs" / "estado.json").read_text(encoding="utf-8"))
@@ -261,7 +261,7 @@ def main():
         if a.new:
             ap.error("--alpha calcula la versión: no la indiques")
         try:
-            a.new = next_alpha(actual, state["version_en_desarrollo"])
+            a.new = next_alpha(actual, state["version_in_development"])
         except ValueError as e:
             ap.error(str(e))
     if not a.new or not re.fullmatch(VERSION_RE, a.new):
@@ -270,14 +270,14 @@ def main():
         print(f"el código ya es {actual}; nada que cambiar")
         return 0
     tab = _board()
-    reasons = brake(actual, a.new, tab.tickets(), tab.rfcs(), a.product, a.breaking, state["version_publicada"])
+    reasons = brake(actual, a.new, tab.tickets(), tab.rfcs(), a.product, a.breaking, state["version_published"])
     if reasons:
         for m in reasons:
-            print(f"[FRENO] {m}")
+            print(f"[BRAKE] {m}")
         print(f"[FAIL] no se sube {actual} -> {a.new} (RFC-0003)")
         return 1
     n = apply(actual, a.new, a.dry_run)
-    print(f"{'[SIMULADO] ' if a.dry_run else ''}{actual} -> {a.new}: {n} líneas")
+    print(f"{'[SIMULATED] ' if a.dry_run else ''}{actual} -> {a.new}: {n} líneas")
     if not a.dry_run:
         print("Siguiente: compilar (actualiza los Cargo.lock), CHANGELOG y documentación.")
     return 0

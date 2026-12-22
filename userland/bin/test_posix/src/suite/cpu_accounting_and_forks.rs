@@ -180,7 +180,7 @@ pub(crate) fn run(my_pid: u64, mut cwd_buf: [u8; 128]) {
             println!("[TEST 4934] /proc/stat, loadavg y uptime reales: {} ms de calculo suben user {} ms ({} CPU, {} ms sumados, {} cambios de contexto), 20 suenos suman {} cambios y el ping-pong {} con {} procesos nuevos, con la carga previa + 3 hijos calculando procs_running {} y loadavg {}/{} (ultimo pid {}), la carga pasa de {} a {} centesimas (sysinfo {}) y btime cuadra ({} s)",
                 wall, user_ms, s1.ncpu, total_ms, ctxt_compute, ctxt_sleep, ctxt_pingpong, forks, ejec_stat, run_load, tasks, last, c_before, c_after, si_load, skew);
         } else {
-            println!("[TEST 4934] contabilidad del sistema fallida: A(pared={} user_ms={} total_ms={} esperado={} ctxt={} st={:?}) B(dormir={} pingpong={} forks={}) C(ejec={} carga={}/{} ultimo={} hijo={} antes={} despues={} sysinfo={}) D(desfase={}) E(up={} ocioso={} stat_ocioso={})",
+            println!("[TEST 4934] contabilidad del sistema fallida: A(pared={} user_ms={} total_ms={} esperado={} ctxt={} st={:?}) B(dormir={} pingpong={} forks={}) C(ejec={} carga={}/{} ultimo={} hijo={} antes={} despues={} sysinfo={}) D(desfase={}) E(up={} ocioso={} stat_idle={})",
                 wall, user_ms, total_ms, expected, ctxt_compute, s1, ctxt_sleep, ctxt_pingpong, forks, ejec_stat, run_load, tasks, last, child_max, c_before, c_after, si_load, skew, uptime, idle, s3.i);
         }
     }
@@ -440,7 +440,7 @@ pub(crate) fn run(my_pid: u64, mut cwd_buf: [u8; 128]) {
             println!("[TEST 4936] sched_setaffinity mueve a la tarea que corre: el hijo pasa a las CPU {:?} justo al volver cada llamada (0 muestras fuera en 90 ms), el padre lleva a un hijo que calcula a la CPU 1 {:?} y a la 0 {:?}, y el primer plano no deja la CPU 0 ({})",
                 then_buf, samples_b[0], samples_b[1], ret_c);
         } else {
-            println!("[TEST 4936] migracion por afinidad fallida: en_linea={:#x} A(cod={} tras={:?} rets={:?} fuera={}) B(cod={} rets={:?} cpu1={:?} cpu0={:?}) C(ret={} mascara={:#x} cpu={})",
+            println!("[TEST 4936] migracion por afinidad fallida: online={:#x} A(cod={} tras={:?} rets={:?} fuera={}) B(cod={} rets={:?} cpu1={:?} cpu0={:?}) C(ret={} mascara={:#x} cpu={})",
                 online, code_a, then_buf, rets, outside_a, code_b, ret_b, samples_b[0], samples_b[1], ret_c, after_c, cpu_c);
         }
     }
@@ -526,7 +526,7 @@ pub(crate) fn run(my_pid: u64, mut cwd_buf: [u8; 128]) {
             println!("[TEST 4937] el write despierta al read bloqueado en la tuberia: 100 idas y vueltas de un byte en {} ms en la misma CPU y {} ms entre la CPU 0 y la 1 (antes, de 10 a 20 ms cada una), y el lector bloqueado recibe EOF al cerrarse el escritor",
                 ms_a, ms_b);
         } else {
-            println!("[TEST 4937] tuberia lenta o rota: en_linea={:#x} A(ms={} datos={} cod={}) B(ms={} datos={} cod={})",
+            println!("[TEST 4937] tuberia lenta o rota: online={:#x} A(ms={} datos={} cod={}) B(ms={} datos={} cod={})",
                 online, ms_a, data_a, cod_a, ms_b, data_b, cod_b);
         }
     }
@@ -649,7 +649,7 @@ pub(crate) fn run(my_pid: u64, mut cwd_buf: [u8; 128]) {
             println!("[TEST 4938] CLOCK_MONOTONIC con resolucion de nanosegundos: paso minimo {} ns en {} avances sin retroceder (tampoco de la CPU 1 a la 0), dormir 15 ms dura al menos {} us, gettimeofday da microsegundos y clock_getres dice la verdad (1 ns, 10 ms para la CPU, -EINVAL)",
                 min_step, distinct, shortest_c / 1000);
         } else {
-            println!("[TEST 4938] reloj a saltos o incoherente: A(paso={} distintos={} atras={}) B(cpu2={} atras={} rondas={}) C(minimo={} ns) D(no_multiplo={} deriva={} ns) E(mono={:?} cpu={:?} nada={:?})",
+            println!("[TEST 4938] reloj a saltos o incoherente: A(paso={} distintos={} atras={}) B(cpu2={} atras={} rondas={}) C(minimo={} ns) D(no_multiple={} deriva={} ns) E(mono={:?} cpu={:?} nada={:?})",
                 min_step, distinct, back_a, two_cpus, back_b, rounds_b, shortest_c, not_multiple, drift, e_mono, e_cpu, e_none);
         }
     }

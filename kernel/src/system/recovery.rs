@@ -94,7 +94,7 @@ pub fn write(bytes: &[u8]) -> i64 {
     };
     {
         let _line = serial::block();
-        serial::write_str("[RECUPERACION] orden '");
+        serial::write_str("[RECOVERY] orden '");
         serial::write_str(name);
         serial::write_str("' pid=");
         serial::write_usize(crate::process::current_pid() as usize);

@@ -468,7 +468,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             run_self_diagnostic()
         }
         Some("--https") | Some("--ssl") => {
-            // [HTTPD-TLS] `httpd --https [puerto] [conexiones] [espera_s]`
+            // [HTTPD-TLS] `httpd --https [puerto] [conexiones] [wait_s]`
             let port = get_arg(2, argc, argv).and_then(|a| a.parse::<u16>().ok()).unwrap_or(8443);
             let max_conn = get_arg(3, argc, argv).and_then(|a| a.parse::<u32>().ok()).unwrap_or(2);
             let wait = get_arg(4, argc, argv).and_then(|a| a.parse::<i64>().ok()).unwrap_or(60);
@@ -616,7 +616,7 @@ fn serve_https(port: u16, max_conn: u32, wait_s: i64, mtls: bool, ident: &str) -
         let now = portix_rt::tls13::now_epoch();
         let mut log = |m: &str| println!("{}", m);
         let mut tls = match portix_rt::tls13::TlsServer::accept(fd, &cfg, now, &mut log) {
-            Ok(t) => t, Err(e) => { println!("[HTTPD-TLS-FAIL] handshake con {}: {}", peer, e); if e.contains("MTLS-RECHAZADO") { rejected += 1; } syscall::sys_close(fd); continue; }
+            Ok(t) => t, Err(e) => { println!("[HTTPD-TLS-FAIL] handshake con {}: {}", peer, e); if e.contains("MTLS-REJECTED") { rejected += 1; } syscall::sys_close(fd); continue; }
         };
         if tls.client_cn.is_some() { autenticadas += 1; }
         if tls.hrr { hrrs += 1; }
@@ -647,6 +647,6 @@ fn serve_https(port: u16, max_conn: u32, wait_s: i64, mtls: bool, ident: &str) -
         served += 1;
     }
     syscall::sys_close(lsock);
-    println!("[HTTPD-TLS-RESUMEN] atendidas={} reanudadas={} keyupdate_cliente={} hrr={} secp256r1={} mtls_autenticadas={} mtls_rechazadas={}", served, reanudadas, keyupd_cli, hrrs, p256, autenticadas, rejected);
+    println!("[HTTPD-TLS-SUMMARY] atendidas={} reanudadas={} client_keyupdate={} hrr={} secp256r1={} mtls_autenticadas={} mtls_rejected={}", served, reanudadas, keyupd_cli, hrrs, p256, autenticadas, rejected);
     if served == 0 { 1 } else { 0 }
 }

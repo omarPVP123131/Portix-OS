@@ -104,7 +104,7 @@ pub fn is_user_range_safe(vaddr: usize, count: usize) -> bool {
 /// Igual que [`is_user_range_writable`], pero materializando las páginas que
 /// falten en vez de rechazar el rango.
 ///
-/// [HITO2] Para entregar una señal hay que escribir un marco justo debajo del
+/// [MILESTONE2] Para entregar una señal hay que escribir un marco justo debajo del
 /// puntero de pila del usuario, y esa zona puede no estar mapeada todavía (el
 /// proceso no la ha tocado: es lo normal si la interrupción llega mientras
 /// empuja un marco pequeño). Linux mapea la pila bajo demanda también ahí; si se
@@ -131,7 +131,7 @@ pub fn prepare_stack_range(vaddr: usize, count: usize) -> bool {
                     return false;
                 }
             }
-            // [HITO2] Hueco bajo la pila: se extiende con la misma ruta que el
+            // [MILESTONE2] Hueco bajo la pila: se extiende con la misma ruta que el
             // #PF (`grow_stack`, que valida el límite de 8 MiB y la distancia).
             // Sin esto, un manejador de señal que toca mucha pila —`alloca`,
             // `pthread_join` de glibc— quedaba sin marco y el proceso moría con

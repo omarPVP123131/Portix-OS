@@ -20,7 +20,7 @@ def _make_boot_cd_img(include_rootfs=True):
     ya que los datos del kernel están en sectores CD consecutivos tras la
     boot image.
 
-    [ISO-RAIZ] Tras el kernel, alineado a sector de CD (4 sectores de 512),
+    [ISO-ROOT] Tras el kernel, alineado a sector de CD (4 sectores de 512),
     va el blob PXRDISK1 con la raiz ext2: stage2 (`load_ramdisk_cd`) lo lee
     justo a continuacion del kernel y lo entrega al nucleo como modulo.
 
@@ -235,7 +235,7 @@ def _root_iso():
 
 def create_all_isos():
     step("CREANDO ISO DUAL BIOS+UEFI")
-    # [ISO-RAIZ] La ISO arranca con la misma raiz ext2 que portix.img.
+    # [ISO-ROOT] La ISO arranca con la misma raiz ext2 que portix.img.
     _package_root_ram()
     made_dual = (
         _try_xorriso_dual() or

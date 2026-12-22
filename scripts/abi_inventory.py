@@ -139,8 +139,8 @@ def inventory():
             if not similar:
                 clashes.append([n, name, ref[n]])
     return {
-        "nativa": {"constantes": nat, "con_brazo": sorted(disp),
-                   "sin_brazo": sorted(set(nat) - disp)},
+        "nativa": {"constantes": nat, "with_arm": sorted(disp),
+                   "without_arm": sorted(set(nat) - disp)},
         "linux": {"traducidas": impl, "faltan": missing, "total_linux": len(ref),
                   "fichero": file, "lineas": [ini, end]},
         "referencia": ref,
@@ -168,8 +168,8 @@ def main():
             print(f"| {n} | `{inv['referencia'].get(n, '?')}` | |")
         return 0
     print(f"Nativa : {len(nat['constantes'])} constantes, "
-          f"{len(nat['con_brazo'])} con brazo, sin brazo: "
-          f"{', '.join(nat['sin_brazo']) or 'ninguna'}")
+          f"{len(nat['with_arm'])} con brazo, sin brazo: "
+          f"{', '.join(nat['without_arm']) or 'ninguna'}")
     print(f"Linux  : {len(lin['traducidas'])} traducidas de {lin['total_linux']}; "
           f"sin traducir {len(lin['faltan'])}")
     print(f"Choques: {len(inv['choques'])} números nativos que en Linux son otra llamada")

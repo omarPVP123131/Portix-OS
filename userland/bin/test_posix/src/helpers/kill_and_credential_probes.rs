@@ -136,7 +136,7 @@ pub(crate) fn t162_probe_direct(r: i32, r2: i32, o: i32) -> u32 {
     let cont_same = sc::sys_kill(r, sc::SIGCONT);
     let owned = sc::sys_kill(o, urg);
     let k_kill = sc::sys_kill(r, sc::SIGKILL);
-    println!("[T4953-SONDA] uid=1001 kill(R,URG)={} kill(R,0)={} tgkill={} rt_sigqueueinfo={} rt_tgsigqueueinfo={} pidfd(URG)={} pidfd(0)={} kill(1,0)={} kill(1,URG)={} kill(1,KILL)={} kill(R2 otra sesion,CONT)={} kill(R misma sesion,CONT)={} kill(O propio,URG)={} kill(R,KILL)={}",
+    println!("[T4953-PROBE] uid=1001 kill(R,URG)={} kill(R,0)={} tgkill={} rt_sigqueueinfo={} rt_tgsigqueueinfo={} pidfd(URG)={} pidfd(0)={} kill(1,0)={} kill(1,URG)={} kill(1,KILL)={} kill(R2 otra sesion,CONT)={} kill(R misma sesion,CONT)={} kill(O propio,URG)={} kill(R,KILL)={}",
         k_urg, k_zero, tg, q, tq, pf_urg, pf_zero, init_zero, init_urg, init_kill, cont_other, cont_same, owned, k_kill);
     let mut f = 0u32;
     for (i, v) in [k_urg, k_zero, tg, q, tq, pf_urg, pf_zero, init_zero, init_urg, cont_other].iter().enumerate() {
@@ -159,7 +159,7 @@ pub(crate) fn t162_probe_all(_r: i32, r2: i32, _o: i32) -> u32 {
     let _ = sc::sys_sigpending(&mut pend);
     let to_itself = ((pend >> urg) & 1) as i64;
     let group = sc::sys_kill(-r2, urg);
-    println!("[T4954-SONDA] uid=1001 kill(-1,URG)={} pendiente_en_la_sonda={} kill(-pgid de R2,URG)={}", everyone, to_itself, group);
+    println!("[T4954-PROBE] uid=1001 kill(-1,URG)={} pending_en_la_probe={} kill(-pgid de R2,URG)={}", everyone, to_itself, group);
     let mut f = 0u32;
     if everyone != 0 { f |= 1; }
     if to_itself != 0 { f |= 2; }
@@ -253,7 +253,7 @@ pub(crate) fn t163_probe_schedule(r: i32) -> u32 {
     let (sp_o, af_o, io_o) = if o > 0 {
         (sc::sys_setpriority(0, o as u64, 19), sc::sys_sched_setaffinity(o as i64, 8, &cpu0), sc::sys_ioprio_set(1, o as i32, be7))
     } else { (-99, -99, -99) };
-    println!("[T4957-SONDA] uid=1001 setpriority(R)={} sched_setaffinity(R)={} ioprio_set(R)={} sched_setparam(R)={} sched_setscheduler(R)={} setpriority(O)={} sched_setaffinity(O)={} ioprio_set(O)={}",
+    println!("[T4957-PROBE] uid=1001 setpriority(R)={} sched_setaffinity(R)={} ioprio_set(R)={} sched_setparam(R)={} sched_setscheduler(R)={} setpriority(O)={} sched_setaffinity(O)={} ioprio_set(O)={}",
         sp_r, af_r, io_r, pa_r, ps_r, sp_o, af_o, io_o);
     let _ = sc::sys_write(order[1], b"g".as_ptr(), 1);
     let _ = sc::sys_close(order[1]);
@@ -292,7 +292,7 @@ pub(crate) fn t163_probe_credentials(_r: i32) -> u32 {
     let _ = sc::sys_unlink(fifo.as_ptr());
     let fs1 = sc::sys_setfsuid(0);
     let fs2 = sc::sys_setfsuid(u32::MAX);
-    println!("[T4958-SONDA] uid=1001 gid=0 setgid(1002)={} gid/egid={}/{} setgid(0)={} gid/egid={}/{} mknod(chr)={} stat_despues={} mknod(fifo)={} setfsuid(0)={} fsuid_despues={}",
+    println!("[T4958-PROBE] uid=1001 gid=0 setgid(1002)={} gid/egid={}/{} setgid(0)={} gid/egid={}/{} mknod(chr)={} stat_after={} mknod(fifo)={} setfsuid(0)={} fsuid_after={}",
         g1, gid1, egid1, g2, gid2, egid2, m1, remaining, m2, fs1, fs2);
     let mut f = 0u32;
     if g1 != -1 { f |= 1; }
@@ -325,7 +325,7 @@ pub(crate) fn t163_probe_proc(_r: i32) -> u32 {
     let (w, n) = t163_rewrite_bkl_free();
     if n <= 0 { f |= 32; }
     if w != -9 { f |= 64; }
-    println!("[T4959-SONDA] uid=1001 open(O_WRONLY) syscalls={} traza={} profiler={} dbg={} bkl_free={} write(bkl_free abierto O_RDONLY)={} (leidos {})",
+    println!("[T4959-PROBE] uid=1001 open(O_WRONLY) syscalls={} traza={} profiler={} dbg={} bkl_free={} write(bkl_free abierto O_RDONLY)={} (leidos {})",
         res[0], res[1], res[2], res[3], bkl_w, w, n);
     f
 }
@@ -371,7 +371,7 @@ pub(crate) fn t163_probe_bind(_r: i32) -> u32 {
     let udp1 = t163_bind(2, 2, 1);
     let v6 = t163_bind(10, 1, 443);
     let height = t163_bind(2, 1, 8091);
-    println!("[T4960-SONDA] uid=1001 bind tcp:80={} tcp:1023={} udp:1={} tcp6:443={} tcp:8091={}", tcp80, tcp1023, udp1, v6, height);
+    println!("[T4960-PROBE] uid=1001 bind tcp:80={} tcp:1023={} udp:1={} tcp6:443={} tcp:8091={}", tcp80, tcp1023, udp1, v6, height);
     let mut f = 0u32;
     if tcp80 != -13 { f |= 1; }
     if tcp1023 != -13 { f |= 2; }
@@ -423,7 +423,7 @@ pub(crate) fn t164_probe_setuid_root() -> u32 {
     let ids_a = t164_resuid();
     let b = portix_rt::setuid(0);
     let ids_b = t164_resuid();
-    println!("[T4961-SONDA] root: setuid(1001)={} resuid={:?}; setuid(0)={} resuid={:?}", a, ids_a, b, ids_b);
+    println!("[T4961-PROBE] root: setuid(1001)={} resuid={:?}; setuid(0)={} resuid={:?}", a, ids_a, b, ids_b);
     let mut f = 0u32;
     if a != 0 { f |= 1; }
     if ids_a != (1001, 1001, 1001) { f |= 2; }
@@ -441,7 +441,7 @@ pub(crate) fn t164_probe_setuid_saved() -> u32 {
     let ids_a = t164_resuid();
     let b = portix_rt::setuid(0);
     let ids_b = t164_resuid();
-    println!("[T4961-SONDA] 1001/1001/0: setuid(2001)={} resuid={:?}; setuid(0)={} resuid={:?}", a, ids_a, b, ids_b);
+    println!("[T4961-PROBE] 1001/1001/0: setuid(2001)={} resuid={:?}; setuid(0)={} resuid={:?}", a, ids_a, b, ids_b);
     let mut f = 0u32;
     if !pre { f |= 1 << 8; }
     if a != -1 { f |= 1 << 4; }
@@ -477,7 +477,7 @@ pub(crate) fn t164_probe_seteuid() -> u32 {
     let gids = t164_resgid();
     let e_saved = portix_rt::seteuid(0);
     let uids = t164_resuid();
-    println!("[T4962-SONDA] seteuid(2001)={:?} setegid(2002)={:?} ids={:?}; fsgid {}->setegid(1002)={:?}->{}; fsuid {}->seteuid(1001)={:?}->{}; setegid(0)={:?} resgid={:?}; seteuid(0)={:?} resuid={:?}",
+    println!("[T4962-PROBE] seteuid(2001)={:?} setegid(2002)={:?} ids={:?}; fsgid {}->setegid(1002)={:?}->{}; fsuid {}->seteuid(1001)={:?}->{}; setegid(0)={:?} resgid={:?}; seteuid(0)={:?} resuid={:?}",
         e_bad, g_bad, bad_ids, fsg_probe, g_same, fsg, fsu_probe, e_same, fsu, g_saved, gids, e_saved, uids);
     let mut f = 0u32;
     if !pre { f |= 1 << 10; }
@@ -551,7 +551,7 @@ pub(crate) fn t165_probe_child_writes() -> u32 {
     let mut st = -1i32;
     if h > 0 { let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
     let after = t165_byte(code);
-    println!("[T4963-SONDA] el hijo escribe: status={:#x} byte del padre antes={:#x} despues={:#x}", st, before, after);
+    println!("[T4963-PROBE] el hijo escribe: status={:#x} byte del padre antes={:#x} despues={:#x}", st, before, after);
     let mut f = 0u32;
     if !(portix_rt::wifexited(st) && portix_rt::wexitstatus(st) == 0) { f |= 1; }
     if after != before { f |= 2; }
@@ -591,7 +591,7 @@ pub(crate) fn t165_probe_parent_writes() -> u32 {
     let _ = sc::sys_close(ida[1]);
     let _ = sc::sys_close(back[0]);
     if h > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
-    println!("[T4963-SONDA] el padre escribe: mprotect={} byte propio={:#x}; byte del hijo antes={:#x} despues={:#x}", r, owned, before, vb[0]);
+    println!("[T4963-PROBE] el padre escribe: mprotect={} byte propio={:#x}; byte del hijo antes={:#x} despues={:#x}", r, owned, before, vb[0]);
     let mut f = 0u32;
     if r != 0 { f |= 1 << 3; }
     if owned != 0xCC { f |= 1 << 4; }
@@ -614,7 +614,7 @@ pub(crate) fn t165_probe_without_mprotect() -> u32 {
     let mut st = -1i32;
     if h > 0 { let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
     let after = t165_byte(code);
-    println!("[T4964-SONDA] escritura sin mprotect: status={:#x} byte del padre antes={:#x} despues={:#x}", st, before, after);
+    println!("[T4964-PROBE] escritura sin mprotect: status={:#x} byte del padre antes={:#x} despues={:#x}", st, before, after);
     let mut f = 0u32;
     if !(portix_rt::wifsignaled(st) && portix_rt::wtermsig(st) == 11) { f |= 1; }
     if after != before { f |= 2; }

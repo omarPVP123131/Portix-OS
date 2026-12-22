@@ -338,7 +338,7 @@ const FLAG_FB_VALID: u64 = 1;
 const FLAG_MEM_VALID: u64 = 2;
 const FLAG_MODULES_PRESENT: u64 = 1 << 8;
 
-// [ISO-RAIZ] Tabla de módulos del bootinfo (misma posición que stage2.asm).
+// [ISO-ROOT] Tabla de módulos del bootinfo (misma posición que stage2.asm).
 const BI_MOD_OFF: u32 = 0x1A80;
 const MODULE_ROOTFS: u32 = 1;
 /// Dirección preferida del blob PXRDISK1 (\PORTIX\ROOTFS.PXR): tras el back

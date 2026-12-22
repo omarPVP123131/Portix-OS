@@ -10,7 +10,7 @@
 #     gh attestation verify portix.iso --repo omarPVP123131/Portix-OS
 #
 # Suite: en cada push a master y PR, la RÁPIDA (minutos, no certifica); con un
-# tag v*, a mano, cada noche o con «[suite completa]» en el commit, la COMPLETA
+# tag v*, a mano, cada noche o con «[full suite]» en el commit, la COMPLETA
 # repartida en 6 trozos paralelos (job `suite`, cada uno con su VM y KVM) que el
 # job `certificacion` junta: todas las comprobaciones esperadas (EXPECTED en
 # scripts/merge_chunks.py) y 0 fallos, o no hay release. Un push nuevo cancela
@@ -20,7 +20,7 @@
 #
 # Con un tag v* se crea el GitHub Release con notas generadas y se adjuntan
 # todos esos ficheros. Las preversiones se publican solas: si la suite completa
-# certifica master (push con «[suite completa]», nocturna o manual sin `tag`) y
+# certifica master (push con «[full suite]», nocturna o manual sin `tag`) y
 # kernel/src/version.rs lleva una alpha/rc que aún no tiene tag, el job `release`
 # crea el tag v<versión> en ese commit y publica la pre-release en el mismo run
 # (un tag creado con GITHUB_TOKEN no lanza otro run). Las finales siguen siendo a mano. Repetir el tag (`git tag -f v2.1.1 && git push -f origin
@@ -67,10 +67,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master') }}
 
 env:
-  # Suite completa (en trozos): tag, manual, nocturna o «[suite completa]».
-  FULL_SUITE: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]')) }}
+  # Suite completa (en trozos): tag, manual, nocturna o «[full suite]».
+  FULL_SUITE: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[full suite]')) }}
   # Preversión automática: master certificado con la completa y sin `tag` manual.
-  ALPHA_AUTO: ${{ github.ref == 'refs/heads/master' && inputs.tag == '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]'))) }}
+  ALPHA_AUTO: ${{ github.ref == 'refs/heads/master' && inputs.tag == '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[full suite]'))) }}
   CARGO_TERM_COLOR: always
   PORTIX_JOBS: "4"
   # La CI nunca publica una imagen sin bash ni con un índice de Debian sin firma válida.
@@ -105,7 +105,7 @@ jobs:
           "$RUNNER_TEMP/venv/bin/python" scripts/check_repo.py
 
       # [T-219] El nightly va fijado en rust-toolchain.toml. Subirlo es un commit
-      # propio («nightly» en la primera línea) y el push lleva «[suite completa]»:
+      # propio («nightly» en la primera línea) y el push lleva «[full suite]»:
       # un nightly nuevo no entra sin que la suite entera pase con él.
       - name: "Nightly: commit propio y suite completa (T-219)"
         if: github.event_name == 'push'
@@ -199,7 +199,7 @@ jobs:
       # [2.1.1] Dos niveles para no frenar el desarrollo:
       #   - push a master y PR: suite RÁPIDA (job `rapida`, secciones sin
       #     toolchains, POSIX incluido). Da el aviso en minutos; no certifica.
-      #   - tag v*, manual, nocturna o «[suite completa]» en el último commit:
+      #   - tag v*, manual, nocturna o «[full suite]» en el último commit:
       #     la COMPLETA, en el job `suite` (6 trozos en paralelo) y el job
       #     `certificacion`, del que depende la release.
 
@@ -248,7 +248,7 @@ jobs:
       - name: Artefacto — imágenes
         uses: actions/upload-artifact@v6
         with:
-          name: portix-os-imagenes-${{ github.sha }}
+          name: portix-os-images-${{ github.sha }}
           path: |
             ${{ steps.package.outputs.dir }}/*.img.xz
             ${{ steps.package.outputs.dir }}/*.elf.xz
@@ -256,7 +256,7 @@ jobs:
             ${{ steps.package.outputs.dir }}/*.vdi
             ${{ steps.package.outputs.dir }}/*.vmdk
             ${{ steps.package.outputs.dir }}/SHA256SUMS
-            ${{ steps.package.outputs.dir }}/LEEME-ARTEFACTOS.md
+            ${{ steps.package.outputs.dir }}/ARTIFACTS-README.md
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
@@ -264,7 +264,7 @@ jobs:
       - name: Artefacto — código fuente
         uses: actions/upload-artifact@v6
         with:
-          name: portix-os-fuente-${{ github.sha }}
+          name: portix-os-source-${{ github.sha }}
           path: |
             ${{ steps.package.outputs.dir }}/*-src.tar.gz
             ${{ steps.package.outputs.dir }}/*-src.zip
@@ -287,7 +287,7 @@ jobs:
   # (PORTIX_ACCEL=tcg la devuelve a TCG). No certifica.
   quick:
     name: Suite rápida — ${{ matrix.chunk }}
-    if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]'))) }}
+    if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[full suite]'))) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     strategy:
@@ -374,7 +374,7 @@ jobs:
         run: |
           python3 scripts/compare_no_base.py --full build/completa.img --no-base build/dist/portix.img | tee "$RUNNER_TEMP/comparar.out"
           rc=${PIPESTATUS[0]}
-          grep -a "^\[SIN-BASE\]" "$RUNNER_TEMP/comparar.out" | head -n 12 | while IFS= read -r l; do echo "::notice title=sin base (bytes)::${l:0:400}"; done
+          grep -a "^\[NO-BASE\]" "$RUNNER_TEMP/comparar.out" | head -n 12 | while IFS= read -r l; do echo "::notice title=sin base (bytes)::${l:0:400}"; done
           rm -f build/completa.img
           exit $rc
 
@@ -405,7 +405,7 @@ jobs:
   # sólo lo que cambió.
   suite:
     name: Suite completa — ${{ matrix.chunk }}
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]'))
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[full suite]'))
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     strategy:
@@ -455,7 +455,7 @@ jobs:
         with:
           name: trozo-${{ matrix.chunk }}-${{ github.sha }}
           path: |
-            build/resultados.json
+            build/results.json
             build/logs/suite.log
             build/logs/tiempos.txt
             build/headless_serial.log
@@ -465,13 +465,13 @@ jobs:
   # [T-225] Fuzzer de llamadas al sistema (RFC-0006, punto 6): hilos con
   # llamadas al azar por las dos ABI mientras otro hilo desmapea la memoria a la
   # que apuntan (scripts/fuzz_syscalls.py + portix-fuzz --seed). 60 min en la
-  # nocturna y 5 min con la suite completa (tag, manual o «[suite completa]»).
+  # nocturna y 5 min con la suite completa (tag, manual o «[full suite]»).
   # Sólo informa: cada parada distinta sale como anotación con la semilla que la
   # reproduce y el job no falla por ellas («cero paradas» es el criterio de
   # T-065). Tampoco bloquea la release: no está en los `needs` de `release`.
   fuzz:
     name: Fuzzer de syscalls
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]'))
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[full suite]'))
     runs-on: ubuntu-26.04
     timeout-minutes: 150
     steps:
@@ -513,12 +513,12 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           pattern: trozo-*-${{ github.sha }}
-          path: trozos
+          path: chunks
 
       - name: Todas las comprobaciones esperadas y 0 fallos
         run: |
           set +e
-          python3 scripts/merge_chunks.py trozos/*/resultados.json > certificacion.txt 2>&1
+          python3 scripts/merge_chunks.py chunks/*/results.json > certificacion.txt 2>&1
           rc=$?
           set -e
           cat certificacion.txt
@@ -534,7 +534,7 @@ jobs:
     # docs/estado.json), check_repo en verde, [T-245] la suite rápida desde la ISO y
     # [T-248] la imagen sin base.
     needs: [repo-checks, images, certification, iso, no-base]
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != '' || (github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[suite completa]')))
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != '' || (github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full suite]')))
     # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en
     # `openssl req`/`x509`); ubuntu-24.04 trae 3.0.13 y la build falla.
     runs-on: ubuntu-26.04

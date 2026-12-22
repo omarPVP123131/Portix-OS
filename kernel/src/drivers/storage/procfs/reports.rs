@@ -123,9 +123,9 @@ pub(super) fn exec_profile() -> String {
     use crate::syscall::exec_profile as p;
     let mut s = String::new();
     s.push_str(&format!("tsc_hz {}\n", crate::time::pit::tsc_hz_cacheado()));
-    s.push_str(&format!("exec_llamadas {}\n", p::EXECS.load(Relaxed)));
-    s.push_str(&format!("exec_ciclos {}\n", p::TOTAL_CYCLES.load(Relaxed)));
-    s.push_str(&format!("exec_bytes_abiertos {}\n", p::BYTES_READ.load(Relaxed)));
+    s.push_str(&format!("exec_calls {}\n", p::EXECS.load(Relaxed)));
+    s.push_str(&format!("exec_cycles {}\n", p::TOTAL_CYCLES.load(Relaxed)));
+    s.push_str(&format!("exec_bytes_opened {}\n", p::BYTES_READ.load(Relaxed)));
     for (i, f) in p::PHASES.iter().enumerate() {
         s.push_str(&format!("exec_ciclos_{} {}\n", f, p::CYCLES[i].load(Relaxed)));
     }
@@ -135,21 +135,21 @@ pub(super) fn exec_profile() -> String {
     for (i, f) in p::BUCKETS.iter().enumerate() {
         s.push_str(&format!("tramo_{}_n {}\ntramo_{}_ciclos {}\n", f, p::BUCKET_N[i].load(Relaxed), f, p::BUCKET_CYCLES[i].load(Relaxed)));
     }
-    s.push_str(&format!("fallos_pagina {}\nfallos_pagina_ciclos {}\n", p::PAGE_FAULTS.load(Relaxed), p::PAGE_FAULT_CYCLES.load(Relaxed)));
-    s.push_str(&format!("simbolos_reutilizados {}\n", crate::system::symbols::REUSED_TOTAL.load(Relaxed)));
-    s.push_str(&format!("imagenes_aciertos {}\nimagenes_fallos {}\n",
+    s.push_str(&format!("failures_page {}\nfallos_page_cycles {}\n", p::PAGE_FAULTS.load(Relaxed), p::PAGE_FAULT_CYCLES.load(Relaxed)));
+    s.push_str(&format!("symbols_reused {}\n", crate::system::symbols::REUSED_TOTAL.load(Relaxed)));
+    s.push_str(&format!("images_hits {}\nimagenes_failures {}\n",
         crate::elf::images::HITS.load(Relaxed), crate::elf::images::MISSES.load(Relaxed)));
-    s.push_str(&format!("fork_llamadas {}\n", p::FORKS.load(Relaxed)));
-    s.push_str(&format!("fork_ciclos {}\n", p::FORK_CYCLES.load(Relaxed)));
-    s.push_str(&format!("salida_liberaciones {}\n", p::EXITS.load(Relaxed)));
-    s.push_str(&format!("salida_ciclos_liberar {}\n", p::EXIT_RELEASE_CYCLES.load(Relaxed)));
-    s.push_str(&format!("vida_sys_n {}\nvida_sys_ciclos {}\nvida_bkl_ciclos {}\nvida_salida_n {}\nvida_salida_ciclos {}\n",
+    s.push_str(&format!("fork_calls {}\n", p::FORKS.load(Relaxed)));
+    s.push_str(&format!("fork_cycles {}\n", p::FORK_CYCLES.load(Relaxed)));
+    s.push_str(&format!("output_liberaciones {}\n", p::EXITS.load(Relaxed)));
+    s.push_str(&format!("output_cycles_release {}\n", p::EXIT_RELEASE_CYCLES.load(Relaxed)));
+    s.push_str(&format!("life_sys_n {}\nvida_sys_cycles {}\nvida_bkl_cycles {}\nvida_output_n {}\nvida_output_cycles {}\n",
         p::LIFE_SYS_N.load(Relaxed), p::LIFE_SYS_CYCLES.load(Relaxed), p::LIFE_BKL_CYCLES.load(Relaxed),
         p::LIFE_EXIT_N.load(Relaxed), p::LIFE_EXIT_CYCLES.load(Relaxed)));
-    // Syscalls hechas dentro de la "vida" de un programa: `vida_sc <num> <n> <ciclos>`.
+    // Syscalls hechas dentro de la "vida" de un programa: `life_sc <num> <n> <ciclos>`.
     for i in 0..p::SC_MAX {
         let n = p::SC_N[i].load(Relaxed);
-        if n != 0 { s.push_str(&format!("vida_sc {} {} {}\n", i, n, p::SC_CYCLES[i].load(Relaxed))); }
+        if n != 0 { s.push_str(&format!("life_sc {} {} {}\n", i, n, p::SC_CYCLES[i].load(Relaxed))); }
     }
     s
 }
@@ -162,48 +162,48 @@ pub(super) fn disk_profile() -> String {
     use crate::drivers::storage::ata::profile as a;
     let rows: [(&str, u64); 32] = [
         ("tsc_hz", crate::time::pit::tsc_hz_cacheado()),
-        ("ext2_escrituras", e::WRITES.load(Relaxed)),
-        ("ext2_ciclos_escritura", e::WRITE_CYCLES.load(Relaxed)),
-        ("ext2_ciclos_asignar", e::ALLOC_CYCLES.load(Relaxed)),
-        ("ext2_ciclos_truncar", e::TRUNCATE_CYCLES.load(Relaxed)),
-        ("ext2_vaciados_lote", e::BATCH_FLUSHES.load(Relaxed)),
-        ("ext2_bloques_volcados", e::BLOCKS_FLUSHED.load(Relaxed)),
-        ("ext2_tramos", e::SPANS.load(Relaxed)),
-        ("ext2_ciclos_vaciar_lote", e::BATCH_FLUSH_CYCLES.load(Relaxed)),
-        ("ext2_ciclos_tramos_disco", e::DISK_SPAN_CYCLES.load(Relaxed)),
+        ("ext2_writes", e::WRITES.load(Relaxed)),
+        ("ext2_cycles_write", e::WRITE_CYCLES.load(Relaxed)),
+        ("ext2_cycles_alloc", e::ALLOC_CYCLES.load(Relaxed)),
+        ("ext2_cycles_truncate", e::TRUNCATE_CYCLES.load(Relaxed)),
+        ("ext2_flushes_batch", e::BATCH_FLUSHES.load(Relaxed)),
+        ("ext2_blocks_flushes", e::BLOCKS_FLUSHED.load(Relaxed)),
+        ("ext2_spans", e::SPANS.load(Relaxed)),
+        ("ext2_cycles_flush_batch", e::BATCH_FLUSH_CYCLES.load(Relaxed)),
+        ("ext2_cycles_spans_disk", e::DISK_SPAN_CYCLES.load(Relaxed)),
         ("ext2_superbloques", e::SUPERBLOQUES.load(Relaxed)),
-        ("ext2_ciclos_superbloques", e::SUPERBLOCK_CYCLES.load(Relaxed)),
-        ("ext2_volcados", e::FLUSHES.load(Relaxed)),
-        ("ext2_ciclos_volcado", e::FLUSH_CYCLES.load(Relaxed)),
-        ("lect_llamadas", e::READ_CALLS.load(Relaxed)),
-        ("lect_ciclos", e::READ_CALL_CYCLES.load(Relaxed)),
-        ("lect_ciclos_metadatos", e::READ_METADATA_CYCLES.load(Relaxed)),
-        ("lect_ciclos_validar", e::READ_VALIDATE_CYCLES.load(Relaxed)),
-        ("ext2_lecturas", e::READS.load(Relaxed)),
-        ("ext2_ciclos_lectura", e::READ_CYCLES.load(Relaxed)),
-        ("ext2_ciclos_leer_resolver", e::READ_RESOLVE_CYCLES.load(Relaxed)),
-        ("ext2_ciclos_leer_mapear", e::READ_MAP_CYCLES.load(Relaxed)),
-        ("ext2_ciclos_leer_tramo", e::READ_SPAN_CYCLES.load(Relaxed)),
-        ("ext2_ciclos_leer_bloques", e::READ_BLOCKS_CYCLES.load(Relaxed)),
-        ("ata_ordenes_escritura", a::WRITE_COMMANDS.load(Relaxed)),
-        ("ata_sectores_escritos", a::SECTORS_WRITTEN.load(Relaxed)),
-        ("ata_ordenes_lectura", a::READ_COMMANDS.load(Relaxed)),
-        ("ata_sectores_leidos", a::SECTORS_READ.load(Relaxed)),
-        ("ata_ciclos_orden", a::COMMAND_CYCLES.load(Relaxed)),
-        ("ata_ciclos_espera", a::WAIT_CYCLES.load(Relaxed)),
-        ("ata_sondeos", a::POLLS.load(Relaxed)),
-        ("ata_vaciados_cache", a::CACHE_FLUSHES.load(Relaxed)),
+        ("ext2_cycles_superbloques", e::SUPERBLOCK_CYCLES.load(Relaxed)),
+        ("ext2_flushes", e::FLUSHES.load(Relaxed)),
+        ("ext2_cycles_flush", e::FLUSH_CYCLES.load(Relaxed)),
+        ("lect_calls", e::READ_CALLS.load(Relaxed)),
+        ("lect_cycles", e::READ_CALL_CYCLES.load(Relaxed)),
+        ("lect_cycles_metadata", e::READ_METADATA_CYCLES.load(Relaxed)),
+        ("lect_cycles_validate", e::READ_VALIDATE_CYCLES.load(Relaxed)),
+        ("ext2_reads", e::READS.load(Relaxed)),
+        ("ext2_cycles_read", e::READ_CYCLES.load(Relaxed)),
+        ("ext2_cycles_read_resolve", e::READ_RESOLVE_CYCLES.load(Relaxed)),
+        ("ext2_cycles_read_map", e::READ_MAP_CYCLES.load(Relaxed)),
+        ("ext2_cycles_read_span", e::READ_SPAN_CYCLES.load(Relaxed)),
+        ("ext2_cycles_read_blocks", e::READ_BLOCKS_CYCLES.load(Relaxed)),
+        ("ata_commands_write", a::WRITE_COMMANDS.load(Relaxed)),
+        ("ata_sectors_written", a::SECTORS_WRITTEN.load(Relaxed)),
+        ("ata_commands_read", a::READ_COMMANDS.load(Relaxed)),
+        ("ata_sectors_read", a::SECTORS_READ.load(Relaxed)),
+        ("ata_cycles_command", a::COMMAND_CYCLES.load(Relaxed)),
+        ("ata_cycles_wait", a::WAIT_CYCLES.load(Relaxed)),
+        ("ata_polls", a::POLLS.load(Relaxed)),
+        ("ata_flushes_cache", a::CACHE_FLUSHES.load(Relaxed)),
     ];
     let mut s = String::new();
     for (k, v) in rows.iter() { s.push_str(&format!("{} {}\n", k, v)); }
-    s.push_str(&format!("ata_ciclos_vaciado_cache {}\n", a::CACHE_FLUSH_CYCLES.load(Relaxed)));
-    s.push_str(&format!("ext2_bloques_directos {}\n", e::READ_DIRECT_BLOCKS.load(Relaxed)));
+    s.push_str(&format!("ata_cycles_flush_cache {}\n", a::CACHE_FLUSH_CYCLES.load(Relaxed)));
+    s.push_str(&format!("ext2_blocks_direct {}\n", e::READ_DIRECT_BLOCKS.load(Relaxed)));
     // [2.2.0] El reloj frente al TSC: entre dos lecturas, CLOCK_MONOTONIC
     // debe avanzar lo mismo que el TSC (la línea base lo compara alrededor de
     // px-bench), y los ticks compensados y los reinyectados que se descontaron.
     let clock = crate::time::pit::monotonic_ns();
-    s.push_str(&format!("reloj_ns {}\ntsc_ahora {}\n", clock, crate::syscall::exec_profile::tsc()));
-    s.push_str(&format!("irq0_perdidos {}\nirq0_reinyectados {}\n",
+    s.push_str(&format!("clock_ns {}\ntsc_now {}\n", clock, crate::syscall::exec_profile::tsc()));
+    s.push_str(&format!("irq0_lost {}\nirq0_reinjected {}\n",
         crate::time::pit::IRQ0_LOST.load(Relaxed), crate::time::pit::IRQ0_REINYECTADOS.load(Relaxed)));
     {
         // [2.2.0] Los últimos fsync, del más antiguo al más reciente (al final: portix-bench

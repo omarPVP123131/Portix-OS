@@ -16,6 +16,8 @@
 #include <fcntl.h>
 #include <inttypes.h>
 #include <pthread.h>
+#include <sched.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -176,6 +178,65 @@ static void op_thread(void) {
     pthread_join(t, NULL);
 }
 
+/* [T-287] Desglose de pthread_create + pthread_join: cuánto tarda la creación,
+ * cuánto tarda el hijo en arrancar (se pone la hora él mismo, su primera
+ * instrucción en Ring 3) y cuánto el join. Una espera de 5 ms o más es un
+ * tick del PIT (100 Hz): son las esperas que no se resuelven hasta la
+ * siguiente interrupción del temporizador. La hora del hijo va en variables
+ * atómicas porque el hijo puede correr en otra CPU; también apunta en qué CPU
+ * arrancó (`sched_getcpu`), para ver si el hijo reclamó el AP. */
+static pthread_t g_stamp_thread;
+static _Atomic long long g_child_first_ns;
+static _Atomic int g_child_cpu;
+
+static void *thread_stamp(void *a) {
+    atomic_store(&g_child_first_ns, (long long)now_ns());
+    atomic_store(&g_child_cpu, sched_getcpu());
+    (void)a;
+    return a;
+}
+
+static void measure_thread_breakdown(void) {
+    enum { N = 300 };
+    static double v_create[N], v_child[N], v_join[N];
+    int ticked_create = 0, ticked_child = 0, ticked_join = 0, child_never = 0;
+    int c0 = 0, c1 = 0, cx = 0;
+    for (int i = 0; i < N; i++) {
+        pthread_t t;
+        atomic_store(&g_child_first_ns, 0);
+        uint64_t t0 = now_ns();
+        if (pthread_create(&t, NULL, thread_stamp, NULL) != 0) die("pthread_create");
+        uint64_t t1 = now_ns();
+        if (pthread_join(t, NULL) != 0) die("pthread_join");
+        uint64_t t2 = now_ns();
+        v_create[i] = (double)(t1 - t0) / 1000.0;
+        v_join[i] = (double)(t2 - t1) / 1000.0;
+        long long cs = atomic_load(&g_child_first_ns);
+        if (cs == 0) { child_never++; v_child[i] = -1.0; }
+        else v_child[i] = (double)(cs - (long long)t0) / 1000.0;
+        int cc = atomic_load(&g_child_cpu);
+        if (cc == 0) c0++; else if (cc == 1) c1++; else cx++;
+        if (t1 - t0 >= 5000000ull) ticked_create++;
+        if (cs && cs - (long long)t0 >= 5000000ll) ticked_child++;
+        if (t2 - t1 >= 5000000ull) ticked_join++;
+    }
+    qsort(v_create, N, sizeof(double), cmp_d);
+    qsort(v_child, N, sizeof(double), cmp_d);
+    qsort(v_join, N, sizeof(double), cmp_d);
+    printf("[THREAD] n=%d create_p50=%.1f create_p95=%.1f create_max=%.1f "
+           "child_p50=%.1f child_p95=%.1f child_max=%.1f join_p50=%.1f "
+           "join_p95=%.1f join_max=%.1f unit=us create_ticked=%d "
+           "child_ticked=%d join_ticked=%d child_never=%d "
+           "child_cpu0=%d child_cpu1=%d child_cpuX=%d\n",
+           N, v_create[N / 2], v_create[N * 95 / 100], v_create[N - 1],
+           v_child[N / 2], v_child[N * 95 / 100], v_child[N - 1],
+           v_join[N / 2], v_join[N * 95 / 100], v_join[N - 1],
+           ticked_create, ticked_child, ticked_join, child_never,
+           c0, c1, cx);
+    fflush(stdout);
+    (void)g_stamp_thread;
+}
+
 /* Tuberia ida y vuelta: 1 byte al hijo y 1 de vuelta. */
 static int to_child[2], from_child[2];
 static void op_pipe(void) {
@@ -307,6 +368,15 @@ int main(int argc, char **argv) {
     measure("fork_wait", op_fork, 1, 1);
     measure("fork_exec_wait", op_fork_exec, 1, 1);
     measure("thread_create_join", op_thread, 4, 1);
+    /* [T-287] Sólo con el filtro --thread: el desglose por fases del hilo.
+     * Sin el filtro la tabla queda igual (mismas filas que siempre). */
+    if (argc >= 5 && strcmp(argv[4], "--thread") == 0) {
+        measure_thread_breakdown();
+        unlink(fixed_file);
+        printf("BENCH-END\n");
+        fflush(stdout);
+        return 0;
+    }
     measure_faults();
     measure_file();
     unlink(fixed_file);

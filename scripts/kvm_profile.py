@@ -81,6 +81,11 @@ LOADS = [
     # (`info registers -a` cada ~2 ms): en qué función se va la vida de px-bench
     # (código de usuario sin syscalls ni fallos de página) con KVM.
     ("forkexec_samples", f"run portix-bench forkexec 1500 {BENCH_GUEST} --noop", "[FORKEXEC-", 300),
+    # [T-287] Desglose del hilo (pthread_create + pthread_join de px-bench): qué
+    # tarda la creación, el primer arranque del hijo (se pone la hora él mismo)
+    # y el join; cuántas esperas de cada fase >= 5 ms (= un tick del PIT). Es la
+    # sonda de la fila `thread_create_join` de la línea base (que mide el total).
+    ("thread", f"run {BENCH_GUEST} /root 300 2 --thread", "[THREAD]", 300),
     ("test_posix", "run test_posix", "ALL POSIX TESTS COMPLETED", 900),
     # [T-283] `scale`, `syscall` y `meta` miden la ABI de Linux y los hace linux-bench, un
     # proceso de Linux (antes, portix-bench por `syscall` desde un proceso nativo: cruzaba la
@@ -487,7 +492,7 @@ def main() -> int:
     # [2.2.0] Como baseline.py: copia dispersa, caché writeback, flush real.
     disk = tmp / "portix.img"
     subprocess.run(["cp", "--sparse=always", str(IMG), str(disk)], check=True)
-    if not a.load or any(c.startswith("forkexec") for c in a.load):
+    if not a.load or any(c.startswith("forkexec") or c.startswith("thread") for c in a.load):
         print(f"[PROFILE] {inject_bench(disk, tmp)}", flush=True)
     vm = Vm(trace, hmp, disk)
     report = []

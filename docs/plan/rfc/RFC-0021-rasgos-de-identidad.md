@@ -5,7 +5,7 @@
 - **Depende de:** RFC-0002, RFC-0004 (opción c)
 - **Tickets:** T-007, T-008, T-009
 - **Sustituye / absorbe:** T-000, T-007, T-008, T-009 de `TICKETS.md`
-- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-22
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-21
 
 ## Resumen
 
@@ -36,7 +36,7 @@ Ninguna abierta.
 - **Antes del plan** · aprobada en T-000, T-007, T-008, T-009 de `TICKETS.md`.
 - **2026-12-07** · incorporada al plan maestro sin cambios (commit `a5db771`).
 - **2026-12-07** · revisada: la arquitectura híbrida de RFC-0002 confirma los drivers reiniciables en Ring 3.
-- **2026-12-22** · T-008 adelantado por T-273 (decisión del usuario): «Listo» y P1, después de T-139 y de
+- **2026-12-21** · T-008 adelantado por T-273 (decisión del usuario): «Listo» y P1, después de T-139 y de
   T-073 … T-075 (RFC-0026 §6b). Empieza por el driver de red (1 031 líneas).
 
 ## Criterio de aceptación

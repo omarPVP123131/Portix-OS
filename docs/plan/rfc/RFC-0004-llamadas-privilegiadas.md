@@ -5,7 +5,7 @@
 - **Depende de:** RFC-0002; se relaciona con RFC-0005 (frontera) y T-008 (drivers en Ring 3)
 - **Tickets:** T-056, T-057, T-139, T-153, T-157
 - **Sustituye / absorbe:** — (nueva: el agujero lo encontró la auditoría del núcleo, `DISENO_NUCLEO.md` §2)
-- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-22
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-21
 
 ## Resumen
 
@@ -62,7 +62,7 @@ diseño final dentro de RFC-0009. `BLOCK_READ`, retirada ya: `/dev/sda` con perm
   sube el nice de cualquier otro (solo bajarlo exige root). Se cierra en la etapa A, con prioridad
   P1 y antes de que T-155 haga pesar el nice: sin root, solo procesos con el mismo uid real o
   efectivo (T-157).
-- **2026-12-22 · T-139 adelantado (T-273, decisión del usuario).** Pasa a «Listo» y P1 y es el primero de la
+- **2026-12-21 · T-139 adelantado (T-273, decisión del usuario).** Pasa a «Listo» y P1 y es el primero de la
   arquitectura (RFC-0026 §6b): cierra que root desvíe las IRQ 1 y 12 de otro proceso, y T-008 lo necesita.
   La decisión pasa por `can_touch_hardware`, que se llama en 7 sitios.
 

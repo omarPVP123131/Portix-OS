@@ -178,12 +178,12 @@ Aprobada (RFC-0011):
 | 2026-12-19 | Orden del código (etapa R, antes de A–F y del producto): solo los nombres del código pasan al inglés; ficheros partidos en módulos sin cambiar lo que hacen; un ticket P1 por zona con la suite completa; comprobador de nombres en `check_repo`; después, adelantar la arquitectura. Cierra la pregunta 6 de RFC-0024 con (b) y (c) | 0026, 0024 | T-259 … T-273, T-076 |
 | 2026-12-21 | Las órdenes que escribe el usuario (programas, órdenes de la consola, subórdenes, `/dev/recuperacion`, valores de configuración) también en inglés; los textos de pantalla siguen en español | 0026 | T-282 |
 | 2026-12-21 | Frontera de la ABI: pasa a `estricto` cuando T-283 separe los programas de prueba que cruzan a propósito (decisión delegada en el agente) | 0005 | T-283 |
-| 2026-12-22 | Orden de la arquitectura (T-273), el mixto: T-139 → T-073 → T-075 → T-074 → T-008 (la red primero) → T-145, todos P1 y adelantados desde D y E. Antes va T-287 (`pthread_create`+`join`, ×338 frente a Alpine) | 0026, 0004, 0008, 0021, 0023 | T-139, T-073, T-075, T-074, T-008, T-145, T-287 |
+| 2026-12-21 | Orden de la arquitectura (T-273), el mixto: T-139 → T-073 → T-075 → T-074 → T-008 (la red primero) → T-145, todos P1 y adelantados desde D y E. Antes va T-287 (`pthread_create`+`join`, ×338 frente a Alpine) | 0026, 0004, 0008, 0021, 0023 | T-139, T-073, T-075, T-074, T-008, T-145, T-287 |
 
 ### Pendientes
 
 Las de T-140 (RFC-0003, pregunta 4, y RFC-0024, preguntas 1–5) se decidieron el 2026-12-14, y la pregunta 6 de
-RFC-0024 (la regla 12 en el código que ya existe), el 2026-12-19 con RFC-0026, y el orden de la arquitectura (T-273), el 2026-12-22. Ninguna abierta.
+RFC-0024 (la regla 12 en el código que ya existe), el 2026-12-19 con RFC-0026, y el orden de la arquitectura (T-273), el 2026-12-21. Ninguna abierta.
 Las próximas preguntas serán de diseño
 concreto: una RFC por idea de la ABI nativa, la firma de módulos, el formato del traspaso de estado…
 Cada una se pregunta cuando su etapa se acerque.

@@ -5,7 +5,7 @@
 - **Depende de:** RFC-0002 (arquitectura híbrida), RFC-0004 (privilegios), RFC-0008 (objetos con interfaz)
 - **Tickets:** T-145, T-146, T-147
 - **Sustituye / absorbe:** la promesa recordada por el usuario el 2026-12-07 («cambiar partes del kernel en tiempo de ejecución, como un *hot reload*»); T-008 en lo que tiene de reemplazo en caliente; el subsistema `lkm/` actual
-- **Creada:** 2026-12-07 (commit `037d2a1`) · **Última revisión:** 2026-12-22
+- **Creada:** 2026-12-07 (commit `037d2a1`) · **Última revisión:** 2026-12-21
 
 ## Resumen
 
@@ -82,7 +82,7 @@ Ninguna abierta.
   - Una versión nunca se borra hasta que la siguiente ha demostrado funcionar.
 - **2026-12-07 · Pregunta 2 → el cargador actual queda solo para root hasta la etapa C**, coherente con RFC-0004.
   En la C, solo módulos firmados (T-147).
-- **2026-12-22 · T-145 adelantado (T-273, decisión del usuario).** Pasa a «Listo» y P1, el último de la
+- **2026-12-21 · T-145 adelantado (T-273, decisión del usuario).** Pasa a «Listo» y P1, el último de la
   arquitectura, detrás de T-008 (RFC-0026 §6b).
 
 ## Criterio de aceptación

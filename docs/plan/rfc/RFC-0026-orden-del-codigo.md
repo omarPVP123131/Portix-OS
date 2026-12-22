@@ -5,7 +5,7 @@
 - **Depende de:** RFC-0024 (regla 12 y pregunta 6), RFC-0003 (orden de trabajo), RFC-0008 (objetos y concurrencia)
 - **Tickets:** T-259 … T-273, T-280 … T-282, T-284, T-285, T-076 (orden: T-112, T-259, T-260, T-261, T-076, T-262 … T-268, T-280, T-269, T-270, T-281, T-271, T-282, T-284, T-272, T-285, T-273)
 - **Sustituye / absorbe:** la pregunta 6 de RFC-0024 (la regla 12 en el código que ya existe); T-076 (dividir `syscall/mod.rs`), que pasa de la etapa D a la R
-- **Creada:** 2026-12-19 · **Última revisión:** 2026-12-22
+- **Creada:** 2026-12-19 · **Última revisión:** 2026-12-21
 
 ## Resumen
 
@@ -150,7 +150,7 @@ usuario lo decide.
   (×0,42). Queda lejos en `fork`+`exec` (×2,0) y, sobre todo, en `pthread_create`+`join` (10,0 ms frente a
   29,6 µs, ×338). Esto último no lo arregla ninguna de las seis candidatas.
 
-**6b. Propuesta (elegida por el usuario el 2026-12-22, ver «Decisiones»).**
+**6b. Propuesta (elegida por el usuario el 2026-12-21, ver «Decisiones»).**
 - **Orden mixto:**
   1. T-139 primero: cierra un agujero real con un cambio acotado, y es requisito de T-008.
   2. Después T-073 → T-075 → T-074: lo que más núcleo saca del cerrojo grande, y lo que la medida dice
@@ -166,7 +166,7 @@ excepción es lo urgente (P0) y lo que rompa la suite.
 
 ## Preguntas para el usuario
 
-Ninguna abierta. La del orden de la arquitectura (T-273) se decidió el 2026-12-22.
+Ninguna abierta. La del orden de la arquitectura (T-273) se decidió el 2026-12-21.
 
 ## Decisiones
 
@@ -180,7 +180,7 @@ Ninguna abierta. La del orden de la arquitectura (T-273) se decidió el 2026-12-
 - **2026-12-19 · Consecuencias.** Cierra la pregunta 6 de RFC-0024 con sus opciones (b) y (c). T-076 pasa a esta
   RFC y a la etapa R. La etapa R va antes de A–F y del producto, y empieza al cerrar T-112, cuya parte 2 no
   certificó (3289/3293 en la run 50535422004).
-- **2026-12-22 · Orden de la arquitectura (decisión del usuario, por `ask_user`, T-273).**
+- **2026-12-21 · Orden de la arquitectura (decisión del usuario, por `ask_user`, T-273).**
   - Se elige el orden mixto de §6b: T-139 → T-073 → T-075 → T-074 → T-008 (la red primero) → T-145.
   - Los seis pasan a «Listo» y P1 sin cambiar de etapa: se adelantan desde D y E y no esperan a que
     lleguen A–C.

@@ -72,4 +72,6 @@ En total, 24 nombres: 17 de `build.yml`, 1 de `gui-probe.yml`, 5 de `platforms.y
 - La CI es la prueba de verdad. Si un id, una salida o una variable quedara mal, el flujo fallaría o se
   saltaría pasos. El commit lleva `[suite completa]`, así que su run recorre el camino entero:
   comprobaciones, imágenes, suite rápida, ISO, imagen sin base, los 6 trozos, certificación y
-  publicación. El resultado se apunta al certificarla.
+  publicación.
+- **Suite completa en la CI:** **3305/3305/0**, run 50939394230, `8881472`, con todos los jobs al primer intento; Plataformas, 7 de 7. Los trabajos se ven con
+  los mismos nombres. Con esto, T-285 queda hecho.

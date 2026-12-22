@@ -125,6 +125,36 @@ class Stripping(unittest.TestCase):
                   'for fichero in a b; do cp origen destino; done\n')
         self.assertEqual(self.names("a.sh", source), ["leer_tabla", "hijo", "RUTA", "fichero"])
 
+    def test_shell_indented_and_after_then(self):
+        """T-285: las asignaciones sangradas y las de detrás de `then`, `do` o `else` también cuentan."""
+        source = ('if x; then\n  hijo=1\nfi\nif y; then RUTA=2; else fin=3; fi\n'
+                  'for i in 1; do tabla+=x; done\n[ -n "$a" ] && lista=4\necho "proceso=1"\n')
+        self.assertEqual(self.names("a.sh", source), ["hijo", "RUTA", "fin", "i", "tabla", "lista"])
+
+    def test_workflow_names(self):
+        """T-285: de un flujo de la CI cuentan los ids de trabajos y pasos, las claves de env, matrix,
+        outputs e inputs, las salidas de los pasos, el shell de los run y el Python de sus heredocs;
+        no los nombres que se muestran (name:) ni las claves de GitHub."""
+        self.assertIn(".yml", co.EXTENSIONS)
+        self.assertIn(".github/workflows", co.ZONES)
+        source = (
+            "on:\n  workflow_dispatch:\n    inputs:\n      etiqueta:\n        type: string\n"
+            "env:\n  COMPLETA: x\n"
+            "jobs:\n  imagenes:\n    name: Construir imágenes\n    runs-on: ubuntu\n"
+            "    strategy:\n      matrix:\n        trozo: [a, b]\n"
+            "    steps:\n      - name: Paso\n        id: paquete\n        env:\n          SALIDA: 1\n"
+            "        run: |\n          # proceso\n          if x; then\n            CANDIDATO=\"v1\"\n          fi\n"
+            "          echo \"dir=x\" >> \"$GITHUB_OUTPUT\"\n"
+            "          python3 - <<'PY'\n          cuerpo = 1\n          PY\n"
+            "      - run: echo ${{ steps.paquete.outputs.dir }} ${{ matrix.trozo }}\n"
+            "  sin-base:\n    needs: imagenes\n    runs-on: ubuntu\n")
+        names = self.names("build.yml", source)
+        for name in ("etiqueta", "COMPLETA", "imagenes", "trozo", "paquete", "SALIDA", "CANDIDATO", "dir",
+                     "cuerpo", "sin_base"):
+            self.assertIn(name, names)
+        for name in ("Construir", "proceso", "runs_on", "steps", "strategy", "ubuntu", "needs"):
+            self.assertNotIn(name, names)
+
 
 class Check(unittest.TestCase):
     def frozen_tree(self, files: dict[str, str]) -> Path:

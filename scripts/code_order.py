@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Orden del código (T-260, RFC-0026): nombres en inglés y ficheros pequeños.
 
-Dos comprobaciones sobre el código propio (`kernel/`, `boot/`, `userland/`, `modules/` y `scripts/`;
-ficheros `.rs`, `.py`, `.asm`, `.inc`, `.S`, `.c`, `.h`, `.cpp`, `.java` y `.sh`). `legacy/` y las evidencias de `docs/` quedan
+Dos comprobaciones sobre el código propio (`kernel/`, `boot/`, `userland/`, `modules/`, `scripts/` y
+`.github/workflows/`; ficheros `.rs`, `.py`, `.asm`, `.inc`, `.S`, `.c`, `.h`, `.cpp`, `.java`, `.sh` y
+`.yml`; de los flujos, solo los nombres: ver `workflow_names`). `legacy/` y las evidencias de `docs/` quedan
 fuera: son históricas.
 
 - **Nombres.** Ningún identificador nuevo en español. Se mira el código sin comentarios ni cadenas:
@@ -43,8 +44,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ZONES = ("kernel", "boot", "userland", "modules", "scripts")
-EXTENSIONS = (".rs", ".py", ".asm", ".inc", ".S", ".c", ".h", ".cpp", ".java", ".sh")
+ZONES = ("kernel", "boot", "userland", "modules", "scripts", ".github/workflows")
+EXTENSIONS = (".rs", ".py", ".asm", ".inc", ".S", ".c", ".h", ".cpp", ".java", ".sh", ".yml")
 SKIPPED_DIRS = {"target", "build", "__pycache__", ".git", "legacy", "node_modules", ".venv"}
 MAX_LINES = 800
 
@@ -157,7 +158,8 @@ def strip_gas(source: str) -> str:
 _SHELL_DEFINITIONS = re.compile(
     r"(?m)^\s*(?:function\s+)?([A-Za-z_]\w*)\s*\(\s*\)"                    # nombre() {
     r"|^\s*function\s+([A-Za-z_]\w*)"                                         # function nombre
-    r"|(?:^|[;&|]\s*|\b(?:local|export|readonly|declare(?:\s+-\w+)*)\s+)([A-Za-z_]\w*)(?=\+?=)"
+    r"|(?:^\s*|[;&|({]\s*|\b(?:then|do|else|local|export|readonly|declare(?:\s+-\w+)*)\s+)"
+    r"([A-Za-z_]\w*)(?=\+?=)"                                                 # T-285: también sangradas
     r"|\bfor\s+([A-Za-z_]\w*)\s+in\b"
     r"|\bread\s+(?:-\w+\s+)*((?:[A-Za-z_]\w*\s*)+)")
 
@@ -189,6 +191,90 @@ def python_names(source: str) -> list[tuple[int, str]]:
     return names
 
 
+# T-285: los flujos de la CI. Cuentan los nombres que define el flujo: los ids de los trabajos y de los
+# pasos, las claves de `env:`, `matrix:`, `outputs:` e `inputs:`, las salidas que escribe un paso
+# (`echo "nombre=…" >> "$GITHUB_OUTPUT"`), las variables de shell de los `run:` y el Python de sus
+# heredocs. Las claves propias de GitHub (`runs-on`, `steps`…) y los textos (`name:`) no cuentan.
+_YAML_KEY = re.compile(r"^( *)(?:- )?([A-Za-z_][\w-]*):(?:\s|$)")
+_NAMED_BLOCKS = {"env", "matrix", "outputs", "inputs"}
+_EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}")
+_EXPRESSION_NAMES = re.compile(r"\b(?:steps|needs)\.([\w-]+)(?:\.outputs\.([\w-]+))?"
+                               r"|\b(?:matrix|env|inputs)\.([\w-]+)")
+_STEP_OUTPUT = re.compile(r"""\becho\s+["']?([A-Za-z_][\w-]*)=.*>>\s*["']?\$\{?GITHUB_(?:OUTPUT|ENV)""")
+_HEREDOC = re.compile(r"""\bpython3?\b[^\n]*<<-?\s*['"]?(\w+)['"]?""")
+
+
+def _yaml_name(name: str) -> str:
+    return name.replace("-", "_")
+
+
+def _run_names(lines: list[str], first: int) -> list[tuple[int, str]]:
+    """Los nombres de un bloque `run:` (líneas ya sin sangría; `first` es el número de su primera
+    línea): el shell, el Python de los heredocs de `python3` y las salidas a `$GITHUB_OUTPUT`."""
+    names: list[tuple[int, str]] = []
+    shell = list(lines)
+    i = 0
+    while i < len(lines):
+        m = _HEREDOC.search(lines[i])
+        if m:
+            end = next((j for j in range(i + 1, len(lines)) if lines[j].strip() == m.group(1)), len(lines))
+            body = "\n".join(lines[i + 1:end])
+            names += [(first + i + n, name) for n, name in python_names(body)]
+            for j in range(i + 1, end):
+                shell[j] = ""
+            i = end
+        i += 1
+    for n, line in enumerate(shell):
+        for m in _STEP_OUTPUT.finditer(line):
+            names.append((first + n, _yaml_name(m.group(1))))
+    code = _EXPRESSION.sub(lambda m: _blank(m.group(0)), "\n".join(shell))
+    names += [(first + n - 1, name) for n, name in shell_names(code)]
+    return names
+
+
+def workflow_names(source: str) -> list[tuple[int, str]]:
+    """(línea, nombre) de un flujo de GitHub Actions, sin leer YAML entero: basta la sangría."""
+    lines = source.split("\n")
+    names: list[tuple[int, str]] = []
+    blocks: list[tuple[int, str]] = []  # (sangría, clave) de los antepasados de la línea
+    i = 0
+    while i < len(lines):
+        raw = lines[i]
+        number = i + 1
+        for m in _EXPRESSION.finditer(raw):
+            for g in _EXPRESSION_NAMES.finditer(m.group(1)):
+                names += [(number, _yaml_name(x)) for x in g.groups() if x]
+        stripped = raw.split(" #", 1)[0] if not raw.lstrip().startswith("#") else ""
+        m = _YAML_KEY.match(stripped)
+        if not m:
+            i += 1
+            continue
+        indent = len(m.group(1)) + (2 if stripped.lstrip().startswith("- ") else 0)
+        key = m.group(2)
+        while blocks and blocks[-1][0] >= indent:
+            blocks.pop()
+        parent = blocks[-1][1] if blocks else ""
+        if parent in _NAMED_BLOCKS or (parent == "jobs" and indent == blocks[-1][0] + 2):
+            names.append((number, _yaml_name(key)))
+        value = stripped[m.end():].strip()
+        if key == "id" and value:
+            names.append((number, _yaml_name(value.strip("'\""))))
+        if key == "run":
+            if value[:1] in ("|", ">"):
+                body, j = [], i + 1
+                while j < len(lines) and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) > indent):
+                    body.append(lines[j])
+                    j += 1
+                pad = min((len(b) - len(b.lstrip()) for b in body if b.strip()), default=0)
+                names += _run_names([b[pad:] for b in body], i + 2)
+                i = j
+                continue
+            names += _run_names([value], number)
+        blocks.append((indent, key))
+        i += 1
+    return names
+
+
 def _regex_names(code: str, keywords: set[str]) -> list[tuple[int, str]]:
     names = []
     for number, line in enumerate(code.split("\n"), 1):
@@ -213,6 +299,8 @@ def identifiers(path: Path, source: str) -> list[tuple[int, str]]:
         return _regex_names(strip_gas(source), C_KEYWORDS)
     if suffix == ".sh":
         return shell_names(source)
+    if suffix == ".yml":
+        return workflow_names(source)
     return []
 
 

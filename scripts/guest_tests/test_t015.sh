@@ -39,11 +39,11 @@ while [ "$i" -lt "$N" ]; do
     $B sh -c "$B cat /var/t015/fifo > /var/t015/fifo.out" &
     echo "por-la-fifo" > /var/t015/fifo
     wait
-    leido=$($B cat /var/t015/fifo.out)
-    if [ "$leido" = "por-la-fifo" ]; then
-        echo "[T015-FIFO] i=$i ok leido=$leido"
+    got=$($B cat /var/t015/fifo.out)
+    if [ "$got" = "por-la-fifo" ]; then
+        echo "[T015-FIFO] i=$i ok leido=$got"
     else
-        echo "[T015-FIFO] i=$i DATO DISTINTO leido='$leido'"
+        echo "[T015-FIFO] i=$i DATO DISTINTO leido='$got'"
         failures=$((failures + 1))
     fi
 done

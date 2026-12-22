@@ -35,73 +35,73 @@ concurrency:
 
 jobs:
   linux:
-    name: ${{ matrix.entorno }}
+    name: ${{ matrix.environment }}
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
-          - seccion: "Linux — Debian / Ubuntu"
-            entorno: "debian:trixie"
-          - seccion: "Linux — Debian / Ubuntu"
-            entorno: "ubuntu:26.04"
-          - seccion: "Linux — Fedora"
-            entorno: "fedora:latest"
-          - seccion: "Linux — Arch Linux"
-            entorno: "archlinux:latest"
-          - seccion: "Linux — openSUSE Tumbleweed"
-            entorno: "opensuse/tumbleweed:latest"
-          - seccion: "Linux — Alpine"
-            entorno: "alpine:latest"
+          - section: "Linux — Debian / Ubuntu"
+            environment: "debian:trixie"
+          - section: "Linux — Debian / Ubuntu"
+            environment: "ubuntu:26.04"
+          - section: "Linux — Fedora"
+            environment: "fedora:latest"
+          - section: "Linux — Arch Linux"
+            environment: "archlinux:latest"
+          - section: "Linux — openSUSE Tumbleweed"
+            environment: "opensuse/tumbleweed:latest"
+          - section: "Linux — Alpine"
+            environment: "alpine:latest"
     steps:
       - uses: actions/checkout@v5
 
       - name: Liberar disco (la build deja ~5 GB)
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
 
-      - name: Sección de la guía en ${{ matrix.entorno }}
+      - name: Sección de la guía en ${{ matrix.environment }}
         env:
-          SECCION: ${{ matrix.seccion }}
-          ENTORNO: ${{ matrix.entorno }}
+          SECTION: ${{ matrix.section }}
+          ENVIRONMENT: ${{ matrix.environment }}
         run: |
-          python3 scripts/check_prerequisites.py --script "$SECCION" > "$RUNNER_TEMP/guion.sh"
+          python3 scripts/check_prerequisites.py --script "$SECTION" > "$RUNNER_TEMP/script.sh"
           set +e
-          docker run --rm -v "$GITHUB_WORKSPACE:/src" -v "$RUNNER_TEMP/guion.sh:/guion.sh:ro" -w /src "$ENTORNO" \
-            sh -c 'if command -v bash >/dev/null 2>&1; then exec bash /guion.sh; else exec sh /guion.sh; fi' \
-            2>&1 | tee "$RUNNER_TEMP/salida.log"
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -v "$RUNNER_TEMP/script.sh:/script.sh:ro" -w /src "$ENVIRONMENT" \
+            sh -c 'if command -v bash >/dev/null 2>&1; then exec bash /script.sh; else exec sh /script.sh; fi' \
+            2>&1 | tee "$RUNNER_TEMP/output.log"
           rc=${PIPESTATUS[0]}
           if [ "$rc" != 0 ]; then
-            cola=$(grep -v '^\s*$' "$RUNNER_TEMP/salida.log" | tail -n 40 | cut -c1-300 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
-            echo "::error title=PREREQUISITES.md (T-192)::$SECCION en $ENTORNO, salida $rc%0A$cola"
+            tail_lines=$(grep -v '^\s*$' "$RUNNER_TEMP/output.log" | tail -n 40 | cut -c1-300 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=PREREQUISITES.md (T-192)::$SECTION en $ENVIRONMENT, salida $rc%0A$tail_lines"
           else
-            grep -a '^\[PASS\] PREREQUISITES.md' "$RUNNER_TEMP/salida.log" | sed 's/^/::notice title=T-192::/'
+            grep -a '^\[PASS\] PREREQUISITES.md' "$RUNNER_TEMP/output.log" | sed 's/^/::notice title=T-192::/'
           fi
           exit "$rc"
 
   macos:
-    name: ${{ matrix.entorno }}
-    runs-on: ${{ matrix.entorno }}
+    name: ${{ matrix.environment }}
+    runs-on: ${{ matrix.environment }}
     timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         include:
-          - seccion: "macOS"
-            entorno: "macos-latest"
+          - section: "macOS"
+            environment: "macos-latest"
     steps:
       - uses: actions/checkout@v5
 
       - name: Sección de la guía en macOS
         run: |
-          python3 scripts/check_prerequisites.py --script "${{ matrix.seccion }}" > "$RUNNER_TEMP/guion.sh"
+          python3 scripts/check_prerequisites.py --script "${{ matrix.section }}" > "$RUNNER_TEMP/script.sh"
           set +e
-          bash "$RUNNER_TEMP/guion.sh" 2>&1 | tee "$RUNNER_TEMP/salida.log"
+          bash "$RUNNER_TEMP/script.sh" 2>&1 | tee "$RUNNER_TEMP/output.log"
           rc=${PIPESTATUS[0]}
           if [ "$rc" != 0 ]; then
-            cola=$(grep -v '^\s*$' "$RUNNER_TEMP/salida.log" | tail -n 40 | cut -c1-300 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
-            echo "::error title=PREREQUISITES.md (T-192)::macOS, salida $rc%0A$cola"
+            tail_lines=$(grep -v '^\s*$' "$RUNNER_TEMP/output.log" | tail -n 40 | cut -c1-300 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
+            echo "::error title=PREREQUISITES.md (T-192)::macOS, salida $rc%0A$tail_lines"
           else
-            grep -a '^\[PASS\] PREREQUISITES.md' "$RUNNER_TEMP/salida.log" | sed 's/^/::notice title=T-192::/'
+            grep -a '^\[PASS\] PREREQUISITES.md' "$RUNNER_TEMP/output.log" | sed 's/^/::notice title=T-192::/'
           fi
           exit "$rc"

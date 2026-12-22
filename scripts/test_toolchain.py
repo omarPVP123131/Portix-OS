@@ -237,7 +237,7 @@ class Repository(unittest.TestCase):
 
     def test_checks_install_before_of_check_repo(self):
         text = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
-        job = text[text.index("  repositorio:"):text.index("  imagenes:")]
+        job = text[text.index("  repo-checks:"):text.index("  images:")]
         self.assertLess(job.index("python3 scripts/toolchain.py --install"), job.index("scripts/check_repo.py"))
 
     def test_build_and_clippy_use_pinned(self):

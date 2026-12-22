@@ -42,10 +42,10 @@ FLOW = """jobs:
     strategy:
       matrix:
         include:
-          - seccion: "Linux — Uno"
-            entorno: "uno:latest"
-          - seccion: "Linux — Uno"
-            entorno: "uno:viejo"
+          - section: "Linux — Uno"
+            environment: "uno:latest"
+          - section: "Linux — Uno"
+            environment: "uno:viejo"
 """
 
 
@@ -80,7 +80,7 @@ class Prerequisites(unittest.TestCase):
         self.assertIn("no la prueba", mod.check()[0])
 
     def test_without_try_with_job(self):
-        flow = FLOW + '          - seccion: "Linux — Dos"\n            entorno: "dos:latest"\n'
+        flow = FLOW + '          - section: "Linux — Dos"\n            environment: "dos:latest"\n'
         mod = load(self.root, GUIDE, flow)
         self.assertTrue(any("la guía dice que no" in e for e in mod.check()))
 
@@ -89,7 +89,7 @@ class Prerequisites(unittest.TestCase):
         self.assertTrue(any("no dice si está probada" in e for e in mod.check()))
 
     def test_job_of_section_that_no_exists(self):
-        flow = FLOW + '          - seccion: "Linux — Tres"\n            entorno: "tres:latest"\n'
+        flow = FLOW + '          - section: "Linux — Tres"\n            environment: "tres:latest"\n'
         mod = load(self.root, GUIDE, flow)
         self.assertTrue(any("«Linux — Tres», que no es una sección" in e for e in mod.check()))
 

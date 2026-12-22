@@ -11,7 +11,7 @@ Uso:
   python3 scripts/toolchain.py --check   falla si algo del repo pide otro nightly
   python3 scripts/toolchain.py --check-push
       en la CI: con la lista de commits del push en COMMITS_JSON (toJSON(github.event.commits))
-      y el mensaje del último en MENSAJE_HEAD, falla si un commit cambia rust-toolchain.toml sin
+      y el mensaje del último en HEAD_MESSAGE, falla si un commit cambia rust-toolchain.toml sin
       ser un commit propio de nightly o sin la suite completa.
   python3 scripts/toolchain.py --install
       instala el nightly fijado con sus componentes y comprueba que quedó entero; si la descarga
@@ -193,7 +193,7 @@ def main(argv: list[str]) -> int:
         return 0
     if argv == ["--check-push"]:
         commits = json.loads(os.environ.get("COMMITS_JSON") or "[]") or []
-        failures = problems_push(commits, os.environ.get("MENSAJE_HEAD", ""))
+        failures = problems_push(commits, os.environ.get("HEAD_MESSAGE", ""))
         for f in failures:
             print(f"::error title=nightly (T-219)::{f}")
             print(f"[FAIL] {f}")

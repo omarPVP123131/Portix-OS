@@ -47,7 +47,7 @@ miden:
 `build/baseline/resultados.json` guarda los datos completos: versiones,
 núcleo, `meminfo`, mínimos y máximos, y los bytes de trazas serie de Portix.
 `--table resultados.json` vuelve a dibujar la tabla. En la CI, el job
-`imagenes` la ejecuta con KVM en cada suite completa: deja la tabla en el
+`images` la ejecuta con KVM en cada suite completa: deja la tabla en el
 resumen del job y en una anotación, y no hace fallar el run.
 
 Desde T-220 tampoco puede fallar en silencio:

@@ -14,7 +14,7 @@ RELEASE = WORKFLOW[WORKFLOW.index("\n  release:"):]
 
 class AutoAlpha(unittest.TestCase):
     def test_release_waits_for_certification(self):
-        self.assertIn("needs: [repositorio, imagenes, certificacion, iso, sin-base]", RELEASE)
+        self.assertIn("needs: [repo-checks, images, certification, iso, no-base]", RELEASE)
 
     def test_only_master_with_full_suite(self):
         auto = next(line for line in WORKFLOW.splitlines() if line.strip().startswith("ALPHA_AUTO:"))
@@ -29,7 +29,7 @@ class AutoAlpha(unittest.TestCase):
         self.assertIn("versión final", step)
         # El tag se crea en el commit certificado, y uno que ya existe en otro commit no se toca.
         self.assertIn('object="$GITHUB_SHA"', step)
-        self.assertIn('[ "$EXISTE" = "$GITHUB_SHA" ]', step)
+        self.assertIn('[ "$EXISTING" = "$GITHUB_SHA" ]', step)
         self.assertIn("ya está publicada", step)
 
     def test_publish_uses_the_chosen_tag(self):

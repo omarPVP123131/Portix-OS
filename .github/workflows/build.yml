@@ -68,7 +68,7 @@ concurrency:
 
 env:
   # Suite completa (en trozos): tag, manual, nocturna o «[suite completa]».
-  COMPLETA: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]')) }}
+  FULL_SUITE: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]')) }}
   # Preversión automática: master certificado con la completa y sin `tag` manual.
   ALPHA_AUTO: ${{ github.ref == 'refs/heads/master' && inputs.tag == '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]'))) }}
   CARGO_TERM_COLOR: always
@@ -84,7 +84,7 @@ jobs:
   # de los scripts, auditoría de test_posix, CHANGELOG, enlaces y sellos de
   # versión. Antes sólo se pasaban a mano y llegaron a fallar sin que la CI lo
   # viera. Un fallo sale como anotación (los logs sólo los ven administradores).
-  repositorio:
+  repo-checks:
     name: Comprobaciones del repositorio
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -111,10 +111,10 @@ jobs:
         if: github.event_name == 'push'
         env:
           COMMITS_JSON: ${{ toJSON(github.event.commits) }}
-          MENSAJE_HEAD: ${{ github.event.head_commit.message }}
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
         run: python3 scripts/toolchain.py --check-push
 
-  imagenes:
+  images:
     name: Construir imágenes
     # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en
     # `openssl req`/`x509`); ubuntu-24.04 trae 3.0.13 y la build falla.
@@ -132,15 +132,15 @@ jobs:
       # dicen otra versión (p. ej. re-etiquetar v2.1.1 sobre un master 2.2.0).
       - name: Versión del tag = versión del código
         run: |
-          ETIQUETA="${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}"
+          TAG="${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}"
           python3 scripts/bump_version.py --check
-          if [ -n "$ETIQUETA" ]; then
-            CODIGO="$(sed -n 's/^pub const PORTIX_VERSION: &str = "\(.*\)";/\1/p' kernel/src/version.rs)"
-            if [ "${ETIQUETA#v}" != "$CODIGO" ]; then
-              echo "::error title=version::el tag es $ETIQUETA pero kernel/src/version.rs dice $CODIGO (scripts/bump_version.py)"
+          if [ -n "$TAG" ]; then
+            CODE_VERSION="$(sed -n 's/^pub const PORTIX_VERSION: &str = "\(.*\)";/\1/p' kernel/src/version.rs)"
+            if [ "${TAG#v}" != "$CODE_VERSION" ]; then
+              echo "::error title=version::el tag es $TAG pero kernel/src/version.rs dice $CODE_VERSION (scripts/bump_version.py)"
               exit 1
             fi
-            echo "::notice title=version::$ETIQUETA = versión del código"
+            echo "::notice title=version::$TAG = versión del código"
           fi
 
       - name: Preparar y construir (dependencias, build.py, KVM)
@@ -174,7 +174,7 @@ jobs:
       # sistema sin terminar o con error sale como ::error y deja el paso en rojo,
       # y si aun así salta el timeout de fuera (124), también lo dice.
       - name: Caché de las imágenes de Alpine y Debian
-        if: env.COMPLETA == 'true'
+        if: env.FULL_SUITE == 'true'
         uses: actions/cache@v5
         with:
           path: |
@@ -183,7 +183,7 @@ jobs:
           key: linea-base-alpine-3.25.0-debian-20261130-2678
 
       - name: Línea base con KVM (Portix con y sin trazas, Alpine, Debian)
-        if: env.COMPLETA == 'true'
+        if: env.FULL_SUITE == 'true'
         continue-on-error: true
         timeout-minutes: 40
         env:
@@ -216,16 +216,16 @@ jobs:
           done
 
       - name: Empaquetar imágenes y código fuente
-        id: paquete
+        id: package
         run: |
-          ETIQUETA="${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}"
+          TAG="${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}"
           # Candidata a preversión automática: los ficheros llevan el nombre de la versión, como con tag.
-          VERSION_CODIGO="$(sed -n 's/^pub const PORTIX_VERSION: &str = "\(.*\)";/\1/p' kernel/src/version.rs)"
-          if [ -z "$ETIQUETA" ] && [ "$ALPHA_AUTO" = "true" ]; then
-            case "$VERSION_CODIGO" in *-alpha.*|*-rc.*) ETIQUETA="v$VERSION_CODIGO" ;; esac
+          CODE_VERSION="$(sed -n 's/^pub const PORTIX_VERSION: &str = "\(.*\)";/\1/p' kernel/src/version.rs)"
+          if [ -z "$TAG" ] && [ "$ALPHA_AUTO" = "true" ]; then
+            case "$CODE_VERSION" in *-alpha.*|*-rc.*) TAG="v$CODE_VERSION" ;; esac
           fi
           ARGS=()
-          if [ -n "$ETIQUETA" ]; then ARGS+=(--label "${ETIQUETA#v}"); fi
+          if [ -n "$TAG" ]; then ARGS+=(--label "${TAG#v}"); fi
           python3 scripts/package_release.py --output "$RUNNER_TEMP/release" "${ARGS[@]}"
           ls -la "$RUNNER_TEMP/release"
           echo "dir=$RUNNER_TEMP/release" >> "$GITHUB_OUTPUT"
@@ -236,27 +236,27 @@ jobs:
         uses: actions/attest-build-provenance@v3
         with:
           subject-path: |
-            ${{ steps.paquete.outputs.dir }}/*.img.xz
-            ${{ steps.paquete.outputs.dir }}/*.elf.xz
-            ${{ steps.paquete.outputs.dir }}/*.iso
-            ${{ steps.paquete.outputs.dir }}/*.vdi
-            ${{ steps.paquete.outputs.dir }}/*.vmdk
-            ${{ steps.paquete.outputs.dir }}/*-src.tar.gz
-            ${{ steps.paquete.outputs.dir }}/*-src.zip
-            ${{ steps.paquete.outputs.dir }}/SHA256SUMS
+            ${{ steps.package.outputs.dir }}/*.img.xz
+            ${{ steps.package.outputs.dir }}/*.elf.xz
+            ${{ steps.package.outputs.dir }}/*.iso
+            ${{ steps.package.outputs.dir }}/*.vdi
+            ${{ steps.package.outputs.dir }}/*.vmdk
+            ${{ steps.package.outputs.dir }}/*-src.tar.gz
+            ${{ steps.package.outputs.dir }}/*-src.zip
+            ${{ steps.package.outputs.dir }}/SHA256SUMS
 
       - name: Artefacto — imágenes
         uses: actions/upload-artifact@v6
         with:
           name: portix-os-imagenes-${{ github.sha }}
           path: |
-            ${{ steps.paquete.outputs.dir }}/*.img.xz
-            ${{ steps.paquete.outputs.dir }}/*.elf.xz
-            ${{ steps.paquete.outputs.dir }}/*.iso
-            ${{ steps.paquete.outputs.dir }}/*.vdi
-            ${{ steps.paquete.outputs.dir }}/*.vmdk
-            ${{ steps.paquete.outputs.dir }}/SHA256SUMS
-            ${{ steps.paquete.outputs.dir }}/LEEME-ARTEFACTOS.md
+            ${{ steps.package.outputs.dir }}/*.img.xz
+            ${{ steps.package.outputs.dir }}/*.elf.xz
+            ${{ steps.package.outputs.dir }}/*.iso
+            ${{ steps.package.outputs.dir }}/*.vdi
+            ${{ steps.package.outputs.dir }}/*.vmdk
+            ${{ steps.package.outputs.dir }}/SHA256SUMS
+            ${{ steps.package.outputs.dir }}/LEEME-ARTEFACTOS.md
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
@@ -266,8 +266,8 @@ jobs:
         with:
           name: portix-os-fuente-${{ github.sha }}
           path: |
-            ${{ steps.paquete.outputs.dir }}/*-src.tar.gz
-            ${{ steps.paquete.outputs.dir }}/*-src.zip
+            ${{ steps.package.outputs.dir }}/*-src.tar.gz
+            ${{ steps.package.outputs.dir }}/*-src.zip
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
@@ -285,15 +285,15 @@ jobs:
   # iba detrás de la preparación, el arranque, el perfil y la red, y el run
   # de cada push tardaba 8,4 min (4,9 de suite). Con KVM, como la completa
   # (PORTIX_ACCEL=tcg la devuelve a TCG). No certifica.
-  rapida:
-    name: Suite rápida — ${{ matrix.trozo }}
+  quick:
+    name: Suite rápida — ${{ matrix.chunk }}
     if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]'))) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        trozo: [base, ring3]
+        chunk: [base, ring3]
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -303,9 +303,9 @@ jobs:
       - name: Preparar y construir (dependencias, build.py, KVM)
         uses: ./.github/actions/setup
 
-      - name: Suite rápida (trozo ${{ matrix.trozo }})
+      - name: Suite rápida (trozo ${{ matrix.chunk }})
         timeout-minutes: 45
-        run: scripts/ci_suite.sh "rapida ${{ matrix.trozo }}" 40m --quick --chunk ${{ matrix.trozo }}
+        run: scripts/ci_suite.sh "rapida ${{ matrix.chunk }}" 40m --quick --chunk ${{ matrix.chunk }}
 
       - name: Serie del núcleo (si la suite falla)
         if: failure()
@@ -313,7 +313,7 @@ jobs:
 
       - name: Tiempos de la suite por sección
         if: always()
-        run: scripts/ci_timings.sh "rapida ${{ matrix.trozo }}"
+        run: scripts/ci_timings.sh "rapida ${{ matrix.chunk }}"
 
   # [T-245] Suite rápida arrancando desde la ISO (`--iso --quick`), en cada push, PR,
   # tag y nocturna. La ISO de la alpha.14, la 15 y la 16 se publicó rota (T-244: se caía
@@ -351,7 +351,7 @@ jobs:
   # sistema base, byte a byte (scripts/compare_no_base.py), y su escritorio tiene que
   # funcionar igual: la Terminal abre /bin/sh y la orden que da para instalar bash y nano
   # funciona en ella (scripts/probe_no_base.py). No se publica; sin ella en verde no hay release.
-  sin-base:
+  no-base:
     name: Imagen sin base (--no-base)
     runs-on: ubuntu-26.04
     timeout-minutes: 90
@@ -404,14 +404,14 @@ jobs:
   # en scripts/headless/common.py) y los target/ de cargo en caché: cada trozo recompila
   # sólo lo que cambió.
   suite:
-    name: Suite completa — ${{ matrix.trozo }}
+    name: Suite completa — ${{ matrix.chunk }}
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]'))
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     strategy:
       fail-fast: false        # un trozo que falla no debe esconder los demás
       matrix:
-        trozo: [base, ring3, ecosystem, rust-threads, languages, python-java]
+        chunk: [base, ring3, ecosystem, rust-threads, languages, python-java]
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -427,12 +427,12 @@ jobs:
         uses: actions/cache@v5
         with:
           path: build/cache-pkgs
-          key: suite-pkgs-${{ matrix.trozo }}-${{ hashFiles('scripts/headless_runner.py', 'scripts/headless/**', 'scripts/base_packages.py') }}
-          restore-keys: suite-pkgs-${{ matrix.trozo }}-
+          key: suite-pkgs-${{ matrix.chunk }}-${{ hashFiles('scripts/headless_runner.py', 'scripts/headless/**', 'scripts/base_packages.py') }}
+          restore-keys: suite-pkgs-${{ matrix.chunk }}-
 
-      - name: Suite (trozo ${{ matrix.trozo }})
+      - name: Suite (trozo ${{ matrix.chunk }})
         timeout-minutes: 100
-        run: scripts/ci_suite.sh "trozo ${{ matrix.trozo }}" 90m --chunk ${{ matrix.trozo }}
+        run: scripts/ci_suite.sh "trozo ${{ matrix.chunk }}" 90m --chunk ${{ matrix.chunk }}
 
       - name: Serie del núcleo (si la suite falla)
         if: failure()
@@ -440,13 +440,13 @@ jobs:
 
       - name: Tiempos de la suite por sección
         if: always()
-        run: scripts/ci_timings.sh ${{ matrix.trozo }}
+        run: scripts/ci_timings.sh ${{ matrix.chunk }}
 
       - name: Resultado del trozo
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: trozo-${{ matrix.trozo }}-${{ github.sha }}
+          name: trozo-${{ matrix.chunk }}-${{ github.sha }}
           path: |
             build/resultados.json
             build/logs/suite.log
@@ -491,7 +491,7 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-  certificacion:
+  certification:
     name: Certificación (unión de los trozos)
     needs: suite
     if: always() && needs.suite.result != 'skipped'
@@ -526,7 +526,7 @@ jobs:
     # los trozos con todas las comprobaciones esperadas en verde (último total en
     # docs/estado.json), check_repo en verde, [T-245] la suite rápida desde la ISO y
     # [T-248] la imagen sin base.
-    needs: [repositorio, imagenes, certificacion, iso, sin-base]
+    needs: [repo-checks, images, certification, iso, no-base]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != '' || (github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[suite completa]')))
     # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en
     # `openssl req`/`x509`); ubuntu-24.04 trae 3.0.13 y la build falla.
@@ -556,26 +556,26 @@ jobs:
           TAG="${{ inputs.tag }}"
           if [ -z "$TAG" ] && [ "${{ startsWith(github.ref, 'refs/tags/v') }}" = "true" ]; then TAG="$GITHUB_REF_NAME"; fi
           if [ -z "$TAG" ] && [ "$ALPHA_AUTO" = "true" ]; then
-            VERSION_CODIGO="$(sed -n 's/^pub const PORTIX_VERSION: &str = "\(.*\)";/\1/p' kernel/src/version.rs)"
-            case "$VERSION_CODIGO" in
+            CODE_VERSION="$(sed -n 's/^pub const PORTIX_VERSION: &str = "\(.*\)";/\1/p' kernel/src/version.rs)"
+            case "$CODE_VERSION" in
               *-alpha.*|*-rc.*)
-                CANDIDATO="v$VERSION_CODIGO"
-                EXISTE="$(git ls-remote origin "refs/tags/$CANDIDATO^{}" | cut -f1)"
-                EXISTE="${EXISTE:-$(git ls-remote origin "refs/tags/$CANDIDATO" | cut -f1)}"
-                if [ "$EXISTE" = "$GITHUB_SHA" ] && [ "${{ github.event_name }}" != "schedule" ]; then
+                CANDIDATE="v$CODE_VERSION"
+                EXISTING="$(git ls-remote origin "refs/tags/$CANDIDATE^{}" | cut -f1)"
+                EXISTING="${EXISTING:-$(git ls-remote origin "refs/tags/$CANDIDATE" | cut -f1)}"
+                if [ "$EXISTING" = "$GITHUB_SHA" ] && [ "${{ github.event_name }}" != "schedule" ]; then
                   # Reintento de este mismo run (el tag ya se creó y algo falló después): actualiza.
-                  TAG="$CANDIDATO"
-                elif [ -n "$EXISTE" ]; then
-                  echo "::notice title=release::$CANDIDATO ya está publicada desde ${EXISTE:0:12}; este commit no la toca (sube la alpha para publicar otra)."
+                  TAG="$CANDIDATE"
+                elif [ -n "$EXISTING" ]; then
+                  echo "::notice title=release::$CANDIDATE ya está publicada desde ${EXISTING:0:12}; este commit no la toca (sube la alpha para publicar otra)."
                 else
-                  OBJ="$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$CANDIDATO" -f object="$GITHUB_SHA" -f type=commit \
-                    -f message="Portix OS $CANDIDATO: preversión publicada por la CI (certificación completa, run $GITHUB_RUN_ID)" -q .sha)"
-                  gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$CANDIDATO" -f sha="$OBJ" > /dev/null
-                  echo "::notice title=release::tag $CANDIDATO creado en ${GITHUB_SHA:0:12}"
-                  TAG="$CANDIDATO"
+                  OBJ="$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$CANDIDATE" -f object="$GITHUB_SHA" -f type=commit \
+                    -f message="Portix OS $CANDIDATE: preversión publicada por la CI (certificación completa, run $GITHUB_RUN_ID)" -q .sha)"
+                  gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$CANDIDATE" -f sha="$OBJ" > /dev/null
+                  echo "::notice title=release::tag $CANDIDATE creado en ${GITHUB_SHA:0:12}"
+                  TAG="$CANDIDATE"
                 fi
                 ;;
-              *) echo "::notice title=release::$VERSION_CODIGO es una versión final: se publica a mano con su tag." ;;
+              *) echo "::notice title=release::$CODE_VERSION es una versión final: se publica a mano con su tag." ;;
             esac
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -600,10 +600,10 @@ jobs:
           # Si el tag se movió otra vez mientras este run trabajaba, publica el
           # run del commit nuevo (va detrás en la cola): éste no pisa nada.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ startsWith(github.ref, 'refs/tags/') }}" = "true" ]; then
-            AHORA="$(git ls-remote origin "refs/tags/$TAG^{}" | cut -f1)"
-            AHORA="${AHORA:-$(git ls-remote origin "refs/tags/$TAG" | cut -f1)}"
-            if [ -n "$AHORA" ] && [ "$AHORA" != "$GITHUB_SHA" ]; then
-              echo "::warning title=release::$TAG apunta ya a ${AHORA:0:12}, no a ${GITHUB_SHA:0:12}; publica el run de ese commit."
+            NOW="$(git ls-remote origin "refs/tags/$TAG^{}" | cut -f1)"
+            NOW="${NOW:-$(git ls-remote origin "refs/tags/$TAG" | cut -f1)}"
+            if [ -n "$NOW" ] && [ "$NOW" != "$GITHUB_SHA" ]; then
+              echo "::warning title=release::$TAG apunta ya a ${NOW:0:12}, no a ${GITHUB_SHA:0:12}; publica el run de ese commit."
               exit 0
             fi
           fi
@@ -613,23 +613,23 @@ jobs:
           case "$TAG" in
             *-alpha.*|*-rc.*) PRE="--prerelease" ;;
           esac
-          ACCION="creada"
+          ACTION="creada"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            ACCION="actualizada"
+            ACTION="actualizada"
             # Ficheros de la release que este run ya no genera (p. ej. un
             # fuente con otro nombre o una imagen retirada): fuera, para que no
             # queden mezcladas imágenes de dos commits.
             gh release view "$TAG" --json assets -q '.assets[].name' > viejos.txt || true
-            RETIRADOS=0
+            RETIRED=0
             while IFS= read -r n; do
               [ -z "$n" ] && continue
               if [ ! -e "release/$n" ]; then
                 echo "retiro $n (ya no se genera)"
                 gh release delete-asset "$TAG" "$n" --yes
-                RETIRADOS=$((RETIRADOS + 1))
+                RETIRED=$((RETIRED + 1))
               fi
             done < viejos.txt
-            echo "Ficheros viejos retirados: $RETIRADOS"
+            echo "Ficheros viejos retirados: $RETIRED"
           else
             gh release create "$TAG" --title "Portix OS $TAG" --generate-notes --verify-tag $PRE
           fi
@@ -645,7 +645,7 @@ jobs:
           # Procedencia visible en la descripción: una sola sección marcada que
           # se sustituye en cada actualización (el resto de las notas se queda).
           gh release view "$TAG" --json body -q .body > notas.md
-          python3 - "$ACCION" "$PRE" <<'PY'
+          python3 - "$ACTION" "$PRE" <<'PY'
           import os, sys, datetime
           marker_start, marker_end = "<!-- portix-imagenes -->", "<!-- /portix-imagenes -->"
           body = open("notas.md", encoding="utf-8").read().rstrip("\n")
@@ -666,5 +666,5 @@ jobs:
           open("notas.md", "w", encoding="utf-8").write((body + "\n\n" if body else "") + section + "\n")
           PY
           gh release edit "$TAG" --notes-file notas.md
-          echo "::notice title=release::$TAG $ACCION con $(ls release | wc -l) ficheros (commit ${GITHUB_SHA:0:12})."
-          { echo "## Release $TAG $ACCION"; echo ""; echo "Commit \`${GITHUB_SHA:0:12}\`, $(ls release | wc -l) ficheros."; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=release::$TAG $ACTION con $(ls release | wc -l) ficheros (commit ${GITHUB_SHA:0:12})."
+          { echo "## Release $TAG $ACTION"; echo ""; echo "Commit \`${GITHUB_SHA:0:12}\`, $(ls release | wc -l) ficheros."; } >> "$GITHUB_STEP_SUMMARY"

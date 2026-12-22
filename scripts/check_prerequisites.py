@@ -9,7 +9,7 @@ que dice la guía es lo que se prueba.
 
   --list              secciones, su estado y el entorno donde se prueban
   --check           la guía y la matriz del job dicen lo mismo (check_repo)
-  --script SECCION       guion de shell para el job: el bloque de la sección,
+  --script SECTION       guion de shell para el job: el bloque de la sección,
                         la construcción y la comprobación de lo construido
 """
 from __future__ import annotations
@@ -46,11 +46,11 @@ def block(body: str) -> str | None:
 
 
 def matrix() -> dict[str, list[str]]:
-    """{sección: [entornos]} de la matriz del job (líneas `- seccion: "…"` + `entorno: …`)."""
+    """{sección: [entornos]} de la matriz del job (líneas `- section: "…"` + `environment: …`)."""
     if not FLOW.is_file():
         return {}
     text = FLOW.read_text(encoding="utf-8")
-    pairs = re.findall(r"^\s*- seccion: \"(.+?)\"\n\s*entorno: \"?(.+?)\"?\s*$", text, flags=re.M)
+    pairs = re.findall(r"^\s*- section: \"(.+?)\"\n\s*environment: \"?(.+?)\"?\s*$", text, flags=re.M)
     mat: dict[str, list[str]] = {}
     for title, environment in pairs:
         mat.setdefault(title, []).append(environment)
@@ -116,7 +116,7 @@ def main() -> int:
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--list", action="store_true")
     g.add_argument("--check", action="store_true")
-    g.add_argument("--script", metavar="SECCION")
+    g.add_argument("--script", metavar="SECTION")
     a = ap.parse_args()
     if a.script:
         sys.stdout.write(script(a.script))

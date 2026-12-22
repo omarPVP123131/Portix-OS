@@ -36,7 +36,7 @@ env:
   PORTIX_REQUIRE_SIGNATURE: "1"
 
 jobs:
-  sonda:
+  gui:
     name: Sonda Qt6, GTK4, SDL2 y EGL sobre portix-wm
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[sonda gui]'))
     runs-on: ubuntu-26.04

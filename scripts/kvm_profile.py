@@ -596,7 +596,7 @@ def main() -> int:
                     # (`scale` sin las líneas de diagnóstico de tablas ni las de
                     # «uno tras los fork»: no caben).
                     compact = lines[:1] + [x for x in lines if x.lstrip().startswith(COMPACT_LOADS[name])
-                                              and " tablas: " not in x and " uno tras los fork: " not in x]
+                                              and " tables: " not in x and " uno tras los fork: " not in x]
                     attached.setdefault(ATTACHED_LOADS[name], [])[:0] = compact + [""]
                 elif name in ATTACHED_LOADS:
                     attached.setdefault(ATTACHED_LOADS[name], []).extend(lines + [""])

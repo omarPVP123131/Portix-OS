@@ -17,7 +17,7 @@ _INSTALLED = re.compile(
 )
 _COMPLETED_PLAN = re.compile(r"(?m)^\[DEB-OK\] instalados: ([^\n]+)$")
 _COUNTER = re.compile(
-    r"(?m)^mmap_lazy_file: spans_alive (\d+) registrados (\d+) "
+    r"(?m)^mmap_lazy_file: spans_alive (\d+) registered (\d+) "
     # [T-179] Desde f6dfa29 la línea sigue con los dos contadores de rellenos.
     r"pages_from_file (\d+) bytes (\d+)"
     r"(?: fills_failed \d+ fills_deferred \d+)?[ \t]*$"

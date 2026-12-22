@@ -345,18 +345,18 @@ class InteractiveMixin:
         idx = self.get_log_len()
         self._spans.append((idx, label))
         self.send_command(f"run portix-bench keys {n}")
-        ready, _ = self.wait_for_pattern("[KEYS] listo", start_idx=idx, timeout=30.0)
+        ready, _ = self.wait_for_pattern("[KEYS] ready", start_idx=idx, timeout=30.0)
         if ready:
             self.send_raw("".join(self._KEYS_PATTERN[i % len(self._KEYS_PATTERN)] for i in range(n)))
-        ok, span = self.wait_for_pattern(r"\[KEYS-(OK|FALLO)\][^\r\n]*\n", start_idx=idx, timeout=60.0, regex=True)
+        ok, span = self.wait_for_pattern(r"\[KEYS-(OK|FAILURE)\][^\r\n]*\n", start_idx=idx, timeout=60.0, regex=True)
         clean = self._strip_ansi(span).replace("\r", "")
-        m = re.search(r"\[KEYS-(OK|FALLO)\][^\n]*", clean)
-        cpu = re.search(r"\[KEYS\] listo n=\d+ cpu=(\d+)", clean)
+        m = re.search(r"\[KEYS-(OK|FAILURE)\][^\n]*", clean)
+        cpu = re.search(r"\[KEYS\] ready n=\d+ cpu=(\d+)", clean)
         passed = bool(m) and m.group(1) == "OK"
         self.results[label] = passed
         if passed:
             print(f"  {GREEN}✓{RESET} {label} [PASS] (lector en la cpu {cpu.group(1) if cpu else '?'})")
         else:
-            reason = m.group(0) if m else ("sin '[KEYS] listo' en 30 s" if not ready else "sin resultado en 60 s")
+            reason = m.group(0) if m else ("sin '[KEYS] ready' en 30 s" if not ready else "sin resultado en 60 s")
             print(f"  {RED}✗{RESET} {label} [FAIL] ({reason[:180]})")
         self.wait_for_pattern("root@portix:", start_idx=idx + 1, timeout=10.0)

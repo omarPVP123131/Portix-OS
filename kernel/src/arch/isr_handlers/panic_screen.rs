@@ -238,11 +238,11 @@ fn panic(info: &PanicInfo) -> ! {
     let _ = write!(
         SerialWriter,
         "  syscall: {} {} pid={} cpu={} ({})\n",
-        if nr & 0x8000_0000 != 0 { "nativa" } else { "linux" },
+        if nr & 0x8000_0000 != 0 { "native" } else { "linux" },
         nr & 0x7FFF_FFFF,
         crate::arch::percpu::pid_actual(),
         cpu,
-        if phase == 1 { "dentro" } else { "salio" },
+        if phase == 1 { "inside" } else { "exited" },
     );
     serial::write_str("=====================\n");
 

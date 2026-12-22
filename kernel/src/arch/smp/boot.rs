@@ -92,7 +92,7 @@ pub fn init() {
     let cpuid1 = core::arch::x86_64::__cpuid(1);
     if cpuid1.edx & (1 << 9) == 0 {
         CORES[0].apic_id.store((cpuid1.ebx >> 24) & 0xFF, Ordering::SeqCst);
-        declare_single_core("la CPU no declara LAPIC (CPUID.1:EDX.9=0)");
+        declare_single_core("CPU declares no LAPIC (CPUID.1:EDX.9=0)");
         return;
     }
 
@@ -102,7 +102,7 @@ pub fn init() {
         None => {
             free_acpi_mappings();
             CORES[0].apic_id.store((cpuid1.ebx >> 24) & 0xFF, Ordering::SeqCst);
-            declare_single_core("sin RSDP (ni del cargador, ni en EBDA/0xE0000)");
+            declare_single_core("no RSDP (neither from the loader nor in EBDA/0xE0000)");
             return;
         }
     };
@@ -111,7 +111,7 @@ pub fn init() {
         None => {
             free_acpi_mappings();
             CORES[0].apic_id.store((cpuid1.ebx >> 24) & 0xFF, Ordering::SeqCst);
-            declare_single_core("RSDP valida pero sin MADT en XSDT/RSDT");
+            declare_single_core("RSDP valid but no MADT in XSDT/RSDT");
             return;
         }
     };
@@ -142,7 +142,7 @@ pub fn init() {
 
     if !ensure_lapic_mapping(base) {
         CORES[0].apic_id.store((cpuid1.ebx >> 24) & 0xFF, Ordering::SeqCst);
-        declare_single_core("no se pudo mapear la LAPIC en el PML4 maestro");
+        declare_single_core("could not map the LAPIC in the master PML4");
         return;
     }
 
@@ -200,11 +200,11 @@ pub fn init() {
 
     let total = N_MADT.load(Ordering::SeqCst);
     if total <= 1 {
-        declare_single_core("la MADT solo lista un procesador");
+        declare_single_core("the MADT lists only one processor");
         return;
     }
     if !prepare_trampoline() {
-        declare_single_core("trampolin 0x8000 no preparable (CR3 >4GiB, pagina NX o sin mapear)");
+        declare_single_core("trampoline 0x8000 not preparable (CR3 >4GiB, NX page or unmapped)");
         return;
     }
 
@@ -239,6 +239,6 @@ pub fn init() {
     serial::line(format_args!("[SMP] {} de {} nucleos en linea (planificacion SMP encendida por defecto; `smp off` la apaga)\n",
         online, total));
     if online <= 1 {
-        declare_single_core("ningun AP de la MADT respondio al INIT-SIPI-SIPI");
+        declare_single_core("no AP from the MADT answered the INIT-SIPI-SIPI");
     }
 }

@@ -53,6 +53,60 @@ de nombres (`scripts/code_order.py`) no miraba ninguno de ellos: son datos, no i
   `version_publicada→version_published`, `etapa_en_curso→current_stage`, `certificacion→certification`
   en `docs/estado.json` y su comprobación; px-bench imprime `BENCH <name> median=… unit=…` y
   `BENCH-START`/`BENCH-INFO`/`BENCH-END`; la línea base usa `system`, `title`, `bench`, `results`.
+- **Ronda final (tras la CI de `c147a23`)**, a dos caras emisor↔consumidor:
+  - Claves que el renombrador masivo había fusionado o dejado (`\n`+clave): `nfallos_page_cycles→
+    failures_page_cycles`, `nimagenes_failures→images_failures`, `nvida_*→life_*`,
+    `ntsc_now→tsc_now`, `nirq0_reinjected→irq0_reinjected` en `reports.rs`;
+    `\nnucleos_en_linea→\ncores_online`/`cores_planificables` en `content.rs`.
+  - Literales con longitud en el código (la CI falló dos veces por renombrar la cadena sin
+    ajustar la longitud): TEST 2934 escribe 9 bytes de `b"DUP2-DATA"` (ya no 10) y TEST 4905
+    compara `[..6]` de `PAGE-2`/`PAGE-3` en la imagen de swap.
+  - Contabilidad de `/proc/smp`: `abiertas→open`, `nativa→native`, `respiros→breathers`
+    (`abiertos→opened`, `saltados_irqsave→skipped_irqsave`, `en→at`, `shootdowns_saved_en_batch→
+    shootdowns_saved_in_batch`), `pte: carreras→races`, `cerrojo→lock`, `veces→times`,
+    `materializadas→materialized`, `ya_materializadas→already_materialized`, `suenos: totales/cortos→
+    sleeps: total/short`, `reloj→clock` (`llamadas→calls`, `despertados→woken`, `atascada→stuck`),
+    `rodaja→slice` (`fin→end`, `cedida_al_return→yielded_on_return`, `reintentos→retries`,
+    `migrations_a_idle→migrations_to_idle`), `cero→zero`, `sustituidas→replaced`, `nuevas→new`,
+    `recorrido→scan`, `limpiar→clear`, `palabras→words`, `registrados→registered`,
+    `heap: reservas/liberaciones→allocs/frees`, `lock_big: tomas/esperas→acquires/waits`,
+    `abortados→aborted`, `tablas→tables`, `descartes: otra/fichero→discards: other/file`,
+    `carrera→race`, `acuses→acks`, `nucleo/apic visto→core/apic seen`, `apagado→offline`,
+    `(SIN CACHE)→(NO-CACHE)`, `periodo→period`, `reloj OK/fuera→clock OK/drift`,
+    `un_kernel→single_core` con los 7 motivos de `boot.rs` en inglés, `OK/FALLO→OK/FAIL` en
+    `ipi_test`/`tr`, `resultado→result` con `FALLO→FAILED`.
+  - `/proc/smp_stress`: `nucleos/rondas→cores/rounds`, `contador/esperado→counter/expected`,
+    `marcos_free→frames_free`, `sin_response→no_response`, `acusado/SIN ACUSE→acknowledged/NO-ACK`,
+    `resultado OK/FALLO→result OK/FAILED`, `nucleo…errores→core…errors`; consumidores en
+    `suite_packages.py` y `suite_threads.py`/`suite_languages.py` al mismo tiempo.
+  - Banners y salidas que lee el anfitrión: `[KEYS] listo→[KEYS] ready` (emisor `portix-bench`
+    y `interactive.py`, que además ahora casa `[KEYS-FAILURE]`), la orden `tcp` publica
+    `bytes trimmed=` y `PAWS drops=` (antes `bytes recortados=`, `descartes PAWS=`),
+    el banner de ABI `[ABI] syscall Linux sin traduccion nr=…→[ABI] syscall Linux untranslated nr=…`
+    con sus 14 lectores, `/proc/abi` publica `Untranslated syscalls seen :` y la cabecera de la
+    sonda B-2/C-5 usa `image=` y `deadline_vm_s=`.
+  - `/proc/disk_profile`: `ext2_superbloques→ext2_superblocks`,
+    `ext2_cycles_superbloques→ext2_cycles_superblocks`, `lect_calls/cycles(_metadata/_validate)→
+    read_cycles…` (emisor y `DISK_KEYS` de `portix-bench`); en el anfitrión,
+    `baseline_analysis.py` nombra los campos de `/sys/block` `read_ios/write_merged/…`.
+  - Contabilidad COW de `/proc/frames` (`[COW-REFCOUNT] frames traced/shared/refs/peak`,
+    `copies avoided (last owner)…`) con sus lectores (`suite_shell.py`, `serial_io.py`).
+  - Familia del fuzzer (T-225): banners de `portix-fuzz` (`seed=/seconds=/threads=/round=/rounds=`,
+    `[PORTIX-FUZZ-ROUND] … calls=`, `[PORTIX-FUZZ-STOP] kind=… round=… seed=… reproduce: …`,
+    `signal-11`/`exit-N`/`no-exit`/`unkillable`, `… rounds, … calls in … s without stops (seed …)`);
+    el pánico del núcleo publica `syscall: native|linux … (inside|exited)`; el driver
+    `fuzz_syscalls.py` (regexes, motivos `done/panic/hung/qemu-exited/timeout/no-pid1/no-stress`)
+    y su informe de la CI `fuzz-informe.json` (claves `minutes/rounds/calls/boots/stops/distinct`,
+    grupos `signature/kind/count/seed/round/log`); la batería clásica imprime
+    `[PORTIX-FUZZ-PASS] … calls: … invalid pointers … no panic` y `banners.json` lo describe en inglés.
+  - Arranque: `[HH] kernel in upper half: rip=` y `[HH-FAILURE] upper-half map inconsistent: rip=`
+    (emisor y `uefi_probe.py`); `single_core:` con los 7 motivos de `boot.rs` en inglés.
+  - Sondas del anfitrión que leían `/proc/smp`: `t015_sleep.rs` (`clock:`/`sleeps:`,
+    campos `short`, estadística `zeros=/shorts=`) y `t028_clock.rs` (`clock: ticks `);
+    el comprobador de la B-2/C-5 (`checks_b203.py`) exige la línea nueva y su gemelo de
+    evidencia histórica (`audit_evidence_b203.py`) conserva `registrados` a propósito; la sonda
+    B-2/C-5 firma su informe con `image=` y `result=`.
+
 - **Comprobador** (`scripts/code_order.py`): nuevo método `spanish_markers` dentro de `scan()`
   que mira rótulos entre corchetes, marcadores sin corchete, claves snake_case (entre comillas y
   sueltas), la marca `[full suite]` y los nombres `portix-os-*`; falla si alguno lleva palabra del
@@ -77,9 +131,16 @@ frontera de ABI a propósito (falla si vuelven); los nombres estándar de POSIX 
 ## 4. Prueba
 
 - En el anfitrión: `scripts/code_order.py` con el comprobador nuevo no encuentra nada, y
-  `scripts/test_code_order.py` pasa con sus 9 pruebas nuevas de rótulos, marcadores y claves.
-- En el anfitrión, el resto: `check_repo.py` en verde (933 pruebas, 29 omitidas a propósito;
+  `scripts/test_code_order.py` pasa con sus pruebas nuevas de rótulos, marcadores y claves.
+- En el anfitrión, el resto: `check_repo.py` en verde (937 pruebas, 7 omitidas a propósito;
   incluye `check_no_substrate` con 574 `NO-SUBSTRATE` con ticket, `no_false_banners`,
   `check_state` y `check_semantics`).
-- La compilación completa (`build.py --no-run`) en verde con el núcleo y el userland renombrados.
+- La compilación completa (`build.py --no-run`) en verde (5.ª compilación de la serie, con los
+  fusionados y la contabilidad de `/proc/smp` ya en inglés).
+- Local, en QEMU: las secciones que leen lo renombrado (todo el trozo *ecosystem* con la
+  conformancia POSIX donde viven los TEST 2934/4905, *rust-threads* con T-015/T-028/T-017/T-018,
+  y *languages* con T-014b, la orden `tcp` y `/proc/abi`) en verde.
+- La primera CI (`c147a23`) falló 26 por las dos clases de arriba (longitudes y fusionados);
+  quedó diagnosticada por clases y corregida antes de la certificación.
 - En la CI, con la suite completa: (a rellenar en la certificación)
+

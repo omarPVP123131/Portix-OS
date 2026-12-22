@@ -230,11 +230,11 @@ fn run_classic_suite() -> i32 {
     if rejected_faults == expected_ptr_rejections && rejected_ebadf == expected_fd_rejections && iterations == 10_000
         && huge_lengths_rejected && io_lengths_bounded && hole_faults
     {
-        println!("\n[PORTIX-FUZZ-PASS] {} llamadas: {}/{} punteros invalidos y {}/{} fd fuera de rango rechazados, sin panico",
+        println!("\n[PORTIX-FUZZ-PASS] {} calls: {}/{} invalid pointers and {}/{} out-of-range fds rejected, no panic",
                  iterations + expected_ptr_rejections + expected_fd_rejections, rejected_faults, expected_ptr_rejections, rejected_ebadf, expected_fd_rejections);
         0
     } else {
-        println!("\n[PORTIX-FUZZ-FAIL] rechazados {}/{} punteros invalidos y {}/{} fd fuera de rango",
+        println!("\n[PORTIX-FUZZ-FAIL] rejected {}/{} invalid pointers and {}/{} out-of-range fds",
                  rejected_faults, expected_ptr_rejections, rejected_ebadf, expected_fd_rejections);
         1
     }

@@ -177,7 +177,7 @@ pub(super) fn key_burst(n: usize) -> i32 {
 fn key_reader(n: usize) -> i32 {
     let mut cpu: u32 = u32::MAX;
     let _ = portix_rt::syscall::sys_getcpu(&mut cpu, core::ptr::null_mut(), core::ptr::null_mut());
-    println!("[KEYS] listo n={} cpu={}", n, cpu);
+    println!("[KEYS] ready n={} cpu={}", n, cpu);
     let mut received: Vec<u8> = Vec::with_capacity(n);
     let mut last = mono_ms();
     let mut extra = 0usize;

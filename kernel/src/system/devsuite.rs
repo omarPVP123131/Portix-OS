@@ -295,9 +295,9 @@ pub fn get_linux_coverage_report() -> String {
     out.push_str(&format!("    Sin traduccion (fallback nativo): {}\n", fallbacks));
     let missing = linux_fallback_numbers();
     if missing.is_empty() {
-        out.push_str("    Numeros sin traduccion vistos : (ninguno en esta sesion)\n");
+        out.push_str("    Untranslated syscalls seen : (none in this session)\n");
     } else {
-        out.push_str("    Numeros sin traduccion vistos :");
+        out.push_str("    Untranslated syscalls seen :");
         for m in missing.iter().take(24) {
             out.push_str(&format!(" {}", m));
         }

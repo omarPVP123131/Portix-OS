@@ -93,7 +93,7 @@ pub struct StressOptions {
     pub rounds: u64,
 }
 
-/// Motivo de una parada; se imprime como `tipo=...`.
+/// Motivo de una parada; se imprime como `kind=...`.
 #[derive(Clone, Copy)]
 enum StopKind {
     Signal(i32),
@@ -107,10 +107,10 @@ enum StopKind {
 impl core::fmt::Display for StopKind {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match *self {
-            StopKind::Signal(sig) => write!(f, "senal-{}", sig),
-            StopKind::ExitCode(code) => write!(f, "salida-{}", code),
-            StopKind::NoExit => write!(f, "no-termina"),
-            StopKind::Unkillable => write!(f, "inmortal"),
+            StopKind::Signal(sig) => write!(f, "signal-{}", sig),
+            StopKind::ExitCode(code) => write!(f, "exit-{}", code),
+            StopKind::NoExit => write!(f, "no-exit"),
+            StopKind::Unkillable => write!(f, "unkillable"),
             StopKind::ForkFailed(err) => write!(f, "fork{}", err),
             StopKind::WaitFailed(err) => write!(f, "waitpid{}", err),
         }
@@ -132,7 +132,7 @@ struct RoundResult {
 /// Ejecuta el estrés completo; devuelve el código de salida del programa.
 pub fn run(options: &StressOptions) -> i32 {
     println!(
-        "[PORTIX-FUZZ-STRESS] semilla={:#018x} segundos={} hilos={} ronda={}s rondas={}",
+        "[PORTIX-FUZZ-STRESS] seed={:#018x} seconds={} threads={} round={}s rounds={}",
         options.seed, options.secs, options.workers, options.round_secs, options.rounds
     );
     let start = sys_uptime();
@@ -148,7 +148,7 @@ pub fn run(options: &StressOptions) -> i32 {
             break;
         }
         println!(
-            "[PORTIX-FUZZ-ROUND] n={} semilla={:#018x} t={}s llamadas={}",
+            "[PORTIX-FUZZ-ROUND] n={} seed={:#018x} t={}s calls={}",
             round, seed, (sys_uptime() - start) / TICKS_PER_SECOND, total_calls
         );
         let result = run_one_round(seed, options);
@@ -156,7 +156,7 @@ pub fn run(options: &StressOptions) -> i32 {
         if let Some(kind) = result.stop {
             stops += 1;
             println!(
-                "[PORTIX-FUZZ-STOP] tipo={} ronda={} semilla={:#018x} reproducir: portix-fuzz --seed {:#x} --rounds 1 --round-secs {} --threads {}",
+                "[PORTIX-FUZZ-STOP] kind={} round={} seed={:#018x} reproduce: portix-fuzz --seed {:#x} --rounds 1 --round-secs {} --threads {}",
                 kind, round, seed, seed, options.round_secs, options.workers
             );
             if kind.is_fatal() {
@@ -169,13 +169,13 @@ pub fn run(options: &StressOptions) -> i32 {
     let elapsed = (sys_uptime() - start) / TICKS_PER_SECOND;
     if stops == 0 {
         println!(
-            "[PORTIX-FUZZ-STRESS-PASS] {} rondas, {} llamadas en {} s sin paradas (semilla {:#018x})",
+            "[PORTIX-FUZZ-STRESS-PASS] {} rounds, {} calls in {} s without stops (seed {:#018x})",
             round, total_calls, elapsed, options.seed
         );
         0
     } else {
         println!(
-            "[PORTIX-FUZZ-STRESS-FAIL] {} paradas en {} rondas, {} llamadas en {} s (semilla {:#018x})",
+            "[PORTIX-FUZZ-STRESS-FAIL] {} stops in {} rounds, {} calls in {} s (seed {:#018x})",
             stops, round, total_calls, elapsed, options.seed
         );
         1

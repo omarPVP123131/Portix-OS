@@ -721,13 +721,13 @@ pub(crate) fn run() {
         if portix_rt::syscall::sys_pipe(p.as_mut_ptr()) == 0 {
             let dup_res = portix_rt::dup2(p[0], 10);
             let _ = portix_rt::syscall::sys_close(p[0]);
-            let w = portix_rt::syscall::sys_write(p[1], b"DUP2-DATA".as_ptr(), 10);
+            let w = portix_rt::syscall::sys_write(p[1], b"DUP2-DATA".as_ptr(), 9);
             let mut buf = [0u8; 16];
             let r = portix_rt::syscall::sys_read(10, buf.as_mut_ptr(), 16);
             let _ = portix_rt::syscall::sys_close(p[1]);
             let _ = portix_rt::syscall::sys_close(10);
-            if dup_res == 10 && w == 10 && r == 10 && &buf[..10] == b"DUP2-DATA" {
-                println!("[TEST 2934] dup2 a fd 10: lee los 10 bytes de la tuberia tras cerrar el original verified");
+            if dup_res == 10 && w == 9 && r == 9 && &buf[..9] == b"DUP2-DATA" {
+                println!("[TEST 2934] dup2 a fd 10: lee los 9 bytes de la tuberia tras cerrar el original verified");
             } else {
                 println!("[TEST 2934] dup2 table failed: res={} w={} r={}", dup_res, w, r);
             }

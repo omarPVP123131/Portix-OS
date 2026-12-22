@@ -28,18 +28,18 @@ STRESS = FUZZ_SRC / "stress.rs"
 MAIN = FUZZ_SRC / "main.rs"
 
 SAMPLE_SERIAL = """\
-[PORTIX-FUZZ-STRESS] semilla=0x0000000000001234 segundos=60 hilos=4 ronda=3s rondas=0
-[PORTIX-FUZZ-ROUND] n=0 semilla=0x0000000000001234 t=0s llamadas=0
-[PORTIX-FUZZ-ROUND] n=1 semilla=0x1a2b3c4d5e6f7081 t=3s llamadas=81234
-[PORTIX-FUZZ-STOP] tipo=senal-11 ronda=1 semilla=0x1a2b3c4d5e6f7081 reproducir: portix-fuzz --seed 0x1a2b3c4d5e6f7081 --rounds 1 --round-secs 3 --threads 4
-[PORTIX-FUZZ-ROUND] n=2 semilla=0x00000000deadbeef t=7s llamadas=160000
+[PORTIX-FUZZ-STRESS] seed=0x0000000000001234 seconds=60 threads=4 round=3s rounds=0
+[PORTIX-FUZZ-ROUND] n=0 seed=0x0000000000001234 t=0s calls=0
+[PORTIX-FUZZ-ROUND] n=1 seed=0x1a2b3c4d5e6f7081 t=3s calls=81234
+[PORTIX-FUZZ-STOP] kind=signal-11 round=1 seed=0x1a2b3c4d5e6f7081 reproduce: portix-fuzz --seed 0x1a2b3c4d5e6f7081 --rounds 1 --round-secs 3 --threads 4
+[PORTIX-FUZZ-ROUND] n=2 seed=0x00000000deadbeef t=7s calls=160000
 """
 
 PANIC_TAIL = """
 === KERNEL PANIC ===
   at kernel/src/mem/paging.rs:812:9
   msg: PTE inesperada 0xffff800012345000
-  syscall: linux 11 pid=42 cpu=1 (dentro)
+  syscall: linux 11 pid=42 cpu=1 (inside)
 =====================
 PANIC RIP=0xffffffff80123456
 """
@@ -49,7 +49,7 @@ ALLOC_PANIC = """
 === KERNEL PANIC ===
   at /opt/rustup/toolchains/nightly-2026-12-15-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:698:9
   msg: memory allocation of 34359738368 bytes (aligned to 1 byte) failed
-  syscall: nativa 124 pid=42 cpu=0 (dentro)
+  syscall: native 124 pid=42 cpu=0 (inside)
 =====================
 """
 
@@ -67,17 +67,17 @@ class SerialParsingTest(unittest.TestCase):
     def test_userland_stops_keep_kind_round_and_seed(self):
         stops = fuzz_syscalls.userland_stops(SAMPLE_SERIAL, "build/logs/fuzz-0.log", 0)
         self.assertEqual(len(stops), 1)
-        self.assertEqual((stops[0].kind, stops[0].round, stops[0].seed), ("senal-11", 1, "0x1a2b3c4d5e6f7081"))
-        self.assertEqual(stops[0].signature, "portix-fuzz: senal-11")
+        self.assertEqual((stops[0].kind, stops[0].round, stops[0].seed), ("signal-11", 1, "0x1a2b3c4d5e6f7081"))
+        self.assertEqual(stops[0].signature, "portix-fuzz: signal-11")
 
     def test_last_round_is_the_one_in_progress(self):
         self.assertEqual(fuzz_syscalls.last_round(SAMPLE_SERIAL), (2, "0x00000000deadbeef"))
         self.assertIsNone(fuzz_syscalls.last_round("sin rondas"))
 
     def test_kernel_panic_is_a_stop_with_the_running_round_seed(self):
-        result = fuzz_syscalls.BootResult(boot=1, seed="0x1", log="build/logs/fuzz-1.log", outcome="panico")
+        result = fuzz_syscalls.BootResult(boot=1, seed="0x1", log="build/logs/fuzz-1.log", outcome="panic")
         fuzz_syscalls.record_stops(result, SAMPLE_SERIAL + PANIC_TAIL)
-        kernel = [s for s in result.stops if s.kind == "panico"]
+        kernel = [s for s in result.stops if s.kind == "panic"]
         self.assertEqual(len(kernel), 1)
         self.assertEqual((kernel[0].seed, kernel[0].round), ("0x00000000deadbeef", 2))
         self.assertEqual(kernel[0].signature, "=== KERNEL PANIC === at kernel/src/mem/paging.rs:812:9 | "
@@ -89,21 +89,21 @@ class SerialParsingTest(unittest.TestCase):
         first = fuzz_syscalls.failure_signature(PANIC_TAIL, "=== KERNEL PANIC ===")
         second = fuzz_syscalls.failure_signature(other, "=== KERNEL PANIC ===")
         self.assertEqual(first, second)
-        stops = [fuzz_syscalls.Stop("panico", first, "0x1", 0, "a.log", 0),
-                 fuzz_syscalls.Stop("panico", second, "0x2", 3, "b.log", 1),
-                 fuzz_syscalls.Stop("senal-11", "portix-fuzz: senal-11", "0x3", 1, "a.log", 0)]
+        stops = [fuzz_syscalls.Stop("panic", first, "0x1", 0, "a.log", 0),
+                 fuzz_syscalls.Stop("panic", second, "0x2", 3, "b.log", 1),
+                 fuzz_syscalls.Stop("signal-11", "portix-fuzz: signal-11", "0x3", 1, "a.log", 0)]
         groups = fuzz_syscalls.group_by_signature(stops)
-        self.assertEqual([(g["veces"], g["semilla"]) for g in groups], [(2, "0x1"), (1, "0x3")])
+        self.assertEqual([(g["count"], g["seed"]) for g in groups], [(2, "0x1"), (1, "0x3")])
 
     def test_allocation_panics_group_by_syscall_not_by_size_or_toolchain(self):
         marker = "=== KERNEL PANIC ==="
         first = fuzz_syscalls.failure_signature(ALLOC_PANIC, marker)
         self.assertEqual(first, f"{marker} at rust/library/alloc/src/alloc.rs:698:9 | "
-                                "msg: memory allocation of N bytes (aligned to N byte) failed | syscall nativa 124")
+                                "msg: memory allocation of N bytes (aligned to N byte) failed | syscall native 124")
         other_size_and_ci = ALLOC_PANIC.replace("34359738368", "21206401085").replace(
             "/opt/rustup/toolchains/nightly-2026-12-15-x86_64-unknown-linux-gnu", "/home/runner/.rustup/toolchains/x")
         self.assertEqual(fuzz_syscalls.failure_signature(other_size_and_ci, marker), first)
-        other_call = ALLOC_PANIC.replace("nativa 124", "linux 318")
+        other_call = ALLOC_PANIC.replace("native 124", "linux 318")
         self.assertNotEqual(fuzz_syscalls.failure_signature(other_call, marker), first)
 
     def test_kernel_exception_signature_keeps_reason_and_rip_only(self):
@@ -113,13 +113,13 @@ class SerialParsingTest(unittest.TestCase):
                          "[EXCEPTION-K] page_fault RIP=0xffffffff8012abcd")
 
     def test_hang_without_kernel_marker_uses_outcome_as_signature(self):
-        result = fuzz_syscalls.BootResult(boot=0, seed="0x1", log="l", outcome="colgado")
+        result = fuzz_syscalls.BootResult(boot=0, seed="0x1", log="l", outcome="hung")
         fuzz_syscalls.record_stops(result, SAMPLE_SERIAL)
-        self.assertEqual([(s.kind, s.signature) for s in result.stops][-1], ("colgado", "colgado"))
+        self.assertEqual([(s.kind, s.signature) for s in result.stops][-1], ("hung", "hung"))
 
     def test_totals_come_from_the_final_line(self):
-        result = fuzz_syscalls.BootResult(boot=0, seed="0x1", log="l", outcome="fin")
-        done = SAMPLE_SERIAL + "[PORTIX-FUZZ-STRESS-FAIL] 1 paradas en 20 rondas, 999 llamadas en 60 s (semilla 0x1)\n"
+        result = fuzz_syscalls.BootResult(boot=0, seed="0x1", log="l", outcome="done")
+        done = SAMPLE_SERIAL + "[PORTIX-FUZZ-STRESS-FAIL] 1 stops in 20 rounds, 999 calls in 60 s (seed 0x1)\n"
         fuzz_syscalls.record_stops(result, done)
         self.assertEqual((result.rounds, result.calls, len(result.stops)), (20, 999, 1))
 

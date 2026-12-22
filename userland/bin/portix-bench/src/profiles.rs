@@ -9,12 +9,12 @@ use super::*;
 const DISK_KEYS: [&str; 34] = [
     "tsc_hz", "ext2_writes", "ext2_cycles_write", "ext2_cycles_alloc", "ext2_cycles_truncate",
     "ext2_flushes_batch", "ext2_blocks_flushes", "ext2_spans", "ext2_cycles_flush_batch",
-    "ext2_cycles_spans_disk", "ext2_superbloques", "ext2_cycles_superbloques", "ext2_flushes",
+    "ext2_cycles_spans_disk", "ext2_superblocks", "ext2_cycles_superblocks", "ext2_flushes",
     "ext2_cycles_flush", "ata_commands_write", "ata_sectors_written", "ata_commands_read",
     "ata_sectors_read", "ata_cycles_command", "ata_cycles_wait", "ata_polls", "ata_flushes_cache",
     "ata_cycles_flush_cache",
     // 23..: lectura (sys_read y ext2)
-    "lect_calls", "lect_cycles", "lect_cycles_metadata", "lect_cycles_validate",
+    "read_calls", "read_cycles", "read_cycles_metadata", "read_cycles_validate",
     "ext2_reads", "ext2_cycles_read", "ext2_cycles_read_resolve", "ext2_cycles_read_map",
     "ext2_cycles_read_span", "ext2_cycles_read_blocks",
     // 33: bloques copiados de la caché por el camino agrupado

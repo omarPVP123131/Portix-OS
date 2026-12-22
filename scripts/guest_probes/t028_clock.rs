@@ -21,7 +21,7 @@ use std::time::Duration;
 fn ticks() -> Option<u64> {
     let s = std::fs::read_to_string("/proc/smp").ok()?;
     for l in s.lines() {
-        if let Some(rest) = l.strip_prefix("reloj: ticks ") {
+        if let Some(rest) = l.strip_prefix("clock: ticks ") {
             return rest.split_whitespace().next()?.parse().ok();
         }
     }
@@ -31,7 +31,7 @@ fn ticks() -> Option<u64> {
 fn main() {
     let mode = std::env::args().nth(1).unwrap_or_else(|| String::from("base"));
     let Some(t0) = ticks() else {
-        println!("[T028-FAIL] /proc/smp no publica la linea `reloj: ticks` (instrumentacion ausente)");
+        println!("[T028-FAIL] /proc/smp no publica la linea `clock: ticks` (instrumentacion ausente)");
         std::process::exit(1);
     };
     match mode.as_str() {

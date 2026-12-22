@@ -48,9 +48,9 @@ def analyze_info(text):
 
 _RE_KEY_VALUE = re.compile(r"^([a-z][a-z0-9_]*) (\d+)\r*$", re.M)
 # Campos de /sys/block/<dev>/stat (Documentation/block/stat.rst; 17 desde Linux 5.5).
-FIELDS_STAT_BLOCK = ("lect_ios", "lect_fusiones", "lect_sectors", "lect_ms", "wr_ios", "wr_fusiones",
-                      "wr_sectors", "wr_ms", "in_flight", "io_ms", "queue_ms", "desc_ios", "desc_fusiones",
-                      "desc_sectors", "desc_ms", "flushes", "flushes_ms")
+FIELDS_STAT_BLOCK = ("read_ios", "read_merged", "read_sectors", "read_ms", "write_ios", "write_merged",
+                      "write_sectors", "write_ms", "in_flight", "io_ms", "queue_ms", "discard_ios", "discard_merged",
+                      "discard_sectors", "discard_ms", "flushes", "flushes_ms")
 
 
 def analyze_profile_disk(text):
@@ -146,8 +146,8 @@ def disk_by_cycle(r):
             return None
         return {"cycles": cycles, "cycle_ms": cycle_ms, "flushes": d["flushes"] / cycles,
                 "flush_ms": d["flushes_ms"] / cycles,
-                "written_mib": d["wr_sectors"] * 512 / 2**20 / cycles, "commands": d["wr_ios"] / cycles,
-                "write_ms": d["wr_ms"] / cycles}
+                "written_mib": d["write_sectors"] * 512 / 2**20 / cycles, "commands": d["write_ios"] / cycles,
+                "write_ms": d["write_ms"] / cycles}
     return None
 
 

@@ -235,7 +235,7 @@ fn verify_upper_half() {
         && translated == Some(main_pa)
         && table_ok;
     { let _line = crate::drivers::serial::block(); // [2.2.0] una sola linea en la serie
-        drivers::serial::write_str(if ok { "[HH] nucleo en mitad superior: rip=" } else { "[HH-FAILURE] mapa de la mitad superior incoherente: rip=" });
+        drivers::serial::write_str(if ok { "[HH] kernel in upper half: rip=" } else { "[HH-FAILURE] upper-half map inconsistent: rip=" });
         drivers::serial::write_hex(rip);
         drivers::serial::write_str(" rsp=");
         drivers::serial::write_hex(rsp);

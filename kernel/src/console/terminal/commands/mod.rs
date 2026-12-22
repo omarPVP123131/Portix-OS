@@ -338,7 +338,7 @@ pub fn dispatch(
             for i in 1..crate::arch::smp::MAX_CORES {
                 let nu = &crate::arch::smp::CORES[i];
                 if !nu.online.load(core::sync::atomic::Ordering::SeqCst) { continue; }
-                extra.push_str(&alloc::format!(" nucleo{}: arrancados={} laps_idle={}", i,
+                extra.push_str(&alloc::format!(" core{}: started={} laps_idle={}", i,
                     nu.processes_started.load(core::sync::atomic::Ordering::SeqCst),
                     nu.idle_iterations.load(core::sync::atomic::Ordering::SeqCst)));
             }
@@ -404,9 +404,9 @@ pub fn dispatch(
             let l = alloc::format!("[TCP-SACK] fuera de orden guardados={} huecos cerrados={} ACK con SACK enviados={} recibidos={} retransmisiones selectivas={} segmentos confirmados por SACK={}", sk[0], sk[1], sk[2], sk[3], sk[4], sk[5]);
             t.write_line(&l, LineColor::Success);
             let r7 = crate::net::tcp::tcp_rfc7323_stats();
-            let l = alloc::format!("[TCP-7323] escalado de ventana: factor local 2^{} (bufer {} KiB), conexiones con WS={} con marcas de tiempo={} muestras RTT por TSecr={} descartes PAWS={}", crate::net::tcp::RCV_WSCALE, crate::net::tcp::RX_BUF_LIMIT / 1024, r7[0], r7[1], r7[2], r7[3]);
+            let l = alloc::format!("[TCP-7323] escalado de ventana: factor local 2^{} (bufer {} KiB), conexiones con WS={} con marcas de tiempo={} muestras RTT por TSecr={} PAWS drops={}", crate::net::tcp::RCV_WSCALE, crate::net::tcp::RX_BUF_LIMIT / 1024, r7[0], r7[1], r7[2], r7[3]);
             t.write_line(&l, LineColor::Success);
-            let l = alloc::format!("[TCP-RWND] bufer de recepcion={} KiB por conexion; ventanas cero anunciadas={} actualizaciones de ventana={} bytes recortados={}", crate::net::tcp::RX_BUF_LIMIT / 1024, w0, wupd, wdrop);
+            let l = alloc::format!("[TCP-RWND] bufer de recepcion={} KiB por conexion; ventanas cero anunciadas={} actualizaciones de ventana={} bytes trimmed={}", crate::net::tcp::RX_BUF_LIMIT / 1024, w0, wupd, wdrop);
             t.write_line(&l, LineColor::Success);
         }
         b"ping" => {

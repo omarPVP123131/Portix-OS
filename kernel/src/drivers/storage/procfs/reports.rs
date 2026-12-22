@@ -135,15 +135,15 @@ pub(super) fn exec_profile() -> String {
     for (i, f) in p::BUCKETS.iter().enumerate() {
         s.push_str(&format!("tramo_{}_n {}\ntramo_{}_ciclos {}\n", f, p::BUCKET_N[i].load(Relaxed), f, p::BUCKET_CYCLES[i].load(Relaxed)));
     }
-    s.push_str(&format!("failures_page {}\nfallos_page_cycles {}\n", p::PAGE_FAULTS.load(Relaxed), p::PAGE_FAULT_CYCLES.load(Relaxed)));
+    s.push_str(&format!("failures_page {}\nfailures_page_cycles {}\n", p::PAGE_FAULTS.load(Relaxed), p::PAGE_FAULT_CYCLES.load(Relaxed)));
     s.push_str(&format!("symbols_reused {}\n", crate::system::symbols::REUSED_TOTAL.load(Relaxed)));
-    s.push_str(&format!("images_hits {}\nimagenes_failures {}\n",
+    s.push_str(&format!("images_hits {}\nimages_failures {}\n",
         crate::elf::images::HITS.load(Relaxed), crate::elf::images::MISSES.load(Relaxed)));
     s.push_str(&format!("fork_calls {}\n", p::FORKS.load(Relaxed)));
     s.push_str(&format!("fork_cycles {}\n", p::FORK_CYCLES.load(Relaxed)));
     s.push_str(&format!("output_liberaciones {}\n", p::EXITS.load(Relaxed)));
     s.push_str(&format!("output_cycles_release {}\n", p::EXIT_RELEASE_CYCLES.load(Relaxed)));
-    s.push_str(&format!("life_sys_n {}\nvida_sys_cycles {}\nvida_bkl_cycles {}\nvida_output_n {}\nvida_output_cycles {}\n",
+    s.push_str(&format!("life_sys_n {}\nlife_sys_cycles {}\nlife_bkl_cycles {}\nlife_output_n {}\nlife_output_cycles {}\n",
         p::LIFE_SYS_N.load(Relaxed), p::LIFE_SYS_CYCLES.load(Relaxed), p::LIFE_BKL_CYCLES.load(Relaxed),
         p::LIFE_EXIT_N.load(Relaxed), p::LIFE_EXIT_CYCLES.load(Relaxed)));
     // Syscalls hechas dentro de la "vida" de un programa: `life_sc <num> <n> <ciclos>`.
@@ -171,14 +171,14 @@ pub(super) fn disk_profile() -> String {
         ("ext2_spans", e::SPANS.load(Relaxed)),
         ("ext2_cycles_flush_batch", e::BATCH_FLUSH_CYCLES.load(Relaxed)),
         ("ext2_cycles_spans_disk", e::DISK_SPAN_CYCLES.load(Relaxed)),
-        ("ext2_superbloques", e::SUPERBLOQUES.load(Relaxed)),
-        ("ext2_cycles_superbloques", e::SUPERBLOCK_CYCLES.load(Relaxed)),
+        ("ext2_superblocks", e::SUPERBLOQUES.load(Relaxed)),
+        ("ext2_cycles_superblocks", e::SUPERBLOCK_CYCLES.load(Relaxed)),
         ("ext2_flushes", e::FLUSHES.load(Relaxed)),
         ("ext2_cycles_flush", e::FLUSH_CYCLES.load(Relaxed)),
-        ("lect_calls", e::READ_CALLS.load(Relaxed)),
-        ("lect_cycles", e::READ_CALL_CYCLES.load(Relaxed)),
-        ("lect_cycles_metadata", e::READ_METADATA_CYCLES.load(Relaxed)),
-        ("lect_cycles_validate", e::READ_VALIDATE_CYCLES.load(Relaxed)),
+        ("read_calls", e::READ_CALLS.load(Relaxed)),
+        ("read_cycles", e::READ_CALL_CYCLES.load(Relaxed)),
+        ("read_cycles_metadata", e::READ_METADATA_CYCLES.load(Relaxed)),
+        ("read_cycles_validate", e::READ_VALIDATE_CYCLES.load(Relaxed)),
         ("ext2_reads", e::READS.load(Relaxed)),
         ("ext2_cycles_read", e::READ_CYCLES.load(Relaxed)),
         ("ext2_cycles_read_resolve", e::READ_RESOLVE_CYCLES.load(Relaxed)),

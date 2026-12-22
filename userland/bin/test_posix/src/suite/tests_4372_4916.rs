@@ -319,8 +319,8 @@ pub(crate) fn run() {
         let path = "/tmp/mmap_off.dat";
         let mut img = alloc::vec![0u8; 8192 + 64];
         for (i, b) in img.iter_mut().enumerate() { *b = (i % 251) as u8; }
-        img[4096..4096 + 8].copy_from_slice(b"PAGE-2");
-        img[8192..8192 + 8].copy_from_slice(b"PAGE-3");
+        img[4096..4096 + 6].copy_from_slice(b"PAGE-2");
+        img[8192..8192 + 6].copy_from_slice(b"PAGE-3");
         let ok_written = if let Ok(f) = portix_rt::File::open(path, portix_rt::O_CREAT | portix_rt::O_RDWR | portix_rt::O_TRUNC) {
             f.write(&img).map(|n| n == img.len()).unwrap_or(false)
         } else { false };
@@ -333,10 +333,10 @@ pub(crate) fn run() {
                 let pa = unsafe { core::slice::from_raw_parts(a as *const u8, 4096) };
                 let pb = unsafe { core::slice::from_raw_parts(b as *const u8, 4096) };
                 let tail_zero = pb[64..].iter().all(|&x| x == 0);
-                if &pa[..8] == b"PAGE-2" && pa[8..] == img[4096 + 8..8192] && &pb[..8] == b"PAGE-3" && tail_zero {
-                    println!("[TEST 4905] mmap con offset verificado: off=4096 -> 'PAGE-2' (4088 bytes iguales), off=8192 -> 'PAGE-3' y cola a cero");
+                if &pa[..6] == b"PAGE-2" && pa[6..] == img[4096 + 6..8192] && &pb[..6] == b"PAGE-3" && tail_zero {
+                    println!("[TEST 4905] mmap con offset verificado: off=4096 -> 'PAGE-2' (4090 bytes iguales), off=8192 -> 'PAGE-3' y cola a cero");
                 } else {
-                    println!("[TEST 4905] mmap con offset fallido: pa={:?} pb={:?} queue_zero={}", &pa[..8], &pb[..8], tail_zero);
+                    println!("[TEST 4905] mmap con offset fallido: pa={:?} pb={:?} queue_zero={}", &pa[..6], &pb[..6], tail_zero);
                 }
                 let _ = portix_rt::syscall::sys_munmap(a as usize, 4096);
                 let _ = portix_rt::syscall::sys_munmap(b as usize, 4096);

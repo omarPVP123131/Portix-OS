@@ -150,7 +150,7 @@ class PackageSuiteMixin:
         else:
             self.check_pattern("cores_planificables: 1", "T-025 E1: con `smp off` nproc vuelve a 1, sin mentir", start_idx=idx_smp, timeout=2.0)
         if n_smp >= 2:
-            self.check_pattern("nucleo 1 apic 1 visto 1 online", "T-025: el AP 1 leyo su propio APIC ID (1) de su LAPIC", start_idx=idx_smp, timeout=2.0)
+            self.check_pattern("core 1 apic 1 seen 1 online", "T-025: el AP 1 leyo su propio APIC ID (1) de su LAPIC", start_idx=idx_smp, timeout=2.0)
             self.check_pattern("ipi_test 1 -> 2 OK", "T-025: IPI 0xF0 atendida por el AP (contador 1 -> 2)", start_idx=idx_smp, timeout=2.0)
             idx_smp2 = self.get_log_len()
             self.execute_and_verify("cat /proc/smp", "ipi_test 2 -> 3 OK", "T-025: segunda IPI, el contador del AP avanza otra vez (2 -> 3)", timeout=5.0)
@@ -163,23 +163,23 @@ class PackageSuiteMixin:
                 # si hay una IPI realmente sin respuesta (ipi_test ... FALLO),
                 # un tr de AP incorrecto o si no llegó la salida.
                 import re as _re
-                bad_ipi = _re.search(r"ipi_test \d+ -> \d+ FALLO", chunk) is not None
-                bad_frame = _re.search(r" tr 0x[0-9a-f]+ FALLO", chunk) is not None
+                bad_ipi = _re.search(r"ipi_test \d+ -> \d+ FAIL", chunk) is not None
+                bad_frame = _re.search(r" tr 0x[0-9a-f]+ FAIL", chunk) is not None
                 fail = bad_ipi or bad_frame or ("cores_online" not in chunk)
                 label_f = "T-025: ninguna IPI sin respuesta (sin FALLO en /proc/smp)"
                 self.results[label_f] = not fail
                 print(f"  {GREEN}✓{RESET} {label_f:42} [PASS]" if not fail else f"  {RED}✗{RESET} {label_f:42} [FAIL]")
         else:
-            self.check_pattern("un_kernel: la MADT solo lista un procesador", "T-025: con una sola LAPIC el nucleo lo declara (sin inventar nucleos)", start_idx=idx_smp, timeout=2.0)
+            self.check_pattern("single_core: the MADT lists only one processor", "T-025: con una sola LAPIC el nucleo lo declara (sin inventar nucleos)", start_idx=idx_smp, timeout=2.0)
         # [T-025 E2] Estrés concurrente real de los cerrojos del núcleo: todos los núcleos en línea
         # (AP + BSP a la vez) asignan/firman/liberan marcos y bloques del montículo y pelean por un
         # contador bajo Spinlock; después TLB shootdown con acuse. Sin cerrojo el contador sale corto
         # (comprobado: 8247 de 16000 -> FALLO).
         idx_e2 = self.get_log_len()
-        self.execute_and_verify("cat /proc/smp_stress", "resultado: OK", f"T-025 E2: estres concurrente en {n_smp} nucleos sin invariante rota (marcos, monticulo, contador, TLB)", timeout=30.0)
-        self.check_pattern(f"nucleos: {n_smp} rondas: 4000", f"T-025 E2: participaron los {n_smp} nucleos en linea", start_idx=idx_e2, timeout=2.0)
-        self.check_pattern(f"contador: {4000*n_smp} esperado: {4000*n_smp}", "T-025 E2: contador bajo cerrojo exacto (ningun incremento perdido entre nucleos)", start_idx=idx_e2, timeout=2.0)
-        self.check_pattern("tlb_shootdown: acusado", "T-025 E2: TLB shootdown por IPI 0xF1 acusado por todos los AP", start_idx=idx_e2, timeout=2.0)
+        self.execute_and_verify("cat /proc/smp_stress", "result: OK", f"T-025 E2: estres concurrente en {n_smp} nucleos sin invariante rota (marcos, monticulo, contador, TLB)", timeout=30.0)
+        self.check_pattern(f"cores: {n_smp} rounds: 4000", f"T-025 E2: participaron los {n_smp} nucleos en linea", start_idx=idx_e2, timeout=2.0)
+        self.check_pattern(f"counter: {4000*n_smp} expected: {4000*n_smp}", "T-025 E2: contador bajo cerrojo exacto (ningun incremento perdido entre nucleos)", start_idx=idx_e2, timeout=2.0)
+        self.check_pattern("tlb_shootdown: acknowledged", "T-025 E2: TLB shootdown por IPI 0xF1 acusado por todos los AP", start_idx=idx_e2, timeout=2.0)
         # [T-025 E3a] GS por CPU: `percpu::actual()` cuenta cada lectura con un GS que no apunta a ningún
         # bloque PerCpu tras instalarlo (entrada desde Ring 3 sin swapgs, salida sin deshacerlo, IRQ en la
         # ventana swapgs..iretq). Debe ser 0 aquí y al final de la suite (comprobado: sin `cli` en
@@ -195,14 +195,14 @@ class PackageSuiteMixin:
             import re as _re
             with self.log_lock:
                 chunk = self.log[idx_e3b:]
-            lines = [l for l in chunk.splitlines() if l.startswith("nucleo ") and " tss 0x" in l]
+            lines = [l for l in chunk.splitlines() if l.startswith("core ") and " tss 0x" in l]
             aps = [l for l in lines if " online " in l]
             tss = [_re.search(r" tss (0x[0-9a-f]+)", l).group(1) for l in lines if _re.search(r" tss (0x[0-9a-f]+)", l)]
             ok_tr = len(aps) == n_smp - 1 and all(" tr 0x28 OK" in l for l in aps)
             ok_tss = len(tss) == n_smp and len(set(tss)) == n_smp
-            ok_clock = len(aps) == n_smp - 1 and all(" reloj OK" in l for l in aps) and not any(" reloj FALLO" in l for l in aps)
+            ok_clock = len(aps) == n_smp - 1 and all(" clock OK" in l for l in aps) and not any(" clock drift" in l for l in aps)
             if n_smp < 2:
-                ok_tr = ok_clock = ("nucleo 0 apic" in chunk); ok_tss = len(tss) == 1
+                ok_tr = ok_clock = ("core 0 apic" in chunk); ok_tss = len(tss) == 1
             for lab, ok in ((f"T-025 E3b: cada AP tiene su TSS cargada (`str` ejecutado en el AP = 0x28) [{len(aps)} AP]", ok_tr),
                             (f"T-025 E3b: {n_smp} TSS distintas, una por CPU (direcciones diferentes en /proc/smp)", ok_tss),
                             ("T-025 E3b: temporizador LAPIC de cada AP a 100 Hz frente al PIT del BSP (reloj OK, tolerancia 15 %)", ok_clock)):
@@ -251,7 +251,7 @@ class PackageSuiteMixin:
             self.execute_and_verify("smp", "arrancados=", "T-025 E3c: el AP contabiliza procesos arrancados desde su bucle ocioso", timeout=5.0)
             if self._section_active():
                 with self.log_lock: tro = self.log[idx_p1:]
-                m = _re.search(r"nucleo1: arrancados=(\d+) laps_idle=(\d+)", tro)
+                m = _re.search(r"core1: started=(\d+) laps_idle=(\d+)", tro)
                 lab = "T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0)"
                 oka = m is not None and int(m.group(1)) >= 1 and int(m.group(2)) >= 1
                 self.results[lab] = oka; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] ({m.group(0) if m else '?'})" if oka else f"  {RED}✗{RESET} {lab:42} [FAIL] ({m.group(0) if m else '?'})")
@@ -280,7 +280,7 @@ class PackageSuiteMixin:
             # `sti; hlt; cli` de `ipv6::ping6_rtt`, no en un tramo `cli`).
             _md = _re.search(r"irq0_gap_inside: (\S+) irq0_gap_window_us: (\d+)", _tr)
             _inside = _md.group(1) if _md else "without_measure"
-            _vent = _re.search(r"windows_if0: abiertas (\d+) worst_us (\d+) pid (\d+) abi (\w+) nr (\d+)", _tr)
+            _vent = _re.search(r"windows_if0: open (\d+) worst_us (\d+) pid (\d+) abi (\w+) nr (\d+)", _tr)
             if _vent: print(f"    [T-026] ventanas IF=0: abiertas={_vent.group(1)} worst_us={_vent.group(2)} pid={_vent.group(3)} abi={_vent.group(4)} nr={_vent.group(5)}")
             print(f"    [T-026] atribucion del peor hueco: inside_if0={_inside}" + (" (externo: el BSP no retenia IF=0)" if _inside == "0" else ""))
             lab = "T-026: el BSP no retiene IF=0 mas de 200 ms (huecos con inside_if0=0 se informan como del anfitrion)"
@@ -436,7 +436,7 @@ class PackageSuiteMixin:
         self.check_pattern("T003 enlazado: 18600 bytes", "T-003: collect2/ld enlazan el ejecutable dinamico (18600 bytes)", start_idx=idx_t003, timeout=2.0)
         self.check_pattern("[TCC-RUN] fib(20)=6765 strlen=6 argc=4", "T-003: el binario compilado por gcc corre via ld-musl e imprime", start_idx=idx_t003, timeout=2.0)
         self.check_pattern("T003 estatico OK", "T-003: gcc -static enlaza contra libc.a de musl-dev y el estatico corre", start_idx=idx_t003, timeout=2.0)
-        _no_abi = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t003:]
+        _no_abi = "[ABI] syscall Linux untranslated" not in self.log[idx_t003:]
         _lbl_abi = "T-003: ninguna syscall Linux sin traducir durante la compilacion (readv/umask/getrusage incluidas)"
         print(f"  {GREEN}✓{RESET} {_lbl_abi:42} [PASS]" if _no_abi else f"  {RED}✗{RESET} {_lbl_abi:42} [FAIL]")
         self.results[_lbl_abi] = _no_abi

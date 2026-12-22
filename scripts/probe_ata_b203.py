@@ -142,9 +142,9 @@ def pass_no(image, output, deadline, trace=None):
                 ok = False
                 detail += "; traza alternativa no cubrió el reset primario"
         duration = time.monotonic() - start
-        header = (f"imagen={image}\nqemu={cmd}\nplazo_vm_s={deadline:g}\n"
+        header = (f"image={image}\nqemu={cmd}\ndeadline_vm_s={deadline:g}\n"
                     f"trace_alternative_activated={enabled_trace} desactivada={disabled_trace}\n"
-                    f"duration_total_s={duration:.2f}\nresultado={'PASS' if ok else 'FAIL'}\n"
+                    f"duration_total_s={duration:.2f}\nresult={'PASS' if ok else 'FAIL'}\n"
                     f"detalle={detail}\n--- SERIE ---\n")
         with output.open("x", encoding="utf8") as f:
             f.write(header + serial)

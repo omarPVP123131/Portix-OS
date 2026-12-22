@@ -41,7 +41,7 @@ class LanguageSuiteMixin:
         self.check_pattern("T006-8: ok", "C++: thread_local con constructor/destructor: tid distinto por hilo", start_idx=idx_t006, timeout=2.0)
         self.check_pattern("[t006] destructor thread_local en tid=", "C++: los destructores thread_local corren al terminar cada hilo", start_idx=idx_t006, timeout=2.0)
         _lbl_t006_abi = "C++: ninguna syscall Linux sin traducir durante el programa C++"
-        _no_abi_t006 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t006:]
+        _no_abi_t006 = "[ABI] syscall Linux untranslated" not in self.log[idx_t006:]
         self.results[_lbl_t006_abi] = _no_abi_t006
         print(f"  {GREEN}✓{RESET} {_lbl_t006_abi} [PASS]" if _no_abi_t006 else f"  {RED}✗{RESET} {_lbl_t006_abi} [FAIL]")
         self.execute_and_verify("run /bin/true", "name='/bin/true' code=0", "C++: la consola vuelve y lanza otro proceso tras el programa C++ con hilos")
@@ -75,7 +75,7 @@ class LanguageSuiteMixin:
         self.check_pattern("T007-8: ok", "Rust: thread_local! con Drop por hilo y nombres de hilo (PR_SET_NAME)", start_idx=idx_t007, timeout=2.0)
         self.check_pattern("panicked at", "Rust: el mensaje de panic del hilo sale por stderr del invitado", start_idx=idx_t007, timeout=2.0)
         _lbl_t007_abi = "Rust: ninguna syscall Linux sin traducir durante el programa Rust"
-        _no_abi_t007 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t007:]
+        _no_abi_t007 = "[ABI] syscall Linux untranslated" not in self.log[idx_t007:]
         self.results[_lbl_t007_abi] = _no_abi_t007
         print(f"  {GREEN}✓{RESET} {_lbl_t007_abi} [PASS]" if _no_abi_t007 else f"  {RED}✗{RESET} {_lbl_t007_abi} [FAIL]")
         self.execute_and_verify("run /bin/true", "name='/bin/true' code=0", "Rust: la consola vuelve y lanza otro proceso tras el programa Rust con hilos")
@@ -108,7 +108,7 @@ class LanguageSuiteMixin:
         self.check_pattern("T008-6: ok", "nasm: nanosleep(100 ms) medido con clock_gettime(CLOCK_MONOTONIC)", start_idx=idx_t008_run, timeout=2.0)
         self.execute_and_verify("run cat /usr/local/t008.txt", "Portix ABI desnuda desde nasm: 0123456789", "nasm: el fichero escrito por syscalls crudas persiste en ext2 y lo lee otro proceso")
         _lbl_t008_abi = "nasm: ninguna syscall Linux sin traducir durante el programa en ensamblador"
-        _no_abi_t008 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t008:]
+        _no_abi_t008 = "[ABI] syscall Linux untranslated" not in self.log[idx_t008:]
         self.results[_lbl_t008_abi] = _no_abi_t008
         print(f"  {GREEN}✓{RESET} {_lbl_t008_abi} [PASS]" if _no_abi_t008 else f"  {RED}✗{RESET} {_lbl_t008_abi} [FAIL]")
 
@@ -148,7 +148,7 @@ class LanguageSuiteMixin:
         self.check_pattern("T009-7: ok", "Python: signal.setitimer -> SIGALRM entregada al hilo principal con otro hilo ocupado", start_idx=idx_t009b, timeout=2.0)
         self.check_pattern("T009-8: ok", "Python: json y excepcion capturada dentro de un hilo", start_idx=idx_t009b, timeout=2.0)
         _lbl_t009_abi = "Python: ninguna syscall Linux sin traducir durante el script"
-        _no_abi_t009 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t009b:]
+        _no_abi_t009 = "[ABI] syscall Linux untranslated" not in self.log[idx_t009b:]
         self.results[_lbl_t009_abi] = _no_abi_t009
         print(f"  {GREEN}✓{RESET} {_lbl_t009_abi} [PASS]" if _no_abi_t009 else f"  {RED}✗{RESET} {_lbl_t009_abi} [FAIL]")
         self.execute_and_verify("run /usr/bin/python3 -c print(sum(range(1,1001)))", "500500", "Python: python3 -c de una linea (otro proceso tras la sonda)", timeout=30.0)
@@ -221,7 +221,7 @@ class LanguageSuiteMixin:
         self.check_pattern("T010-7: ok", "Java: sort de 100000 enteros, 128 MB de basura recogida por el GC, String.format", start_idx=idx_t010b, timeout=2.0)
         self.check_pattern("T010-8: ok", "Java: ClassCastException con traza de pila, getenv, user.dir", start_idx=idx_t010b, timeout=2.0)
         _lbl_t010_abi = "Java: ninguna syscall Linux sin traducir durante la sonda"
-        _abi_t010 = sorted(set(l.strip() for l in self.log[idx_t010b:].splitlines() if "[ABI] syscall Linux sin traduccion" in l))
+        _abi_t010 = sorted(set(l.strip() for l in self.log[idx_t010b:].splitlines() if "[ABI] syscall Linux untranslated" in l))
         _no_abi_t010 = not _abi_t010
         self.results[_lbl_t010_abi] = _no_abi_t010
         print(f"  {GREEN}✓{RESET} {_lbl_t010_abi} [PASS]" if _no_abi_t010 else f"  {RED}✗{RESET} {_lbl_t010_abi} [FAIL]")
@@ -230,10 +230,10 @@ class LanguageSuiteMixin:
         # [86ª, T-026] Medida publicada tras la JVM (el peor caso conocido: `mmap` ansioso de `modules`, 134 MB).
         self.serial_trace(False)
         idx_t026j = self.get_log_len()
-        _ok_counter_after = self.execute_and_verify("cat /proc/smp", "respiros: abiertos", "T-026: /proc/smp publica los respiros del nucleo tras la JVM", timeout=5.0)
+        _ok_counter_after = self.execute_and_verify("cat /proc/smp", "breathers: opened", "T-026: /proc/smp publica los respiros del nucleo tras la JVM", timeout=5.0)
         with self.log_lock: _trj = self.log[idx_t026j:]
         _mj = _re.search(r"irq0_lost: (\d+) irq0_worst_gap_us: (\d+) irq0_spot: pid (\d+) syscall (\d+) rip (0x[0-9a-f]+)", _trj)
-        _rj = _re.search(r"respiros: abiertos (\d+) saltados_irqsave (\d+) worst_span_us (\d+) en (\S+) worst_interval_us (\d+)", _trj)
+        _rj = _re.search(r"breathers: opened (\d+) skipped_irqsave (\d+) worst_span_us (\d+) at (\S+) worst_interval_us (\d+)", _trj)
         if _mj: print(f"    [T-026] medido tras Java: irq0_lost={_mj.group(1)} worst_gap_us={_mj.group(2)} sitio pid={_mj.group(3)} syscall={_mj.group(4)} rip={_mj.group(5)}")
         if _rj: print(f"    [T-026] respiros: abiertos={_rj.group(1)} saltados_irqsave={_rj.group(2)} worst_span_us={_rj.group(3)} en {_rj.group(4)} interval_since_break_previous_us={_rj.group(5)}")
         # Veredicto tras la JVM. Build 77: peor hueco 21,7 s (mmap de `modules`) y ~3 400 ticks perdidos sólo en
@@ -242,7 +242,7 @@ class LanguageSuiteMixin:
         # de una syscall con IF=0 (inside_if0=0) es del anfitrion, no del nucleo.
         _mjd = _re.search(r"irq0_gap_inside: (\S+)", _trj)
         _dentroj = _mjd.group(1) if _mjd else "without_measure"
-        _ventj = _re.search(r"windows_if0: abiertas (\d+) worst_us (\d+) pid (\d+) abi (\w+) nr (\d+)", _trj)
+        _ventj = _re.search(r"windows_if0: open (\d+) worst_us (\d+) pid (\d+) abi (\w+) nr (\d+)", _trj)
         if _ventj: print(f"    [T-026] tras la JVM, ventanas IF=0: abiertas={_ventj.group(1)} worst_us={_ventj.group(2)} pid={_ventj.group(3)} abi={_ventj.group(4)} nr={_ventj.group(5)}")
         print(f"    [T-026] tras la JVM, atribucion del peor hueco: inside_if0={_dentroj}")
         lab = "T-026: tras la JVM, el BSP no retiene IF=0 mas de 300 ms (inside_if0=0 se informa como del anfitrion)"
@@ -260,7 +260,7 @@ class LanguageSuiteMixin:
         lab = "T-014b: el mapeo de fichero mas grande de la JVM (`modules`, >= 30000 paginas) es PEREZOSO y ningun mapeo de fichero >= 30000 paginas se copia ansioso"
         okm, _max_per, _max_ans = verify_mappings_java(_serial)
         self.results[lab] = okm; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (perezoso max={_max_per}, ansioso max={_max_ans})" if okm else f"  {RED}✗{RESET} {lab:42} [FAIL] (perezoso max={_max_per}, ansioso max={_max_ans})")
-        _mf = _re.search(r"mmap_lazy_file: spans_alive (\d+) registrados (\d+) pages_from_file (\d+) bytes (\d+)", _trj)
+        _mf = _re.search(r"mmap_lazy_file: spans_alive (\d+) registered (\d+) pages_from_file (\d+) bytes (\d+)", _trj)
         _pages_after = pages_from_file(_trj)
         lab = "T-014b: /proc/smp cuenta paginas materializadas desde fichero (>= 1000 tras la JVM) y menos de las 34389 de `modules`"
         okf, _delta = verify_delta(_pages_before, _pages_after)

@@ -70,7 +70,7 @@ class Tests(unittest.TestCase):
             ok, detail, _ = probe.pass_no(Path(d) / "entrada.dat", output, 5)
             self.assertFalse(ok)
             self.assertIn("excepción al cerrar", detail)
-            self.assertIn("resultado=FAIL", output.read_text())
+            self.assertIn("result=FAIL", output.read_text())
 
     def test_integrity_failed_no_changes_number_of_boots(self):
         with tempfile.TemporaryDirectory() as d:

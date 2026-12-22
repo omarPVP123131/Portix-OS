@@ -489,7 +489,7 @@ POSIX_CHECKS_4 = [
         ("[TEST 2931] sh: || ejecuta la segunda orden solo si la primera falla", "TEST 2931: sh: operador || (T-105)"),
         ("[TEST 2932] sh: $? vale 1 tras false y tras wc de un fichero que no existe, y 0 tras true", "TEST 2932: sh: $? (T-105)"),
         ("[TEST 2933] sh guion.sh ejecuta cada linea en orden y devuelve el codigo de la ultima", "TEST 2933: sh guion.sh (T-105)"),
-        ("[TEST 2934] dup2 a fd 10: lee los 10 bytes", "TEST 2934: dup2 Duplicate Reads Pipe"),
+        ("[TEST 2934] dup2 a fd 10: lee los 9 bytes", "TEST 2934: dup2 Duplicate Reads Pipe"),
         ("[TEST 2936] package database directory structure (/var/pkg) verified", "TEST 2936: Package Database (/var/pkg)"),
         ("[TEST 2939] pkg info tcc da nombre, dependencias musl, musl-dev y el estado de installed.db", "TEST 2939: pkg info (T-105)"),
         ("[TEST 2940] pkg search make lista make-utils y un termino sin coincidencias lo dice", "TEST 2940: pkg search (T-105)"),

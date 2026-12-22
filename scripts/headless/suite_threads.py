@@ -44,7 +44,7 @@ class ThreadSuiteMixin:
         self.check_pattern("T005-6: ok (el hilo sobrevive al pthread_exit de main)", "T-005: el proceso termina con el ultimo hilo, no con main", start_idx=idx_t005, timeout=2.0)
         self.check_pattern("termina: *tid=0 y futex despertado (1)", "T-005: CLONE_CHILD_CLEARTID: el nucleo pone *tid=0 y despierta al que hace join", start_idx=idx_t005, timeout=2.0)
         _lbl_t005_abi = "T-005: ninguna syscall Linux sin traducir durante la prueba de hilos"
-        _no_abi_t005 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t005:]
+        _no_abi_t005 = "[ABI] syscall Linux untranslated" not in self.log[idx_t005:]
         self.results[_lbl_t005_abi] = _no_abi_t005
         print(f"  {GREEN}✓{RESET} {_lbl_t005_abi} [PASS]" if _no_abi_t005 else f"  {RED}✗{RESET} {_lbl_t005_abi} [FAIL]")
         self.execute_and_verify("run /bin/true", "name='/bin/true' code=0", "T-005: la consola vuelve y lanza otro proceso tras cerrar el grupo de hilos", timeout=20.0)
@@ -97,7 +97,7 @@ class ThreadSuiteMixin:
         self.check_pattern("T017-3: ok", "T-017: el tid antiguo del hilo que hizo exec ya no existe (tgkill -> ESRCH)", start_idx=idx_t017, timeout=2.0)
         self.check_pattern("T017-4: ok", "T-017: /proc/self/status Threads: 1 (contado de verdad, no constante)", start_idx=idx_t017, timeout=2.0)
         _lbl_t017_abi = "T-017: ninguna syscall Linux sin traducir ni excepcion durante la prueba"
-        _ok_t017_abi = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t017:] and "[EXCEPTION]" not in self.log[idx_t017:]
+        _ok_t017_abi = "[ABI] syscall Linux untranslated" not in self.log[idx_t017:] and "[EXCEPTION]" not in self.log[idx_t017:]
         self.results[_lbl_t017_abi] = _ok_t017_abi
         print(f"  {GREEN}✓{RESET} {_lbl_t017_abi} [PASS]" if _ok_t017_abi else f"  {RED}✗{RESET} {_lbl_t017_abi} [FAIL]")
         self.execute_and_verify("run /bin/true", "name='/bin/true' code=0", "T-017: la consola vuelve tras el proceso que hizo exec desde un hilo", timeout=20.0)
@@ -139,10 +139,10 @@ class ThreadSuiteMixin:
         _gap_failures = []
         _gaps0 = _read_gaps()
         _idx_proc = self.get_log_len()
-        self.execute_and_verify("cat /proc/smp", "suenos: totales ",
+        self.execute_and_verify("cat /proc/smp", "sleeps: total ",
                                 "T-015/T-028: /proc/smp publica el reloj y los sueños del núcleo", timeout=20.0)
-        self.check_pattern("reloj: ticks ", "T-028: /proc/smp publica el reloj y el despertador (medible desde fuera)", start_idx=_idx_proc, timeout=2.0)
-        self.check_pattern("suenos: totales ", "T-015: /proc/smp publica la contabilidad de sueños, retornos cortos incluidos", start_idx=_idx_proc, timeout=2.0)
+        self.check_pattern("clock: ticks ", "T-028: /proc/smp publica el reloj y el despertador (medible desde fuera)", start_idx=_idx_proc, timeout=2.0)
+        self.check_pattern("sleeps: total ", "T-015: /proc/smp publica la contabilidad de sueños, retornos cortos incluidos", start_idx=_idx_proc, timeout=2.0)
         for _name, _src, _dst, _size_lbl in (
                 ("t015_sleep", os.path.join(_base_dir, "scripts", "guest_probes", "t015_sleep.rs"), "t015_sleep", "/usr/local/t015"),
                 ("t028_clock", os.path.join(_base_dir, "scripts", "guest_probes", "t028_clock.rs"), "t028_clock", "/usr/local/t028")):
@@ -161,7 +161,7 @@ class ThreadSuiteMixin:
         self.execute_and_verify("run /usr/local/t015 50 100",
                                 "[T015-PASS]",
                                 "T-015: 50 sueños de 100 ms, ninguno vuelve antes y el núcleo coincide con el fixture", timeout=120.0)
-        self.check_pattern("[T015-STATS] ceros=0 cortos=0 ",
+        self.check_pattern("[T015-STATS] zeros=0 shorts=0 ",
                            "T-015: ninguna vuelta sin avanzar ni retorno corto (estadística del propio fixture)", start_idx=_idx_t015, timeout=2.0)
         self.check_pattern("short_kernel=0 worst_deficit=0",
                            "T-015: el núcleo no contó ni un retorno corto durante la prueba", start_idx=_idx_t015, timeout=2.0)
@@ -194,9 +194,9 @@ class ThreadSuiteMixin:
         import re as _re_t015
         _idx_gap = self.get_log_len()
         self.send_command("cat /proc/smp")
-        self.wait_for_pattern("reloj: ticks ", start_idx=_idx_gap, timeout=20)
+        self.wait_for_pattern("clock: ticks ", start_idx=_idx_gap, timeout=20)
         with self.log_lock:
-            _m_clock = _re_t015.findall(r"reloj: ticks \d+ last_sweep \d+ llamadas \d+ without_lock \d+ followed_without_lock \d+ despertados \d+ atascada \d+ worst_followed (\d+) worst_gap (\d+)", self.log[_idx_gap:])
+            _m_clock = _re_t015.findall(r"clock: ticks \d+ last_sweep \d+ calls \d+ without_lock \d+ followed_without_lock \d+ woken \d+ stuck \d+ worst_followed (\d+) worst_gap (\d+)", self.log[_idx_gap:])
         _worst_gap = max((int(h) for _, h in _m_clock), default=10**6)
         _gaps1 = _read_gaps()
         _d20 = _gaps1[0] - _gaps0[0] if _gaps0[0] >= 0 and _gaps1[0] >= 0 else -1
@@ -244,7 +244,7 @@ class ThreadSuiteMixin:
         self.check_pattern("T018-5: ok (WAKE_OP con CMP_EQ fallido devuelve 4 (esperado 4), B=2)", "T-018: FUTEX_WAKE_OP con comparacion fallida solo despierta a los de A", start_idx=idx_t018, timeout=2.0)
         self.check_pattern("T018-6: ok (pthread_cond_broadcast despierta a los 8 (8))", "T-018: pthread_cond_broadcast con 8 esperadores", start_idx=idx_t018, timeout=2.0)
         _lbl_t018_abi = "T-018: ninguna syscall sin traducir, ninguna excepcion y ningun futex EINVAL durante la prueba"
-        _ok_t018_abi = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t018:] and "[EXCEPTION]" not in self.log[idx_t018:]
+        _ok_t018_abi = "[ABI] syscall Linux untranslated" not in self.log[idx_t018:] and "[EXCEPTION]" not in self.log[idx_t018:]
         self.results[_lbl_t018_abi] = _ok_t018_abi
         print(f"  {GREEN}✓{RESET} {_lbl_t018_abi} [PASS]" if _ok_t018_abi else f"  {RED}✗{RESET} {_lbl_t018_abi} [FAIL]")
         self.execute_and_verify("run /bin/true", "name='/bin/true' code=0", "T-018: la consola vuelve tras la prueba de futex PI", timeout=20.0)

@@ -27,7 +27,7 @@ def main():
     ovmf = find_ovmf()
     checks = [
         ("EFI:entry", "cargador portix-efi-loader (BOOTX64.EFI) toma el control"),
-        ("[HH] nucleo en mitad superior: rip=0xFFFFFFFF80", "nucleo en la mitad superior arrancado por UEFI"),
+        ("[HH] kernel in upper half: rip=0xFFFFFFFF80", "nucleo en la mitad superior arrancado por UEFI"),
         ("present done", "escritorio presentado (arranque UEFI completo)"),
         # T-025: bajo OVMF la RSDP llega por la tabla de firmware del cargador y el AP arranca igual.
         ("[SMP] AP 1 (APIC ID 1): en linea, ve su APIC ID 1, IPI 0xF0 contador 0 -> 1 OK", "SMP real bajo UEFI: AP 1 en linea y atiende la IPI 0xF0"),

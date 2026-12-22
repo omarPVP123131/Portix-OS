@@ -129,9 +129,9 @@ class SerialMixin:
     def _tracked_frames(self):
         idx = self.get_log_len()
         self.send_command("cat /proc/frames")
-        ok, tail = self.wait_for_pattern("[COW-REFCOUNT] marcos rastreados=", start_idx=idx, timeout=10.0)
-        m = re.search(r"marcos rastreados=(\d+)", tail) if ok else None
-        self.wait_for_pattern("root@portix:", start_idx=idx + (tail.find("marcos rastreados=") if ok else 0) + 1, timeout=5.0)
+        ok, tail = self.wait_for_pattern("[COW-REFCOUNT] frames traced=", start_idx=idx, timeout=10.0)
+        m = re.search(r"frames traced=(\d+)", tail) if ok else None
+        self.wait_for_pattern("root@portix:", start_idx=idx + (tail.find("frames traced=") if ok else 0) + 1, timeout=5.0)
         return int(m.group(1)) if m else None
 
     def _check_top_symbols(self):

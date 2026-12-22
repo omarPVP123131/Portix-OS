@@ -28,7 +28,7 @@ fn field(line: &str, key: &str) -> Option<u64> {
 fn read(key: &str) -> Option<u64> {
     let s = std::fs::read_to_string("/proc/smp").ok()?;
     for l in s.lines() {
-        if l.starts_with("reloj:") || l.starts_with("suenos:") {
+        if l.starts_with("clock:") || l.starts_with("sleeps:") {
             if let Some(v) = field(l, key) {
                 return Some(v);
             }
@@ -41,10 +41,10 @@ fn main() {
     let laps: usize = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(50);
     let ms: u64 = std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(100);
     let Some(t_start) = read("ticks") else {
-        println!("[T015-FAIL] /proc/smp no publica la linea `reloj: ticks`");
+        println!("[T015-FAIL] /proc/smp no publica la linea `clock: ticks`");
         std::process::exit(1);
     };
-    let short_sleeps_before = read("cortos").unwrap_or(0);
+    let short_sleeps_before = read("short").unwrap_or(0);
     println!("[T015] vueltas={} espera={} ms ticks_initial={}", laps, ms, t_start);
 
     let mut zeros = 0usize;
@@ -68,12 +68,12 @@ fn main() {
         sum += d;
         println!("[T015] i={} ticks={} delta={} wall_ms={}", i, after, d, wall);
     }
-    let short_sleeps_kernel = read("cortos").map(|v| v.saturating_sub(short_sleeps_before)).unwrap_or(0);
+    let short_sleeps_kernel = read("short").map(|v| v.saturating_sub(short_sleeps_before)).unwrap_or(0);
     let worst_deficit = read("worst_deficit_ticks").unwrap_or(0);
-    println!("[T015-STATS] ceros={} cortos={} smaller_delta={} larger_delta={} media={} short_kernel={} worst_deficit={}",
+    println!("[T015-STATS] zeros={} shorts={} smaller_delta={} larger_delta={} media={} short_kernel={} worst_deficit={}",
              zeros, short_sleeps, smallest, largest, sum / (laps as u64).max(1), short_sleeps_kernel, worst_deficit);
     if zeros > 0 || short_sleeps > 0 || short_sleeps_kernel > 0 {
-        println!("[T015-FAIL] hay sueños que no durmieron lo pedido (ceros={} cortos={} kernel={})",
+        println!("[T015-FAIL] hay sueños que no durmieron lo pedido (zeros={} shorts={} kernel={})",
                  zeros, short_sleeps, short_sleeps_kernel);
         std::process::exit(1);
     }

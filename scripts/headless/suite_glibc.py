@@ -168,7 +168,7 @@ class GlibcSuiteMixin:
         print(f"    [T-005b] medido: rustc hola.rs = {time.monotonic() - _t1_t005b:.1f} s de pared")
         self.execute_and_verify("run /usr/local/hola a b", "T005B fib=[0, 1, 1, 2, 3, 5, 8, 13, 21, 34] argc=3 hilo=7", "T-005b: el binario compilado por rustc corre: Vec, iteradores, args y un hilo con join", timeout=60.0)
         _lbl_t005b_abi = "T-005b: ninguna syscall Linux sin traducir durante rustc"
-        _no_abi_t005b = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t005b2:]
+        _no_abi_t005b = "[ABI] syscall Linux untranslated" not in self.log[idx_t005b2:]
         self.results[_lbl_t005b_abi] = _no_abi_t005b
         print(f"  {GREEN}✓{RESET} {_lbl_t005b_abi} [PASS]" if _no_abi_t005b else f"  {RED}✗{RESET} {_lbl_t005b_abi} [FAIL]")
         _lbl_t005b_heap = "T-005b: salida de hilos sin double-free del allocator"

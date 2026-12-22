@@ -278,14 +278,14 @@ pub fn report() -> alloc::string::String {
     use core::fmt::Write;
     let (tracked, shared_frames, refs) = snapshot();
     let mut s = alloc::string::String::new();
-    let _ = writeln!(s, "[COW-REFCOUNT] marcos rastreados={} compartidos={} referencias={} pico={}",
+    let _ = writeln!(s, "[COW-REFCOUNT] frames traced={} shared={} refs={} peak={}",
                      tracked, shared_frames, refs, PEAK_TRACKED.load(Ordering::Relaxed));
-    let _ = writeln!(s, "[COW-REFCOUNT] copias evitadas (ultimo dueno)={} copias realizadas={} liberados al llegar a 0={} retenciones en fork={} tabla llena={}",
+    let _ = writeln!(s, "[COW-REFCOUNT] copies avoided (last owner)={} copies done={} freed at zero={} fork retains={} table full={}",
                      COPIES_AVOIDED.load(Ordering::Relaxed), COPIES_DONE.load(Ordering::Relaxed),
                      FREED.load(Ordering::Relaxed), FORK_RETAINS.load(Ordering::Relaxed),
                      TABLE_FULL.load(Ordering::Relaxed));
     // [T-160] Copias privadas de ptrace(POKE) sobre paginas de solo lectura compartidas.
-    let _ = writeln!(s, "[COW-REFCOUNT] copias privadas de ptrace POKE={}",
+    let _ = writeln!(s, "[COW-REFCOUNT] ptrace POKE private copies={}",
                      crate::mem::paging::POKE_COPIES.load(Ordering::Relaxed));
     s
 }

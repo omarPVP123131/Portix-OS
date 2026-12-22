@@ -98,7 +98,7 @@ class ShellSuiteMixin:
         self.execute_and_verify("run curl --udp-local-echo=9701", "[CURL-UDP-LOOP] recibido 'PORTIX-UDP-LOOP-V6' de [::1]:9701", "UDP por bucle local IPv6: sendto ::1 desde el mismo socket, recvfrom con sockaddr_in6", timeout=15.0)
         self.execute_and_verify("run curl --slow-reader http://10.0.2.2:8000/prueba-ventana.bin", "[CURL] cuerpo completo: 262144/262144 bytes", "Control de flujo TCP: lector dormido 1,5 s con bufer de 128 KiB y 256 KiB entrantes; nada se pierde (ventana anunciada = espacio libre real)", timeout=40.0)
         self.execute_and_verify("tcp", "[TCP-RWND] control de flujo", "Ventana de recepcion dinamica: bajo de 1 MSS, el emisor se detuvo y se reabrio al leer; bytes recortados=0", timeout=10.0)
-        self.execute_and_verify("tcp", "bytes recortados=0", "Receptor TCP sin descartes silenciosos: solo se acusa lo que cabe en el bufer", timeout=10.0)
+        self.execute_and_verify("tcp", "bytes trimmed=0", "Receptor TCP sin descartes silenciosos: solo se acusa lo que cabe en el bufer", timeout=10.0)
         # ── [TRIGÉSIMA CUARTA] SACK (RFC 2018), cola fuera de orden, MSS IPv6 y pérdidas inyectadas ──
         self.execute_and_verify("run curl --with-local-server=8452 https://[::1]:8452/blob", "[TCP-SACK] el par acepta SACK (SACK-Permitted en el SYN-ACK)", "SACK negociado en el apreton de manos (opcion 4 en SYN y SYN-ACK)", timeout=60.0)
         self.execute_and_verify("run curl --with-local-server=8452 https://[::1]:8452/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Transferencia grande por bucle local IPv6 (64 KiB en HTTPS entre dos procesos): MSS efectivo 1440 sobre IPv6 (antes 1460 -> trama de 1534 B descartada y RTO infinito)", timeout=60.0)
@@ -113,7 +113,7 @@ class ShellSuiteMixin:
         self.execute_and_verify("tcp stale-ts 10", "[TCP-TEST] antes del segmento de datos saliente numero 10 se emitira un duplicado con marca de tiempo antigua (PAWS)", "Inyeccion de fallo: duplicado con TSval antiguo (segmento rezagado de otra encarnacion)", timeout=5.0)
         self.execute_and_verify("run curl --with-local-server=8459 https://[::1]:8459/blob", "[TCP-7323] PAWS: segmento con marca de tiempo antigua descartado (seq=", "PAWS dirigida: el receptor descarta el segmento con TSval antiguo y repite el ACK; el segmento legitimo se acepta", timeout=60.0)
         self.execute_and_verify("run curl --with-local-server=8460 https://[::1]:8460/blob", "[CURL] cuerpo completo: 65536/65536 bytes", "Cuerpo integro (64 KiB) pese al duplicado con marca antigua", timeout=60.0)
-        self.execute_and_verify("tcp", "descartes PAWS=1", "Contador RFC 7323 de descartes PAWS = 1 (antes siempre 0: sin inyector)", timeout=10.0)
+        self.execute_and_verify("tcp", "PAWS drops=1", "Contador RFC 7323 de descartes PAWS = 1 (antes siempre 0: sin inyector)", timeout=10.0)
         # ── [TRIGÉSIMA OCTAVA] httpd con identidad de servidor RSA-PSS y Ed25519 (firmante en Ring 3, verificado por curl) ──
         self.execute_and_verify("run curl --with-local-server=8461:rsa https://[::1]:8461/api/status", "[CURL-TLS-OK] canal TLS 1.3 verificado: TLS_CHACHA20_POLY1305_SHA256 / rsa_pss_rsae_sha256 / raiz 'Portix Repo CA'", "httpd HTTPS con certificado RSA 2048 ('Portix Repo CA'): CertificateVerify rsa_pss_rsae_sha256 firmado en el servidor y verificado por curl", timeout=60.0)
         self.execute_and_verify("run curl --with-local-server=8462:ed25519 https://[::1]:8462/api/status", "[CURL-TLS-OK] canal TLS 1.3 verificado: TLS_CHACHA20_POLY1305_SHA256 / ed25519 / raiz 'Portix EC CA'", "httpd HTTPS con certificado Ed25519 ('ed.portix.local'): CertificateVerify ed25519 firmado en el servidor y verificado por curl (cadena X.509 Ed25519 -> EC CA)", timeout=60.0)
@@ -340,7 +340,7 @@ class ShellSuiteMixin:
         # [T-100] git propio parcial: se queda hasta T-149 y avisa de lo que no hace.
         self.execute_and_verify("run git status", "git de Portix es un subconjunto propio", "ELF: /bin/git avisa de lo que no hace (T-100)")
         self.execute_and_verify("run dbg --version", f"portix-dbg {VERSION}", "ELF: /bin/dbg Debugger Identity")
-        self.execute_and_verify("cat /proc/frames", "[COW-REFCOUNT] marcos rastreados=", "VFS ProcFS: conteo de referencias de marcos COW (/proc/frames)")
+        self.execute_and_verify("cat /proc/frames", "[COW-REFCOUNT] frames traced=", "VFS ProcFS: conteo de referencias de marcos COW (/proc/frames)")
         # [FRENTE C-4] Estres real fork -> execve -> waitpid desde Ring 3 y
         # comprobacion de que los marcos rastreados vuelven al valor previo.
         frames_before = self._tracked_frames()
@@ -356,7 +356,7 @@ class ShellSuiteMixin:
         # probaba `abi-linux privileged`; un binario de Linux ya no llega a int 0x80 en strict).
         self.execute_and_verify("run abi-portix privileged", "[PORTIX-ABI-HW-PASS]", "ABI nativa: sin root, EPERM en las llamadas de hardware (T-056)", timeout=10.0)
         self.execute_and_verify("run abi-linux clock", "[LINUX-ABI-CLOCK-PASS]", "ABI Linux: sin root, EPERM en settimeofday (164) y clock_settime (227) (T-103)", timeout=10.0); random_check.run(self); border_check.run(self)  # [T-059] CSPRNG (3); [T-058] frontera de ABI (3)
-        self.execute_and_verify("cat /proc/abi", "Numeros sin traduccion vistos : 999", "ABI Linux: fallback medido en /proc/abi (999 contabilizado)", timeout=10.0)
+        self.execute_and_verify("cat /proc/abi", "Untranslated syscalls seen : 999", "ABI Linux: fallback medido en /proc/abi (999 contabilizado)", timeout=10.0)
         # [2.2.0] vDSO (AT_SYSINFO_EHDR): clock_gettime/gettimeofday/time sin
         # syscall, entre dos lecturas del syscall, sin retroceder al cambiar de
         # CPU, con respaldo por syscall para lo que no calcula; y su pagina de

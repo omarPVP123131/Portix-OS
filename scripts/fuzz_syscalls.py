@@ -69,14 +69,14 @@ START_TIMEOUT_SECONDS = 60
 MIN_RUN_SECONDS = 30
 MAX_ANNOTATIONS = 8
 
-ROUND_RE = re.compile(r"\[PORTIX-FUZZ-ROUND\] n=(\d+) semilla=(0x[0-9a-fA-F]+) t=\d+s llamadas=(\d+)")
-STOP_RE = re.compile(r"\[PORTIX-FUZZ-STOP\] tipo=(\S+) ronda=(\d+) semilla=(0x[0-9a-fA-F]+)")
-TOTALS_RE = re.compile(r"\[PORTIX-FUZZ-STRESS-(?:PASS|FAIL)\].*?(\d+) rondas, (\d+) llamadas")
+ROUND_RE = re.compile(r"\[PORTIX-FUZZ-ROUND\] n=(\d+) seed=(0x[0-9a-fA-F]+) t=\d+s calls=(\d+)")
+STOP_RE = re.compile(r"\[PORTIX-FUZZ-STOP\] kind=(\S+) round=(\d+) seed=(0x[0-9a-fA-F]+)")
+TOTALS_RE = re.compile(r"\[PORTIX-FUZZ-STRESS-(?:PASS|FAIL)\].*?(\d+) rounds, (\d+) calls")
 HEX_RE = re.compile(r"0x[0-9a-fA-F]+")
 NUMBER_RE = re.compile(r"\b\d+\b")
 RUST_LIBRARY_RE = re.compile(r"\S*/lib/rustlib/src/rust/")
 # «  syscall: linux 9 pid=42 cpu=1 (dentro)», del manejador de pánico (T-225).
-SYSCALL_RE = re.compile(r"syscall: (nativa|linux) (\d+)")
+SYSCALL_RE = re.compile(r"syscall: (native|linux) (\d+)")
 MASK64 = (1 << 64) - 1
 
 
@@ -96,14 +96,14 @@ class BootResult:
     boot: int
     seed: str
     log: str
-    outcome: str  # fin, panico, colgado, qemu-termino, plazo, sin-pid1, sin-estres
+    outcome: str  # done, panic, hung, qemu-exited, timeout, no-pid1, no-stress
     rounds: int = 0
     calls: int = 0
     stops: list[Stop] = field(default_factory=list)
 
     @property
     def infrastructure_failed(self) -> bool:
-        return self.outcome in ("sin-pid1", "sin-estres")
+        return self.outcome in ("no-pid1", "no-stress")
 
 
 def splitmix64(state: int) -> tuple[int, int]:
@@ -185,10 +185,10 @@ def group_by_signature(stops: list[Stop]) -> list[dict]:
     """Paradas distintas: una entrada por firma, con cuántas veces y la primera semilla."""
     groups: dict[str, dict] = {}
     for stop in stops:
-        group = groups.setdefault(stop.signature, {"firma": stop.signature, "tipo": stop.kind, "veces": 0,
-                                                   "semilla": stop.seed, "ronda": stop.round, "log": stop.log})
-        group["veces"] += 1
-    return sorted(groups.values(), key=lambda g: -g["veces"])
+        group = groups.setdefault(stop.signature, {"signature": stop.signature, "kind": stop.kind, "count": 0,
+                                                   "seed": stop.seed, "round": stop.round, "log": stop.log})
+        group["count"] += 1
+    return sorted(groups.values(), key=lambda g: -g["count"])
 
 
 # [T-283, RFC-0005] portix-fuzz es nativo y fuzzea a propósito también la tabla de Linux por la
@@ -221,7 +221,7 @@ def run_boot(boot: int, seed: int, end: float, args: argparse.Namespace) -> Boot
         found = console.wait_for((install_check.READY_MARKER, *KERNEL_FAILURE_MARKERS),
                                  time.monotonic() + args.boot_timeout)
         if found != install_check.READY_MARKER:
-            result.outcome = "sin-pid1"
+            result.outcome = "no-pid1"
             return result
         time.sleep(2)
         console.send(ABI_WATCH_COMMAND)
@@ -229,13 +229,13 @@ def run_boot(boot: int, seed: int, end: float, args: argparse.Namespace) -> Boot
         seconds = max(args.round, int(end - time.monotonic()))
         start = console.send(fuzz_command(seed, seconds, args.threads, args.round))
         if console.wait_for((START_MARKER,), time.monotonic() + START_TIMEOUT_SECONDS, start) is None:
-            result.outcome = "sin-estres"
+            result.outcome = "no-stress"
             return result
         result.outcome = watch(console, start, seconds, args.round)
-        if result.outcome == "colgado":
+        if result.outcome == "hung":
             console.send_raw(SMP_DUMP_KEY)
             time.sleep(15)
-        elif result.outcome == "panico":
+        elif result.outcome == "panic":
             time.sleep(3)  # el resto del pánico (registros) sigue llegando
         text = console.text(start)
     finally:
@@ -252,19 +252,19 @@ def watch(console, start: int, seconds: int, round_secs: int) -> str:
     while True:
         text = console.text(start)
         if kernel_failure(text):
-            return "panico"
+            return "panic"
         if PASS_MARKER in text or FAIL_MARKER in text:
-            return "fin"
+            return "done"
         rounds = text.count(ROUND_MARKER)
         now = time.monotonic()
         if rounds != seen_rounds:
             seen_rounds, last_progress = rounds, now
         if console.process.poll() is not None:
-            return "qemu-termino"
+            return "qemu-exited"
         if now - last_progress > silence_limit:
-            return "colgado"
+            return "hung"
         if now > hard_deadline:
-            return "plazo"
+            return "timeout"
         time.sleep(1)
 
 
@@ -277,7 +277,7 @@ def record_stops(result: BootResult, text: str) -> None:
     elif current:
         result.rounds, result.calls = current[0] + 1, calls_before_last_round(text)
     result.stops = userland_stops(text, result.log, result.boot)
-    if result.outcome in ("panico", "colgado", "qemu-termino"):
+    if result.outcome in ("panic", "hung", "qemu-exited"):
         marker = kernel_failure(text)
         signature = failure_signature(text, marker) if marker else result.outcome
         result.stops.append(Stop(kind=result.outcome, signature=signature,
@@ -290,12 +290,12 @@ def report(master: int, minutes: float, boots: list[BootResult]) -> dict:
     stops = [stop for boot in boots for stop in boot.stops]
     return {
         "seed_master": f"{master:#018x}",
-        "minutos": minutes,
-        "rondas": sum(b.rounds for b in boots),
-        "llamadas": sum(b.calls for b in boots),
-        "arranques": [{k: v for k, v in asdict(b).items() if k != "stops"} for b in boots],
-        "paradas": [asdict(s) for s in stops],
-        "distintas": group_by_signature(stops),
+        "minutes": minutes,
+        "rounds": sum(b.rounds for b in boots),
+        "calls": sum(b.calls for b in boots),
+        "boots": [{k: v for k, v in asdict(b).items() if k != "stops"} for b in boots],
+        "stops": [asdict(s) for s in stops],
+        "distinct": group_by_signature(stops),
     }
 
 
@@ -303,23 +303,23 @@ def publish(summary: dict) -> None:
     """Informe JSON, resumen del paso y anotaciones (en la CI)."""
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    distinct = summary["distintas"]
-    line = (f"{summary['rondas']} rondas, {summary['llamadas']} llamadas, {len(summary['paradas'])} paradas "
-            f"({len(distinct)} distintas) en {summary['minutos']} min; semilla maestra {summary['seed_master']}")
+    distinct = summary["distinct"]
+    line = (f"{summary['rounds']} rondas, {summary['calls']} llamadas, {len(summary['stops'])} paradas "
+            f"({len(distinct)} distintas) en {summary['minutes']} min; semilla maestra {summary['seed_master']}")
     print(f"[FUZZ] {line}", flush=True)
     for group in distinct:
-        print(f"[FUZZ] parada x{group['veces']}: {group['firma']} (semilla {group['semilla']}, "
-              f"ronda {group['ronda']}, {group['log']})", flush=True)
+        print(f"[FUZZ] parada x{group['count']}: {group['signature']} (semilla {group['seed']}, "
+              f"ronda {group['round']}, {group['log']})", flush=True)
     if not os.environ.get("GITHUB_ACTIONS"):
         return
     print(f"::notice title=fuzzer de syscalls::{line}")
     for group in distinct[:MAX_ANNOTATIONS]:
-        print(f"::warning title=fuzzer de syscalls (parada)::{group['firma']} — x{group['veces']}, "
-              f"semilla {group['semilla']} ronda {group['ronda']}, {group['log']}. "
-              f"Reproducir: python3 scripts/fuzz_syscalls.py --seed {group['semilla']} --minutes 2")
+        print(f"::warning title=fuzzer de syscalls (parada)::{group['signature']} — x{group['count']}, "
+              f"semilla {group['seed']} ronda {group['round']}, {group['log']}. "
+              f"Reproducir: python3 scripts/fuzz_syscalls.py --seed {group['seed']} --minutes 2")
     step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if step_summary:
-        rows = "".join(f"| {g['veces']} | `{g['firma']}` | `{g['semilla']}` | {g['ronda']} |\n" for g in distinct)
+        rows = "".join(f"| {g['count']} | `{g['signature']}` | `{g['seed']}` | {g['round']} |\n" for g in distinct)
         with open(step_summary, "a", encoding="utf-8") as f:
             f.write(f"## Fuzzer de syscalls\n\n{line}\n\n")
             if rows:
@@ -359,15 +359,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[FUZZ] arranque {result.boot}: {result.outcome}, {result.rounds} rondas, "
               f"{len(result.stops)} paradas", flush=True)
         if result.infrastructure_failed:
-            why = "no llegó a PID 1" if result.outcome == "sin-pid1" else "portix-fuzz no arrancó el estrés"
+            why = "no llegó a PID 1" if result.outcome == "no-pid1" else "portix-fuzz no arrancó el estrés"
             print(f"::error title=fuzzer de syscalls::el arranque {result.boot} {why} ({result.log})")
             publish(report(master, args.minutes, boots))
             return 1
-        if result.outcome == "plazo":
+        if result.outcome == "timeout":
             break
     summary = report(master, args.minutes, boots)
     publish(summary)
-    return 1 if args.strict and summary["paradas"] else 0
+    return 1 if args.strict and summary["stops"] else 0
 
 
 if __name__ == "__main__":

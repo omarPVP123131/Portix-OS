@@ -23,7 +23,7 @@ VERIFICATION = "[DEB] libstdc++6_14.2.0-19_amd64.deb: Size OK, SHA256 ab1fa05837
 INSTALL = "[DEB] libstdc++6 14.2.0-19 instalado (8 entradas)"
 PLAN = "[DEB-OK] instalados: other_1 libstdc++6_14.2.0-19 rustc_1"
 GOOD_SERIAL = VERIFICATION + "\n" + INSTALL + "\n" + PLAN + "\n"
-COUNTER = "mmap_lazy_file: spans_alive 0 registrados 971 pages_from_file 47268 bytes 193413058"
+COUNTER = "mmap_lazy_file: spans_alive 0 registered 971 pages_from_file 47268 bytes 193413058"
 SLOW_MMAP = "[SYS] MMAP perezoso addr=0x300000000000 pages=34389 prot=1 fd=4"
 EAGER_MMAP = "[SYS] MMAP addr=0x300000000000 pages=30000 fd=4"
 
@@ -172,6 +172,7 @@ class RealRecords(unittest.TestCase):
                 # se traducen aquí a los de hoy para verificarla con los predicados vivos.
                 for old, new in (("mmap_fichero_perezoso", "mmap_lazy_file"),
                                  ("tramos_vivos", "spans_alive"),
+                                 ("registrados", "registered"),
                                  ("paginas_desde_fichero", "pages_from_file"),
                                  ("rellenos_fallidos", "fills_failed"),
                                  ("irq0_peor_hueco_us", "irq0_worst_gap_us"),

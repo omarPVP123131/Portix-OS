@@ -487,7 +487,7 @@ def main() -> int:
             "archivo tras Ctrl+C": command_ctrl_ok,
             "sin fallo posterior del compositor": not args.terminal or "[T006-WM-FAIL]" not in text,
             "sin syscall Linux ausente": (not args.terminal or
-                "[ABI] syscall Linux sin traduccion" not in text),
+                "[ABI] syscall Linux untranslated" not in text),
             "captura QMP": capture_ok,
         }
         if args.terminal:

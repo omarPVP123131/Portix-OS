@@ -71,3 +71,25 @@ en `send_ipi`.
 
 La ida y vuelta cruzada sigue costando un tick (`PIT_HZ` = 100) bajo TCG, porque el emulador entrega
 tarde la IPI. La cifra que cuenta es la de KVM en la CI, que ahora puede medirse.
+
+## En la CI (KVM)
+
+- **Suite completa:** **3305/3305/0**, run 50953037910, `775e338`. Corrieron 13 jobs y todos pasaron al primer intento.
+- **Perfil KVM**, en el job «Construir imágenes». Por primera vez desde la alpha.18 terminan todas las cargas:
+
+  | Carga | Tiempo | Ciclos por ida y vuelta |
+  |---|---|---|
+  | `pipe_cross_no_poll` | 0,8 s (antes: 300 s, sin terminar) | 518 348 |
+  | `pipe_cross` | 0,6 s | 250 634 |
+  | `pipe` | — | 18 464 |
+  | `pipe_unbatched` | — | 68 199 |
+
+- **Las primeras cifras `[ESCALA]` con KVM** (escala con dos CPU, sin el cerrojo grande frente a con él):
+  - `getppid`: ×1,64 frente a ×1,50;
+  - `stat`: ×1,56 frente a ×0,99;
+  - `abrir_leer`: ×1,19 frente a ×0,76;
+  - fallos: ×1,70 frente a ×1,42;
+  - `fallos_hilos`: ×1,22 frente a ×1,13, con 4 385 reintentos (4 376 por `pte_ocupado`) en 20 000 fallos.
+  - T-273 usa estas cifras (RFC-0026 §6a).
+
+Con esto, T-286 queda hecho.

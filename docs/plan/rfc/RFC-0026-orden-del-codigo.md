@@ -5,7 +5,7 @@
 - **Depende de:** RFC-0024 (regla 12 y pregunta 6), RFC-0003 (orden de trabajo), RFC-0008 (objetos y concurrencia)
 - **Tickets:** T-259 … T-273, T-280 … T-282, T-284, T-285, T-076 (orden: T-112, T-259, T-260, T-261, T-076, T-262 … T-268, T-280, T-269, T-270, T-281, T-271, T-282, T-284, T-272, T-285, T-273)
 - **Sustituye / absorbe:** la pregunta 6 de RFC-0024 (la regla 12 en el código que ya existe); T-076 (dividir `syscall/mod.rs`), que pasa de la etapa D a la R
-- **Creada:** 2026-12-19 · **Última revisión:** 2026-12-21
+- **Creada:** 2026-12-19 · **Última revisión:** 2026-12-22
 
 ## Resumen
 
@@ -113,12 +113,60 @@ está aprobado en D y E y que saca piezas del núcleo o quita el cerrojo grande:
 cerrojos), T-139 (concesión de dispositivos), T-008 y T-145 (drivers en Ring 3 reemplazables en caliente). El
 usuario lo decide.
 
+**6a. Medidas para decidirlo (T-273, en `2b59859` y `775e338`; con KVM, la run 50953037910).**
+
+- **El cerrojo grande.**
+  - Fuera de él solo corren las syscalls 39, 102, 104, 107, 108, 110, 186 y 309; 228 y 229 con los relojes 1,
+    4 y 7; `stat` y `open` de solo lectura relativos al cwd; y los fallos anónimos y COW de procesos sin hilos.
+    Se apaga con `/proc/sys/portix/bkl_free`. Todo lo demás lo toma.
+  - Estas son las primeras cifras `[ESCALA]` con KVM: el perfil de la CI se colgaba antes de llegar a ellas,
+    hasta T-286. Escala con dos CPU:
+
+    | Carga | Sin el cerrojo | Con él |
+    |---|---|---|
+    | `getppid` | ×1,64 | ×1,50 |
+    | `stat` | ×1,56 | ×0,99 |
+    | `abrir_leer` | ×1,19 | ×0,76 |
+    | fallos | ×1,70 | ×1,42 |
+    | `fallos_hilos` | ×1,22 | ×1,13 |
+
+    Donde se quitó el cerrojo, se escala, y donde se toma, `stat` y `abrir_leer` no escalan. `fallos_hilos` se
+    queda en ×1,22 incluso sin el cerrojo (4 385 reintentos en 20 000 fallos, 4 376 por `pte_ocupado`); el
+    criterio de T-074 pide ×1,5. Con TCG sale lo mismo (×1,54 frente a ×0,98 en `stat`, y ×1,06 en
+    `fallos_hilos`).
+- **Lo que pide T-073.**
+  - El descriptor guarda la ruta (`FsFileInfo.path: [u8; 256]`, `process/types.rs:24`).
+  - `FsFile(` sale 69 veces en 21 ficheros, y `FdType` tiene 21 variantes.
+  - `DIRFD_BASE` (`syscall/path.rs:25`) es un cerrojo global.
+  - Hay 51 `static mut` en el núcleo.
+  - T-075 y T-074 parten de T-073.
+- **Lo que pide T-139.** Root puede desviar las IRQ 1 y 12 de otro proceso, y `portix-wm` necesita root para
+  `MMAP_DEVICE`. Toda la decisión pasa por `can_touch_hardware` (`syscall/portix/hardware.rs:17`), que se
+  llama en 7 sitios (`hardware.rs` y `input.rs`). Es un cambio acotado, y T-008 lo necesita.
+- **Lo que pide T-008 / T-145.** Los drivers tienen 17 980 líneas: almacenamiento 10 746 y red 1 031. La red
+  es el primer driver candidato, y el más pequeño.
+- **Contra Alpine (KVM, run 50939394230).** Portix está cerca en `getppid` (×1,2), `open`+`close` (×1,2),
+  `stat` (×1,1), `fork`+`exit` (×1,3) y la escritura con `fsync`. Gana en la ida y vuelta por tubería
+  (×0,42). Queda lejos en `fork`+`exec` (×2,0) y, sobre todo, en `pthread_create`+`join` (10,0 ms frente a
+  29,6 µs, ×338). Esto último no lo arregla ninguna de las seis candidatas.
+
+**6b. Propuesta (elegida por el usuario el 2026-12-22, ver «Decisiones»).**
+- **Orden mixto:**
+  1. T-139 primero: cierra un agujero real con un cambio acotado, y es requisito de T-008.
+  2. Después T-073 → T-075 → T-074: lo que más núcleo saca del cerrojo grande, y lo que la medida dice
+     que no escala.
+  3. Al final T-008 (empezando por la red) → T-145.
+- **Las otras dos opciones:**
+  - seguridad primero: T-139 → T-008 → T-145 y después T-073 → T-075 → T-074;
+  - concurrencia primero: T-073 → T-075 → T-074 y después T-139 → T-008 → T-145.
+- Las cifras de KVM de los criterios de T-074 y T-075 las da la CI, que ya puede medirlas.
+
 **7. Qué espera.** Mientras dure la etapa R, el producto (T-248, T-250, T-184…) y las etapas A–F esperan. La
 excepción es lo urgente (P0) y lo que rompa la suite.
 
 ## Preguntas para el usuario
 
-Ninguna abierta. T-273 traerá la pregunta del orden de la arquitectura cuando la etapa R termine.
+Ninguna abierta. La del orden de la arquitectura (T-273) se decidió el 2026-12-22.
 
 ## Decisiones
 
@@ -132,6 +180,14 @@ Ninguna abierta. T-273 traerá la pregunta del orden de la arquitectura cuando l
 - **2026-12-19 · Consecuencias.** Cierra la pregunta 6 de RFC-0024 con sus opciones (b) y (c). T-076 pasa a esta
   RFC y a la etapa R. La etapa R va antes de A–F y del producto, y empieza al cerrar T-112, cuya parte 2 no
   certificó (3289/3293 en la run 50535422004).
+- **2026-12-22 · Orden de la arquitectura (decisión del usuario, por `ask_user`, T-273).**
+  - Se elige el orden mixto de §6b: T-139 → T-073 → T-075 → T-074 → T-008 (la red primero) → T-145.
+  - Los seis pasan a «Listo» y P1 sin cambiar de etapa: se adelantan desde D y E y no esperan a que
+    lleguen A–C.
+  - El usuario pide además un ticket P1 para `pthread_create`+`join` (×338 frente a Alpine). Es T-287, y va
+    antes de la arquitectura.
+  - Orden que queda: T-283 → T-287 → T-139 → T-073 → T-075 → T-074 → T-008 → T-145. Después siguen los demás
+    P1 de la etapa A, salvo que salga algo P0.
 
 ## Criterio de aceptación
 

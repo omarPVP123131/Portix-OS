@@ -5,7 +5,7 @@
 - **Depende de:** RFC-0006 (sin copias recuperables, quitar cerrojos abre paradas)
 - **Tickets:** T-073 … T-075, T-077 (T-076 pasó a RFC-0026 el 2026-12-19)
 - **Sustituye / absorbe:** `DISENO_NUCLEO.md` principios 4–5 y fase 2; el método de la 2.2.0 «quitar el BKL syscall por syscall», que queda **congelado**
-- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-22
 
 ## Resumen
 
@@ -110,6 +110,9 @@ además acota la memoria retirada.
 - **2026-12-07 · Pregunta 2 → modelo propio «generaciones con publicación al aviso»** (sección de arriba),
   en lugar de épocas simples o RCU. Comparte la generación y la escalera con la TLB (RFC-0006). Se
   prueba con `loom`, con el fuzzer y con medidas de KVM antes de usarlo en VFS (T-075).
+- **2026-12-22 · T-073, T-075 y T-074 adelantados (T-273, decisión del usuario).** Pasan a «Listo» y P1, en
+  ese orden, detrás de T-139 (RFC-0026 §6b). Con KVM (run 50953037910), `stat` escala ×1,56 sin el cerrojo
+  grande y ×0,99 con él; `fallos_hilos`, ×1,22 sin él, por los reintentos de `pte_ocupado`.
 
 ## Criterio de aceptación
 

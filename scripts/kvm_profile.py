@@ -86,6 +86,12 @@ LOADS = [
     # y el join; cuántas esperas de cada fase >= 5 ms (= un tick del PIT). Es la
     # sonda de la fila `thread_create_join` de la línea base (que mide el total).
     ("thread", f"run {BENCH_GUEST} /root 300 2 --thread", "[THREAD]", 300),
+    # [T-287] Lo mismo con 12 iteraciones y las trazas del ciclo de vida del
+    # núcleo encendidas: la secuencia SCHED/[T-005]/[EXIT-TR] entre el exit del
+    # hilo y la reanudación del padre. Sólo local (`--load thread_trace`).
+    ("thread_trace",
+     "run sh -c 'echo 1 > /proc/sys/portix/process_traces && /root/px-bench /root 300 2 --thread 12; echo 0 > /proc/sys/portix/process_traces'",
+     "[THREAD]", 300),
     ("test_posix", "run test_posix", "ALL POSIX TESTS COMPLETED", 900),
     # [T-283] `scale`, `syscall` y `meta` miden la ABI de Linux y los hace linux-bench, un
     # proceso de Linux (antes, portix-bench por `syscall` desde un proceso nativo: cruzaba la
@@ -576,6 +582,13 @@ def main() -> int:
             if name.startswith(("pipe", "forkexec", "meta", "thread")) or name in ("syscall", "file", "scale", "munmap", "munmap_samples", "fork"):
                 for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC|META|ESCALA|THREAD)[^\n]*", vm.text(ini)):
                     lines.append(m.group(0).strip()[:420 if name in ("file", "forkexec", "forkexec_true") else 300])
+            if name == "thread_trace":
+                # [T-287] La secuencia del planificador entre el exit del hilo y
+                # la reanudación del padre: qué línea falta bajo KVM.
+                pat = (r"SCHED\[[^\n]*|exit switch to PID[^\n]*|ocioso -> PID[^\n]*"
+                       r"|\[T-005\][^\n]*|\[EXIT-TR\][^\n]*|sin procesos listos[^\n]*")
+                for m in list(re.finditer(pat, vm.text(ini)))[:80]:
+                    lines.append(m.group(0).strip()[:220])
             # [2.2.0] Lo que diga el núcleo de un GS cambiado, y el final de la
             # consola si la carga no terminó: sin eso no se sabe dónde se quedó.
             lines += ["gs: " + m.group(0).strip()[:300]

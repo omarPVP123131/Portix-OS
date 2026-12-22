@@ -187,23 +187,28 @@ static void op_thread(void) {
  * arrancó (`sched_getcpu`), para ver si el hijo reclamó el AP. */
 static pthread_t g_stamp_thread;
 static _Atomic int64_t g_child_first_ns;
+static _Atomic int64_t g_child_end_ns;
 static _Atomic int g_child_cpu;
 
 static void *thread_stamp(void *a) {
     atomic_store(&g_child_first_ns, (int64_t)now_ns());
     atomic_store(&g_child_cpu, sched_getcpu());
+    /* Última instrucción de la función del hilo: lo que pase después (glibc
+     * saliendo, la syscall de exit y el despertar del núcleo) no ve el hijo. */
+    atomic_store(&g_child_end_ns, (int64_t)now_ns());
     (void)a;
     return a;
 }
 
-static void measure_thread_breakdown(void) {
-    enum { N = 300 };
-    static double v_create[N], v_child[N], v_join[N];
+static void measure_thread_breakdown(int n) {
+    enum { NMAX = 300 };
+    static double v_create[NMAX], v_child[NMAX], v_end[NMAX], v_join[NMAX];
     int ticked_create = 0, ticked_child = 0, ticked_join = 0, child_never = 0;
     int c0 = 0, c1 = 0, cx = 0;
-    for (int i = 0; i < N; i++) {
+    for (int i = 0; i < n; i++) {
         pthread_t t;
         atomic_store(&g_child_first_ns, 0);
+        atomic_store(&g_child_end_ns, 0);
         uint64_t t0 = now_ns();
         if (pthread_create(&t, NULL, thread_stamp, NULL) != 0) die("pthread_create");
         uint64_t t1 = now_ns();
@@ -214,23 +219,27 @@ static void measure_thread_breakdown(void) {
         int64_t cs = atomic_load(&g_child_first_ns);
         if (cs == 0) { child_never++; v_child[i] = -1.0; }
         else v_child[i] = (double)(cs - (int64_t)t0) / 1000.0;
+        int64_t ce = atomic_load(&g_child_end_ns);
+        v_end[i] = ce ? (double)(ce - (int64_t)t0) / 1000.0 : -1.0;
         int cc = atomic_load(&g_child_cpu);
         if (cc == 0) c0++; else if (cc == 1) c1++; else cx++;
         if (t1 - t0 >= 5000000ull) ticked_create++;
         if (cs && cs - (int64_t)t0 >= 5000000) ticked_child++;
         if (t2 - t1 >= 5000000ull) ticked_join++;
     }
-    qsort(v_create, N, sizeof(double), cmp_d);
-    qsort(v_child, N, sizeof(double), cmp_d);
-    qsort(v_join, N, sizeof(double), cmp_d);
+    qsort(v_create, n, sizeof(double), cmp_d);
+    qsort(v_child, n, sizeof(double), cmp_d);
+    qsort(v_end, n, sizeof(double), cmp_d);
+    qsort(v_join, n, sizeof(double), cmp_d);
     printf("[THREAD] n=%d create_p50=%.1f create_p95=%.1f create_max=%.1f "
-           "child_p50=%.1f child_p95=%.1f child_max=%.1f join_p50=%.1f "
-           "join_p95=%.1f join_max=%.1f unit=us create_ticked=%d "
+           "child_p50=%.1f child_p95=%.1f child_max=%.1f child_end_p50=%.1f "
+           "join_p50=%.1f join_p95=%.1f join_max=%.1f unit=us create_ticked=%d "
            "child_ticked=%d join_ticked=%d child_never=%d "
            "child_cpu0=%d child_cpu1=%d child_cpuX=%d\n",
-           N, v_create[N / 2], v_create[N * 95 / 100], v_create[N - 1],
-           v_child[N / 2], v_child[N * 95 / 100], v_child[N - 1],
-           v_join[N / 2], v_join[N * 95 / 100], v_join[N - 1],
+           n, v_create[n / 2], v_create[n * 95 / 100], v_create[n - 1],
+           v_child[n / 2], v_child[n * 95 / 100], v_child[n - 1],
+           v_end[n / 2],
+           v_join[n / 2], v_join[n * 95 / 100], v_join[n - 1],
            ticked_create, ticked_child, ticked_join, child_never,
            c0, c1, cx);
     fflush(stdout);
@@ -371,7 +380,9 @@ int main(int argc, char **argv) {
     /* [T-287] Sólo con el filtro --thread: el desglose por fases del hilo.
      * Sin el filtro la tabla queda igual (mismas filas que siempre). */
     if (argc >= 5 && strcmp(argv[4], "--thread") == 0) {
-        measure_thread_breakdown();
+        int n = 300;
+        if (argc >= 6) { n = atoi(argv[5]); if (n < 1) n = 1; if (n > 300) n = 300; }
+        measure_thread_breakdown(n);
         unlink(fixed_file);
         printf("BENCH-END\n");
         fflush(stdout);

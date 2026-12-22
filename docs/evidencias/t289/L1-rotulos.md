@@ -154,3 +154,18 @@ frontera de ABI a propósito (falla si vuelven); los nombres estándar de POSIX 
   (longitudes de literales, el banner `[HH]` completo, el COW que lee el TEST 4904 y
   `results.json`); corregidos y documentados arriba.
 
+
+## 5. Rondas de la CI que costó
+
+- **`1ad9a31`** (fallo: ISO/ecosystem/languages): consumidores del propio renombre que
+  quedaron fuera de la pasada — las longitudes de los literales del TEST 2934 y del 4905,
+  el banner `[HH]` completo (`phys=`/`translated=`), los contadores COW que el TEST 4904
+  lee desde Ring 3 y el `started=` del E3c.
+- **`5a9a01a`** (fallo: ISO/ecosystem/languages/base): lo anterior corregido, pero la
+  Certificación no encontró los artefactos (`chunks/*/results.json` vacío): la cierre de la
+  suite aún escribía `build/resultados.json`. Corregido a `build/results.json` en `fa0bde6`.
+- **`3444c3c`** (fallo solo en Certificación, «faltan trozos»): confirmó el diagnóstico —
+  los 11 jobs de la suite ya estaban en verde con los rótulos en inglés.
+- **`fa0bde6`** (éxito): CERTIFICA, 3305/3305/0.
+- Nota: un push mientras corre la suite cancela la run («Un push nuevo cancela la
+  anterior», `build.yml:16`); ocurrió dos veces y costó una run extra.

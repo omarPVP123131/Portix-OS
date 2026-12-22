@@ -442,6 +442,12 @@ jobs:
         if: always()
         run: scripts/ci_timings.sh ${{ matrix.chunk }}
 
+      # [T-283] Programas que cruzan la frontera de ABI fuera de la sonda (RFC-0005): una
+      # anotación por programa con su personalidad, su puerta y el número que abrió el cruce.
+      - name: Cruces de la frontera de ABI
+        if: always()
+        run: python3 scripts/abi_crossings.py build/headless_serial.log --annotate "frontera ${{ matrix.chunk }}"
+
       - name: Resultado del trozo
         if: always()
         uses: actions/upload-artifact@v6

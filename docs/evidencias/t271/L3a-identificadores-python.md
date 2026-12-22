@@ -108,7 +108,7 @@ clase y sus bases. El resultado es 0 en las dos pasadas.
 - **Restos.** Con `code_order.py`, sin la excepción de los nombres congelados en otro fichero, solo
   quedan en Python `ext2_ciclos_escritura`, `ext2_ciclos_volcado` y `ext2_volcados` de
   `test_baseline.py`. Son claves de `/proc/disk_profile`, es decir, salida del núcleo.
-- **Suite completa en la CI:** pendiente. La certifica el commit siguiente.
+- **Suite completa en la CI:** **3305/3305/0**, run 50928932957, `87e37d8`, con todos los jobs al primer intento.
 
 ## Resultado
 

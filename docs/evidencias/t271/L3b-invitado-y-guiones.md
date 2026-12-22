@@ -97,7 +97,7 @@ uno:
 - `bash -n` acepta los cuatro guiones.
 - **Pruebas del anfitrión.** Corren 914 (las 913 de antes más la nueva de `code_order`); 6 se saltan, como
   antes, y todas pasan. `check_repo.py` pasa entero.
-- **Suite completa en la CI:** pendiente. La certifica el commit siguiente.
+- **Suite completa en la CI:** **3305/3305/0**, run 50932839334, `e71825e`, con todos los jobs al primer intento.
 
 ## Resultado
 

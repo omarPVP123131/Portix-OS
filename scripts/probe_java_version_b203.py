@@ -67,7 +67,7 @@ def run_in_vm(r):
         print("[FAIL] no se pudo desactivar la traza de syscalls tras Java", flush=True)
         failures += 1
     idx = r.get_log_len()
-    reading = r.execute_and_verify("cat /proc/smp", "respiros: abiertos", "Contador después de Java", timeout=8)
+    reading = r.execute_and_verify("cat /proc/smp", "breathers: opened", "Contador después de Java", timeout=8)
     with r.log_lock:
         final = r.log[idx:]
         span_java = r.log[beginning_java:idx]

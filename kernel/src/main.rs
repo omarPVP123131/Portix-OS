@@ -241,9 +241,9 @@ fn verify_upper_half() {
         drivers::serial::write_hex(rsp);
         drivers::serial::write_str(" rust_main=");
         drivers::serial::write_hex(main_va);
-        drivers::serial::write_str(" fisico=");
+        drivers::serial::write_str(" phys=");
         drivers::serial::write_hex(main_pa);
-        drivers::serial::write_str(" traducido=");
+        drivers::serial::write_str(" translated=");
         drivers::serial::write_hex(translated.unwrap_or(0));
         drivers::serial::write_str(" cr3=");
         drivers::serial::write_hex(cr3 as usize);

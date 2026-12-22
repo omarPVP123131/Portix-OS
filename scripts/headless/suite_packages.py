@@ -68,7 +68,7 @@ class PackageSuiteMixin:
         self.check_pattern("struct por valor: origen=(1,2,3) v=(10,2,3) w=(10,2,30)", "PCC 1.2: asignacion e inicializacion de struct por valor (copias independientes)", start_idx=idx_pcc3, timeout=2.0)
         self.check_pattern("arreglo de structs copiados: suma=63", "PCC 1.2: asignacion de struct a elementos de arreglo", start_idx=idx_pcc3, timeout=2.0)
         # [CICLO 49] Nucleo en la mitad superior (0xFFFFFFFF80200000) — evidencia impresa por rust_main
-        self.check_pattern("[HH] nucleo en mitad superior: rip=0xFFFFFFFF80", "HH: el nucleo ejecuta enlazado en la mitad superior (rip >= 0xFFFFFFFF80000000)", start_idx=0, timeout=2.0)
+        self.check_pattern("[HH] kernel in upper half: rip=0xFFFFFFFF80", "HH: el nucleo ejecuta enlazado en la mitad superior (rip >= 0xFFFFFFFF80000000)", start_idx=0, timeout=2.0)
         # [CICLO 50 / Fase B.4] asignador de marcos fisicos construido desde el mapa del firmware
         self.check_pattern("[FRAMES] asignador de marcos fisicos: ", "B.4: asignador de marcos fisicos inicializado desde el mapa de memoria del firmware", start_idx=0, timeout=2.0)
         # [CICLO 51 / L2] la particion ext2 creada por mke2fs del anfitrion se monta en /
@@ -88,7 +88,7 @@ class PackageSuiteMixin:
         # VMA - 0xFFFFFFFF80000000 == fisico y que el fisico este dentro de la imagen cargada en 0x200000 (< 0x600000).
         with self.log_lock:
             import re as _re_hh
-            m_hh = _re_hh.search(r"\[HH\] nucleo en mitad superior: rip=0x([0-9A-Fa-f]{16}) rsp=0x([0-9A-Fa-f]{16}) rust_main=0x([0-9A-Fa-f]{16}) fisico=0x([0-9A-Fa-f]{16}) traducido=0x([0-9A-Fa-f]{16})", self.log)
+            m_hh = _re_hh.search(r"\[HH\] kernel in upper half: rip=0x([0-9A-Fa-f]{16}) rsp=0x([0-9A-Fa-f]{16}) rust_main=0x([0-9A-Fa-f]{16}) phys=0x([0-9A-Fa-f]{16}) translated=0x([0-9A-Fa-f]{16})", self.log)
         hh_ok = False
         if m_hh:
             va_main, pa_main, pa_trad = (int(m_hh.group(i), 16) for i in (3, 4, 5))
@@ -248,7 +248,7 @@ class PackageSuiteMixin:
             cpus = sorted({b for m in _masks for b in range(64) if m >> b & 1})
             okc = len(_masks) >= 2 and 1 in cpus and all(c < n_smp for c in cpus)
             self.results[lab] = okc; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (cpus={cpus})" if okc else f"  {RED}✗{RESET} {lab:42} [FAIL] (cpus={cpus})")
-            self.execute_and_verify("smp", "arrancados=", "T-025 E3c: el AP contabiliza procesos arrancados desde su bucle ocioso", timeout=5.0)
+            self.execute_and_verify("smp", "started=", "T-025 E3c: el AP contabiliza procesos arrancados desde su bucle ocioso", timeout=5.0)
             if self._section_active():
                 with self.log_lock: tro = self.log[idx_p1:]
                 m = _re.search(r"core1: started=(\d+) laps_idle=(\d+)", tro)

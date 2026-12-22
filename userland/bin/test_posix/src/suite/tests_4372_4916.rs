@@ -282,21 +282,21 @@ pub(crate) fn run() {
         }
         let read = || portix_rt::fs::read_to_string("/proc/frames").unwrap_or_default();
         let t0 = read();
-        let (ev0, re0, li0) = (field(&t0, "copias evitadas (ultimo dueno)="), field(&t0, "copias realizadas="), field(&t0, "liberados al llegar a 0="));
+        let (ev0, re0, li0) = (field(&t0, "copies avoided (last owner)="), field(&t0, "copies done="), field(&t0, "freed at zero="));
         let pid = fork();
         if pid == 0 {
             unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(COW_DATA.0[0]), 0x11); }
             let t = read();
-            let re = field(&t, "copias realizadas=");
+            let re = field(&t, "copies done=");
             portix_rt::exit(if re > re0 { 7 } else { 1 });
         } else if pid > 0 {
             let mut st: i32 = 0;
             let r = waitpid(pid as i32, &mut st, 0);
             let t1 = read();
-            let (ev1, re1, li1) = (field(&t1, "copias evitadas (ultimo dueno)="), field(&t1, "copias realizadas="), field(&t1, "liberados al llegar a 0="));
+            let (ev1, re1, li1) = (field(&t1, "copies avoided (last owner)="), field(&t1, "copies done="), field(&t1, "freed at zero="));
             unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(COW_DATA.0[0]), 0x22); }
             let t2 = read();
-            let (ev2, re2) = (field(&t2, "copias evitadas (ultimo dueno)="), field(&t2, "copias realizadas="));
+            let (ev2, re2) = (field(&t2, "copies avoided (last owner)="), field(&t2, "copies done="));
             let value = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(COW_DATA.0[0])) };
             let child_copied = r == pid && portix_rt::wexitstatus(st) == 7 && re1 > re0;
             let child_freed = li1 > li0;

@@ -18,9 +18,9 @@ from __future__ import annotations
 import re
 import time
 
-BORDER_LABEL = "T-058: frontera de ABI (vigilar deja pasar y cuenta; estricto da ENOSYS; nota nueva ENOEXEC)"
+BORDER_LABEL = "T-058: frontera de ABI (watch deja pasar y cuenta; strict da ENOSYS; nota nueva ENOEXEC)"
 WARNINGS_LABEL = "T-058: cada cruce deja un aviso en dmesg con su pid, su puerta y el modo"
-REPORT_LABEL = "T-058: /proc/abi de vuelta en estricto (el modo de partida, T-283) con los cruces de las dos puertas contados"
+REPORT_LABEL = "T-058: /proc/abi de vuelta en strict (el modo de partida, T-283) con los cruces de las dos puertas contados"
 COMMAND = "run abi-portix border"
 CHECKS = 3
 
@@ -70,7 +70,7 @@ def run(runner) -> None:
         runner.omitidas += CHECKS
         return
     idx = runner.get_log_len()
-    runner.execute_and_verify(COMMAND, "[T058-FRONTERA-PASS]", BORDER_LABEL, timeout=20.0)
+    runner.execute_and_verify(COMMAND, "[T058-BORDER-PASS]", BORDER_LABEL, timeout=20.0)
     # El veredicto ya está; el aviso del último hijo puede llegar un instante después.
     deadline = time.monotonic() + 3.0
     while time.monotonic() < deadline:

@@ -188,6 +188,15 @@ Ninguna abierta. La del orden de la arquitectura (T-273) se decidió el 2026-12-
     antes de la arquitectura.
   - Orden que queda: T-283 → T-287 → T-139 → T-073 → T-075 → T-074 → T-008 → T-145. Después siguen los demás
     P1 de la etapa A, salvo que salga algo P0.
+- **2026-12-22 · Lo que lee una máquina, en inglés (pedido del usuario: «¿por qué todavía hay palabras en
+  español como vigilar o estricto? Dijimos que solo inglés»).**
+  - El comprobador solo miraba identificadores y nombres de fichero. Se le escaparon los valores que se
+    escriben o se leen como datos: cómo nombraban los documentos los modos de la frontera (`watch` y `strict`
+    desde T-282), la clave `AbiCruces:` de `/proc/<pid>/status` y 146 rótulos de la serie.
+  - T-288 arregla la frontera de ABI; T-289, el resto (rótulos, la marca `[suite completa]`, los artefactos
+    de la CI y las claves), y amplía el comprobador para que no vuelva.
+  - Los textos de pantalla y los documentos siguen en español (decisión del 2026-12-21).
+  - Orden que queda: T-288 → T-289 → T-287 → T-139 → T-073 → T-075 → T-074 → T-008 → T-145.
 
 ## Criterio de aceptación
 

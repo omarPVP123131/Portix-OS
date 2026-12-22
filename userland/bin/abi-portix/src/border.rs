@@ -153,7 +153,7 @@ pub fn check(envp: *const *const u8) -> i32 {
     let mut st = [0u8; 2048];
     let n = read_file(b"/proc/self/status\0", &mut st);
     let status = core::str::from_utf8(&st[..n]).unwrap_or("");
-    let (abi, crossings) = (field(status, "Abi:"), field(status, "AbiCruces:"));
+    let (abi, crossings) = (field(status, "Abi:"), field(status, "AbiCrossings:"));
     let (pid_b, code_b) = run(LINUX_PATH, envp);
     let (pid_e, code_e) = run(NEWER_PATH, envp);
 
@@ -169,19 +169,19 @@ pub fn check(envp: *const *const u8) -> i32 {
     let restored = set_mode(prev_mode);
 
     println!("[T058] pids a={} b={} c={} d={} e={}", me, pid_b, pid_c, pid_d, pid_e);
-    println!("[T058] vigilar: syscall desde portix={} (pid {}), int 0x80 desde linux sale {}; status Abi={} AbiCruces={}",
+    println!("[T058] watch: syscall desde portix={} (pid {}), int 0x80 desde linux sale {}; status Abi={} AbiCrossings={}",
         via_linux, me, code_b, abi, crossings);
-    println!("[T058] estricto: syscall desde portix sale {} (1 = ENOSYS), int 0x80 desde linux sale {} (1 = ENOSYS)",
+    println!("[T058] strict: syscall desde portix sale {} (1 = ENOSYS), int 0x80 desde linux sale {} (1 = ENOSYS)",
         code_c, code_d);
     println!("[T058] nota con ABI 65535: el hijo sale {} (0 = execve dio ENOEXEC); modo restaurado a {}",
         code_e, core::str::from_utf8(prev_mode).unwrap_or("?"));
     let ok = files && watch && strict && restored && via_linux == me && code_b == 0 && abi == "portix"
         && crossings == "1" && code_c == 1 && code_d == 1 && code_e == 0;
     if ok {
-        println!("[T058-FRONTERA-PASS] vigilar deja pasar y cuenta los dos cruces; estricto los rechaza con ENOSYS; nota nueva -> ENOEXEC");
+        println!("[T058-BORDER-PASS] watch deja pasar y cuenta los dos cruces; strict los rechaza con ENOSYS; nota nueva -> ENOEXEC");
         0
     } else {
-        println!("[T058-FRONTERA-FAIL] la frontera no se comporta como pide RFC-0012 §3");
+        println!("[T058-BORDER-FAIL] la frontera no se comporta como pide RFC-0012 §3");
         1
     }
 }

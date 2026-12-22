@@ -492,7 +492,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     format!("VmRSSalMorir:\t{:8} kB\nLiberado:\t{} marcos al salir\n", snap.rss_at_death * 4, snap.freed_on_exit)
                 } else { String::new() };
                 format!(
-                    "Name:\t{}\nState:\t{} ({})\nTgid:\t{}\nPid:\t{}\nPPid:\t{}\nUid:\t{} {} {} {}\nGid:\t{} {} {} {}\nVmSize:\t{:8} kB\nVmHWM:\t{:8} kB\nVmRSS:\t{:8} kB\n{}Threads:\t{}\nSigPnd:\t{:016x}\nShdPnd:\t{:016x}\nSigBlk:\t{:016x}\nSigIgn:\t{:016x}\nSigCgt:\t{:016x}\nvoluntary_ctxt_switches:\t{}\nnonvoluntary_ctxt_switches:\t{}\nAbi:\t{}\nAbiCruces:\t{}\n",
+                    "Name:\t{}\nState:\t{} ({})\nTgid:\t{}\nPid:\t{}\nPPid:\t{}\nUid:\t{} {} {} {}\nGid:\t{} {} {} {}\nVmSize:\t{:8} kB\nVmHWM:\t{:8} kB\nVmRSS:\t{:8} kB\n{}Threads:\t{}\nSigPnd:\t{:016x}\nShdPnd:\t{:016x}\nSigBlk:\t{:016x}\nSigIgn:\t{:016x}\nSigCgt:\t{:016x}\nvoluntary_ctxt_switches:\t{}\nnonvoluntary_ctxt_switches:\t{}\nAbi:\t{}\nAbiCrossings:\t{}\n",
                     name, state_ch, state_str, tgid, snap.pid, snap.ppid,
                     snap.uid, snap.uid, snap.uid, snap.uid,
                     snap.gid, snap.gid, snap.gid, snap.gid,

@@ -205,7 +205,7 @@ EXPECTED = 3305  # comprobaciones de la suite completa (la release exige todas).
 #   /dev/random no se repiten, AT_RANDOM distinto en cada execve y la semilla sale de RDSEED/RDRAND
 #   cuando la CPU los tiene (+3).
 # 3302 -> 3305: T-058, personalidad por proceso y frontera de ABI (scripts/border_check.py): en
-#   vigilar los dos cruces pasan y se cuentan, en estricto dan ENOSYS, una nota más nueva da
+#   watch los dos cruces pasan y se cuentan, en strict dan ENOSYS, una nota más nueva da
 #   ENOEXEC, cada cruce deja su aviso en dmesg y /proc/abi los cuenta (+3).
 
 

@@ -1,6 +1,6 @@
 # RFC-0005 · ABI decidida por proceso (personalidad en `execve`)
 
-- **Estado:** Aprobada (2026-12-06: se adelanta a la etapa A, empezando en `vigilar`)
+- **Estado:** Aprobada (2026-12-06: se adelanta a la etapa A, empezando en `watch`)
 - **Etapa:** A
 - **Depende de:** RFC-0012
 - **Tickets:** T-058, T-283
@@ -9,7 +9,7 @@
 
 ## Resumen
 
-Cada proceso tiene una ABI decidida en `execve` (Linux o nativa). La frontera empieza en la etapa A en modo `vigilar`: registra sin bloquear. El paso a `estricto` se decide más adelante con datos.
+Cada proceso tiene una ABI decidida en `execve` (Linux o nativa). La frontera empieza en la etapa A en modo `watch`: registra sin bloquear. El paso a `strict` se decide más adelante con datos.
 
 ## Problema
 
@@ -21,27 +21,27 @@ con ella en las llamadas de RFC-0004.
 
 La aprobada: cada proceso tiene una personalidad (`portix` o `linux`) fijada en
 `execve` por una nota ELF `Portix`, heredada por `fork`/`clone`. La otra puerta devuelve
-`ENOSYS` y deja un aviso. Primero en modo `vigilar` (cuenta en `/proc/abi`) y luego en `estricto`.
+`ENOSYS` y deja un aviso. Primero en modo `watch` (cuenta en `/proc/abi`) y luego en `strict`.
 
 ## Preguntas para el usuario
 
 1. ¿Se adelanta a la etapa A?
-2. ¿Directamente `estricto`, o `vigilar` durante una versión?
+2. ¿Directamente `strict`, o `watch` durante una versión?
 
 ## Decisiones
 
-- **2026-12-06 · Pregunta 1 → sí, etapa A.** Pregunta 2 → **`vigilar`** primero (cuenta los cruces en
-  `/proc/abi`); el paso a `estricto` se decide con los datos de `vigilar`, en la estabilización
+- **2026-12-06 · Pregunta 1 → sí, etapa A.** Pregunta 2 → **`watch`** primero (cuenta los cruces en
+  `/proc/abi`); el paso a `strict` se decide con los datos de `watch`, en la estabilización
   de la etapa A o de la B, y se pregunta antes.
-- **2026-12-21 · Paso a `estricto` → sí, con T-283** (el usuario delega la decisión: «tú decide 058»). Los datos de
-  `vigilar` ([evidencia de T-058](../../evidencias/t058/frontera.md)): ningún programa del sistema cruza desde que
+- **2026-12-21 · Paso a `strict` → sí, con T-283** (el usuario delega la decisión: «tú decide 058»). Los datos de
+  `watch` ([evidencia de T-058](../../evidencias/t058/frontera.md)): ningún programa del sistema cruza desde que
   `exit_group` tiene número nativo; solo cruzan programas de prueba que usan `syscall` desde un binario nativo a
-  propósito (`abi-linux`, `vdso-check`, `test_posix`, `portix-bench`, `portix-fuzz`). Pasar ya a `estricto` los
+  propósito (`abi-linux`, `vdso-check`, `test_posix`, `portix-bench`, `portix-fuzz`). Pasar ya a `strict` los
   rompería, así que T-283 los separa primero en un binario por personalidad, comprueba con la suite completa que
   `/proc/abi` queda sin cruces fuera de la sonda de la frontera y después cambia el modo de partida. Hasta entonces,
-  `vigilar`.
-- **2026-12-22 · Hecho (T-283).** Con la suite completa en `vigilar` (run 50967343396) no cruza ningún programa fuera
-  de la sonda; desde `4c1e416` el modo de partida es `estricto` (run 50985959091, 3305/3305/0). `vigilar` sigue disponible en
+  `watch`.
+- **2026-12-22 · Hecho (T-283).** Con la suite completa en `watch` (run 50967343396) no cruza ningún programa fuera
+  de la sonda; desde `4c1e416` el modo de partida es `strict` (run 50985959091, 3305/3305/0). `watch` sigue disponible en
   `/etc/portix/abi` y `/proc/sys/portix/abi` ([evidencia](../../evidencias/t283/L1-frontera.md)).
 
 ## Criterio de aceptación

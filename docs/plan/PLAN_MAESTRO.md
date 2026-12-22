@@ -68,13 +68,13 @@ Aprobada (RFC-0011):
 | Etapa | Qué | RFC | Tickets | Estado |
 |---|---|---|---|---|
 | **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0013, 0014, 0024, 0025 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148, T-150, T-151, T-154, T-158 … T-167, T-170 … T-175, T-177 … T-193, T-206 … T-211, T-090, T-096, T-214, T-216, T-217, T-218, T-219 … T-225, T-232, T-235 … T-247, T-251, T-254 … T-258 | en curso: decisiones cerradas; hechos T-050…T-055, T-097…T-100, T-103, T-104, T-107, T-108, T-110, T-134, T-135, T-140…T-142, T-148 y T-159…T-165, T-167, T-171, T-173, T-106, T-178, T-179, T-109, T-151, T-172, T-175, T-174, T-187, T-189, T-186, T-191, T-150, T-154, T-158, T-181, T-185, T-190, T-193, T-207, T-210, T-211, T-090, T-209, T-096, T-218, T-214, T-216, T-219, T-220, T-221, T-223, T-188, T-222, T-217, T-235, T-180, T-232 (preversiones), T-236 … T-239 (el tamaño de la ISO), T-225 (el fuzzer), T-240 … T-242 (sus hallazgos), T-224 (`// SAFETY:` en `syscall/` y `mem/`, la última preocupación del 2026-12-15) y T-243 (su hallazgo), T-244 (P0: la ISO se caía al ejecutar programas desde la alpha.14, informe del usuario; era la pila de núcleo desbordada al descomprimir la raíz), T-245 (la CI ejecuta la suite rápida sobre la ISO), T-246 (el runner no se cuelga tras una excepción) y T-251 (página de guarda en las pilas de núcleo), hallazgos de T-244, T-166 (el pid 1 corre y recoge a los huérfanos, hallazgo de T-162) y T-254 (un `rt_sigsuspend` rebobinado ya no se repite tras el manejador, hallazgo de T-105), T-255 (una espera de señal en el núcleo ya no roba las cesiones de `sched_yield`, hallazgo de T-176), T-256 (el profiler muestrea en todas las CPU, hallazgo de la CI), T-247 (un solo dueño del teclado, informe del usuario), y T-170 (xattr por inodo con la regla de Linux, hallazgo de T-163), T-177 (`pkg` falla si no escribe su base de datos, hallazgo de T-106), T-206 (la autocomprobación del VFS lee la tabla de montajes, hallazgo de T-158) y T-208 (`PR_SET_CHILD_SUBREAPER`, hallazgo de T-190); T-105 (las 1618 `PENDIENTE` y `RESUMEN-DE-EPOCA` de `test_posix`, borradas o convertidas en seis lotes) T-192 (cada sistema de `PREREQUISITES.md` lo construye la CI o se retira, hallazgo de T-150), T-257 (`stat` sigue los enlaces de ramfs, hallazgo de T-170) y T-258 (`/api/uptime` de verdad, hallazgo de T-105): la limpieza de la etapa 0 está cerrada y sigue el escritorio; T-182…T-184, hallazgos de T-109 y T-151, pasan al producto |
-| **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso (frontera en `estricto` desde T-283), aleatoriedad segura | 0004, 0005, 0007, 0014 | T-056…T-059, T-091, T-152, T-153, T-156, T-157, T-253, T-283 | lista para empezar; T-056 y T-057 adelantados y hechos (excepción aprobada: el agujero de seguridad va tras los bloques 1 y 2 de la etapa 0); hechos T-059 (CSPRNG) y T-058 (personalidad por proceso en `vigilar`); hecho T-283 (frontera en `estricto` por defecto); faltan T-091, T-152, T-153, T-156, T-157 y T-253 |
+| **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso (frontera en `strict` desde T-283), aleatoriedad segura | 0004, 0005, 0007, 0014 | T-056…T-059, T-091, T-152, T-153, T-156, T-157, T-253, T-283 | lista para empezar; T-056 y T-057 adelantados y hechos (excepción aprobada: el agujero de seguridad va tras los bloques 1 y 2 de la etapa 0); hechos T-059 (CSPRNG) y T-058 (personalidad por proceso en `watch`); hecho T-283 (frontera en `strict` por defecto); faltan T-091, T-152, T-153, T-156, T-157 y T-253 |
 | **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014, 0024 | T-060…T-066, T-092…T-095, T-101, T-155, T-176, T-215, T-252 | aprobado, en espera |
 | **C. Protecciones** | SMEP/SMAP/UMIP, W^X, guardas, ASLR, línea base honesta | 0007 | T-067…T-072, T-124, T-133, T-147 | aprobado, en espera |
 | **D. Optimización por diseño** | objetos, cerrojo por VMA, reclamación propia; fin del cerrojo grande; diseño de componentes intercambiables | 0008, 0013, 0017, 0023 | T-073…T-075, T-077, T-080…T-089, T-102, T-143, T-204, T-212, T-213 (T-090 pasó a la etapa 0) | aprobado, en espera |
 | **E. Lo propio** | ABI nativa nueva (permisos por recurso primero), concesión de dispositivos, aislar por defecto, `pxc`, drivers en Ring 3 reemplazables en caliente, A/B | 0004, 0009, 0010, 0020, 0021, 0023 | T-078, T-079, T-201, T-139, T-131, T-008, T-009, T-144, T-145, T-205 | aprobado, en espera |
 | **F. Estabilizar a fondo** | dos ABI en armonía, LTP, distribuciones, hardware físico | 0012, 0019, 0022, 0023 | T-118…T-121, T-128…T-130, T-195…T-200, T-202, T-203, T-007, T-032, T-132, T-146 | aprobado, en espera |
-| **R. Orden del código** | nombres del código en inglés, ficheros partidos en módulos con una responsabilidad, comprobador de nombres y de tamaño; después, adelantar la arquitectura (D y E) | 0026 | T-259 … T-273, T-280 … T-282, T-284, T-076 | **en curso** (2026-12-19, decisión del usuario): va antes de A–F y del producto; un ticket P1 por zona con la suite completa en cada uno |
+| **R. Orden del código** | nombres del código en inglés, ficheros partidos en módulos con una responsabilidad, comprobador de nombres y de tamaño; después, adelantar la arquitectura (D y E) | 0026 | T-259 … T-273, T-280 … T-282, T-284, T-288, T-289, T-076 | **en curso** (2026-12-19, decisión del usuario): va antes de A–F y del producto; un ticket P1 por zona con la suite completa en cada uno |
 | **Producto** | escritorio único, DOOM, perfiles, escritorios de Linux | 0015…0018 | T-111…T-117, T-122, T-123, T-006, T-125…T-127, T-194, T-226 … T-231, T-182 … T-184, T-234, T-248 … T-250 | aprobado; T-226 (DOOM de Debian) adelantado; escritorio (`portix-wm`) y DOOM, justo después de las preocupaciones de la etapa 0; hechos T-111 (`portix-wm` iguala al escritorio del núcleo) y T-112 (`init` lo abre y el núcleo solo tiene la consola de texto); el resto, al cerrar B |
 
 ## 4. RFC
@@ -85,7 +85,7 @@ Aprobada (RFC-0011):
 | [0002](rfc/RFC-0002-identidad-y-promesa.md) | Identidad: compatible con Linux, no una copia | **Aprobada** | continua |
 | [0003](rfc/RFC-0003-orden-de-trabajo.md) | Orden de trabajo A–F | **Aprobada** | 0 |
 | [0004](rfc/RFC-0004-llamadas-privilegiadas.md) | Llamadas privilegiadas de la ABI nativa (urgente) | **Aprobada** (a ahora, c después) | A, E |
-| [0005](rfc/RFC-0005-personalidad-por-proceso.md) | ABI decidida por proceso | **Aprobada** (etapa A; `estricto` desde T-283) | A |
+| [0005](rfc/RFC-0005-personalidad-por-proceso.md) | ABI decidida por proceso | **Aprobada** (etapa A; `strict` desde T-283) | A |
 | [0006](rfc/RFC-0006-sin-paradas.md) | Núcleo sin paradas desde usuario | **Aprobada** | B |
 | [0007](rfc/RFC-0007-protecciones.md) | Protecciones por defecto | **Aprobada** | A, C |
 | [0008](rfc/RFC-0008-objetos-y-concurrencia.md) | Objetos y concurrencia | **Aprobada** (reclamación propia) | D |
@@ -108,7 +108,7 @@ Aprobada (RFC-0011):
 | [0025](rfc/RFC-0025-credenciales.md) | Credenciales en las llamadas que actúan sobre otros (urgente) | **Aprobada** | 0 |
 | [0026](rfc/RFC-0026-orden-del-codigo.md) | Orden del código: nombres en inglés, módulos pequeños y después la arquitectura | **Aprobada** | R |
 
-**Tickets:** 244 en [`TICKETS.md`](TICKETS.md): 135 hechos, 27 listos, 79 en espera de su etapa,
+**Tickets:** 246 en [`TICKETS.md`](TICKETS.md): 135 hechos, 29 listos, 79 en espera de su etapa,
 3 del usuario y ninguno bloqueado (las 26 RFC están aprobadas).
 
 ## 5. Decisiones
@@ -120,7 +120,7 @@ Aprobada (RFC-0011):
 | 2026-12-06 | Llamadas privilegiadas: solo root ahora; concesión explícita por proceso después (ni root sin ella) | 0004 | T-056, T-057; T-139 en E |
 | 2026-12-06 | Arquitectura híbrida | 0002 | 0015, 0021, 0008 |
 | 2026-12-06 | Orden A → F; producto después de B | 0003 | todas las etapas |
-| 2026-12-06 | ABI por proceso adelantada a la etapa A, en modo `vigilar` | 0005 | T-058 |
+| 2026-12-06 | ABI por proceso adelantada a la etapa A, en modo `watch` | 0005 | T-058 |
 | 2026-12-06 | Texto de la promesa tal cual («ningún programa… nunca una pantalla roja») | 0002 | readme, sitio, T-053 |
 | 2026-12-06 | «Compatible total» incluye la VM de nivel 2 (opcional); la cifra de LTP mide solo la capa propia | 0002 | T-130 en F |
 | 2026-12-06 | Generador aleatorio seguro en la etapa A | 0007 | T-059 |
@@ -177,8 +177,9 @@ Aprobada (RFC-0011):
 | 2026-12-16 | Fechas corregidas: no había desfase del reloj, la fecha del agente se quedó en el 2026-11-28; cada fecha escrita a mano pasa a la del commit que la escribió (la de la etiqueta en las preversiones), en America/Mexico_City | 0001 | T-055 |
 | 2026-12-19 | Orden del código (etapa R, antes de A–F y del producto): solo los nombres del código pasan al inglés; ficheros partidos en módulos sin cambiar lo que hacen; un ticket P1 por zona con la suite completa; comprobador de nombres en `check_repo`; después, adelantar la arquitectura. Cierra la pregunta 6 de RFC-0024 con (b) y (c) | 0026, 0024 | T-259 … T-273, T-076 |
 | 2026-12-21 | Las órdenes que escribe el usuario (programas, órdenes de la consola, subórdenes, `/dev/recuperacion`, valores de configuración) también en inglés; los textos de pantalla siguen en español | 0026 | T-282 |
-| 2026-12-21 | Frontera de la ABI: pasa a `estricto` cuando T-283 separe los programas de prueba que cruzan a propósito (decisión delegada en el agente) | 0005 | T-283 |
+| 2026-12-21 | Frontera de la ABI: pasa a `strict` cuando T-283 separe los programas de prueba que cruzan a propósito (decisión delegada en el agente) | 0005 | T-283 |
 | 2026-12-21 | Orden de la arquitectura (T-273), el mixto: T-139 → T-073 → T-075 → T-074 → T-008 (la red primero) → T-145, todos P1 y adelantados desde D y E. Antes va T-287 (`pthread_create`+`join`, ×338 frente a Alpine) | 0026, 0004, 0008, 0021, 0023 | T-139, T-073, T-075, T-074, T-008, T-145, T-287 |
+| 2026-12-22 | Lo que lee una máquina también en inglés: valores de configuración y cómo los nombran los documentos, claves de `/proc`, rótulos de la serie, marcas de los commits y artefactos de la CI (pedido del usuario). Los textos de pantalla y los documentos siguen en español. Orden: T-288 → T-289 → T-287 → la arquitectura | 0026 | T-288, T-289 |
 
 ### Pendientes
 

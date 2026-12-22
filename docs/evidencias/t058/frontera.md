@@ -1,6 +1,11 @@
-# T-058 · Personalidad por proceso y frontera de ABI en modo `vigilar`
+# T-058 · Personalidad por proceso y frontera de ABI en modo `watch`
 
-RFC-0005 (aprobada, etapa A, empezando en `vigilar`) y RFC-0012 §2, §3 y §9.5 (prueba de armonía 5).
+RFC-0005 (aprobada, etapa A, empezando en `watch`) y RFC-0012 §2, §3 y §9.5 (prueba de armonía 5).
+
+> **Nombres (T-288).** Los modos se llamaban `vigilar` y `estricto` hasta T-282; hoy son `watch` y
+> `strict`. La clave `AbiCruces:` de `/proc/<pid>/status` es `AbiCrossings:` y el rótulo
+> `[T058-FRONTERA-PASS]` es `[T058-BORDER-PASS]` desde T-288. Los registros de la serie de abajo son
+> los de `e5ba5ad` y conservan los nombres de entonces.
 
 ## Qué había
 
@@ -19,9 +24,9 @@ la tabla nativa no tenía `exit_group` (el 231 nativo es `SHMAT`, T-207).
 | Una nota más nueva que la ABI del núcleo (`ABI_VERSION` = 1): `execve` da `ENOEXEC` y la carga inicial se niega | `syscall/exec.rs`, `elf.rs` |
 | `execve` la fija (y vuelve a armar el aviso); `fork` y `clone` la heredan, el aviso no | `syscall/exec.rs`, `process/fork.rs`, `process/thread.rs`, `process/create.rs` |
 | La frontera: cada puerta compara la personalidad del proceso de la CPU con la suya | `syscall/portix/dispatch.rs`, `syscall/linux/dispatch.rs` → `abi_gate::check` |
-| Modo `vigilar` (de partida): se permite y se cuenta. Modo `estricto`: `-ENOSYS`. En los dos, un aviso en dmesg por proceso (y por imagen: `execve` lo rearma) | `syscall/abi_gate.rs` |
+| Modo `watch` (de partida): se permite y se cuenta. Modo `strict`: `-ENOSYS`. En los dos, un aviso en dmesg por proceso (y por imagen: `execve` lo rearma) | `syscall/abi_gate.rs` |
 | El modo: `/etc/portix/abi` al montar la raíz; `/proc/sys/portix/abi` en caliente (sólo root escribe) | `abi_gate::apply_config_file` (desde `dmesg::aplicar_interruptor`), `procfs` |
-| Visible: `Abi:` y `AbiCruces:` en `/proc/<pid>/status`, columna ABI en la pestaña de procesos del Monitor, sección «Frontera» en `/proc/abi` (modo, cruces y rechazos por puerta, procesos, los 8 últimos) | `procfs/content.rs`, `portix-wm/src/window.rs`, `system/autocomprobacion.rs` |
+| Visible: `Abi:` y `AbiCrossings:` en `/proc/<pid>/status`, columna ABI en la pestaña de procesos del Monitor, sección «Frontera» en `/proc/abi` (modo, cruces y rechazos por puerta, procesos, los 8 últimos) | `procfs/content.rs`, `portix-wm/src/window.rs`, `system/autocomprobacion.rs` |
 | `exit_group` nativo (354): un nativo ya no cruza para terminar | `syscall/numbers.rs`, `portix-rt` (`SYS_EXIT_GROUP`) |
 | La nota la ponen el `linker.ld` del userland (delante, en el segmento de sólo lectura de `.rodata`: sin página de más), `portix-cc` (PT_NOTE dentro de su único PT_LOAD; cabecera de 120 a 200 bytes) y `mkhello.py` (el ELF de respaldo del núcleo) | `userland/linker.ld`, `userland/bin/portix-cc/src/{codegen,main}.rs`, `scripts/mkhello.py` |
 | La build se niega a meter en la imagen un nativo sin la nota | `scripts/portix_note.py`, llamado desde `build.py` |
@@ -32,9 +37,9 @@ función `#[cold]` que sólo corre al cruzar.
 
 ### Desviaciones del texto de la RFC
 
-- **No hay línea de arranque en Portix**, así que `abi=vigilar` no tiene dónde ir. El modo se
+- **No hay línea de arranque en Portix**, así que `abi=watch` no tiene dónde ir. El modo se
   fija con `/etc/portix/abi` (que RFC-0012 §3 ya nombra) y se cambia en caliente en
-  `/proc/sys/portix/abi`. Hoy `vigilar` es el modo por defecto, así que nada lo necesita aún.
+  `/proc/sys/portix/abi`. Hoy `watch` es el modo por defecto, así que nada lo necesita aún.
 - El aviso sale una vez por proceso **y por imagen**: un hijo de `fork` que cruza antes de su
   `execve` y vuelve a cruzar después deja dos líneas (son dos programas distintos).
 - RFC-0012 §5.3 (programa e intérprete con la misma personalidad, si no `ENOEXEC`) queda fuera:
@@ -51,15 +56,15 @@ mínimos hechos a mano y los lanza con fork+execve:
 
 | Paso | Modo | Quién | Se espera | Visto |
 |---|---|---|---|---|
-| a | vigilar | este nativo, `syscall` 39 | su pid; `Abi: portix`, `AbiCruces: 1` | pasa |
-| b | vigilar | ELF de Linux, `int 0x80` | sale 0 | pasa |
-| e | vigilar | ELF con nota ABI 65535 | `execve` = `-ENOEXEC` | pasa |
-| c | estricto | hijo nativo, `syscall` 39 | `-ENOSYS` | pasa |
-| d | estricto | ELF de Linux, `int 0x80` | sale 1 (`-ENOSYS`) | pasa |
+| a | watch | este nativo, `syscall` 39 | su pid; `Abi: portix`, `AbiCrossings: 1` | pasa |
+| b | watch | ELF de Linux, `int 0x80` | sale 0 | pasa |
+| e | watch | ELF con nota ABI 65535 | `execve` = `-ENOEXEC` | pasa |
+| c | strict | hijo nativo, `syscall` 39 | `-ENOSYS` | pasa |
+| d | strict | ELF de Linux, `int 0x80` | sale 1 (`-ENOSYS`) | pasa |
 
 La suite (`scripts/border_check.py`, +3, `ESPERADAS` 3302 → 3305): el veredicto
-`[T058-FRONTERA-PASS]`, los cuatro avisos de dmesg con su pid, puerta, resultado y modo, y
-`/proc/abi` de vuelta en `vigilar` con los cruces y al menos un rechazo en cada puerta.
+`[T058-BORDER-PASS]`, los cuatro avisos de dmesg con su pid, puerta, resultado y modo, y
+`/proc/abi` de vuelta en `watch` con los cruces y al menos un rechazo en cada puerta.
 
 `scripts/test_t058_border_host.py` (anfitrión): `portix_note_version` extraída del núcleo con
 un arnés de `#[test]` (nota sola, detrás de la de GNU, de otro tipo, otro nombre o cortada), las
@@ -84,16 +89,16 @@ de cierre con `debugfs` de siempre en una suite parcial). Avisos de la serie en 
 [ABI] aviso: pid=225 (vdso-check) personalidad portix uso la puerta syscall (nr 228): permitida (modo vigilar)
 ```
 
-## Datos para decidir `estricto` (RFC-0005: se pregunta antes)
+## Datos para decidir `strict` (RFC-0005: se pregunta antes)
 
 En esa pasada sólo cruzan programas de prueba que ejercitan a propósito la ABI de Linux desde
 un binario nativo: `abi-linux`, `vdso-check` (y, en otras secciones, `test_posix`,
 `portix-bench` y `portix-fuzz` usan también `syscall`). Ninguno de los nativos del sistema que
 corren en esa sección (init y los de `/bin` que lanza) deja aviso desde que `exit_group` tiene
 número nativo. El recuento de la suite entera queda en `/proc/abi` de cada pasada de la CI.
-Antes de `estricto` esos programas de prueba tendrían que separarse en un binario por
+Antes de `strict` esos programas de prueba tendrían que separarse en un binario por
 personalidad.
 
 ## Certificación
 
-Suite completa en la CI: **3305/3305/0**, run 50712189578, `e5ba5ad`, con todos los jobs en verde. La frontera sigue en `vigilar`; el paso a `estricto` espera la decisión del usuario (RFC-0005).
+Suite completa en la CI: **3305/3305/0**, run 50712189578, `e5ba5ad`, con todos los jobs en verde. La frontera sigue en `watch`; el paso a `strict` espera la decisión del usuario (RFC-0005).

@@ -184,7 +184,7 @@ pub unsafe fn init(ptr: *const PortixBootInfo) {
 }
 
 /// Dirección física original de la estructura (para informes).
-pub fn direccion_fisica() -> usize {
+pub fn physical_address() -> usize {
     crate::mem::paging::virt_to_phys(BOOTINFO_PTR.load(Ordering::Acquire))
 }
 

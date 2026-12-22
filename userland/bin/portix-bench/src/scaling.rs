@@ -177,7 +177,7 @@ pub(super) fn fault_phases() -> [u64; 3] {
 /// [2.2.0] Una ronda de la operación `op` de `scale` (n repeticiones).
 pub(super) fn scale_op(op: &str, n: u64) {
     match op {
-        "cpu" => { core::hint::black_box(quemar_fnv(n * 64, 7)); }
+        "cpu" => { core::hint::black_box(burn_fnv(n * 64, 7)); }
         "getppid" | "getppid_con_cerrojo" => { for _ in 0..n { core::hint::black_box(linux_syscall0(110)); } }
         "stat" | "stat_con_cerrojo" => {
             let mut st = [0u8; 256];

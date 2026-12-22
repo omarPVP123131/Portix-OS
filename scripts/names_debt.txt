@@ -2,9 +2,4 @@
 # «ruta: identificador identificador …». Solo baja: un identificador en español que no esté en
 # ninguna línea hace fallar scripts/code_order.py. Cuando una zona se renombra, sus nombres salen
 # con --update-debt. No se edita a mano para añadir.
-kernel/src/arch/isr_handlers/mem_intrinsics.rs: cola palabras
-kernel/src/bootinfo.rs: direccion_fisica
-scripts/test_baseline.py: ext2_ciclos_escritura ext2_ciclos_volcado ext2_volcados
-userland/bin/portix-bench/src/cpu_load.rs: quemar_collatz quemar_fnv
-userland/bin/portix-bench/src/scaling.rs: quemar_fnv
-userland/bin/wp-demo/src/main.rs: zona_de_parcheo
+

@@ -33,7 +33,7 @@ static BP_HITS: AtomicU64 = AtomicU64::new(0);
 /// Función que NO se ejecuta: sólo se usa como zona de código para verificar
 /// el parcheo (leer byte original → escribir 0xCC → leer → restaurar).
 #[no_mangle]
-pub extern "C" fn zona_de_parcheo(x: u64) -> u64 {
+pub extern "C" fn patch_zone(x: u64) -> u64 {
     x.wrapping_mul(3).wrapping_add(7)
 }
 
@@ -120,7 +120,7 @@ fn main_impl() -> i32 {
     }
 
     // ── 3. Parcheo de código verificado (PTRACE_PEEKTEXT/POKEDATA) ─────────
-    let target = zona_de_parcheo as *const () as usize;
+    let target = patch_zone as *const () as usize;
     let mut orig: u64 = 0;
     let read_ok = sys_ptrace(PTRACE_PEEKTEXT, 0, target, &mut orig as *mut u64 as usize);
     if read_ok != 0 {

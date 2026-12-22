@@ -11,7 +11,7 @@ use super::*;
 // ─────────────────────────────────────────────────────────────────────────────
 #[inline(never)]
 #[no_mangle]
-pub extern "C" fn quemar_fnv(iterations: u64, seed: u64) -> u64 {
+pub extern "C" fn burn_fnv(iterations: u64, seed: u64) -> u64 {
     let mut h = 0xcbf29ce484222325u64 ^ seed;
     let mut i = 0u64;
     while i < iterations {
@@ -24,7 +24,7 @@ pub extern "C" fn quemar_fnv(iterations: u64, seed: u64) -> u64 {
 
 #[inline(never)]
 #[no_mangle]
-pub extern "C" fn quemar_collatz(iterations: u64, seed: u64) -> u64 {
+pub extern "C" fn burn_collatz(iterations: u64, seed: u64) -> u64 {
     let mut n = (seed | 1).max(3);
     let mut accumulated = 0u64;
     let mut i = 0u64;
@@ -46,7 +46,7 @@ fn monotonic_ms() -> u64 {
 }
 
 pub(super) fn cpu_load(seconds: u64) -> i32 {
-    println!("[CPU-BENCH] carga de CPU en Ring 3 durante {} s: quemar_fnv (3 llamadas por ronda) + quemar_collatz (1 llamada por ronda)", seconds);
+    println!("[CPU-BENCH] carga de CPU en Ring 3 durante {} s: burn_fnv (3 llamadas por ronda) + burn_collatz (1 llamada por ronda)", seconds);
     let start = monotonic_ms();
     let end = start + seconds * 1000;
     let mut rounds = 0u64;
@@ -55,11 +55,11 @@ pub(super) fn cpu_load(seconds: u64) -> i32 {
     let t0 = read_tsc();
     loop {
         let a = read_tsc();
-        acc ^= quemar_fnv(200_000, rounds);
-        acc ^= quemar_fnv(200_000, rounds + 1);
-        acc ^= quemar_fnv(200_000, rounds + 2);
+        acc ^= burn_fnv(200_000, rounds);
+        acc ^= burn_fnv(200_000, rounds + 1);
+        acc ^= burn_fnv(200_000, rounds + 2);
         let b = read_tsc();
-        acc ^= quemar_collatz(200_000, rounds);
+        acc ^= burn_collatz(200_000, rounds);
         let c = read_tsc();
         tsc_fnv += b.saturating_sub(a);
         tsc_collatz += c.saturating_sub(b);
@@ -70,6 +70,7 @@ pub(super) fn cpu_load(seconds: u64) -> i32 {
     let total = (tsc_fnv + tsc_collatz).max(1);
     // Reparto REAL medido con el TSC: es contra esto contra lo que se debe
     // comparar el reparto de muestras que publique /proc/profiler.
+    // La traza conserva los nombres de antes (`quemar_*`): la comprobación del runner la busca así.
     println!("[CPU-BENCH-SHARE] quemar_fnv={}% quemar_collatz={}% (medido con TSC por funcion)",
              tsc_fnv * 100 / total, tsc_collatz * 100 / total);
     println!("[CPU-BENCH-DONE] rondas={} ciclos_tsc={} resultado={:#x}", rounds, cycles, core::hint::black_box(acc));

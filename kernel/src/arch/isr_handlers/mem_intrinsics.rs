@@ -20,9 +20,9 @@ pub unsafe extern "C" fn memset(s: *mut u8, cv: i32, n: usize) -> *mut u8 {
     let patron = (cv as u8 as u64).wrapping_mul(0x0101_0101_0101_0101);
     core::arch::asm!(
         "rep stosq",
-        "mov rcx, {cola}",
+        "mov rcx, {tail}",
         "rep stosb",
-        cola = in(reg) n & 7,
+        tail = in(reg) n & 7,
         inout("rcx") n >> 3 => _,
         inout("rdi") s => _,
         in("rax") patron,
@@ -48,9 +48,9 @@ pub unsafe extern "C" fn memcpy(d: *mut u8, s: *const u8, n: usize) -> *mut u8 {
     }
     core::arch::asm!(
         "rep movsq",
-        "mov rcx, {cola}",
+        "mov rcx, {tail}",
         "rep movsb",
-        cola = in(reg) n & 7,
+        tail = in(reg) n & 7,
         inout("rcx") n >> 3 => _,
         inout("rdi") d => _,
         inout("rsi") s => _,
@@ -81,10 +81,10 @@ pub unsafe extern "C" fn memmove(d: *mut u8, s: *const u8, n: usize) -> *mut u8 
         "rep movsb",
         "sub rsi, 7",
         "sub rdi, 7",
-        "mov rcx, {palabras}",
+        "mov rcx, {words}",
         "rep movsq",
         "cld",
-        palabras = in(reg) n >> 3,
+        words = in(reg) n >> 3,
         inout("rcx") n & 7 => _,
         inout("rsi") s.add(n - 1) => _,
         inout("rdi") d.add(n - 1) => _,

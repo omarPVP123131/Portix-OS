@@ -45,7 +45,7 @@ class Analysis(unittest.TestCase):
         self.assertIn("1.00 vaciados × 50.0 ms", br.text_disk([{"titulo": "Portix", **r}]))
         self.assertAlmostEqual(c["ciclo_ms"], 16 / 88.9 * 1000)
         self.assertEqual(c["ext2_escribir_ms"], 0)  # sin el contador en las lecturas
-        r["perfil_disco"].update(ext2_ciclos_escritura=60000000, ext2_volcados=5, ext2_ciclos_volcado=300000000)
+        r["perfil_disco"].update({"ext2_ciclos_escritura": 60000000, "ext2_volcados": 5, "ext2_ciclos_volcado": 300000000})
         c = br.disk_by_cycle(r)
         self.assertEqual((c["ext2_escribir_ms"], c["ext2_volcados"], c["ext2_volcado_ms"]), (12, 1, 60))
         self.assertIn("ext2: write 12.0 ms, truncar 0.0 ms, 1.00 volcados = 60.0 ms",

@@ -153,7 +153,7 @@ class SerialMixin:
         hot = {}
         for mh in re.finditer(r"^\s*(\d+)\s+(\d+)\s+\d+\s+0x[0-9a-fA-F]+\s+(\S+)\s*$", out2, re.M):
             hot.setdefault(mh.group(3), int(mh.group(1)))
-        fnv, col = hot.get("quemar_fnv", 0), hot.get("quemar_collatz", 0)
+        fnv, col = hot.get("burn_fnv", 0), hot.get("burn_collatz", 0)
         share_prof = fnv * 100 // max(1, fnv + col)
         # El orden fnv>collatz sólo es exigible si el TSC muestra una diferencia clara
         # (>=60 %); con ~200 muestras y 56 % reales el orden puede invertirse por azar

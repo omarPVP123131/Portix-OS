@@ -146,5 +146,11 @@ frontera de ABI a propósito (falla si vuelven); los nombres estándar de POSIX 
   y *languages* con T-014b, la orden `tcp` y `/proc/abi`) en verde.
 - La primera CI (`c147a23`) falló 26 por las dos clases de arriba (longitudes y fusionados);
   quedó diagnosticada por clases y corregida antes de la certificación.
-- En la CI, con la suite completa: (a rellenar en la certificación)
+- En la CI, con la suite completa: **CERTIFICA** en la run
+  [51157565126](https://github.com/omarPVP123131/Portix-OS/actions/runs/51157565126)
+  (`fa0bde6`): **TOTAL: 3305 | PASSED: 3305 | FAILED: 0** (esperadas: 3305), los 14 jobs en
+  verde, incluida la Certificación de la unión de los trozos y la publicación de la release.
+  Dos CI intermedias (`1ad9a31` y `5a9a01a`) fallaron por consumidores del propio renombre
+  (longitudes de literales, el banner `[HH]` completo, el COW que lee el TEST 4904 y
+  `results.json`); corregidos y documentados arriba.
 

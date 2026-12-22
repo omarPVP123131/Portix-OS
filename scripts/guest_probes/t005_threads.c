@@ -21,15 +21,15 @@
 #include <time.h>
 #include <sys/syscall.h>
 
-static int fallos = 0;
-#define CHECK(n, cond, ...) do { if (cond) printf("T005-%d: ok\n", n); else { printf("T005-%d: FALLO ", n); printf(__VA_ARGS__); printf("\n"); fallos++; } fflush(stdout); } while (0)
+static int failures = 0;
+#define CHECK(n, cond, ...) do { if (cond) printf("T005-%d: ok\n", n); else { printf("T005-%d: FALLO ", n); printf(__VA_ARGS__); printf("\n"); failures++; } fflush(stdout); } while (0)
 
 /* 1 */
 static pthread_mutex_t m1 = PTHREAD_MUTEX_INITIALIZER;
-static long contador = 0;
+static long counter = 0;
 static void *inc(void *a) {
     (void)a;
-    for (int i = 0; i < 20000; i++) { pthread_mutex_lock(&m1); contador++; pthread_mutex_unlock(&m1); }
+    for (int i = 0; i < 20000; i++) { pthread_mutex_lock(&m1); counter++; pthread_mutex_unlock(&m1); }
     return NULL;
 }
 
@@ -45,7 +45,7 @@ static void *ids(void *a) {
 
 /* 3 */
 static char *buf3;
-static void *escribe(void *a) {
+static void *writer(void *a) {
     (void)a;
     buf3 = malloc(64);
     if (buf3) snprintf(buf3, 64, "escrito-por-el-hilo");
@@ -55,15 +55,15 @@ static void *escribe(void *a) {
 /* 4 */
 static pthread_mutex_t m4 = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t c4 = PTHREAD_COND_INITIALIZER;
-static int turno = 0; /* 0 = main, 1 = hilo */
-static int vueltas_hilo = 0;
+static int turn = 0; /* 0 = main, 1 = hilo */
+static int thread_laps = 0;
 static void *pingpong(void *a) {
     (void)a;
     for (int i = 0; i < 200; i++) {
         pthread_mutex_lock(&m4);
-        while (turno != 1) pthread_cond_wait(&c4, &m4);
-        vueltas_hilo++;
-        turno = 0;
+        while (turn != 1) pthread_cond_wait(&c4, &m4);
+        thread_laps++;
+        turn = 0;
         pthread_cond_signal(&c4);
         pthread_mutex_unlock(&m4);
     }
@@ -71,24 +71,24 @@ static void *pingpong(void *a) {
 }
 
 /* 5 */
-static volatile int bandera5 = 0;
+static volatile int flag5 = 0;
 static void *tardon(void *a) {
     (void)a;
     struct timespec ts = { 0, 300 * 1000 * 1000 };
     nanosleep(&ts, NULL);
-    bandera5 = 1;
+    flag5 = 1;
     return NULL;
 }
 
 /* 6 */
-static void *superviviente(void *a) {
+static void *survivor(void *a) {
     (void)a;
     struct timespec ts = { 0, 200 * 1000 * 1000 };
     nanosleep(&ts, NULL);
     printf("T005-6: ok (el hilo sobrevive al pthread_exit de main)\n");
     fflush(stdout);
-    if (fallos == 0) printf("[T005-PASS] hilos reales: memoria compartida, futex real, join, cond, exit por hilo\n");
-    else printf("[T005-FAIL] %d comprobaciones fallidas\n", fallos);
+    if (failures == 0) printf("[T005-PASS] hilos reales: memoria compartida, futex real, join, cond, exit por hilo\n");
+    else printf("[T005-FAIL] %d comprobaciones fallidas\n", failures);
     fflush(stdout);
     return NULL;
 }
@@ -98,22 +98,22 @@ int main(void) {
     /* 1 */
     for (long i = 0; i < 4; i++) pthread_create(&t[i], NULL, inc, NULL);
     for (int i = 0; i < 4; i++) pthread_join(t[i], NULL);
-    CHECK(1, contador == 80000, "contador=%ld (esperado 80000)", contador);
+    CHECK(1, counter == 80000, "contador=%ld (esperado 80000)", counter);
 
     /* 2 */
     for (long i = 0; i < 4; i++) pthread_create(&t[i], NULL, ids, (void *)i);
     for (int i = 0; i < 4; i++) pthread_join(t[i], NULL);
-    int distintos = 1, mismo_pid = 1;
+    int distinct = 1, same_pid = 1;
     for (int i = 0; i < 4; i++) {
-        if (pids[i] != getpid()) mismo_pid = 0;
-        if (tids[i] == (pid_t)syscall(SYS_gettid)) distintos = 0;
-        for (int j = 0; j < i; j++) if (tids[i] == tids[j]) distintos = 0;
+        if (pids[i] != getpid()) same_pid = 0;
+        if (tids[i] == (pid_t)syscall(SYS_gettid)) distinct = 0;
+        for (int j = 0; j < i; j++) if (tids[i] == tids[j]) distinct = 0;
     }
-    CHECK(2, distintos && mismo_pid, "tids=%d,%d,%d,%d pids=%d,%d,%d,%d main=%d", tids[0], tids[1], tids[2], tids[3], pids[0], pids[1], pids[2], pids[3], getpid());
+    CHECK(2, distinct && same_pid, "tids=%d,%d,%d,%d pids=%d,%d,%d,%d main=%d", tids[0], tids[1], tids[2], tids[3], pids[0], pids[1], pids[2], pids[3], getpid());
 
     /* 3 */
     void *ret = NULL;
-    pthread_create(&t[0], NULL, escribe, NULL);
+    pthread_create(&t[0], NULL, writer, NULL);
     pthread_join(t[0], &ret);
     CHECK(3, ret == (void *)0x1234 && buf3 && strcmp(buf3, "escrito-por-el-hilo") == 0, "ret=%p buf=%s", ret, buf3 ? buf3 : "(null)");
     free(buf3);
@@ -121,17 +121,17 @@ int main(void) {
 
     /* 4 */
     pthread_create(&t[0], NULL, pingpong, NULL);
-    int vueltas_main = 0;
+    int main_laps = 0;
     for (int i = 0; i < 200; i++) {
         pthread_mutex_lock(&m4);
-        turno = 1;
+        turn = 1;
         pthread_cond_signal(&c4);
-        while (turno != 0) pthread_cond_wait(&c4, &m4);
-        vueltas_main++;
+        while (turn != 0) pthread_cond_wait(&c4, &m4);
+        main_laps++;
         pthread_mutex_unlock(&m4);
     }
     pthread_join(t[0], NULL);
-    CHECK(4, vueltas_main == 200 && vueltas_hilo == 200, "main=%d hilo=%d", vueltas_main, vueltas_hilo);
+    CHECK(4, main_laps == 200 && thread_laps == 200, "main=%d hilo=%d", main_laps, thread_laps);
 
     /* 5 */
     struct timespec a, b;
@@ -140,9 +140,9 @@ int main(void) {
     pthread_join(t[0], NULL);
     clock_gettime(CLOCK_MONOTONIC, &b);
     long ms = (b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000;
-    CHECK(5, bandera5 == 1 && ms >= 250, "bandera=%d ms=%ld", bandera5, ms);
+    CHECK(5, flag5 == 1 && ms >= 250, "bandera=%d ms=%ld", flag5, ms);
 
     /* 6 */
-    pthread_create(&t[0], NULL, superviviente, NULL);
+    pthread_create(&t[0], NULL, survivor, NULL);
     pthread_exit(NULL);
 }

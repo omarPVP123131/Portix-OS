@@ -228,8 +228,8 @@ class Workflow(unittest.TestCase):
         t = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("scripts/probe_doom.py", t)
         self.assertIn("--cache-local", t)
-        self.assertIn('--evidence "$salida"', t)
-        self.assertIn("salida=build/sonda-doom", t)
+        self.assertIn('--evidence "$out_dir"', t)
+        self.assertIn("out_dir=build/sonda-doom", t)
         for capture in re.findall(r'evid / "([^"]+\.png)"', PROBE.read_text(encoding="utf-8")):
             self.assertIn(capture, t, f"el guion no comprueba la captura {capture}")
 

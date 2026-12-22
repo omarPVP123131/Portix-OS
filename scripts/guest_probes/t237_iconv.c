@@ -53,8 +53,8 @@ static int bytes_equal(const uint8_t *actual, size_t actual_len, const uint8_t *
 }
 
 /* «ñ€» (U+00F1, U+20AC) en UTF-8 y en UTF-16LE; «ñandú» en UTF-8 y en ISO-8859-1. */
-static const char N_TILDE_EURO_UTF8[] = "\xc3\xb1\xe2\x82\xac";
-static const uint8_t N_TILDE_EURO_UTF16LE[] = { 0xF1, 0x00, 0xAC, 0x20 };
+static const char ENYE_EURO_UTF8[] = "\xc3\xb1\xe2\x82\xac";
+static const uint8_t ENYE_EURO_UTF16LE[] = { 0xF1, 0x00, 0xAC, 0x20 };
 static const char NANDU_UTF8[] = "\xc3\xb1" "and\xc3\xba";
 static const uint8_t NANDU_LATIN1[] = { 0xF1, 0x61, 0x6E, 0x64, 0xFA };
 static const char EURO_UTF8[] = "\xe2\x82\xac";
@@ -64,7 +64,7 @@ static int is_utf16_with_bom(const uint8_t *out, size_t len)
 {
     if (len != 6)
         return 0;
-    int little_endian = out[0] == 0xFF && out[1] == 0xFE && bytes_equal(out + 2, 4, N_TILDE_EURO_UTF16LE, 4);
+    int little_endian = out[0] == 0xFF && out[1] == 0xFE && bytes_equal(out + 2, 4, ENYE_EURO_UTF16LE, 4);
     int big_endian = out[0] == 0xFE && out[1] == 0xFF && out[2] == 0x00 && out[3] == 0xF1;
     return little_endian || big_endian;
 }
@@ -76,11 +76,11 @@ int main(int argc, char **argv)
     size_t len = 0;
     int err;
 
-    err = convert_from_utf8("UTF-16LE", N_TILDE_EURO_UTF8, out, sizeof out, &len);
+    err = convert_from_utf8("UTF-16LE", ENYE_EURO_UTF8, out, sizeof out, &len);
     report_check(1, "UTF-8 a UTF-16LE con los bytes exactos",
-                 err == 0 && bytes_equal(out, len, N_TILDE_EURO_UTF16LE, sizeof N_TILDE_EURO_UTF16LE));
+                 err == 0 && bytes_equal(out, len, ENYE_EURO_UTF16LE, sizeof ENYE_EURO_UTF16LE));
 
-    err = convert_from_utf8("UTF-16", N_TILDE_EURO_UTF8, out, sizeof out, &len);
+    err = convert_from_utf8("UTF-16", ENYE_EURO_UTF8, out, sizeof out, &len);
     report_check(2, "UTF-8 a UTF-16 con BOM", err == 0 && is_utf16_with_bom(out, len));
 
     err = convert_from_utf8("ISO-8859-1", NANDU_UTF8, out, sizeof out, &len);

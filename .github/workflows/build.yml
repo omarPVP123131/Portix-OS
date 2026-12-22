@@ -647,14 +647,14 @@ jobs:
           gh release view "$TAG" --json body -q .body > notas.md
           python3 - "$ACCION" "$PRE" <<'PY'
           import os, sys, datetime
-          marca_i, marca_f = "<!-- portix-imagenes -->", "<!-- /portix-imagenes -->"
-          cuerpo = open("notas.md", encoding="utf-8").read().rstrip("\n")
-          if marca_i in cuerpo and marca_f in cuerpo:
-              cuerpo = (cuerpo[:cuerpo.index(marca_i)] + cuerpo[cuerpo.index(marca_f) + len(marca_f):]).rstrip("\n")
+          marker_start, marker_end = "<!-- portix-imagenes -->", "<!-- /portix-imagenes -->"
+          body = open("notas.md", encoding="utf-8").read().rstrip("\n")
+          if marker_start in body and marker_end in body:
+              body = (body[:body.index(marker_start)] + body[body.index(marker_end) + len(marker_end):]).rstrip("\n")
           sha = os.environ["GITHUB_SHA"]
           run = f'{os.environ["GITHUB_SERVER_URL"]}/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{os.environ["GITHUB_RUN_ID"]}'
-          fecha = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-          seccion = (f"{marca_i}\n### Imágenes\n\nConstruidas desde `{sha[:12]}` el {fecha} "
+          date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+          section = (f"{marker_start}\n### Imágenes\n\nConstruidas desde `{sha[:12]}` el {date} "
                      f"([run]({run}), certificación completa). Integridad: `sha256sum -c SHA256SUMS`; "
                      f"procedencia: `gh attestation verify <fichero> --repo {os.environ['GITHUB_REPOSITORY']}`."
                      + ("\n\n> Imágenes **actualizadas** sin cambiar el número de versión (tag repetido)."
@@ -662,8 +662,8 @@ jobs:
                      + ("\n\n> **Preversión** (RFC-0003, T-232): un ticket cerrado con la suite completa en verde, "
                         "no una versión final. Para probar; la final sale al cerrar la etapa."
                         if len(sys.argv) > 2 and sys.argv[2] else "")
-                     + f"\n{marca_f}")
-          open("notas.md", "w", encoding="utf-8").write((cuerpo + "\n\n" if cuerpo else "") + seccion + "\n")
+                     + f"\n{marker_end}")
+          open("notas.md", "w", encoding="utf-8").write((body + "\n\n" if body else "") + section + "\n")
           PY
           gh release edit "$TAG" --notes-file notas.md
           echo "::notice title=release::$TAG $ACCION con $(ls release | wc -l) ficheros (commit ${GITHUB_SHA:0:12})."

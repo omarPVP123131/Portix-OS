@@ -10,23 +10,23 @@
 # [RESUMEN DOOM] van como anotación (se leen sin token). Sale con != 0 si la sonda falla,
 # si se corta por el límite o si una captura falta o no muestra nada.
 set -u
-limite=${1:-90m}
-salida=build/sonda-doom
-mkdir -p "$salida"
-log="$salida/sonda.log"
-echo "::notice title=sonda doom::límite $limite; imagen build/dist/portix.img"
-timeout --signal=INT --kill-after=60s "$limite" \
+limit=${1:-90m}
+out_dir=build/sonda-doom
+mkdir -p "$out_dir"
+log="$out_dir/sonda.log"
+echo "::notice title=sonda doom::límite $limit; imagen build/dist/portix.img"
+timeout --signal=INT --kill-after=60s "$limit" \
   python3 -u scripts/probe_doom.py --img build/dist/portix.img \
-  --cache-local --evidence "$salida" 2>&1 | tee "$log"
+  --cache-local --evidence "$out_dir" 2>&1 | tee "$log"
 rc=${PIPESTATUS[0]}
-[ "$rc" = 124 ] && echo "::error title=sonda doom::cortada por el límite de $limite"
+[ "$rc" = 124 ] && echo "::error title=sonda doom::cortada por el límite de $limit"
 
-limpio=$(sed 's/\x1b\[[0-9;]*m//g' "$log")
-grep -a "^\[IMG-SHA256\]\|^\[MEDICION\|^\[SCREENSHOT\]" <<<"$limpio" | head -n 8 | while IFS= read -r l; do
+clean=$(sed 's/\x1b\[[0-9;]*m//g' "$log")
+grep -a "^\[IMG-SHA256\]\|^\[MEDICION\|^\[SCREENSHOT\]" <<<"$clean" | head -n 8 | while IFS= read -r l; do
   l=${l//%/%25}; echo "::notice title=sonda doom::${l:0:400}"
 done
-resumen=$(grep -a "^\[RESUMEN DOOM\]" <<<"$limpio" | tail -1)
-echo "::notice title=sonda doom (resumen)::${resumen:-sin resumen: la sonda no llegó al final} (rc=$rc)"
+summary=$(grep -a "^\[RESUMEN DOOM\]" <<<"$clean" | tail -1)
+echo "::notice title=sonda doom (resumen)::${summary:-sin resumen: la sonda no llegó al final} (rc=$rc)"
 # Los [FAIL] y cada bloque [DIAG …] troceado: sin token es lo único que dice por qué falló.
 python3 - "$log" <<'PY'
 import re, sys
@@ -59,7 +59,7 @@ PY
 
 rc_cap=0
 for f in DOOM-TIMEDEMO.png DOOM-ESCRITORIO.png DOOM-ESCRITORIO-2.png; do
-  python3 - "$salida/$f" <<'PY' || rc_cap=1
+  python3 - "$out_dir/$f" <<'PY' || rc_cap=1
 import sys
 sys.path.insert(0, "scripts")
 from capture_png import valid_capture, MIN_COLORS
@@ -73,7 +73,7 @@ done
   echo "## DOOM dentro de Portix (T-226)"
   echo ""
   echo '```'
-  grep -a "^\[IMG-SHA256\]\|^\[MEDICION\|^\[RESUMEN DOOM\]" <<<"$limpio"
+  grep -a "^\[IMG-SHA256\]\|^\[MEDICION\|^\[RESUMEN DOOM\]" <<<"$clean"
   echo "rc sonda=$rc capturas=$rc_cap"
   echo '```'
 } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

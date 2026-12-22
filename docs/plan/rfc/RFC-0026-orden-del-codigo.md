@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-12-19: decisiones del usuario; etapa R en curso tras cerrar T-112)
 - **Etapa:** R
 - **Depende de:** RFC-0024 (regla 12 y pregunta 6), RFC-0003 (orden de trabajo), RFC-0008 (objetos y concurrencia)
-- **Tickets:** T-259 … T-273, T-280 … T-282, T-284, T-076 (orden: T-112, T-259, T-260, T-261, T-076, T-262 … T-268, T-280, T-269, T-270, T-281, T-271, T-282, T-284, T-272, T-273)
+- **Tickets:** T-259 … T-273, T-280 … T-282, T-284, T-285, T-076 (orden: T-112, T-259, T-260, T-261, T-076, T-262 … T-268, T-280, T-269, T-270, T-281, T-271, T-282, T-284, T-272, T-285, T-273)
 - **Sustituye / absorbe:** la pregunta 6 de RFC-0024 (la regla 12 en el código que ya existe); T-076 (dividir `syscall/mod.rs`), que pasa de la etapa D a la R
 - **Creada:** 2026-12-19 · **Última revisión:** 2026-12-21
 
@@ -106,6 +106,7 @@ del núcleo hacia fuera, y el runner al final, para no mover la red de seguridad
 | T-281 | `userland/c_linux/` y `userland/linux-gui/`, que no estaban en ninguna zona |
 | T-282 | Las órdenes que escribe el usuario: programas, órdenes de la consola, subórdenes, `/dev/recuperacion` y los valores de `/etc/portix/abi` |
 | T-284 | Las opciones de los guiones del anfitrión, sus valores y las variables de entorno que se les dan |
+| T-285 | Los flujos de la CI (`.github/workflows/`): el comprobador también los mira, y sus variables y salidas de paso pasan al inglés |
 
 **6. Después, la arquitectura.** Con el código ordenado, T-273 propone el orden para adelantar lo que ya
 está aprobado en D y E y que saca piezas del núcleo o quita el cerrojo grande: T-073 … T-075 (objetos y

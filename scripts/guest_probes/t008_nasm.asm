@@ -43,9 +43,9 @@ global _start
 section .data
     msg_ini:    db "[t008] nasm x86-64 sin libc: hablando con la ABI de Portix", 10
     msg_ini_len equ $ - msg_ini
-    ruta:       db "/usr/local/t008.txt", 0
-    contenido:  db "Portix ABI desnuda desde nasm: 0123456789", 10
-    cont_len    equ $ - contenido
+    path:       db "/usr/local/t008.txt", 0
+    content:  db "Portix ABI desnuda desde nasm: 0123456789", 10
+    cont_len    equ $ - content
     ok1: db "T008-1: ok write a stdout", 10
     ok1_len equ $ - ok1
     ok2: db "T008-2: ok open/write/close + open/read/close en ext2: contenido identico", 10
@@ -67,29 +67,29 @@ section .data
 
 section .bss
     buf:        resb 256
-    contador:   resq 1
-    tid_hilo:   resd 1
-    tid_visto:  resq 1
+    counter:   resq 1
+    thread_tid:   resd 1
+    seen_tid:  resq 1
     ts0:        resq 2
     ts1:        resq 2
-    pila_hilo:  resb 16384
-    pila_fin:
+    thread_stack:  resb 16384
+    stack_end:
 
 section .text
 
 ; escribe(rsi=ptr, rdx=len) a stdout
-escribe:
+write_out:
     mov eax, SYS_write
     mov edi, 1
     syscall
     ret
 
 ; fallo(dil = digito)
-fallo:
+failure:
     mov [fail_n], dil
     mov rsi, fail
     mov rdx, fail_len
-    call escribe
+    call write_out
     mov eax, SYS_exit_group
     mov edi, 1
     syscall
@@ -97,21 +97,21 @@ fallo:
 _start:
     mov rsi, msg_ini
     mov rdx, msg_ini_len
-    call escribe
+    call write_out
 
     ; ── 1. write ──
     mov rsi, ok1
     mov rdx, ok1_len
-    call escribe
+    call write_out
     cmp rax, ok1_len
     je .p2
     mov dil, '1'
-    call fallo
+    call failure
 
 .p2:
     ; ── 2. fichero ──
     mov eax, SYS_open
-    mov rdi, ruta
+    mov rdi, path
     mov esi, O_WRONLY | O_CREAT | O_TRUNC
     mov edx, 0o644
     syscall
@@ -120,7 +120,7 @@ _start:
     mov r12, rax
     mov eax, SYS_write
     mov rdi, r12
-    mov rsi, contenido
+    mov rsi, content
     mov rdx, cont_len
     syscall
     cmp rax, cont_len
@@ -129,7 +129,7 @@ _start:
     mov rdi, r12
     syscall
     mov eax, SYS_open
-    mov rdi, ruta
+    mov rdi, path
     mov esi, O_RDONLY
     xor edx, edx
     syscall
@@ -149,16 +149,16 @@ _start:
     ; comparar
     mov rcx, cont_len
     mov rsi, buf
-    mov rdi, contenido
+    mov rdi, content
     repe cmpsb
     jne .f2
     mov rsi, ok2
     mov rdx, ok2_len
-    call escribe
+    call write_out
     jmp .p3
 .f2:
     mov dil, '2'
-    call fallo
+    call failure
 
 .p3:
     ; ── 3. mmap ──
@@ -175,11 +175,11 @@ _start:
     mov r12, rax
     ; escribir patrón i & 0xff en cada byte
     xor ecx, ecx
-.llena:
+.fill:
     mov byte [r12 + rcx], cl
     inc ecx
     cmp ecx, 65536
-    jb .llena
+    jb .fill
     ; verificar
     xor ecx, ecx
 .verif:
@@ -197,52 +197,52 @@ _start:
     jnz .f3
     mov rsi, ok3
     mov rdx, ok3_len
-    call escribe
+    call write_out
     jmp .p4
 .f3:
     mov dil, '3'
-    call fallo
+    call failure
 
 .p4:
     ; ── 4. clone hilo a mano ──
-    mov dword [tid_hilo], 1          ; distinto de 0 hasta que el núcleo lo limpie
+    mov dword [thread_tid], 1          ; distinto de 0 hasta que el núcleo lo limpie
     mov eax, SYS_clone
     mov edi, CLONE_FLAGS
-    lea rsi, [pila_fin - 64]         ; pila del hijo (alineada a 16)
+    lea rsi, [stack_end - 64]         ; pila del hijo (alineada a 16)
     xor edx, edx                     ; parent_tid
-    mov r10, tid_hilo                ; child_tid (CHILD_CLEARTID)
+    mov r10, thread_tid                ; child_tid (CHILD_CLEARTID)
     xor r8d, r8d                     ; tls
     syscall
     test rax, rax
     js .f4
-    jz hilo                          ; rax == 0: somos el hijo (misma pila? NO: el hijo corre en rsi)
+    jz thread                          ; rax == 0: somos el hijo (misma pila? NO: el hijo corre en rsi)
     mov r13, rax                     ; tid devuelto al padre
-    ; esperar a que el núcleo ponga tid_hilo a 0
-.espera:
-    mov eax, [tid_hilo]
+    ; esperar a que el núcleo ponga thread_tid a 0
+.wait:
+    mov eax, [thread_tid]
     test eax, eax
-    jz .despierto
+    jz .woken
     mov eax, SYS_futex
-    mov rdi, tid_hilo
+    mov rdi, thread_tid
     mov esi, FUTEX_WAIT
     mov edx, 1                       ; valor esperado (el tid sigue != 0 -> esperamos mientras valga 1... )
     ; el núcleo escribe el tid del hijo en *child_tid con CHILD_SETTID? No lo pedimos: vale 1 hasta el exit.
     xor r10d, r10d
     syscall
-    jmp .espera
-.despierto:
-    cmp qword [contador], 1000
+    jmp .wait
+.woken:
+    cmp qword [counter], 1000
     jne .f4
     ; tid visto por el hilo debe ser el que devolvió clone
-    cmp [tid_visto], r13
+    cmp [seen_tid], r13
     jne .f4
     mov rsi, ok4
     mov rdx, ok4_len
-    call escribe
+    call write_out
     jmp .p5
 .f4:
     mov dil, '4'
-    call fallo
+    call failure
 
 .p5:
     ; ── 5. getpid == gettid en main, y el hilo tuvo otro ──
@@ -253,15 +253,15 @@ _start:
     syscall
     cmp rax, r12
     jne .f5
-    cmp [tid_visto], r12
+    cmp [seen_tid], r12
     je .f5
     mov rsi, ok5
     mov rdx, ok5_len
-    call escribe
+    call write_out
     jmp .p6
 .f5:
     mov dil, '5'
-    call fallo
+    call failure
 
 .p6:
     ; ── 6. nanosleep medido ──
@@ -294,32 +294,32 @@ _start:
     jg .f6
     mov rsi, ok6
     mov rdx, ok6_len
-    call escribe
-    jmp .fin
+    call write_out
+    jmp .done
 .f6:
     mov dil, '6'
-    call fallo
+    call failure
 
-.fin:
+.done:
     mov rsi, pass
     mov rdx, pass_len
-    call escribe
+    call write_out
     mov eax, SYS_exit_group
     xor edi, edi
     syscall
 
-hilo:
-    ; pila nueva: rsp = pila_fin - 64
+thread:
+    ; pila nueva: rsp = stack_end - 64
     mov eax, SYS_gettid
     syscall
-    mov [tid_visto], rax
+    mov [seen_tid], rax
     mov ecx, 1000
-.bucle:
+.copy_loop:
     mov eax, 1
-    lock xadd [contador], rax
+    lock xadd [counter], rax
     dec ecx
-    jnz .bucle
-    mov eax, SYS_exit                ; exit del HILO (no exit_group): el núcleo limpia tid_hilo y despierta
+    jnz .copy_loop
+    mov eax, SYS_exit                ; exit del HILO (no exit_group): el núcleo limpia thread_tid y despierta
     xor edi, edi
     syscall
     ud2

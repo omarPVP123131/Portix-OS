@@ -252,7 +252,7 @@
    "[T005-PASS]": {
     "fichero": "scripts/guest_probes/t005_threads.c",
     "guardas": [
-     "if (fallos == 0)"
+     "if (failures == 0)"
     ]
    },
    "[T237-PASS]": {
@@ -264,7 +264,7 @@
    "[T006-PASS]": {
     "fichero": "scripts/guest_probes/t006_cpp.cpp",
     "guardas": [
-     "if (fallos == 0)"
+     "if (failures == 0)"
     ]
    },
    "[T007-PASS]": {
@@ -282,37 +282,37 @@
    "[T010-PASS]": {
     "fichero": "scripts/guest_probes/T010Java.java",
     "guardas": [
-     "if (fallos == 0)"
+     "if (failures == 0)"
     ]
    },
    "[T015-FIFO-PASS]": {
     "fichero": "scripts/guest_tests/test_t015.sh",
     "guardas": [
-     "if [ \"$fallos\" = 0 ] && [ \"$i\" = \"$N\" ]; then"
+     "if [ \"$failures\" = 0 ] && [ \"$i\" = \"$N\" ]; then"
     ]
    },
    "[T015-PASS]": {
     "fichero": "scripts/guest_probes/t015_sleep.rs",
     "guardas": [
-     "if ceros > 0 || cortos > 0 || cortos_kernel > 0 {"
+     "if zeros > 0 || short_sleeps > 0 || short_sleeps_kernel > 0 {"
     ]
    },
    "[T017-PASS]": {
     "fichero": "scripts/guest_probes/t017_exec_thread.c",
     "guardas": [
-     "if (fallos == 0)"
+     "if (failures == 0)"
     ]
    },
    "[T018-PASS]": {
     "fichero": "scripts/guest_probes/t018_futex_pi.c",
     "guardas": [
-     "if (fallos == 0)"
+     "if (failures == 0)"
     ]
    },
    "[T028-RELOJ-PASS]": {
     "fichero": "scripts/guest_probes/t028_clock.rs",
     "guardas": [
-     "if repeticiones >= 3 {"
+     "if repetitions >= 3 {"
     ]
    },
    "[TLS-KEYUPDATE-OK]": {

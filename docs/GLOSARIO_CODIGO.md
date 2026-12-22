@@ -361,6 +361,7 @@ Nombres enteros que tienen una palabra del léxico pero no están en español:
 - `EPOLL_CTL_DEL`: la operación de quitar un descriptor de `epoll_ctl` de Linux.
 - `FinWait1`, `FinWait2` y `TCP_FLAG_FIN`: los estados FIN-WAIT-1 y FIN-WAIT-2 y la bandera FIN de TCP (RFC 793).
 - `sin_family`, `sin_port`, `sin_addr`, `sin_zero` y `sin6_family`, `sin6_port`, `sin6_flowinfo`, `sin6_addr`, `sin6_scope_id`: los campos de `sockaddr_in` y `sockaddr_in6` de Linux.
+- `repe`: el prefijo de instrucción REPE de x86 (`repe cmpsb`), en el código NASM.
 - `snd_una`: la variable SND.UNA de TCP (RFC 793), el primer byte enviado sin acuse.
 - `ssi_signo`: el número de señal de `signalfd_siginfo` de Linux.
 - `VecDeque`: la cola doble de `alloc`.

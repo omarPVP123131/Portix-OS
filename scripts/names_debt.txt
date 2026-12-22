@@ -4,24 +4,6 @@
 # con --update-debt. No se edita a mano para añadir.
 kernel/src/arch/isr_handlers/mem_intrinsics.rs: cola palabras
 kernel/src/bootinfo.rs: direccion_fisica
-scripts/ci_doom_probe.sh: resumen salida
-scripts/ci_gui_probe.sh: fallos_cap resumen salida
-scripts/ci_suite.sh: limite limpio marca nombre
-scripts/guest_probes/t005_threads.c: bandera5 contador distintos escribe fallos mismo_pid superviviente turno vueltas_hilo vueltas_main
-scripts/guest_probes/t007_rust.rs: FALLOS RASTRO Rastro barrera datos detalle distintos lideres nombres_ok par parciales resultado suma sumas trozo vueltas
-scripts/guest_probes/t008_nasm.asm: bucle contador contenido despierto escribe espera fallo fin hilo llena pila_fin pila_hilo repe ruta tid_hilo tid_visto
-scripts/guest_probes/t015_sleep.rs: antes campo ceros clave cortos cortos_antes cortos_kernel despues leer linea mayor menor pared pedido_ticks peor_deficit suma t_inicial vueltas
-scripts/guest_probes/t017_exec_thread.c: fallos hijo hilo_exec hilo_nuevo hilo_ocupado linea ocupado pid_antes ruta
-scripts/guest_probes/t018_futex_pi.c: bit_visto busy_listo cond_esperando cond_listo cond_salidos contador despiertos_a despiertos_b en_espera espera_en esperar_inscritos fallos hilo_busy hilo_cond hilo_pi hilo_tras m_tras palabra trabajo tras_adquirido
-scripts/guest_probes/t028_clock.rs: anterior hijos modo otro peor repeticiones resto vivos
-scripts/guest_probes/t033_smp.rs: ACCESO_ACTIVO ACUSE ANONIMO AccionKernel CODIGO_FALLO CODIGO_OBSERVADO CPU_AP_INICIAL DELTA_FALTAS DIRECCION DIRECCION_ESPERADA FALLO FALTAS FIJO LECTURA_ESCRITURA LISTO Lectura ORDEN PAGINA PARAR PRIVADO SIN_ACCESO VALOR accion afin anterior antes banderas codigo contexto crear_trabajador despues direccion esperado fallo_ap fallo_segv faltas fase fijar_lider inicial inicio instalar_manejador leer_ap leer_lider manejador modo nueva obtener orden pausa_marcos plazo poner probar_munmap probar_proteccion probar_proteccion_local reservar restaurador t033_smp_cargar t033_smp_continuacion t033_smp_instruccion t033_smp_restaurador trabajador valor valor_ap
-scripts/guest_probes/t034_exit_group.rs: APOYO_LISTO PALABRA PALABRA2 VICTIMA_AP_LISTA afin apoyos codigo creado creado_a crear_con_afinidad dormido envio esperado estado fijar_cpu fin hijo hilo_apoyo hilo_duerme_futex hilo_duerme_reloj hilo_exit hilo_mata_grupo hilo_mata_grupo_tarde inicio lider_dormido lider_en_futex listo modo parametros preparar_victima probar_sigkill_hilos probar_sigkill_real probar_wait rc_existencia salir_desde_ap sin_proceso valor victima_ap vuelto
-scripts/guest_probes/t035_memory.rs: ACTIVO AccionKernel CODIGO_SENAL DIRECCION_ESPERADA FALTAS_SENAL acceso banderas bufer_usuario codigo conservado contexto creado descartar direccion escritura escritura_invalida esperado estado fallo fallo_operacion faltas fase hijo inicial instalar_segv instruccion lectura limpiar limpiar_errno longitud manejador modo nuevo observado origen padre parcial pila_creciente pila_fija previo proteger protegida_materializada recibido recibir_segv reserva_perezosa reservar restaurador segunda sustituir t035_cargar t035_continuacion t035_guardar t035_instruccion t035_instruccion_escritura t035_restaurador valido valor
-scripts/guest_probes/t237_iconv.c: N_TILDE_EURO_UTF16LE N_TILDE_EURO_UTF8
-scripts/guest_tests/test_pcc.c: burbuja criba cuenta de invertir movimientos suma6
-scripts/guest_tests/test_pcc2.c: AZUL MAX_PUNTOS Nodo Punto ROJO SALUDO VERDE caidas color_a_texto etiqueta nombre puntos suma tabla valor
-scripts/guest_tests/test_pcc3.c: Celda contador entero letras origen siguiente_id suma veces
-scripts/guest_tests/test_t015.sh: fallos
 scripts/test_baseline.py: ext2_ciclos_escritura ext2_ciclos_volcado ext2_volcados
 userland/bin/portix-bench/src/cpu_load.rs: quemar_collatz quemar_fnv
 userland/bin/portix-bench/src/scaling.rs: quemar_fnv

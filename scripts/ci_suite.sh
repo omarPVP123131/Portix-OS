@@ -10,22 +10,22 @@
 # notice = resumen y progreso, warning = cola del runner, error = cada fallo con
 # su contexto. La cola del serie del núcleo va en otro paso (ci_serial_suite).
 set -u
-nombre=$1; limite=$2; shift 2
+name=$1; limit=$2; shift 2
 mkdir -p build/logs
-echo "::notice title=suite::$nombre (límite $limite)"
+echo "::notice title=suite::$name (límite $limit)"
 set +e
 # timeout propio por debajo del límite del paso: si GitHub mata el paso no
 # queda ninguna anotación y no se sabe dónde se paró.
-timeout --signal=INT --kill-after=60s "$limite" python3 -u scripts/headless_runner.py "$@" 2>&1 | tee build/logs/suite.log
+timeout --signal=INT --kill-after=60s "$limit" python3 -u scripts/headless_runner.py "$@" 2>&1 | tee build/logs/suite.log
 rc=${PIPESTATUS[0]}
 set -e
-[ "$rc" = 124 ] && echo "::notice title=suite::cortada por el timeout de $limite"
-limpio=$(sed 's/\x1b\[[0-9;]*m//g' build/logs/suite.log)
-total=$(grep -a "TOTAL:" <<<"$limpio" | tail -1)
-{ echo "## Suite: $nombre"; echo ""; echo "${total:-sin resumen: la suite no terminó}"; } >> "$GITHUB_STEP_SUMMARY"
+[ "$rc" = 124 ] && echo "::notice title=suite::cortada por el timeout de $limit"
+clean=$(sed 's/\x1b\[[0-9;]*m//g' build/logs/suite.log)
+total=$(grep -a "TOTAL:" <<<"$clean" | tail -1)
+{ echo "## Suite: $name"; echo ""; echo "${total:-sin resumen: la suite no terminó}"; } >> "$GITHUB_STEP_SUMMARY"
 echo "::notice title=suite::${total:-sin resumen}"
-npass=$(grep -ac '\[PASS\]' <<<"$limpio" || true)
-nfail=$(grep -ac '\[FAIL\]' <<<"$limpio" || true)
+npass=$(grep -ac '\[PASS\]' <<<"$clean" || true)
+nfail=$(grep -ac '\[FAIL\]' <<<"$clean" || true)
 echo "::notice title=suite (progreso)::PASS=${npass} FAIL=${nfail}"
 
 # Cada fallo con lo que vio el runner ([DEBUG FAIL LOG] o --> ACTUAL LOG):
@@ -45,9 +45,9 @@ for i, l in enumerate(lineas):
     for s in lineas[i + 1:i + 14]:
         if re.match(r"\s*[✓✗] ", s):
             break  # siguiente comprobación
-        for marca in ("[DEBUG FAIL LOG]:", "--> ACTUAL LOG:"):
-            if marca in s and not ctx:
-                ctx = s.split(marca, 1)[-1].strip()
+        for marker in ("[DEBUG FAIL LOG]:", "--> ACTUAL LOG:"):
+            if marker in s and not ctx:
+                ctx = s.split(marker, 1)[-1].strip()
         if "[DEBUG PARECIDO]:" in s:
             parecido = s.split("[DEBUG PARECIDO]:", 1)[-1].strip()[:500]
     ctx = ctx.replace("\\r", "").replace("\\n", " ⏎ ")[-(700 - len(parecido)):]
@@ -59,7 +59,7 @@ for i, l in enumerate(lineas):
 PY
 
 if [ "$rc" != 0 ]; then
-  grep -av '^\s*$' <<<"$limpio" | grep -av 'DEBUG\|T024\|canales:\|reloj:' | tail -n 10 | while IFS= read -r l; do
+  grep -av '^\s*$' <<<"$clean" | grep -av 'DEBUG\|T024\|canales:\|reloj:' | tail -n 10 | while IFS= read -r l; do
     echo "::warning title=suite (runner)::${l:0:300}"
   done
 fi

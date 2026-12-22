@@ -30,12 +30,12 @@ while [ "$t" -lt "$K" ]; do
     $B sh -c "$B sleep $t &"
 done
 i=0
-fallos=0
+failures=0
 while [ "$i" -lt "$N" ]; do
     i=$((i + 1))
     echo "[T015-FIFO] i=$i inicia"
     $B rm -f /var/t015/fifo /var/t015/fifo.out
-    $B mkfifo /var/t015/fifo || { echo "[T015-FIFO] i=$i mkfifo FALLO"; fallos=$((fallos + 1)); }
+    $B mkfifo /var/t015/fifo || { echo "[T015-FIFO] i=$i mkfifo FALLO"; failures=$((failures + 1)); }
     $B sh -c "$B cat /var/t015/fifo > /var/t015/fifo.out" &
     echo "por-la-fifo" > /var/t015/fifo
     wait
@@ -44,13 +44,13 @@ while [ "$i" -lt "$N" ]; do
         echo "[T015-FIFO] i=$i ok leido=$leido"
     else
         echo "[T015-FIFO] i=$i DATO DISTINTO leido='$leido'"
-        fallos=$((fallos + 1))
+        failures=$((failures + 1))
     fi
 done
-echo "[T015-FIFO-STATS] vueltas=$i fallos=$fallos"
-if [ "$fallos" = 0 ] && [ "$i" = "$N" ]; then
+echo "[T015-FIFO-STATS] vueltas=$i fallos=$failures"
+if [ "$failures" = 0 ] && [ "$i" = "$N" ]; then
     echo "[T015-FIFO-PASS] el paso FIFO de T-001 completo $i veces seguidas"
 else
-    echo "[T015-FIFO-FAIL] $fallos de $i vueltas fallaron"
+    echo "[T015-FIFO-FAIL] $failures de $i vueltas fallaron"
     exit 1
 fi

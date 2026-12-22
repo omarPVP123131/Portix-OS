@@ -111,6 +111,15 @@ class Stripping(unittest.TestCase):
         self.assertEqual(self.names("a.inc", '.sin_punto: inc word [rd_lecturas] ; fin\n'),
                          ["sin_punto", "inc", "word", "rd_lecturas"])
 
+    def test_cpp_and_java_count_like_c(self):
+        """T-271: las sondas de C++ y Java de `guest_probes/` también se miran, sin comentarios ni cadenas."""
+        self.assertIn(".cpp", co.EXTENSIONS)
+        self.assertIn(".java", co.EXTENSIONS)
+        self.assertEqual(self.names("a.cpp", 'static int fallos = 0; // tabla\nauto s = "hijo";\n'),
+                         ["fallos", "s"])
+        self.assertEqual(self.names("A.java", '/* proceso */ long suma = 0; String t = "fin";\n'),
+                         ["suma", "String", "t"])
+
     def test_shell_counts_only_defined_names(self):
         source = ('# proceso\nleer_tabla() { local hijo=1; RUTA=x; echo "fin de proceso"; }\n'
                   'for fichero in a b; do cp origen destino; done\n')

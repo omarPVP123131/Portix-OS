@@ -9,36 +9,11 @@ pub(crate) fn run() {
 
     // 2680. Linux ABI sys_futex (#202): WAKE sin esperadores da 0, WAIT con valor distinto -EAGAIN
     // y WAIT con el valor correcto duerme de verdad hasta el plazo (-ETIMEDOUT)
+    // [T-283] Las llamadas las hace `abi-linux posix 2680` (binario de Linux): el WAIT con plazo
+    // lo mide con CLOCK_MONOTONIC alrededor de la llamada, como antes se medía aquí.
     {
-        let futex_val: u32 = 42;
-        let futex_linux = |op: u64, val: u64, ts: u64| -> i64 {
-            let ret: i64;
-            unsafe {
-                core::arch::asm!(
-                    "syscall",
-                    inout("rax") 202u64 => ret,
-                    in("rdi") &futex_val as *const _ as u64,
-                    in("rsi") op,
-                    in("rdx") val,
-                    in("r10") ts,
-                    in("r8") 0u64,
-                    in("r9") 0u64,
-                    lateout("rcx") _,
-                    lateout("r11") _,
-                    options(nostack)
-                );
-            }
-            ret
-        };
-        let woken = futex_linux(1 | 128, 1, 0); // FUTEX_WAKE_PRIVATE
-        let different = futex_linux(0 | 128, 41, 0);  // FUTEX_WAIT_PRIVATE con valor distinto
-        let deadline = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 100_000_000 };
-        let mut t0 = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
-        let mut t1 = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
-        portix_rt::syscall::sys_clock_gettime(1, &mut t0);
-        let timed_out = futex_linux(0 | 128, 42, &deadline as *const _ as u64); // relativo: 100 ms
-        portix_rt::syscall::sys_clock_gettime(1, &mut t1);
-        let ms = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1_000_000;
+        let probe = linux_probe("2680", &[]);
+        let (woken, different, timed_out, ms) = (probe.get("wake"), probe.get("wait_different"), probe.get("wait_timeout"), probe.get("ms"));
         if woken == 0 && different == -11 && timed_out == -110 && ms >= 80 {
             println!("[TEST 2680] linux abi sys_futex: WAKE sin esperadores 0, WAIT distinto -EAGAIN, WAIT durmio {} ms hasta -ETIMEDOUT verified", ms);
         } else {

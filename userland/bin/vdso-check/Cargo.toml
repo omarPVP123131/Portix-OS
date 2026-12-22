@@ -3,5 +3,7 @@ name = "vdso-check"
 version = "0.1.0"
 edition = "2021"
 
+# [T-283] Binario de Linux (sin la nota «Portix», ver LINUX_BINS en scripts/builder/userland.py):
+# el vDSO es lo que usa musl, y sus respaldos por syscall van por la puerta `syscall`.
 [dependencies]
-portix-rt = { path = "../../crates/portix-rt" }
+linux-rt = { path = "../../crates/linux-rt" }

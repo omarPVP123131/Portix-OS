@@ -290,11 +290,7 @@ pub(crate) fn run(my_pid: u64, mut cwd_buf: [u8; 128]) {
         if h > 0 {
             let mut st = 0i32;
             let mut r = sc::RUsage::default();
-            let w: i64;
-            unsafe {
-                core::arch::asm!("syscall", inout("rax") 61i64 => w, in("rdi") h, in("rsi") &mut st as *mut i32 as u64,
-                    in("rdx") 0u64, in("r10") &mut r as *mut sc::RUsage as u64, lateout("rcx") _, lateout("r11") _, options(nostack));
-            }
+            let w = sc::sys_wait4(h, &mut st, 0, &mut r); // [T-283] wait4 nativo (antes, el 61 de Linux)
             if w == h && (st >> 8) & 0xff == 0 {
                 child_flt = r.ru_minflt; child_vol = r.ru_nvcsw;
                 rise = usage(-1).ru_minflt - e0.ru_minflt;
@@ -540,7 +536,7 @@ pub(crate) fn run(my_pid: u64, mut cwd_buf: [u8; 128]) {
     // (A) entre lecturas seguidas el reloj avanza menos de 1 ms y nunca retrocede; (B) tampoco
     // retrocede al pasar de la CPU 1 a la 0; (C) dormir 15 ms con nanosleep o poll nunca dura
     // menos de 15 ms medidos con el propio reloj; (D) gettimeofday da microsegundos de verdad y
-    // REALTIME avanza como MONOTONIC; (E) clock_getres por la ABI de Linux: 1 ns para
+    // REALTIME avanza como MONOTONIC; (E) clock_getres (la tabla de la 229 de Linux): 1 ns para
     // MONOTONIC, 10 ms para la CPU del proceso (va por ticks) y -EINVAL para un reloj que no existe.
     {
         use portix_rt::syscall as sc;
@@ -556,14 +552,12 @@ pub(crate) fn run(my_pid: u64, mut cwd_buf: [u8; 128]) {
             t.tv_sec * 1_000_000_000 + t.tv_nsec
         }
         fn pin_cpu(pid: i64, m: u64) -> i32 { sc::sys_sched_setaffinity(pid, 8, &m) }
-        fn getres_linux(id: i64) -> (i64, i64) {
-            let mut ts = [-1i64; 2];
-            let r: i64;
-            unsafe {
-                core::arch::asm!("syscall", inlateout("rax") 229i64 => r, in("rdi") id,
-                    in("rsi") ts.as_mut_ptr() as u64, lateout("rcx") _, lateout("r11") _, options(nostack));
-            }
-            (r, ts[1])
+        // [T-283] clock_getres nativo: para ids >= 0 la 229 de Linux es la misma funcion
+        // (`sys_clock_getres`); antes se llamaba a la de Linux por `syscall` y cruzaba la frontera.
+        fn getres(id: i32) -> (i64, i64) {
+            let mut ts = sc::Timespec { tv_sec: -1, tv_nsec: -1 };
+            let r = sc::sys_clock_getres(id, &mut ts) as i64;
+            (r, ts.tv_nsec)
         }
         // (A) 20000 lecturas seguidas.
         let mut min_step = i64::MAX;
@@ -646,10 +640,10 @@ pub(crate) fn run(my_pid: u64, mut cwd_buf: [u8; 128]) {
         let (r1, m1) = (real_ns(), mono_ns());
         let drift = ((r1 - r0) - (m1 - m0)).abs();
         let ok_d = not_multiple > 0 && drift < 1_000_000;
-        // (E) clock_getres por la ABI de Linux.
-        let e_mono = getres_linux(1);
-        let e_cpu = getres_linux(2);
-        let e_none = getres_linux(999);
+        // (E) clock_getres.
+        let e_mono = getres(1);
+        let e_cpu = getres(2);
+        let e_none = getres(999);
         let ok_e = e_mono == (0, 1) && e_cpu == (0, 10_000_000) && e_none.0 == -22;
         if ok_a && ok_b && ok_c && ok_d && ok_e && two_cpus {
             println!("[TEST 4938] CLOCK_MONOTONIC con resolucion de nanosegundos: paso minimo {} ns en {} avances sin retroceder (tampoco de la CPU 1 a la 0), dormir 15 ms dura al menos {} us, gettimeofday da microsegundos y clock_getres dice la verdad (1 ns, 10 ms para la CPU, -EINVAL)",

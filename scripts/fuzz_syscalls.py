@@ -191,6 +191,13 @@ def group_by_signature(stops: list[Stop]) -> list[dict]:
     return sorted(groups.values(), key=lambda g: -g["veces"])
 
 
+# [T-283, RFC-0005] portix-fuzz es nativo y fuzzea a propósito también la tabla de Linux por la
+# puerta `syscall` (userland/bin/portix-fuzz/src/plan.rs): con la frontera entre las dos ABI en
+# `strict` esas llamadas se quedarían en la puerta (ENOSYS) sin llegar a la tabla. Antes del
+# estrés la frontera pasa a `watch`; la VM arranca con -snapshot, así que la imagen no cambia.
+ABI_WATCH_COMMAND = "run sh -c 'echo watch > /proc/sys/portix/abi'"
+
+
 def fuzz_command(seed: int, seconds: int, threads: int, round_secs: int) -> str:
     return f"run portix-fuzz --seed {seed:#x} --secs {seconds} --threads {threads} --round-secs {round_secs}"
 
@@ -216,6 +223,8 @@ def run_boot(boot: int, seed: int, end: float, args: argparse.Namespace) -> Boot
         if found != install_check.READY_MARKER:
             result.outcome = "sin-pid1"
             return result
+        time.sleep(2)
+        console.send(ABI_WATCH_COMMAND)
         time.sleep(2)
         seconds = max(args.round, int(end - time.monotonic()))
         start = console.send(fuzz_command(seed, seconds, args.threads, args.round))

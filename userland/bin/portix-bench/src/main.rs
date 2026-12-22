@@ -65,26 +65,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let cross = _argc >= 4 && arg_str(_argv, 3) == "cross";
         return pipe_round_trips(n.clamp(1, 1_000_000), cross);
     }
-    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "syscall" {
-        let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(200_000) } else { 200_000 };
-        return syscall_breakdown(n.clamp(1000, 10_000_000));
-    }
-    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "meta" {
-        let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(20_000) } else { 20_000 };
-        let dir = if _argc >= 4 { arg_str(_argv, 3) } else { "/root" };
-        let only = if _argc >= 5 { arg_str(_argv, 4) } else { "" };
-        return metadata_ops(n.clamp(5, 10_000_000), dir, only);
+    // [T-283] Las mediciones de la ABI de Linux están en /bin/linux-bench (un proceso de Linux):
+    // desde aquí cada llamada por `syscall` cruzaba la frontera entre las dos ABI.
+    if _argc >= 2 && !_argv.is_null() && matches!(arg_str(_argv, 1), "syscall" | "meta" | "scale") {
+        println!("portix-bench: `{}` mide la ABI de Linux; esta en /bin/linux-bench (linux-bench {} ...)",
+                 arg_str(_argv, 1), arg_str(_argv, 1));
+        return 2;
     }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "file" {
         let mib = if _argc >= 3 { arg_str(_argv, 2).parse::<usize>().unwrap_or(16) } else { 16 };
         let rounds = if _argc >= 4 { arg_str(_argv, 3).parse::<u32>().unwrap_or(3) } else { 3 };
         return file_write_breakdown(mib.clamp(1, 256), rounds.clamp(1, 20));
-    }
-    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "scale" {
-        let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(200_000) } else { 200_000 };
-        if _argc >= 4 && arg_str(_argv, 3) == "munmap" { return munmap_after_fork(n.clamp(1000, 10_000_000)); }
-        if _argc >= 4 && arg_str(_argv, 3) == "fork" { return fork_cow(n.clamp(1000, 10_000_000)); }
-        return scalability(n.clamp(1000, 10_000_000));
     }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "forkexec" {
         let cycles = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(50) } else { 50 };
@@ -101,7 +92,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ─────────────────────────────────────────────────────────────────────
     println!("======================================================================");
     println!("  PORTIX-BENCH — mediciones TSC desde Ring 3 (sin estimaciones)");
-    println!("  modos: portix-bench [cpu [s]] [forkexec [N] [ruta [args]]] [keys [N]] [wm-keyboard] [pipe [N] [cross]] [syscall [N]] [meta [N] [dir] [stat|open|create]] [file [MiB] [vueltas]] [scale [N] [munmap|fork]] [preemption [syscall|read|compute|none] [sleeping|busy]]");
+    println!("  modos: portix-bench [cpu [s]] [forkexec [N] [ruta [args]]] [keys [N]] [wm-keyboard] [pipe [N] [cross]] [file [MiB] [vueltas]] [preemption [syscall|read|compute|none] [sleeping|busy]]");
     println!("======================================================================\n");
 
     // 1. Ida y vuelta de syscall (100 000 getpid)

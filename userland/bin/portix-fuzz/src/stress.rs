@@ -28,9 +28,11 @@ use core::arch::asm;
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use portix_rt::println;
+use portix_rt::fs::{O_CREAT, O_TRUNC, O_WRONLY};
 use portix_rt::syscall::{
-    sys_chdir, sys_close, sys_exit_group, sys_fork, sys_getpid, sys_kill, sys_nanosleep, sys_open,
-    sys_read, sys_unlink, sys_uptime, sys_waitpid, sys_write, Timespec, SIGKILL,
+    clone_thread, sys_chdir, sys_close, sys_exit_group, sys_exit_thread, sys_fork, sys_getpid, sys_kill,
+    sys_nanosleep, sys_open, sys_open_mode, sys_read, sys_sigaction, sys_unlink, sys_uptime, sys_waitpid,
+    sys_write, SigAction, Timespec, SIGKILL, SIG_IGN,
 };
 
 use crate::plan::{self, Abi, RegionAction, Rng, PAGE, REGION_BASE, REGION_LEN};
@@ -51,11 +53,9 @@ const EXIT_GRACE_TICKS: u64 = 10 * TICKS_PER_SECOND;
 const KILL_GRACE_TICKS: u64 = 10 * TICKS_PER_SECOND;
 const WNOHANG: i32 = 1;
 
-// Números de las llamadas que usa el propio estrés.
-const LINUX_OPEN: u64 = 2;
-const LINUX_EXIT_THREAD: u64 = 60;
-const LINUX_RT_SIGACTION: u64 = 13;
-const O_WRONLY_CREAT_TRUNC: u64 = 0o1 | 0o100 | 0o1000;
+// Números de las llamadas de la región de estrés por las dos ABI. [T-283] El andamiaje del
+// estrés (hilos, señales, el informe y el primer mapeo) va por la ABI nativa, la de este
+// proceso: sólo las llamadas del plan cruzan a la de Linux (a propósito, ver `raw_syscall`).
 const NATIVE_MMAP: u64 = 9;
 const NATIVE_MUNMAP: u64 = 47;
 const NATIVE_MPROTECT: u64 = 104;
@@ -283,9 +283,7 @@ fn write_report() {
         let _ = sys_close(fd);
     }
     let path = report_path(sys_getpid() as u64);
-    let args = [path.as_ptr() as u64, O_WRONLY_CREAT_TRUNC, 0o600, 0, 0, 0];
-    // SAFETY: open sólo lee la ruta, que vive en esta pila durante la llamada.
-    let fd = unsafe { raw_syscall(Abi::Linux, LINUX_OPEN, args) } as i64;
+    let fd = sys_open_mode(path.as_ptr(), O_WRONLY | O_CREAT | O_TRUNC, 0o600);
     if fd >= 0 {
         let calls = ROUND_CALLS.load(Ordering::SeqCst).to_le_bytes();
         let _ = sys_write(fd as i32, calls.as_ptr(), calls.len());
@@ -307,7 +305,7 @@ fn run_round_child(seed: u64, workers: u64, round_ticks: u64) -> ! {
     ROUND_OVER.store(false, Ordering::SeqCst);
     NEXT_WORKER_SLOT.store(1, Ordering::SeqCst);
     let mut rng = Rng::new(seed);
-    map_and_fill(Abi::Linux, REGION_BASE, REGION_LEN, &mut rng);
+    map_and_fill(Abi::Native, REGION_BASE, REGION_LEN, &mut rng);
     spawn_thread(0, unmapper_main);
     for slot in 1..=workers.min(MAX_WORKERS) as usize {
         spawn_thread(slot, worker_main);
@@ -326,24 +324,13 @@ fn run_round_child(seed: u64, workers: u64, round_ticks: u64) -> ! {
 /// SIGBUS, SIGFPE, SIGSEGV, SIGKILL y SIGSTOP conservan su acción: si llegan,
 /// son parada.
 fn ignore_non_fatal_signals() {
-    #[repr(C)]
-    struct KernelSigaction {
-        handler: u64,
-        flags: u64,
-        restorer: u64,
-        mask: u64,
-    }
-    const SIG_IGN: u64 = 1;
-    const KEEP_DEFAULT: [u64; 8] = [4, 5, 6, 7, 8, 9, 11, 19];
-    let action = KernelSigaction { handler: SIG_IGN, flags: 0, restorer: 0, mask: 0 };
-    for signal in 1..=31u64 {
+    const KEEP_DEFAULT: [i32; 8] = [4, 5, 6, 7, 8, 9, 11, 19];
+    let action = SigAction { sa_handler: SIG_IGN, sa_flags: 0, sa_mask: 0 };
+    for signal in 1..=31i32 {
         if KEEP_DEFAULT.contains(&signal) {
             continue;
         }
-        let args = [signal, &action as *const KernelSigaction as u64, 0, 8, 0, 0];
-        // SAFETY: rt_sigaction sólo lee `action`, que vive en esta pila hasta
-        // que la llamada vuelve; el puntero de la acción anterior es nulo.
-        let _ = unsafe { raw_syscall(Abi::Linux, LINUX_RT_SIGACTION, args) };
+        let _ = sys_sigaction(signal, &action, core::ptr::null_mut());
     }
 }
 
@@ -384,24 +371,11 @@ fn spawn_thread(slot: usize, entry: extern "C" fn() -> !) {
     // SAFETY: sólo se calcula la dirección final de la pila de la ranura, sin
     // crear referencias a `STACKS`; cada ranura la usa un único hilo.
     let stack_top = unsafe { (core::ptr::addr_of_mut!(STACKS) as *mut u8).add((slot + 1) * STACK_SIZE) } as u64;
-    let tid_slot = THREAD_TIDS[slot].as_ptr() as u64;
-    let _tid: i64;
-    // SAFETY: clone(2) de Linux como en test_posix: el hijo vuelve con rax=0 en
-    // la pila nueva (alineada a 16) y salta a `entry`, que nunca vuelve; `entry`
-    // viaja en r12, que el núcleo conserva (rcx y r11 no). El padre sigue con
-    // el tid en rax.
-    unsafe {
-        asm!("syscall",
-             "test rax, rax",
-             "jnz 2f",
-             "call r12",
-             "ud2",
-             "2:",
-             inlateout("rax") 56i64 => _tid,
-             in("rdi") THREAD_CLONE_FLAGS, in("rsi") stack_top, in("rdx") 0u64,
-             in("r10") tid_slot, in("r8") 0u64, in("r12") entry as usize as u64,
-             lateout("rcx") _, lateout("r11") _);
-    }
+    // SAFETY: la pila de la ranura (alineada a 16) sólo la usa el hilo nuevo, que empieza en
+    // `entry` y nunca vuelve; el núcleo pone a 0 su tid al salir (CLONE_CHILD_CLEARTID).
+    let _tid = unsafe {
+        clone_thread(THREAD_CLONE_FLAGS, stack_top, THREAD_TIDS[slot].as_ptr() as *mut i32, 0, entry)
+    };
 }
 
 /// Hilo de llamadas: llamadas del plan sin fin hasta el `exit_group` de la ronda.
@@ -423,11 +397,10 @@ extern "C" fn worker_main() -> ! {
     exit_thread()
 }
 
-/// exit(2) de Linux: termina sólo el hilo que llama.
+/// Termina sólo el hilo que llama (el núcleo pone a 0 su tid, CLONE_CHILD_CLEARTID, y retira
+/// la ranura).
 fn exit_thread() -> ! {
-    // SAFETY: el hilo no vuelve a usar su pila; el núcleo pone a 0 su tid
-    // (CLONE_CHILD_CLEARTID) y retira la ranura.
-    unsafe { asm!("syscall", in("rax") LINUX_EXIT_THREAD, in("rdi") 0u64, options(noreturn)) }
+    sys_exit_thread(0)
 }
 
 /// Hilo desmapeador: único dueño de los mapeos de la región.

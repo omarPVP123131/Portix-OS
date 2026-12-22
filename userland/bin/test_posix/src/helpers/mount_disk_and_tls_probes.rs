@@ -290,7 +290,7 @@ pub(crate) fn t207_thread_in_cr3() -> Result<String, String> {
     const PAGES: i64 = 512;
     let l0 = t207_free_frames();
     let c = sc::sys_fork();
-    if c == 0 { t207_child(47, true, false); }
+    if c == 0 { t207_child(47, true); }
     if c <= 0 { return Err(alloc::format!("fork = {}", c)); }
     let z = t207_wait_zombies(&[c]);
     // Hasta 1 s para que el hilo suelte el CR3 y se reintente la liberacion.
@@ -607,26 +607,13 @@ pub(crate) fn fs_base_switch_probe() -> (u32, u32) {
 }
 
 /// TEST 2840: clone(CLONE_SETTLS | SIGCHLD) sin pila nueva (como fork).
+/// [T-283] Con el clone nativo (antes, el 56 de Linux por `syscall`).
 pub(crate) fn clone_settls_probe() -> u32 {
     let parent_base = current_fs_base();
     let tls = core::ptr::addr_of!(CLONE_TLS) as u64;
-    let ret: i64;
-    // SAFETY: clone sin pila nueva ni punteros de tid, como fork: el hijo sigue en
-    // una copia de esta misma pila y sale con sys_exit sin volver de la funcion.
-    unsafe {
-        core::arch::asm!(
-            "syscall",
-            inout("rax") 56u64 => ret,
-            in("rdi") CLONE_SETTLS | SIGCHLD,
-            in("rsi") 0u64,
-            in("rdx") 0u64,
-            in("r10") 0u64,
-            in("r8") tls,
-            lateout("rcx") _,
-            lateout("r11") _,
-            options(nostack)
-        );
-    }
+    // Sin pila nueva ni punteros de tid, como fork: el hijo sigue en una copia de esta misma
+    // pila y sale con sys_exit sin volver de la funcion.
+    let ret = portix_rt::syscall::sys_clone(CLONE_SETTLS | SIGCHLD, core::ptr::null_mut(), core::ptr::null_mut(), tls);
     if ret == 0 {
         let code = match fs_word_if_base_is(tls) {
             None => 1,

@@ -365,3 +365,10 @@ pub const SYS_FB_INFO:                  u64 = 353;
 // [T-058, RFC-0005] `exit_group` por la puerta nativa: un nativo ya no cruza a la de Linux
 // (231) para terminar todo su grupo. Misma semántica que el `exit_group` de Linux.
 pub const SYS_EXIT_GROUP:               u64 = 354;
+
+// [T-283, RFC-0005] Hilos y espera con rusage por la puerta nativa: un nativo ya no cruza a la
+// de Linux (56, 61, 60) para crear un hilo, recoger un hijo con su `struct rusage` o terminar
+// sólo el hilo llamador. Misma semántica (y mismas banderas `CLONE_*`) que en Linux.
+pub const SYS_CLONE:                    u64 = 355;
+pub const SYS_WAIT4:                    u64 = 356;
+pub const SYS_EXIT_THREAD:              u64 = 357;

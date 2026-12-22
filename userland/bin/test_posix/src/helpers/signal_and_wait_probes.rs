@@ -376,10 +376,11 @@ pub(crate) fn t207_wait_zombies(pids: &[i64]) -> bool {
     false
 }
 /// Hijo: toca 2 MiB anonimos y sale con `code`. Con `thread`, antes deja un
-/// hilo girando sin syscalls (en la otra CPU si la hay) y sale con exit_group
-/// (con `via_rt`, el de portix-rt):
-/// el hilo sigue sobre su CR3 cuando el lider pasa a Zombie.
-pub(crate) fn t207_child(code: i32, thread: bool, via_rt: bool) -> ! {
+/// hilo girando sin syscalls (en la otra CPU si la hay) y sale con el
+/// exit_group de portix-rt: el hilo sigue sobre su CR3 cuando el lider pasa a
+/// Zombie. [T-283] El hilo se crea con el clone nativo (antes, el 56 de Linux
+/// por `syscall`, y la salida con su 231: cruzaban la frontera de ABI).
+pub(crate) fn t207_child(code: i32, thread: bool) -> ! {
     use portix_rt::syscall as sc;
     let m = sc::sys_mmap(0, 2 << 20, 3, 0x22);
     if m <= 0 { sc::sys_exit(90); }
@@ -390,29 +391,14 @@ pub(crate) fn t207_child(code: i32, thread: bool, via_rt: bool) -> ! {
         }
         let flags: u64 = 0x100 | 0x200 | 0x400 | 0x800 | 0x10000 | 0x40000;
         let top = unsafe { core::ptr::addr_of_mut!(T207_STACK) as u64 + 16384 };
-        let tid: i64;
-        unsafe {
-            core::arch::asm!(
-                "syscall",
-                "test rax, rax",
-                "jnz 2f",
-                "call {f}",
-                "ud2",
-                "2:",
-                f = sym spin,
-                inout("rax") 56i64 => tid,
-                in("rdi") flags, in("rsi") top, in("rdx") 0u64,
-                in("r10") 0u64, in("r8") 0u64,
-                lateout("rcx") _, lateout("r11") _,
-            );
-        }
+        // SAFETY: T207_STACK es solo de este hilo (el proceso es un hijo recien creado) y
+        // `spin` no vuelve.
+        let tid = unsafe { sc::clone_thread(flags, top, core::ptr::null_mut(), 0, spin) };
         if tid <= 0 { sc::sys_exit(91); }
         // Que el hilo llegue a ejecutarse (con dos CPU, en la otra).
         let t0 = sc::sys_uptime();
         while sc::sys_uptime().wrapping_sub(t0) < 5 { core::hint::spin_loop(); }
-        if via_rt { sc::sys_exit_group(code); }
-        // exit_group de Linux (231 por `syscall`; el 231 de int 0x80 es otra cosa).
-        unsafe { core::arch::asm!("syscall", in("rax") 231u64, in("rdi") code as u64, options(noreturn)); }
+        sc::sys_exit_group(code);
     }
     sc::sys_exit(code)
 }
@@ -421,11 +407,7 @@ pub(crate) fn t207_wait4(pid: i64) -> (i64, i32, i64) {
     use portix_rt::syscall as sc;
     let mut st = 0i32;
     let mut ru = sc::RUsage::default();
-    let w: i64;
-    unsafe {
-        core::arch::asm!("syscall", inout("rax") 61i64 => w, in("rdi") pid, in("rsi") &mut st as *mut i32 as u64,
-            in("rdx") 0u64, in("r10") &mut ru as *mut sc::RUsage as u64, lateout("rcx") _, lateout("r11") _, options(nostack));
-    }
+    let w = sc::sys_wait4(pid, &mut st, 0, &mut ru);
     (w, st, ru.ru_maxrss)
 }
 /// TEST 5000: N hijos muertos sin recoger no retienen marcos; la ficha queda.
@@ -438,7 +420,7 @@ pub(crate) fn t207_zombies() -> Result<String, String> {
     let mut children = [0i64; N];
     for i in 0..N {
         let c = sc::sys_fork();
-        if c == 0 { t207_child(40 + i as i32, false, false); }
+        if c == 0 { t207_child(40 + i as i32, false); }
         if c <= 0 {
             for &h in children.iter().take(i) { let _ = t207_wait4(h); }
             return Err(alloc::format!("fork {} = {}", i, c));
@@ -485,7 +467,7 @@ pub(crate) fn t207_zombies() -> Result<String, String> {
 pub(crate) fn t207_exit_group_rt() -> Result<String, String> {
     use portix_rt::syscall as sc;
     let c = sc::sys_fork();
-    if c == 0 { t207_child(53, true, true); }
+    if c == 0 { t207_child(53, true); }
     if c <= 0 { return Err(alloc::format!("fork = {}", c)); }
     let (w, st, _) = t207_wait4(c);
     if w == c && st & 0x7f == 0 && (st >> 8) & 0xff == 53 {

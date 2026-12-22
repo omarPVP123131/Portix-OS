@@ -22,6 +22,13 @@ fn syscall_dispatch_core(
     match num {
         SYS_EXIT   => sys_exit(a1 as usize),
         SYS_EXIT_GROUP => sys_exit_group(a1 as usize), // [T-058] sin cruzar a la puerta de Linux
+        // [T-283] Sin cruzar a la puerta de Linux: las mismas funciones que su 56, 61 y 60.
+        SYS_CLONE  => SyscallResult(sys_clone(a1, a2 as usize, a3 as usize, a4 as usize, a5 as usize, current_rsp) as u64, 0),
+        SYS_WAIT4  => {
+            let (res, sw) = sys_wait4(a1 as i64, a2 as usize, a3 as u32, a4 as usize, current_rsp);
+            if res == SYSCALL_RESTART { SyscallResult(SYS_WAIT4, sw) } else { SyscallResult(res as u64, sw) }
+        }
+        SYS_EXIT_THREAD => sys_exit_thread(a1 as usize, current_rsp),
         SYS_WRITE  => SyscallResult(sys_write(a1 as i32, a2 as usize, a3 as usize) as u64, 0),
         SYS_GETPID => SyscallResult(sys_getpid(), 0),
         SYS_YIELD  => SyscallResult(0, sys_yield_switch(current_rsp)),

@@ -82,32 +82,35 @@ LOADS = [
     # (código de usuario sin syscalls ni fallos de página) con KVM.
     ("forkexec_samples", f"run portix-bench forkexec 1500 {BENCH_GUEST} --noop", "[FORKEXEC-", 300),
     ("test_posix", "run test_posix", "ALL POSIX TESTS COMPLETED", 900),
+    # [T-283] `scale`, `syscall` y `meta` miden la ABI de Linux y los hace linux-bench, un
+    # proceso de Linux (antes, portix-bench por `syscall` desde un proceso nativo: cruzaba la
+    # frontera entre las dos ABI). Las salidas son las mismas.
     # [2.2.0] Escalado con dos CPU (cómputo, getppid, stat y fallos de página):
     # uno solo frente a dos a la vez y esperas del cerrojo grande del núcleo.
     # Va en el aviso de `syscall` (cupo de 10 avisos por paso), justo antes.
-    ("scale", "run portix-bench scale 200000", "[ESCALA] fin", 300),
+    ("scale", "run linux-bench scale 200000", "[ESCALA] fin", 300),
     # [2.2.0] munmap y fork+exit del mismo proceso antes y después de 130 000
     # páginas de mmap/munmap de 1 MiB: deben quedarse planos (antes crecían con
     # las tablas vacías que munmap no liberaba). También en el aviso de `syscall`.
-    ("munmap", "run portix-bench scale 200000 munmap", "[ESCALA] fin", 300),
+    ("munmap", "run linux-bench scale 200000 munmap", "[ESCALA] fin", 300),
     # [2.2.0] fork de un proceso con 1, 16 y 64 MiB de memoria anónima tocada:
     # fork + exit, escribir con el hijo vivo y tras salir, y que cada proceso
     # vea sólo lo suyo. También en el aviso de `syscall`.
-    ("fork", "run portix-bench scale 200000 fork", "[ESCALA] fin", 300),
+    ("fork", "run linux-bench scale 200000 fork", "[ESCALA] fin", 300),
     # [2.2.0] Desglose de una syscall vacía (hardware, marco, Rust, envoltura,
     # cuerpo): de dónde salen los ~950 ciclos de getppid en Intel. Va la última:
     # en AMD (run 47468269066) no terminó y dejó una CPU con el GS cambiado.
-    ("syscall", "run portix-bench syscall 200000", "[SYSCALL] reparto", 120),
+    ("syscall", "run linux-bench syscall 200000", "[SYSCALL] reparto", 120),
     # [2.2.0] stat, open+close y crear+borrar (las filas de metadatos de la
     # línea base, ×2,5–×3,5 en Intel), con muestras del RIP: en qué funciones
     # del núcleo se va el tiempo.
-    ("meta_samples", "run portix-bench meta 200000 /root", "[META] ciclos", 300),
+    ("meta_samples", "run linux-bench meta 200000 /root", "[META] ciclos", 300),
     # Lo mismo de una en una (sólo en local: `--load meta_stat_samples` etc.).
-    ("meta_stat_samples", "run portix-bench meta 2000000 /root stat", "[META] ciclos", 300),
-    ("meta_open_samples", "run portix-bench meta 1000000 /root open", "[META] ciclos", 300),
-    ("meta_create_samples", "run portix-bench meta 20000 /root create", "[META] ciclos", 300),
+    ("meta_stat_samples", "run linux-bench meta 2000000 /root stat", "[META] ciclos", 300),
+    ("meta_open_samples", "run linux-bench meta 1000000 /root open", "[META] ciclos", 300),
+    ("meta_create_samples", "run linux-bench meta 20000 /root create", "[META] ciclos", 300),
     # [2.2.0] munmap del padre antes y después de unos fork (sólo en local).
-    ("munmap_samples", "run portix-bench scale 200000 munmap", "[ESCALA] fin", 300),
+    ("munmap_samples", "run linux-bench scale 200000 munmap", "[ESCALA] fin", 300),
     # Va en el aviso de `file` (cupo de 10 avisos por paso).
     # [2.2.0] 16 MiB en bloques de 64 KiB + fsync (lo que mide px-bench), con el
     # reparto del tiempo entre el ext2 y el IDE (/proc/disk_profile).

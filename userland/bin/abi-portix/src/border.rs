@@ -1,6 +1,6 @@
-// userland/bin/abi-linux/src/border.rs — [T-058] prueba de armonía 5 de RFC-0012 §9
+// userland/bin/abi-portix/src/border.rs — [T-058] prueba de armonía 5 de RFC-0012 §9
 //
-// `abi-linux border`: la frontera entre las dos ABI con la personalidad por proceso.
+// `abi-portix border`: la frontera entre las dos ABI con la personalidad por proceso.
 // Este programa es nativo (lleva la nota «Portix» del linker.ld común). Escribe en /tmp
 // dos ELF mínimos hechos a mano y los lanza con fork+execve:
 //
@@ -13,10 +13,25 @@
 // `int 0x80` y pasa. En `strict` (c) un hijo nativo con `syscall` y (d) el ELF de Linux
 // con `int 0x80` reciben -ENOSYS. Cada uno deja su aviso en dmesg (lo cruza la suite con
 // los pids que se imprimen) y el modo vuelve al de antes.
+//
+// [T-283] Hasta T-283 era `abi-linux border`; `abi-linux` es ahora un binario de Linux y la
+// sonda, el único nativo que cruza a propósito, vive aquí.
 
 use portix_rt::println;
 use portix_rt::syscall::{sys_close, sys_execve, sys_exit, sys_fork, sys_getpid, sys_open, sys_open_mode,
     sys_read, sys_waitpid, sys_write};
+
+/// getpid de Linux (39) por la puerta `syscall` desde este nativo: el cruce a propósito de
+/// los pasos (a) y (c).
+fn linux_getpid() -> i64 {
+    let ret: i64;
+    // SAFETY: getpid no toca memoria del proceso; `syscall` destruye RCX y R11.
+    unsafe {
+        core::arch::asm!("syscall", inlateout("rax") 39i64 => ret,
+            lateout("rcx") _, lateout("r11") _, options(nostack));
+    }
+    ret
+}
 
 const LINUX_PATH: &[u8] = b"/tmp/frontera-linux\0";
 const NEWER_PATH: &[u8] = b"/tmp/frontera-nueva\0";
@@ -134,7 +149,7 @@ pub fn check(envp: *const *const u8) -> i32 {
     // watch: los dos cruces pasan
     let watch = set_mode(b"watch");
     let me = sys_getpid() as i64;
-    let via_linux = unsafe { crate::linux_syscall(39, 0, 0, 0) };
+    let via_linux = linux_getpid();
     let mut st = [0u8; 2048];
     let n = read_file(b"/proc/self/status\0", &mut st);
     let status = core::str::from_utf8(&st[..n]).unwrap_or("");
@@ -146,7 +161,7 @@ pub fn check(envp: *const *const u8) -> i32 {
     let strict = set_mode(b"strict");
     let pid_c = sys_fork();
     if pid_c == 0 {
-        let r = unsafe { crate::linux_syscall(39, 0, 0, 0) };
+        let r = linux_getpid();
         sys_exit(if r == -38 { 1 } else { 0 });
     }
     let code_c = wait_code(pid_c);

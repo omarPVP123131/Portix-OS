@@ -16,13 +16,18 @@
 // volver), y comprueba que el vDSO sigue la hora nueva con la fracción de
 // segundo (la época viaja empaquetada en segundos y nanosegundos).
 //
+// [T-283, RFC-0005] Es un binario de Linux (sin la nota «Portix»; la build se la quita):
+// todas sus llamadas, y los respaldos del vDSO, van por la puerta `syscall` sin cruzar la
+// frontera. Antes era nativo y cada llamada de Linux cruzaba.
+//
 // 100% Rust no_std, sin libc.
 
 #![no_std]
 #![no_main]
 
 use core::sync::atomic::{AtomicU64, Ordering};
-use portix_rt::println;
+use linux_rt::println;
+use linux_rt::sys;
 
 const AT_NULL: u64 = 0;
 const AT_SYSINFO_EHDR: u64 = 33;
@@ -50,20 +55,15 @@ type ClockGettime = extern "C" fn(i32, *mut Timespec) -> i32;
 type Gettimeofday = extern "C" fn(*mut Timeval, *mut u64) -> i32;
 type Time = extern "C" fn(*mut i64) -> i64;
 
-#[inline]
-unsafe fn linux_syscall(n: u64, a1: u64, a2: u64, a3: u64) -> i64 {
-    let ret: i64;
-    core::arch::asm!(
-        "syscall",
-        inlateout("rax") n as i64 => ret,
-        in("rdi") a1,
-        in("rsi") a2,
-        in("rdx") a3,
-        lateout("rcx") _,
-        lateout("r11") _,
-        options(nostack)
-    );
-    ret
+use linux_rt::sys::call as linux_syscall;
+
+const SIGSEGV: u64 = 11;
+
+/// wait4 del hijo `pid`: su estado.
+fn wait_child(pid: i64) -> i32 {
+    let mut st = -1i32;
+    sys::wait4(pid, &mut st, 0, None);
+    st
 }
 
 fn sys_clock(clk: i32, ts: &mut Timespec) -> i64 {
@@ -138,8 +138,8 @@ fn check(ok: bool, what: &str) {
     if ok { println!("  [OK] {}", what); } else { FAILURES.fetch_add(1, Ordering::Relaxed); println!("  [FALLO] {}", what); }
 }
 
-extern "C" fn segv_handler(sig: u64) {
-    portix_rt::exit(if sig == 11 { 99 } else { 98 });
+extern "C" fn segv_handler(sig: i32) {
+    sys::exit(if sig == 11 { 99 } else { 98 });
 }
 
 #[no_mangle]
@@ -218,7 +218,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     }
     // El proceso de primer plano de la consola sólo corre en el BSP: la prueba
     // la hace un hijo, que sí puede migrar.
-    let child = if ncpu > 1 { portix_rt::fork() } else { -1 };
+    let child = if ncpu > 1 { sys::fork() } else { -1 };
     if child == 0 {
         let mut cpus_seen = 0u64;
         let (mut backwards_mig, mut migrations, mut rejections) = (0u32, 0u32, 0u32);
@@ -243,11 +243,10 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         let ok = backwards_mig == 0 && rejections == 0 && cpus_seen.count_ones() > 1;
         println!("  [{}] hijo: {} cambios de CPU ({} CPUs vistas por getcpu, {} rechazos): 0 retrocesos (retrocesos={})",
                  if ok { "OK" } else { "FALLO" }, migrations, cpus_seen.count_ones(), rejections, backwards_mig);
-        portix_rt::exit(if ok { 0 } else { 1 });
+        sys::exit(if ok { 0 } else { 1 });
     } else if child > 0 {
-        let mut st = -1i32;
-        portix_rt::waitpid(child as i32, &mut st, 0);
-        let ok = portix_rt::wifexited(st) && portix_rt::wexitstatus(st) == 0;
+        let st = wait_child(child);
+        let ok = sys::exit_status(st) == Some(0);
         check(ok, fmt_line(format_args!("migracion entre las CPUs {:#x} sin retroceso (estado del hijo={:#x})", mascara, st)));
     } else if ncpu > 1 {
         check(false, "fork para la prueba de migracion");
@@ -282,15 +281,14 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
           fmt_line(format_args!("respaldo por syscall: CPUTIME={} id 99={} (EINVAL) ts NULL={} (EFAULT)", r_cpu, r_inv, r_null)));
 
     // 6) La página de datos (la anterior al ELF) no se puede escribir.
-    let pid = portix_rt::fork();
+    let pid = sys::fork();
     if pid == 0 {
-        let _ = portix_rt::install_handler(portix_rt::syscall::SIGSEGV, segv_handler);
+        let _ = linux_rt::signal::install(SIGSEGV, segv_handler);
         unsafe { core::ptr::write_volatile((eh - 4096) as *mut u64, 1); }
-        portix_rt::exit(0);
+        sys::exit(0);
     }
-    let mut st = 0i32;
-    if pid > 0 { portix_rt::waitpid(pid as i32, &mut st, 0); }
-    let code = if portix_rt::wifexited(st) { portix_rt::wexitstatus(st) } else { -1 };
+    let st = if pid > 0 { wait_child(pid) } else { 0 };
+    let code = sys::exit_status(st).unwrap_or(-1);
     check(pid > 0 && code == 99,
           fmt_line(format_args!("escribir en la pagina de datos del vDSO da SIGSEGV (codigo hijo={})", code)));
     if pid > 0 && code == 99 { println!("[VDSO-RO-PASS] pagina de datos de solo lectura"); }

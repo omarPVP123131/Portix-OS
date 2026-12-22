@@ -352,8 +352,9 @@ class ShellSuiteMixin:
         print(f"  {GREEN if ok else RED}{'✓' if ok else '✗'}{RESET} {label:42} [{'PASS' if ok else 'FAIL'}] (antes={frames_before} despues={frames_after})")
         # [FRENTE C-5] Fallback del traductor ABI Linux medido: ENOSYS real.
         self.execute_and_verify("run abi-linux", "[LINUX-ABI-PASS]", "ABI Linux: 7/7 llamadas (incl. 999 -> ENOSYS) desde Ring 3", timeout=10.0)
-        # [T-056, RFC-0004] Un binario de Linux sin privilegios no llega al hardware por int 0x80.
-        self.execute_and_verify("run abi-linux privileged", "[LINUX-ABI-HW-PASS]", "ABI Linux: sin root, EPERM en las llamadas nativas de hardware (T-056)", timeout=10.0)
+        # [T-056, RFC-0004] Un nativo sin privilegios no llega al hardware (T-283: antes lo
+        # probaba `abi-linux privileged`; un binario de Linux ya no llega a int 0x80 en strict).
+        self.execute_and_verify("run abi-portix privileged", "[PORTIX-ABI-HW-PASS]", "ABI nativa: sin root, EPERM en las llamadas de hardware (T-056)", timeout=10.0)
         self.execute_and_verify("run abi-linux clock", "[LINUX-ABI-HORA-PASS]", "ABI Linux: sin root, EPERM en settimeofday (164) y clock_settime (227) (T-103)", timeout=10.0); random_check.run(self); border_check.run(self)  # [T-059] CSPRNG (3); [T-058] frontera de ABI (3)
         self.execute_and_verify("cat /proc/abi", "Numeros sin traduccion vistos : 999", "ABI Linux: fallback medido en /proc/abi (999 contabilizado)", timeout=10.0)
         # [2.2.0] vDSO (AT_SYSINFO_EHDR): clock_gettime/gettimeofday/time sin

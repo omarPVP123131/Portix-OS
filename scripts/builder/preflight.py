@@ -25,6 +25,7 @@ _REAL_CALLS = (
     "ioctl", "mmap", "socket", "connect(", "bind(", "listen(", "accept(",
     "sendto(", "recvfrom(", "execve", "clock_", "nanosleep", "getrandom",
     "run_sh(", "read_text_file(",  # [CICLO 47-b] helpers de test_posix que ejecutan /bin/sh (T-270: en inglés)
+    "linux_probe(",  # [T-283] ejecuta `/bin/abi-linux posix N` (un proceso de Linux) y lee lo que devolvió
 )
 def detect_tautologies_test_posix(root):
     import re as _re, posix_suite_sources  # [T-270] todas las fuentes de test_posix, en orden

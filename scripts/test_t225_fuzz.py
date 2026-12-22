@@ -154,6 +154,17 @@ class RustPythonAgreementTest(unittest.TestCase):
         for option in re.findall(r"--[a-z-]+", command):
             self.assertIn(f'b"{option}"', main)
 
+    def test_abi_watch_command_uses_the_kernel_switch(self):
+        """[T-283] La orden que deja la frontera en `watch` antes del estrés escribe un modo que
+        el núcleo acepta en el fichero que el núcleo expone."""
+        gate = (ROOT / "kernel" / "src" / "syscall" / "abi_gate.rs").read_text(encoding="utf-8")
+        procfs = (ROOT / "kernel" / "src" / "drivers" / "storage" / "procfs.rs").read_text(encoding="utf-8")
+        command = fuzz_syscalls.ABI_WATCH_COMMAND
+        self.assertIn("/proc/sys/portix/abi", command)
+        self.assertIn('"sys/portix/abi"', procfs)
+        self.assertIn('"watch" => MODE_WATCH', gate)
+        self.assertRegex(command, r"echo watch > /proc/sys/portix/abi")
+
     def test_child_grace_matches_stress_constants(self):
         stress = STRESS.read_text(encoding="utf-8")
         seconds = [int(n) for n in re.findall(r"const (?:EXIT|KILL)_GRACE_TICKS: u64 = (\d+) \* TICKS_PER_SECOND", stress)]

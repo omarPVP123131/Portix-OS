@@ -114,9 +114,9 @@ class NoteSources(unittest.TestCase):
 
 
 SERIAL = """[T058] pids a=40 b=41 c=43 d=44 e=42
-[ABI] aviso: pid=40 (/bin/abi-linux) personalidad portix uso la puerta syscall (nr 39): permitida (modo watch)
+[ABI] aviso: pid=40 (/bin/abi-portix) personalidad portix uso la puerta syscall (nr 39): permitida (modo watch)
 [ABI] aviso: pid=41 (/tmp/frontera-li) personalidad linux uso la puerta int 0x80 (nr 2): permitida (modo watch)
-[ABI] aviso: pid=43 (/bin/abi-linux) personalidad portix uso la puerta syscall (nr 39): ENOSYS (modo strict)
+[ABI] aviso: pid=43 (/bin/abi-portix) personalidad portix uso la puerta syscall (nr 39): ENOSYS (modo strict)
 [ABI] aviso: pid=44 (/tmp/frontera-li) personalidad linux uso la puerta int 0x80 (nr 2): ENOSYS (modo strict)
 """
 REPORT = """    Modo de la frontera        : watch

@@ -14,8 +14,8 @@ es lo que el núcleo despacha hoy.
 
 | | Número | Qué significa |
 |---|---:|---|
-| Constantes de la **ABI nativa** | 355 | dialecto propio de Portix (`numbers.rs`) |
-| Nativas con brazo en el despachador | 303 | sin brazo: `ACCT`, `ADJTIMEX`, `BPF`, `CLOCK_ADJTIME`, `FANOTIFY_INIT`, `FANOTIFY_MARK`, `FSCONFIG`, `FSMOUNT`, `FSOPEN`, `FSPICK`, `FUTIMESAT`, `IOPERM`, `IOPL`, `IO_PGETEVENTS`, `IO_URING_ENTER`, `IO_URING_REGISTER`, `IO_URING_SETUP`, `KEXEC_FILE_LOAD`, `KEXEC_LOAD`, `LANDLOCK_ADD_RULE`, `LANDLOCK_CREATE_RULESET`, `LANDLOCK_RESTRICT_SELF`, `MODIFY_LDT`, `MOUNT_SETATTR`, `MSGCTL`, `MSGGET`, `MSGRCV`, `MSGSND`, `NAME_TO_HANDLE_AT`, `OPEN_BY_HANDLE_AT`, `PERF_EVENT_OPEN`, `QUOTACTL`, `QUOTACTL_FD`, `REMAP_FILE_PAGES`, `RSEQ`, `SECCOMP`, `SEMCTL`, `SEMGET`, `SEMOP`, `SEMTIMEDOP`, `SENDMMSG`, `SETDOMAINNAME`, `SETNS`, `SHMAT`, `SHMCTL`, `SHMDT`, `SHMGET`, `SWAPOFF`, `SWAPON`, `UNSHARE`, `USERFAULTFD`, `VHANGUP` |
+| Constantes de la **ABI nativa** | 358 | dialecto propio de Portix (`numbers.rs`) |
+| Nativas con brazo en el despachador | 306 | sin brazo: `ACCT`, `ADJTIMEX`, `BPF`, `CLOCK_ADJTIME`, `FANOTIFY_INIT`, `FANOTIFY_MARK`, `FSCONFIG`, `FSMOUNT`, `FSOPEN`, `FSPICK`, `FUTIMESAT`, `IOPERM`, `IOPL`, `IO_PGETEVENTS`, `IO_URING_ENTER`, `IO_URING_REGISTER`, `IO_URING_SETUP`, `KEXEC_FILE_LOAD`, `KEXEC_LOAD`, `LANDLOCK_ADD_RULE`, `LANDLOCK_CREATE_RULESET`, `LANDLOCK_RESTRICT_SELF`, `MODIFY_LDT`, `MOUNT_SETATTR`, `MSGCTL`, `MSGGET`, `MSGRCV`, `MSGSND`, `NAME_TO_HANDLE_AT`, `OPEN_BY_HANDLE_AT`, `PERF_EVENT_OPEN`, `QUOTACTL`, `QUOTACTL_FD`, `REMAP_FILE_PAGES`, `RSEQ`, `SECCOMP`, `SEMCTL`, `SEMGET`, `SEMOP`, `SEMTIMEDOP`, `SENDMMSG`, `SETDOMAINNAME`, `SETNS`, `SHMAT`, `SHMCTL`, `SHMDT`, `SHMGET`, `SWAPOFF`, `SWAPON`, `UNSHARE`, `USERFAULTFD`, `VHANGUP` |
 | Llamadas **Linux x86-64** que existen | 375 | referencia: Linux 6.12 (Debian 13) |
 | Linux **traducidas** por Portix | **193** | con brazo explícito en `linux_syscall_match` |
 | Linux **sin traducir** | **182** | devuelven `-ENOSYS (38)` y se contabilizan |
@@ -69,7 +69,7 @@ ejecutado `exit`, `execve` o `ioport` del núcleo.
 
 ---
 
-## 3. ABI nativa de Portix (355 constantes, 303 con brazo)
+## 3. ABI nativa de Portix (358 constantes, 306 con brazo)
 
 Userland propio. Incluye llamadas **que no son POSIX** y no tienen equivalente Linux: `REG_IRQ`,
 `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `GET_MOUSE`, `POLL_KEY`, `BLOCK_READ`.
@@ -165,7 +165,8 @@ Declaradas sin brazo: `ACCT`, `ADJTIMEX`, `BPF`, `CLOCK_ADJTIME`, `FANOTIFY_INIT
 | `340` ACCT | `341` USTAT | `342` SYSLOG | `343` VHANGUP |
 | `344` MODIFY_LDT | `345` SETFSUID | `346` SETFSGID | `347` PTRACE |
 | `348` MOUNT | `349` UMOUNT2 | `350` SYMLINK_FULL | `351` READLINK_FULL |
-| `352` RT_SIGRETURN | `353` FB_INFO | `354` EXIT_GROUP |  |
+| `352` RT_SIGRETURN | `353` FB_INFO | `354` EXIT_GROUP | `355` CLONE |
+| `356` WAIT4 | `357` EXIT_THREAD |  |  |
 
 `SYS_PPOLL` (170, `int 0x80`) recibe `fds`, `nfds`, `*const Timespec` y
 `*const u64` como máscara temporal opcional, sin argumento `sigsetsize`. La

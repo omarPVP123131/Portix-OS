@@ -13,6 +13,7 @@ from pathlib import Path
 NOTE_NAME = b"Portix\0"
 NOTE_TYPE = 1
 PT_NOTE = 4
+PT_NULL = 0
 
 
 def _align4(n: int) -> int:
@@ -56,3 +57,30 @@ def check_binaries(paths: list[Path]) -> None:
     missing = sorted(p.name for p in paths if p.is_file() and note_version(p.read_bytes()) is None)
     if missing:
         raise RuntimeError(f"nativos sin la nota ELF Portix (T-058): {', '.join(missing)}")
+
+
+def without_note(data: bytes) -> bytes:
+    """[T-283] El mismo ELF con el `PT_NOTE` de la nota «Portix» convertido en `PT_NULL`.
+
+    Los programas de prueba con personalidad `linux` (`LINUX_BINS` en `builder/userland.py`)
+    se enlazan con el `linker.ld` común, que pone la nota; la build se la quita así al
+    copiarlos a la imagen. Los bytes de la nota quedan en `.rodata`, pero el núcleo sólo mira
+    los `PT_NOTE` (`elf.rs`). Falla si el ELF no lleva la nota.
+    """
+    if len(data) < 64 or data[:4] != b"\x7fELF" or data[4] != 2:
+        raise ValueError("no es un ELF64")
+    out = bytearray(data)
+    phoff, = struct.unpack_from("<Q", data, 32)
+    phentsize, phnum = struct.unpack_from("<HH", data, 54)
+    removed = 0
+    for i in range(phnum):
+        at = phoff + i * phentsize
+        if at + 56 > len(data):
+            break
+        p_type, _flags, p_offset, _vaddr, _paddr, p_filesz = struct.unpack_from("<IIQQQQ", data, at)
+        if p_type == PT_NOTE and notes_version(data[p_offset:p_offset + p_filesz]) is not None:
+            struct.pack_into("<I", out, at, PT_NULL)
+            removed += 1
+    if not removed:
+        raise ValueError("el ELF no lleva la nota «Portix»")
+    return bytes(out)

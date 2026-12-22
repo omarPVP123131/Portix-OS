@@ -3,5 +3,7 @@ name = "abi-linux"
 version = "0.1.0"
 edition = "2021"
 
+# [T-283] Binario de Linux: sin portix-rt (que llama por `int 0x80`) y sin la nota «Portix»
+# (la build se la quita al copiarlo a la imagen, ver LINUX_BINS en scripts/builder/userland.py).
 [dependencies]
-portix-rt = { path = "../../crates/portix-rt" }
+linux-rt = { path = "../../crates/linux-rt" }

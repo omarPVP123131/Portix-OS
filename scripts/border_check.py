@@ -2,7 +2,7 @@
 
 Corren detrás de las del CSPRNG (`random_check.run` en `headless_runner.py`):
 
-1. `run abi-linux border` (prueba de armonía 5): en modo `watch` un nativo que usa `syscall`
+1. `run abi-portix border` (prueba de armonía 5): en modo `watch` un nativo que usa `syscall`
    y un ELF de Linux hecho a mano que usa `int 0x80` pasan; en `strict` los dos reciben
    `-ENOSYS`; un ELF cuya nota «Portix» pide una ABI más nueva da `ENOEXEC` en `execve`. La
    línea `Abi:` de `/proc/self/status` dice `portix` con un cruce contado.
@@ -21,7 +21,7 @@ import time
 BORDER_LABEL = "T-058: frontera de ABI (vigilar deja pasar y cuenta; estricto da ENOSYS; nota nueva ENOEXEC)"
 WARNINGS_LABEL = "T-058: cada cruce deja un aviso en dmesg con su pid, su puerta y el modo"
 REPORT_LABEL = "T-058: /proc/abi en vigilar con los cruces de las dos puertas contados"
-COMMAND = "run abi-linux border"
+COMMAND = "run abi-portix border"
 CHECKS = 3
 
 PIDS_RE = re.compile(r"\[T058\] pids a=(\d+) b=(\d+) c=(\d+) d=(\d+) e=(\d+)")

@@ -1,0 +1,10 @@
+[package]
+name = "linux-rt"
+version = "0.1.0"
+edition = "2021"
+description = "Minimal runtime for the Linux-personality test programs of Portix OS (T-283)"
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]

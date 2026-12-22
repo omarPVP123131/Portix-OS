@@ -347,19 +347,11 @@ pub(crate) fn run() {
     }
 
 
-    // 2661. Linux ABI Emulation: x86_64 syscall Instruction Availability
+    // 2661-2665. Linux ABI Emulation. [T-283] Las llamadas las hace `abi-linux posix N`, un
+    // binario de Linux (`helpers/linux_probes.rs`): desde este nativo cruzaban la frontera.
+    // 2661. Linux ABI Emulation: x86_64 syscall Instruction Availability (getpid, #39)
     {
-        // Issue Linux sys_getpid (Linux syscall #39) via raw syscall instruction
-        let pid: u64;
-        unsafe {
-            core::arch::asm!(
-                "syscall",
-                inout("rax") 39u64 => pid,
-                lateout("rcx") _,
-                lateout("r11") _,
-                options(nostack)
-            );
-        }
+        let pid = linux_probe("2661", &[]).get("getpid");
         if pid > 0 {
             println!("[TEST 2661] linux abi emulation syscall instruction getpid returned {} verified", pid);
         } else {
@@ -370,16 +362,7 @@ pub(crate) fn run() {
 
     // 2662. Linux ABI Emulation: sys_getuid (Linux syscall #102)
     {
-        let uid: u64;
-        unsafe {
-            core::arch::asm!(
-                "syscall",
-                inout("rax") 102u64 => uid,
-                lateout("rcx") _,
-                lateout("r11") _,
-                options(nostack)
-            );
-        }
+        let uid = linux_probe("2662", &[]).get("getuid");
         if uid == 1001 {
             println!("[TEST 2662] linux abi emulation syscall getuid returned {} verified", uid);
         } else {
@@ -390,16 +373,7 @@ pub(crate) fn run() {
 
     // 2663. Linux ABI Emulation: sys_getgid (Linux syscall #104)
     {
-        let gid: u64;
-        unsafe {
-            core::arch::asm!(
-                "syscall",
-                inout("rax") 104u64 => gid,
-                lateout("rcx") _,
-                lateout("r11") _,
-                options(nostack)
-            );
-        }
+        let gid = linux_probe("2663", &[]).get("getgid");
         if gid == 1002 {
             println!("[TEST 2663] linux abi emulation syscall getgid returned {} verified", gid);
         } else {
@@ -408,26 +382,9 @@ pub(crate) fn run() {
     }
 
 
-    // 2664. Linux ABI Emulation: sys_clock_gettime (Linux syscall #228)
+    // 2664. Linux ABI Emulation: sys_clock_gettime (Linux syscall #228, CLOCK_REALTIME)
     {
-        #[repr(C)]
-        struct Timespec {
-            sec: i64,
-            nsec: i64,
-        }
-        let mut ts = Timespec { sec: 0, nsec: 0 };
-        let ret: i64;
-        unsafe {
-            core::arch::asm!(
-                "syscall",
-                inout("rax") 228u64 => ret,
-                in("rdi") 0u64, // CLOCK_REALTIME
-                in("rsi") &mut ts as *mut _ as u64,
-                lateout("rcx") _,
-                lateout("r11") _,
-                options(nostack)
-            );
-        }
+        let ret = linux_probe("2664", &[]).get("clock_gettime");
         if ret == 0 {
             println!("[TEST 2664] linux abi clock_gettime returned 0 verified");
         } else {
@@ -436,23 +393,10 @@ pub(crate) fn run() {
     }
 
 
-    // 2665. Linux ABI Emulation: sys_getrandom (Linux syscall #318)
+    // 2665. Linux ABI Emulation: sys_getrandom (Linux syscall #318, 16 bytes)
     {
-        let mut rnd_buf = [0u8; 16];
-        let ret: i64;
-        unsafe {
-            core::arch::asm!(
-                "syscall",
-                inout("rax") 318u64 => ret,
-                in("rdi") rnd_buf.as_mut_ptr() as u64,
-                in("rsi") rnd_buf.len() as u64,
-                in("rdx") 0u64,
-                lateout("rcx") _,
-                lateout("r11") _,
-                options(nostack)
-            );
-        }
-        if ret == rnd_buf.len() as i64 {
+        let ret = linux_probe("2665", &[]).get("getrandom");
+        if ret == 16 {
             println!("[TEST 2665] linux abi getrandom returned {} bytes verified", ret);
         } else {
             println!("[TEST 2665] linux abi getrandom failed: {}", ret);
@@ -654,34 +598,14 @@ pub(crate) fn run() {
 
 
     // 2677. Linux Concurrency ABI: sys_clone (Syscall #56): hijo real, CLONE_PARENT_SETTID y su codigo de salida
+    // [T-283] Lo hace `abi-linux posix 2677` (binario de Linux): clone, wait4 y lo que escribio ptid.
     {
-        let mut ptid: i32 = 0;
-        let mut ctid: i32 = 0;
-        let ret: i64;
-        unsafe {
-            core::arch::asm!(
-                "syscall",
-                inout("rax") 56u64 => ret,
-                in("rdi") (0x00100000u64 | 17), // CLONE_PARENT_SETTID | SIGCHLD
-                in("rsi") 0u64,          // stack = 0 (como fork)
-                in("rdx") &mut ptid as *mut _ as u64,
-                in("r10") &mut ctid as *mut _ as u64,
-                in("r8") 0u64,           // tls
-                lateout("rcx") _,
-                lateout("r11") _,
-                options(nostack)
-            );
-        }
-        if ret == 0 {
-            portix_rt::syscall::sys_exit(42);
-        } else if ret > 0 {
-            let mut status: i32 = 0;
-            let w = portix_rt::waitpid(ret as i32, &mut status, 0);
-            if w == ret && portix_rt::wexitstatus(status) == 42 && ptid == ret as i32 {
-                println!("[TEST 2677] linux abi sys_clone: hijo {} salio con 42 y CLONE_PARENT_SETTID escribio su tid verified", ret);
-            } else {
-                println!("[TEST 2677] linux abi sys_clone: ret={} waitpid={} salida={} ptid={}", ret, w, portix_rt::wexitstatus(status), ptid);
-            }
+        let probe = linux_probe("2677", &[]);
+        let (ret, w, code, ptid) = (probe.get("clone"), probe.get("wait4"), probe.get("exit"), probe.get("ptid"));
+        if ret > 0 && w == ret && code == 42 && ptid == ret {
+            println!("[TEST 2677] linux abi sys_clone: hijo {} salio con 42 y CLONE_PARENT_SETTID escribio su tid verified", ret);
+        } else if ret >= 0 {
+            println!("[TEST 2677] linux abi sys_clone: ret={} waitpid={} salida={} ptid={}", ret, w, code, ptid);
         } else {
             println!("[TEST 2677] linux abi sys_clone failed: {}", ret);
         }
@@ -689,19 +613,7 @@ pub(crate) fn run() {
 
     // 2678. Linux Concurrency ABI: sys_clone3 Short Size Rejection (-EINVAL)
     {
-        let ret: i64;
-        let dummy = [0u8; 8];
-        unsafe {
-            core::arch::asm!(
-                "syscall",
-                inout("rax") 435u64 => ret,
-                in("rdi") dummy.as_ptr() as u64,
-                in("rsi") 8u64, // Demasiado corto (size < size_of::<CloneArgs>())
-                lateout("rcx") _,
-                lateout("r11") _,
-                options(nostack)
-            );
-        }
+        let ret = linux_probe("2678", &[]).get("clone3");
         if ret == -22 {
             println!("[TEST 2678] linux abi sys_clone3 short size rejection verified (-EINVAL)");
         } else {
@@ -712,46 +624,12 @@ pub(crate) fn run() {
 
     // 2679. Linux Concurrency ABI: sys_clone3 (Syscall #435) Structure Execution
     {
-        #[repr(C)]
-        #[derive(Default)]
-        struct CloneArgs {
-            flags: u64,
-            pidfd: u64,
-            child_tid: u64,
-            parent_tid: u64,
-            exit_signal: u64,
-            stack: u64,
-            stack_size: u64,
-            tls: u64,
-            set_tid: u64,
-            set_tid_size: u64,
-            cgroup: u64,
-        }
-
-        let mut args = CloneArgs::default();
-        args.flags = 0;
-        let ret: i64;
-        unsafe {
-            core::arch::asm!(
-                "syscall",
-                inout("rax") 435u64 => ret,
-                in("rdi") &args as *const _ as u64,
-                in("rsi") core::mem::size_of::<CloneArgs>() as u64,
-                lateout("rcx") _,
-                lateout("r11") _,
-                options(nostack)
-            );
-        }
-        if ret == 0 {
-            portix_rt::syscall::sys_exit(43);
-        } else if ret > 0 {
-            let mut status: i32 = 0;
-            let w = portix_rt::waitpid(ret as i32, &mut status, 0);
-            if w == ret && portix_rt::wexitstatus(status) == 43 {
-                println!("[TEST 2679] linux abi sys_clone3: hijo {} creado y recogido con su codigo de salida 43 verified", ret);
-            } else {
-                println!("[TEST 2679] linux abi sys_clone3: ret={} waitpid={} salida={}", ret, w, portix_rt::wexitstatus(status));
-            }
+        let probe = linux_probe("2679", &[]);
+        let (ret, w, code) = (probe.get("clone3"), probe.get("wait4"), probe.get("exit"));
+        if ret > 0 && w == ret && code == 43 {
+            println!("[TEST 2679] linux abi sys_clone3: hijo {} creado y recogido con su codigo de salida 43 verified", ret);
+        } else if ret >= 0 {
+            println!("[TEST 2679] linux abi sys_clone3: ret={} waitpid={} salida={}", ret, w, code);
         } else {
             println!("[TEST 2679] linux abi sys_clone3 execution failed: {}", ret);
         }

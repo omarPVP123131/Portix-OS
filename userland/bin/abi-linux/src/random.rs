@@ -8,8 +8,8 @@
 // RDRAND y RDSEED (CPUID se puede leer en Ring 3): `scripts/random_check.py` lo cruza con
 // la línea `[T-059] CSPRNG sembrado con …` que el núcleo deja en la serie.
 
-use crate::linux_syscall;
-use portix_rt::println;
+use linux_rt::println;
+use linux_rt::sys::{self, call, call0};
 
 const AT_RANDOM: u64 = 25;
 const GRND_RANDOM: u64 = 2;
@@ -50,7 +50,7 @@ fn hex(bytes: &[u8], out: &mut [u8]) -> usize {
 }
 
 fn print_at_random(envp: *const *const u8, via: &str) -> bool {
-    let pid = unsafe { linux_syscall(39, 0, 0, 0) };
+    let pid = call0(sys::GETPID);
     match at_random(envp) {
         Some(r) => {
             let mut buf = [0u8; 32];
@@ -66,12 +66,12 @@ fn print_at_random(envp: *const *const u8, via: &str) -> bool {
 }
 
 fn read_device(path: &[u8], buf: &mut [u8]) -> i64 {
-    let fd = unsafe { linux_syscall(2, path.as_ptr() as u64, 0, 0) };
+    let fd = sys::open(path, 0);
     if fd < 0 {
         return fd;
     }
-    let n = unsafe { linux_syscall(0, fd as u64, buf.as_mut_ptr() as u64, buf.len() as u64) };
-    unsafe { linux_syscall(3, fd as u64, 0, 0) };
+    let n = sys::read(fd as u64, buf);
+    sys::close(fd as u64);
     n
 }
 
@@ -91,8 +91,9 @@ pub fn check(envp: *const *const u8) -> i32 {
 
     let mut reads = [[0u8; READ_LEN]; 5];
     let mut sizes = [0i64; 5];
-    sizes[0] = unsafe { linux_syscall(318, reads[0].as_mut_ptr() as u64, READ_LEN as u64, 0) };
-    sizes[1] = unsafe { linux_syscall(318, reads[1].as_mut_ptr() as u64, READ_LEN as u64, GRND_RANDOM) };
+    // SAFETY: cada lectura es un búfer del proceso de READ_LEN bytes.
+    sizes[0] = unsafe { call(sys::GETRANDOM, reads[0].as_mut_ptr() as u64, READ_LEN as u64, 0) };
+    sizes[1] = unsafe { call(sys::GETRANDOM, reads[1].as_mut_ptr() as u64, READ_LEN as u64, GRND_RANDOM) };
     sizes[2] = read_device(b"/dev/urandom\0", &mut reads[2]);
     sizes[3] = read_device(b"/dev/urandom\0", &mut reads[3]);
     sizes[4] = read_device(b"/dev/random\0", &mut reads[4]);
@@ -114,14 +115,15 @@ pub fn check(envp: *const *const u8) -> i32 {
     let path = b"/bin/abi-linux\0";
     let arg1 = b"random-child\0";
     let argv = [path.as_ptr(), arg1.as_ptr(), core::ptr::null()];
-    let pid = unsafe { linux_syscall(57, 0, 0, 0) };
+    let pid = sys::fork();
     if pid == 0 {
-        // argv y la ruta son cadenas terminadas en 0; envp, el del padre. Si execve falla, sale con 127.
-        unsafe { linux_syscall(59, path.as_ptr() as u64, argv.as_ptr() as u64, envp as u64) };
-        unsafe { linux_syscall(60, 127, 0, 0) };
+        // SAFETY: argv y la ruta son cadenas terminadas en 0 y argv acaba en NULL; envp, el del
+        // padre. Si execve falla, sale con 127.
+        unsafe { sys::execve(path.as_ptr(), argv.as_ptr(), envp) };
+        sys::exit(127);
     }
     let mut status = 0i32;
-    let waited = unsafe { crate::linux_syscall6(61, pid as u64, &mut status as *mut i32 as u64, 0, 0, 0, 0) };
+    let waited = sys::wait4(pid, &mut status, 0, None);
     let child_ok = pid > 0 && waited == pid && status == 0;
     println!("[T059] hijo pid={} wait4={} estado={:#x}", pid, waited, status);
 

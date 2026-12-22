@@ -12,6 +12,10 @@ pub const SYS_EXIT:   u64 = 0;
 /// [T-058, RFC-0005] Desde la personalidad por proceso un nativo sólo habla por
 /// `int 0x80`: el núcleo da `exit_group` en la tabla nativa con el 354.
 pub const SYS_EXIT_GROUP: u64 = 354;
+/// [T-283, RFC-0005] Hilos y espera con rusage por `int 0x80` (las 56, 61 y 60 de Linux).
+pub const SYS_CLONE: u64 = 355;
+pub const SYS_WAIT4: u64 = 356;
+pub const SYS_EXIT_THREAD: u64 = 357;
 pub const SYS_WRITE:  u64 = 1;
 pub const SYS_GETPID: u64 = 2;
 pub const SYS_YIELD:  u64 = 3;
@@ -472,7 +476,9 @@ mod types;
 mod core_calls;
 mod posix_calls;
 mod linux_calls;
+mod thread_calls;
 pub use types::*;
 pub use core_calls::*;
 pub use posix_calls::*;
 pub use linux_calls::*;
+pub use thread_calls::*;

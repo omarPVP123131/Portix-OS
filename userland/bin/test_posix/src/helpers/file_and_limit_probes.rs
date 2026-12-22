@@ -317,17 +317,6 @@ fn t179_smp_field(name: &str) -> Option<u64> {
     None
 }
 
-/// stat(2) por la ABI de Linux (instruccion `syscall`): es la que se intenta
-/// sin el cerrojo grande; `int 0x80` (ABI propia) va siempre con el.
-fn t179_stat_linux(path: usize, st: &mut [u8; 144]) -> i64 {
-    let r: i64;
-    unsafe {
-        core::arch::asm!("syscall", inlateout("rax") 4i64 => r, in("rdi") path, in("rsi") st.as_mut_ptr() as u64,
-            lateout("rcx") _, lateout("r11") _, options(nostack));
-    }
-    r
-}
-
 /// TEST 4969 (en un hijo recien creado: proceso sin hilos, root).
 /// 1) Escribe /t4969.dat (ext2) de 3 paginas con la ruta al principio de la 1,
 ///    lo lleva al disco (sync) y vacia las caches (drop_caches = 3).
@@ -349,26 +338,19 @@ pub(crate) fn t179_probe_fill() -> u32 {
     let _ = sc::sys_sync();
     let deferred0 = t179_smp_field("rellenos_aplazados").unwrap_or(0);
     if portix_rt::fs::write("/proc/sys/vm/drop_caches", b"3").is_err() { let _ = sc::sys_unlink(T179_PATH.as_ptr()); return 1; }
-    let fd = sc::sys_open(T179_PATH.as_ptr(), 0);
-    if fd < 0 { let _ = sc::sys_unlink(T179_PATH.as_ptr()); return 1; }
-    let base = sc::sys_mmap_file(0, TAM, 1, 2, fd as i32); // PROT_READ, MAP_PRIVATE
-    let _ = sc::sys_close(fd as i32);
-    if base <= 0 || (base as u64) >= 0xFFFF_F000_0000_0000 { let _ = sc::sys_unlink(T179_PATH.as_ptr()); return 1; }
-    let base = base as usize;
+    // [T-283] El mapeo, el stat por la ABI de Linux y la comparacion de las paginas los hace
+    // `abi-linux posix 4969 <ruta> <bytes>` (binario de Linux): el stat de Linux es el que se
+    // intenta sin el cerrojo grande, y desde este nativo cruzaba la frontera. Los bytes del
+    // fichero son los de `t179_byte` (la misma formula en los dos programas).
+    let size = alloc::format!("{}", TAM);
+    let probe = linux_probe("4969", &["/t4969.dat", &size]);
+    let (r, bad1, bad02) = (probe.get("stat"), probe.get("bad_page1"), probe.get("bad_pages02"));
     let mut f = 0u32;
-    let mut st = [0u8; 144];
-    let r = t179_stat_linux(base + 4096, &mut st);
+    if probe.get("mmap") <= 0 { let _ = sc::sys_unlink(T179_PATH.as_ptr()); return 1; }
     if r != 0 { f |= 2; }
-    let mut bad1 = 0usize;
-    let mut bad02 = 0usize;
-    for i in 0..TAM {
-        let b = unsafe { core::ptr::read_volatile((base + i) as *const u8) };
-        if b != data[i] { if i / 4096 == 1 { bad1 += 1; } else { bad02 += 1; } }
-    }
     if bad1 != 0 { f |= 4; }
     if bad02 != 0 { f |= 8; }
     let deferred1 = t179_smp_field("rellenos_aplazados").unwrap_or(0);
-    let _ = sc::sys_munmap(base, TAM);
     let _ = sc::sys_unlink(T179_PATH.as_ptr());
     println!("[T4969-SONDA] stat de la ruta mapeada={} (esperado 0); bytes distintos: pagina 1={} paginas 0 y 2={}; rellenos aplazados en intentos: {}", r, bad1, bad02, deferred1.saturating_sub(deferred0));
     f

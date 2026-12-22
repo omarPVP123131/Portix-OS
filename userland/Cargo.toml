@@ -1,7 +1,10 @@
 [workspace]
 members = [
     "crates/portix-rt",
+    "crates/linux-rt",
     "bin/abi-linux",
+    "bin/abi-portix",
+    "bin/linux-bench",
     "bin/vdso-check",
     "bin/wp-demo",
     "bin/hello",

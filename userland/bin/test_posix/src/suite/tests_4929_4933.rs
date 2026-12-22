@@ -479,7 +479,8 @@ pub(crate) fn run() {
         }
         extern "C" fn thread_body() -> ! {
             // El hilo calcula hasta llevar 250 ms de CPU PROPIA (CLOCK_THREAD_CPUTIME_ID) y sale
-            // con exit(2) de Linux (solo el hilo). Sin println: comparte TLS con el principal.
+            // con la salida de hilo nativa (solo el hilo; T-283: antes, el exit 60 de Linux). Sin
+            // println: comparte TLS con el principal.
             let ini = clock_ms(3);
             let limit = now_ms() + 3000;
             let mut h = 3u64;
@@ -491,7 +492,7 @@ pub(crate) fn run() {
             }
             core::hint::black_box(h);
             THREAD_CPU_4933.store(done, Ordering::SeqCst);
-            unsafe { core::arch::asm!("syscall", in("rax") 60u64, in("rdi") 0u64, options(noreturn)); }
+            sc::sys_exit_thread(0)
         }
         // (A) calculo puro: utime+stime crecen como el reloj de pared y el reloj CPUTIME no retrocede.
         let w0 = now_ms();
@@ -521,7 +522,7 @@ pub(crate) fn run() {
         let (u3, _) = usage(0);
         let cpu_b = u3 - u2;
         let ok_b = u2 >= 0 && cpu_b <= 20;
-        // (C) hijo que calcula ~250 ms; wait4 (Linux 61) con rusage.
+        // (C) hijo que calcula ~250 ms; wait4 con rusage (nativo desde T-283).
         let (r0, _) = usage(-1);
         let child = sc::sys_fork();
         if child == 0 {
@@ -533,11 +534,7 @@ pub(crate) fn run() {
         }
         let mut st = 0i32;
         let mut ru = sc::RUsage::default();
-        let w: i64;
-        unsafe {
-            core::arch::asm!("syscall", inout("rax") 61i64 => w, in("rdi") child, in("rsi") &mut st as *mut i32 as u64,
-                in("rdx") 0u64, in("r10") &mut ru as *mut sc::RUsage as u64, lateout("rcx") _, lateout("r11") _, options(nostack));
-        }
+        let w = sc::sys_wait4(child, &mut st, 0, &mut ru);
         let (r1, _) = usage(-1);
         let child_cpu = ms_of(&ru);
         let children_rise = r1 - r0;
@@ -548,22 +545,9 @@ pub(crate) fn run() {
         THREAD_TID_4933.store(1, Ordering::SeqCst);
         let flags: u64 = 0x100 | 0x200 | 0x400 | 0x800 | 0x10000 | 0x40000 | 0x200000;
         let top = unsafe { core::ptr::addr_of_mut!(STACK_4933) as u64 + 65536 };
-        let tid: i64;
-        unsafe {
-            core::arch::asm!(
-                "syscall",
-                "test rax, rax",
-                "jnz 2f",
-                "call {f}",
-                "ud2",
-                "2:",
-                f = sym thread_body,
-                inout("rax") 56i64 => tid,
-                in("rdi") flags, in("rsi") top, in("rdx") 0u64,
-                in("r10") THREAD_TID_4933.as_ptr() as u64, in("r8") 0u64,
-                lateout("rcx") _, lateout("r11") _,
-            );
-        }
+        // SAFETY: STACK_4933 es solo de este hilo; THREAD_TID_4933 vive todo el programa y
+        // `thread_body` no vuelve. [T-283] clone nativo (antes, el 56 de Linux por `syscall`).
+        let tid = unsafe { sc::clone_thread(flags, top, THREAD_TID_4933.as_ptr() as *mut i32, 0, thread_body) };
         let mut waits = 0;
         let ten_ms = sc::Timespec { tv_sec: 0, tv_nsec: 10_000_000 };
         while tid > 0 && THREAD_TID_4933.load(Ordering::SeqCst) != 0 && waits < 600 {

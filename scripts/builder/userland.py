@@ -8,6 +8,13 @@ from .common import find_tool, log
 from .preflight import detect_tautologies_test_posix
 
 
+# [T-283, RFC-0005] Programas de prueba con personalidad `linux`: se escriben sobre
+# `userland/crates/linux-rt` (todo por la puerta `syscall`) y se copian a la imagen sin la
+# nota «Portix» (`portix_note.without_note`), así que el núcleo los trata como binarios de
+# Linux y no cruzan la frontera. Los demás tienen que llevar la nota (`check_binaries`).
+LINUX_BINS = ("abi-linux", "linux-bench", "vdso-check")
+
+
 def _compile_userland_rust(fs):
     """Compila todo el espacio de usuario (Ring 3) en puro Rust y lo copia a /bin/ en FAT32."""
     userland_dir = ROOT / "userland"
@@ -86,19 +93,23 @@ def _compile_userland_rust(fs):
         "git", "dbg", "mount", "umount", "ln", "telnetd",
         "fdisk", "mkfs_fat", "mkfs_ext2", "fsck",
         "portix-wl", "machine-id", "portix-bus", "portix-fuzz", "portix-bench",
-        "abi-linux", "vdso-check", "wp-demo", "forkargs", "parallel",
+        "abi-linux", "abi-portix", "linux-bench", "vdso-check", "wp-demo", "forkargs", "parallel",
         "recovery",  # [T-111 L3] consola de recuperacion (/dev/recovery)
     ]
-    portix_note.check_binaries([target_dir / b for b in bins + ["gcc", "portix-cc", "rustc", "cargo-portix", "make"]])
+    native = [b for b in bins if b not in LINUX_BINS]
+    portix_note.check_binaries([target_dir / b for b in native + ["gcc", "portix-cc", "rustc", "cargo-portix", "make"]])
 
     for b in bins:
         src = target_dir / b
         if src.exists():
             dst = f"/bin/{b}"
+            data = src.read_bytes()
+            if b in LINUX_BINS:
+                data = portix_note.without_note(data)
             with fs.openbin(dst, "w") as f:
-                f.write(src.read_bytes())
+                f.write(data)
             sz = src.stat().st_size
-            log(f"    FAT copy {b} ({sz}B) -> {dst}")
+            log(f"    FAT copy {b} ({sz}B) -> {dst}" + (" sin la nota Portix (personalidad linux)" if b in LINUX_BINS else ""))
 
     calc_src = target_dir / "calc_rust"
     if calc_src.exists():

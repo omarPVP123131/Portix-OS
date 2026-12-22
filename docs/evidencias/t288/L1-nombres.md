@@ -57,4 +57,7 @@ Además amplía `code_order.py` para que mire los rótulos entre corchetes y las
 
 ## 4. Prueba
 
-@@PRUEBA@@
+- En el anfitrión: `scripts/test_t288_abi_names_host.py` (4 pruebas) y `check_repo.py` en verde (928 pruebas del anfitrión).
+- En la CI, con la suite completa: run 50992488839 sobre `c0befb8`, **3305/3305/0** (`ESPERADAS` 3305, sin cambios), todos los jobs en verde y la release publicada. La comprobación de T-058 de la suite pasa con los nombres nuevos (`[T058-BORDER-PASS]`, `AbiCrossings:`).
+
+T-288 hecho.

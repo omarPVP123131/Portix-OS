@@ -115,7 +115,7 @@ class PortixHeadlessRunner(
                 if not _runner._section_active():
                     _runner.omitidas += 1; return
                 # [2.1.1] sección en la que se registró cada comprobación (para
-                # build/resultados.json y el reparto de la suite en trozos)
+                # build/results.json y el reparto de la suite en trozos)
                 _runner.section_of.setdefault(k, _runner.current_section)
                 super().__setitem__(k, v)
         self.section_of = {}

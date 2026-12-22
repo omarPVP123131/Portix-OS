@@ -189,7 +189,7 @@ class ClosingSuiteMixin:
         try:
             import json as _json, re as _re  # `re` es local más abajo en esta función
             _secc = lambda k: _re.sub(r"\x1b\[[0-9;]*m", "", self.section_of.get(k, "")).strip().removeprefix("[*] Validating ").rstrip(":")
-            with open("build/resultados.json.tmp", "w", encoding="utf-8") as f:
+            with open("build/results.json.tmp", "w", encoding="utf-8") as f:
                 _json.dump({
                     "mode": "quick" if self.quick else ("chunk" if self.chunk else ("solo" if self.only else "completa")),
                     "chunk": self.chunk,
@@ -197,12 +197,12 @@ class ClosingSuiteMixin:
                     "total": len(self.results),
                     "passing": sum(1 for v in self.results.values() if v),
                     "skipped": self.omitidas,
-                    "pendientes": len(getattr(self, "pending", [])),
+                    "pending": len(getattr(self, "pending", [])),
                     "checks": [{"name": k, "ok": bool(v), "section": _secc(k)} for k, v in self.results.items()],
                 }, f, ensure_ascii=False, indent=0)
-            os.replace("build/resultados.json.tmp", "build/resultados.json")  # nunca a medias
+            os.replace("build/results.json.tmp", "build/results.json")  # nunca a medias
         except Exception as exc:
-            print(f"[resultados.json] no se pudo escribir: {exc}")
+            print(f"[results.json] no se pudo escribir: {exc}")
 
         # Summary Table
         print(f"\n{BOLD}{CYAN}======================================================================{RESET}")

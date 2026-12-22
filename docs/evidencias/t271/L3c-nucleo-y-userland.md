@@ -48,8 +48,8 @@ con nombre en una prueba del anfitrión. Esta parte los quita todos. Lo que hace
   cambia el texto de la línea `[CPU-BENCH]`. `nm` muestra `burn_fnv` y `burn_collatz`, que son los nombres
   que leerá el profiler.
 - `build.py --no-run` construye todas las imágenes. Pasan las pruebas del anfitrión y `check_repo.py`.
-- **Suite completa en la CI:** pendiente. La certifica el commit siguiente. Ahí se prueba
-  `_check_top_symbols` con los nombres nuevos.
+- **Suite completa en la CI:** **3305/3305/0**, run 50936476937, `386b467`, con todos los jobs al primer intento. También pasa
+  `_check_top_symbols`, que ya busca `burn_fnv` y `burn_collatz` en `/proc/profiler`. Con esto, T-271 queda hecho.
 
 ## Resultado
 

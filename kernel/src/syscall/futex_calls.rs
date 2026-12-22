@@ -102,6 +102,9 @@ pub(super) fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uad
                     // Nadie más listo: esperar en el núcleo con `hlt` expropiable
                     // hasta que un WAKE (desde otro hilo que corra por IRQ0),
                     // una señal o el plazo nos saquen.
+                    // [T-287] Contador: este camino sólo se revisa en cada IRQ0 o
+                    // IPI, así que un WAKE sin IPI cuesta hasta un tick completo.
+                    crate::syscall::futex::KERNEL_LOOP_WAITS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                     resume_current_running();
                     loop {
                         if futex::was_woken(pid) { futex::withdraw(pid); return (0, 0); }

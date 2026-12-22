@@ -200,6 +200,15 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             let (tlb_late_count, tlb_worst) = smp::tlb_late();
             let _ = write!(s, "tlb_shootdowns: {} acks: {} without_ack: {} failures_pf_spurious: {} acks_late: {} worst_ack_us: {}\n", tlb_env, tlb_ack, tlb_missing,
                 crate::mem::paging::SPURIOUS_FAULTS.load(core::sync::atomic::Ordering::Relaxed), tlb_late_count, tlb_worst);
+            // [T-287] Camino del despertar de futex: qué pasó en cada WAKE desde
+            // el arranque. La sonda del hilo lee los deltas alrededor de la
+            // medición (sin trazas de serie, que cambiarían el timing).
+            let _ = write!(s, "futex_wakes: flipped {} running {} kernel_loop {} exit_pick_null {} wakes {} blocks {}\n",
+                crate::syscall::futex::WAKES_FLIPPED.load(core::sync::atomic::Ordering::Relaxed),
+                crate::syscall::futex::WAKES_RUNNING.load(core::sync::atomic::Ordering::Relaxed),
+                crate::syscall::futex::KERNEL_LOOP_WAITS.load(core::sync::atomic::Ordering::Relaxed),
+                crate::syscall::futex::EXIT_PICK_NULL.load(core::sync::atomic::Ordering::Relaxed),
+                crate::syscall::futex::wakeups(), crate::syscall::futex::blocks());
             // [T-025 E3d] Cerrojo grande del núcleo: tomas y veces que una CPU esperó a otra.
             // [2.2.0] Reservas y liberaciones del montículo del núcleo desde el
             // arranque (portix-bench meta las resta: reservas por operación).

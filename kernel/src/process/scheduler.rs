@@ -480,6 +480,10 @@ pub extern "C" fn process_exit_trampoline() -> ! {
             // y su shell esperaba en `waitpid`.
             let mut next = pick_next_ready();
             if next.is_null() {
+                // [T-287] Nadie listo en el primer pick del exit: si el que
+                // esperaba quedó `Ready` pero no se lo toma, sólo el próximo
+                // tick lo reelevará (un tick entero perdido).
+                crate::syscall::futex::EXIT_PICK_NULL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 let remaining = || {
                     let Some(guard) = PROCESS_TABLE.try_lock() else { return true };
                     guard.processes.iter().any(|p| {

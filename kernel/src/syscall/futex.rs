@@ -85,9 +85,29 @@ static TABLE: Spinlock<[Esperador; MAX_ESPERADORES]> = Spinlock::new([EMPTY; MAX
 static WAKEUPS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 static BLOCKS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
+// [T-287] Telemetría del despertar: qué camino tomó cada WAKE. Se publica en
+// /proc/smp (`futex_wakes:`) y la sonda del hilo lee los deltas. Sin trazas de
+// serie: no cambia el camino que se mide.
+/// `set_ready` pasó un esperador de Blocked (o Ready) a Ready.
+pub static WAKES_FLIPPED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+/// El objetivo del WAKE seguía `Running` (espera dentro del núcleo en su bucle
+/// `hlt`): nadie lo marca Ready y sólo una IPI o el próximo tick lo saca.
+pub static WAKES_RUNNING: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+/// IPIs de replanificar enviados desde `set_ready` a otra CPU.
+pub static WAKES_NOTIFIED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+/// Esperas de futex que no encontraron a nadie a quien conmutar y entraron al
+/// bucle `hlt` del núcleo (el que sólo se revisa en cada IRQ0 o IPI).
+pub static KERNEL_LOOP_WAITS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+/// Salidas de proceso cuyo primer `pick_next_ready` no encontró a nadie listo.
+pub static EXIT_PICK_NULL: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
 pub fn stats() -> (usize, usize) {
     (BLOCKS.load(core::sync::atomic::Ordering::Relaxed), WAKEUPS.load(core::sync::atomic::Ordering::Relaxed))
 }
+
+/// [T-287] WAKEs y bloqueos totales, para `/proc/smp` (`futex_wakes:`).
+pub fn wakeups() -> usize { WAKEUPS.load(core::sync::atomic::Ordering::Relaxed) }
+pub fn blocks() -> usize { BLOCKS.load(core::sync::atomic::Ordering::Relaxed) }
 
 fn find(table: &[Esperador; MAX_ESPERADORES], pid: u64) -> Option<usize> {
     table.iter().position(|e| e.pid == pid && pid != 0)
@@ -400,6 +420,9 @@ fn notify_pinned_cpus(mask: u64) {
 
 pub(crate) fn set_ready(pid: u64, force: bool) {
     let mut pinned_mask = 0u64;
+    // [T-287] Telemetría del camino que toma cada WAKE (se publica en /proc/smp).
+    let mut flipped = false;
+    let mut running_hit = false;
     if let Some(mut guard) = process::PROCESS_TABLE.try_lock() {
         for p in guard.processes.iter_mut() {
             let ptr = p.as_mut_ptr();
@@ -422,11 +445,19 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
                 {
                     (*ptr).state = ProcessState::Ready;
                     (*ptr).sleep_until = 0;
+                    flipped = true;
                     pinned_mask = (*ptr).affinity_mask;
+                }
+                // [T-287] El objetivo seguía `Running`: esperador DENTRO del núcleo
+                // (su bucle `hlt` consulta `was_woken`); nadie lo marca Ready.
+                if (*ptr).pid == pid && (*ptr).state == ProcessState::Running {
+                    running_hit = true;
                 }
             }
         }
         drop(guard);
+        if flipped { WAKES_FLIPPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
+        if running_hit { WAKES_RUNNING.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
         notify_pinned_cpus(pinned_mask);
     } else {
         // Reentrada con el cerrojo tomado: se accede igual, sólo se toca `state`.
@@ -442,10 +473,16 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
                 if (*ptr).pid == pid && (*ptr).state == ProcessState::Blocked {
                     (*ptr).state = ProcessState::Ready;
                     (*ptr).sleep_until = 0;
+                    flipped = true;
                     pinned_mask = (*ptr).affinity_mask;
+                }
+                if (*ptr).pid == pid && (*ptr).state == ProcessState::Running {
+                    running_hit = true;
                 }
             }
         }
+        if flipped { WAKES_FLIPPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
+        if running_hit { WAKES_RUNNING.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
         notify_pinned_cpus(pinned_mask);
     }
 }

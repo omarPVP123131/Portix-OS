@@ -200,11 +200,27 @@ static void *thread_stamp(void *a) {
     return a;
 }
 
+/* [T-287] Lee `futex_wakes:` de /proc/smp: el camino del despertar visto por
+ * el núcleo (flipped/running/kernel_loop/exit_pick_null/wakes/blocks). */
+static void read_futex_wakes(uint64_t out[6]) {
+    for (int i = 0; i < 6; i++) out[i] = 0;
+    FILE *f = fopen("/proc/smp", "r");
+    if (!f) return;
+    char line[512];
+    while (fgets(line, sizeof line, f)) {
+        if (sscanf(line, "futex_wakes: flipped %" PRIu64 " running %" PRIu64 " kernel_loop %" PRIu64 " exit_pick_null %" PRIu64 " wakes %" PRIu64 " blocks %" PRIu64,
+                   &out[0], &out[1], &out[2], &out[3], &out[4], &out[5]) == 6) break;
+    }
+    fclose(f);
+}
+
 static void measure_thread_breakdown(int n) {
     enum { NMAX = 300 };
     static double v_create[NMAX], v_child[NMAX], v_end[NMAX], v_join[NMAX];
     int ticked_create = 0, ticked_child = 0, ticked_join = 0, child_never = 0;
     int c0 = 0, c1 = 0, cx = 0;
+    uint64_t kw0[6], kw1[6];
+    read_futex_wakes(kw0);
     for (int i = 0; i < n; i++) {
         pthread_t t;
         atomic_store(&g_child_first_ns, 0);
@@ -227,6 +243,7 @@ static void measure_thread_breakdown(int n) {
         if (cs && cs - (int64_t)t0 >= 5000000) ticked_child++;
         if (t2 - t1 >= 5000000ull) ticked_join++;
     }
+    read_futex_wakes(kw1);
     qsort(v_create, n, sizeof(double), cmp_d);
     qsort(v_child, n, sizeof(double), cmp_d);
     qsort(v_end, n, sizeof(double), cmp_d);
@@ -235,13 +252,16 @@ static void measure_thread_breakdown(int n) {
            "child_p50=%.1f child_p95=%.1f child_max=%.1f child_end_p50=%.1f "
            "join_p50=%.1f join_p95=%.1f join_max=%.1f unit=us create_ticked=%d "
            "child_ticked=%d join_ticked=%d child_never=%d "
-           "child_cpu0=%d child_cpu1=%d child_cpuX=%d\n",
+           "child_cpu0=%d child_cpu1=%d child_cpuX=%d "
+           "k_flips=%" PRIu64 " k_running=%" PRIu64 " k_kloop=%" PRIu64 " k_exit_null=%" PRIu64 " k_wakes=%" PRIu64 "\n",
            n, v_create[n / 2], v_create[n * 95 / 100], v_create[n - 1],
            v_child[n / 2], v_child[n * 95 / 100], v_child[n - 1],
            v_end[n / 2],
            v_join[n / 2], v_join[n * 95 / 100], v_join[n - 1],
            ticked_create, ticked_child, ticked_join, child_never,
-           c0, c1, cx);
+           c0, c1, cx,
+           kw1[0] - kw0[0], kw1[1] - kw0[1], kw1[2] - kw0[2],
+           kw1[3] - kw0[3], kw1[4] - kw0[4]);
     fflush(stdout);
     (void)g_stamp_thread;
 }

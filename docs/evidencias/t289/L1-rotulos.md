@@ -106,6 +106,10 @@ de nombres (`scripts/code_order.py`) no miraba ninguno de ellos: son datos, no i
     el comprobador de la B-2/C-5 (`checks_b203.py`) exige la línea nueva y su gemelo de
     evidencia histórica (`audit_evidence_b203.py`) conserva `registrados` a propósito; la sonda
     B-2/C-5 firma su informe con `image=` y `result=`.
+- **Segunda CI (`1ad9a31`) — consumidores que quedaron**: el banner `[HH]` completo
+  (`phys=`/`translated=` además del prefijo), los contadores COW que el TEST 4904 lee desde
+  Ring 3 (`copies avoided (last owner)=`, `copies done=`, `freed at zero=`) y el `started=`
+  que espera el E3c; corregidos en la ronda 3 (`5a9a01a`).
 
 - **Comprobador** (`scripts/code_order.py`): nuevo método `spanish_markers` dentro de `scan()`
   que mira rótulos entre corchetes, marcadores sin corchete, claves snake_case (entre comillas y

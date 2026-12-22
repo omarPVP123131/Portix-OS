@@ -573,8 +573,8 @@ def main() -> int:
             if sampling:
                 user_elf = tmp / "px-bench" if name.startswith("forkexec") else ROOT / "build" / "rootfs-ext2" / "bin" / "portix-bench"
                 lines += report_samples(sampling.samples, user_elf, ROOT / "build" / "dist" / "kernel.elf")
-            if name.startswith(("pipe", "forkexec", "meta")) or name in ("syscall", "file", "scale", "munmap", "munmap_samples", "fork"):
-                for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC|META|ESCALA)[^\n]*", vm.text(ini)):
+            if name.startswith(("pipe", "forkexec", "meta", "thread")) or name in ("syscall", "file", "scale", "munmap", "munmap_samples", "fork"):
+                for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC|META|ESCALA|THREAD)[^\n]*", vm.text(ini)):
                     lines.append(m.group(0).strip()[:420 if name in ("file", "forkexec", "forkexec_true") else 300])
             # [2.2.0] Lo que diga el núcleo de un GS cambiado, y el final de la
             # consola si la carga no terminó: sin eso no se sabe dónde se quedó.

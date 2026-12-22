@@ -186,11 +186,11 @@ static void op_thread(void) {
  * atómicas porque el hijo puede correr en otra CPU; también apunta en qué CPU
  * arrancó (`sched_getcpu`), para ver si el hijo reclamó el AP. */
 static pthread_t g_stamp_thread;
-static _Atomic long long g_child_first_ns;
+static _Atomic int64_t g_child_first_ns;
 static _Atomic int g_child_cpu;
 
 static void *thread_stamp(void *a) {
-    atomic_store(&g_child_first_ns, (long long)now_ns());
+    atomic_store(&g_child_first_ns, (int64_t)now_ns());
     atomic_store(&g_child_cpu, sched_getcpu());
     (void)a;
     return a;
@@ -211,13 +211,13 @@ static void measure_thread_breakdown(void) {
         uint64_t t2 = now_ns();
         v_create[i] = (double)(t1 - t0) / 1000.0;
         v_join[i] = (double)(t2 - t1) / 1000.0;
-        long long cs = atomic_load(&g_child_first_ns);
+        int64_t cs = atomic_load(&g_child_first_ns);
         if (cs == 0) { child_never++; v_child[i] = -1.0; }
-        else v_child[i] = (double)(cs - (long long)t0) / 1000.0;
+        else v_child[i] = (double)(cs - (int64_t)t0) / 1000.0;
         int cc = atomic_load(&g_child_cpu);
         if (cc == 0) c0++; else if (cc == 1) c1++; else cx++;
         if (t1 - t0 >= 5000000ull) ticked_create++;
-        if (cs && cs - (long long)t0 >= 5000000ll) ticked_child++;
+        if (cs && cs - (int64_t)t0 >= 5000000) ticked_child++;
         if (t2 - t1 >= 5000000ull) ticked_join++;
     }
     qsort(v_create, N, sizeof(double), cmp_d);

@@ -8,8 +8,8 @@ Corren detrás de las del CSPRNG (`random_check.run` en `headless_runner.py`):
    línea `Abi:` de `/proc/self/status` dice `portix` con un cruce contado.
 2. Cada uno de los cuatro procesos deja un aviso en dmesg, con su pid, la puerta y el modo
    (`permitida` en watch, `ENOSYS` en strict).
-3. `/proc/abi` vuelve a estar en `watch` y cuenta los cruces de las dos puertas, con al menos
-   un rechazo en cada una.
+3. `/proc/abi` vuelve a estar en `strict` (el modo de partida desde T-283; la sonda deja el que
+   había) y cuenta los cruces de las dos puertas, con al menos un rechazo en cada una.
 
 Fuera de `headless_runner.py` porque ese fichero está en la deuda de tamaño (T-260).
 """
@@ -20,7 +20,7 @@ import time
 
 BORDER_LABEL = "T-058: frontera de ABI (vigilar deja pasar y cuenta; estricto da ENOSYS; nota nueva ENOEXEC)"
 WARNINGS_LABEL = "T-058: cada cruce deja un aviso en dmesg con su pid, su puerta y el modo"
-REPORT_LABEL = "T-058: /proc/abi en vigilar con los cruces de las dos puertas contados"
+REPORT_LABEL = "T-058: /proc/abi de vuelta en estricto (el modo de partida, T-283) con los cruces de las dos puertas contados"
 COMMAND = "run abi-portix border"
 CHECKS = 3
 
@@ -53,7 +53,7 @@ def warnings_ok(pids: tuple[str, ...], text: str) -> tuple[bool, str]:
 def report_ok(text: str) -> tuple[bool, str]:
     counts = {k: (int(n), int(r)) for k, n, r in COUNT_RE.findall(text)}
     mode = MODE_RE.search(text)
-    ok = (mode is not None and mode.group(1) == "watch" and len(counts) == 2
+    ok = (mode is not None and mode.group(1) == "strict" and len(counts) == 2
           and all(n >= 2 and r >= 1 for n, r in counts.values()))
     return ok, f"modo {mode.group(1) if mode else '?'}; " + "; ".join(f"{k}: {n} ({r} rechazados)" for k, (n, r) in counts.items())
 

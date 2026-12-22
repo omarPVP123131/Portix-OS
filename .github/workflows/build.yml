@@ -444,9 +444,10 @@ jobs:
 
       # [T-283] Programas que cruzan la frontera de ABI fuera de la sonda (RFC-0005): una
       # anotación por programa con su personalidad, su puerta y el número que abrió el cruce.
+      # Con la frontera en `strict` por defecto, cualquier cruce falla el paso.
       - name: Cruces de la frontera de ABI
         if: always()
-        run: python3 scripts/abi_crossings.py build/headless_serial.log --annotate "frontera ${{ matrix.chunk }}"
+        run: python3 scripts/abi_crossings.py build/headless_serial.log --annotate "frontera ${{ matrix.chunk }}" --strict
 
       - name: Resultado del trozo
         if: always()

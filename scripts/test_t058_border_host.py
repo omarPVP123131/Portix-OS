@@ -119,7 +119,7 @@ SERIAL = """[T058] pids a=40 b=41 c=43 d=44 e=42
 [ABI] aviso: pid=43 (/bin/abi-portix) personalidad portix uso la puerta syscall (nr 39): ENOSYS (modo strict)
 [ABI] aviso: pid=44 (/tmp/frontera-li) personalidad linux uso la puerta int 0x80 (nr 2): ENOSYS (modo strict)
 """
-REPORT = """    Modo de la frontera        : watch
+REPORT = """    Modo de la frontera        : strict
     Cruces syscall desde portix: 812 (rechazados 1)
     Cruces int 0x80 desde linux: 2 (rechazados 1)
     Procesos que cruzaron      : 31
@@ -136,7 +136,7 @@ class SuiteDecisions(unittest.TestCase):
 
     def test_report(self):
         self.assertTrue(border_check.report_ok(REPORT)[0])
-        self.assertFalse(border_check.report_ok(REPORT.replace(": watch", ": strict"))[0])
+        self.assertFalse(border_check.report_ok(REPORT.replace(": strict", ": watch"))[0])
         self.assertFalse(border_check.report_ok(REPORT.replace("(rechazados 1)\n    Procesos", "(rechazados 0)\n    Procesos"))[0])
 
 

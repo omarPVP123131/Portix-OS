@@ -5,9 +5,10 @@
 //! `fork`/`clone` la heredan. La puerta válida de un nativo es `int 0x80`; la de Linux,
 //! `syscall`. Usar la otra es un cruce de la frontera:
 //!
-//! - modo `watch` (el de partida, RFC-0005): se permite, se cuenta y deja un aviso en
-//!   `dmesg` la primera vez que lo hace cada proceso;
-//! - modo `strict`: devuelve `-ENOSYS` con el mismo aviso.
+//! - modo `strict` (el de partida desde T-283): devuelve `-ENOSYS`, se cuenta y deja un aviso
+//!   en `dmesg` la primera vez que lo hace cada proceso;
+//! - modo `watch` (el de partida hasta T-283, RFC-0005): se permite, con el mismo recuento y
+//!   el mismo aviso. Lo pide quien cruza a propósito (el estrés de portix-fuzz).
 //!
 //! El modo sale de `/etc/portix/abi` al montar la raíz y se cambia en caliente (root) en
 //! `/proc/sys/portix/abi`. Los contadores y los últimos procesos que cruzaron están en
@@ -41,7 +42,9 @@ pub const CONFIG_PATH: &str = "/etc/portix/abi";
 
 const MODE_WATCH: u8 = 0;
 const MODE_STRICT: u8 = 1;
-static MODE: AtomicU8 = AtomicU8::new(MODE_WATCH);
+/// [T-283, RFC-0005] `strict` por defecto: con la suite completa en `watch`, ningún programa
+/// cruzaba fuera de la sonda de la frontera (`scripts/abi_crossings.py`).
+static MODE: AtomicU8 = AtomicU8::new(MODE_STRICT);
 
 /// Cruces por puerta: [0] `syscall` desde un nativo, [1] `int 0x80` desde Linux.
 static CROSSINGS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];

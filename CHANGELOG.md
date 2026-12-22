@@ -19,7 +19,8 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - portix-fuzz: el andamiaje del estrés (hilos, señales, el informe y el primer mapeo) va por la nativa. Las llamadas del plan siguen cruzando a propósito, y `fuzz_syscalls.py` pone la frontera en `watch` antes del estrés.
   - `linux_probe(` cuenta como llamada real para el detector de pruebas tautológicas.
 - *Prueba (TCG, `--only POSIX,Ring-3`):* `abi_crossings.py` da 0 cruces fuera de la sonda; `objdump` no encuentra ninguna instrucción `syscall` en test_posix ni en portix-bench, ni `int 0x80` en los tres binarios de Linux.
-- *Pendiente:* la suite completa en `watch` sin cruces fuera de la sonda, y después `strict` por defecto.
+- *Cambio (3): `strict` por defecto.* La frontera arranca en `strict` (`abi_gate.rs`): un cruce da `-ENOSYS` con su aviso en dmesg. `/etc/portix/abi` y `/proc/sys/portix/abi` siguen aceptando `watch`. La sonda prueba los dos modos y deja el que había. La comprobación de `/proc/abi` espera ahora `strict` al acabar, y el paso «Cruces de la frontera de ABI» de cada trozo falla si cruza algún programa (`--strict`).
+- *Prueba (TCG, `--only POSIX,Ring-3,Terminal`, con `strict` por defecto):* 0 cruces fuera de la sonda, y la sonda y la comprobación de `/proc/abi` pasan.
 
 **Plan: el orden de la arquitectura (T-273, etapa R).** RFC-0026 §6a (medidas), §6b (propuesta) y «Decisiones».
 - *Medida:* fuera del cerrojo grande solo hay una decena de syscalls, `stat`/`open` relativos al cwd y los fallos de procesos sin hilos. Con las primeras cifras `[ESCALA]` de KVM (posibles tras T-286), `stat` escala ×1,56 sin el cerrojo y ×0,99 con él. `fallos_hilos` se queda en ×1,22 incluso sin él, cuando T-074 pide ×1,5. La concesión de dispositivos pasa por una sola función que se llama en 7 sitios, y el driver de red tiene 1 031 líneas.

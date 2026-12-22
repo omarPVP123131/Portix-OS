@@ -133,9 +133,35 @@ pub(super) fn icr_send(apic_dest: u32, low: u32) -> bool {
 
 /// Envía una IPI de vector fijo al APIC ID destino. Devuelve `false` si la
 /// LAPIC no aceptó la orden (no hay LAPIC programada o el ICR sigue ocupado).
+/// [T-286] Toma `ICR_LOCK` con las interrupciones cerradas en esta CPU y las
+/// restaura al soltarlo. Con IF=1 (lo deja así `wait_hlt_preemptible` con
+/// `preempt_ok` puesto, o cualquier llamador que ya las abrió) una
+/// interrupción dentro de la sección —la propia IPI de replanificar que esta
+/// CPU se envía en `resend_pending_reschedule`— podía cambiar de proceso con
+/// el cerrojo tomado: el siguiente `send_ipi` de cualquier CPU giraba para
+/// siempre con el cerrojo grande en la mano, y la otra CPU giraba en
+/// `bkl::acquire` (`pipe 5 cross` con `pipe_poll_us` = 0).
+fn with_icr_lock<R>(f: impl FnOnce() -> R) -> R {
+    let rflags: u64;
+    // SAFETY: sólo guarda RFLAGS y cierra IF en esta CPU; se restaura abajo.
+    unsafe { core::arch::asm!("pushfq; pop {}; cli", out(reg) rflags, options(nomem)); }
+    let r = {
+        let _g = ICR_LOCK.lock();
+        f()
+    };
+    if rflags & (1 << 9) != 0 {
+        // SAFETY: IF estaba abierto al entrar; el cerrojo ya está suelto.
+        unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+    }
+    r
+}
+
 pub fn send_ipi(dest_apic_id: u8, vector: u8) -> bool {
     if !INICIALIZADO.load(Ordering::SeqCst) { return false; }
-    let _g = ICR_LOCK.lock();
+    with_icr_lock(|| send_ipi_locked(dest_apic_id, vector))
+}
+
+fn send_ipi_locked(dest_apic_id: u8, vector: u8) -> bool {
     // [2.2.0] Sin esperar DESPUÉS a que se entregue (como el xAPIC de Linux:
     // sólo antes de escribir): con KVM cada lectura del ICR es una salida de
     // la VM, y la siguiente IPI ya espera a que esté libre. INIT/SIPI, al
@@ -151,11 +177,12 @@ pub fn send_ipi(dest_apic_id: u8, vector: u8) -> bool {
 pub fn broadcast_ipi(vector: u8) -> usize {
     let aps = cores_online().saturating_sub(1);
     if aps == 0 || !INICIALIZADO.load(Ordering::SeqCst) { return 0; }
-    let _g = ICR_LOCK.lock();
-    if !icr_wait_idle() { return 0; }
-    lapic_write(LAPIC_ICR_HIGH, 0);
-    lapic_write(LAPIC_ICR_LOW, ICR_DEST_ALL_EXCLUDING_SELF | ICR_FIXED | vector as u32);
-    aps
+    with_icr_lock(|| {
+        if !icr_wait_idle() { return 0; }
+        lapic_write(LAPIC_ICR_HIGH, 0);
+        lapic_write(LAPIC_ICR_LOW, ICR_DEST_ALL_EXCLUDING_SELF | ICR_FIXED | vector as u32);
+        aps
+    })
 }
 
 /// Prueba de ida y vuelta: envía 0xF0 al AP `idx`, espera a que SU contador

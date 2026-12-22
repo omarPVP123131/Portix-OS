@@ -40,6 +40,9 @@ La aprobada: cada proceso tiene una personalidad (`portix` o `linux`) fijada en
   rompería, así que T-283 los separa primero en un binario por personalidad, comprueba con la suite completa que
   `/proc/abi` queda sin cruces fuera de la sonda de la frontera y después cambia el modo de partida. Hasta entonces,
   `vigilar`.
+- **2026-12-22 · Hecho (T-283).** Con la suite completa en `vigilar` (run 50967343396) no cruza ningún programa fuera
+  de la sonda; desde `4c1e416` el modo de partida es `estricto` (run 50985959091, 3305/3305/0). `vigilar` sigue disponible en
+  `/etc/portix/abi` y `/proc/sys/portix/abi` ([evidencia](../../evidencias/t283/L1-frontera.md)).
 
 ## Criterio de aceptación
 

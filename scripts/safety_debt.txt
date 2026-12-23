@@ -93,8 +93,8 @@ d37124fef9bb4ac1	kernel/src/arch/smp/idle.rs:111	unsafe {
 692437ee30908223	kernel/src/arch/smp/idle.rs:178	unsafe { core::arch::asm!("cli", options(nomem, nostack)); }
 9eb7a71965a5244b	kernel/src/arch/smp/idle.rs:180	unsafe { let c = crate::process::current_raw(); if !c.is_null() { crate::process::schedule
 fab9493a8355ccad	kernel/src/arch/smp/idle.rs:187	unsafe {
-46db052b58ba519f	kernel/src/arch/smp/ipi.rs:68	unsafe { core::arch::asm!("mov {0}, cr3; mov cr3, {0}", out(reg) _, options(nostack)); }
-6de833be541140ea	kernel/src/arch/smp/ipi.rs:84	let f: fn(usize) -> u64 = unsafe { core::mem::transmute(f) };
+46db052b58ba519f	kernel/src/arch/smp/ipi.rs:154	unsafe { core::arch::asm!("mov {0}, cr3; mov cr3, {0}", out(reg) _, options(nostack)); }
+6de833be541140ea	kernel/src/arch/smp/ipi.rs:170	let f: fn(usize) -> u64 = unsafe { core::mem::transmute(f) };
 99d5c3a2ed6d22ea	kernel/src/arch/smp/tlb.rs:164	unsafe {
 2071b82519f12843	kernel/src/arch/smp/tlb.rs:169	let a = unsafe { core::ptr::read_volatile(v) };
 267a65e01836123d	kernel/src/arch/smp/tlb.rs:170	let b = unsafe { core::ptr::read_volatile(v.add(511)) };
@@ -305,7 +305,7 @@ c0c07b8809df7976	kernel/src/drivers/storage/nvme.rs:302	let st = unsafe { core::
 c0c07b8809df7976	kernel/src/drivers/storage/nvme.rs:327	let st = unsafe { core::ptr::read_volatile((dir + 14) as *const u16) };
 c0c07b8809df7976	kernel/src/drivers/storage/nvme.rs:336	let st = unsafe { core::ptr::read_volatile((dir + 14) as *const u16) };
 2fe8b56e1b936ad1	kernel/src/drivers/storage/nvme.rs:337	let dw0 = unsafe { core::ptr::read_volatile(dir as *const u32) };
-47cff65ee8611f6f	kernel/src/drivers/storage/procfs/content.rs:275	let tsc_d = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(n.tsc_at_boot.load(Orderi
+47cff65ee8611f6f	kernel/src/drivers/storage/procfs/content.rs:299	let tsc_d = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(n.tsc_at_boot.load(Orderi
 b67b031eb069adcb	kernel/src/drivers/storage/ramdisk.rs:68	let rd = unsafe { &*p };
 e62f552b185e28dc	kernel/src/drivers/storage/ramdisk.rs:132	unsafe { core::ptr::read_unaligned(paging::phys_to_virt(fis + off) as *const u32) }
 54b28a4aba279ccb	kernel/src/drivers/storage/ramdisk.rs:135	unsafe { core::ptr::read_unaligned(paging::phys_to_virt(fis + off) as *const u64) }
@@ -487,9 +487,9 @@ fe878453edc66ed7	kernel/src/process/exec.rs:171	let (tid, tgid) = unsafe { ((*cu
 35e16704731c82cc	kernel/src/process/exit.rs:183	unsafe {
 8b06d952cf23aff4	kernel/src/process/exit.rs:222	unsafe {
 17095c4531bcb05d	kernel/src/process/exit.rs:240	unsafe {
-05e9a1ac854dfb7b	kernel/src/process/exit.rs:430	let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
-68086ce295b86ecf	kernel/src/process/exit.rs:432	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
-692437ee30908223	kernel/src/process/exit.rs:436	if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
+05e9a1ac854dfb7b	kernel/src/process/exit.rs:433	let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
+68086ce295b86ecf	kernel/src/process/exit.rs:435	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+692437ee30908223	kernel/src/process/exit.rs:439	if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
 c43370fa0e050f36	kernel/src/process/fd.rs:116	unsafe {
 66f6bba304e02a15	kernel/src/process/fd.rs:140	let proc = unsafe { &*p.as_ptr() };
 c9390620253bec30	kernel/src/process/fd.rs:292	unsafe {
@@ -535,12 +535,12 @@ a2037304a803d63b	kernel/src/process/mod.rs:321	let proc = unsafe { &mut *(p.as_p
 b4bdb2ed6d60ae23	kernel/src/process/reaping.rs:11	unsafe {
 dd4142d81865dccb	kernel/src/process/scheduler/affinity.rs:8	unsafe {
 f2a4335f632586e4	kernel/src/process/scheduler/affinity.rs:34	unsafe {
-73b8d63abf041975	kernel/src/process/scheduler/affinity.rs:99	unsafe {
-2d4b3e7af9385731	kernel/src/process/scheduler/affinity.rs:115	unsafe {
-c8a1d21e643fd07f	kernel/src/process/scheduler/affinity.rs:135	unsafe {
-970c49259e1ef123	kernel/src/process/scheduler/affinity.rs:156	unsafe {
+73b8d63abf041975	kernel/src/process/scheduler/affinity.rs:107	unsafe {
+2d4b3e7af9385731	kernel/src/process/scheduler/affinity.rs:123	unsafe {
+c8a1d21e643fd07f	kernel/src/process/scheduler/affinity.rs:143	unsafe {
+970c49259e1ef123	kernel/src/process/scheduler/affinity.rs:164	unsafe {
 0dbcd6fba6f03efc	kernel/src/process/scheduler/pick.rs:11	unsafe {
-9a70fef52fbf48e4	kernel/src/process/scheduler/pick.rs:235	unsafe {
+9a70fef52fbf48e4	kernel/src/process/scheduler/pick.rs:283	unsafe {
 8a8823e3412cd672	kernel/src/process/scheduler.rs:32	unsafe { crate::arch::fpu::leave(cur); }
 7f746efed7cb25a7	kernel/src/process/scheduler.rs:44	unsafe {
 e51cfbc31a7ba2e3	kernel/src/process/scheduler.rs:79	let sample_rip = unsafe { core::ptr::read_volatile((current_rsp + 376) as *const u64) };
@@ -551,8 +551,8 @@ b31887dfab1d1047	kernel/src/process/scheduler.rs:141	unsafe { count_kernel_tick(
 cc01fe00c4ca2940	kernel/src/process/scheduler.rs:145	unsafe {
 353cc5bcfa91d5d3	kernel/src/process/scheduler.rs:317	unsafe {
 68c9a2f5571f3de1	kernel/src/process/scheduler.rs:328	unsafe {
-00ba717f189a79dc	kernel/src/process/scheduler.rs:555	unsafe {
-0f667751b3359903	kernel/src/process/scheduler.rs:561	unsafe { core::arch::asm!("sti"); }
+00ba717f189a79dc	kernel/src/process/scheduler.rs:576	unsafe {
+0f667751b3359903	kernel/src/process/scheduler.rs:582	unsafe { core::arch::asm!("sti"); }
 1f71b7a07a100a12	kernel/src/process/signals/delivery.rs:23	let saved_cs = unsafe { core::ptr::read_unaligned((frame_rsp as *const u64).add(FRAME_CS /
 dfc1a4d626b4d7ac	kernel/src/process/signals/delivery.rs:39	let requested = !cur.is_null() && !strict.is_null() && unsafe { (*strict).exec_retiring };
 a98f1b2aeff7ff74	kernel/src/process/signals/delivery.rs:42	if unsafe { (*cur).exec_retiring } && super::super::exec_retire_allowed() {

@@ -41,9 +41,14 @@ pub extern "C" fn ipi_reschedule_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
                 F2_IDLE_PICK.fetch_add(1, Ordering::Relaxed);
                 if crate::drivers::serial::trace_enabled() {
                     crate::drivers::serial::write_str("SCHED[0]: IPI ocioso -> PID ");
+                    // SAFETY: `next` no es null (comprobado arriba) y su ranura sigue
+                    // válida: sólo se lee el pid para el rótulo de la serie.
                     crate::drivers::serial::write_usize(unsafe { (*next).pid } as usize);
                     crate::drivers::serial::write_str("\n");
                 }
+                // SAFETY: `next` no es null y sigue reclamado por esta CPU (Running,
+                // en_cpu nuestro, sin nadie que lo libere mientras la IPI corre);
+                // se devuelve el RSP que el stub asm usará para conmutar.
                 return unsafe { (*next).kernel_rsp };
             }
         }

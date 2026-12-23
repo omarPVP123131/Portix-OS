@@ -50,6 +50,22 @@ pub extern "C" fn ipi_reschedule_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
         // descriptores) o corriendo. Queda apuntado y la espera lo atiende antes de su `hlt`.
         let idx = crate::arch::percpu::current_index();
         if idx < MAX_CORES { RESCHEDULE_PENDING[idx].store(true, Ordering::SeqCst); }
+        // [T-287] Y si está a medio de una syscall, agotar su rodaja y marcar
+        // `replanificar`: su próximo retorno de syscall cede en
+        // `yield_if_slice_spent` (que exige rodaja agotada Y la marca) y el
+        // despertado corre en µs, no en el próximo tick (10 ms perdidos por
+        // despertar; pthread_join medía 9990 µs por esto).
+        // SAFETY: `current_strict`/`ticks_used` son la contabilidad de rodaja del
+        // proceso de esta CPU, sin cerrojos (igual que `count_kernel_tick`, que
+        // puede interrumpir a quien tiene la tabla); `replanificar` es una
+        // atómica por CPU.
+        unsafe {
+            let cur = crate::process::scheduler::current_strict();
+            if !cur.is_null() && (*cur).state == crate::process::ProcessState::Running {
+                (*cur).ticks_used = crate::process::TIME_SLICE;
+            }
+        }
+        crate::arch::percpu::actual().replanificar.store(true, Ordering::SeqCst);
         return 0;
     }
     crate::process::schedule_tick(frame_rsp, saved_cs)

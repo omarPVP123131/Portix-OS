@@ -203,7 +203,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             // [T-287] Camino del despertar de futex: qué pasó en cada WAKE desde
             // el arranque. La sonda del hilo lee los deltas alrededor de la
             // medición (sin trazas de serie, que cambiarían el timing).
-            let _ = write!(s, "futex_wakes: flipped {} running {} kernel_loop {} exit_pick_null {} wakes {} blocks {} pick_pid {} skip_pid {} skip_why {} skip_n {} flip_pid {} parks {} bell_try {} solo_bsp {} bell_sent {} f2_recv {} f2_bsp {} f2_r3 {} f2_idle {} f2_tick {} handoff {}\n",
+            let _ = write!(s, "futex_wakes: flipped {} running {} kernel_loop {} exit_pick_null {} wakes {} blocks {} pick_pid {} skip_pid {} skip_why {} skip_n {} flip_pid {} parks {} bell_try {} bsp_only {} bell_sent {} f2_recv {} f2_bsp {} f2_r3 {} f2_idle {} f2_tick {} handoff {}\n",
                 crate::syscall::futex::WAKES_FLIPPED.load(core::sync::atomic::Ordering::Relaxed),
                 crate::syscall::futex::WAKES_RUNNING.load(core::sync::atomic::Ordering::Relaxed),
                 crate::syscall::futex::KERNEL_LOOP_WAITS.load(core::sync::atomic::Ordering::Relaxed),
@@ -216,7 +216,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 crate::syscall::futex::LAST_FLIP_PID.load(core::sync::atomic::Ordering::Relaxed),
                 crate::syscall::futex::FUTEX_PARKS.load(core::sync::atomic::Ordering::Relaxed),
                 crate::syscall::futex::BELL_TRY.load(core::sync::atomic::Ordering::Relaxed),
-                crate::syscall::futex::SOLO_BSP_FLIPS.load(core::sync::atomic::Ordering::Relaxed),
+                crate::syscall::futex::BSP_ONLY_FLIPS.load(core::sync::atomic::Ordering::Relaxed),
                 crate::syscall::futex::WAKES_NOTIFIED.load(core::sync::atomic::Ordering::Relaxed),
                 crate::arch::smp::F2_RECV.load(core::sync::atomic::Ordering::Relaxed),
                 crate::arch::smp::F2_RECV_BSP.load(core::sync::atomic::Ordering::Relaxed),

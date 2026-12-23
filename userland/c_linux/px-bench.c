@@ -208,7 +208,7 @@ static void read_futex_wakes(uint64_t out[21]) {
     if (!f) return;
     char line[512];
     while (fgets(line, sizeof line, f)) {
-        if (sscanf(line, "futex_wakes: flipped %" PRIu64 " running %" PRIu64 " kernel_loop %" PRIu64 " exit_pick_null %" PRIu64 " wakes %" PRIu64 " blocks %" PRIu64 " pick_pid %" PRIu64 " skip_pid %" PRIu64 " skip_why %" PRIu64 " skip_n %" PRIu64 " flip_pid %" PRIu64 " parks %" PRIu64 " bell_try %" PRIu64 " solo_bsp %" PRIu64 " bell_sent %" PRIu64 " f2_recv %" PRIu64 " f2_bsp %" PRIu64 " f2_r3 %" PRIu64 " f2_idle %" PRIu64 " f2_tick %" PRIu64 " handoff %" PRIu64,
+        if (sscanf(line, "futex_wakes: flipped %" PRIu64 " running %" PRIu64 " kernel_loop %" PRIu64 " exit_pick_null %" PRIu64 " wakes %" PRIu64 " blocks %" PRIu64 " pick_pid %" PRIu64 " skip_pid %" PRIu64 " skip_why %" PRIu64 " skip_n %" PRIu64 " flip_pid %" PRIu64 " parks %" PRIu64 " bell_try %" PRIu64 " bsp_only %" PRIu64 " bell_sent %" PRIu64 " f2_recv %" PRIu64 " f2_bsp %" PRIu64 " f2_r3 %" PRIu64 " f2_idle %" PRIu64 " f2_tick %" PRIu64 " handoff %" PRIu64,
                    &out[0], &out[1], &out[2], &out[3], &out[4], &out[5],
                    &out[6], &out[7], &out[8], &out[9], &out[10], &out[11],
                    &out[12], &out[13], &out[14], &out[15], &out[16], &out[17],
@@ -254,7 +254,7 @@ static void measure_thread_breakdown(int n) {
     printf("[THREAD] n=%d unit=us join_p50=%.1f join_max=%.1f "
            "k_flips=%" PRIu64 " k_running=%" PRIu64 " k_kloop=%" PRIu64 " k_exit_null=%" PRIu64 " k_wakes=%" PRIu64 " "
            "k_pick_pid=%" PRIu64 " k_flip_pid=%" PRIu64 " k_skip_pid=%" PRIu64 " k_skip_why=%" PRIu64 " k_skip_n=%" PRIu64 " k_parks=%" PRIu64 " "
-           "k_bell=%" PRIu64 " k_solo=%" PRIu64 " k_sent=%" PRIu64 " k_f2recv=%" PRIu64 " k_f2bsp=%" PRIu64 " k_f2r3=%" PRIu64 " k_f2idle=%" PRIu64 " k_f2tick=%" PRIu64 " k_handoff=%" PRIu64 " "
+           "k_bell=%" PRIu64 " k_bsponly=%" PRIu64 " k_sent=%" PRIu64 " k_f2recv=%" PRIu64 " k_f2bsp=%" PRIu64 " k_f2r3=%" PRIu64 " k_f2idle=%" PRIu64 " k_f2tick=%" PRIu64 " k_handoff=%" PRIu64 " "
            "create_p50=%.1f create_max=%.1f child_p50=%.1f child_end_p50=%.1f "
            "create_ticked=%d child_ticked=%d join_ticked=%d child_never=%d "
            "child_cpu0=%d child_cpu1=%d child_cpuX=%d\n",

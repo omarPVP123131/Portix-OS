@@ -146,30 +146,18 @@ pub unsafe fn pick_next_ready() -> *mut Process {
     // (está a medio bloquear/expropiar allí: sería doble ejecución).
     let is_bsp = crate::arch::smp::is_bsp();
     // [T-287] Entrega directa: si el pick de salida marcó un recién despertado,
-    // intentarlo primero (con TODAS las condiciones de elegibilidad; si no pasa,
-    // se cae al barrido normal por ranura). Un consumo por pick (swap a 0).
+    // el barrido EMPIEZA en su ranura: la misma condición de elegibilidad del
+    // bucle decide y, si no pasa, se sigue por el resto de ranuras. Un consumo
+    // por pick (swap a 0).
     let prefer = crate::syscall::futex::PICK_PREFER_PID.swap(0, core::sync::atomic::Ordering::Relaxed);
+    let mut prefer_start: i64 = -1;
     if prefer != 0 && prefer != current_pid {
-        let mi_idx = crate::arch::percpu::current_index() as u8;
-        for p in guard.processes.iter() {
-            let ptr = p.as_ptr() as *mut Process;
-            if (*ptr).pid != prefer { continue; }
-            if (*ptr).state == ProcessState::Ready {
-                let aff = (*ptr).affinity_mask;
-                let is_eligible = aff == 0 || (aff & cpu_mask) != 0;
-                if !(*ptr).retire_claiming && !(*ptr).exec_parked && !(*ptr).exec_retiring && is_eligible
-                    && (is_bsp || ((*ptr).ring3_ret_addr == 0 && ((*ptr).ppid != 0 || (*ptr).is_thread || init_for_ap(&*ptr))))
-                    && !crate::arch::percpu::pid_on_other_cpu((*ptr).pid)
-                    && ((*ptr).en_cpu == crate::process::types::NO_CPU || (*ptr).en_cpu == mi_idx) {
-                    (*ptr).last_cpu = cpu_id;
-                    (*ptr).en_cpu = mi_idx;
-                    (*ptr).state = ProcessState::Running;
-                    (*ptr).interruptible_wait = crate::process::WAIT_NONE;
-                    crate::syscall::futex::HANDOFF_TAKEN.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-                    return ptr;
-                }
+        for (i, p) in guard.processes.iter().enumerate() {
+            if (*(p.as_ptr() as *mut Process)).pid == prefer {
+                prefer_start = i as i64;
+                start = i;
+                break;
             }
-            break;
         }
     }
     for _ in 0..MAX_PROCS {
@@ -183,18 +171,18 @@ pub unsafe fn pick_next_ready() -> *mut Process {
         // 4 en otra cpu, 5 en_cpu ajeno, 6 afinidad, 7 regla del AP / otra.
         if (*ptr).state == ProcessState::Ready && (*ptr).pid != current_pid
             && crate::syscall::futex::PICK_RECORD_SKIP.load(core::sync::atomic::Ordering::Relaxed) {
-            let mut por_que: u64 = 7;
-            if !((*ptr).en_cpu == crate::process::types::NO_CPU || (*ptr).en_cpu == mi_idx) { por_que = 5; }
-            else if !is_eligible { por_que = 6; }
-            else if crate::arch::percpu::pid_on_other_cpu((*ptr).pid) { por_que = 4; }
-            else if (*ptr).retire_claiming { por_que = 1; }
-            else if (*ptr).exec_parked { por_que = 2; }
-            else if (*ptr).exec_retiring { por_que = 3; }
-            if por_que != 7 || !is_bsp {
+            let mut why_code: u64 = 7;
+            if !((*ptr).en_cpu == crate::process::types::NO_CPU || (*ptr).en_cpu == mi_idx) { why_code = 5; }
+            else if !is_eligible { why_code = 6; }
+            else if crate::arch::percpu::pid_on_other_cpu((*ptr).pid) { why_code = 4; }
+            else if (*ptr).retire_claiming { why_code = 1; }
+            else if (*ptr).exec_parked { why_code = 2; }
+            else if (*ptr).exec_retiring { why_code = 3; }
+            if why_code != 7 || !is_bsp {
                 let prev = crate::syscall::futex::EXIT_SKIP_N.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 if prev == 0 {
                     crate::syscall::futex::EXIT_SKIP_PID.store((*ptr).pid, core::sync::atomic::Ordering::Relaxed);
-                    crate::syscall::futex::EXIT_SKIP_WHY.store(por_que, core::sync::atomic::Ordering::Relaxed);
+                    crate::syscall::futex::EXIT_SKIP_WHY.store(why_code, core::sync::atomic::Ordering::Relaxed);
                 }
             }
         }
@@ -211,6 +199,10 @@ pub unsafe fn pick_next_ready() -> *mut Process {
             // el mismo frame (#GP de núcleo al terminar gcc → as).
             (*ptr).state = ProcessState::Running;
             (*ptr).interruptible_wait = crate::process::WAIT_NONE; // [T-190] la espera terminó
+            // [T-287] Telemetría: la entrega directa tomó al recién despertado.
+            if prefer_start >= 0 && start == prefer_start as usize {
+                crate::syscall::futex::HANDOFF_TAKEN.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            }
             return ptr;
         }
         start = (start + 1) % MAX_PROCS;

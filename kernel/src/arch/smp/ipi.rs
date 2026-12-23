@@ -14,7 +14,37 @@ use super::*;
 pub extern "C" fn ipi_reschedule_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
     ipi_handler_rust(IPI_VECTOR_RESCHEDULE as u32);
     if !is_bsp() && !SMP_SCHEDULE.load(Ordering::SeqCst) { return 0; }
-    if crate::arch::percpu::pid_actual() == 0 { return 0; }
+    if crate::arch::percpu::pid_actual() == 0 {
+        // [T-287] CPU ociosa: la IPI de replanificar ES el timbre del bucle
+        // ocioso. En el BSP —el único que puede tomar procesos con continuación
+        // de consola (`ring3_ret_addr != 0`, p. ej. el `run` en primer plano)—
+        // elegir YA un proceso Ready; antes la IPI se ignoraba aquí y el
+        // despertado esperaba al próximo tick del PIT (10 ms). Es el mismo
+        // esquema de la rama BSP_IDLE de `schedule_tick`.
+        if is_bsp() && BSP_IDLE.load(Ordering::SeqCst) {
+            // SAFETY: las dos llamadas inseguras toman/reclaman un proceso Ready
+            // bajo el cerrojo de la tabla y preparan su contexto, igual que la
+            // rama BSP_IDLE de `schedule_tick`; el RSP devuelto se entrega al
+            // stub asm para la conmutación (RELEASE_OUTGOING incluido).
+            let next = unsafe {
+                let n = crate::process::scheduler::pick_next_ready();
+                if !n.is_null() {
+                    BSP_IDLE.store(false, Ordering::SeqCst);
+                    crate::process::scheduler::prepare_cpu_for(n);
+                }
+                n
+            };
+            if !next.is_null() {
+                if crate::drivers::serial::trace_enabled() {
+                    crate::drivers::serial::write_str("SCHED[0]: IPI ocioso -> PID ");
+                    crate::drivers::serial::write_usize(unsafe { (*next).pid } as usize);
+                    crate::drivers::serial::write_str("\n");
+                }
+                return unsafe { (*next).kernel_rsp };
+            }
+        }
+        return 0;
+    }
     if !crate::arch::percpu::actual().preempt_ok.load(Ordering::SeqCst) {
         // El proceso de esta CPU no está en el `hlt`: entre dos `hlt` de su espera (mirando sus
         // descriptores) o corriendo. Queda apuntado y la espera lo atiende antes de su `hlt`.

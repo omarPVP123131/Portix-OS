@@ -433,6 +433,9 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
     // [T-287] Telemetría del camino que toma cada WAKE (se publica en /proc/smp).
     let mut flipped = false;
     let mut running_hit = false;
+    // [T-287] El volteado sólo puede tomarlo el BSP (continuación de consola
+    // en la pila del BSP): desde un AP, ningún pick lo elige jamás.
+    let mut solo_bsp = false;
     if let Some(mut guard) = process::PROCESS_TABLE.try_lock() {
         for p in guard.processes.iter_mut() {
             let ptr = p.as_mut_ptr();
@@ -457,6 +460,7 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
                     (*ptr).sleep_until = 0;
                     flipped = true;
                     pinned_mask = (*ptr).affinity_mask;
+                    solo_bsp = (*ptr).ring3_ret_addr != 0;
                     LAST_FLIP_PID.store((*ptr).pid, core::sync::atomic::Ordering::Relaxed);
                 }
                 // [T-287] El objetivo seguía `Running`: esperador DENTRO del núcleo
@@ -470,6 +474,15 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
         if flipped { WAKES_FLIPPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
         if running_hit { WAKES_RUNNING.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
         notify_pinned_cpus(pinned_mask);
+        // [T-287] Timbre al BSP: el despertado con continuación de consola no
+        // es elegible para ningún AP, así que un WAKE desde un AP se lo perdía
+        // y el proceso esperaba al próximo tick del BSP (10 ms por despertar).
+        // La IPI de replanificar, con el BSP ocioso, ahora lo elige ya (ver
+        // `ipi_reschedule_rust`). Con afinidad fija a un AP no aplica: la
+        // máscara ya lo cubre arriba.
+        if flipped && solo_bsp && !crate::arch::smp::is_bsp() {
+            let _ = crate::arch::smp::notify_reschedule(0);
+        }
     } else {
         // Reentrada con el cerrojo tomado: se accede igual, sólo se toca `state`.
         // SAFETY: ranuras válidas como arriba (la tabla es estática). Sin el cerrojo: quien lo
@@ -486,6 +499,7 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
                     (*ptr).sleep_until = 0;
                     flipped = true;
                     pinned_mask = (*ptr).affinity_mask;
+                    solo_bsp = (*ptr).ring3_ret_addr != 0;
                     LAST_FLIP_PID.store((*ptr).pid, core::sync::atomic::Ordering::Relaxed);
                 }
                 if (*ptr).pid == pid && (*ptr).state == ProcessState::Running {
@@ -496,5 +510,14 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
         if flipped { WAKES_FLIPPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
         if running_hit { WAKES_RUNNING.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
         notify_pinned_cpus(pinned_mask);
+        // [T-287] Timbre al BSP: el despertado con continuación de consola no
+        // es elegible para ningún AP, así que un WAKE desde un AP se lo perdía
+        // y el proceso esperaba al próximo tick del BSP (10 ms por despertar).
+        // La IPI de replanificar, con el BSP ocioso, ahora lo elige ya (ver
+        // `ipi_reschedule_rust`). Con afinidad fija a un AP no aplica: la
+        // máscara ya lo cubre arriba.
+        if flipped && solo_bsp && !crate::arch::smp::is_bsp() {
+            let _ = crate::arch::smp::notify_reschedule(0);
+        }
     }
 }

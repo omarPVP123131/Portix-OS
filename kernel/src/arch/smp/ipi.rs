@@ -46,6 +46,25 @@ pub extern "C" fn ipi_reschedule_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
         return 0;
     }
     if !crate::arch::percpu::actual().preempt_ok.load(Ordering::SeqCst) {
+        // [T-287] Frame de Ring 3 en el BSP: es un frame de usuario, abandonable
+        // en esta misma interrupción. Agotando la rodaja, `schedule_tick` rota ya
+        // hacia el despertado —el waker no puede tomar a un proceso de consola y
+        // dejarlo para el próximo tick costaba 10 ms por despertar (pthread_join
+        // medía 9990 µs)—. Es la misma arquitectura del tick del LAPIC: el stub
+        // asm conmuta al RSP que devuelva `schedule_tick`.
+        if is_bsp() && (saved_cs & 3) == 3 {
+            // SAFETY: `current_strict`/`ticks_used` son la contabilidad de rodaja
+            // del proceso de esta CPU, sin cerrojos (igual que `count_kernel_tick`,
+            // que puede interrumpir a quien tiene la tabla); un frame de Ring 3 no
+            // tiene cerrojo grande tomado.
+            unsafe {
+                let cur = crate::process::scheduler::current_strict();
+                if !cur.is_null() && (*cur).state == crate::process::ProcessState::Running {
+                    (*cur).ticks_used = crate::process::TIME_SLICE;
+                }
+            }
+            return crate::process::schedule_tick(frame_rsp, saved_cs);
+        }
         // El proceso de esta CPU no está en el `hlt`: entre dos `hlt` de su espera (mirando sus
         // descriptores) o corriendo. Queda apuntado y la espera lo atiende antes de su `hlt`.
         let idx = crate::arch::percpu::current_index();

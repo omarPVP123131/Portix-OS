@@ -248,20 +248,18 @@ static void measure_thread_breakdown(int n) {
     qsort(v_child, n, sizeof(double), cmp_d);
     qsort(v_end, n, sizeof(double), cmp_d);
     qsort(v_join, n, sizeof(double), cmp_d);
-    printf("[THREAD] n=%d create_p50=%.1f create_p95=%.1f create_max=%.1f "
-           "child_p50=%.1f child_p95=%.1f child_max=%.1f child_end_p50=%.1f "
-           "join_p50=%.1f join_p95=%.1f join_max=%.1f unit=us create_ticked=%d "
-           "child_ticked=%d join_ticked=%d child_never=%d "
-           "child_cpu0=%d child_cpu1=%d child_cpuX=%d "
-           "k_flips=%" PRIu64 " k_running=%" PRIu64 " k_kloop=%" PRIu64 " k_exit_null=%" PRIu64 " k_wakes=%" PRIu64 "\n",
-           n, v_create[n / 2], v_create[n * 95 / 100], v_create[n - 1],
-           v_child[n / 2], v_child[n * 95 / 100], v_child[n - 1],
-           v_end[n / 2],
-           v_join[n / 2], v_join[n * 95 / 100], v_join[n - 1],
-           ticked_create, ticked_child, ticked_join, child_never,
-           c0, c1, cx,
+    printf("[THREAD] n=%d unit=us join_p50=%.1f join_max=%.1f "
+           "k_flips=%" PRIu64 " k_running=%" PRIu64 " k_kloop=%" PRIu64 " k_exit_null=%" PRIu64 " k_wakes=%" PRIu64 " "
+           "create_p50=%.1f create_max=%.1f child_p50=%.1f child_end_p50=%.1f "
+           "create_ticked=%d child_ticked=%d join_ticked=%d child_never=%d "
+           "child_cpu0=%d child_cpu1=%d child_cpuX=%d\n",
+           n, v_join[n / 2], v_join[n - 1],
            kw1[0] - kw0[0], kw1[1] - kw0[1], kw1[2] - kw0[2],
-           kw1[3] - kw0[3], kw1[4] - kw0[4]);
+           kw1[3] - kw0[3], kw1[4] - kw0[4],
+           v_create[n / 2], v_create[n - 1],
+           v_child[n / 2], v_end[n / 2],
+           ticked_create, ticked_child, ticked_join, child_never,
+           c0, c1, cx);
     fflush(stdout);
     (void)g_stamp_thread;
 }

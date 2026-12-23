@@ -581,7 +581,7 @@ def main() -> int:
                 lines += report_samples(sampling.samples, user_elf, ROOT / "build" / "dist" / "kernel.elf")
             if name.startswith(("pipe", "forkexec", "meta", "thread")) or name in ("syscall", "file", "scale", "munmap", "munmap_samples", "fork"):
                 for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC|META|ESCALA|THREAD)[^\n]*", vm.text(ini)):
-                    lines.append(m.group(0).strip()[:420 if name in ("file", "forkexec", "forkexec_true") else 300])
+                    lines.append(m.group(0).strip()[:420 if name in ("file", "forkexec", "forkexec_true", "thread") else 300])
             if name == "thread_trace":
                 # [T-287] La secuencia del planificador entre el exit del hilo y
                 # la reanudación del padre: qué línea falta bajo KVM.

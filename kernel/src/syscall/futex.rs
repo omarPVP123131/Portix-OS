@@ -107,6 +107,13 @@ pub static FUTEX_PARKS: core::sync::atomic::AtomicU64 = core::sync::atomic::Atom
 /// tomar, y recepción/ramas de la IPI en el destino (lo publica /proc/smp).
 pub static BELL_TRY: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 pub static SOLO_BSP_FLIPS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// [T-287] Entrega directa: el pick de salida pone aquí el pid del último
+/// volteo (el hijo que sale despertó a su joined) y `pick_next_ready` lo
+/// intenta primero, antes del orden de ranura; un durmiente periódico de
+/// ranura baja le ganaba la carrera y el despertado esperaba un tick entero.
+pub static PICK_PREFER_PID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// Veces que la entrega directa tomó al preferido.
+pub static HANDOFF_TAKEN: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// IPIs de replanificar enviados desde `set_ready` a otra CPU.
 pub static WAKES_NOTIFIED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 /// Esperas de futex que no encontraron a nadie a quien conmutar y entraron al

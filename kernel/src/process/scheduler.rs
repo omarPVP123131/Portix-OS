@@ -482,6 +482,14 @@ pub extern "C" fn process_exit_trampoline() -> ! {
             // salta estando Ready, y contra quien se voltea el ultimo WAKE.
             crate::syscall::futex::EXIT_SKIP_N.store(0, core::sync::atomic::Ordering::Relaxed);
             crate::syscall::futex::PICK_RECORD_SKIP.store(true, core::sync::atomic::Ordering::Relaxed);
+            // [T-287] Entrega directa: el último volteo (quien esperaba a este
+            // proceso) intenta tomarse primero en el pick, saltándose el orden
+            // de ranura (un durmiente periódico de ranura baja le ganaba y el
+            // joined esperaba al próximo tick: 10 ms por pthread_join).
+            crate::syscall::futex::PICK_PREFER_PID.store(
+                crate::syscall::futex::LAST_FLIP_PID.load(core::sync::atomic::Ordering::Relaxed),
+                core::sync::atomic::Ordering::Relaxed,
+            );
             let mut next = pick_next_ready();
             crate::syscall::futex::PICK_RECORD_SKIP.store(false, core::sync::atomic::Ordering::Relaxed);
             crate::syscall::futex::EXIT_PICK_LAST_PID.store(

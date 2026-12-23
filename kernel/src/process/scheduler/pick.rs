@@ -145,6 +145,33 @@ pub unsafe fn pick_next_ready() -> *mut Process {
     // ninguna CPU se toma un proceso que otra CPU siga teniendo como actual
     // (está a medio bloquear/expropiar allí: sería doble ejecución).
     let is_bsp = crate::arch::smp::is_bsp();
+    // [T-287] Entrega directa: si el pick de salida marcó un recién despertado,
+    // intentarlo primero (con TODAS las condiciones de elegibilidad; si no pasa,
+    // se cae al barrido normal por ranura). Un consumo por pick (swap a 0).
+    let prefer = crate::syscall::futex::PICK_PREFER_PID.swap(0, core::sync::atomic::Ordering::Relaxed);
+    if prefer != 0 && prefer != current_pid {
+        let mi_idx = crate::arch::percpu::current_index() as u8;
+        for p in guard.processes.iter() {
+            let ptr = p.as_ptr() as *mut Process;
+            if (*ptr).pid != prefer { continue; }
+            if (*ptr).state == ProcessState::Ready {
+                let aff = (*ptr).affinity_mask;
+                let is_eligible = aff == 0 || (aff & cpu_mask) != 0;
+                if !(*ptr).retire_claiming && !(*ptr).exec_parked && !(*ptr).exec_retiring && is_eligible
+                    && (is_bsp || ((*ptr).ring3_ret_addr == 0 && ((*ptr).ppid != 0 || (*ptr).is_thread || init_for_ap(&*ptr))))
+                    && !crate::arch::percpu::pid_on_other_cpu((*ptr).pid)
+                    && ((*ptr).en_cpu == crate::process::types::NO_CPU || (*ptr).en_cpu == mi_idx) {
+                    (*ptr).last_cpu = cpu_id;
+                    (*ptr).en_cpu = mi_idx;
+                    (*ptr).state = ProcessState::Running;
+                    (*ptr).interruptible_wait = crate::process::WAIT_NONE;
+                    crate::syscall::futex::HANDOFF_TAKEN.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                    return ptr;
+                }
+            }
+            break;
+        }
+    }
     for _ in 0..MAX_PROCS {
         let ptr = guard.processes[start].as_ptr() as *mut Process;
         let aff = (*ptr).affinity_mask;

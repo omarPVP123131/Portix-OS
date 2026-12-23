@@ -203,7 +203,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             // [T-287] Camino del despertar de futex: qué pasó en cada WAKE desde
             // el arranque. La sonda del hilo lee los deltas alrededor de la
             // medición (sin trazas de serie, que cambiarían el timing).
-            let _ = write!(s, "futex_wakes: flipped {} running {} kernel_loop {} exit_pick_null {} wakes {} blocks {} pick_pid {} skip_pid {} skip_why {} skip_n {} flip_pid {} parks {} bell_try {} solo_bsp {} bell_sent {} f2_recv {} f2_bsp {} f2_r3 {} f2_idle {} f2_tick {}\n",
+            let _ = write!(s, "futex_wakes: flipped {} running {} kernel_loop {} exit_pick_null {} wakes {} blocks {} pick_pid {} skip_pid {} skip_why {} skip_n {} flip_pid {} parks {} bell_try {} solo_bsp {} bell_sent {} f2_recv {} f2_bsp {} f2_r3 {} f2_idle {} f2_tick {} handoff {}\n",
                 crate::syscall::futex::WAKES_FLIPPED.load(core::sync::atomic::Ordering::Relaxed),
                 crate::syscall::futex::WAKES_RUNNING.load(core::sync::atomic::Ordering::Relaxed),
                 crate::syscall::futex::KERNEL_LOOP_WAITS.load(core::sync::atomic::Ordering::Relaxed),
@@ -222,7 +222,8 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 crate::arch::smp::F2_RECV_BSP.load(core::sync::atomic::Ordering::Relaxed),
                 crate::arch::smp::F2_RING3_SW.load(core::sync::atomic::Ordering::Relaxed),
                 crate::arch::smp::F2_IDLE_PICK.load(core::sync::atomic::Ordering::Relaxed),
-                crate::arch::smp::F2_TICK_SW.load(core::sync::atomic::Ordering::Relaxed));
+                crate::arch::smp::F2_TICK_SW.load(core::sync::atomic::Ordering::Relaxed),
+                crate::syscall::futex::HANDOFF_TAKEN.load(core::sync::atomic::Ordering::Relaxed));
             // [T-025 E3d] Cerrojo grande del núcleo: tomas y veces que una CPU esperó a otra.
             // [2.2.0] Reservas y liberaciones del montículo del núcleo desde el
             // arranque (portix-bench meta las resta: reservas por operación).

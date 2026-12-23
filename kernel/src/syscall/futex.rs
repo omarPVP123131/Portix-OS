@@ -103,6 +103,10 @@ pub static EXIT_SKIP_N: core::sync::atomic::AtomicU64 = core::sync::atomic::Atom
 pub static PICK_RECORD_SKIP: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 pub static LAST_FLIP_PID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 pub static FUTEX_PARKS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// [T-287] Campana al BSP: intentos, volteos a procesos que sólo el BSP puede
+/// tomar, y recepción/ramas de la IPI en el destino (lo publica /proc/smp).
+pub static BELL_TRY: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static SOLO_BSP_FLIPS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// IPIs de replanificar enviados desde `set_ready` a otra CPU.
 pub static WAKES_NOTIFIED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 /// Esperas de futex que no encontraron a nadie a quien conmutar y entraron al
@@ -460,7 +464,7 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
                     (*ptr).sleep_until = 0;
                     flipped = true;
                     pinned_mask = (*ptr).affinity_mask;
-                    solo_bsp = (*ptr).ring3_ret_addr != 0;
+                    solo_bsp = crate::process::scheduler::only_bsp_can_run(&*ptr);
                     LAST_FLIP_PID.store((*ptr).pid, core::sync::atomic::Ordering::Relaxed);
                 }
                 // [T-287] El objetivo seguía `Running`: esperador DENTRO del núcleo
@@ -480,8 +484,14 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
         // La IPI de replanificar, con el BSP ocioso, ahora lo elige ya (ver
         // `ipi_reschedule_rust`). Con afinidad fija a un AP no aplica: la
         // máscara ya lo cubre arriba.
-        if flipped && solo_bsp && !crate::arch::smp::is_bsp() {
-            let _ = crate::arch::smp::notify_reschedule(0);
+        if flipped && solo_bsp {
+            SOLO_BSP_FLIPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            if !crate::arch::smp::is_bsp() {
+                BELL_TRY.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                if crate::arch::smp::notify_reschedule(0) {
+                    WAKES_NOTIFIED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                }
+            }
         }
     } else {
         // Reentrada con el cerrojo tomado: se accede igual, sólo se toca `state`.
@@ -499,7 +509,7 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
                     (*ptr).sleep_until = 0;
                     flipped = true;
                     pinned_mask = (*ptr).affinity_mask;
-                    solo_bsp = (*ptr).ring3_ret_addr != 0;
+                    solo_bsp = crate::process::scheduler::only_bsp_can_run(&*ptr);
                     LAST_FLIP_PID.store((*ptr).pid, core::sync::atomic::Ordering::Relaxed);
                 }
                 if (*ptr).pid == pid && (*ptr).state == ProcessState::Running {
@@ -516,8 +526,14 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
         // La IPI de replanificar, con el BSP ocioso, ahora lo elige ya (ver
         // `ipi_reschedule_rust`). Con afinidad fija a un AP no aplica: la
         // máscara ya lo cubre arriba.
-        if flipped && solo_bsp && !crate::arch::smp::is_bsp() {
-            let _ = crate::arch::smp::notify_reschedule(0);
+        if flipped && solo_bsp {
+            SOLO_BSP_FLIPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            if !crate::arch::smp::is_bsp() {
+                BELL_TRY.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                if crate::arch::smp::notify_reschedule(0) {
+                    WAKES_NOTIFIED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                }
+            }
         }
     }
 }

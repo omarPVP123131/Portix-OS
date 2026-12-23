@@ -13,7 +13,10 @@ use super::*;
 #[no_mangle]
 pub extern "C" fn ipi_reschedule_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
     ipi_handler_rust(IPI_VECTOR_RESCHEDULE as u32);
-    if !is_bsp() && !SMP_SCHEDULE.load(Ordering::SeqCst) { return 0; }
+    F2_RECV.fetch_add(1, Ordering::Relaxed);
+    let es_bsp = is_bsp();
+    if es_bsp { F2_RECV_BSP.fetch_add(1, Ordering::Relaxed); }
+    if !es_bsp && !SMP_SCHEDULE.load(Ordering::SeqCst) { return 0; }
     if crate::arch::percpu::pid_actual() == 0 {
         // [T-287] CPU ociosa: la IPI de replanificar ES el timbre del bucle
         // ocioso. En el BSP —el único que puede tomar procesos con continuación
@@ -35,6 +38,7 @@ pub extern "C" fn ipi_reschedule_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
                 n
             };
             if !next.is_null() {
+                F2_IDLE_PICK.fetch_add(1, Ordering::Relaxed);
                 if crate::drivers::serial::trace_enabled() {
                     crate::drivers::serial::write_str("SCHED[0]: IPI ocioso -> PID ");
                     crate::drivers::serial::write_usize(unsafe { (*next).pid } as usize);
@@ -63,7 +67,9 @@ pub extern "C" fn ipi_reschedule_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
                     (*cur).ticks_used = crate::process::TIME_SLICE;
                 }
             }
-            return crate::process::schedule_tick(frame_rsp, saved_cs);
+            let r = crate::process::schedule_tick(frame_rsp, saved_cs);
+            if r != 0 { F2_RING3_SW.fetch_add(1, Ordering::Relaxed); }
+            return r;
         }
         // El proceso de esta CPU no está en el `hlt`: entre dos `hlt` de su espera (mirando sus
         // descriptores) o corriendo. Queda apuntado y la espera lo atiende antes de su `hlt`.
@@ -87,11 +93,21 @@ pub extern "C" fn ipi_reschedule_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
         crate::arch::percpu::actual().replanificar.store(true, Ordering::SeqCst);
         return 0;
     }
-    crate::process::schedule_tick(frame_rsp, saved_cs)
+    let r = crate::process::schedule_tick(frame_rsp, saved_cs);
+    if r != 0 { F2_TICK_SW.fetch_add(1, Ordering::Relaxed); }
+    r
 }
 
 /// [T-112] IPI de replanificar que llegó a una CPU sin su proceso en el `hlt` (ver arriba).
 static RESCHEDULE_PENDING: [AtomicBool; MAX_CORES] = [const { AtomicBool::new(false) }; MAX_CORES];
+
+// [T-287] Telemetría de la IPI de replanificar: cuántas llegan, cuántas al
+// BSP, y por qué rama conmutaron (Ring 3, bucle ocioso del BSP, tick en `hlt`).
+pub static F2_RECV: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static F2_RECV_BSP: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static F2_RING3_SW: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static F2_IDLE_PICK: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static F2_TICK_SW: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// [T-112] Lo llama `wait_hlt_preemptible` con `preempt_ok` ya puesto, justo antes de su `hlt`:
 /// si una IPI de replanificar llegó a destiempo, esta CPU se la reenvía a sí misma y la atiende en

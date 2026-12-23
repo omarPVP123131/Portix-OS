@@ -61,6 +61,14 @@ pub(super) fn init_for_ap(p: &Process) -> bool {
     p.pid == crate::process::INIT_PID && crate::process::init_running()
 }
 
+/// [T-287] Sólo el BSP puede tomar este proceso: la negación exacta de la
+/// regla del AP de `pick_next_ready` (continuación de consola en la pila del
+/// BSP, o sin padre y sin identidad arrancable desde un AP). La usa el
+/// despertar de futex para saber a quién timbrar con la IPI de replanificar.
+pub fn only_bsp_can_run(p: &Process) -> bool {
+    p.ring3_ret_addr != 0 || (p.ppid == 0 && !p.is_thread && !init_for_ap(p))
+}
+
 /// [2.2.0] La tarea en curso ya no puede correr en esta CPU y nadie más está
 /// listo aquí: se aparca su contexto (`kernel_rsp` = el frame interrumpido o
 /// el de la syscall, con el resultado ya escrito) y la CPU se va a su bucle

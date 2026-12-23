@@ -91,6 +91,9 @@ pub(super) fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uad
                     }
                     let cs = saved_cs_from_rsp(current_rsp);
                     let owner_cr3 = paging::read_cr3();
+                    // [T-287] Park con conmutacion: cuenta esperas de futex que
+                    // dejan la CPU por `schedule_from_syscall`.
+                    crate::syscall::futex::FUTEX_PARKS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                     let new_rsp = process::schedule_from_syscall(current_rsp, cs);
                     if new_rsp != 0 {
                         // Sólo se rebobina si de verdad se conmuta: si se devuelve

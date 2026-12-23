@@ -150,6 +150,27 @@ pub unsafe fn pick_next_ready() -> *mut Process {
         let aff = (*ptr).affinity_mask;
         let is_eligible = aff == 0 || (aff & cpu_mask) != 0;
         let mi_idx = crate::arch::percpu::current_index() as u8;
+        // [T-287] Sonda: durante el pick del exit, si hay un Ready que no se
+        // toma, registrar el primero y la condicion que lo excluyo.
+        // Codigo: 1 retire_claiming, 2 exec_parked, 3 exec_retiring,
+        // 4 en otra cpu, 5 en_cpu ajeno, 6 afinidad, 7 regla del AP / otra.
+        if (*ptr).state == ProcessState::Ready && (*ptr).pid != current_pid
+            && crate::syscall::futex::PICK_RECORD_SKIP.load(core::sync::atomic::Ordering::Relaxed) {
+            let mut por_que: u64 = 7;
+            if !((*ptr).en_cpu == crate::process::types::NO_CPU || (*ptr).en_cpu == mi_idx) { por_que = 5; }
+            else if !is_eligible { por_que = 6; }
+            else if crate::arch::percpu::pid_on_other_cpu((*ptr).pid) { por_que = 4; }
+            else if (*ptr).retire_claiming { por_que = 1; }
+            else if (*ptr).exec_parked { por_que = 2; }
+            else if (*ptr).exec_retiring { por_que = 3; }
+            if por_que != 7 || !is_bsp {
+                let prev = crate::syscall::futex::EXIT_SKIP_N.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                if prev == 0 {
+                    crate::syscall::futex::EXIT_SKIP_PID.store((*ptr).pid, core::sync::atomic::Ordering::Relaxed);
+                    crate::syscall::futex::EXIT_SKIP_WHY.store(por_que, core::sync::atomic::Ordering::Relaxed);
+                }
+            }
+        }
         if (*ptr).state == ProcessState::Ready && !(*ptr).retire_claiming && !(*ptr).exec_parked && !(*ptr).exec_retiring && (*ptr).pid != current_pid && is_eligible
             && (is_bsp || ((*ptr).ring3_ret_addr == 0 && ((*ptr).ppid != 0 || (*ptr).is_thread || init_for_ap(&*ptr))))
             && !crate::arch::percpu::pid_on_other_cpu((*ptr).pid)

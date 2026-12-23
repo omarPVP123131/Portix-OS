@@ -203,12 +203,18 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             // [T-287] Camino del despertar de futex: qué pasó en cada WAKE desde
             // el arranque. La sonda del hilo lee los deltas alrededor de la
             // medición (sin trazas de serie, que cambiarían el timing).
-            let _ = write!(s, "futex_wakes: flipped {} running {} kernel_loop {} exit_pick_null {} wakes {} blocks {}\n",
+            let _ = write!(s, "futex_wakes: flipped {} running {} kernel_loop {} exit_pick_null {} wakes {} blocks {} pick_pid {} skip_pid {} skip_why {} skip_n {} flip_pid {} parks {}\n",
                 crate::syscall::futex::WAKES_FLIPPED.load(core::sync::atomic::Ordering::Relaxed),
                 crate::syscall::futex::WAKES_RUNNING.load(core::sync::atomic::Ordering::Relaxed),
                 crate::syscall::futex::KERNEL_LOOP_WAITS.load(core::sync::atomic::Ordering::Relaxed),
                 crate::syscall::futex::EXIT_PICK_NULL.load(core::sync::atomic::Ordering::Relaxed),
-                crate::syscall::futex::wakeups(), crate::syscall::futex::blocks());
+                crate::syscall::futex::wakeups(), crate::syscall::futex::blocks(),
+                crate::syscall::futex::EXIT_PICK_LAST_PID.load(core::sync::atomic::Ordering::Relaxed),
+                crate::syscall::futex::EXIT_SKIP_PID.load(core::sync::atomic::Ordering::Relaxed),
+                crate::syscall::futex::EXIT_SKIP_WHY.load(core::sync::atomic::Ordering::Relaxed),
+                crate::syscall::futex::EXIT_SKIP_N.load(core::sync::atomic::Ordering::Relaxed),
+                crate::syscall::futex::LAST_FLIP_PID.load(core::sync::atomic::Ordering::Relaxed),
+                crate::syscall::futex::FUTEX_PARKS.load(core::sync::atomic::Ordering::Relaxed));
             // [T-025 E3d] Cerrojo grande del núcleo: tomas y veces que una CPU esperó a otra.
             // [2.2.0] Reservas y liberaciones del montículo del núcleo desde el
             // arranque (portix-bench meta las resta: reservas por operación).

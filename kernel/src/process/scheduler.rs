@@ -478,7 +478,16 @@ pub extern "C" fn process_exit_trampoline() -> ! {
             // temporizador despierte a alguno. Antes se "apagaba" para siempre,
             // p. ej. al morir el último proceso activo mientras un `sleep` dormía
             // y su shell esperaba en `waitpid`.
+            // [T-287] Sonda del primer pick del exit: a quien elige, a quien
+            // salta estando Ready, y contra quien se voltea el ultimo WAKE.
+            crate::syscall::futex::EXIT_SKIP_N.store(0, core::sync::atomic::Ordering::Relaxed);
+            crate::syscall::futex::PICK_RECORD_SKIP.store(true, core::sync::atomic::Ordering::Relaxed);
             let mut next = pick_next_ready();
+            crate::syscall::futex::PICK_RECORD_SKIP.store(false, core::sync::atomic::Ordering::Relaxed);
+            crate::syscall::futex::EXIT_PICK_LAST_PID.store(
+                if next.is_null() { 0 } else { (*next).pid },
+                core::sync::atomic::Ordering::Relaxed,
+            );
             if next.is_null() {
                 // [T-287] Nadie listo en el primer pick del exit: si el que
                 // esperaba quedó `Ready` pero no se lo toma, sólo el próximo

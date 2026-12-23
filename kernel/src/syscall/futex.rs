@@ -93,6 +93,16 @@ pub static WAKES_FLIPPED: core::sync::atomic::AtomicUsize = core::sync::atomic::
 /// El objetivo del WAKE seguía `Running` (espera dentro del núcleo en su bucle
 /// `hlt`): nadie lo marca Ready y sólo una IPI o el próximo tick lo saca.
 pub static WAKES_RUNNING: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+// [T-287] Sonda del pick de salida y del volteo: quien eligio el primer pick
+// del exit, a quien salto y por que; y el pid del ultimo proceso volteado por
+// un WAKE (para cruzar: pick_pid == flip_pid => el pick SI tomo al despertado).
+pub static EXIT_PICK_LAST_PID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static EXIT_SKIP_PID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static EXIT_SKIP_WHY: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static EXIT_SKIP_N: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static PICK_RECORD_SKIP: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+pub static LAST_FLIP_PID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static FUTEX_PARKS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// IPIs de replanificar enviados desde `set_ready` a otra CPU.
 pub static WAKES_NOTIFIED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 /// Esperas de futex que no encontraron a nadie a quien conmutar y entraron al
@@ -447,6 +457,7 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
                     (*ptr).sleep_until = 0;
                     flipped = true;
                     pinned_mask = (*ptr).affinity_mask;
+                    LAST_FLIP_PID.store((*ptr).pid, core::sync::atomic::Ordering::Relaxed);
                 }
                 // [T-287] El objetivo seguía `Running`: esperador DENTRO del núcleo
                 // (su bucle `hlt` consulta `was_woken`); nadie lo marca Ready.
@@ -475,6 +486,7 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
                     (*ptr).sleep_until = 0;
                     flipped = true;
                     pinned_mask = (*ptr).affinity_mask;
+                    LAST_FLIP_PID.store((*ptr).pid, core::sync::atomic::Ordering::Relaxed);
                 }
                 if (*ptr).pid == pid && (*ptr).state == ProcessState::Running {
                     running_hit = true;

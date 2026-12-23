@@ -202,14 +202,15 @@ static void *thread_stamp(void *a) {
 
 /* [T-287] Lee `futex_wakes:` de /proc/smp: el camino del despertar visto por
  * el núcleo (flipped/running/kernel_loop/exit_pick_null/wakes/blocks). */
-static void read_futex_wakes(uint64_t out[6]) {
-    for (int i = 0; i < 6; i++) out[i] = 0;
+static void read_futex_wakes(uint64_t out[12]) {
+    for (int i = 0; i < 12; i++) out[i] = 0;
     FILE *f = fopen("/proc/smp", "r");
     if (!f) return;
     char line[512];
     while (fgets(line, sizeof line, f)) {
-        if (sscanf(line, "futex_wakes: flipped %" PRIu64 " running %" PRIu64 " kernel_loop %" PRIu64 " exit_pick_null %" PRIu64 " wakes %" PRIu64 " blocks %" PRIu64,
-                   &out[0], &out[1], &out[2], &out[3], &out[4], &out[5]) == 6) break;
+        if (sscanf(line, "futex_wakes: flipped %" PRIu64 " running %" PRIu64 " kernel_loop %" PRIu64 " exit_pick_null %" PRIu64 " wakes %" PRIu64 " blocks %" PRIu64 " pick_pid %" PRIu64 " skip_pid %" PRIu64 " skip_why %" PRIu64 " skip_n %" PRIu64 " flip_pid %" PRIu64 " parks %" PRIu64,
+                   &out[0], &out[1], &out[2], &out[3], &out[4], &out[5],
+                   &out[6], &out[7], &out[8], &out[9], &out[10], &out[11]) == 12) break;
     }
     fclose(f);
 }
@@ -219,7 +220,7 @@ static void measure_thread_breakdown(int n) {
     static double v_create[NMAX], v_child[NMAX], v_end[NMAX], v_join[NMAX];
     int ticked_create = 0, ticked_child = 0, ticked_join = 0, child_never = 0;
     int c0 = 0, c1 = 0, cx = 0;
-    uint64_t kw0[6], kw1[6];
+    uint64_t kw0[12], kw1[12];
     read_futex_wakes(kw0);
     for (int i = 0; i < n; i++) {
         pthread_t t;
@@ -250,12 +251,15 @@ static void measure_thread_breakdown(int n) {
     qsort(v_join, n, sizeof(double), cmp_d);
     printf("[THREAD] n=%d unit=us join_p50=%.1f join_max=%.1f "
            "k_flips=%" PRIu64 " k_running=%" PRIu64 " k_kloop=%" PRIu64 " k_exit_null=%" PRIu64 " k_wakes=%" PRIu64 " "
+           "k_pick_pid=%" PRIu64 " k_flip_pid=%" PRIu64 " k_skip_pid=%" PRIu64 " k_skip_why=%" PRIu64 " k_skip_n=%" PRIu64 " k_parks=%" PRIu64 " "
            "create_p50=%.1f create_max=%.1f child_p50=%.1f child_end_p50=%.1f "
            "create_ticked=%d child_ticked=%d join_ticked=%d child_never=%d "
            "child_cpu0=%d child_cpu1=%d child_cpuX=%d\n",
            n, v_join[n / 2], v_join[n - 1],
            kw1[0] - kw0[0], kw1[1] - kw0[1], kw1[2] - kw0[2],
            kw1[3] - kw0[3], kw1[4] - kw0[4],
+           kw1[6], kw1[10], kw1[7], kw1[8],
+           kw1[9] - kw0[9], kw1[11] - kw0[11],
            v_create[n / 2], v_create[n - 1],
            v_child[n / 2], v_end[n / 2],
            ticked_create, ticked_child, ticked_join, child_never,

@@ -6,11 +6,36 @@ use crate::*;
 
 /// Lanza `portix-wl --serve --once`, ejecuta el cliente y espera al servidor
 /// (con --once termina al cerrarse el cliente; si no, SIGKILL a los 3 s).
+
+/// [T-139, RFC-0004] El compositor se concede a si mismo la pantalla (MMIO del
+/// framebuffer) y la entrada antes del execve: acto explicito de root, sin
+/// carrera; si el llamador no es root efectivo, sube al euid 0 y lo restablece.
+pub(crate) fn grant_screen_self() {
+    let euid = portix_rt::syscall::sys_geteuid();
+    if euid != 0 && portix_rt::setresuid(u32::MAX, 0, u32::MAX).is_err() { return; }
+    #[repr(C)]
+    struct Fb { phys: u64, width: u32, height: u32, bpp: u32, pitch: u32 }
+    let mut f = Fb { phys: 0, width: 0, height: 0, bpp: 0, pitch: 0 };
+    // SAFETY: `f` es un struct plano repr(C) del tamaño que FB_INFO copia.
+    let rc = unsafe { portix_rt::syscall!(353u64, &mut f as *mut Fb as u64) as i64 };
+    if rc == 0 && f.width > 0 && f.phys != 0 {
+        let fb_len = ((f.pitch as u64) * (f.height as u64) + 0xFFF) & !0xFFF;
+        let len = if fb_len < 0x40_0000 { 0x40_0000 } else { fb_len };
+        let yo = portix_rt::getpid() as u64;
+        // SAFETY: argumentos validados por la llamada; MMIO (1) y entrada (3).
+        let _ = unsafe { portix_rt::syscall!(358u64, yo, 1u64, f.phys, len) as i64 };
+        let _ = unsafe { portix_rt::syscall!(358u64, yo, 3u64, 0u64, 0u64) as i64 };
+    }
+    if euid != 0 { let _ = portix_rt::setresuid(u32::MAX, euid as u32, u32::MAX); }
+}
+
 pub(crate) fn t181_probe_decoration() -> Result<alloc::string::String, alloc::string::String> {
     use portix_rt::syscall as sc;
     release_wayland_socket();
     let pid = sc::sys_fork();
     if pid == 0 {
+        // [T-139] Pantalla y entrada antes del execve (ver grant_screen_self).
+        grant_screen_self();
         let a0 = b"/bin/portix-wl\0";
         let a1 = b"--serve\0";
         let a2 = b"--once\0";
@@ -199,6 +224,8 @@ pub(crate) fn t5023_shm_window() -> Result<(u32, String), String> {
     release_wayland_socket();
     let pid = sc::sys_fork();
     if pid == 0 {
+        // [T-139] Pantalla y entrada antes del execve (ver grant_screen_self).
+        grant_screen_self();
         let a0 = b"/bin/portix-wl\0";
         let a1 = b"--serve\0";
         let a2 = b"--once\0";

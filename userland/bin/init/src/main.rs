@@ -113,11 +113,40 @@ fn launch_desktop(envp: *const *const u8) -> i64 {
         // Su propia sesión: Ctrl+C en la consola no le llega. Y sin la máscara de init.
         let _ = sc::sys_setsid();
         let _ = sigprocmask(SIG_SETMASK, Some(0), None);
+        // [T-139, RFC-0004] La concesión va ANTES del execve y al propio pid:
+        // sin carrera (el escritorio nace ya concedido) y root no se la salta.
+        grant_desktop_self();
         let argv: [*const u8; 3] = [ARG0.as_ptr(), ARG_SESSION.as_ptr(), core::ptr::null()];
         sc::sys_execve(DESKTOP_BIN.as_ptr(), argv.as_ptr() as *const u8, envp as *const u8);
         sc::sys_exit(127);
     }
     pid
+}
+
+/// [T-139, RFC-0004] init es el supervisor del escritorio: le concede el
+/// framebuffer (MMIO) y el dispositivo de entrada. Lo hace el hijo de init sobre
+/// sí mismo (autoconcesión explícita de root) justo antes del execve: la
+/// concesión es del proceso y sobrevive al execve, y así no hay carrera entre el
+/// padre que concede y el hijo que ya mapea. Con la opción (c) ni root usa el
+/// hardware sin concesión: sin esto el escritorio perdería la pantalla.
+fn grant_desktop_self() {
+    #[repr(C)]
+    struct FbInfo { phys: u64, width: u32, height: u32, bpp: u32, pitch: u32 }
+    let mut info = FbInfo { phys: 0, width: 0, height: 0, bpp: 0, pitch: 0 };
+    let yo = sc::sys_getpid() as u64;
+    // SYS_FB_INFO (353); sin framebuffer no hay nada que conceder.
+    // SAFETY: `info` es un struct plano repr(C) del tamaño que la llamada copia.
+    let rc = unsafe { portix_rt::syscall!(353u64, &mut info as *mut FbInfo as u64) as i64 };
+    if rc == 0 && info.width > 0 && info.phys != 0 {
+        let fb_len = ((info.pitch as u64) * (info.height as u64) + 0xFFF) & !0xFFF;
+        let len = if fb_len < 0x40_0000 { 0x40_0000 } else { fb_len };
+        // SYS_GRANT_DEVICE (358), DEV_KIND_MMIO (1). SAFETY: argumentos validados
+        // por la llamada; una concesión que no aplica vuelve sin tocar nada.
+        let _ = unsafe { portix_rt::syscall!(358u64, yo, 1u64, info.phys, len) as i64 };
+    }
+    // DEV_KIND_INPUT (3): el teclado y el ratón globales (GET_MOUSE/POLL_KEY).
+    // SAFETY: como arriba.
+    let _ = unsafe { portix_rt::syscall!(358u64, yo, 3u64, 0u64, 0u64) as i64 };
 }
 
 /// Lo que init sabe del escritorio.

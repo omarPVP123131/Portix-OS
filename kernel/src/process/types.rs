@@ -266,6 +266,24 @@ pub const WAIT_NONE: u8 = 0;
 pub const WAIT_SIGNAL: u8 = 1;
 pub const WAIT_KILLABLE: u8 = 2;
 
+/// [T-139, RFC-0004] Concesiones explícitas de dispositivo: hasta 8 por proceso.
+pub const DEV_GRANT_MAX: usize = 8;
+/// Tipos de recurso concedible: puertos de E/S, memoria de dispositivo (MMIO),
+/// una línea de IRQ, o el dispositivo de entrada (teclado y ratón globales).
+pub const DEV_KIND_PORTS: u8 = 0;
+pub const DEV_KIND_MMIO: u8 = 1;
+pub const DEV_KIND_IRQ: u8 = 2;
+pub const DEV_KIND_INPUT: u8 = 3;
+
+/// Una concesión: el recurso `kind` en `[base, base+len)` (una IRQ es
+/// `base = irq` y `len = 1`; la entrada es `base = len = 0`).
+#[derive(Clone, Copy)]
+pub struct DevGrant {
+    pub kind: u8,
+    pub base: u64,
+    pub len: u64,
+}
+
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct Process {
@@ -309,6 +327,11 @@ pub struct Process {
     pub image_end: usize,
     pub registered_ports: [u16; 16],
     pub registered_port_count: usize,
+    /// [T-139, RFC-0004] Concesiones explícitas de dispositivo: el proceso sólo
+    /// toca el hardware que le concedieron — ni root sin concesión. No se
+    /// heredan en fork/clone ni sobreviven al execve de una ranura nueva.
+    pub dev_grants: [DevGrant; DEV_GRANT_MAX],
+    pub dev_grant_n: usize,
     /// [T-180] 256 bytes, lo mismo que admite una ruta en las llamadas (antes 64:
     /// `chdir` cortaba en silencio a 63 y el proceso quedaba en otro directorio).
     pub cwd: [u8; 256],

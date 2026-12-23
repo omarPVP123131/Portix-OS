@@ -95,9 +95,26 @@ pub(crate) fn t175_probe_mailbox() -> u32 {
 /// kernel (el bit OBF del 0x64 queda a 0). Bits: 0 algun hijo nuevo recibio
 /// mensajes, 1 un SYS_SEND a V vivo fallo, 2 sin montaje, 3 la ruta no se
 /// quito.
+/// [T-139, RFC-0004] Autoconcesión de teclado para las sondas de IRQ: puertos
+/// 0x60/0x64 y la ruta de la IRQ 1. El llamador tiene que ser root (euid 0):
+/// sin concesión explícita ni root toca el hardware, y como las concesiones no
+/// se heredan en fork, cada proceso de la sonda se la pide al empezar.
+pub(crate) fn grant_self_keyboard() -> bool {
+    let yo = portix_rt::getpid() as u64;
+    unsafe {
+        portix_rt::syscall!(358u64, yo, 0u64, 0x60u64, 1u64) == 0
+            && portix_rt::syscall!(358u64, yo, 0u64, 0x64u64, 1u64) == 0
+            && portix_rt::syscall!(358u64, yo, 2u64, 1u64, 1u64) == 0
+    }
+}
+
 pub(crate) fn t175_probe_irq() -> u32 {
     use portix_rt::syscall as sc;
     const ROUNDS: u32 = 160;
+    // [T-139, RFC-0004] La sonda es root y se CONCIEDE el teclado: puertos
+    // 0x60/0x64 y la IRQ 1. Sin la concesion explicita ni root toca el
+    // hardware; al salir, el proceso se lleva sus concesiones.
+    if !grant_self_keyboard() { return 1 << 2; }
     fn ior(port: u64) -> i64 { unsafe { portix_rt::syscall!(19u64, port) as i64 } }
     fn iow(port: u64, v: u64) -> i64 { unsafe { portix_rt::syscall!(20u64, port, v) as i64 } }
     fn register(port: u64, on: u64) -> i64 { unsafe { portix_rt::syscall!(18u64, port, on) as i64 } }
@@ -124,6 +141,8 @@ pub(crate) fn t175_probe_irq() -> u32 {
             let _ = sc::sys_close(go[1]);
             let mut b = [0u8; 1];
             let _ = sc::sys_read(go[0], b.as_mut_ptr(), 1);
+            // [T-139] La victima no hereda la concesión del padre: la suya propia.
+            if !grant_self_keyboard() { sc::sys_exit(3); }
             let ok = register(0x60, 1) == 0 && register(0x64, 1) == 0 && inject();
             let steps = (round % 32) * 2000;
             let mut x = 0u64;
@@ -296,6 +315,8 @@ pub(crate) fn t186_probe_self_check() -> u32 {
 /// el driver del kernel no lo leyo). Bits: 0 IRQ sin aviso, 1 el kernel leyo
 /// el byte, 2 sin montaje (sin segunda CPU, sin gancho o sin ruta).
 pub(crate) fn t186_probe_busy_path() -> u32 {
+    // [T-139] Igual que la sonda T-175: autoconcesion de teclado (0x60/0x64 + IRQ 1).
+    if !grant_self_keyboard() { return 1 << 2; }
     use portix_rt::syscall as sc;
     const ROUNDS: u32 = 20;
     let m1: u64 = 0b10;
@@ -346,6 +367,8 @@ pub(crate) fn t186_probe_busy_path() -> u32 {
 /// T-190, cuando SIGKILL no despertaba a un bloqueado en SYS_RECV). Bits: 0 tomas con espera, 1 faltan
 /// avisos, 2 el bloqueado no desperto, 3 sin montaje.
 pub(crate) fn t186_probe_irq_lockless() -> u32 {
+    // [T-139] Autoconcesion de teclado (0x60/0x64 + IRQ 1), como en busy_path.
+    if !grant_self_keyboard() { return 1 << 3; }
     use portix_rt::syscall as sc;
     const ROUNDS: u32 = 32;
     if t186_register(0x60, 1) != 0 || t186_register(0x64, 1) != 0 { return 1 << 3; }
@@ -373,6 +396,8 @@ pub(crate) fn t186_probe_irq_lockless() -> u32 {
         if c == 0 {
             let _ = sc::sys_close(pr[0]);
             let yo_c = portix_rt::getpid() as u64;
+            // [T-139] La ruta de la IRQ 1 exige la concesión: el hijo se la pide.
+            if !grant_self_keyboard() { sc::sys_exit(4); }
             if t186_reg_irq(1, yo_c) != 0 { sc::sys_exit(4); }
             let _ = sc::sys_write(pr[1], b"l".as_ptr(), 1);
             let mut b = [0u8; 64];
@@ -486,6 +511,8 @@ fn t191_wait_reader(c: i64) -> (bool, i32, u32) {
 pub(crate) fn t191_probe_lockless() -> u32 {
     use portix_rt::syscall as sc;
     const KEYS: u32 = 8;
+    // [T-139] La inyeccion por el i8042 exige la concesión de los puertos.
+    if !grant_self_keyboard() { return 1 << 2; }
     if t186_register(0x60, 1) != 0 || t186_register(0x64, 1) != 0 { return 1 << 2; }
     t186_drain_8042();
     let c0 = t186_ipc_counter("locks_with_wait_notice_irq");
@@ -531,6 +558,8 @@ pub(crate) fn t191_probe_busy_table() -> u32 {
     let m1: u64 = 0b10;
     if sc::sys_sched_setaffinity(0, 8, &m1) != 0 { return 1 << 3; }
     sc::sys_yield();
+    // [T-139] La inyeccion por el i8042 exige la concesión de los puertos.
+    if !grant_self_keyboard() { return 1 << 3; }
     if t186_register(0x60, 1) != 0 || t186_register(0x64, 1) != 0 { return 1 << 3; }
     t186_drain_8042();
     let a0 = t186_ipc_counter("wakeups_keyboard_deferred");

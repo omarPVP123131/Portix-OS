@@ -10,6 +10,9 @@ pub(super) fn alloc_slot_and_pid() -> Option<(usize, u64)> {
     let pid = guard.alloc_pid()?;
     // [T-017]/[T-020] las ranuras se reutilizan: estos contadores/banderas no
     // los pone nadie al crear el proceso.
+    // SAFETY: `slot` es una ranura válida de la tabla y `as_mut_ptr()` apunta a
+    // un Process inicializado; escribir los campos de la ranura nueva (y el
+    // reset de `dev_grant_n` de T-139) no crea referencias compartidas.
     unsafe {
         let pp = guard.processes[slot].as_mut_ptr();
         (*pp).exit_alone = false;
@@ -18,6 +21,9 @@ pub(super) fn alloc_slot_and_pid() -> Option<(usize, u64)> {
         (*pp).retire_claiming = false;
         (*pp).exec_transaction = 0;
         (*pp).exception_signals = 0;
+        // [T-139] Las concesiones no se heredan ni sobreviven a la ranura:
+        // cada proceso nuevo arranca sin ninguna (la concesión va al pid).
+        (*pp).dev_grant_n = 0;
     }
     Some((slot, pid))
 }

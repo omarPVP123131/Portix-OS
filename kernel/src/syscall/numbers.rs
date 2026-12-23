@@ -372,3 +372,10 @@ pub const SYS_EXIT_GROUP:               u64 = 354;
 pub const SYS_CLONE:                    u64 = 355;
 pub const SYS_WAIT4:                    u64 = 356;
 pub const SYS_EXIT_THREAD:              u64 = 357;
+
+// [T-139, RFC-0004] Concesión explícita de un dispositivo (puertos, MMIO, IRQ,
+// entrada) a un proceso concreto: root la administra —concederse a sí mismo da
+// EPERM— y ni root usa el hardware sin ella. Puerta de los drivers en Ring 3
+// (T-008); la IOMMU queda para cuando haya controlador (RFC-0004, opción c).
+pub const SYS_GRANT_DEVICE:             u64 = 358;
+pub const SYS_REVOKE_DEVICE:            u64 = 359;

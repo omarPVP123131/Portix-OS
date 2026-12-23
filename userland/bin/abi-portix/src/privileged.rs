@@ -1,8 +1,9 @@
 // userland/bin/abi-portix/src/privileged.rs — `abi-portix privileged` (T-056, RFC-0004).
 //
-// Un proceso nativo baja a uid 1001 con setresuid y prueba las seis llamadas nativas de
-// hardware: sin root tienen que dar EPERM, y BLOCK_READ, retirada, ENOSYS. El proceso termina
-// después; el shell que lo lanzó sigue siendo root.
+// Un proceso nativo baja a uid 1001 con setresuid y prueba las llamadas nativas de
+// hardware: sin concesión tienen que dar EPERM (también GRANT_DEVICE/REVOKE_DEVICE,
+// root-only desde T-139), y BLOCK_READ, retirada, ENOSYS. El proceso termina después;
+// el shell que lo lanzó sigue siendo root.
 //
 // [T-283] Antes lo hacía `abi-linux privileged`, un nativo que bajaba de uid por el
 // setresuid de Linux (puerta `syscall`) porque la ABI se elegía por instrucción. Con la
@@ -39,11 +40,15 @@ pub fn check() -> i32 {
          native(18, 0x80, 1, 0, 0), native(19, 0x80, 0, 0, 0), native(20, 0x80, 0, 0, 0),
          native(21, 0xFD00_0000, 4096, 0, 0))
     };
+    // [T-139, RFC-0004] La concesión (GRANT_DEVICE) y su revocación también son
+    // root-only: un proceso a uid 1001 no puede concederse a sí mismo el
+    // hardware, ni concedérselo a otro.
+    let (g, r) = unsafe { (native(358, pid as u64, 0, 0x80, 1), native(359, pid as u64, 0, 0x80, 1)) };
     let signature = sector[510] == 0x55 && sector[511] == 0xAA;
-    println!("[ABI-PORTIX] setresuid(1001)={} euid={}: block_read={} (firma MBR leida={}) reg_irq={} ioport={} ioread={} iowrite={} mmap_device={}",
-        su, euid, blk, signature, irq, port, inb, outb, mmio);
-    if su == 0 && euid == 1001 && blk == -38 && irq == -1 && port == -1 && inb == -1 && outb == -1 && mmio == -1 {
-        println!("[PORTIX-ABI-HW-PASS] nativo sin privilegios: EPERM en las cinco llamadas de hardware y BLOCK_READ retirada");
+    println!("[ABI-PORTIX] setresuid(1001)={} euid={}: block_read={} (firma MBR leida={}) reg_irq={} ioport={} ioread={} iowrite={} mmap_device={} grant={} revoke={}",
+        su, euid, blk, signature, irq, port, inb, outb, mmio, g, r);
+    if su == 0 && euid == 1001 && blk == -38 && irq == -1 && port == -1 && inb == -1 && outb == -1 && mmio == -1 && g == -1 && r == -1 {
+        println!("[PORTIX-ABI-HW-PASS] nativo sin privilegios: EPERM en las cinco llamadas de hardware, en GRANT_DEVICE/REVOKE_DEVICE y BLOCK_READ retirada");
         0
     } else {
         println!("[PORTIX-ABI-HW-FAIL] un nativo sin privilegios llega al hardware");

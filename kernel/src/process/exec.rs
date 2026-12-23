@@ -239,6 +239,9 @@ pub fn execve_from_thread(token: u64) -> Result<bool, i64> {
             cp.ptracer_authorized = lp.ptracer_authorized;
             cp.child_subreaper = lp.child_subreaper;
             cp.registered_ports = lp.registered_ports; cp.registered_port_count = lp.registered_port_count;
+            // [T-139] La concesión es del proceso, no de su imagen: sobrevive al
+            // execve (el hijo de init se concede la pantalla antes del execve).
+            cp.dev_grants = lp.dev_grants; cp.dev_grant_n = lp.dev_grant_n;
             // El líder antiguo pasa a ser un hilo cualquiera con el tid viejo.
             lp.exec_retiring = false;
             // Keep the old slot ineligible until process_exit removes its PID;

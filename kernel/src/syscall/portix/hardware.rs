@@ -6,20 +6,42 @@ use super::*;
 
 // ── SYS_REG_IRQ ────────────────────────────────────────────────────────────
 
-// [T-057, RFC-0004] Las llamadas nativas que tocan el hardware (REG_IRQ, IOPORT, IOREAD,
-// IOWRITE y MMAP_DEVICE) son solo para root: antes no miraban quién llamaba y, como la ABI
-// se elige por instrucción, cualquier binario de Linux podía usarlas por `int 0x80` (leer
-// el disco en crudo, reprogramar el PCI, desviar el teclado con REG_IRQ). Es la opción (a)
-// de RFC-0004, transitoria: el diseño final (T-139) es una concesión explícita por proceso
-// y dispositivo que ni root tiene sin ella. Falla cerrado: sin proceso actual, no.
-// Cada llamada lo comprueba (no solo IOPORT): un proceso que registró un puerto como root
-// y luego bajó con setuid no puede seguir usándolo.
-pub(in crate::syscall) fn can_touch_hardware() -> bool {
-    process::current_process().map(|p| p.euid == 0).unwrap_or(false)
+// [T-139, RFC-0004] Opción (c): concesión explícita por proceso y dispositivo.
+// Las llamadas nativas de hardware (REG_IRQ, IOPORT, IOREAD, IOWRITE y
+// MMAP_DEVICE) exigen el recurso concedido a ESTE proceso — puertos, MMIO, la
+// IRQ concreta o el dispositivo de entrada —; ni root sin concesión. La opción
+// (a) de T-057 («solo euid 0») era transitoria. Root administra: concede y
+// revoca con GRANT_DEVICE/REVOKE_DEVICE (nunca a sí mismo). Falla cerrado: sin
+// proceso actual, no. Cada llamada lo comprueba (no solo IOPORT): un proceso
+// que registró un puerto y luego bajó con setuid conserva la concesión del
+// dispositivo, no del euid.
+pub(in crate::syscall) fn has_device_grant(kind: u8, base: u64, len: u64) -> bool {
+    match process::current_process() {
+        Some(p) => grant_covers(&p, kind, base, len),
+        None => false,
+    }
+}
+
+/// ¿Cubre una concesión de `kind` el recurso `[base, base+len)`? Para una IRQ
+/// o la entrada (`len == 0`) basta con que `base` caiga dentro. Con aritmética
+/// sin desbordar: un `phys` enorme no inventa cobertura.
+pub(crate) fn grant_covers(p: &process::Process, kind: u8, base: u64, len: u64) -> bool {
+    for i in 0..p.dev_grant_n {
+        let g = &p.dev_grants[i];
+        if g.kind == kind && g.base <= base
+            && base.checked_sub(g.base).map(|d| d + len <= g.len).unwrap_or(false) {
+            return true;
+        }
+    }
+    false
 }
 
 pub(in crate::syscall) fn sys_reg_irq(irq: u64, pid: u64) -> i64 {
-    if !can_touch_hardware() { return -1; } // -EPERM
+    // [T-139] Sólo el proceso con la concesión de ESA IRQ, y la ruta es a sí
+    // mismo (o la quita con pid 0, T-175): antes root podía desviar el teclado
+    // y el ratón, IRQ 1/12, a un proceso cualquiera.
+    if !has_device_grant(process::types::DEV_KIND_IRQ, irq, 0) { return -1; } // -EPERM
+    if pid != process::current_pid() && pid != 0 { return -1; } // -EPERM: la concesión enruta a quien la tiene
     crate::ipc::register_irq(irq as usize, pid)
 }
 
@@ -30,7 +52,7 @@ pub(in crate::syscall) fn sys_reg_irq(irq: u64, pid: u64) -> i64 {
 const DENY_PORTS: &[u16] = &[0x20, 0x21, 0xA0, 0xA1, 0x40, 0x43, 0x70, 0x71];
 
 pub(in crate::syscall) fn sys_ioport(port: u16, enable: u8) -> i64 {
-    if !can_touch_hardware() { return -1; } // -EPERM (T-057)
+    if !has_device_grant(process::types::DEV_KIND_PORTS, port as u64, 1) { return -1; } // -EPERM (T-139)
     if DENY_PORTS.contains(&port) {
         serial::write_str("[IOPORT] DENIED port ");
         serial::write_hex(port as usize);
@@ -88,7 +110,7 @@ fn port_is_registered(port: u16) -> bool {
 // ── SYS_IOREAD ───────────────────────────────────────────────────────────
 
 pub(in crate::syscall) fn sys_ioread(port: u16) -> i64 {
-    if !can_touch_hardware() || !port_is_registered(port) {
+    if !has_device_grant(process::types::DEV_KIND_PORTS, port as u64, 1) || !port_is_registered(port) {
         serial::write_str("[IOREAD] DENIED port ");
         serial::write_hex(port as usize);
         serial::write_str("\n");
@@ -111,7 +133,7 @@ pub(in crate::syscall) fn sys_ioread(port: u16) -> i64 {
 // ── SYS_IOWRITE ──────────────────────────────────────────────────────────
 
 pub(in crate::syscall) fn sys_iowrite(port: u16, value: u8) -> i64 {
-    if !can_touch_hardware() || !port_is_registered(port) {
+    if !has_device_grant(process::types::DEV_KIND_PORTS, port as u64, 1) || !port_is_registered(port) {
         serial::write_str("[IOWRITE] DENIED port ");
         serial::write_hex(port as usize);
         serial::write_str("\n");
@@ -143,7 +165,8 @@ fn is_linear_framebuffer(phys: usize, size: usize) -> bool {
 }
 
 pub(in crate::syscall) fn sys_mmap_device(phys: usize, size: usize) -> i64 {
-    if !can_touch_hardware() { return -1; } // -EPERM (T-057)
+    // [T-139] La concesión de MMIO debe cubrir todo lo que se mapea.
+    if !has_device_grant(process::types::DEV_KIND_MMIO, phys as u64, size as u64) { return -1; } // -EPERM
     if phys == 0 || size == 0 || size > 0x100_0000 {
         serial::write_str("[MMAP_DEV] invalid params\n");
         return -22;
@@ -316,5 +339,107 @@ pub(in crate::syscall) fn sys_read_device(fd: i32, buf: usize, count: usize, inf
             (0, 0)
         }
         process::DeviceType::Drm => (-22, 0),
+    }
+}
+
+// ── SYS_GRANT_DEVICE / SYS_REVOKE_DEVICE ─────────────────────────────────
+
+/// Rótulo del tipo de recurso para la serie.
+fn dev_kind_name(kind: u8) -> &'static str {
+    match kind {
+        process::types::DEV_KIND_PORTS => "ports",
+        process::types::DEV_KIND_MMIO => "mmio",
+        process::types::DEV_KIND_IRQ => "irq",
+        _ => "input",
+    }
+}
+
+/// Comprobaciones comunes de las dos llamadas: el que concede es root
+/// (administrador), no se concede a sí mismo, el pid existe y el recurso es
+/// válido. Devuelve Err con el errno.
+fn grant_check(pid: u64, kind: u8, base: u64, len: u64) -> Result<(), i64> {
+    if process::current_process().map(|p| p.euid != 0).unwrap_or(true) { return Err(-1); } // -EPERM
+    if pid == 0 { return Err(-22); } // -EINVAL: no hay proceso 0 que conceder
+    if kind > process::types::DEV_KIND_INPUT { return Err(-22); } // -EINVAL
+    match kind {
+        process::types::DEV_KIND_PORTS if len == 0 || len > 0x1_0000 => return Err(-22),
+        process::types::DEV_KIND_MMIO if len == 0 || len > 0x100_0000 => return Err(-22),
+        process::types::DEV_KIND_IRQ if base >= crate::ipc::MAX_IRQ as u64 => return Err(-22),
+        _ => {}
+    }
+    Ok(())
+}
+
+/// [T-139, RFC-0004] `GRANT_DEVICE(pid, kind, base, len)`: concede a UN proceso
+/// concreto el recurso `kind` en `[base, base+len)` (una IRQ es `base = irq`,
+/// `len = 0|1`; la entrada es `base = len = 0`). Sólo root —que administra el
+/// hardware—; la autoconcesión también es un acto explícito y auditado (el hijo
+/// de init se concede la pantalla antes del execve: sin carrera). Máximo 8
+/// concesiones por proceso.
+pub(in crate::syscall) fn sys_grant_device(pid: u64, kind: u8, base: u64, len: u64) -> i64 {
+    if let Err(e) = grant_check(pid, kind, base, len) { return e; }
+    let r = process::with_process_mut(pid, |p| {
+        for i in 0..p.dev_grant_n {
+            let g = &p.dev_grants[i];
+            if g.kind == kind && g.base == base && g.len == len { return 0i64; } // ya concedido
+        }
+        if p.dev_grant_n >= process::types::DEV_GRANT_MAX { return -28i64; } // -ENOSPC
+        p.dev_grants[p.dev_grant_n] = process::types::DevGrant { kind, base, len };
+        p.dev_grant_n += 1;
+        0
+    });
+    match r {
+        Some(0) => {
+            serial::write_str("[GRANT] pid ");
+            serial::write_usize(pid as usize);
+            serial::write_str(" ");
+            serial::write_str(dev_kind_name(kind));
+            serial::write_str(" 0x");
+            serial::write_hex(base as usize);
+            serial::write_str("+0x");
+            serial::write_hex(len as usize);
+            serial::write_str("\n");
+            0
+        }
+        Some(e) => e,
+        None => -3, // -ESRCH: el pid no existe
+    }
+}
+
+/// [T-139, RFC-0004] `REVOKE_DEVICE(pid, kind, base, len)`: quita TODAS las
+/// concesiones exactas que coincidan. Devuelve cuántas quitó (idempotente).
+/// Sólo root y nunca sobre sí mismo, como conceder.
+pub(in crate::syscall) fn sys_revoke_device(pid: u64, kind: u8, base: u64, len: u64) -> i64 {
+    if let Err(e) = grant_check(pid, kind, base, len) { return e; }
+    let r = process::with_process_mut(pid, |p| {
+        let mut removed = 0u64;
+        let mut i = 0usize;
+        while i < p.dev_grant_n {
+            let g = p.dev_grants[i];
+            if g.kind == kind && g.base == base && g.len == len {
+                let last = p.dev_grant_n as usize - 1;
+                p.dev_grants[i] = p.dev_grants[last];
+                p.dev_grant_n -= 1;
+                removed += 1;
+            } else {
+                i += 1;
+            }
+        }
+        removed as i64
+    });
+    match r {
+        Some(n) => {
+            if n > 0 {
+                serial::write_str("[REVOKE] pid ");
+                serial::write_usize(pid as usize);
+                serial::write_str(" ");
+                serial::write_str(dev_kind_name(kind));
+                serial::write_str(" x");
+                serial::write_usize(n as usize);
+                serial::write_str("\n");
+            }
+            n
+        }
+        None => -3, // -ESRCH
     }
 }

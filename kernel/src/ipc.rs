@@ -42,7 +42,7 @@ const INIT_QUEUE: PerProcQueue = PerProcQueue {
     owner: 0,
 };
 
-const MAX_IRQ: usize = 16;
+pub(crate) const MAX_IRQ: usize = 16;
 
 struct IpcState {
     mailboxes: [PerProcQueue; MAX_PROCS],

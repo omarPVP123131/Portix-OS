@@ -694,6 +694,10 @@ pub(crate) fn run() {
         Err(e) => println!("[TEST 5031] FAIL: {}", e),
     }
 
+    // [T-139, RFC-0004] TEST 5032: vive en dev_grants.rs (el tope por fichero
+    // es de 800 líneas): la concesión explícita por proceso, root administra.
+    super::dev_grants::run();
+
     // [T-162, RFC-0025] TEST 4953: kill con la regla de Linux. Como uid 1001,
     // kill, tgkill, rt_sigqueueinfo, rt_tgsigqueueinfo y pidfd_send_signal a un
     // proceso de root dan EPERM (también la señal 0); kill(1, …) también;

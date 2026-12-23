@@ -414,6 +414,8 @@ pub(crate) fn t249_stopped_client() -> Result<String, String> {
     release_wayland_socket();
     let server = sc::sys_fork();
     if server == 0 {
+        // [T-139] Pantalla y entrada antes del execve (ver grant_screen_self).
+        super::wayland_and_drm_probes::grant_screen_self();
         let a0 = b"/bin/portix-wl\0";
         let a1 = b"--serve\0";
         let a2 = b"--simulate-wm\0";

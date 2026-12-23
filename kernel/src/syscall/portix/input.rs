@@ -24,7 +24,9 @@ crate::mem::plain::plain_struct! {
 /// de T-139 lo afinará). Antes cualquier proceso leía lo que tecleaba otro
 /// usuario. Se comprueba antes de tocar el búfer.
 pub(in crate::syscall) fn sys_get_mouse(ptr: usize) -> i64 {
-    if !can_touch_hardware() { return -1; } // -EPERM
+    // [T-139] Concesión del dispositivo de entrada (la que init da al
+    // escritorio y la consola a lo que el usuario lanza); root sin ella, no.
+    if !has_device_grant(process::types::DEV_KIND_INPUT, 0, 0) { return -1; } // -EPERM
     if !verify_user_buffer(ptr, core::mem::size_of::<UserMouseEvent>()) {
         return -14;
     }
@@ -68,7 +70,8 @@ pub(in crate::syscall) fn sys_poll_key() -> i64 {
     // [T-171, RFC-0004] Solo root, como GET_MOUSE. Sin euid 0, EACCES y no
     // EPERM: EPERM es -1, el centinela de «sin tecla» (decisión del 2026-12-08).
     // Se comprueba antes de leer: un proceso sin root no consume la tecla.
-    if !can_touch_hardware() { return -13; } // -EACCES
+    // [T-139] Concesión del dispositivo de entrada, como GET_MOUSE.
+    if !has_device_grant(process::types::DEV_KIND_INPUT, 0, 0) { return -13; } // -EACCES
     // 1. Check serial COM1. [T-112 L2] Salvo la sesión de escritorio que lanza init: corre en
     // segundo plano y se quedaría con las órdenes que llegan por la serie para la consola.
     if process::current_pid() != crate::ui::desktop::session() {

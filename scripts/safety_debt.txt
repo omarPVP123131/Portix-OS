@@ -143,7 +143,7 @@ a7662db5244c3b52	kernel/src/console/terminal/commands/fun.rs:26	unsafe {
 2c8003f71bb3d7ed	kernel/src/console/terminal/commands/mod.rs:140	while crate::net::ipv6::link_local_tentative() && crate::time::pit::ticks().wrapping_sub(t
 2c8003f71bb3d7ed	kernel/src/console/terminal/commands/mod.rs:144	while crate::time::pit::ticks().wrapping_sub(t0) < 100 { crate::net::poll(); if crate::net
 2c8003f71bb3d7ed	kernel/src/console/terminal/commands/mod.rs:148	while crate::net::ipv6::dad_in_progress() && crate::time::pit::ticks().wrapping_sub(t0) < 
-46126adab29cc0d8	kernel/src/console/terminal/commands/mod.rs:705	unsafe {
+46126adab29cc0d8	kernel/src/console/terminal/commands/mod.rs:722	unsafe {
 05c262d53a9d1460	kernel/src/console/terminal/commands/system.rs:303	unsafe {
 72e09e395bb9b79d	kernel/src/drivers/audio/hda.rs:376	unsafe { core::ptr::write_volatile(dir as *mut u32, command) };
 2fe8b56e1b936ad1	kernel/src/drivers/audio/hda.rs:405	let response = unsafe { core::ptr::read_volatile(dir as *const u32) };
@@ -421,18 +421,17 @@ cfaa8e5ee329b9e6	kernel/src/net/dns.rs:154	unsafe {
 47cff65ee8611f6f	kernel/src/net/mod.rs:528	let tsc0 = unsafe { core::arch::x86_64::_rdtsc() };
 47cff65ee8611f6f	kernel/src/net/mod.rs:533	let tsc1 = unsafe { core::arch::x86_64::_rdtsc() };
 2c8003f71bb3d7ed	kernel/src/net/mod.rs:539	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
-8f954ce27a3b58b6	kernel/src/process/access.rs:13	unsafe {
-4b97ebe31eb03b44	kernel/src/process/access.rs:34	let p = unsafe { scheduler::find_by_current_pid(pid) };
-69ec53c1e4a740af	kernel/src/process/access.rs:35	if !p.is_null() { return Some(unsafe { &mut *p }); }
-4b97ebe31eb03b44	kernel/src/process/access.rs:42	if pid != 0 && !unsafe { scheduler::find_by_current_pid(pid) }.is_null() { return pid; }
-9b608007c7bfa41c	kernel/src/process/access.rs:59	unsafe {
-66b1e0002975f151	kernel/src/process/access.rs:97	unsafe {
-7733c981b88c66b3	kernel/src/process/access.rs:134	unsafe {
-f3ec501fe47df683	kernel/src/process/access.rs:144	unsafe {
-e2d39c0a778233c0	kernel/src/process/access.rs:164	unsafe {
-70858d23fe6a8d7a	kernel/src/process/access.rs:183	unsafe {
-bf8e299b2bf62141	kernel/src/process/access.rs:239	unsafe {
-005d2c6f63c3a655	kernel/src/process/access.rs:259	unsafe {
+4b97ebe31eb03b44	kernel/src/process/access.rs:40	let p = unsafe { scheduler::find_by_current_pid(pid) };
+69ec53c1e4a740af	kernel/src/process/access.rs:41	if !p.is_null() { return Some(unsafe { &mut *p }); }
+4b97ebe31eb03b44	kernel/src/process/access.rs:48	if pid != 0 && !unsafe { scheduler::find_by_current_pid(pid) }.is_null() { return pid; }
+9b608007c7bfa41c	kernel/src/process/access.rs:65	unsafe {
+66b1e0002975f151	kernel/src/process/access.rs:103	unsafe {
+7733c981b88c66b3	kernel/src/process/access.rs:140	unsafe {
+f3ec501fe47df683	kernel/src/process/access.rs:150	unsafe {
+e2d39c0a778233c0	kernel/src/process/access.rs:170	unsafe {
+70858d23fe6a8d7a	kernel/src/process/access.rs:189	unsafe {
+bf8e299b2bf62141	kernel/src/process/access.rs:245	unsafe {
+005d2c6f63c3a655	kernel/src/process/access.rs:265	unsafe {
 0f7b65500643e4c3	kernel/src/process/credentials.rs:208	unsafe {
 e8552ee26a612463	kernel/src/process/credentials.rs:226	unsafe {
 a95affe6206f7a9d	kernel/src/process/credentials.rs:238	unsafe {
@@ -540,7 +539,7 @@ f2a4335f632586e4	kernel/src/process/scheduler/affinity.rs:34	unsafe {
 c8a1d21e643fd07f	kernel/src/process/scheduler/affinity.rs:143	unsafe {
 970c49259e1ef123	kernel/src/process/scheduler/affinity.rs:164	unsafe {
 0dbcd6fba6f03efc	kernel/src/process/scheduler/pick.rs:11	unsafe {
-9a70fef52fbf48e4	kernel/src/process/scheduler/pick.rs:283	unsafe {
+9a70fef52fbf48e4	kernel/src/process/scheduler/pick.rs:275	unsafe {
 8a8823e3412cd672	kernel/src/process/scheduler.rs:32	unsafe { crate::arch::fpu::leave(cur); }
 7f746efed7cb25a7	kernel/src/process/scheduler.rs:44	unsafe {
 e51cfbc31a7ba2e3	kernel/src/process/scheduler.rs:79	let sample_rip = unsafe { core::ptr::read_volatile((current_rsp + 376) as *const u64) };

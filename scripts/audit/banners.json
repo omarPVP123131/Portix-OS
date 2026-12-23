@@ -343,7 +343,7 @@
    "curl mTLS: Certificate + CertificateVerify de cliente (P-256) aceptados por openssl s_server -Verify": "conditional",
    "Procesos: 100 ciclos fork+execve+waitpid reales sin fallos": "real",
    "ABI Linux: 7/7 llamadas (incl. 999 -> ENOSYS) desde Ring 3": "real",
-   "ABI nativa: sin root, EPERM en las llamadas de hardware (T-056)": "real",
+   "ABI nativa: sin concesion, EPERM en las llamadas de hardware (T-139)": "real",
    "ABI Linux: sin root, EPERM en settimeofday (164) y clock_settime (227) (T-103)": "real",
    "vDSO: clock_gettime/gettimeofday/time sin syscall, coherentes con el nucleo y entre CPUs": "real",
    "vDSO: la hora ajustada por la ABI de Linux (227/164) se ve con su fraccion de segundo (T-103)": "real",

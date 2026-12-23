@@ -613,14 +613,15 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
         }
     }
 
-    // [T-056, RFC-0004] TEST 4943: las llamadas nativas de hardware no son para
-    // cualquiera. Un hijo que baja a uid 1001 prueba las seis por int 0x80:
-    // BLOCK_READ (17) esta retirada para todos (ENOSYS); REG_IRQ (16), IOPORT (18),
-    // IOREAD (19), IOWRITE (20) y MMAP_DEVICE (21) dan EPERM sin root. Antes de
-    // T-057 el hijo leia el sector 0 del disco en crudo. Root sigue pudiendo
-    // registrar un puerto (opcion a de RFC-0004, transitoria hasta T-139).
-    // IRQ 7 y el puerto 0x80 (diagnostico POST) no los usa nadie: probarlos no
-    // desvia el teclado ni toca un dispositivo.
+    // [T-056/T-139, RFC-0004] TEST 4943: las llamadas nativas de hardware no
+    // son para cualquiera. Un hijo que baja a uid 1001 prueba las seis por int
+    // 0x80: BLOCK_READ (17) esta retirada para todos (ENOSYS); REG_IRQ (16),
+    // IOPORT (18), IOREAD (19), IOWRITE (20) y MMAP_DEVICE (21) dan EPERM sin
+    // concesion. Desde T-139 (opcion c de RFC-0004) ni root se salta la
+    // concesion: el padre root repite las de puertos y tambien recibe EPERM
+    // (la concesion que la consola le da a test_posix es la de ENTRADA, no la
+    // de puertos). IRQ 7 y el puerto 0x80 (diagnostico POST) no los usa
+    // nadie: probarlos no desvia el teclado ni toca un dispositivo.
     {
         use portix_rt::syscall as sc;
         let h = sc::sys_fork();
@@ -660,15 +661,18 @@ pub(crate) fn run() -> (u64, [u8; 128]) {
             let c = portix_rt::syscall!(17u64, 0u64, 0u64, 1u64, sector.as_mut_ptr() as u64) as i64;
             (a, b, c)
         };
-        // Con root, MMAP_DEVICE sigue validando los argumentos: -EINVAL.
+        // Desde T-139 la concesion va antes que la validacion de argumentos:
+        // root sin concesion recibe EPERM (-1) en MMAP_DEVICE aunque los
+        // argumentos sean malos. La validacion EINVAL de los argumentos la
+        // cubre la TEST 5032 via GRANT_DEVICE (por tipo y longitud).
         let root_args = [portix_rt::syscall::sys_mmap_device(0, 4096),
                          portix_rt::syscall::sys_mmap_device(0x1000, 0),
                          portix_rt::syscall::sys_mmap_device(0x1000, 0x200_0000)];
-        let args_ok = root_args.iter().all(|&r| r == -22);
-        if euid == 0 && failures == 0 && root_high == 0 && root_low == 0 && root_blk == -38 && args_ok {
-            println!("[TEST 4943] llamadas de hardware cerradas: sin root EPERM en REG_IRQ, IOPORT, IOREAD, IOWRITE y MMAP_DEVICE; BLOCK_READ retirada (ENOSYS); root registra un puerto");
+        let args_ok = root_args.iter().all(|&r| r == -1);
+        if euid == 0 && failures == 0 && root_high == -1 && root_low == -1 && root_blk == -38 && args_ok {
+            println!("[TEST 4943] llamadas de hardware cerradas: sin concesion EPERM en REG_IRQ, IOPORT, IOREAD, IOWRITE y MMAP_DEVICE (root incluido); BLOCK_READ retirada (ENOSYS)");
         } else {
-            println!("[TEST 4943] FAIL: llamadas de hardware abiertas: euid={} failures_child=0x{:x} (1 block_read, 2 reg_irq, 4 ioport, 8 ioread, 16 iowrite, 32 mmap_device) root: ioport alta={} baja={} block_read={} mmap_device con argumentos malos={:?}",
+            println!("[TEST 4943] FAIL: llamadas de hardware abiertas: euid={} failures_child=0x{:x} (1 block_read, 2 reg_irq, 4 ioport, 8 ioread, 16 iowrite, 32 mmap_device) root sin concesion: ioport alta={} baja={} block_read={} mmap_device={:?}",
                 euid, failures, root_high, root_low, root_blk, root_args);
         }
     }

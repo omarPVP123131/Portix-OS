@@ -33,7 +33,7 @@ POSIX_CHECKS_5 = [
         ("[TEST 4940] virtio-console: la consola del nucleo sale por virtio agrupada por linea", "TEST 4940: consola por virtio-console agrupada por linea"),
         ("[TEST 4941] volcado diferido: sin fsync los datos esperan en memoria", "TEST 4941: volcado diferido de ext2 (Dirty, diskstats, dirty_expire)"),
         ("[TEST 4942] /proc sin nodos inventados: ebpf, portix_dfs y release dan ENOENT", "TEST 4942: /proc sin nodos inventados (T-097)"),
-        ("[TEST 4943] llamadas de hardware cerradas: sin root EPERM", "TEST 4943: llamadas nativas de hardware solo para root; BLOCK_READ retirada (T-056)"),
+        ("[TEST 4943] llamadas de hardware cerradas: sin concesion EPERM", "TEST 4943: llamadas nativas de hardware solo con concesion, ni root sin ella; BLOCK_READ retirada (T-139)"),
         ("[TEST 4944] cambiar la hora es de root", "TEST 4944: settimeofday/clock_settime reales y solo root, EINVAL con zona horaria o antes del monotono (T-103)"),
         ("[TEST 4945] planificacion honesta", "TEST 4945: solo SCHED_OTHER; tiempo real EPERM; nice real por sched_setattr (T-103)"),
         ("[TEST 4946] statmount y listmount reales", "TEST 4946: statmount/listmount sobre la tabla de montajes real (T-103)"),
@@ -133,5 +133,6 @@ POSIX_CHECKS_5 = [
         ("TEST 4907] MAP_FIXED verificado", "TEST 4907: MAP_FIXED sustituye a cero y exige alineacion (T1b)"),
         ("TEST 4908] pista mmap sobre region ocupada verificada", "TEST 4908: pista mmap ocupada -> otra direccion (T1b)"),
 
+        ("[TEST 5032] concesion de dispositivo: el concedido usa solo lo concedido", "TEST 5032: GRANT_DEVICE/REVOKE_DEVICE, concesion explicita por proceso y ni root sin ella (T-139)"),
         ("ALL POSIX TESTS COMPLETED SUCCESSFULLY", "Full POSIX Test Suite Overall"),
 ]

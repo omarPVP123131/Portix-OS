@@ -695,6 +695,40 @@ fn try_run_binary(t: &mut Terminal, cmd: &[u8], _args: &[u8]) -> bool {
             let l = t.cwd_len.min(p.cwd.len());
             p.cwd[..l].copy_from_slice(&t.cwd[..l]);
             p.cwd_len = l;
+            // [T-139, RFC-0004] La consola es el supervisor interactivo: concede
+            // a lo que lanza lo que su función necesita. Al escritorio que ella
+            // misma abre por consola (la orden `desktop` y la sección Store) le
+            // concede la pantalla (MMIO del framebuffer) y la entrada; a sus dos
+            // herramientas interactivas (portix-bench y test_posix) el
+            // dispositivo de entrada. El resto corre sin concesión: la TEST 4966
+            // exige que un hijo a uid 1001 siga sin entrada, y root administra
+            // el resto del hardware con GRANT_DEVICE.
+            if p.dev_grant_n + 2 <= crate::process::types::DEV_GRANT_MAX {
+                if cmd_str == "portix-wm" {
+                    let m = *crate::graphics::driver::framebuffer::FB_MODE.lock();
+                    if m.width > 0 {
+                        let fb_len = ((m.pitch as u64) * (m.height as u64) + 0xFFF) & !0xFFF;
+                        let len = if fb_len < 0x40_0000 { 0x40_0000 } else { fb_len };
+                        p.dev_grants[p.dev_grant_n] = crate::process::types::DevGrant {
+                            kind: crate::process::types::DEV_KIND_MMIO,
+                            base: m.phys,
+                            len,
+                        };
+                        p.dev_grant_n += 1;
+                    }
+                }
+                if cmd_str == "portix-wm"
+                    || cmd_str == "portix-bench"
+                    || cmd_str == "test_posix"
+                {
+                    p.dev_grants[p.dev_grant_n] = crate::process::types::DevGrant {
+                        kind: crate::process::types::DEV_KIND_INPUT,
+                        base: 0,
+                        len: 0,
+                    };
+                    p.dev_grant_n += 1;
+                }
+            }
         });
         t.write_line(&alloc::format!("  [RUN] Ejecutando PID {} en Ring 3...", pid), LineColor::Success);
         crate::process::set_current(pid);

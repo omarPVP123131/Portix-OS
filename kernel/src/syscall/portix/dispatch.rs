@@ -59,6 +59,10 @@ fn syscall_dispatch_core(
         SYS_IOREAD     => SyscallResult(sys_ioread(a1 as u16) as u64, 0),
         SYS_IOWRITE    => SyscallResult(sys_iowrite(a1 as u16, a2 as u8) as u64, 0),
         SYS_MMAP_DEVICE => SyscallResult(sys_mmap_device(a1 as usize, a2 as usize) as u64, 0),
+        // [T-139, RFC-0004] La concesión explícita: root administra, los
+        // drivers de Ring 3 (T-008) son los concedidos.
+        SYS_GRANT_DEVICE  => SyscallResult(sys_grant_device(a1, a2 as u8, a3, a4) as u64, 0),
+        SYS_REVOKE_DEVICE => SyscallResult(sys_revoke_device(a1, a2 as u8, a3, a4) as u64, 0),
         SYS_FORK    => SyscallResult(sys_fork(current_rsp) as u64, 0),
         SYS_WAITPID => {
             let (res, sw) = sys_waitpid(a1 as i64, a2 as usize, a3 as u32, current_rsp);

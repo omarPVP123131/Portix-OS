@@ -354,7 +354,7 @@ class ShellSuiteMixin:
         self.execute_and_verify("run abi-linux", "[LINUX-ABI-PASS]", "ABI Linux: 7/7 llamadas (incl. 999 -> ENOSYS) desde Ring 3", timeout=10.0)
         # [T-056, RFC-0004] Un nativo sin privilegios no llega al hardware (T-283: antes lo
         # probaba `abi-linux privileged`; un binario de Linux ya no llega a int 0x80 en strict).
-        self.execute_and_verify("run abi-portix privileged", "[PORTIX-ABI-HW-PASS]", "ABI nativa: sin root, EPERM en las llamadas de hardware (T-056)", timeout=10.0)
+        self.execute_and_verify("run abi-portix privileged", "[PORTIX-ABI-HW-PASS]", "ABI nativa: sin concesion, EPERM en las llamadas de hardware (T-139)", timeout=10.0)
         self.execute_and_verify("run abi-linux clock", "[LINUX-ABI-CLOCK-PASS]", "ABI Linux: sin root, EPERM en settimeofday (164) y clock_settime (227) (T-103)", timeout=10.0); random_check.run(self); border_check.run(self)  # [T-059] CSPRNG (3); [T-058] frontera de ABI (3)
         self.execute_and_verify("cat /proc/abi", "Untranslated syscalls seen : 999", "ABI Linux: fallback medido en /proc/abi (999 contabilizado)", timeout=10.0)
         # [2.2.0] vDSO (AT_SYSINFO_EHDR): clock_gettime/gettimeofday/time sin

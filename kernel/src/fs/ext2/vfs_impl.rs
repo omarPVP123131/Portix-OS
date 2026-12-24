@@ -34,6 +34,20 @@ impl FileSystem for Ext2 {
         Some(r)
     }
 
+    /// [T-073] Por inodo (descriptores con la identidad guardada al abrir):
+    /// sin resolver ninguna ruta; lectura simultánea como `read_shared`.
+    fn read_by_ino(&self, ino: u64, offset: u64, buf: &mut [u8]) -> Option<FsResult<usize>> {
+        self.read_ino(ino, offset, buf)
+    }
+
+    fn write_by_ino(&mut self, ino: u64, offset: u64, data: &[u8]) -> Option<FsResult<usize>> {
+        self.write_ino(ino, offset, data)
+    }
+
+    fn metadata_by_ino(&self, ino: u64) -> Option<FsResult<Metadata>> {
+        self.metadata_ino(ino)
+    }
+
     fn write(&mut self, path: &str, offset: u64, data: &[u8]) -> FsResult<usize> {
         let t0 = p_tsc();
         let r = self.in_batch(|s| s.write_batch(path, offset, data));

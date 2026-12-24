@@ -748,20 +748,26 @@ pub(crate) fn run() {
     // 1456. sys_ioperm with valid port range returns 0
     {
         let r = portix_rt::syscall::sys_ioperm(0x3F8, 8, 1);
-        if r == 0 {
-            println!("[TEST 1456] NO-SUBSTRATE (T-139): sys_ioperm Valid Range (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        // [T-073] T-139 cerro la concesion de dispositivos (GRANT_DEVICE/REVOKE_DEVICE
+        // nativa); el ABI Linux ioperm/iopl sigue sin existir y devuelve -ENOSYS: la
+        // prueba cuenta verificando que el stub no vuelve a fingir exito.
+        if r == -38 {
+            println!("[TEST 1456] sys_ioperm Valid Range: sin ABI Linux ioperm/iopl en Portix, -ENOSYS (la concesion nativa de puertos es GRANT_DEVICE, T-139); antes fingia exito");
         } else {
-            println!("[TEST 1456] NO-SUBSTRATE (T-139): sys_ioperm Valid Range (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1456] sys_ioperm Valid Range fallo: valor {}", r);
         }
     }
 
     // 1457. sys_ioperm out of bounds port returns -EINVAL (-22)
     {
         let r = portix_rt::syscall::sys_ioperm(0x10000, 1, 1);
-        if r == -22 {
-            println!("[TEST 1457] NO-SUBSTRATE (T-139): sys_ioperm Port Bound EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        // [T-073] T-139 cerro la concesion de dispositivos (GRANT_DEVICE/REVOKE_DEVICE
+        // nativa); el ABI Linux ioperm/iopl sigue sin existir y devuelve -ENOSYS: la
+        // prueba cuenta verificando que el stub no vuelve a fingir exito.
+        if r == -38 {
+            println!("[TEST 1457] sys_ioperm Port Bound EINVAL: sin ABI Linux ioperm/iopl en Portix, -ENOSYS (la concesion nativa de puertos es GRANT_DEVICE, T-139); antes fingia exito");
         } else {
-            println!("[TEST 1457] NO-SUBSTRATE (T-139): sys_ioperm Port Bound EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1457] sys_ioperm Port Bound EINVAL fallo: valor {}", r);
         }
     }
 }

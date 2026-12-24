@@ -555,9 +555,23 @@ pub(super) fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: proce
     let path = core::str::from_utf8(&info.path[..info.path_len]).map_err(|_| 0)?;
     // [CICLO 51] escritura por el contrato `FileSystem`
     let tam = |p: &str| crate::drivers::storage::vfs::with_fs(p, |fs| fs.metadata(p).map(|m| m.size).unwrap_or(0)).unwrap_or(0);
-    if (info.flags & 0x0400) != 0 {
+    // [T-073] Con identidad guardada al abrir, la talla y la escritura van POR
+    // INODO (sin resolver la ruta); sin ella, por ruta como siempre.
+    let ident = crate::fs::open_file::identity(info.ofd);
+    let tam_ident = |ident: Option<(u64, u64)>| -> u64 {
+        match ident {
+            Some((mid, ino)) => crate::drivers::storage::vfs::metadata_by_mount_id(mid, ino)
+                .map(|r| r.map(|m| m.size).unwrap_or(0)).unwrap_or(0),
+            None => tam(path),
+        }
+    };
+    // [T-073] O_APPEND es un flag de ESTADO de la descripción: lo comparten
+    // dup y fork (POSIX). Sin identidad vale el del descriptor (como siempre).
+    let appenda = crate::fs::open_file::status_flags(info.ofd)
+        .map_or((info.flags & 0x0400) != 0, |f| f & 0x0400 != 0);
+    if appenda {
         // POSIX O_APPEND: Seek to end of file before writing
-        info.pos = tam(path);
+        info.pos = tam_ident(ident);
     }
     // [2.2.0] Directo desde el búfer del usuario, como en `sys_read_ramfile`:
     // antes cada trozo se copiaba a un búfer del núcleo reservado y puesto a
@@ -577,7 +591,11 @@ pub(super) fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: proce
         // El VFS solo lee de `origen`.
         let origin = unsafe { core::slice::from_raw_parts((buf + n) as *const u8, k) };
         let pos = info.pos + n as u64;
-        match crate::drivers::storage::vfs::with_fs(path, |fs| fs.write(path, pos, origin)) {
+        let written = match ident {
+            Some((mid, ino)) => crate::drivers::storage::vfs::write_by_mount_id(mid, ino, pos, origin),
+            None => crate::drivers::storage::vfs::with_fs(path, |fs| fs.write(path, pos, origin)),
+        };
+        match written {
             Some(Ok(w)) => { n += w; if w < k { break; } }
             Some(Err(e)) => { if n > 0 { break; } return Err(e); }
             None => { if n > 0 { break; } return Err(0); }
@@ -585,7 +603,7 @@ pub(super) fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: proce
     }
 
     info.pos += n as u64;
-    info.size = tam(path);
+    info.size = tam_ident(ident);
 
     if let Some(proc) = process::current_process() {
         if let Some(fd_entry) = process::fd_get_mut(proc, fd as usize) {

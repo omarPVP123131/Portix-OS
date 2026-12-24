@@ -8,7 +8,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 use super::{errno, DirEntry, VerifyReport, Metadata, FsResult, FileSystem};
-use crate::drivers::storage::ramfs::RamFs;
+use crate::drivers::storage::ramfs::{RamFs, RAMFS_MAX_FILE};
 
 fn trim_path(path: &str) -> &str {
     let c = path.trim_end_matches('/');
@@ -61,6 +61,70 @@ impl RamFs {
     }
 }
 
+impl RamFs {
+    /// [T-073] Nodo por número de inodo (T-170: estable, no se reutiliza).
+    fn find_ino(&self, ino: u64) -> Option<usize> {
+        self.files.iter().position(|f| f.ino == ino)
+    }
+
+    /// [T-073] Lectura por inodo, sin resolver ninguna ruta. `None`: el inodo
+    /// no está (el llamante cae al camino por ruta). Un inodo no registrado
+    /// (p. ej. borrado) da `ENOENT`.
+    pub fn read_ino(&self, ino: u64, offset: u64, buf: &mut [u8]) -> Option<FsResult<usize>> {
+        let idx = self.find_ino(ino)?;
+        if self.files[idx].is_dir { return Some(Err(errno::EISDIR)); }
+        let data = &self.files[idx].data;
+        let start = offset as usize;
+        if start >= data.len() { return Some(Ok(0)); }
+        let n = buf.len().min(data.len() - start);
+        buf[..n].copy_from_slice(&data[start..start + n]);
+        Some(Ok(n))
+    }
+
+    /// [T-073] Escritura por inodo, sin resolver ninguna ruta.
+    pub fn write_ino(&mut self, ino: u64, offset: u64, data: &[u8]) -> Option<FsResult<usize>> {
+        let idx = self.find_ino(ino)?;
+        if self.files[idx].is_dir { return Some(Err(errno::EISDIR)); }
+        let file = &mut self.files[idx];
+        let start = offset as usize;
+        let Some(end) = start.checked_add(data.len()) else { return Some(Err(errno::ENOSPC)); };
+        if end > file.data.len() {
+            if end > RAMFS_MAX_FILE { return Some(Err(errno::ENOSPC)); }
+            if end > file.data.capacity() {
+                let extra = end - file.data.len();
+                if file.data.try_reserve_exact(extra).is_err() { return Some(Err(errno::ENOSPC)); }
+            }
+            file.data.resize(end, 0);
+        }
+        file.data[start..end].copy_from_slice(data);
+        file.mtime = crate::time::rtc::now_epoch() as u32;
+        file.ctime = file.mtime;
+        // [T-073] La escritura por inodo notifica IN_MODIFY igual que por
+        // ruta: el nombre completo viaja en el propio nodo (la identidad no
+        // lo pierde). Sin watchers, inotify_notify sale enseguida.
+        let mut name_buf = [0u8; 260];
+        let nl = file.name_len.min(name_buf.len());
+        name_buf[..nl].copy_from_slice(&file.name[..nl]);
+        if let Ok(name_str) = core::str::from_utf8(&name_buf[..nl]) {
+            crate::process::inotify_notify(name_str, crate::process::IN_MODIFY);
+        }
+        Some(Ok(data.len()))
+    }
+
+    /// [T-073] Metadatos por inodo, sin resolver ninguna ruta.
+    pub fn metadata_ino(&self, ino: u64) -> Option<FsResult<Metadata>> {
+        let idx = self.find_ino(ino)?;
+        let f = &self.files[idx];
+        let size = if f.is_dir { 4096 } else { f.data.len() as u64 };
+        Some(Ok(Metadata {
+            mode: f.mode, uid: f.uid, gid: f.gid, size, ino: f.ino,
+            nlink: if f.is_dir { 2 } else { 1 },
+            mtime: f.mtime as u64, atime: f.atime as u64, ctime: f.ctime as u64,
+            blocks: (size + 511) / 512,
+        }))
+    }
+}
+
 impl FileSystem for RamFs {
     fn kind(&self) -> &'static str { "ramfs" }
     fn mount_point(&self) -> &str { self.mount_prefix() }
@@ -89,6 +153,20 @@ impl FileSystem for RamFs {
             ctime: f.ctime as u64,
             blocks: (size + 511) / 512,
         })
+    }
+
+    /// [T-073] Operaciones por inodo para los descriptores con identidad
+    /// guardada al abrir: sin resolver ninguna ruta.
+    fn read_by_ino(&self, ino: u64, offset: u64, buf: &mut [u8]) -> Option<FsResult<usize>> {
+        self.read_ino(ino, offset, buf)
+    }
+
+    fn write_by_ino(&mut self, ino: u64, offset: u64, data: &[u8]) -> Option<FsResult<usize>> {
+        self.write_ino(ino, offset, data)
+    }
+
+    fn metadata_by_ino(&self, ino: u64) -> Option<FsResult<Metadata>> {
+        self.metadata_ino(ino)
     }
 
     fn read(&mut self, path: &str, offset: u64, buf: &mut [u8]) -> FsResult<usize> {

@@ -208,6 +208,10 @@ pub(super) fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
                 Some(e) => match &mut e.fd_type {
                     FdType::FsFile(ref mut info) => {
                         info.flags = arg as u32;
+                        // [T-073] Los flags de estado (O_APPEND, O_NONBLOCK)
+                        // son de la descripción abierta: los ven todos los
+                        // descriptores que la comparten (dup/fork), como POSIX.
+                        crate::fs::open_file::set_status_flags(info.ofd, arg as u32);
                         0
                     }
                     FdType::Device(info) if info.dev_type == process::DeviceType::Drm => {
@@ -245,8 +249,15 @@ pub(super) fn sys_lseek(fd: i32, offset: i64, whence: i32) -> i64 {
     match &mut entry.fd_type {
         process::FdType::FsFile(ref mut info) => {
             let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("");
-            if let Some(actual_sz) = crate::drivers::storage::vfs::tam_fs(path_str) {
-                info.size = actual_sz as u64;
+            // [T-073] Con identidad guardada al abrir, la talla va POR INODO
+            // (sin resolver la ruta); borrado abierto, la última conocida.
+            let size_ino = crate::fs::open_file::identity(info.ofd)
+                .and_then(|(mid, ino)| crate::drivers::storage::vfs::metadata_by_mount_id(mid, ino));
+            match size_ino {
+                Some(Ok(m)) => { info.size = m.size; }
+                _ => if let Some(actual_sz) = crate::drivers::storage::vfs::tam_fs(path_str) {
+                    info.size = actual_sz as u64;
+                },
             }
             let new_pos = match whence {
                 0 => offset,

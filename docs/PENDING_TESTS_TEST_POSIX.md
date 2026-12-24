@@ -1,11 +1,11 @@
 # Pruebas de `/bin/test_posix` fuera del cómputo (segunda pasada de credibilidad, ciclo 47)
 
-Total fuera del cómputo: **574** (2.2.0, T-105 lote 6, escritorio, Wayland, audio, consola y el resto: de las 88 `PENDING` que quedaban, 71 se borran y 17 pasan a dos pruebas que cuentan (TEST 5023, una ventana wl_shm real en `portix-wl`; TEST 5024, `execve` rechaza cabeceras ELF malas); recuento del runner: NO-SUBSTRATE 574; el listado conserva 2718, que solo imprime `PENDING` si falta glibc) (2.2.0, total anterior **662**: T-105 lote 5, ELF dinámico, Python, discos, arranque, controladores, SMP y A/B: de 149 `PENDING`, 143 se borran, 2718 se queda (cuenta con glibc instalada; el listado la incluye porque imprime `PENDING` si falta), 1 pasa a contar en `test_posix` y 4 pasan a comprobaciones del runner; recuento del runner: PENDING 88, NO-SUBSTRATE 574, EPOCH-SUMMARY 0) (2.2.0, total anterior **810**: T-105 lote 4, red, DNS, IPv6 y criptografía: de 79 `PENDING`, 75 se borran, 1 pasa a contar en `test_posix` y 3 pasan a comprobaciones del runner; recuento del runner: PENDING 236, NO-SUBSTRATE 574, EPOCH-SUMMARY 0) (2.2.0, total anterior **889**: T-105 lote 2, herramientas y shell: de 166 `PENDING`, 139 se borran, 23 pasan a contar en `test_posix` y 4 pasan a comprobaciones de `make` en el runner; recuento del runner: PENDING 315, NO-SUBSTRATE 574, EPOCH-SUMMARY 0) (2.2.0, total anterior **1055**: T-105 lote 3, llamadas al sistema: de 91 `PENDING`, 81 se borran y 10 pasan a contar; recuento del runner: PENDING 481, NO-SUBSTRATE 574, EPOCH-SUMMARY 0) (2.2.0, total anterior **1146**: T-105 lote 1: se borran los 219 `EPOCH-SUMMARY` y 826 `PENDING` vagas o de cosas que Portix no tiene; recuento del runner: PENDING 572, NO-SUBSTRATE 574, EPOCH-SUMMARY 0; la tabla de destino de cada una está en [`docs/evidencias/t105/destino.md`](evidencias/t105/destino.md)) (2.2.0, total anterior **2191**: 2.2.0, T-209: 3367 `PENDING` pasa a contar con los discos NVMe del registro; recuento del runner: PENDING 1398, NO-SUBSTRATE 574, EPOCH-SUMMARY 219) (2.2.0, T-185: 4052 `PENDING` y 4053 y 4054 `NO-SUBSTRATE` de T-125 pasan a contar con el dispositivo DRM; recuento del runner: PENDING 1399, NO-SUBSTRATE 574, EPOCH-SUMMARY 219) (2.2.0, tras T-154: 7 de las retiradas vuelven con dueño, 6 `NO-SUBSTRATE` y 1 `PENDING`; recuento del runner: PENDING 1400, NO-SUBSTRATE 576, EPOCH-SUMMARY 219) (2.2.0, T-154: 276 menos al retirar las `NO-SUBSTRATE` genéricas que ningún ticket del plan recoge, y 21 pasan a `PENDING` porque el sustrato existe; recuento del runner: PENDING 1399, NO-SUBSTRATE 570, EPOCH-SUMMARY 219) (2.2.0: 6 menos al retirar los dispositivos loop, T-098; 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDING 1378, NO-SUBSTRATE 867, EPOCH-SUMMARY 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDING 1384, NO-SUBSTRATE 879, EPOCH-SUMMARY 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `NO-SUBSTRATE`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
+Total fuera del cómputo: **556** (T-073, 2026-12-24: los 18 `NO-SUBSTRATE` de `ioperm`/`iopl` que citaban T-139 pasan a contar verificando el `-ENOSYS` del stub; el ABI Linux `ioperm`/`iopl` no existe y la concesión nativa de puertos es `GRANT_DEVICE`; el total que cuenta sube a 3325 con TEST 5033) (2.2.0, T-105 lote 6, escritorio, Wayland, audio, consola y el resto: de las 88 `PENDING` que quedaban, 71 se borran y 17 pasan a dos pruebas que cuentan (TEST 5023, una ventana wl_shm real en `portix-wl`; TEST 5024, `execve` rechaza cabeceras ELF malas); recuento del runner: NO-SUBSTRATE 574; el listado conserva 2718, que solo imprime `PENDING` si falta glibc) (2.2.0, total anterior **662**: T-105 lote 5, ELF dinámico, Python, discos, arranque, controladores, SMP y A/B: de 149 `PENDING`, 143 se borran, 2718 se queda (cuenta con glibc instalada; el listado la incluye porque imprime `PENDING` si falta), 1 pasa a contar en `test_posix` y 4 pasan a comprobaciones del runner; recuento del runner: PENDING 88, NO-SUBSTRATE 574, EPOCH-SUMMARY 0) (2.2.0, total anterior **810**: T-105 lote 4, red, DNS, IPv6 y criptografía: de 79 `PENDING`, 75 se borran, 1 pasa a contar en `test_posix` y 3 pasan a comprobaciones del runner; recuento del runner: PENDING 236, NO-SUBSTRATE 574, EPOCH-SUMMARY 0) (2.2.0, total anterior **889**: T-105 lote 2, herramientas y shell: de 166 `PENDING`, 139 se borran, 23 pasan a contar en `test_posix` y 4 pasan a comprobaciones de `make` en el runner; recuento del runner: PENDING 315, NO-SUBSTRATE 574, EPOCH-SUMMARY 0) (2.2.0, total anterior **1055**: T-105 lote 3, llamadas al sistema: de 91 `PENDING`, 81 se borran y 10 pasan a contar; recuento del runner: PENDING 481, NO-SUBSTRATE 574, EPOCH-SUMMARY 0) (2.2.0, total anterior **1146**: T-105 lote 1: se borran los 219 `EPOCH-SUMMARY` y 826 `PENDING` vagas o de cosas que Portix no tiene; recuento del runner: PENDING 572, NO-SUBSTRATE 574, EPOCH-SUMMARY 0; la tabla de destino de cada una está en [`docs/evidencias/t105/destino.md`](evidencias/t105/destino.md)) (2.2.0, total anterior **2191**: 2.2.0, T-209: 3367 `PENDING` pasa a contar con los discos NVMe del registro; recuento del runner: PENDING 1398, NO-SUBSTRATE 574, EPOCH-SUMMARY 219) (2.2.0, T-185: 4052 `PENDING` y 4053 y 4054 `NO-SUBSTRATE` de T-125 pasan a contar con el dispositivo DRM; recuento del runner: PENDING 1399, NO-SUBSTRATE 574, EPOCH-SUMMARY 219) (2.2.0, tras T-154: 7 de las retiradas vuelven con dueño, 6 `NO-SUBSTRATE` y 1 `PENDING`; recuento del runner: PENDING 1400, NO-SUBSTRATE 576, EPOCH-SUMMARY 219) (2.2.0, T-154: 276 menos al retirar las `NO-SUBSTRATE` genéricas que ningún ticket del plan recoge, y 21 pasan a `PENDING` porque el sustrato existe; recuento del runner: PENDING 1399, NO-SUBSTRATE 570, EPOCH-SUMMARY 219) (2.2.0: 6 menos al retirar los dispositivos loop, T-098; 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDING 1378, NO-SUBSTRATE 867, EPOCH-SUMMARY 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDING 1384, NO-SUBSTRATE 879, EPOCH-SUMMARY 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `NO-SUBSTRATE`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
 
 | Categoría | Cantidad | Significado |
 |---|---|---|
 | `PENDING` | 0 | T-105 las trió todas: cada una se convirtió en una prueba que puede fallar o se borró (destino de cada una en [`docs/evidencias/t105/destino.md`](evidencias/t105/destino.md)). Solo 2718 puede imprimirlo, si falta glibc. |
-| `NO-SUBSTRATE` | 574 | Falta en Portix el subsistema que comprueban. **No verificables** hasta que llegue. Cada una lleva en el mensaje el ticket que lo traerá (`NO-SUBSTRATE (T-NNN):`); `scripts/check_no_substrate.py` falla si falta, si el ticket no existe o si ya está Hecho (T-154). |
+| `NO-SUBSTRATE` | 556 | Falta en Portix el subsistema que comprueban. **No verificables** hasta que llegue. Cada una lleva en el mensaje el ticket que lo traerá (`NO-SUBSTRATE (T-NNN):`); `scripts/check_no_substrate.py` falla si falta, si el ticket no existe o si ya está Hecho (T-154). |
 | `EPOCH-SUMMARY` | 0 | Bloques «Grand Master/Epoch» sin prueba propia. Los 219 se borraron en T-105; el avance de una época lo certifican sus pruebas individuales. |
 
 ## Convertidas en pruebas reales en el ciclo 47 (18)
@@ -237,6 +237,14 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 5. **`/bin/cat` no leía stdin**: sin argumentos o con `-` copia fd 0 → fd 1 (imprescindible para `a | cat`).
 6. **`rename` entre ramfs y FAT32** no devolvía `EXDEV`.
 
+## T-073 (2026-12-24): los 18 de `ioperm`/`iopl` pasan a contar
+
+T-139 cerró la concesión de dispositivos con `GRANT_DEVICE`/`REVOKE_DEVICE` nativos; el ABI Linux
+`ioperm`/`iopl` sigue sin existir y su stub devuelve `-ENOSYS`. Las 18 pruebas `NO-SUBSTRATE` que
+citaban T-139 pasan a contar verificando ese `-ENOSYS`: si el stub vuelve a fingir éxito, fallan.
+El total que cuenta sube de 3306 a 3325 (incluye TEST 5033, el de T-073) y el cómputo fuera de él
+baja de 574 a 556. Su destino fila a fila está en [`docs/evidencias/t073/destino_ioperm.md`](evidencias/t073/destino_ioperm.md).
+
 ## T-154 (2.2.0): cada `NO-SUBSTRATE` con su ticket
 
 Antes de T-154 había 867 pruebas `NO-SUBSTRATE` sin dueño. Eran dos clases distintas:
@@ -257,7 +265,6 @@ Antes de T-154 había 867 pruebas `NO-SUBSTRATE` sin dueño. Eran dos clases dis
 | T-130 | VM de nivel 2 (VMX/SVM, VMCS, interfaz tipo KVM) | 31 |
 | T-200 | eBPF y `perf_event_open` | 30 |
 | T-198 | cuotas y FUSE | 21 |
-| T-139 | concesión de puertos (`ioperm`, `iopl`) | 18 |
 | T-125 | DRM/KMS (virtio-gpu 2D, conectores, `/sys/class/drm`) | 15 |
 | T-168 | `setdomainname` en la capa de Linux | 12 |
 | T-006 | Wayland en `portix-wm` (XWayland, varios asientos) | 3 |
@@ -267,7 +274,7 @@ Antes de T-154 había 867 pruebas `NO-SUBSTRATE` sin dueño. Eran dos clases dis
 | T-203 | USB: xHCI con un dispositivo conectado y HID | 3 |
 | T-155 | prioridades en el planificador (nice, herencia de prioridad) | 2 |
 | T-204 | páginas gigantes para procesos (THP, `MAP_HUGETLB`) | 2 |
-| **Total** | | **574** |
+| **Total** | | **556** |
 
 El total certificado no cambia (3143): ninguna de estas pruebas contaba.
 
@@ -424,11 +431,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDING`
 | 733 | `NO-SUBSTRATE` (T-199) | etapa 2c: sys_swapon | swapon Negative Flags EINVAL |
 | 734 | `NO-SUBSTRATE` (T-199) | etapa 2c: sys_swapoff | swapoff Validation |
 | 735 | `NO-SUBSTRATE` (T-199) | etapa 2c: sys_swapoff | swapoff Null Path EFAULT |
-| 736 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_ioperm | ioperm Port Permissions |
-| 737 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_ioperm | ioperm Out-of-Range EINVAL |
-| 738 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_ioperm | ioperm Invalid Turn_on EINVAL |
-| 739 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_iopl | iopl Level Switching |
-| 740 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_iopl | iopl Level>3 EINVAL |
 | 741 | `NO-SUBSTRATE` (T-202) | etapa 2c: sys_userfaultfd | userfaultfd Creation |
 | 742 | `NO-SUBSTRATE` (T-202) | etapa 2c: sys_userfaultfd | userfaultfd Invalid Flags EINVAL |
 | 743 | `NO-SUBSTRATE` (T-202) | etapa 2c: sys_userfaultfd | userfaultfd Close Cleanup |
@@ -506,7 +508,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDING`
 | 1119 | `NO-SUBSTRATE` (T-195) | etapa 2c: sys_io_uring_register | sys_io_uring_register EBADF |
 | 1120 | `NO-SUBSTRATE` (T-195) | etapa 2c: sys_io_uring_enter, sys_io_uring_setup | sys_io_uring_enter Submission Accounting |
 | 1121 | `NO-SUBSTRATE` (T-199) | etapa 2c: sys_swapon, sys_swapoff | sys_swapon & swapoff Null EFAULT |
-| 1122 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_ioperm, sys_iopl | sys_ioperm & sys_iopl Safe Stubs |
 | 1123 | `NO-SUBSTRATE` (T-199) | etapa 2c: sys_kexec_load | sys_kexec_load Invalid Flags EINVAL |
 | 1124 | `NO-SUBSTRATE` (T-198) | etapa 2c: sys_quotactl_fd | sys_quotactl_fd EBADF |
 | 1128 | `NO-SUBSTRATE` (T-199) | etapa 2c: sys_adjtimex, sys_clock_adjtime | adjtimex & clock_adjtime Null EFAULT |
@@ -535,11 +536,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDING`
 | 1453 | `NO-SUBSTRATE` (T-199) | etapa 2c: sys_swapon | sys_swapon Neg Flags EINVAL |
 | 1454 | `NO-SUBSTRATE` (T-199) | etapa 2c: sys_swapoff | sys_swapoff Valid Path |
 | 1455 | `NO-SUBSTRATE` (T-199) | etapa 2c: sys_swapoff | sys_swapoff Bad Path ENOENT |
-| 1456 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_ioperm | sys_ioperm Valid Range |
-| 1457 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_ioperm | sys_ioperm Port Bound EINVAL |
-| 1458 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_ioperm | sys_ioperm TurnOn EINVAL |
-| 1459 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_iopl | sys_iopl Valid Level |
-| 1460 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_iopl | sys_iopl Bad Level EINVAL |
 | 1461 | `NO-SUBSTRATE` (T-202) | etapa 2c: sys_userfaultfd | sys_userfaultfd Creation |
 | 1462 | `NO-SUBSTRATE` (T-202) | etapa 2c: sys_userfaultfd | sys_userfaultfd Flags EINVAL |
 | 1478 | `NO-SUBSTRATE` (T-197) | etapa 2c: sys_fanotify_init | sys_fanotify_init Creation |
@@ -622,13 +618,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDING`
 | 1756 | `NO-SUBSTRATE` (T-199) | etapa 2c: sys_swapon | swapon Nonexistent ENOENT |
 | 1757 | `NO-SUBSTRATE` (T-199) | etapa 2c: sys_swapon | swapon Neg Flags EINVAL |
 | 1758 | `NO-SUBSTRATE` (T-199) | etapa 2c: sys_swapoff | swapoff Nonexistent ENOENT |
-| 1759 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_ioperm | ioperm Valid Port Range |
-| 1760 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_ioperm | ioperm Excess Port EINVAL |
-| 1761 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_ioperm | ioperm Bad Turn_On EINVAL |
-| 1762 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_iopl | iopl Level 0 |
-| 1763 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_iopl | iopl Level 3 |
-| 1764 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_iopl | iopl Neg Level EINVAL |
-| 1765 | `NO-SUBSTRATE` (T-139) | etapa 2c: sys_iopl | iopl Excess Level EINVAL |
 | 1766 | `NO-SUBSTRATE` (T-202) | etapa 2c: sys_userfaultfd | userfaultfd Valid Alloc |
 | 1767 | `NO-SUBSTRATE` (T-202) | etapa 2c: sys_userfaultfd | userfaultfd Bad Flags EINVAL |
 | 1768 | `NO-SUBSTRATE` (T-202) | etapa 2c: sys_userfaultfd | close userfaultfd Cleanup |

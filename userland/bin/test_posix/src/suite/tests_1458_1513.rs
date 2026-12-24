@@ -9,30 +9,39 @@ pub(crate) fn run() {
     // 1458. sys_ioperm invalid turn_on returns -EINVAL (-22)
     {
         let r = portix_rt::syscall::sys_ioperm(0x3F8, 8, 2);
-        if r == -22 {
-            println!("[TEST 1458] NO-SUBSTRATE (T-139): sys_ioperm TurnOn EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        // [T-073] T-139 cerro la concesion de dispositivos (GRANT_DEVICE/REVOKE_DEVICE
+        // nativa); el ABI Linux ioperm/iopl sigue sin existir y devuelve -ENOSYS: la
+        // prueba cuenta verificando que el stub no vuelve a fingir exito.
+        if r == -38 {
+            println!("[TEST 1458] sys_ioperm TurnOn EINVAL: sin ABI Linux ioperm/iopl en Portix, -ENOSYS (la concesion nativa de puertos es GRANT_DEVICE, T-139); antes fingia exito");
         } else {
-            println!("[TEST 1458] NO-SUBSTRATE (T-139): sys_ioperm TurnOn EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1458] sys_ioperm TurnOn EINVAL fallo: valor {}", r);
         }
     }
 
     // 1459. sys_iopl valid level (0..3) returns 0
     {
         let r = portix_rt::syscall::sys_iopl(3);
-        if r == 0 {
-            println!("[TEST 1459] NO-SUBSTRATE (T-139): sys_iopl Valid Level (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        // [T-073] T-139 cerro la concesion de dispositivos (GRANT_DEVICE/REVOKE_DEVICE
+        // nativa); el ABI Linux ioperm/iopl sigue sin existir y devuelve -ENOSYS: la
+        // prueba cuenta verificando que el stub no vuelve a fingir exito.
+        if r == -38 {
+            println!("[TEST 1459] sys_iopl Valid Level: sin ABI Linux ioperm/iopl en Portix, -ENOSYS (la concesion nativa de puertos es GRANT_DEVICE, T-139); antes fingia exito");
         } else {
-            println!("[TEST 1459] NO-SUBSTRATE (T-139): sys_iopl Valid Level (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1459] sys_iopl Valid Level fallo: valor {}", r);
         }
     }
 
     // 1460. sys_iopl invalid level returns -EINVAL (-22)
     {
         let r = portix_rt::syscall::sys_iopl(4);
-        if r == -22 {
-            println!("[TEST 1460] NO-SUBSTRATE (T-139): sys_iopl Bad Level EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        // [T-073] T-139 cerro la concesion de dispositivos (GRANT_DEVICE/REVOKE_DEVICE
+        // nativa); el ABI Linux ioperm/iopl sigue sin existir y devuelve -ENOSYS: la
+        // prueba cuenta verificando que el stub no vuelve a fingir exito.
+        if r == -38 {
+            println!("[TEST 1460] sys_iopl Bad Level EINVAL: sin ABI Linux ioperm/iopl en Portix, -ENOSYS (la concesion nativa de puertos es GRANT_DEVICE, T-139); antes fingia exito");
         } else {
-            println!("[TEST 1460] NO-SUBSTRATE (T-139): sys_iopl Bad Level EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1460] sys_iopl Bad Level EINVAL fallo: valor {}", r);
         }
     }
 

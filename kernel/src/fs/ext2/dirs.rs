@@ -342,6 +342,19 @@ impl Ext2 {
         }
     }
 
+    /// [T-073] Metadatos por número de inodo, sin resolver ninguna ruta (los
+    /// descriptores con identidad guardada al abrir). `None`: el número no
+    /// cabe en ext2. Un inodo liberado da `ENOENT` (defensa de `resolve`).
+    pub fn metadata_ino(&self, ino_num: u64) -> Option<FsResult<Metadata>> {
+        if ino_num == 0 || ino_num > u32::MAX as u64 { return None; }
+        match self.read_inode(ino_num as u32) {
+            Ok(ino) if ino.links_count > 0 && ino.mode != 0 =>
+                Some(Ok(self.metadata_of(ino_num as u32, &ino))),
+            Ok(_) => Some(Err(errno::ENOENT)),
+            Err(e) => Some(Err(e)),
+        }
+    }
+
     /// Libera el contenido y el inodo (cuando el contador de enlaces llega a 0).
     pub(super) fn destroy_inode(&mut self, num: u32, ino: &mut Inode) -> FsResult<()> {
         let is_dir = ino.is_dir();

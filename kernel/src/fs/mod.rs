@@ -116,6 +116,14 @@ pub trait FileSystem: Send {
     /// [2.2.0] `read` con `&self`, para sistemas con `concurrent_metadata`
     /// cuya lectura sólo toca cachés con cerrojo propio. `None`: no lo admite.
     fn read_shared(&self, _path: &str, _offset: u64, _buf: &mut [u8]) -> Option<FsResult<usize>> { None }
+    /// [T-073, RFC-0008] Operaciones POR INODO para ficheros ya abiertos: el
+    /// descriptor guardó la identidad (montaje, inodo) al abrir y `read`/
+    /// `write`/`fstat` la usan directamente, sin resolver la ruta otra vez.
+    /// `None`: el sistema no las admite (el llamante cae al camino por ruta).
+    /// Un inodo con `nlink == 0` (borrado mientras estaba abierto) da `ENOENT`.
+    fn read_by_ino(&self, _ino: u64, _offset: u64, _buf: &mut [u8]) -> Option<FsResult<usize>> { None }
+    fn write_by_ino(&mut self, _ino: u64, _offset: u64, _data: &[u8]) -> Option<FsResult<usize>> { None }
+    fn metadata_by_ino(&self, _ino: u64) -> Option<FsResult<Metadata>> { None }
     fn write(&mut self, path: &str, offset: u64, data: &[u8]) -> FsResult<usize>;
     fn create(&mut self, path: &str, mode: u32) -> FsResult<()>;
     fn truncate(&mut self, path: &str, length: u64) -> FsResult<()>;
@@ -181,3 +189,4 @@ pub trait FileSystem: Send {
 pub mod ramfs_adapter;
 pub mod ext2;
 pub mod fat_adapter;
+pub mod open_file;

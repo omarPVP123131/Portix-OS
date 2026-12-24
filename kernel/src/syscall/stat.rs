@@ -274,8 +274,14 @@ pub(super) fn fstat_inner(fd: i32) -> Result<Stat, i32> {
         }
         process::FdType::FsFile(info) => {
             let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("");
+            // [T-073] Con identidad guardada al abrir, los metadatos van POR
+            // INODO (sin resolver la ruta). Borrado abierto: como siempre.
+            let meta_ino = crate::fs::open_file::identity(info.ofd)
+                .and_then(|(mid, ino)| crate::drivers::storage::vfs::metadata_by_mount_id(mid, ino));
             // [T-001] fstat por el contrato: inodo, nlink y bloques reales (no inventados).
-            if let Some(Ok(m)) = crate::drivers::storage::vfs::with_fs(path_str, |fs| fs.metadata(path_str)) {
+            if let Some(Ok(m)) = meta_ino {
+                stat_from_metadata(&mut st, path_str, &m);
+            } else if let Some(Ok(m)) = crate::drivers::storage::vfs::with_fs(path_str, |fs| fs.metadata(path_str)) {
                 stat_from_metadata(&mut st, path_str, &m);
             } else if let Some((mode, uid, gid, sz, is_dir, _is_symlink)) = crate::drivers::storage::vfs::meta_fs(path_str) {
                 st.st_mode = mode;

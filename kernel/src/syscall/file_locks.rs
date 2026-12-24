@@ -444,8 +444,14 @@ pub fn release_ofd(ofd: u32) {
     if ofd == 0 { return; }
     {
         let mut t = POSITIONS.lock();
-        let outside = match t.get_mut(&ofd) { Some(e) => { e.1 = e.1.saturating_sub(1); e.1 == 0 } None => false };
-        if outside { t.remove(&ofd); }
+        let last_ref = match t.get_mut(&ofd) { Some(e) => { e.1 = e.1.saturating_sub(1); e.1 == 0 } None => false };
+        if last_ref {
+            t.remove(&ofd);
+            // [T-073] Con la última referencia también se olvida la identidad
+            // de la descripción (el cerrojo de POSITIONS no se retiene: OFDS
+            // es otro).
+            crate::fs::open_file::release(ofd);
+        }
     }
     if !ANY_LOCKS.load(Ordering::Relaxed) { return; }
     let mut t = TABLE.lock();

@@ -261,10 +261,13 @@ pub(crate) fn run(my_pid: u64) {
     {
         let r_perm = portix_rt::syscall::sys_ioperm(0x3f8, 8, 1);
         let r_iopl = portix_rt::syscall::sys_iopl(3);
-        if r_perm == 0 && r_iopl == 0 {
-            println!("[TEST 1122] NO-SUBSTRATE (T-139): sys_ioperm & sys_iopl Safe Stubs (sys_ioperm, sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        // [T-073] T-139 cerro la concesion de dispositivos (GRANT_DEVICE/REVOKE_DEVICE
+        // nativa); el ABI Linux ioperm/iopl sigue sin existir y devuelve -ENOSYS: la
+        // prueba cuenta verificando que el stub no vuelve a fingir exito.
+        if r_perm == -38 && r_iopl == -38 {
+            println!("[TEST 1122] sys_ioperm & sys_iopl Safe Stubs: sin ABI Linux ioperm/iopl en Portix, -ENOSYS (la concesion nativa de puertos es GRANT_DEVICE, T-139); antes fingia exito");
         } else {
-            println!("[TEST 1122] NO-SUBSTRATE (T-139): sys_ioperm & sys_iopl Safe Stubs (sys_ioperm, sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r_perm, r_iopl);
+            println!("[TEST 1122] sys_ioperm & sys_iopl Safe Stubs fallo: valores {} {}", r_perm, r_iopl);
         }
     }
 

@@ -189,6 +189,17 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
     let mut rpath = [0u8; 256];
     rpath[..actual_len].copy_from_slice(&path_buf[..actual_len]);
     let ofd = file_locks::new_ofd();
+    // [T-073, RFC-0008] La identidad del fichero (montaje, inodo) se resuelve
+    // UNA vez al abrir y vive en la descripción: `read`/`write`/`fstat`/`lseek`
+    // dejan de resolver la ruta en cada llamada. Creado con O_CREAT (el `meta`
+    // previo era Err): una resolución más, una vez por `open`.
+    let ino_from_meta = match &meta {
+        Ok(m) => Some(m.ino),
+        Err(_) => vfs::metadata_of(path, true).flatten().and_then(|r| r.ok()).map(|m| m.ino),
+    };
+    if let (Some(mid), Some(ino)) = (vfs::mount_id_of(path), ino_from_meta) {
+        crate::fs::open_file::identify(ofd, flags, mid, ino);
+    }
     let info = process::FsFileInfo {
         ofd,
         path: rpath,
@@ -241,9 +252,21 @@ fn sys_read_ramfile_timed(fd: i32, buf: usize, count: usize, info: &process::FsF
     let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("/tmp/f");
     // [CICLO 51] lectura por el contrato `FileSystem`
     let attempt = crate::arch::bkl::attempt_active();
-    let actual_size = match crate::drivers::storage::vfs::metadata_of(path_str, true) {
-        Some(Some(Ok(m))) => m.size,
-        _ => info.size,
+    // [T-073] Con identidad guardada al abrir, los metadatos y la lectura van
+    // POR INODO: ninguna resolución de ruta. Borrado abierto (ENOENT) o
+    // montaje cambiado: la última talla conocida. Sin identidad, el camino
+    // por ruta de siempre.
+    let ident = crate::fs::open_file::identity(info.ofd);
+    let actual_size = if let Some((mid, ino)) = ident {
+        match crate::drivers::storage::vfs::metadata_by_mount_id(mid, ino) {
+            Some(Ok(m)) => m.size,
+            _ => info.size,
+        }
+    } else {
+        match crate::drivers::storage::vfs::metadata_of(path_str, true) {
+            Some(Some(Ok(m))) => m.size,
+            _ => info.size,
+        }
     };
     // [2.2.0] Un intento abortado no sigue: la posición no debe avanzar dos veces.
     if attempt && crate::arch::bkl::attempt_aborted() { return (-11, 0); }
@@ -277,7 +300,16 @@ fn sys_read_ramfile_timed(fd: i32, buf: usize, count: usize, info: &process::FsF
     let target = unsafe { core::slice::from_raw_parts_mut(buf as *mut u8, to_read) };
     add(&pf::READ_VALIDATE_CYCLES, tsc().wrapping_sub(t1));
 
-    let read_count = crate::drivers::storage::vfs::read_from(path_str, info.pos as u64, target);
+    let read_count = match ident {
+        Some((mid, ino)) => {
+            match crate::drivers::storage::vfs::read_by_mount_id(mid, ino, info.pos as u64, target) {
+                Some(r) => Some(r),
+                // Red de seguridad: el montaje cambió desde el open.
+                None => crate::drivers::storage::vfs::read_from(path_str, info.pos as u64, target),
+            }
+        }
+        None => crate::drivers::storage::vfs::read_from(path_str, info.pos as u64, target),
+    };
     if attempt && crate::arch::bkl::attempt_aborted() { return (-11, 0); }
     let n = match read_count {
         Some(Ok(n)) => n.min(to_read),

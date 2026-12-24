@@ -52,6 +52,13 @@ impl Ext2 {
         let tr = p_tsc();
         let (_num, ino) = self.resolve_read(path)?;
         p_add(&profile::READ_RESOLVE_CYCLES, p_tsc().wrapping_sub(tr));
+        self.read_ino_timed(offset, buf, ino)
+    }
+
+    /// [T-073, RFC-0008] El cuerpo de la lectura con el inodo YA resuelto: lo
+    /// comparten la vía por ruta (`read_timed`) y `read_ino` (descriptores con
+    /// la identidad guardada al abrir, que no vuelven a resolver nada).
+    pub(super) fn read_ino_timed(&self, offset: u64, buf: &mut [u8], ino: Inode) -> FsResult<usize> {
         if ino.is_dir() { return Err(errno::EISDIR); }
         let size = ino.size();
         if offset >= size { return Ok(0); }
@@ -118,5 +125,19 @@ impl Ext2 {
             done += n;
         }
         Ok(done)
+    }
+
+    /// [T-073] Lectura por número de inodo, sin resolver ninguna ruta: la
+    /// identidad la guardó el descriptor al abrir. `None`: el número no cabe
+    /// en ext2 (el llamante cae al camino por ruta). Un inodo liberado
+    /// (borrado mientras estaba abierto) da `ENOENT`, la misma defensa de
+    /// `resolve` (enlaces 0 / modo 0 no se sirven).
+    pub fn read_ino(&self, ino_num: u64, offset: u64, buf: &mut [u8]) -> Option<FsResult<usize>> {
+        if ino_num == 0 || ino_num > u32::MAX as u64 { return None; }
+        match self.read_inode(ino_num as u32) {
+            Ok(ino) if ino.links_count > 0 && ino.mode != 0 => Some(self.read_ino_timed(offset, buf, ino)),
+            Ok(_) => Some(Err(errno::ENOENT)),
+            Err(e) => Some(Err(e)),
+        }
     }
 }

@@ -134,5 +134,6 @@ POSIX_CHECKS_5 = [
         ("TEST 4908] pista mmap sobre region ocupada verificada", "TEST 4908: pista mmap ocupada -> otra direccion (T1b)"),
 
         ("[TEST 5032] concesion de dispositivo: el concedido usa solo lo concedido", "TEST 5032: GRANT_DEVICE/REVOKE_DEVICE, concesion explicita por proceso y ni root sin ella (T-139)"),
+        ("[TEST 5033] descriptor -> fichero abierto -> inodo: tras rename el descriptor sigue leyendo", "TEST 5033: descriptor -> fichero abierto -> inodo; read/write no resuelven la ruta y la posicion y O_APPEND se comparten por dup (T-073)"),
         ("ALL POSIX TESTS COMPLETED SUCCESSFULLY", "Full POSIX Test Suite Overall"),
 ]

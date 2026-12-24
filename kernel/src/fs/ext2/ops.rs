@@ -14,7 +14,26 @@ use super::*;
 /// través de envolturas que abren un lote de escrituras (ver `in_batch`).
 impl Ext2 {
     pub(super) fn write_batch(&mut self, path: &str, offset: u64, data: &[u8]) -> FsResult<usize> {
-        let (num, mut ino) = self.resolve(path)?;
+        let (num, ino) = self.resolve(path)?;
+        self.write_ino_batch(num, ino, offset, data)
+    }
+
+    /// [T-073, RFC-0008] Escritura POR NÚMERO DE INODO, sin resolver ninguna
+    /// ruta: la identidad la guardó el descriptor al abrir. `None`: el número
+    /// no cabe en ext2 (el llamante cae al camino por ruta). Un inodo
+    /// liberado (borrado mientras estaba abierto) da `ENOENT`.
+    pub fn write_ino(&mut self, ino_num: u64, offset: u64, data: &[u8]) -> Option<FsResult<usize>> {
+        if ino_num == 0 || ino_num > u32::MAX as u64 { return None; }
+        if self.read_only { return Some(Err(errno::EROFS)); }
+        Some(self.in_batch(|s| {
+            let ino = s.read_inode(ino_num as u32)?;
+            if ino.links_count == 0 || ino.mode == 0 { return Err(errno::ENOENT); }
+            s.write_ino_batch(ino_num as u32, ino, offset, data)
+        }))
+    }
+
+    /// [T-073] El cuerpo de la escritura con el inodo ya resuelto.
+    pub(super) fn write_ino_batch(&mut self, num: u32, mut ino: Inode, offset: u64, data: &[u8]) -> FsResult<usize> {
         if ino.is_dir() { return Err(errno::EISDIR); }
         if !ino.is_reg() { return Err(errno::EINVAL); }
         let mut done = 0usize;

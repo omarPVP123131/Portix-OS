@@ -86,6 +86,8 @@ pub(super) struct VfsRead(crate::arch::spinlock::RwSpinRead<'static, VfsState>);
 impl VfsRead {
     pub(super) fn resolve_fs(&self, path: &str) -> (FsType, usize) { self.0.resolve_fs(path) }
     fn has_generic(&self, idx: usize) -> bool { self.0.generic_fs[idx].is_some() }
+    /// [T-073] El id estable del montaje `idx` (la identidad de la descripción abierta).
+    fn mount_id(&self, idx: usize) -> Option<u64> { self.0.table.get(idx).map(|m| m.id) }
     fn concurrent(&self, idx: usize) -> Option<&dyn crate::fs::FileSystem> {
         let fs = self.0.generic_fs[idx].as_ref()?;
         if fs.concurrent_metadata() { Some(fs.as_ref()) } else { None }
@@ -207,3 +209,54 @@ pub fn same_fs(a: &str, b: &str) -> Option<bool> {
 // vencido nada (una lectura atómica) y se llama desde los puntos por los que
 // el núcleo pasa siempre: el final de cada syscall, cada espera del núcleo
 // (`wait_hlt_preemptible`) y el bucle ocioso de la consola.
+
+
+// ── [T-073, RFC-0008] Operación por IDENTIDAD (montaje, inodo) ───────────
+//
+// La descripción de fichero abierta (`fs::open_file`) guardó la identidad al
+// abrir; `read`/`write`/`fstat` la usan directamente y NO resuelven la ruta.
+// `None`: el montaje ya no está (o el sistema no opera por inodo) y el
+// llamante cae al camino por ruta de siempre.
+
+/// El id estable del montaje que sirve `path`, si es de un sistema bajo el
+/// contrato (los únicos que pueden dar identidad por inodo).
+pub fn mount_id_of(path: &str) -> Option<u64> {
+    if is_virtual_path(path) { return None; }
+    let g = acquire_vfs_read()?;
+    let (t, idx) = g.resolve_fs(path);
+    if idx == usize::MAX { return None; }
+    if t != FsType::RamFs && !g.has_generic(idx) { return None; }
+    g.mount_id(idx)
+}
+
+/// Índice del montaje con ese id, bajo el cerrojo compartido.
+fn idx_of_mount_id(g: &VfsRead, mount_id: u64) -> Option<usize> {
+    (0..g.0.count).find(|&i| g.0.table[i].id == mount_id && g.0.generic_fs[i].is_some()
+        || g.0.table[i].id == mount_id && g.0.table[i].fs_type == FsType::RamFs)
+}
+
+/// `read` por inodo (cerrojo compartido: lectura simultánea, como `read_from`).
+pub fn read_by_mount_id(mount_id: u64, ino: u64, offset: u64, buf: &mut [u8]) -> Option<crate::fs::FsResult<usize>> {
+    let g = acquire_vfs_read()?;
+    let idx = idx_of_mount_id(&g, mount_id)?;
+    if let Some(fs) = g.0.generic_fs[idx].as_ref() { return fs.read_by_ino(ino, offset, buf); }
+    // ramfs no está en `generic_fs` (es la ranura propia del estado).
+    g.0.ramfs.as_ref()?.read_ino(ino, offset, buf)
+}
+
+/// Metadatos por inodo (cerrojo compartido).
+pub fn metadata_by_mount_id(mount_id: u64, ino: u64) -> Option<crate::fs::FsResult<crate::fs::Metadata>> {
+    let g = acquire_vfs_read()?;
+    let idx = idx_of_mount_id(&g, mount_id)?;
+    if let Some(fs) = g.0.generic_fs[idx].as_ref() { return fs.metadata_by_ino(ino); }
+    g.0.ramfs.as_ref()?.metadata_ino(ino)
+}
+
+/// `write` por inodo (cerrojo exclusivo, como `with_fs`).
+pub fn write_by_mount_id(mount_id: u64, ino: u64, offset: u64, data: &[u8]) -> Option<crate::fs::FsResult<usize>> {
+    let mut g = acquire_vfs()?;
+    let idx = (0..g.count).find(|&i| g.table[i].id == mount_id)?;
+    if let Some(fs) = g.generic_fs[idx].as_mut() { return fs.write_by_ino(ino, offset, data); }
+    if g.table[idx].fs_type != FsType::RamFs { return None; }
+    g.ramfs.as_mut()?.write_ino(ino, offset, data)
+}

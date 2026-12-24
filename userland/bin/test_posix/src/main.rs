@@ -144,6 +144,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     suite::privilege_rules::run();
     suite::linux_permission_rules::run();
     suite::tests_4929_4933::run();
+    suite::open_file_descriptors::run();
     suite::cpu_accounting_and_forks::run(my_pid, cwd_buf);
     suite::tests_0022_0058::run();
     suite::tests_0059_0103::run();

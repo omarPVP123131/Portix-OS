@@ -154,6 +154,17 @@ pub(super) fn key_burst(n: usize) -> i32 {
         println!("[KEYS-FAILURE] fork rc={}", pid);
         return 1;
     }
+    // [T-139] El fork no hereda concesiones: el padre (root, con la entrada que
+    // le concedio la consola) concede la ENTRADA al hijo lector — acto auditado
+    // en la serie con [GRANT] — antes de que llegue la rafaga por la serie.
+    let rc_grant = portix_rt::syscall::sys_grant_device(pid as u64, 3, 0, 0);
+    if rc_grant != 0 {
+        println!("[KEYS-FAILURE] grant input al hijo {} rc={}", pid, rc_grant);
+        let _ = portix_rt::syscall::sys_kill(pid as i32, 9);
+        let mut st: i32 = 0;
+        let _ = sys_waitpid(pid as i32, &mut st as *mut i32, 0);
+        return 1;
+    }
     let mascara: u64 = 0b10;
     let rc_af = portix_rt::syscall::sys_sched_setaffinity(pid, 8, &mascara);
     println!("[KEYS] hijo {} con afinidad CPU 1: rc={}", pid, rc_af);
@@ -260,6 +271,20 @@ pub(super) fn wm_keyboard_with_stdin_reader() -> i32 {
     if wm == 0 {
         sys_execve(path.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
         sys_exit(127);
+    }
+    // [T-139] El WM hijo no hereda concesiones por fork: el padre (root) se las
+    // concede aqui — pantalla (MMIO del framebuffer) y entrada — igual que hace
+    // la consola al lanzar `run portix-wm`; sin ellas el WM aborta (EPERM).
+    if wm > 0 {
+        let mut fb = portix_rt::syscall::FbInfo { phys: 0, width: 0, height: 0, bpp: 0, pitch: 0 };
+        if portix_rt::syscall::sys_fb_info(&mut fb) == 0 {
+            let len = core::cmp::max(0x40_0000u64,
+                ((fb.pitch as u64) * (fb.height as u64) + 0xFFF) & !0xFFF);
+            let rc_mmio = portix_rt::syscall::sys_grant_device(wm as u64, 1, fb.phys, len);
+            if rc_mmio != 0 { println!("[T247] grant mmio al wm rc={}", rc_mmio); }
+        }
+        let rc_input = portix_rt::syscall::sys_grant_device(wm as u64, 3, 0, 0);
+        if rc_input != 0 { println!("[T247] grant input al wm rc={}", rc_input); }
     }
     let mut status: i32 = 0;
     let wm_rc = if wm > 0 {

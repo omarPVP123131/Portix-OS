@@ -202,6 +202,19 @@ pub fn sys_poll_key() -> i64 {
     unsafe { syscall!(SYS_POLL_KEY) as i64 }
 }
 
+/// [T-139] Concesión explícita de un dispositivo a UN proceso (`pid`, 0 = no
+/// valido): kinds 0 ports / 1 mmio / 2 irq / 3 input (base = len = 0). Sólo
+/// root; devuelve 0 o -errno.
+pub fn sys_grant_device(pid: u64, kind: u32, base: u64, len: u64) -> i64 {
+    unsafe { syscall!(SYS_GRANT_DEVICE, pid, kind as u64, base, len) as i64 }
+}
+
+/// [T-139] Retirada de una concesion exacta; devuelve cuantas quito (0 si no
+/// habia) o -errno.
+pub fn sys_revoke_device(pid: u64, kind: u32, base: u64, len: u64) -> i64 {
+    unsafe { syscall!(SYS_REVOKE_DEVICE, pid, kind as u64, base, len) as i64 }
+}
+
 pub fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
     unsafe { syscall!(SYS_FCNTL, fd as u64, cmd as u64, arg as u64) as i64 }
 }

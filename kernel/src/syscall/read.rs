@@ -560,8 +560,14 @@ pub(super) fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: proce
     let ident = crate::fs::open_file::identity(info.ofd);
     let tam_ident = |ident: Option<(u64, u64)>| -> u64 {
         match ident {
-            Some((mid, ino)) => crate::drivers::storage::vfs::metadata_by_mount_id(mid, ino)
-                .map(|r| r.map(|m| m.size).unwrap_or(0)).unwrap_or(0),
+            // [T-073] Sin talla por inodo (FAT32 y demás sin `metadata_by_ino`)
+            // el camino por ruta mide, como siempre; `Some(Err)` da 0, igual que
+            // el `tam(path)` de antes cuando los metadatos fallan.
+            Some((mid, ino)) => match crate::drivers::storage::vfs::metadata_by_mount_id(mid, ino) {
+                Some(Ok(m)) => m.size,
+                Some(Err(_)) => 0,
+                None => tam(path),
+            },
             None => tam(path),
         }
     };
@@ -592,7 +598,14 @@ pub(super) fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: proce
         let origin = unsafe { core::slice::from_raw_parts((buf + n) as *const u8, k) };
         let pos = info.pos + n as u64;
         let written = match ident {
-            Some((mid, ino)) => crate::drivers::storage::vfs::write_by_mount_id(mid, ino, pos, origin),
+            // [T-073] Si el montaje no escribe por inodo (FAT32 de /boot, que es
+            // de solo lectura, y cualquier fs sin `write_by_ino`), se cae al
+            // camino por ruta: conserva el errno exacto del fs (EROFS), no un
+            // EIO «sin errno».
+            Some((mid, ino)) => match crate::drivers::storage::vfs::write_by_mount_id(mid, ino, pos, origin) {
+                Some(r) => Some(r),
+                None => crate::drivers::storage::vfs::with_fs(path, |fs| fs.write(path, pos, origin)),
+            },
             None => crate::drivers::storage::vfs::with_fs(path, |fs| fs.write(path, pos, origin)),
         };
         match written {

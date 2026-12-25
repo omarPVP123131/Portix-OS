@@ -4,7 +4,7 @@
 //! resolver: la identidad (montaje, inodo) se resuelve UNA vez al abrir y
 //! vive en la descripción. Se comprueba el comportamiento POSIX que de ahí
 //! sale: (a) tras `rename`, el descriptor abierto sigue leyendo y escribiendo
-//! el MISMO fichero (por inodo, no por ruta); (b) un fichero nuevo creado en
+//! el MISMO fichero (por inodo, no por ruta); (b) un fichero fd2 creado en
 //! la ruta vieja no aparece por el descriptor abierto; (c) `dup` comparte la
 //! posición (el `lseek` de uno lo mueve para los dos) y los flags de estado
 //! (`fcntl(F_SETFL, O_APPEND)` en uno, el otro escribe al final); en ext2
@@ -24,19 +24,19 @@ pub(crate) fn run() {
         const SEEK_SET: i32 = 0;
         const F_SETFL: i32 = 4;
         let mut f = 0u32;
-        let limpiar = |rutas: &[&[u8]]| {
-            for r in rutas { let _ = sc::sys_unlink(r.as_ptr()); }
+        let cleanup = |paths: &[&[u8]]| {
+            for r in paths { let _ = sc::sys_unlink(r.as_ptr()); }
         };
 
         // ── ext2 (/var/tmp) ─────────────────────────────────────────────
         let a = b"/var/tmp/t073-a.dat\0";
         let b = b"/var/tmp/t073-b.dat\0";
-        limpiar(&[a, b]);
+        cleanup(&[a, b]);
         // (a) Crear el fichero original con contenido conocido.
         let fd = sc::sys_open(a.as_ptr(), O_CREAT | O_WRONLY | O_TRUNC) as i32;
         if fd < 0 { f |= 1; } else {
-            let dato = b"T073ORIG";
-            if sc::sys_write(fd, dato.as_ptr(), dato.len()) != dato.len() as i64 { f |= 2; }
+            let data = b"T073ORIG";
+            if sc::sys_write(fd, data.as_ptr(), data.len()) != data.len() as i64 { f |= 2; }
             if sc::sys_close(fd) != 0 { f |= 4; }
         }
         // Abrirlo y RENOMBRARLO: el descriptor sigue al inodo, no a la ruta.
@@ -48,11 +48,11 @@ pub(crate) fn run() {
             if n != 8 || &buf != b"T073ORIG" { f |= 32; }
             // (b) Un fichero NUEVO en la ruta vieja no se ve por el descriptor:
             // el inodo abierto es otro.
-            let nuevo = sc::sys_open(a.as_ptr(), O_CREAT | O_WRONLY | O_TRUNC) as i32;
-            if nuevo >= 0 {
+            let fd2 = sc::sys_open(a.as_ptr(), O_CREAT | O_WRONLY | O_TRUNC) as i32;
+            if fd2 >= 0 {
                 let d2 = b"NUEVO\0";
-                let _ = sc::sys_write(nuevo, d2.as_ptr(), 5);
-                let _ = sc::sys_close(nuevo);
+                let _ = sc::sys_write(fd2, d2.as_ptr(), 5);
+                let _ = sc::sys_close(fd2);
             } else { f |= 64; }
             if sc::sys_lseek(fd, 0, SEEK_SET) != 0 { f |= 128; }
             let mut buf2 = [0u8; 8];
@@ -78,8 +78,8 @@ pub(crate) fn run() {
                     if sc::sys_read(rb, v3.as_mut_ptr(), 2) != 2 || &v3 != b"73" { f |= 65536; }
                     // F_SETFL(O_APPEND) en el dup: la escritura por el ORIGINAL
                     // va al final (los flags de estado son de la descripción).
-                    let viejos = sc::sys_fcntl(d, 3 /* F_GETFL */, 0) as u32;
-                    if sc::sys_fcntl(d, F_SETFL, (viejos | O_APPEND) as usize) != 0 { f |= 131072; }
+                    let oldfl = sc::sys_fcntl(d, 3 /* F_GETFL */, 0) as u32;
+                    if sc::sys_fcntl(d, F_SETFL, (oldfl | O_APPEND) as usize) != 0 { f |= 131072; }
                     let bang = b"!";
                     if sc::sys_write(rb, bang.as_ptr(), 1) != 1 { f |= 262144; }
                     if sc::sys_lseek(rb, 0, SEEK_SET) != 0 { f |= 524288; }
@@ -102,16 +102,16 @@ pub(crate) fn run() {
             } else { f |= 8388608; }
             let _ = sc::sys_close(rb);
         } else { f |= 16777216; }
-        limpiar(&[a, b]);
+        cleanup(&[a, b]);
 
         // ── ramfs (/tmp): el mismo rename-sigue-al-inodo, condensado ────
         let ra = b"/tmp/t073-r.dat\0";
         let rb2 = b"/tmp/t073-s.dat\0";
-        limpiar(&[ra, rb2]);
+        cleanup(&[ra, rb2]);
         let fd = sc::sys_open(ra.as_ptr(), O_CREAT | O_WRONLY | O_TRUNC) as i32;
         if fd < 0 { f |= 33554432; } else {
-            let dato = b"RAMFS07";
-            if sc::sys_write(fd, dato.as_ptr(), dato.len()) != dato.len() as i64 { f |= 67108864; }
+            let data = b"RAMFS07";
+            if sc::sys_write(fd, data.as_ptr(), data.len()) != data.len() as i64 { f |= 67108864; }
             let _ = sc::sys_close(fd);
             let fd = sc::sys_open(ra.as_ptr(), O_RDONLY) as i32;
             if fd < 0 { f |= 134217728; } else {
@@ -121,12 +121,12 @@ pub(crate) fn run() {
                 let _ = sc::sys_close(fd);
             }
         }
-        limpiar(&[ra, rb2]);
+        cleanup(&[ra, rb2]);
 
         if f == 0 {
-            println!("[TEST 5033] descriptor -> fichero abierto -> inodo: tras rename el descriptor sigue leyendo y escribiendo el mismo fichero (ext2 y ramfs), un fichero nuevo en la ruta vieja no se ve por el fd abierto, dup comparte la posicion y fcntl(F_SETFL, O_APPEND) en el dup hace apendar al original");
+            println!("[TEST 5033] descriptor -> fichero abierto -> inodo: tras rename el descriptor sigue leyendo y escribiendo el mismo fichero (ext2 y ramfs), un fichero fd2 en la ruta vieja no se ve por el fd abierto, dup comparte la posicion y fcntl(F_SETFL, O_APPEND) en el dup hace apendar al original");
         } else {
-            println!("[TEST 5033] FAIL: failures={:#x} (1/2/4 crear ext2, 8 abrir, 16 rename, 32 leer tras rename, 64 crear nuevo en ruta vieja, 128/256 el fd no ve el nuevo, 512/1024 escribir por el fd, 2048 cerrar, 4096/8192 contenido en b, 16384..262144 dup+lseek+F_SETFL+O_APPEND, 1048576 contenido con append, 4194304..16777216 fstat, 33554432..536870912 ramfs)", f);
+            println!("[TEST 5033] FAIL: failures={:#x} (1/2/4 crear ext2, 8 abrir, 16 rename, 32 leer tras rename, 64 crear fd2 en ruta vieja, 128/256 el fd no ve el fd2, 512/1024 escribir por el fd, 2048 cerrar, 4096/8192 contenido en b, 16384..262144 dup+lseek+F_SETFL+O_APPEND, 1048576 contenido con append, 4194304..16777216 fstat, 33554432..536870912 ramfs)", f);
         }
     }
 }

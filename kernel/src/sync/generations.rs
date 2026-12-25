@@ -167,7 +167,12 @@ fn publish_reserves() {
     let n = r.len.min(RESERVES_MAX);
     p.slots[..n].copy_from_slice(&r.slots[..n]);
     p.len = n;
-    p.gen = GENERATION.load(Ordering::Acquire);
+    // La publicación MISMA avanza la generación (RFC-0008): la escalera corre
+    // con el tiempo, no sólo con los retiros. Si no, con pocos retiros (montes
+    // raros) la generación se congela y lo retirado en ella —p. ej. una ranura
+    // de la tabla de procesos reap-ada— jamás entraría en gracia y la tabla se
+    // agotaría (fork devolvía EAGAIN en masa, failures_fork=140/200).
+    p.gen = GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
     drop(p);
     PUBLICATIONS_TOTAL.fetch_add(1, Ordering::Relaxed);
 }
@@ -184,7 +189,12 @@ fn notify_lagging(gen: u64) {
     let mut sent = 0u64;
     for i in 0..MAX_CPUS {
         if i >= crate::arch::smp::cores_online() { break; }
-        if PUBLISHED[i].lock_irqsave().gen < gen {
+        // La guardia se suelta ANTES de enviar la IPI: el manejador de la
+        // IPI en la CPU destino publica sobre ESTE MISMO cerrojo, y la
+        // temporal de la condición de un `if` vive hasta el final de la
+        // sentencia (se sostendría durante todo el bloque).
+        let atrasada = PUBLISHED[i].lock_irqsave().gen < gen;
+        if atrasada {
             let apic = crate::arch::smp::apic_id_of(i);
             if crate::arch::smp::send_ipi(apic as u8, crate::arch::idt::VECTOR_IPI_NOTIFY) {
                 sent += 1;
@@ -196,18 +206,15 @@ fn notify_lagging(gen: u64) {
     }
 }
 
-/// Punto de reposo natural (tick, cambio de contexto, reposo): publicar y,
-/// si hay retirado pendiente, intentar liberar lo que la gracia ya cubre.
+/// Punto de reposo natural (tick, cambio de contexto, reposo): publicar SIEMPRE
+/// (la escalera avanza con cada publicación; saltársela dejaría a esta CPU con
+/// una generación congelada y bloquearía la gracia de lo retirado) y, si hay
+/// retirado pendiente, intentar liberar lo que la gracia ya cubre.
 pub fn rest_point() {
-    if !pending_work() {
-        // Sin retiros pendientes, publicar sólo si este CPU tiene reservas que
-        // aún no estén publicadas (barato: comparación de longitudes).
-        // SAFETY: fila de la CPU en ejecución (dueño).
-        let r = unsafe { &*core::ptr::addr_of!(RESERVES[cpu_id()]) };
-        if r.len == 0 { return; }
-    }
     publish_reserves();
-    try_release();
+    if pending_work() {
+        try_release();
+    }
 }
 
 /// Generación mínima publicada entre las CPU en línea (0 si ninguna).
@@ -236,7 +243,12 @@ fn try_release() {
     if min == 0 { return; }
     let mut dropped: alloc::vec::Vec<(usize, fn(usize))> = alloc::vec::Vec::new();
     {
-        let mut r = RETIRED.lock();
+        // Puntos de reposo con IF=0 (tick, reposo): si otra CPU o el proceso
+        // interrumpido de ESTA CPU tiene el cerrojo (está en `retire`), se
+        // salta la ronda; el siguiente punto de reposo la reintenta. Un giro
+        // bloqueante aquí se cuelga para siempre: quien lo sostiene no puede
+        // correr porque esta interrupción no lo deja.
+        let Some(mut r) = RETIRED.try_lock() else { return };
         let mut i = 0;
         while i < r.len() {
             let e = &r[i];

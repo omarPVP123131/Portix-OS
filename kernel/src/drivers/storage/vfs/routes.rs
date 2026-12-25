@@ -25,7 +25,7 @@ impl MountCopy {
 
 /// La instantánea inmutable que los lectores consultan sin cerrojo.
 struct RouteSnap {
-    tabla: [MountCopy; MAX_MOUNTS],
+    snapshot_table: [MountCopy; MAX_MOUNTS],
     count: usize,
 }
 
@@ -36,13 +36,13 @@ static VFS_ROUTES: core::sync::atomic::AtomicPtr<RouteSnap> =
 /// retirando la anterior por el modelo de reclamación. Se llama DESPUÉS de que
 /// la mutación de la tabla es visible (con el resultado ya en `VfsState`).
 pub(super) fn rebuild() {
-    let mut tabla: [MountCopy; MAX_MOUNTS] = [const { MountCopy::empty() }; MAX_MOUNTS];
+    let mut snapshot_table: [MountCopy; MAX_MOUNTS] = [const { MountCopy::empty() }; MAX_MOUNTS];
     let count: usize;
     {
         let g = VFS.read();
         let n = g.count.min(MAX_MOUNTS);
         for i in 0..n {
-            tabla[i] = MountCopy {
+            snapshot_table[i] = MountCopy {
                 path: g.table[i].path,
                 len: g.table[i].path_len,
                 fs_type: g.table[i].fs_type,
@@ -51,13 +51,13 @@ pub(super) fn rebuild() {
         }
         count = n;
     }
-    let nueva = alloc::boxed::Box::into_raw(alloc::boxed::Box::new(RouteSnap { tabla, count }));
-    let vieja = VFS_ROUTES.swap(nueva, core::sync::atomic::Ordering::AcqRel);
-    if !vieja.is_null() {
+    let new_snap = alloc::boxed::Box::into_raw(alloc::boxed::Box::new(RouteSnap { snapshot_table, count }));
+    let old_snap = VFS_ROUTES.swap(new_snap, core::sync::atomic::Ordering::AcqRel);
+    if !old_snap.is_null() {
         // La instantánea anterior se libera cuando ninguna CPU la esté leyendo
         // (la generación y las reservas publicadas lo deciden; si nadie la
         // reserva, el siguiente punto de reposo la suelta).
-        crate::sync::generations::retire(vieja as usize, drop_snapshot);
+        crate::sync::generations::retire(old_snap as usize, drop_snapshot);
     }
 }
 
@@ -80,7 +80,7 @@ pub(super) fn resolve(path: &str) -> (FsType, usize) {
         // Arranque (sin instantánea publicada todavía): el camino de siempre.
         return VFS.read().resolve_fs(path);
     }
-    let Some(guardia) = crate::sync::generations::reserve(p as usize) else {
+    let Some(guard) = crate::sync::generations::reserve(p as usize) else {
         // Reservas llenas (no ocurre en la resolución, que reserva uno): el
         // camino de siempre.
         return VFS.read().resolve_fs(path);
@@ -93,16 +93,16 @@ pub(super) fn resolve(path: &str) -> (FsType, usize) {
         let path_len = path_bytes.len();
         let mut best: Option<(usize, usize)> = None; // (longitud, índice)
         for i in 0..s.count {
-            let mp_len = s.tabla[i].len;
+            let mp_len = s.snapshot_table[i].len;
             if mp_len == 0 { continue; }
-            let is_root = mp_len == 1 && s.tabla[i].path[0] == b'/';
-            let coincide = if is_root {
+            let is_root = mp_len == 1 && s.snapshot_table[i].path[0] == b'/';
+            let matches = if is_root {
                 path_len >= 1 && path_bytes[0] == b'/'
             } else {
-                path_len >= mp_len && &s.tabla[i].path[..mp_len] == &path_bytes[..mp_len]
-                    && (path_len == mp_len || path_bytes[mp_len] == b'/' || s.tabla[i].path[mp_len - 1] == b'/')
+                path_len >= mp_len && &s.snapshot_table[i].path[..mp_len] == &path_bytes[..mp_len]
+                    && (path_len == mp_len || path_bytes[mp_len] == b'/' || s.snapshot_table[i].path[mp_len - 1] == b'/')
             };
-            if coincide {
+            if matches {
                 match best {
                     Some((l, _)) if l > mp_len => {}
                     _ => best = Some((mp_len, i)),
@@ -110,11 +110,11 @@ pub(super) fn resolve(path: &str) -> (FsType, usize) {
             }
         }
         match best {
-            Some((_, i)) => (s.tabla[i].fs_type, i),
+            Some((_, i)) => (s.snapshot_table[i].fs_type, i),
             None => (FsType::Fat32, usize::MAX),
         }
     };
-    drop(guardia);
+    drop(guard);
     r
 }
 
@@ -123,12 +123,12 @@ pub(super) fn resolve(path: &str) -> (FsType, usize) {
 pub(super) fn id_at(idx: usize) -> Option<u64> {
     let p = VFS_ROUTES.load(core::sync::atomic::Ordering::Acquire);
     if p.is_null() { return None; }
-    let Some(guardia) = crate::sync::generations::reserve(p as usize) else { return None };
+    let Some(guard) = crate::sync::generations::reserve(p as usize) else { return None };
     let r = {
         // SAFETY: instantánea publicada y reservada por esta CPU.
         let s = unsafe { &*p };
-        if idx < s.count { Some(s.tabla[idx].id) } else { None }
+        if idx < s.count { Some(s.snapshot_table[idx].id) } else { None }
     };
-    drop(guardia);
+    drop(guard);
     r
 }

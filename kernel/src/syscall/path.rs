@@ -14,25 +14,10 @@ use super::*;
 /// (findutils/coreutils descienden con `openat(fd, "b")`, `newfstatat(fd, "b")`).
 /// Hasta b187 TODAS las `*at` ignoraban `dirfd` y resolvían contra `cwd`:
 /// `find /tmp/a` fallaba con ENOENT en el primer subdirectorio.
-/// [T-224] Tras un `Spinlock` en vez de dos `static mut`: solo se escribe y se lee
-/// con el cerrojo grande (los intentos sin él no lo miran: `bkl::attempt_active`),
-/// así que el cerrojo propio nunca espera, y las lecturas dejan de ser `unsafe`.
-struct DirfdBase {
-    path: [u8; 256],
-    len: usize,
-}
-
-static DIRFD_BASE: crate::arch::spinlock::Spinlock<DirfdBase> =
-    crate::arch::spinlock::Spinlock::new(DirfdBase { path: [0; 256], len: 0 });
-
-/// Copia de la base del `dirfd` activo, o `None` si no hay (o en un intento sin el
-/// cerrojo grande, que siempre va con AT_FDCWD y no debe leer la de otra CPU).
-fn dirfd_base() -> Option<alloc::string::String> {
-    if crate::arch::bkl::attempt_active() { return None; }
-    let base = DIRFD_BASE.lock();
-    if base.len == 0 { return None; }
-    Some(alloc::string::String::from(core::str::from_utf8(&base.path[..base.len]).unwrap_or("/")))
-}
+/// [T-075] La base del `dirfd` ya NO es global: vive en el `Process` propio
+/// (`dirfd_base`/`dirfd_base_len`), así que `openat`/`fstatat` relativos a un
+/// `dirfd` no tocan ningún cerrojo compartido y caben en un intento sin el
+/// cerrojo grande (RFC-0008). Solo la toca el dueño mientras corre.
 
 /// Ejecuta `f` resolviendo las rutas relativas contra el directorio de `dirfd`.
 /// Devuelve `Err(errno)` si `dirfd` no es válido o no es un fichero de FS.
@@ -48,14 +33,23 @@ pub(super) fn with_dirfd<R>(dirfd: i32, f: impl FnOnce() -> R) -> Result<R, i32>
         None => return Err(-9),
     };
     let len = len.min(255);
-    {
-        let mut base = DIRFD_BASE.lock();
-        base.path[..len].copy_from_slice(&path[..len]);
-        base.len = len;
-    }
+    // Base por proceso: se guarda la previa (anidación) y se restaura al salir.
+    let old = proc.dirfd_base;
+    let old_len = proc.dirfd_base_len;
+    proc.dirfd_base[..len].copy_from_slice(&path[..len]);
+    proc.dirfd_base_len = len;
     let r = f();
-    DIRFD_BASE.lock().len = 0;
+    proc.dirfd_base = old;
+    proc.dirfd_base_len = old_len;
     Ok(r)
+}
+
+/// Copia de la base del `dirfd` activo del PROCESO en curso, o `None` si no hay.
+fn dirfd_base() -> Option<alloc::string::String> {
+    let proc = process::current_process()?;
+    if proc.dirfd_base_len == 0 { return None; }
+    let len = proc.dirfd_base_len.min(255);
+    Some(alloc::string::String::from(core::str::from_utf8(&proc.dirfd_base[..len]).unwrap_or("/")))
 }
 
 /// [2.2.0] ¿Es `buf[..len]` ya la ruta resuelta? Absoluta, normalizada y sin
@@ -80,8 +74,7 @@ pub(super) fn resolve_with_cwd(raw: &str, buf: &mut [u8; 256]) -> usize {
     }
     let mut tmp = alloc::string::String::new();
     if !raw.starts_with('/') {
-        // [2.2.0] `DIRFD_BASE` es global y lo protege el cerrojo grande: un
-        // intento sin él (siempre con AT_FDCWD) no debe leer el de otra CPU.
+        // [T-075] Base del dirfd por proceso: sin cerrojo compartido.
         if let Some(base) = dirfd_base() {
             tmp.push_str(&base);
             if !tmp.ends_with('/') { tmp.push('/'); }

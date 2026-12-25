@@ -141,6 +141,8 @@ pub extern "C" fn bsp_idle_loop() -> ! {
     crate::process::scheduler::release_outgoing_context();
     BSP_IDLE.store(true, Ordering::SeqCst);
     loop {
+        // [T-075] Punto de reposo antes de dormir: publica reservas y libera.
+        crate::sync::generations::rest_point();
         unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
         // Como el bucle de espera del BSP en `schedule_tick`: la red sigue viva.
         { let _g = crate::arch::bkl::Guard::acquire(); crate::net::poll(); }

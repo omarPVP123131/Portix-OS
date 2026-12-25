@@ -149,6 +149,13 @@ pub extern "C" fn ipi_handler_rust(vector: u32) {
                         lapic_write(LAPIC_TIMER_INIT, p as u32);
                     }
                 }
+                crate::arch::idt::VECTOR_IPI_NOTIFY => {
+                    // [T-075] Aviso del modelo de reclamación: publicar las
+                    // reservas de esta CPU ya (en IRQ no se libera memoria: el
+                    // intento de liberar lo hace el siguiente tick).
+                    n.ipi_notify.fetch_add(1, Ordering::SeqCst);
+                    crate::sync::generations::publish_on_notify();
+                }
                 IPI_VECTOR_TLB_FLUSH => {
                     n.ipi_tlb.fetch_add(1, Ordering::SeqCst);
                     unsafe { core::arch::asm!("mov {0}, cr3; mov cr3, {0}", out(reg) _, options(nostack)); }

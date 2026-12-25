@@ -90,8 +90,16 @@ impl ProcessTable {
 
     pub fn find_slot(&self) -> Option<usize> {
         for (i, p) in self.processes.iter().enumerate() {
+            // SAFETY: `p` sale del arreglo fijo `self.processes` (nunca se
+            // realoca) y sólo se leen campos; el modelo de reclamación (T-075)
+            // impide reutilizar una ranura que otra CPU aún tenga reservada.
             unsafe {
-                if (*p.as_ptr()).state == ProcessState::Dead {
+                // [T-075] Una ranura recién retirada no se reutiliza hasta que
+                // la gracia del modelo de reclamación pasa: un lector de otra
+                // CPU que la tenga reservada no ve un proceso distinto.
+                if (*p.as_ptr()).state == ProcessState::Dead
+                    && crate::sync::generations::in_grace((*p.as_ptr()).retire_gen)
+                {
                     return Some(i);
                 }
             }

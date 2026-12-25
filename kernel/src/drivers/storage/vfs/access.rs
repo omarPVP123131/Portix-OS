@@ -5,11 +5,14 @@
 use super::*;
 
 pub fn mount(path: &str, fs_type: FsType) -> bool {
-    VFS.lock().mount(path, fs_type)
+    let ok = VFS.lock().mount(path, fs_type);
+    if ok { routes::rebuild(); } // [T-075] tabla cambiada: instantánea publicada
+    ok
 }
 
 pub fn unmount(path: &str) -> bool {
     let Some(id) = VFS.lock().unmount(path) else { return false };
+    routes::rebuild(); // [T-075] la tabla cambió: nueva instantánea publicada
     // [T-090] Se olvida su dispositivo (el volumen se puede volver a montar)
     // y, si en el punto no queda montaje, su origen.
     DEVICES.lock().retain(|m| m.id != id);
@@ -30,7 +33,8 @@ pub fn readlink_universal(linkpath: &str) -> Option<String> {
 }
 
 pub fn resolve_fs(path: &str) -> (FsType, usize) {
-    VFS.read().resolve_fs(path)
+    // [T-075] Sin cerrojo: la tabla publicada por generación (RFC-0008).
+    routes::resolve(path)
 }
 
 /// [CICLO 51] Monta un sistema de ficheros que implementa el contrato
@@ -45,6 +49,8 @@ pub fn mount_generic(path: &str, fs_type: FsType, mut fs: alloc::boxed::Box<dyn 
     serial::write_str("[VFS] montaje generico (SistemaDeFicheros) -> ");
     serial::write_str(path);
     serial::write_str("\n");
+    drop(g);
+    routes::rebuild(); // [T-075] tabla cambiada: instantánea publicada
     true
 }
 
@@ -222,11 +228,11 @@ pub fn same_fs(a: &str, b: &str) -> Option<bool> {
 /// contrato (los únicos que pueden dar identidad por inodo).
 pub fn mount_id_of(path: &str) -> Option<u64> {
     if is_virtual_path(path) { return None; }
-    let g = acquire_vfs_read()?;
-    let (t, idx) = g.resolve_fs(path);
+    // [T-073/T-075] La identidad se resuelve sin cerrojo sobre la instantánea
+    // de montajes publicada por generación (RFC-0008).
+    let (_, idx) = routes::resolve(path);
     if idx == usize::MAX { return None; }
-    if t != FsType::RamFs && !g.has_generic(idx) { return None; }
-    g.mount_id(idx)
+    routes::id_at(idx)
 }
 
 /// Índice del montaje con ese id, bajo el cerrojo compartido.

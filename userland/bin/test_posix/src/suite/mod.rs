@@ -59,6 +59,7 @@ pub(crate) mod tests_2813_2940;
 pub(crate) mod tests_2966_3150;
 pub(crate) mod tests_3151_3987;
 pub(crate) mod tests_3988_4371;
+pub(crate) mod tests_4366_4371;
 pub(crate) mod tests_4372_4916;
 pub(crate) mod tests_4917_4924;
 pub(crate) mod tests_4925_4926;

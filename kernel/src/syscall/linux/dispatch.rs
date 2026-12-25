@@ -123,18 +123,20 @@ fn is_bkl_free(num: u64, a1: u64) -> bool {
 /// el fd, un `read` abortado no mueve la posición, un `close` abortado no
 /// quita la entrada.
 #[inline]
-fn is_stat_attempt(num: u64, a1: u64, a2: u64, a3: u64, a4: u64) -> bool {
-    let fdcwd = a1 as i32 == AT_FDCWD;
+fn is_stat_attempt(num: u64, _a1: u64, a2: u64, a3: u64, a4: u64) -> bool {
+    // [T-075] La base del `dirfd` es por proceso (`Process.dirfd_base`), así que
+    // `openat`/`newfstatat`/`readlinkat` relativos a un dirfd real ya no atan
+    // ningún cerrojo compartido: se admiten con AT_FDCWD o con dirfd válido.
     // O_NOCTTY, O_NONBLOCK, O_LARGEFILE, O_DIRECTORY, O_NOFOLLOW, O_NOATIME, O_CLOEXEC.
     const OPEN_READ: u32 = 0x100 | 0x800 | 0x8000 | 0x10000 | 0x20000 | 0x40000 | 0x80000;
     match num {
         0 | 3 => !serial::trace_enabled(),
         2 => (a2 as u32 & !OPEN_READ) == 0 && !serial::trace_enabled(),
-        257 => fdcwd && (a3 as u32 & !OPEN_READ) == 0 && !serial::trace_enabled(),
+        257 => (a3 as u32 & !OPEN_READ) == 0 && !serial::trace_enabled(),
         4 | 6 => true,
         // AT_SYMLINK_NOFOLLOW y AT_NO_AUTOMOUNT (0x800); AT_EMPTY_PATH no (fstat).
-        262 => fdcwd && (a4 as i32 & !(AT_SYMLINK_NOFOLLOW | 0x800)) == 0,
-        332 => fdcwd && (a3 as i32 & !(AT_SYMLINK_NOFOLLOW | 0x800)) == 0,
+        262 => (a4 as i32 & !(AT_SYMLINK_NOFOLLOW | 0x800)) == 0,
+        332 => (a3 as i32 & !(AT_SYMLINK_NOFOLLOW | 0x800)) == 0,
         _ => false,
     }
 }

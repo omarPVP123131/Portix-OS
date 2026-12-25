@@ -37,6 +37,7 @@ pub mod util;
 pub mod net;
 pub mod lkm;
 pub mod version;
+pub mod sync;
 pub mod system;
 pub mod startup;
 

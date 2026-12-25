@@ -103,6 +103,8 @@ pub struct CoreState {
     pub ipi_test: AtomicU64,
     pub ipi_tlb: AtomicU64,
     pub ipi_replanificar: AtomicU64,
+    /// [T-075] Avisos del modelo de reclamación recibidos.
+    pub ipi_notify: AtomicU64,
     /// [E3b] cuenta inicial del temporizador LAPIC (divisor 16) para 10 ms; 0 = no calibrado.
     pub lapic_period: AtomicU64,
     /// [E3b] ticks del PIT (BSP) cuando arrancó el temporizador LAPIC de este AP.
@@ -139,6 +141,7 @@ impl CoreState {
             ipi_test: AtomicU64::new(0),
             ipi_tlb: AtomicU64::new(0),
             ipi_replanificar: AtomicU64::new(0),
+            ipi_notify: AtomicU64::new(0),
             lapic_period: AtomicU64::new(0),
             pit_at_boot: AtomicU64::new(0),
             tsc_at_boot: AtomicU64::new(0),

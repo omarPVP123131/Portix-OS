@@ -145,6 +145,9 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "frames" || rel == "cow" {
         return Some((ProcFileType::Frames, false));
     }
+    if rel == "reclamacion" || rel == "reclaim" {
+        return Some((ProcFileType::Reclamation, false));
+    }
     if rel == "dbg" || rel == "debug" {
         return Some((ProcFileType::DebugChannel, false));
     }
@@ -225,6 +228,7 @@ pub fn node_name(ft: ProcFileType) -> &'static str {
         ProcFileType::LifeProfile => "life_profile",
         ProcFileType::CpuProfiler => "profiler",
         ProcFileType::Frames => "frames",
+        ProcFileType::Reclamation => "reclamacion",
         ProcFileType::DebugChannel => "dbg",
         ProcFileType::IpcStatus => "ipc",
         _ => "",
@@ -261,6 +265,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("syscalls"), false));
         entries.push((String::from("profiler"), false));
         entries.push((String::from("frames"), false));
+        entries.push((String::from("reclamacion"), false));
         entries.push((String::from("dbg"), false));
         entries.push((String::from("abi"), false));
         entries.push((String::from("certification"), false));

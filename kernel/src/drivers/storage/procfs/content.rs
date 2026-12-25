@@ -321,6 +321,32 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             }
             s.into_bytes()
         }
+        ProcFileType::Reclamation => {
+            // [T-075] Estado del modelo de reclamación por generaciones
+            // (RFC-0008): contadores globales y gracia publicada por CPU.
+            // Claves en inglés (T-289): las lee la máquina, no un humano.
+            use core::fmt::Write;
+            use core::sync::atomic::Ordering as O;
+            let gen = crate::sync::generations::GENERATION.load(O::Relaxed);
+            let (retired, released, pending, notifies) = {
+                let (g, rt, lt, pd, av) = crate::sync::generations::stats();
+                let _ = g;
+                (rt, lt, pd, av)
+            };
+            let mut s = String::new();
+            let _ = write!(s,
+                "model: generations (RFC-0008)\ngeneration: {}\nretired_total: {}\nreleased: {}\npending: {}\nnotifies_ipi: {}\npublications: {}\nreserves_lost: {}\n",
+                gen, retired, released, pending, notifies,
+                crate::sync::generations::PUBLICATIONS_TOTAL.load(O::Relaxed),
+                crate::sync::generations::RESERVES_LOST.load(O::Relaxed));
+            for i in 0..crate::arch::smp::cores_online() {
+                let _ = write!(s, "cpu{}: published_gen {} published_reserves {}\n",
+                    i,
+                    crate::sync::generations::published_gen(i),
+                    crate::sync::generations::published_reserves(i));
+            }
+            s.into_bytes()
+        }
         ProcFileType::SmpStress => {
             // T-025 E2: estrés concurrente REAL de los cerrojos del núcleo: todos
             // los núcleos en línea (AP y BSP a la vez) asignan/firman/liberan

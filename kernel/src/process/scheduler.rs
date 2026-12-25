@@ -63,6 +63,9 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
     // publicar el Zombie de su hijo (tabla ocupada) se atiende aqui, donde el
     // cerrojo se toma con `lock()` y no puede perderse.
     crate::process::consume_pending_wake();
+    // [T-075] Punto de reposo del modelo de reclamación (RFC-0008): la CPU
+    // publica sus reservas locales y, si toca, libera retirados vencidos.
+    crate::sync::generations::rest_point();
     // [T-186] Avisos de IRQ con ruta aplazados por la interrupción (try_lock).
     crate::ipc::deliver_notifications_from_tick();
     // [T-191] Despertar del lector del teclado que la IRQ 1 no pudo hacer.

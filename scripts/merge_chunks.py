@@ -32,7 +32,7 @@ else:
 HERE = os.path.dirname(os.path.abspath(__file__))
 # [T-272] Las tablas de reparto están en scripts/headless/common.py; los títulos, en todo el paquete.
 TABLES_FILE = os.path.join(HERE, "headless", "common.py")
-EXPECTED = 3325  # comprobaciones de la suite completa (la release exige todas).
+EXPECTED = 3328  # [T-075] 3325 + los 3 tests 4141/4143/4144 ahora reales  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount

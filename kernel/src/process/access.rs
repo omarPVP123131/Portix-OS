@@ -24,6 +24,9 @@ pub(super) fn alloc_slot_and_pid() -> Option<(usize, u64)> {
         // [T-139] Las concesiones no se heredan ni sobreviven a la ranura:
         // cada proceso nuevo arranca sin ninguna (la concesión va al pid).
         (*pp).dev_grant_n = 0;
+        // [T-075] Ranura nueva: sin retiro pendiente.
+        (*pp).retire_gen = 0;
+        (*pp).dirfd_base_len = 0; // [T-075] base de dirfd por proceso, vacía
     }
     Some((slot, pid))
 }

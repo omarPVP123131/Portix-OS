@@ -91,6 +91,9 @@ pub enum ProcFileType {
     Cpuinfo,
     Smp,
     SmpStress,
+    /// [T-075] `/proc/reclamacion`: estado del modelo de reclamación por
+    /// generaciones (RFC-0008) — generación, retirados, gracia por CPU.
+    Reclamation,
     Loadavg,
     Mounts,
     /// `/proc/self/mountinfo` (GNU df, findmnt).
@@ -336,6 +339,16 @@ pub struct Process {
     /// `chdir` cortaba en silencio a 63 y el proceso quedaba en otro directorio).
     pub cwd: [u8; 256],
     pub cwd_len: usize,
+    /// [T-075] Base del `dirfd` activo (syscalls `*at`), POR PROCESO: antes era
+    /// un `Spinlock` global (`DIRFD_BASE`) y ataba `openat`/`fstatat` relativos
+    /// al cerrojo compartido. Solo la escribe el dueño mientras corre la
+    /// syscall (una syscall por proceso a la vez), así que no lleva cerrojo.
+    pub dirfd_base: [u8; 256],
+    pub dirfd_base_len: usize,
+    /// [T-075] Generación del retiro de la ranura (la marca el reap al ponerla
+    /// `Dead`): `find_slot` no la reutiliza hasta que la gracia del modelo de
+    /// reclamación pasa (ninguna CPU la tiene reservada). 0 = sin retiro.
+    pub retire_gen: u64,
     /// [2.2.0] Raíz del proceso (`chroot`, `syscall/root.rs`) como ruta global;
     /// `root_len == 0` es «/». Se hereda en fork/clone y se conserva en execve.
     pub root: [u8; 64],

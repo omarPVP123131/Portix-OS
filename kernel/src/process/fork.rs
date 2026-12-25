@@ -252,6 +252,7 @@ fn process_fork_with_stack_inner(parent_rsp: u64, child_stack: usize,
     crate::system::devsuite::reset_process(child.pid);
     child.cwd = parent.cwd;
     child.cwd_len = parent.cwd_len;
+    child.dirfd_base_len = 0; // [T-075] transitoria de una syscall: no se hereda
     child.root = parent.root;
     child.root_len = parent.root_len;
     child.uid = parent.uid;

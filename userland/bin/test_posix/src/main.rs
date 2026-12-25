@@ -198,6 +198,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     suite::tests_2966_3150::run();
     suite::tests_3151_3987::run();
     suite::tests_3988_4371::run();
+    suite::tests_4366_4371::run();
     suite::tests_4372_4916::run();
     suite::tests_4917_4924::run();
     suite::tests_4925_4926::run();

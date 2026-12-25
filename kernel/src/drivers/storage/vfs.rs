@@ -19,6 +19,7 @@ use alloc::vec::Vec;
 mod state;
 mod mounts;
 mod access;
+mod routes;
 mod flush;
 mod helpers;
 pub use mounts::*;

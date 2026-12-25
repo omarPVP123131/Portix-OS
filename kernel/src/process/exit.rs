@@ -330,6 +330,9 @@ pub fn process_exit(pid: u64, code: i32) {
                 }
             }
 
+            // [T-075] El retiro de la ranura lleva generación: `find_slot` no
+            // la reutiliza hasta que la gracia pasa (nadie la reservada).
+            (*ptr).retire_gen = crate::sync::generations::current_generation();
             (*ptr).state = ProcessState::Dead;
             (*ptr).pid = 0;
             (*ptr).pgid = 0;

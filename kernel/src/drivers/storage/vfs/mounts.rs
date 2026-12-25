@@ -107,6 +107,7 @@ pub fn mount_device(point: &str, fs_type: FsType, fs: alloc::boxed::Box<dyn crat
     };
     info.id = id;
     d.push(info);
+    super::routes::rebuild(); // [T-075] tabla cambiada: instantánea publicada
     Ok(id)
 }
 

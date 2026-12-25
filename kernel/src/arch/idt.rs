@@ -139,6 +139,7 @@ extern "C" {
     pub fn ipi_stub_f0();
     pub fn ipi_stub_f1();
     pub fn ipi_stub_f2();
+    pub fn ipi_stub_f4();
     pub fn ap_timer_handler();
     pub fn ipi_stub_spurious();
     fn irq0_handler();
@@ -435,6 +436,8 @@ pub unsafe fn configure_syscall_msrs(verbose: bool) {
 pub const VECTOR_IPI_TEST: u8 = 0xF0;
 pub const VECTOR_IPI_TLB: u8 = 0xF1;
 pub const VECTOR_IPI_REPLANIFICAR: u8 = 0xF2;
+/// [T-075] Aviso del modelo de reclamación (publicar reservas al instante).
+pub const VECTOR_IPI_NOTIFY: u8 = 0xF4;
 /// [E3b] Temporizador LAPIC de cada AP (no es una IPI, pero comparte el stub).
 pub const VECTOR_LAPIC_TIMER: u8 = 0xF3;
 pub const VECTOR_IPI_SPURIOUS: u8 = 0xFF;
@@ -447,6 +450,7 @@ pub unsafe fn install_ipi_vectors() {
     IDT[VECTOR_IPI_TEST as usize].set_handler(h!(ipi_stub_f0));
     IDT[VECTOR_IPI_TLB as usize].set_handler(h!(ipi_stub_f1));
     IDT[VECTOR_IPI_REPLANIFICAR as usize].set_handler(h!(ipi_stub_f2));
+    IDT[VECTOR_IPI_NOTIFY as usize].set_handler(h!(ipi_stub_f4));
     IDT[VECTOR_LAPIC_TIMER as usize].set_handler(h!(ap_timer_handler));
     IDT[VECTOR_IPI_SPURIOUS as usize].set_handler(h!(ipi_stub_spurious));
 }

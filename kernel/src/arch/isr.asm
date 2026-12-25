@@ -518,7 +518,7 @@ switch_to_process_asm:
 ; 0xFF (espurio de la LAPIC: no lleva EOI). Cada stub salva registros, llama a
 ; `ipi_handler_rust(vector)` (que escribe el EOI en la LAPIC) y retorna.
 ; =============================================================================
-global ipi_stub_f0, ipi_stub_f1, ipi_stub_f2, ap_timer_handler, ipi_stub_spurious
+global ipi_stub_f0, ipi_stub_f1, ipi_stub_f2, ipi_stub_f4, ap_timer_handler, ipi_stub_spurious
 
 %macro IPI_STUB 2
 %1:
@@ -533,6 +533,8 @@ global ipi_stub_f0, ipi_stub_f1, ipi_stub_f2, ap_timer_handler, ipi_stub_spuriou
 
 IPI_STUB ipi_stub_f0, 0xF0
 IPI_STUB ipi_stub_f1, 0xF1
+; [T-075] 0xF4: aviso del modelo de reclamación (publicar reservas).
+IPI_STUB ipi_stub_f4, 0xF4
 ; [T-112] 0xF2 (replanificar): como ap_timer_handler. `ipi_reschedule_rust` atiende la IPI y,
 ; si este AP espera en el `hlt` de una llamada (preempt_ok), puede devolver otro RSP: el proceso
 ; despertado para esta CPU corre ya, sin esperar al siguiente tick.

@@ -80,6 +80,8 @@ pub extern "C" fn ap_idle_loop(index: u64) -> ! {
             n.task_state.store(3, Ordering::SeqCst);
             continue;
         }
+        // [T-075] Punto de reposo antes de dormir: publica reservas y libera.
+        crate::sync::generations::rest_point();
         unsafe { core::arch::asm!("sti; hlt", options(nomem, nostack)); }
     }
 }

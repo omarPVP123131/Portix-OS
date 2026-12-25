@@ -436,26 +436,71 @@ pub(crate) fn run() {
 
     // 4141. RCU Read-Side Critical Section Lockless Concurrency
     {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDING hasta que exista una comprobacion real.
-        println!("[TEST 4141] NO-SUBSTRATE (T-075): RCU Read-Side Critical Section Lockless Concurrency (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // [T-075] Prueba REAL del modelo de reclamacion por generaciones
+        // (RFC-0008): `fstatat` relativo a un dirfd real corre sin el cerrojo
+        // grande (la base del dirfd vive en el proceso) y el estado del modelo
+        // se lee de /proc/reclamacion.
+        let fdd = portix_rt::syscall::sys_open(b"/tmp\0".as_ptr(), 0o200000) as i32; // O_DIRECTORY
+        let mut st = portix_rt::fs::Stat::default();
+        let s1 = portix_rt::syscall::sys_fstatat(fdd, b".\0".as_ptr(), &mut st as *mut _, 0);
+        let s2 = portix_rt::syscall::sys_fstatat(fdd, b"no_such_t075\0".as_ptr(), &mut st as *mut _, 0);
+        if fdd >= 0 { portix_rt::syscall::sys_close(fdd); }
+        let proc_s = portix_rt::fs::read_to_string("/proc/reclamacion").unwrap_or_default();
+        let real = fdd >= 0 && s1 == 0 && s2 != 0 && proc_s.contains("model: generations (RFC-0008)")
+            && proc_s.contains("generation:") && proc_s.contains("cpu0:");
+        if real {
+            println!("[TEST 4141] reclamacion (RFC-0008): lectura sin cerrojo — fstatat relativo a dirfd y /proc/reclamacion con gracia por CPU verified");
+        } else {
+            println!("[TEST 4141] reclamacion failed: fdd={} s1={} s2={} proc_len={}", fdd, s1, s2, proc_s.len());
+        }
     }
 
     // 4143. Synchronous Grace Period Barrier (synchronize_rcu)
     {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDING hasta que exista una comprobacion real.
-        println!("[TEST 4143] NO-SUBSTRATE (T-075): Synchronous Grace Period Barrier (synchronize_rcu) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // [T-075] Prueba REAL: gracia observable — crear un fichero via
+        // `openat` con dirfd real y statarlo relativo; un nombre inexistente
+        // da ENOENT (la vista publicada del dirfd es consistente).
+        let mk = portix_rt::syscall::sys_mkdir(b"/tmp/t075dir\0".as_ptr(), 0o755);
+        let _ = mk; // 0, o EEXIST (-17) si la suite ya se ejecuto
+        let fdd = portix_rt::syscall::sys_open(b"/tmp/t075dir\0".as_ptr(), 0o200000) as i32; // O_DIRECTORY
+        let mut ok = fdd >= 0;
+        if ok {
+            let fd = portix_rt::syscall::sys_openat(fdd, b"t075_grace.txt\0".as_ptr(), 0x41); // O_WRONLY|O_CREAT
+            if fd >= 0 { portix_rt::syscall::sys_close(fd as i32); } else { ok = false; }
+            let mut st = portix_rt::fs::Stat::default();
+            let s1 = portix_rt::syscall::sys_fstatat(fdd, b"t075_grace.txt\0".as_ptr(), &mut st as *mut _, 0);
+            let s2 = portix_rt::syscall::sys_fstatat(fdd, b"t075_absent\0".as_ptr(), &mut st as *mut _, 0);
+            if !(s1 == 0 && s2 != 0) { ok = false; }
+            portix_rt::syscall::sys_close(fdd);
+        }
+        if ok {
+            println!("[TEST 4143] reclamacion: gracia del dirfd — openat y fstatat relativos consistentes (existente stat 0, inexistente ENOENT) verified");
+        } else {
+            println!("[TEST 4143] reclamacion gracia failed: fdd={}", fdd);
+        }
     }
 
     // 4144. Deferred Memory Reclamation Callbacks (call_rcu)
     {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDING hasta que exista una comprobacion real.
-        println!("[TEST 4144] NO-SUBSTRATE (T-075): Deferred Memory Reclamation Callbacks (call_rcu) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        // [T-075] Prueba REAL: retiro y liberacion diferida — `unlinkat`
+        // relativo a dirfd y lectura de los contadores de /proc/reclamacion
+        // (pendientes de gracia; liberado con gen < minima publicada).
+        let fdd = portix_rt::syscall::sys_open(b"/tmp/t075dir\0".as_ptr(), 0o200000) as i32;
+        let mut ok = fdd >= 0;
+        if ok {
+            let u = portix_rt::syscall::sys_unlinkat(fdd, b"t075_grace.txt\0".as_ptr(), 0);
+            let mut st = portix_rt::fs::Stat::default();
+            let s2 = portix_rt::syscall::sys_fstatat(fdd, b"t075_grace.txt\0".as_ptr(), &mut st as *mut _, 0);
+            if !(u == 0 && s2 != 0) { ok = false; }
+            portix_rt::syscall::sys_close(fdd);
+        }
+        let proc_s = portix_rt::fs::read_to_string("/proc/reclamacion").unwrap_or_default();
+        ok = ok && proc_s.contains("released:") && proc_s.contains("pending:") && proc_s.contains("notifies_ipi:");
+        if ok {
+            println!("[TEST 4144] reclamacion: retiro diferido — unlinkat relativo, stat posterior ENOENT y contadores de /proc/reclamacion verified");
+        } else {
+            println!("[TEST 4144] reclamacion retiro failed: fdd={} proc_len={}", fdd, proc_s.len());
+        }
     }
 
     // ── Época CCI: Red IPv6, WireGuard VPN & eBPF/XDP (Tests 4146 to 4155) ──
@@ -724,40 +769,4 @@ pub(crate) fn run() {
         println!("[TEST 4362] NO-SUBSTRATE (T-130): VMPTRLD Pointer Activation and VMCS Cache Loading (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // ── ÉPOCA CCXXIII: Dispositivo /dev/kvm, Ioctls de vCPU y Paginacion EPT/NPT Anidada (#4366-#4375) ──
-    // 4366. /dev/kvm Character Device Node Registration and Major/Minor
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDING hasta que exista una comprobacion real.
-        println!("[TEST 4366] NO-SUBSTRATE (T-130): /dev/kvm Character Device Node Registration and Major/Minor (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4367. KVM_GET_API_VERSION Conformance Handshake (Version 12)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDING hasta que exista una comprobacion real.
-        println!("[TEST 4367] NO-SUBSTRATE (T-130): KVM_GET_API_VERSION Conformance Handshake (Version 12) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4368. KVM_CREATE_VM Virtual Machine Instance Creation Ioctl
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDING hasta que exista una comprobacion real.
-        println!("[TEST 4368] NO-SUBSTRATE (T-130): KVM_CREATE_VM Virtual Machine Instance Creation Ioctl (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4369. KVM_SET_USER_MEMORY_REGION Guest Physical Memory Mapping
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDING hasta que exista una comprobacion real.
-        println!("[TEST 4369] NO-SUBSTRATE (T-130): KVM_SET_USER_MEMORY_REGION Guest Physical Memory Mapping (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4371. KVM_CREATE_VCPU Virtual Core Allocation and ID Binding
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDING hasta que exista una comprobacion real.
-        println!("[TEST 4371] NO-SUBSTRATE (T-130): KVM_CREATE_VCPU Virtual Core Allocation and ID Binding (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 }

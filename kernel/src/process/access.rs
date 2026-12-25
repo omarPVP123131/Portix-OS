@@ -5,6 +5,31 @@
 use super::*;
 
 pub(super) fn alloc_slot_and_pid() -> Option<(usize, u64)> {
+    // [T-075] Intento directo; si no hay ranura en gracia, esperar la gracia
+    // EN LÍNEA (synchronize_rcu del RFC-0008): el camino de fork es contexto
+    // de proceso (nunca IRQ), así que puede publicar sus reservas, avisar a
+    // las CPU rezagadas (IPI 0xF4) y ceder la CPU hasta que la escalera de
+    // generaciones las cubra. Sin esto, con KVM los forks llegan entre dos
+    // ticks y la tabla de ~60 ranuras se agota (EAGAIN en masa: la CI midió
+    // failures_fork=119/200 en el banco forkexec_true y sondas de IPC/ptrace
+    // con forks fallidos).
+    let mut tries = 0usize;
+    loop {
+        if let Some(r) = try_alloc_slot_and_pid() { return Some(r); }
+        if tries >= GRACE_TRIES { return None; }
+        tries += 1;
+        crate::sync::generations::rest_point();
+        let gen = crate::sync::generations::current_generation();
+        crate::sync::generations::notify_lagging(gen);
+        crate::process::scheduler::yield_cpu();
+    }
+}
+
+/// Intentos de espera de gracia en `alloc_slot_and_pid`: cada vuelta publica,
+/// avisa y cede; con las IPI publicando en el acto, en la práctica sobra una.
+const GRACE_TRIES: usize = 32;
+
+fn try_alloc_slot_and_pid() -> Option<(usize, u64)> {
     let mut guard = PROCESS_TABLE.lock();
     let slot = guard.find_slot()?;
     let pid = guard.alloc_pid()?;

@@ -229,9 +229,11 @@ pub fn same_fs(a: &str, b: &str) -> Option<bool> {
 pub fn mount_id_of(path: &str) -> Option<u64> {
     if is_virtual_path(path) { return None; }
     // [T-073/T-075] La identidad se resuelve sin cerrojo sobre la instantánea
-    // de montajes publicada por generación (RFC-0008).
-    let (_, idx) = routes::resolve(path);
+    // de montajes publicada por generación (RFC-0008), con la MISMA guardia de
+    // siempre: los RamFs y los montajes sin `generic_fs` no dan identidad.
+    let (t, idx) = routes::resolve(path);
     if idx == usize::MAX { return None; }
+    if t != FsType::RamFs && !routes::has_generic(idx) { return None; }
     routes::id_at(idx)
 }
 

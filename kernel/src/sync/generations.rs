@@ -185,7 +185,8 @@ pub fn publish_on_notify() {
 }
 
 /// Aviso a las CPU cuya generación publicada va atrasada respecto a `gen`.
-fn notify_lagging(gen: u64) {
+/// `pub` porque el camino de fork espera la gracia en línea (T-075).
+pub fn notify_lagging(gen: u64) {
     let mut sent = 0u64;
     for i in 0..MAX_CPUS {
         if i >= crate::arch::smp::cores_online() { break; }

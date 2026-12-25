@@ -335,7 +335,9 @@ class DispatchRetirement(unittest.TestCase):
         proc = rust_source.read_module(ROOT / 'kernel/src/process/mod.rs')
         enter = function_body(proc, 'pub fn set_current(')
         self.assertLess(enter.index('(*target).retire_claiming'), enter.index('(*target).state = ProcessState::Running'))
-        alloc = function_body(proc, 'fn alloc_slot_and_pid(')
+        # [T-075] El cuerpo de la reserva vive en el helper que el envoltorio
+        # de espera de gracia (synchronize_rcu en línea) reintenta.
+        alloc = function_body(proc, 'fn try_alloc_slot_and_pid(')
         self.assertIn('(*pp).retire_claiming = false', alloc)
 
     def test_zombie_requires_stack_handoff_not_state_alone(self):

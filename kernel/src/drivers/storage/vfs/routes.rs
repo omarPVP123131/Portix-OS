@@ -15,11 +15,12 @@ struct MountCopy {
     len: usize,
     fs_type: FsType,
     id: u64,
+    generic: bool,
 }
 
 impl MountCopy {
     const fn empty() -> Self {
-        MountCopy { path: [0; 64], len: 0, fs_type: FsType::Fat32, id: 0 }
+        MountCopy { path: [0; 64], len: 0, fs_type: FsType::Fat32, id: 0, generic: false }
     }
 }
 
@@ -47,6 +48,7 @@ pub(super) fn rebuild() {
                 len: g.table[i].path_len,
                 fs_type: g.table[i].fs_type,
                 id: g.table[i].id,
+                generic: g.generic_fs[i].is_some(),
             };
         }
         count = n;
@@ -113,6 +115,21 @@ pub(super) fn resolve(path: &str) -> (FsType, usize) {
             Some((_, i)) => (s.snapshot_table[i].fs_type, i),
             None => (FsType::Fat32, usize::MAX),
         }
+    };
+    drop(guard);
+    r
+}
+
+/// ¿El montaje `idx` de la instantánea tiene `generic_fs`? (la identidad de
+/// T-073 sólo cubre esos montajes: los demás dan `None`, como antes).
+pub(super) fn has_generic(idx: usize) -> bool {
+    let p = VFS_ROUTES.load(core::sync::atomic::Ordering::Acquire);
+    if p.is_null() { return false; }
+    let Some(guard) = crate::sync::generations::reserve(p as usize) else { return false };
+    let r = {
+        // SAFETY: instantánea publicada y reservada por esta CPU.
+        let s = unsafe { &*p };
+        idx < s.count && s.snapshot_table[idx].generic
     };
     drop(guard);
     r

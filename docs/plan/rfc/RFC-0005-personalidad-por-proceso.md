@@ -41,7 +41,7 @@ La aprobada: cada proceso tiene una personalidad (`portix` o `linux`) fijada en
   `/proc/abi` queda sin cruces fuera de la sonda de la frontera y después cambia el modo de partida. Hasta entonces,
   `watch`.
 - **2026-12-22 · Hecho (T-283).** Con la suite completa en `watch` (run 50967343396) no cruza ningún programa fuera
-  de la sonda; desde `4c1e416` el modo de partida es `strict` (run 50985959091, 3305/3305/0). `watch` sigue disponible en
+  de la sonda; desde `4c1e416` el modo de partida es `strict` (3305/3305/0 en la run 50985959091). `watch` sigue disponible en
   `/etc/portix/abi` y `/proc/sys/portix/abi` ([evidencia](../../evidencias/t283/L1-frontera.md)).
 
 ## Criterio de aceptación

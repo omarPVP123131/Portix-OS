@@ -665,9 +665,13 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     viene del CPUID. En AMD (run 47718075236, EPYC 7763) cuesta lo mismo:
     6,6 µs frente a 6,8 de Alpine y 6,7 de Debian, y fork + execve ×0,84.
     Falta la misma medida en un Xeon cuando la CI vuelva a caer en uno.
-  - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
-    con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
-    Lo propio sería guardar el inodo en el descriptor.
+  - [x] **Ficheros abiertos por identidad, no por ruta (T-073).** El descriptor
+    guarda la identidad (montaje + inodo) resuelta una vez al `open`; `read`,
+    `write`, `lseek` y `fstat` no vuelven a resolver la ruta y `O_APPEND`/
+    `O_NONBLOCK` viven en la descripción (compartidos por `dup`/`fork`, POSIX).
+    La lectura y la escritura van directas por `read_ino`/`write_ino` (ext2 y
+    ramfs), sin búfer intermedio; si la ruta deja de resolver (unlink/rename),
+    el camino por ruta recalcula (TEST 5033).
   - [ ] Lo que la tubería todavía deja al tick: el escritor que encuentra la
     tubería llena, `poll`/`select`/`epoll` sobre tuberías, los extremos de
     `socketpair` y quien escribe por `splice`/`tee`/`vmsplice` (no despiertan

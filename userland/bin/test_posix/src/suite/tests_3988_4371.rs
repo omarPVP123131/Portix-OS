@@ -449,7 +449,7 @@ pub(crate) fn run() {
         let real = fdd >= 0 && s1 == 0 && s2 != 0 && proc_s.contains("model: generations (RFC-0008)")
             && proc_s.contains("generation:") && proc_s.contains("cpu0:");
         if real {
-            println!("[TEST 4141] reclamacion (RFC-0008): lectura sin cerrojo — fstatat relativo a dirfd y /proc/reclamacion con gracia por CPU verified");
+            println!("[TEST 4141] reclamacion (RFC-0008): lectura sin cerrojo - fstatat relativo a dirfd y /proc/reclamacion con gracia por CPU verified");
         } else {
             println!("[TEST 4141] reclamacion failed: fdd={} s1={} s2={} proc_len={}", fdd, s1, s2, proc_s.len());
         }
@@ -474,7 +474,7 @@ pub(crate) fn run() {
             portix_rt::syscall::sys_close(fdd);
         }
         if ok {
-            println!("[TEST 4143] reclamacion: gracia del dirfd — openat y fstatat relativos consistentes (existente stat 0, inexistente ENOENT) verified");
+            println!("[TEST 4143] reclamacion: gracia del dirfd - openat y fstatat relativos consistentes (existente stat 0, inexistente ENOENT) verified");
         } else {
             println!("[TEST 4143] reclamacion gracia failed: fdd={}", fdd);
         }
@@ -497,7 +497,7 @@ pub(crate) fn run() {
         let proc_s = portix_rt::fs::read_to_string("/proc/reclamacion").unwrap_or_default();
         ok = ok && proc_s.contains("released:") && proc_s.contains("pending:") && proc_s.contains("notifies_ipi:");
         if ok {
-            println!("[TEST 4144] reclamacion: retiro diferido — unlinkat relativo, stat posterior ENOENT y contadores de /proc/reclamacion verified");
+            println!("[TEST 4144] reclamacion: retiro diferido - unlinkat relativo, stat posterior ENOENT y contadores de /proc/reclamacion verified");
         } else {
             println!("[TEST 4144] reclamacion retiro failed: fdd={} proc_len={}", fdd, proc_s.len());
         }

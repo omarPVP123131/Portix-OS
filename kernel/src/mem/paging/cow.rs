@@ -21,18 +21,33 @@ use super::*;
 // de ESE espacio (las heredadas del núcleo se clonan antes, `ensure_or_create`),
 // así que dos procesos distintos no tienen nada que ordenar entre sí y se
 // esperaban en cada fallo de página. Los hilos comparten `cr3` y, con él, el
-// mismo cerrojo. Tabla fija de `PTE_LOCKS` celdas (una línea cada una) indexada
-// por un hash del `cr3`: si dos espacios caen en la misma celda sólo se
-// turnan, como antes.
-const PTE_LOCKS: usize = 64;
+// mismo cerrojo.
+// [T-074, RFC-0008 prop. 3] Y dentro del espacio, un cerrojo por TABLA DE
+// HOJAS (por región de 2 MiB): los hilos de un proceso que fallan páginas de
+// regiones distintas no se pelean el cerrojo; sólo las de la misma tabla hoja
+// (se escriben la misma página de 4 KiB) se turnan. Con el cerrojo por espacio,
+// dos hilos que materializaban en paralelo se abortaban el fallo con el
+// cerrojo ocupado (4 376 reintentos por `pte_ocupado` en 20 000 fallos del
+// banco `failures_threads`, `fallos_hilos` escalaba ×1,22 con KVM). Tabla fija
+// de `PTE_LOCKS` celdas (una línea cada una) indexada por un hash de la clave
+// (cr3, hoja): si dos claves caen en la misma celda sólo se turnan, como antes.
+const PTE_LOCKS: usize = 128;
 #[repr(align(64))]
 struct PteLock(core::sync::atomic::AtomicBool);
 #[allow(clippy::declare_interior_mutable_const)]
 const PTE_LOCK_FREE: PteLock = PteLock(core::sync::atomic::AtomicBool::new(false));
 static PTE_LOCK_TABLE: [PteLock; PTE_LOCKS] = [PTE_LOCK_FREE; PTE_LOCKS];
+/// [T-074] La clave del cerrojo: (cr3, tabla hoja de `vaddr`). `cr3` es físico
+/// y alineado a página (bits 0-11 a cero), así que el índice de la tabla hoja
+/// (9 bits) cabe en los bits 0-8 sin colisión: dos claves iguales son la misma
+/// hoja del mismo espacio, y dos distintas nunca comparten clave.
 #[inline]
-fn pte_lock_for(cr3: u64) -> &'static core::sync::atomic::AtomicBool {
-    let k = ((cr3 >> 12).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 58) as usize;
+pub(super) fn leaf_key(cr3: u64, vaddr: usize) -> u64 {
+    cr3 | ((vaddr >> 21) & 0x1FF) as u64
+}
+#[inline]
+fn pte_lock_for(key: u64) -> &'static core::sync::atomic::AtomicBool {
+    let k = (key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 57) as usize;
     &PTE_LOCK_TABLE[k % PTE_LOCKS].0
 }
 /// Veces que una actualización encontró la entrada cambiada por otra CPU y tuvo
@@ -64,9 +79,10 @@ const BRANCH_PRESENT: u64 = 3;
 const BRANCH_HIDE: u64 = 4;
 
 pub(super) struct GuardPte { t0: u64, lock: &'static core::sync::atomic::AtomicBool }
-/// [2.2.0] `cr3` cuyo cerrojo de PTE tiene esta CPU (0 = ninguno): así las
+/// [2.2.0] La clave cuyo cerrojo de PTE tiene esta CPU (0 = ninguno): así las
 /// escrituras de hoja (`with_leaf_locked`) no lo vuelven a pedir cuando las
 /// llama quien ya lo tiene (`materialize_lazy` → `map_page`).
+/// [T-074] La clave es (cr3, tabla hoja), ver `leaf_key`.
 #[repr(align(64))]
 struct PteHeld(AtomicU64);
 #[allow(clippy::declare_interior_mutable_const)]
@@ -77,13 +93,17 @@ pub(super) fn pte_held() -> &'static AtomicU64 {
     &PTE_HELD[crate::arch::percpu::current_index().min(crate::arch::percpu::MAX_CPUS - 1)].0
 }
 
-pub(super) fn pte_lock(cr3: u64) -> GuardPte {
-    let lock = pte_lock_for(cr3);
+/// [T-074] Cerrojo de la tabla hoja de `vaddr` (espacio `cr3`). Lo toman las
+/// secciones de una sola página; las de un recorrido por muchas tablas lo
+/// toman tabla a tabla, sin anidar, así que no hay orden que mantener.
+pub(super) fn pte_lock_leaf(cr3: u64, vaddr: usize) -> GuardPte {
+    let key = leaf_key(cr3, vaddr);
+    let lock = pte_lock_for(key);
     while lock.compare_exchange_weak(false, true,
             core::sync::atomic::Ordering::Acquire, core::sync::atomic::Ordering::Relaxed).is_err() {
         core::hint::spin_loop();
     }
-    pte_held().store(cr3, Ordering::Relaxed);
+    pte_held().store(key, Ordering::Relaxed);
     let t0 = crate::time::pit::read_tsc_now();
     GuardPte { t0, lock }
 }
@@ -96,19 +116,21 @@ pub(super) fn pte_lock(cr3: u64) -> GuardPte {
 /// Sólo la hoja: crear o clonar tablas queda fuera (puede reservar memoria).
 #[inline]
 pub(super) fn with_leaf_locked<R>(cr3: u64, vaddr: usize, f: impl FnOnce() -> R) -> R {
-    if vaddr >= crate::process::USER_STACK_TOP || pte_held().load(Ordering::Relaxed) == cr3 { return f(); }
-    let _g = pte_lock(cr3);
+    let key = leaf_key(cr3, vaddr);
+    if vaddr >= crate::process::USER_STACK_TOP || pte_held().load(Ordering::Relaxed) == key { return f(); }
+    let _g = pte_lock_leaf(cr3, vaddr);
     f()
 }
 /// [2.2.0] Como `pte_lock`, pero sin esperar: el fallo de página sin el
 /// cerrojo grande corre con IF=0 y quien tiene este cerrojo puede estar
 /// esperando el acuse de un TLB shootdown de esta CPU; si está tomado, se va
 /// por el camino lento (que espera el cerrojo grande con IF=1).
-pub(super) fn try_pte_lock(cr3: u64) -> Option<GuardPte> {
-    let lock = pte_lock_for(cr3);
+pub(super) fn try_pte_lock_leaf(cr3: u64, vaddr: usize) -> Option<GuardPte> {
+    let key = leaf_key(cr3, vaddr);
+    let lock = pte_lock_for(key);
     lock.compare_exchange(false, true,
         core::sync::atomic::Ordering::Acquire, core::sync::atomic::Ordering::Relaxed).ok()?;
-    pte_held().store(cr3, Ordering::Relaxed);
+    pte_held().store(key, Ordering::Relaxed);
     Some(GuardPte { t0: crate::time::pit::read_tsc_now(), lock })
 }
 impl Drop for GuardPte {
@@ -140,7 +162,7 @@ pub fn mprotect_page(cr3: u64, vaddr: usize, prot: i32) -> Result<(), &'static s
     // de la carrera desaparecía: medido, el peor caso era de 887 986 ciclos
     // (~355 us) y `pte: carreras` no subía nunca. El flush se hace al salir.
     let (change, permission) = {
-        let _g = pte_lock(cr3);
+        let _g = pte_lock_leaf(cr3, vaddr);
         // SAFETY: `pt_p` es la tabla hoja privada de `vaddr` y `pte_index` < 512; con el cerrojo de
         // PTE (`_g`); el flush de la TLB se hace al salir del bloque.
         unsafe {
@@ -377,12 +399,12 @@ fn break_cow(cr3: u64, vaddr: usize, fast: bool) -> Option<bool> {
         Some(m)
     };
     let g = if fast {
-        match try_pte_lock(cr3) {
+        match try_pte_lock_leaf(cr3, aligned) {
             Some(g) => g,
             None => { if let Some(m) = new_frame { free_user_frame(m); } return discard(4); }
         }
     } else {
-        pte_lock(cr3)
+        pte_lock_leaf(cr3, aligned)
     };
     if raw_pte(cr3, aligned) != Some(pte) {
         drop(g);

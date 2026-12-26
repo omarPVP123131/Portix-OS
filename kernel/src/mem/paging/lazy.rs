@@ -290,7 +290,9 @@ pub fn materialize_lazy(cr3: u64, vaddr: usize, is_write: bool) -> bool {
     // con la protección vieja dejaba la página materializada con los permisos
     // ANTERIORES —PROT_NONE incluido— y el primer acceso del dueño acababa en
     // SIGSEGV. La instrucción de página manda sobre la reserva.
-    let _g = pte_lock(cr3);
+    // [T-074] El cerrojo es el de la tabla hoja de `aligned`, no el del espacio:
+    // dos hilos que materializan regiones distintas siguen en paralelo.
+    let _g = pte_lock_leaf(cr3, aligned);
     let mut prot = prot;
     if let Some(actual) = raw_pte(cr3, aligned) {
         if is_lazy(actual) {
@@ -375,7 +377,7 @@ pub fn materialize_anonymous_fast(cr3: u64, vaddr: usize, is_write: bool) -> Opt
     let frame = match allocate_user_frame_uncleared() { Some(m) => m, None => return discard(3) };
     // SAFETY: `frame` es un marco de usuario de 4 KiB recién asignado (alias del núcleo, escribible) que todavía no está en ninguna tabla: nadie más lo ve.
     unsafe { core::ptr::write_bytes(frame as *mut u8, 0, PAGE_SIZE); }
-    let g = match try_pte_lock(cr3) {
+    let g = match try_pte_lock_leaf(cr3, aligned) {
         Some(g) => g,
         None => { free_user_frame(frame); return busy(4); }
     };

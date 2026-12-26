@@ -135,5 +135,6 @@ POSIX_CHECKS_5 = [
 
         ("[TEST 5032] concesion de dispositivo: el concedido usa solo lo concedido", "TEST 5032: GRANT_DEVICE/REVOKE_DEVICE, concesion explicita por proceso y ni root sin ella (T-139)"),
         ("[TEST 5033] descriptor -> fichero abierto -> inodo: tras rename el descriptor sigue leyendo", "TEST 5033: descriptor -> fichero abierto -> inodo; read/write no resuelven la ruta y la posicion y O_APPEND se comparten por dup (T-073)"),
+        ("[TEST 5034] cerrojo de PTE por tabla de hojas (RFC-0008 prop. 3): dos hilos del mismo proceso materializan a la vez dos regiones de 2 MiB (hojas distintas) y las dos mitades de una region (la misma hoja) y las 512 paginas de cada tramo salen con su patron exacto: ni una pagina pisada, perdida o duplicada", "TEST 5034: cerrojo de PTE por tabla de hojas; dos hilos del mismo proceso materializan en paralelo (hojas distintas y la misma hoja) y el contenido sale exacto (T-074)"),
         ("ALL POSIX TESTS COMPLETED SUCCESSFULLY", "Full POSIX Test Suite Overall"),
 ]

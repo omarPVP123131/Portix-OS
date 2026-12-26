@@ -431,7 +431,9 @@ pub fn map_page(cr3: u64, vaddr: usize, paddr: usize, flags: u64) -> Result<(), 
     // Sólo `invlpg` local: `flush_tlb_page` haría el shootdown a los demás
     // hilos del espacio con el cerrojo tomado (y, en el fallo sin cerrojo
     // grande, con IF=0: dos CPUs así se esperaban el acuse la una a la otra).
-    if pte_held().load(Ordering::Relaxed) == cr3 {
+    // [T-074] La clave del held es (cr3, tabla hoja): quien materializa esta
+    // página ya tiene el cerrojo de ESTA hoja y no espera ningún acuse.
+    if pte_held().load(Ordering::Relaxed) == crate::mem::paging::cow::leaf_key(cr3, vaddr) {
         if cr3 == read_cr3() { invlpg_local(vaddr); }
         return Ok(());
     }

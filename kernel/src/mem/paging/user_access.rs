@@ -387,7 +387,7 @@ fn private_copy_without_write(cr3: u64, aligned: usize, pte: u64, off: usize, ch
     if count == 1 {
         // Sólo este espacio tiene el marco: ya es privado (nadie puede tomar
         // otra referencia sin pasar por una PTE de este espacio).
-        let _g = pte_lock(cr3);
+        let _g = pte_lock_leaf(cr3, aligned);
         if raw_pte(cr3, aligned) != Some(pte) { return None; }
         // SAFETY: la PTE sigue siendo la misma con el cerrojo de PTE tomado, así que `viejo` es
         // el único dueño del marco; `off + trozo.len()` no pasa de la página.
@@ -401,7 +401,7 @@ fn private_copy_without_write(cr3: u64, aligned: usize, pte: u64, off: usize, ch
         core::ptr::copy_nonoverlapping(phys_to_virt(old) as *const u8, m as *mut u8, PAGE_SIZE);
         core::ptr::copy_nonoverlapping(chunk.as_ptr(), (m + off) as *mut u8, chunk.len());
     }
-    let g = pte_lock(cr3);
+    let g = pte_lock_leaf(cr3, aligned);
     if raw_pte(cr3, aligned) != Some(pte) {
         drop(g);
         free_user_frame(m);

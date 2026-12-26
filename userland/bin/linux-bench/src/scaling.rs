@@ -290,12 +290,15 @@ pub(crate) fn scalability(n: u64) -> i32 {
         // Uno solo otra vez, después de los fork de la medida doble.
         let sd0 = smp_number("tlb_shootdowns:", " ");
         let tables = |c: &str| smp_number("tablas:", c);
-        if op.starts_with("fallos") {
+        // [T-074] El renombre a ingles dejo `starts_with("fallos")` sin matchear
+        // `failures_*`: la linea con vma_occupied/pte_ocupado/reintentos (la
+        // evidencia del criterio de T-074) dejaba de imprimirse.
+        if op.starts_with("fallos") || op.starts_with("failures") {
             println!("[SCALE] {} tablas: marcos {} memfd {} shared_mmaps {} vmas {}", op,
                      tables(" frames_traced "), tables(" pages_memfd "), tables(" shared_mmaps "), tables(" vmas "));
         }
         let (es0, to0) = (smp_number("lock_big:", " esperas "), smp_number("lock_big:", " tomas "));
-        let phases_after = if op.starts_with("fallos") {
+        let phases_after = if op.starts_with("fallos") || op.starts_with("failures") {
             let _ = fault_phases();
             scale_op(op, k);
             fault_phases()
@@ -314,7 +317,7 @@ pub(crate) fn scalability(n: u64) -> i32 {
             let calls = if op.starts_with("open_read") { 6 * k } else { 2 * k };
             println!("[SCALE] {} dos: without_lock {} abortados {} de {}", op, stat_two.0, stat_two.1, calls);
         }
-        if op.starts_with("fallos") {
+        if op.starts_with("fallos") || op.starts_with("failures") {
             // Ciclos por página de cada fase (en el proceso de la CPU 0) y fallos resueltos sin
             // el cerrojo grande en las 3 rondas de «uno» (3·k páginas).
             println!("[SCALE] {} por fase: mmap {}/{} tocar {}/{} munmap {}/{} (uno/dos); without_lock {} de {}",

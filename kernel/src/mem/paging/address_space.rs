@@ -259,7 +259,8 @@ fn remove_empty_tables(cr3: u64, lo: usize, hi: usize, empty: &mut [usize; 64]) 
             // él tomado; así no escribe en una tabla que ya se está soltando
             // (o ve la entrada del directorio borrada y va por el camino lento).
             // [T-224] La tabla se lee DESPUÉS de tomarlo y entrada a entrada.
-            let _g = pte_lock(cr3);
+            // [T-074] El cerrojo es el de ESTA tabla hoja: un fallo en otra región de 2 MiB sigue.
+            let _g = pte_lock_leaf(cr3, v);
             // SAFETY: `pt_p` es la tabla hoja presente, no grande y privada de `v`; `e` < PAGE_ENTRIES.
             if (0..PAGE_ENTRIES).all(|e| unsafe { read_entry(pt_p, e) } == 0) {
                 // SAFETY: directorio de la ruta de `v`, índice < 512, con el cerrojo de PTE; quien llama

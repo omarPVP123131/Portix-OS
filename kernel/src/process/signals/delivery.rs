@@ -432,6 +432,33 @@ pub fn raise_for_pid_res(pid: u64, sig: u32, code: i32, value: u64) -> i32 {
                     (*proc).sleep_until = 0;
                     (*proc).state = ProcessState::Ready;
                 }
+                // [T-008] SIGKILL a un proceso que NO es el current: termínalo
+                // ahora, no dejes la señal pendiente. La entrega de SIGKILL
+                // (`kill_by_sigkill`) sólo corre para el proceso current; uno
+                // Ready con SIGKILL pendiente espera hasta que el scheduler lo
+                // pickee, y eso tarda >60s si el actual (shell/curl) no cede
+                // la CPU. Se marca Zombie con el código de salida de SIGKILL
+                // para que el supervisor lo detecte al instante y relanze.
+                if sig == SIGKILL
+                    && (*proc).pid != crate::arch::percpu::pid_actual()
+                    && (*proc).state != ProcessState::Dead
+                    && (*proc).state != ProcessState::Zombie
+                {
+                    let (a, it, le, sv, svsig) =
+                        ((*proc).exit_alone, (*proc).is_thread, (*proc).leader_exited,
+                         (*proc).exit_code, (*proc).term_signal);
+                    let (code, term_signal) = super::super::exit_status::status_from_signal(
+                        SIGKILL, a, it, le, sv, svsig);
+                    (*proc).exit_code = code;
+                    (*proc).term_signal = term_signal;
+                    (*proc).sig_pending = 0;
+                    (*proc).alarm_ticks = 0;
+                    (*proc).state = ProcessState::Zombie;
+                    { let _line = crate::drivers::serial::block();
+                        crate::drivers::serial::write_str("[SIG] SIGKILL -> terminacion remota PID ");
+                        crate::drivers::serial::write_usize((*proc).pid as usize);
+                        crate::drivers::serial::write_str("\n"); }
+                }
                 return 0;
             }
         }

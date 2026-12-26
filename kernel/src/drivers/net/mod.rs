@@ -3,6 +3,7 @@ pub mod e1000;
 pub mod nic;
 pub mod pcnet;
 pub mod pio;
+pub mod proxy;
 pub mod virtio_net;
 
 use crate::drivers::bus::pci::PciBus;

@@ -100,6 +100,10 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
     // lea o no stdin el proceso de primer plano. [E3c] Sólo el BSP (dueño de
     // la serie y de la consola); el tick de un AP no toca la TTY.
     if crate::arch::smp::is_bsp() { crate::process::tty_pump_from_irq(); }
+    // [T-008] Supervisor del driver de red en Ring 3: en cada tick el BSP
+    // comprueba si netdrv siguió vivo y, si murió, lo relanza (delegado al
+    // driver sin tocar el hot path de syscalls). El AP no toca el supervisor.
+    if crate::arch::smp::is_bsp() { crate::drivers::net::proxy::supervisor_tick(); }
 
     // [T-028] EL BARRIDO DE VENCIMIENTOS CORRE EN CADA TICK, venga la CPU de
     // modo usuario o esté ociosa en el núcleo. Antes vivía detrás del retorno

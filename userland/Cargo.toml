@@ -114,6 +114,7 @@ members = [
     "bin/portix-wl",
     "bin/portix-fuzz",
     "bin/portix-bench",
+    "bin/netdrv",
 ]
 resolver = "2"
 

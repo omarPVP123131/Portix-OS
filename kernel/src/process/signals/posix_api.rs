@@ -169,10 +169,12 @@ fn signal_verdict(e: &SignalSender, t: &Process, sig: u32) -> SignalVerdict {
     }
     // Pid 1 sin manejador: se descarta, salvo si la tiene bloqueada (Linux
     // tampoco ignora una señal bloqueada: el manejador puede cambiar antes de
-    // desbloquearla). SIGKILL y SIGSTOP no se pueden bloquear.
-    if sig != 0 && t.pid == 1 && (sig as usize) < NSIG && t.sig_actions[sig as usize] <= SIG_IGN {
-        let bloqueable = sig != SIGKILL && sig != SIGSTOP;
-        if !(bloqueable && (t.sig_blocked >> sig) & 1 == 1) {
+    // desbloquearla). SIGKILL y SIGSTOP no se pueden bloquear y son inmutables:
+    // [T-008] siempre se entregan a PID 1 (un `kill -9` debe poder terminar al
+    // driver de red reiniciable, igual que en Linux).
+    if sig != 0 && sig != SIGKILL && sig != SIGSTOP
+        && t.pid == 1 && (sig as usize) < NSIG && t.sig_actions[sig as usize] <= SIG_IGN {
+        if (t.sig_blocked >> sig) & 1 == 0 {
             return SignalVerdict::Discard;
         }
     }

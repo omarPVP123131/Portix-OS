@@ -95,6 +95,7 @@ def _compile_userland_rust(fs):
         "portix-wl", "machine-id", "portix-bus", "portix-fuzz", "portix-bench",
         "abi-linux", "abi-portix", "linux-bench", "vdso-check", "wp-demo", "forkargs", "parallel",
         "recovery",  # [T-111 L3] consola de recuperacion (/dev/recovery)
+        "netdrv",  # [T-008] driver de red en Ring 3, relanzado por el supervisor del kernel
     ]
     native = [b for b in bins if b not in LINUX_BINS]
     portix_note.check_binaries([target_dir / b for b in native + ["gcc", "portix-cc", "rustc", "cargo-portix", "make"]])

@@ -1,0 +1,280 @@
+// kernel/src/drivers/net/proxy.rs — Proxy y supervisor del driver de red en Ring 3 (T-008).
+//
+// [T-008, RFC-0002/0021] Arquitectura híbrida: la pila de red (TCP/UDP/socket) y
+// los anillos de descriptores + buffers se quedan en el kernel (así las
+// conexiones sobreviven a la muerte del driver). El ACCESO AL HARDWARE (doorbell
+// TX, y en L2 la IRQ) se delega a un proceso Ring 3 reiniciable (`/bin/netdrv`).
+//
+// CONTRATO DE SEGURIDAD: cuando no hay driver Ring 3 activo, el e1000 hace el
+// doorbell por sí mismo, EXACTAMENTE como siempre (byte a byte). La CI con la
+// imagen sin netdrv, o sin que el driver se active, sigue el mismo camino
+// (3329/3329/0 sin cambiar). La delegación sólo se activa cuando el driver
+// Ring 3 avisa `SYS_NET_DRIVER_UP` tras tomar el control del hardware.
+//
+// Todas las funciones de este módulo llevan `#[inline(never)]`: son ortogonales
+// a la profundidad de las syscalls, y si se inlinaran en los caminos de dispatch
+// perturbarían el presupuesto de pila que vigila `scripts/stack_frames.py`
+// (T-244/T-251). Lo mismo para `sys_net_driver_up` en hardware.rs.
+
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
+
+use crate::drivers::serial;
+use core::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+
+/// Tipos de mensaje IPC entre el kernel (proxy) y el driver Ring 3.
+pub const MSG_DRIVER_UP: u64 = 1;   // driver -> kernel: tomé el control, activa la delegación.
+pub const MSG_TX_DOORBELL: u64 = 2; // kernel -> driver: escribir REG_TDT = valor (enviar TX).
+pub const MSG_RX_DOORBELL: u64 = 3; // kernel -> driver: escribir REG_RDT = valor (reclamar RX).
+pub const MSG_HW_INFO: u64 = 4;     // kernel -> driver: mmio_base(8B) + irq(4B) + mac(6B).
+
+/// Estado del proxy: el pid del driver Ring 3 activo (0 = ningún driver).
+static DRIVER_PID: AtomicU64 = AtomicU64::new(0);
+/// ¿El proxy está delegando al driver Ring 3? (se activa en SYS_NET_DRIVER_UP).
+static ACTIVE: AtomicU8 = AtomicU8::new(0);
+
+/// Directorio donde vive el driver Ring 3 en la raíz.
+const DRIVER_PATH: &str = "/bin/netdrv";
+
+/// ¿Hay un driver Ring 3 activo? El e1000 consulta esto para decidir si delega.
+#[inline(never)]
+pub fn is_active() -> bool {
+    ACTIVE.load(Ordering::Acquire) != 0 && DRIVER_PID.load(Ordering::Acquire) != 0
+}
+
+/// Devuelve el pid del driver activo (0 si no hay).
+#[inline(never)]
+pub fn driver_pid() -> u64 {
+    DRIVER_PID.load(Ordering::Acquire)
+}
+
+/// Hardware que el driver Ring 3 necesita tomar (lo pasa por cmdline al launch).
+pub struct HwInfo {
+    pub mmio_phys: usize,
+    pub irq: u32,
+}
+
+/// Conceder el dispositivo (MMIO + IRQ) a un pid kernel-side. El supervisor es
+/// root en el kernel: concede directamente, sin que el driver llame a
+/// GRANT_DEVICE (no puede: no es root hasta que init lo eleve, y la concesión
+/// debe existir antes de que el driver acceda al hardware).
+#[inline(never)]
+fn grant_to(pid: u64, kind: u8, base: u64, len: u64) {
+    let _ = crate::process::with_process_mut(pid, |p| {
+        for i in 0..p.dev_grant_n {
+            let g = &p.dev_grants[i];
+            if g.kind == kind && g.base == base && g.len == len { return; } // ya concedido
+        }
+        if p.dev_grant_n < crate::process::types::DEV_GRANT_MAX {
+            p.dev_grants[p.dev_grant_n] = crate::process::types::DevGrant { kind, base, len };
+            p.dev_grant_n += 1;
+        }
+    });
+}
+
+/// Escribe solo `<path>` en `buf` (sin `alloc::format!`), para minimizar la
+/// huella de código. El mmio/irq se pasan por IPC (send_hw_info), no por cmdline.
+#[inline(never)]
+#[cold]
+fn write_name_cmdline(buf: &mut [u8], path: &str) -> usize {
+    let mut i = 0;
+    for b in path.bytes() {
+        if i < buf.len() { buf[i] = b; i += 1; }
+    }
+    i
+}
+
+/// Envía MSG_HW_INFO (mmio 8B LE + irq 4B LE + mac 6B) al driver Ring 3 por IPC.
+/// Se llama justo al spawn (y al relaunch): el driver lo recibe como primer
+/// mensaje y mapea el MMIO con los valores que le dio el kernel. Evita pasar
+/// mmio/irq por cmdline (empalme de argv inestable) y reduce la huella de código.
+#[inline(never)]
+#[cold]
+fn send_hw_info(pid: u64) {
+    let hw = crate::drivers::net::e1000::hardware_info();
+    let mac = crate::drivers::net::nic::get_mac();
+    let mut payload = [0u8; 40];
+    payload[0] = MSG_HW_INFO as u8;             // tipo (como doorbell_payload).
+    payload[1..9].copy_from_slice(&(hw.mmio_phys as u64).to_le_bytes());
+    payload[9..13].copy_from_slice(&hw.irq.to_le_bytes());
+    payload[13..19].copy_from_slice(&mac);
+    crate::ipc::send(0, pid, MSG_HW_INFO, &payload);
+}
+
+/// El supervisor lanza el driver Ring 3 si no está activo. Se llama desde
+/// `net::init()`. Idempotente. Pasa el hardware (mmio, irq) por cmdline y
+/// concede MMIO + IRQ al driver kernel-side.
+// `#[cold]`: arranque de boot, no es un camino hot. Marcarlo cold evita que el
+// compilador lo inline o desplace el layout de las rutas de syscall, que
+// vigila scripts/stack_frames.py (T-244/T-251).
+#[cold]
+#[inline(never)]
+pub fn supervisor_launch() {
+    if ACTIVE.load(Ordering::Acquire) != 0 { return; }
+    if DRIVER_PID.load(Ordering::Acquire) != 0 { return; }
+
+    let hw = crate::drivers::net::e1000::hardware_info();
+    if hw.mmio_phys == 0 {
+        // Sin NIC: nada que delegar.
+        serial::write_str("[NET-PROXY] sin NIC; polling kernel.\n");
+        return;
+    }
+    serial::write_str("[NET-PROXY] supervisor: lanzando netdrv Ring 3 (mmio 0x");
+    serial::write_hex(hw.mmio_phys);
+    serial::write_str(" irq ");
+    serial::write_usize(hw.irq as usize);
+    serial::write_str(")...\n");
+    // El mmio/irq se pasan por IPC (MSG_HW_INFO) al driver, NO por cmdline: el
+    // empalme de argv era inestable (el driver recibía garbage). Esto también
+    // reduce la huella de código (sin `alloc::format!` ni `write_cmdline`).
+    let mut cmdbuf = [0u8; 96];
+    let n = write_name_cmdline(&mut cmdbuf, DRIVER_PATH);
+    let cmdline = core::str::from_utf8(&cmdbuf[..n]).unwrap_or("");
+    match crate::elf::elf_load_from_path_and_create_args(DRIVER_PATH, "netdrv", cmdline) {
+        Some(pid) => {
+            DRIVER_PID.store(pid, Ordering::Release);
+            grant_to(pid, crate::process::types::DEV_KIND_MMIO, hw.mmio_phys as u64, 0x100_0000);
+            grant_to(pid, crate::process::types::DEV_KIND_IRQ, hw.irq as u64, 1);
+            // Pasar el hardware por IPC (primer mensaje del driver) y activar
+            // la delegación al spawn. Los doorbells que lleguen antes de que el
+            // driver mapee el MMIO se bufferizan en su buzón IPC (cap. 16).
+            send_hw_info(pid);
+            driver_up(pid);
+            serial::write_str("[NET-PROXY] supervisor: netdrv lanzado, pid ");
+            serial::write_usize(pid as usize);
+            serial::write_str(" y delegación activada.\n");
+        }
+        None => {
+            serial::write_str("[NET-PROXY] supervisor: sin netdrv (no instalado); polling kernel.\n");
+        }
+    }
+}
+
+/// El driver Ring 3 avisa (vía SYS_NET_DRIVER_UP) que tomó el control. El kernel
+/// activa la delegación.
+#[inline(never)]
+pub fn driver_up(pid: u64) {
+    if pid != DRIVER_PID.load(Ordering::Acquire) {
+        serial::write_str("[NET-PROXY] driver_up de pid distinto, ignorado\n");
+        return;
+    }
+    ACTIVE.store(1, Ordering::Release);
+    serial::write_str("[NET-PROXY] driver Ring 3 activo (pid ");
+    serial::write_usize(pid as usize);
+    serial::write_str("). Hardware delegado a Ring 3.\n");
+}
+
+/// El supervisor comprueba si el driver sigue vivo. Se llama en cada poll del
+/// e1000 (cada vez que hay tráfico) y en el tick. Si el pid murió, relanza.
+#[inline(never)]
+pub fn supervisor_recheck() {
+    if ACTIVE.load(Ordering::Acquire) == 0 { return; } // no delegando: nada que supervisar
+    let pid = DRIVER_PID.load(Ordering::Acquire);
+    if pid == 0 { return; }
+    // `kill` del driver lo deja en Zombie (still in the process table) hasta que
+    // alguien lo reap; un Zombie ya no ejecuta: se trata como muerto y se relanza.
+    let alive = match crate::process::process_by_pid(pid) {
+        Some(p) => p.state != crate::process::types::ProcessState::Zombie
+            && p.state != crate::process::types::ProcessState::Dead,
+        None => false,
+    };
+    if !alive {
+        ACTIVE.store(0, Ordering::Release);
+        serial::write_str("[NET-PROXY] supervisor: netdrv pid ");
+        serial::write_usize(pid as usize);
+        serial::write_str(" murió; relanzando...\n");
+        // Relanzar. La pila kernel sigue viva; el NIC queda donde lo dejó el
+        // driver y el kernel hace polling hasta que el nuevo driver toma el control.
+        let hw = crate::drivers::net::e1000::hardware_info();
+        let mut cmdbuf = [0u8; 96];
+        let n = write_name_cmdline(&mut cmdbuf, DRIVER_PATH);
+        let cmdline = core::str::from_utf8(&cmdbuf[..n]).unwrap_or("");
+        match crate::elf::elf_load_from_path_and_create_args(DRIVER_PATH, "netdrv", cmdline) {
+            Some(new_pid) => {
+                DRIVER_PID.store(new_pid, Ordering::Release);
+                grant_to(new_pid, crate::process::types::DEV_KIND_MMIO, hw.mmio_phys as u64, 0x100_0000);
+                grant_to(new_pid, crate::process::types::DEV_KIND_IRQ, hw.irq as u64, 1);
+                send_hw_info(new_pid);
+                serial::write_str("[NET-PROXY] supervisor: netdrv relanzado, pid ");
+                serial::write_usize(new_pid as usize);
+                serial::write_str(".\n");
+            }
+            None => {
+                serial::write_str("[NET-PROXY] supervisor: no se pudo relanzar netdrv; polling kernel.\n");
+            }
+        }
+    }
+}
+
+/// Formato del mensaje doorbell: data[0] = tipo (MSG_TX/RX), data[1..5] = valor u32 LE.
+/// El driver Ring 3 lee data[0] para saber qué registro (REG_TDT o REG_RDT) y
+/// data[1..5] para el valor a escribir.
+#[inline(never)]
+fn doorbell_payload(typ: u64, val: u32) -> [u8; 40] {
+    let mut data = [0u8; 40];
+    data[0] = typ as u8;
+    data[1] = val as u8;
+    data[2] = (val >> 8) as u8;
+    data[3] = (val >> 16) as u8;
+    data[4] = (val >> 24) as u8;
+    data
+}
+
+/// El kernel pide al driver Ring 3 que escriba el doorbell TX (REG_TDT).
+/// **Sólo se llama cuando `is_active()`**: el e1000 hace el doorbell directo
+/// cuando no hay driver (respaldo polling, camino inalterado).
+#[inline(never)]
+pub fn tx_doorbell(tdt: u32) {
+    if !is_active() { return; }
+    let pid = DRIVER_PID.load(Ordering::Acquire);
+    crate::ipc::send(0, pid, MSG_TX_DOORBELL, &doorbell_payload(MSG_TX_DOORBELL, tdt));
+}
+
+/// El kernel pide al driver Ring 3 que escriba el doorbell RX (REG_RDT).
+/// **Sólo se llama cuando `is_active()`**.
+#[inline(never)]
+pub fn rx_doorbell(rdt: u32) {
+    if !is_active() { return; }
+    let pid = DRIVER_PID.load(Ordering::Acquire);
+    crate::ipc::send(0, pid, MSG_RX_DOORBELL, &doorbell_payload(MSG_RX_DOORBELL, rdt));
+}
+
+/// El driver pide la info del hardware (mmio, irq). El kernel responde por IPC
+/// enviando MSG_HW_INFO al pid del driver. `data` es la respuesta del driver.
+#[inline(never)]
+pub fn handle_driver_request(pid: u64, data: &[u8]) {
+    // data[0] == 1 indica que el driver pidió la info del hardware.
+    if data.first().copied().unwrap_or(0) != 1 { return; }
+    let hw = crate::drivers::net::e1000::hardware_info();
+    let mac = crate::drivers::net::nic::get_mac();
+    let mut payload = [0u8; 40];
+    payload[0] = MSG_HW_INFO as u8;             // tipo (como doorbell_payload).
+    payload[1..9].copy_from_slice(&(hw.mmio_phys as u64).to_le_bytes());
+    payload[9..13].copy_from_slice(&hw.irq.to_le_bytes());
+    payload[13..19].copy_from_slice(&mac);
+    crate::ipc::send(0, pid, MSG_HW_INFO, &payload);
+}
+
+/// Barrera de estado para /proc.
+#[inline(never)]
+pub fn status_text() -> alloc::string::String {
+    if is_active() {
+        let pid = DRIVER_PID.load(Ordering::Relaxed);
+        let mut b = alloc::vec::Vec::with_capacity(16);
+        b.extend_from_slice(b"ring3 pid ");
+        let mut digits = [0u8; 20];
+        let mut n = 0;
+        if pid == 0 { digits[0] = b'0'; n = 1; }
+        else { let mut v = pid; while v > 0 { digits[n] = b'0' + (v % 10) as u8; v /= 10; n += 1; } }
+        while n > 0 { n -= 1; b.push(digits[n]); }
+        alloc::string::String::from_utf8(b).unwrap_or_else(|_| alloc::string::String::from("ring3"))
+    } else {
+        alloc::string::String::from("kernel polling")
+    }
+}
+
+/// Comprueba en el tick que el driver siguió vivo (supervisor leve).
+#[inline(never)]
+pub fn supervisor_tick() {
+    supervisor_recheck();
+}

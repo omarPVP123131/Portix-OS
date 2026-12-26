@@ -226,6 +226,21 @@ pub fn get_mac() -> [u8; 6] {
     E1000.lock().mac
 }
 
+/// Dirección física base del MMIO del NIC (para el driver Ring 3 / supervisor).
+pub fn mmio_phys() -> usize {
+    E1000.lock().mmio_base
+}
+
+/// Información del hardware que el driver Ring 3 necesita (T-008): base MMIO
+/// física y la IRQ del NIC. La IRQ se fija en 0 en L1 (el driver no gestiona
+/// IRQ; el kernel hace polling de los descriptores — ver docs/evidencias/t008).
+pub fn hardware_info() -> super::proxy::HwInfo {
+    super::proxy::HwInfo {
+        mmio_phys: mmio_phys(),
+        irq: 0,
+    }
+}
+
 pub fn is_active() -> bool {
     E1000.lock().active
 }
@@ -256,8 +271,15 @@ pub fn send_packet(packet: &[u8]) -> Result<(), &'static str> {
     guard.cur_tx = next_tx;
     guard.tx_packets += 1;
 
-    unsafe {
-        guard.write32(REG_TDT, next_tx as u32);
+    // [T-008] Doorbell TX: si hay driver Ring 3 activo, se delega al proceso
+    // (que escribe REG_TDT via su MMIO mapeado). Sin driver, el kernel escribe
+    // el doorbell directamente (camino inalterado, byte a byte).
+    if super::proxy::is_active() {
+        super::proxy::tx_doorbell(next_tx as u32);
+    } else {
+        unsafe {
+            guard.write32(REG_TDT, next_tx as u32);
+        }
     }
 
     Ok(())
@@ -279,8 +301,14 @@ pub fn poll_packet(buf: &mut [u8]) -> Option<usize> {
     buf[..len].copy_from_slice(&guard.rx_buffers[cur][..len]);
     guard.rx_descs[cur].status = 0;
 
-    unsafe {
-        guard.write32(REG_RDT, cur as u32);
+    // [T-008] Doorbell RX: delegar al driver Ring 3 si está activo; sin driver,
+    // el kernel escribe REG_RDT directamente (camino inalterado).
+    if super::proxy::is_active() {
+        super::proxy::rx_doorbell(cur as u32);
+    } else {
+        unsafe {
+            guard.write32(REG_RDT, cur as u32);
+        }
     }
 
     guard.cur_rx = (cur + 1) % NUM_RX_DESC;

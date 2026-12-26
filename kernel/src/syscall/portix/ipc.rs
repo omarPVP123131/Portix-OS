@@ -70,6 +70,19 @@ pub(in crate::syscall) fn sys_recv(buf: usize, len: usize, options: u32, current
                 proc.sleep_until = 0;
                 proc.interruptible_wait = crate::process::WAIT_SIGNAL; // [T-190] una señal lo despierta
             }
+            // [T-008] Carrera: entre el `signal_interrupts()` de arriba y el
+            // `Blocked` puede llegar una señal (SIGKILL): el wakeup en
+            // `raise_for_pid_res` ve `state==Running` y no despierta, dejando
+            // al proceso Blocked con la señal pendiente hasta el siguiente tick
+            // del scheduler (>60s). Re-chequeo: si ya hay una señal entregable,
+            // no bloqueo y la entrego al salir (como el re-chequeo de IPC).
+            if process::signals::signal_interrupts() {
+                if let Some(proc) = process::current_process() {
+                    proc.state = process::ProcessState::Running;
+                    proc.interruptible_wait = crate::process::WAIT_NONE;
+                }
+                return (0, 0);
+            }
             // [T-186] El tick de otra CPU puede haber entregado un aviso de
             // IRQ entre el `recv` de arriba y el `Blocked` (sin despertar a
             // nadie, porque aún no estaba bloqueado): se mira otra vez.

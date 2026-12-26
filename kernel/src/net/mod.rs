@@ -192,6 +192,13 @@ pub fn checksum(data: &[u8]) -> u16 {
     !(sum as u16)
 }
 
+// `#[cold]` + `#[inline(never)]`: arranque de boot, no un camino hot. Sin esto,
+// el llamado al supervisor del driver Ring 3 (T-008) se inlinea en el camino de
+// arranque y desplaza el presupuesto de inlining global: `linux_syscall_dispatch`
+// (hot path ABI Linux) inlina un buffer de 3264 B y rompe el presupuesto de pila
+// que vigila scripts/stack_frames.py (T-244/T-251).
+#[cold]
+#[inline(never)]
 pub fn init() {
     crate::drivers::net::init();
     ipv6::ipv6_init();
@@ -205,6 +212,10 @@ pub fn init() {
     } else {
         serial::write_str("[NET] No supported Ethernet adapter detected\n");
     }
+    // [T-008, RFC-0021] Supervisor del driver de red en Ring 3: lanza `/bin/netdrv`
+    // (si está instalado) para delegar el acceso al hardware. Si no hay driver,
+    // el kernel hace polling por sí mismo (camino inalterado).
+    crate::drivers::net::proxy::supervisor_launch();
 }
 
 /// Tramas recibidas durante `arp_resolve` que no eran ARP: se procesan en el

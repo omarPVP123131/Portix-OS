@@ -18,11 +18,52 @@ Flejo:
   6. Comprueba que NO hay fallos del núcleo.
 """
 import os
+import re
 import sys
 import time
+import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from headless_runner import PortixHeadlessRunner, DIST_IMAGES  # noqa: E402
+
+
+def _extract_driver_pid(log_text: str) -> int | None:
+    """Pid del driver en el log del supervisor.
+
+    El mensaje es \"[NET-PROXY] supervisor: netdrv lanzado, pid N y delegación
+    activada.\". El número INMEDIATAMENTE después de \"lanzado, pid \": un
+    `tok.isdigit()` sobre la serie caería en el \"1000\" del IPV6-DAD, así que
+    la extración va por regex y no por tokens sueltos.
+    """
+    m = re.search(r"lanzado, pid\s+(\d+)", log_text)
+    return int(m.group(1)) if m else None
+
+
+class T008HotRelaunchTests(unittest.TestCase):
+    """La lógica pura de la prueba (la que `unittest discover` corre sin QEMU).
+
+    El vuelo (arranque, kill, relanza) vive en `main()`: se corre el guion
+    directamente (`scripts/test_t008_hot_relaunch.py`) sobre un anfitrión con
+    QEMU y la imagen construida.
+    """
+
+    def test_extracts_pid_after_lanzado(self) -> None:
+        log = "[NET-PROXY] supervisor: netdrv lanzado, pid 42 y delegación activada."
+        self.assertEqual(_extract_driver_pid(log), 42)
+
+    def test_no_message_gives_none(self) -> None:
+        self.assertIsNone(_extract_driver_pid("boot: init process PID=1 registered"))
+
+    def test_ignores_ipv6_dad_digits(self) -> None:
+        # El IPV6-DAD imprime un \"1000\" que `isdigit()` pillaría sin regex.
+        log = "IPV6: DAD 1000 en fe80::1\n" \
+              "[NET-PROXY] supervisor: netdrv lanzado, pid 7 y delegación activada."
+        self.assertEqual(_extract_driver_pid(log), 7)
+
+    def test_first_match_wins(self) -> None:
+        log = "[NET-PROXY] supervisor: netdrv lanzado, pid 3 y delegación.\n" \
+              "supervisor: netdrv relanzado, pid 9 y delegación."
+        self.assertEqual(_extract_driver_pid(log), 3)
 
 
 def main() -> int:
@@ -41,16 +82,11 @@ def main() -> int:
         # Extraer el pid del driver del mensaje del supervisor
         # ("[NET-PROXY] supervisor: netdrv lanzado, pid N y delegación activada.").
         # wait_for_pattern retorna el texto hasta la coincidencia (que termina
-        # en "pid"), así que extraemos el número del log COMPLETO con regex:
+        # en "pid"), así que extraemos el número del log COMPLETO:
         # el número INMEDIATAMENTE después de "lanzado, pid ".
         idx_l = r.get_log_len()
         r.wait_for_pattern("netdrv lanzado, pid", start_idx=idx_l, timeout=30)
-        pid = None
-        full = r.log if isinstance(r.log, str) else ""
-        import re as _re
-        m = _re.search(r"lanzado, pid\s+(\d+)", full)
-        if m:
-            pid = int(m.group(1))
+        pid = _extract_driver_pid(r.log if isinstance(r.log, str) else "")
         res["pid_found"] = pid is not None
         if pid is None:
             return _report(res, False)

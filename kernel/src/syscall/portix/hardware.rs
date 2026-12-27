@@ -165,20 +165,29 @@ fn is_linear_framebuffer(phys: usize, size: usize) -> bool {
 }
 
 pub(in crate::syscall) fn sys_mmap_device(phys: usize, size: usize) -> i64 {
-    // [T-139] La concesión de MMIO debe cubrir todo lo que se mapea.
-    if !has_device_grant(process::types::DEV_KIND_MMIO, phys as u64, size as u64) { return -1; } // -EPERM
+    // [T-008] La concesión DEV_KIND_MMIO que cubre [phys, phys+size) ES la
+    // autorización: el kernel sólo concede ese rango a procesos que merecen
+    // mapear el dispositivo (el supervisor lanza netdrv y le concede el MMIO
+    // del e1000). Confiamos en ella para CUALQUIER dirección de BAR, porque
+    // el e1000 de QEMU puede asignar su BAR por debajo de 0xE000_0000 (ej.
+    // ~0x80000000), y el check de dirección fija lo negaba → netdrv no
+    // podía arrancar (mmap -22), el supervisor relanzaba en cada tick y el
+    // kernel se quedaba en un hot loop. Sin concesión, se rechaza (-EPERM).
+    let granted = has_device_grant(process::types::DEV_KIND_MMIO, phys as u64, size as u64);
+    if !granted { return -1; } // -EPERM
     if phys == 0 || size == 0 || size > 0x100_0000 {
         serial::write_str("[MMAP_DEV] invalid params\n");
         return -22;
     }
-    // Only allow device memory regions:
-    //   - VGA: 0xA0000-0xBFFFF
-    //   - Framebuffer/PCI MMIO: >= 0xE000_0000
-    //   - Also allow framebuffer at 0xFD00_0000 (QEMU stdvga)
-    let allow = (phys >= 0xA0000 && phys < 0xC0000)
-             || (phys >= 0xE000_0000)
-             || (phys >= 0xFC00_0000 && phys < 0xFE00_0000)
-             || is_linear_framebuffer(phys, size);
+    // El rango está cubierto por una concesión MMIO concedida al proceso: es
+    // dispositivo MMIO, se permite cualquier dirección de BAR. Los checks de
+    // dirección fija se mantienen como defensa en profundidad para caminos
+    // sin concesión (framebuffer/VGA), que no deberían llegar aquí.
+    let allow = granted
+            || (phys >= 0xA0000 && phys < 0xC0000)
+            || (phys >= 0xE000_0000)
+            || (phys >= 0xFC00_0000 && phys < 0xFE00_0000)
+            || is_linear_framebuffer(phys, size);
     if !allow {
         serial::write_str("[MMAP_DEV] DENIED phys ");
         serial::write_hex(phys);

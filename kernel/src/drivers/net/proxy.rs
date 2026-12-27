@@ -32,6 +32,16 @@ pub const MSG_HW_INFO: u64 = 4;     // kernel -> driver: mmio_base(8B) + irq(4B)
 static DRIVER_PID: AtomicU64 = AtomicU64::new(0);
 /// ¿El proxy está delegando al driver Ring 3? (se activa en SYS_NET_DRIVER_UP).
 static ACTIVE: AtomicU8 = AtomicU8::new(0);
+/// [T-008] Reinicios del driver fallidos en esta sesión. El supervisor relanza
+/// un driver muerto, pero si NO PUEDE ARRANCAR (ej. mmap del MMIO falla: BAR0
+/// inválido), cada tick lo relanza de nuevo y se queda en un bucle rápido
+/// que agota todo el tiempo del tick (supervisor_recheck al 50 % CPU, perfiles
+/// sin terminar, NUCLEO PARADO). Con tope, tras N intentos sin éxito el
+/// supervisor desactiva la delegación y el kernel vuelve al polling/doorbell
+/// directo (camino intacto de respaldo).
+static RELAUNCH_ATTEMPTS: AtomicU8 = AtomicU8::new(0);
+/// Reinicios máximos antes de rendirse y quedar en polling kernel.
+const RELAUNCH_MAX: u8 = 3;
 
 /// Directorio donde vive el driver Ring 3 en la raíz.
 const DRIVER_PATH: &str = "/bin/netdrv";
@@ -159,6 +169,8 @@ pub fn driver_up(pid: u64) {
         return;
     }
     ACTIVE.store(1, Ordering::Release);
+    // [T-008] El driver tomó el control: el presupuesto de reinicios se renueva.
+    RELAUNCH_ATTEMPTS.store(0, Ordering::Release);
     serial::write_str("[NET-PROXY] driver Ring 3 activo (pid ");
     serial::write_usize(pid as usize);
     serial::write_str("). Hardware delegado a Ring 3.\n");
@@ -183,6 +195,25 @@ pub fn supervisor_recheck() {
         serial::write_str("[NET-PROXY] supervisor: netdrv pid ");
         serial::write_usize(pid as usize);
         serial::write_str(" murió; relanzando...\n");
+        // [T-008] Relanzar sólo un número limitado de veces. Si el driver
+        // no puede arrancar (mmap del MMIO falla), cada tick lo relanza de
+        // nuevo y el supervisor se queda girando sin dejar que el tick haga
+        // nada más. Tras RELAUNCH_MAX intentos, se rinde y queda en polling
+        // kernel (respaldo byte-a-byte, camino intacto).
+        if RELAUNCH_ATTEMPTS.load(Ordering::Acquire) >= RELAUNCH_MAX {
+            serial::write_str("[NET-PROXY] supervisor: reinicios agotados (\n");
+            serial::write_usize(RELAUNCH_ATTEMPTS.load(Ordering::Acquire) as usize);
+            serial::write_str("/");
+            serial::write_usize(RELAUNCH_MAX as usize);
+            serial::write_str("); polling kernel.\n");
+            return;
+        }
+        let attempt = RELAUNCH_ATTEMPTS.fetch_add(1, Ordering::AcqRel) + 1;
+        serial::write_str("[NET-PROXY] supervisor: intento de reinicio ");
+        serial::write_usize(attempt as usize);
+        serial::write_str("/");
+        serial::write_usize(RELAUNCH_MAX as usize);
+        serial::write_str("\n");
         // Relanzar. La pila kernel sigue viva; el NIC queda donde lo dejó el
         // driver y el kernel hace polling hasta que el nuevo driver toma el control.
         let hw = crate::drivers::net::e1000::hardware_info();

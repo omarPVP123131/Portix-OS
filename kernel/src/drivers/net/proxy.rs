@@ -43,6 +43,10 @@ static RELAUNCH_ATTEMPTS: AtomicU8 = AtomicU8::new(0);
 /// Reinicios máximos antes de rendirse y quedar en polling kernel.
 const RELAUNCH_MAX: u8 = 3;
 
+/// [T-008 cierre] Longitud de la concesión MMIO al driver: lo que mapea
+/// (`netdrv` pide 128 KiB). Antes se concedían 16 MiB sin necesidad.
+pub const MMIO_GRANT_LEN: u64 = 0x2_0000;
+
 /// Directorio donde vive el driver Ring 3 en la raíz.
 const DRIVER_PATH: &str = "/bin/netdrv";
 
@@ -137,23 +141,27 @@ pub fn supervisor_launch() {
     // El mmio/irq se pasan por IPC (MSG_HW_INFO) al driver, NO por cmdline: el
     // empalme de argv era inestable (el driver recibía garbage). Esto también
     // reduce la huella de código (sin `alloc::format!` ni `write_cmdline`).
-    let mut cmdbuf = [0u8; 96];
-    let n = write_name_cmdline(&mut cmdbuf, DRIVER_PATH);
-    let cmdline = core::str::from_utf8(&cmdbuf[..n]).unwrap_or("");
-    match crate::elf::elf_load_from_path_and_create_args(DRIVER_PATH, "netdrv", cmdline) {
-        Some(pid) => {
-            DRIVER_PID.store(pid, Ordering::Release);
-            grant_to(pid, crate::process::types::DEV_KIND_MMIO, hw.mmio_phys as u64, 0x100_0000);
-            grant_to(pid, crate::process::types::DEV_KIND_IRQ, hw.irq as u64, 1);
-            // Pasar el hardware por IPC (primer mensaje del driver) y activar
-            // la delegación al spawn. Los doorbells que lleguen antes de que el
-            // driver mapee el MMIO se bufferizan en su buzón IPC (cap. 16).
-            send_hw_info(pid);
-            driver_up(pid);
-            serial::write_str("[NET-PROXY] supervisor: netdrv lanzado, pid ");
-            serial::write_usize(pid as usize);
-            serial::write_str(" y delegación activada.\n");
-        }
+            let mut cmdbuf = [0u8; 96];
+            let n = write_name_cmdline(&mut cmdbuf, DRIVER_PATH);
+            let cmdline = core::str::from_utf8(&cmdbuf[..n]).unwrap_or("");
+            match crate::elf::elf_load_from_path_and_create_args(DRIVER_PATH, "netdrv", cmdline) {
+                Some(pid) => {
+                    DRIVER_PID.store(pid, Ordering::Release);
+                    grant_to(pid, crate::process::types::DEV_KIND_MMIO, hw.mmio_phys as u64, MMIO_GRANT_LEN);
+                    if hw.irq != 0 {
+                        grant_to(pid, crate::process::types::DEV_KIND_IRQ, hw.irq as u64, 1);
+                    }
+                    // Pasar el hardware por IPC (primer mensaje del driver). La
+                    // delegación NO se activa al lanzar: se activa cuando el
+                    // driver avisa por SYS_NET_DRIVER_UP tras mapear el MMIO
+                    // (T-008 cierre). Hasta entonces el kernel atiende los
+                    // doorbells directamente y el supervisor vigila al proceso
+                    // pendiente de aviso igual que al activo.
+                    send_hw_info(pid);
+                    serial::write_str("[NET-PROXY] supervisor: netdrv lanzado, pid ");
+                    serial::write_usize(pid as usize);
+                    serial::write_str(" (esperando aviso).\n");
+                }
         None => {
             serial::write_str("[NET-PROXY] supervisor: sin netdrv (no instalado); polling kernel.\n");
         }
@@ -161,36 +169,49 @@ pub fn supervisor_launch() {
 }
 
 /// El driver Ring 3 avisa (vía SYS_NET_DRIVER_UP) que tomó el control. El kernel
-/// activa la delegación.
+/// activa la delegación. Devuelve si el aviso se aceptó (pid registrado).
 #[inline(never)]
-pub fn driver_up(pid: u64) {
-    if pid != DRIVER_PID.load(Ordering::Acquire) {
+pub fn driver_up(pid: u64) -> bool {
+    if pid == 0 || pid != DRIVER_PID.load(Ordering::Acquire) {
         serial::write_str("[NET-PROXY] driver_up de pid distinto, ignorado\n");
-        return;
+        return false;
     }
     ACTIVE.store(1, Ordering::Release);
-    // [T-008] El driver tomó el control: el presupuesto de reinicios se renueva.
+    // [T-008] El driver mapea el MMIO y avisa: tomó el control de verdad, así
+    // que el presupuesto de reinicios (para drivers que mueren ANTES del
+    // aviso) se renueva. Un kill externo posterior relanza sin contar contra
+    // ese presupuesto: cada incidente se juzga tras un arranque sano.
     RELAUNCH_ATTEMPTS.store(0, Ordering::Release);
     serial::write_str("[NET-PROXY] driver Ring 3 activo (pid ");
     serial::write_usize(pid as usize);
     serial::write_str("). Hardware delegado a Ring 3.\n");
+    true
 }
 
 /// El supervisor comprueba si el driver sigue vivo. Se llama en cada poll del
 /// e1000 (cada vez que hay tráfico) y en el tick. Si el pid murió, relanza.
 #[inline(never)]
 pub fn supervisor_recheck() {
-    if ACTIVE.load(Ordering::Acquire) == 0 { return; } // no delegando: nada que supervisar
+    // [T-008 cierre] Se vigila al driver tanto si ya avisó (activo) como si
+    // aún no (pendiente): un driver que muere antes del aviso también hay
+    // que relanzarlo. Antes se retornaba con ACTIVE==0 y, tras el primer
+    // kill, el proceso relanzado quedaba huérfano sin supervisión.
     let pid = DRIVER_PID.load(Ordering::Acquire);
     if pid == 0 { return; }
     // `kill` del driver lo deja en Zombie (still in the process table) hasta que
     // alguien lo reap; un Zombie ya no ejecuta: se trata como muerto y se relanza.
-    let alive = match crate::process::process_by_pid(pid) {
-        Some(p) => p.state != crate::process::types::ProcessState::Zombie
-            && p.state != crate::process::types::ProcessState::Dead,
-        None => false,
+    // [T-008 cierre] Sin esperar por la tabla: el tick corre en IRQ y puede
+    // interrumpir a quien la tiene (un fork en marcha); un lock() bloqueante
+    // ahí se auto-bloquea para siempre en esta CPU (visto en SMP=1 bajo TCG:
+    // RIP clavado en supervisor_recheck). Ocupada → al siguiente tick.
+    let alive = match crate::process::process_alive_try(pid) {
+        Some(a) => a,
+        None => return,
     };
     if !alive {
+        if !crate::process::process_table_try_acquire() {
+            return;
+        }
         ACTIVE.store(0, Ordering::Release);
         serial::write_str("[NET-PROXY] supervisor: netdrv pid ");
         serial::write_usize(pid as usize);
@@ -206,6 +227,7 @@ pub fn supervisor_recheck() {
             serial::write_str("/");
             serial::write_usize(RELAUNCH_MAX as usize);
             serial::write_str("); polling kernel.\n");
+            DRIVER_PID.store(0, Ordering::Release);
             return;
         }
         let attempt = RELAUNCH_ATTEMPTS.fetch_add(1, Ordering::AcqRel) + 1;
@@ -223,14 +245,21 @@ pub fn supervisor_recheck() {
         match crate::elf::elf_load_from_path_and_create_args(DRIVER_PATH, "netdrv", cmdline) {
             Some(new_pid) => {
                 DRIVER_PID.store(new_pid, Ordering::Release);
-                grant_to(new_pid, crate::process::types::DEV_KIND_MMIO, hw.mmio_phys as u64, 0x100_0000);
-                grant_to(new_pid, crate::process::types::DEV_KIND_IRQ, hw.irq as u64, 1);
+                grant_to(new_pid, crate::process::types::DEV_KIND_MMIO, hw.mmio_phys as u64, MMIO_GRANT_LEN);
+                if hw.irq != 0 {
+                    grant_to(new_pid, crate::process::types::DEV_KIND_IRQ, hw.irq as u64, 1);
+                }
                 send_hw_info(new_pid);
+                // Como en el lanzamiento inicial: ACTIVE se pone solo cuando
+                // el nuevo driver avise tras mapear el MMIO (driver_up). Sin
+                // aviso, el intento cuenta contra RELAUNCH_MAX y el kernel
+                // atiende los doorbells (polling intacto).
                 serial::write_str("[NET-PROXY] supervisor: netdrv relanzado, pid ");
                 serial::write_usize(new_pid as usize);
-                serial::write_str(".\n");
+                serial::write_str(" (esperando aviso).\n");
             }
             None => {
+                DRIVER_PID.store(0, Ordering::Release);
                 serial::write_str("[NET-PROXY] supervisor: no se pudo relanzar netdrv; polling kernel.\n");
             }
         }
@@ -270,38 +299,27 @@ pub fn rx_doorbell(rdt: u32) {
     crate::ipc::send(0, pid, MSG_RX_DOORBELL, &doorbell_payload(MSG_RX_DOORBELL, rdt));
 }
 
-/// El driver pide la info del hardware (mmio, irq). El kernel responde por IPC
-/// enviando MSG_HW_INFO al pid del driver. `data` es la respuesta del driver.
-#[inline(never)]
-pub fn handle_driver_request(pid: u64, data: &[u8]) {
-    // data[0] == 1 indica que el driver pidió la info del hardware.
-    if data.first().copied().unwrap_or(0) != 1 { return; }
-    let hw = crate::drivers::net::e1000::hardware_info();
-    let mac = crate::drivers::net::nic::get_mac();
-    let mut payload = [0u8; 40];
-    payload[0] = MSG_HW_INFO as u8;             // tipo (como doorbell_payload).
-    payload[1..9].copy_from_slice(&(hw.mmio_phys as u64).to_le_bytes());
-    payload[9..13].copy_from_slice(&hw.irq.to_le_bytes());
-    payload[13..19].copy_from_slice(&mac);
-    crate::ipc::send(0, pid, MSG_HW_INFO, &payload);
-}
-
-/// Barrera de estado para /proc.
+/// [T-008 cierre] Estado para `/proc/net/driver` (claves en inglés, como
+/// todo lo que lee una máquina desde T-289): quién atiende los doorbells
+/// ahora mismo. `TEST 5035` lo lee tras cada kill: relanzado solo cuenta
+/// si vuelve como `ring3` con un pid nuevo, no si el kernel está haciendo
+/// el trabajo por el respaldo.
 #[inline(never)]
 pub fn status_text() -> alloc::string::String {
-    if is_active() {
-        let pid = DRIVER_PID.load(Ordering::Relaxed);
-        let mut b = alloc::vec::Vec::with_capacity(16);
-        b.extend_from_slice(b"ring3 pid ");
-        let mut digits = [0u8; 20];
-        let mut n = 0;
-        if pid == 0 { digits[0] = b'0'; n = 1; }
-        else { let mut v = pid; while v > 0 { digits[n] = b'0' + (v % 10) as u8; v /= 10; n += 1; } }
-        while n > 0 { n -= 1; b.push(digits[n]); }
-        alloc::string::String::from_utf8(b).unwrap_or_else(|_| alloc::string::String::from("ring3"))
+    let pid = DRIVER_PID.load(Ordering::Relaxed);
+    let state = if is_active() {
+        "ring3"
+    } else if pid != 0 {
+        "pending"
     } else {
-        alloc::string::String::from("kernel polling")
-    }
+        "kernel-polling"
+    };
+    alloc::format!(
+        "state {}\npid {}\nrelaunch_attempts {}\n",
+        state,
+        pid,
+        RELAUNCH_ATTEMPTS.load(Ordering::Relaxed)
+    )
 }
 
 /// Comprueba en el tick que el driver siguió vivo (supervisor leve).

@@ -116,6 +116,13 @@ pub(super) fn proc_net_dev() -> String {
     out
 }
 
+/// [T-008 cierre] `/proc/net/driver`: quién atiende los doorbells ahora
+/// (`state ring3|pending|kernel-polling`, `pid`, `relaunch_attempts`).
+/// Sin tarjeta e1000 el supervisor no lanza driver y dice `kernel-polling`.
+pub(super) fn proc_net_driver() -> String {
+    crate::drivers::net::proxy::status_text()
+}
+
 /// [2.2.0] /proc/exec_profile: reparto acumulado de `execve` por fases
 /// (`exec_ciclos_<fase>`), más fork y la liberación del espacio al salir.
 pub(super) fn exec_profile() -> String {

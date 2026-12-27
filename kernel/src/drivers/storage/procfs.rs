@@ -76,6 +76,9 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "net/dev" {
         return Some((ProcFileType::NetDev, false));
     }
+    if rel == "net/driver" {
+        return Some((ProcFileType::NetDriver, false));
+    }
     if rel == "sys/portix/serial_trace" {
         return Some((ProcFileType::SerialTrace, false));
     }

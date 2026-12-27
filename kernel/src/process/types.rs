@@ -147,6 +147,9 @@ pub enum ProcFileType {
     /// [2.2.0] /proc/net/tcp y /proc/net/dev con el formato de Linux.
     NetTcp,
     NetDev,
+    /// [T-008 cierre] `/proc/net/driver`: estado del proxy del driver de red
+    /// en Ring 3 (ring3/pending/kernel-polling, pid e intentos).
+    NetDriver,
     AbiFreeze,
     Certification,
     CpuProfiler,

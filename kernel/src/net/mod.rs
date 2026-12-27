@@ -212,10 +212,11 @@ pub fn init() {
     } else {
         serial::write_str("[NET] No supported Ethernet adapter detected\n");
     }
-    // [T-008, RFC-0021] Supervisor del driver de red en Ring 3: lanza `/bin/netdrv`
-    // (si está instalado) para delegar el acceso al hardware. Si no hay driver,
-    // el kernel hace polling por sí mismo (camino inalterado).
-    crate::drivers::net::proxy::supervisor_launch();
+    // [T-008 cierre] El supervisor del driver de red Ring 3 NO se lanza aquí:
+    // `supervisor_launch` se llama en `rust_main` DESPUÉS de cargar `/bin/init`
+    // como pid 1. Lanzarlo aquí (desde `mount_disks`, antes de esa carga) hacía
+    // que `/bin/netdrv` recibiera el pid 1 y `init` el 2, contra `INIT_PID=1`
+    // (T-166) y con el driver convertido en el proceso protegido de T-162.
 }
 
 /// Tramas recibidas durante `arp_resolve` que no eran ARP: se procesan en el

@@ -374,6 +374,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         }
         ProcFileType::NetTcp => proc_net_tcp().into_bytes(),
         ProcFileType::NetDev => proc_net_dev().into_bytes(),
+        ProcFileType::NetDriver => proc_net_driver().into_bytes(),
         ProcFileType::Loadavg => {
             // [2.2.0] Carga media real (antes «0.02 0.01 0.00 1/N 10» fijo):
             // media exponencial de las tareas ejecutables cada 5 s, ejecutables

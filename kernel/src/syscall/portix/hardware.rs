@@ -45,6 +45,28 @@ pub(in crate::syscall) fn sys_reg_irq(irq: u64, pid: u64) -> i64 {
     crate::ipc::register_irq(irq as usize, pid)
 }
 
+// ── SYS_NET_DRIVER_UP ────────────────────────────────────────────────────
+
+/// [T-008 cierre, RFC-0021] El driver de red en Ring 3 avisa que ya mapeó el
+/// MMIO concedido y puede atender los doorbells (TDT/RDT) del e1000. Solo se
+/// acepta si llama el proceso que el supervisor registró como driver
+/// (`proxy::driver_up` lo comprueba) **y** ese proceso tiene la concesión
+/// MMIO del NIC: un proceso cualquiera no puede hacerse pasar por el driver
+/// ni activar la delegación. `#[inline(never)]` como el resto del proxy
+/// (vg T-244/T-251, presupuesto de pila de las rutas de syscall).
+#[inline(never)]
+pub(in crate::syscall) fn sys_net_driver_up() -> i64 {
+    let pid = process::current_pid();
+    if pid == 0 { return -1; } // -EPERM: sin proceso actual no hay driver
+    let hw = crate::drivers::net::e1000::hardware_info();
+    if hw.mmio_phys == 0
+        || !has_device_grant(process::types::DEV_KIND_MMIO, hw.mmio_phys as u64, 1)
+    {
+        return -1; // -EPERM: sin la concesión del NIC no hay acuse que valga
+    }
+    if crate::drivers::net::proxy::driver_up(pid) { 0 } else { -1 }
+}
+
 // ── SYS_IOPORT ───────────────────────────────────────────────────────────
 
 /// Ports that DRIVERS are allowed to register (whitelist).
@@ -154,16 +176,6 @@ pub(in crate::syscall) fn sys_iowrite(port: u16, value: u8) -> i64 {
 
 // ── SYS_MMAP_DEVICE ─────────────────────────────────────────────────────
 
-/// [T-278] El framebuffer que publica el núcleo (FB_MODE) siempre es memoria de dispositivo,
-/// esté donde esté: con GOP bajo OVMF la BAR de la VGA queda en 0x8000_0000, fuera de las
-/// ventanas fijas de abajo.
-fn is_linear_framebuffer(phys: usize, size: usize) -> bool {
-    let m = *crate::graphics::driver::framebuffer::FB_MODE.lock();
-    let fb = m.phys as usize;
-    let fb_len = (m.pitch * m.height + paging::PAGE_SIZE - 1) & !(paging::PAGE_SIZE - 1);
-    m.width != 0 && fb != 0 && phys >= fb && phys + size <= fb + fb_len.max(0x40_0000)
-}
-
 pub(in crate::syscall) fn sys_mmap_device(phys: usize, size: usize) -> i64 {
     // [T-008] La concesión DEV_KIND_MMIO que cubre [phys, phys+size) ES la
     // autorización: el kernel sólo concede ese rango a procesos que merecen
@@ -179,21 +191,11 @@ pub(in crate::syscall) fn sys_mmap_device(phys: usize, size: usize) -> i64 {
         serial::write_str("[MMAP_DEV] invalid params\n");
         return -22;
     }
-    // El rango está cubierto por una concesión MMIO concedida al proceso: es
-    // dispositivo MMIO, se permite cualquier dirección de BAR. Los checks de
-    // dirección fija se mantienen como defensa en profundidad para caminos
-    // sin concesión (framebuffer/VGA), que no deberían llegar aquí.
-    let allow = granted
-            || (phys >= 0xA0000 && phys < 0xC0000)
-            || (phys >= 0xE000_0000)
-            || (phys >= 0xFC00_0000 && phys < 0xFE00_0000)
-            || is_linear_framebuffer(phys, size);
-    if !allow {
-        serial::write_str("[MMAP_DEV] DENIED phys ");
-        serial::write_hex(phys);
-        serial::write_str(" (not device region)\n");
-        return -22;
-    }
+    // [T-008 cierre] Sin rama de direcciones fijas: el chequeo de arriba ya
+    // exige la concesión cubriendo [phys, phys+size), y la lista blanca de
+    // ventanas (VGA / >=0xE0000000 / framebuffer) quedó inalcanzable tras
+    // aquel cambio — `allow` era siempre cierto o ya se había retornado.
+    // La concesión ES la autorización, para cualquier BAR (ver arriba).
 
     let cr3 = match process::current_process() {
         Some(p) => p.cr3,

@@ -19,15 +19,16 @@
 #![no_std]
 #![no_main]
 
-use portix_rt::syscall::{sys_mmap_device, sys_recv};
+use portix_rt::syscall::{sys_mmap_device, sys_net_driver_up, sys_recv};
 use portix_rt::println;
 use portix_rt::process::install_handler;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-// PID 1 (init/driver) del kernel DESCARTA señales sin manejador
-// (signal_verdict: pid==1 && sig_actions<=SIG_IGN → Discard). Para que un
-// `kill` SIGTERM termine al driver, instalamos un manejador que despierta el
-// sys_recv bloqueante (T-190) y marca la bandera de salida.
+// Este proceso NO es el pid 1 (lo es /bin/init, T-162): un `kill` normal le
+// llega por el veredicto ordinario. Instalamos manejador de SIGTERM para que
+// ese `kill` lo termine de verdad: despierta el sys_recv bloqueante (T-190)
+// y marca la bandera de salida. (El comentario anterior lo atribuía a la
+// protección del pid 1, que no aplica aquí; T-008 cierre lo corrige.)
 static SIGTERM_RECVIBDO: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn on_sigterm(_sig: u64) {
@@ -57,8 +58,8 @@ unsafe fn mmio_write32(base: *mut u8, reg: usize, val: u32) {
 
 #[no_mangle]
 pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const u8) -> i32 {
-    // PID 1 descarta señales sin manejador: instala SIGTERM para que un `kill`
-    // termine al driver (despierta el sys_recv bloqueante y sale del loop).
+    // Instala SIGTERM para que un `kill` termine al driver (despierta el
+    // sys_recv bloqueante y sale del loop). Este proceso no es el pid 1.
     if install_handler(portix_rt::syscall::SIGTERM, on_sigterm).is_err() {
         println!("[netdrv] no se pudo instalar manejador SIGTERM");
     }
@@ -96,9 +97,18 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let mmio = vaddr as *mut u8;
     println!("[netdrv] MMIO mapeado en 0x{:x}", mmio as usize);
 
-    // El supervisor del kernel ya activó la delegación al spawn (los doorbells
-    // que llegaron antes se bufferizan en el buzón IPC). Este proceso sólo
-    // hace el acceso al hardware: recibir doorbells y escribirlos en el MMIO.
+    // [T-008 cierre] Acuse al supervisor: el MMIO ya está mapeado y este
+    // proceso puede atender doorbells. Solo con este aviso el proxy del
+    // kernel delega (antes se activaba al lanzar el proceso, cuando el
+    // driver aún no había mapeado nada — y tras un relanzamiento, nunca).
+    // Si el acuse se rechaza, salimos: mejor el polling del kernel que un
+    // driver que recibe doorbells y no puede escribirlos.
+    let up = sys_net_driver_up();
+    if up != 0 {
+        println!("[netdrv] SYS_NET_DRIVER_UP rechazado ({}); saliendo", up);
+        return 1;
+    }
+    println!("[netdrv] control del hardware tomado (aviso aceptado)");
     loop {
         // SIGTERM recebido: el manejador despertó el recv bloqueante; salimos.
         if SIGTERM_RECVIBDO.load(Ordering::SeqCst) {

@@ -61,6 +61,7 @@ pub const SYS_POLL_KEY:  u64 = 42;
 pub const SYS_FB_INFO:   u64 = 353;
 pub const SYS_GRANT_DEVICE: u64 = 358;
 pub const SYS_REVOKE_DEVICE: u64 = 359;
+pub const SYS_NET_DRIVER_UP: u64 = 360;
 pub const SYS_GETUID:    u64 = 43;
 pub const SYS_SETUID:    u64 = 44;
 pub const SYS_GETGID:    u64 = 45;

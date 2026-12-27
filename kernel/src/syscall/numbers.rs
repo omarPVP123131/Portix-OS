@@ -379,3 +379,10 @@ pub const SYS_EXIT_THREAD:              u64 = 357;
 // (T-008); la IOMMU queda para cuando haya controlador (RFC-0004, opción c).
 pub const SYS_GRANT_DEVICE:             u64 = 358;
 pub const SYS_REVOKE_DEVICE:            u64 = 359;
+
+// [T-008 cierre, RFC-0021] El driver de red en Ring 3 avisa «tomé el control»
+// tras mapear el MMIO que el supervisor le concedió: solo entonces el proxy
+// del kernel delega en él los doorbells. Sin aviso no hay delegación (el
+// kernel atiende el hardware por el camino de siempre), así un driver que
+// arranca pero no puede mapear no deja la red en manos de un proceso muerto.
+pub const SYS_NET_DRIVER_UP:            u64 = 360;

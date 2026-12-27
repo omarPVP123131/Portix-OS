@@ -413,6 +413,17 @@ unsafe {
         term.write_line("MODO DEGRADADO: raiz ext2 no montada o sin /bin/init.", console::terminal::LineColor::Error);
         term.write_line("No hay PID 1 ni programas de usuario; solo la consola del nucleo.", console::terminal::LineColor::Error);
     }
+    // [T-008 cierre, RFC-0021] Supervisor del driver de red en Ring 3: se lanza
+    // `/bin/netdrv` (si está instalado) para delegar el acceso al hardware solo
+    // DESPUÉS de cargar al pid 1 (`/bin/init`, T-166). Antes este lanzamiento
+    // ocurría dentro de `mount_disks`/`net::init`, así que `netdrv` recibía el
+    // pid 1, `init` el 2 (contra `process::INIT_PID`) y hubo que abrir una
+    // excepción en `signal_verdict` para poder matar al driver con `kill -9`
+    // (ddee46c), rompiendo la protección del pid 1 de T-162/TEST 4955. Con el
+    // orden restaurado, `init` es el pid 1 protegido y el driver —matable y
+    // reiniciable por el supervisor— recibe el siguiente pid. Si no hay driver,
+    // el kernel hace polling por sí mismo (camino inalterado).
+    crate::drivers::net::proxy::supervisor_launch();
     // Registro del arranque en /var/log/dmesg (visible desde bash sin puerto serie).
     if r3_loaded { crate::system::dmesg::save_boot(); }
     term.show_prompt();

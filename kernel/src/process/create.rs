@@ -11,6 +11,27 @@ pub fn process_by_pid(pid: u64) -> Option<&'static mut Process> {
     PROCESS_TABLE.lock().process_by_pid_ref(pid)
 }
 
+/// [T-008 cierre] ¿Sigue vivo el proceso? Sin esperar por la tabla (para el
+/// tick, que corre en IRQ): None si la tabla está ocupada — el tick puede
+/// interrumpir a quien la tiene (un fork en marcha) y un `lock()` ahí se
+/// auto-bloquea para siempre en esta CPU. Some(false) si no existe o es
+/// zombie/muerto.
+pub fn process_alive_try(pid: u64) -> Option<bool> {
+    let g = PROCESS_TABLE.try_lock()?;
+    Some(match g.process_by_pid_ref(pid) {
+        Some(p) => p.state != ProcessState::Zombie && p.state != ProcessState::Dead,
+        None => false,
+    })
+}
+
+/// [T-008 cierre] ¿Está libre la tabla de procesos ahora mismo? Para el
+/// supervisor del tick: antes de relanzar (elf_load toma la tabla) se sondea;
+/// ocupada significa que el contexto interrumpido la tiene y toca esperar al
+/// siguiente tick.
+pub fn process_table_try_acquire() -> bool {
+    PROCESS_TABLE.try_lock().is_some()
+}
+
 /// [T-191] Blocked → Ready sin esperar por la tabla de procesos (para la IRQ y
 /// el tick): None si la tabla está ocupada; Some(true) si lo despertó.
 pub fn wake_blocked_without_wait(pid: u64) -> Option<bool> {

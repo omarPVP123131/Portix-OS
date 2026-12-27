@@ -303,6 +303,13 @@ pub fn sys_recv(buf: *mut u8, len: usize, options: u32) -> i64 {
     unsafe { syscall!(SYS_RECV, buf as u64, len as u64, options as u64) as i64 }
 }
 
+/// [T-008] Aviso «tomé el control» al proxy del kernel tras mapear el MMIO
+/// concedido: sin este acuse el supervisor no delega los doorbells en el
+/// proceso llamador.
+pub fn sys_net_driver_up() -> i64 {
+    unsafe { syscall!(SYS_NET_DRIVER_UP) as i64 }
+}
+
 pub fn sys_access(path: *const u8, mode: i32) -> i64 {
     unsafe { syscall!(SYS_ACCESS, path as u64, mode as u64) as i64 }
 }

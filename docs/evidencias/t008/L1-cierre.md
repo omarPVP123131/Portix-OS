@@ -117,3 +117,27 @@ entonces `estado.json` sigue citando la última run certificada (3329, run
 51945042505) y `merge_chunks.EXPECTED` ya cuenta la comprobación nueva.
 Puertas estáticas en verde: `check_state.py`, `toolchain.py --check`,
 `audit_tests.py --strict` (0 hallazgos) y `git diff --check`.
+
+## Certificación (2026-12-28)
+
+La run `[full suite]` **52265139345** (`ad06fe5`) certificó **3330/3330/0**
+(rápida ISO 2917/2917 y los seis trozos de la suite completa sin fallos; es la
+run que fija `docs/estado.json`). Para llegar ahí, las runs intermedias
+destaparon tres defectos reales que este cierre ya no puede saltarse:
+
+- `52246087111`/`52223890804`: con el driver muerto en reposo, el netdrv
+  relanzado quedaba `Ready` con `en_cpu = NO_CPU` para siempre (el BSP en el
+  `hlt` de la consola no pasa por `bsp_idle_loop` y el AP lo excluye). Los
+  doorbells se perdían. Corrección: el tick del BSP flushea el último valor
+  de cola y re-asegura cada 10 ticks, purga los doorbells encolados y
+  `ipc::send` despierta/nudgea a la CPU asignada aunque el buzón esté lleno
+  (con el escaneo por dueño bajo `try_lock`, nunca la tabla de procesos
+  desde la IRQ del tick).
+- `52246944528`: el chequeo de ventana dinámica fallaba con los ACK prontos
+  del flush — `tcp_recv` medía el drenaje con `adv_bytes()` topado a 65535
+  sin escalado y un drenaje de 4096 bajo el tope era invisible. Ahora mide
+  el espacio libre sin topar.
+- `52251844369`: T-025 E3c con `laps_idle=0` — shell y wm residentes en el AP
+  se relevaban sin que el AP volviera jamás a su bucle ocioso. Ahora, si el
+  tick expropia una espera `hlt` preemptible sin nadie más listo para el AP,
+  aparca al saliente y vuelve a ocioso (limitado a 1/s por CPU).

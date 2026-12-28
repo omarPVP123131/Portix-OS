@@ -47,7 +47,7 @@ class T008HotRelaunchTests(unittest.TestCase):
     QEMU y la imagen construida.
     """
 
-    def test_extracts_pid_after_lanzado(self) -> None:
+    def test_extracts_pid_after_launched(self) -> None:
         log = "[NET-PROXY] supervisor: netdrv lanzado, pid 42 y delegación activada."
         self.assertEqual(_extract_driver_pid(log), 42)
 

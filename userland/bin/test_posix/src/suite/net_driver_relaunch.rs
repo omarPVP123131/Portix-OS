@@ -125,15 +125,15 @@ pub(crate) fn run() {
         if body.len() != 262_144 {
             fail(17);
         }
-        let mut suma: u64 = 0;
+        let mut sum: u64 = 0;
         for (i, b) in body.iter().enumerate() {
-            suma += *b as u64;
-            let esperado = ((i as u64).wrapping_mul(7).wrapping_add((i as u64) >> 8) & 0xFF) as u8;
-            if *b != esperado {
+            sum += *b as u64;
+            let expected = ((i as u64).wrapping_mul(7).wrapping_add((i as u64) >> 8) & 0xFF) as u8;
+            if *b != expected {
                 fail(18);
             }
         }
-        let _ = suma;
+        let _ = sum;
         sc::sys_exit(0)
     }
 
@@ -180,11 +180,11 @@ pub(crate) fn run() {
                         f |= 128;
                         let _ = sc::sys_close(ready[0]);
                     } else {
-                        let mut uno = [0u8; 1];
+                        let mut one = [0u8; 1];
                         let mut got = false;
                         for _ in 0..3000 {
-                            let r = sc::sys_read(ready[0], uno.as_mut_ptr(), 1);
-                            if r == 1 && uno[0] == b'R' {
+                            let r = sc::sys_read(ready[0], one.as_mut_ptr(), 1);
+                            if r == 1 && one[0] == b'R' {
                                 got = true;
                                 break;
                             }
@@ -203,7 +203,7 @@ pub(crate) fn run() {
                 // ¿Sigue vivo el hijo de la descarga? (sin recogerlo).
                 let mut child_status = 0i32;
                 let mut child_reaped = false;
-                let mut vivo = |bit: u32, f: &mut u32| {
+                let mut alive = |bit: u32, f: &mut u32| {
                     if child > 0 && !child_reaped {
                         let r = sc::sys_waitpid(child as i32, &mut child_status, WNOHANG);
                         if r == child {
@@ -227,7 +227,7 @@ pub(crate) fn run() {
                         0
                     }
                 };
-                vivo(2048, &mut f);
+                alive(2048, &mut f);
                 if pid2 != 0 {
                     // Muerte 2: no vale que solo funcione la primera vez.
                     if sc::sys_kill(pid2 as i32, sc::SIGKILL) != 0 {
@@ -235,7 +235,7 @@ pub(crate) fn run() {
                     }
                     match wait_ring3_ne(pid2) {
                         Some(pid3) => {
-                            vivo(4096, &mut f);
+                            alive(4096, &mut f);
                             if sc::sys_kill(pid3 as i32, 0) != 0 {
                                 f |= 32;
                             }

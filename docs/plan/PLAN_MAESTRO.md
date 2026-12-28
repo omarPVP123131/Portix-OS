@@ -107,9 +107,11 @@ Aprobada (RFC-0011):
 | [0024](rfc/RFC-0024-reglas-de-ingenieria.md) | Reglas de ingeniería: qué se exige a cada cambio | **Aprobada** | continua |
 | [0025](rfc/RFC-0025-credenciales.md) | Credenciales en las llamadas que actúan sobre otros (urgente) | **Aprobada** | 0 |
 | [0026](rfc/RFC-0026-orden-del-codigo.md) | Orden del código: nombres en inglés, módulos pequeños y después la arquitectura | **Aprobada** | R |
+| [0027](rfc/RFC-0027-sistema-diario.md) | Sistema diario en escritorio: persistencia, kit de apps y hardware reconocible | **Aprobada** | producto |
+| [0028](rfc/RFC-0028-entorno-de-desarrollo.md) | Entorno de desarrollo en Portix: toolchain llave en mano y compatibilidad medida | **Aprobada** | producto |
 
-**Tickets:** 250 en [`TICKETS.md`](TICKETS.md): 144 hechos, 20 listos, 83 en espera de su etapa,
-3 del usuario y ninguno bloqueado (las 26 RFC están aprobadas).
+**Tickets:** 253 en [`TICKETS.md`](TICKETS.md): 144 hechos, 20 listos, 86 en espera de su etapa,
+3 del usuario y ninguno bloqueado (las 28 RFC están aprobadas).
 
 ## 5. Decisiones
 
@@ -180,6 +182,7 @@ Aprobada (RFC-0011):
 | 2026-12-21 | Frontera de la ABI: pasa a `strict` cuando T-283 separe los programas de prueba que cruzan a propósito (decisión delegada en el agente) | 0005 | T-283 |
 | 2026-12-21 | Orden de la arquitectura (T-273), el mixto: T-139 → T-073 → T-075 → T-074 → T-008 (la red primero) → T-145, todos P1 y adelantados desde D y E. Antes va T-287 (`pthread_create`+`join`, ×338 frente a Alpine) | 0026, 0004, 0008, 0021, 0023 | T-139, T-073, T-075, T-074, T-008, T-145, T-287 |
 | 2026-12-22 | Lo que lee una máquina también en inglés: valores de configuración y cómo los nombran los documentos, claves de `/proc`, rótulos de la serie, marcas de los commits y artefactos de la CI (pedido del usuario). Los textos de pantalla y los documentos siguen en español. Orden: T-288 → T-289 → T-287 → la arquitectura | 0026 | T-288, T-289 |
+| 2026-12-28 | Dos rutas de producto anotadas en tickets con sus RFC (0027 usuario diario: persistencia T-294 y kit de apps T-295; 0028 entorno de desarrollo: toolchain T-296); la prioridad de trabajo va al tronco común A–C y dentro de la A a T-153 y T-157 | 0027, 0028, 0004 | T-294, T-295, T-296, T-153, T-157 |
 
 ### Pendientes
 

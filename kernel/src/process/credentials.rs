@@ -4,24 +4,34 @@
 
 use super::*;
 
+// [T-153, RFC-0004] Las identidades fallan CERRADO: sin proceso actual no
+// hay identidad privilegiada. Antes el defecto era 0 (root): cualquier
+// contexto sin proceso (trabajo diferido, un tick) pasaba las comprobaciones
+// de privilegios como root, incluida la carga de módulos
+// (`can_load_modules`). u32::MAX no es uid de nadie: no pasa ni `== 0` ni
+// `== uid del objetivo`, así que ninguna comprobación concede. Los únicos
+// llamadores son los de las syscalls, que siempre tienen proceso actual.
+// Ojo: `current_fsuid`/`current_fsgid` NO cambian: sellan la propiedad de
+// lo que el propio núcleo crea en contextos sin proceso (arranque) y las
+// comprobaciones de permisos de ficheros van por `access_credentials`.
 pub fn current_uid() -> u32 {
     let guard = PROCESS_TABLE.lock();
-    guard.current_process_ref().map(|p| p.uid).unwrap_or(0)
+    guard.current_process_ref().map(|p| p.uid).unwrap_or(u32::MAX)
 }
 
 pub fn current_gid() -> u32 {
     let guard = PROCESS_TABLE.lock();
-    guard.current_process_ref().map(|p| p.gid).unwrap_or(0)
+    guard.current_process_ref().map(|p| p.gid).unwrap_or(u32::MAX)
 }
 
 pub fn current_euid() -> u32 {
     let guard = PROCESS_TABLE.lock();
-    guard.current_process_ref().map(|p| p.euid).unwrap_or(0)
+    guard.current_process_ref().map(|p| p.euid).unwrap_or(u32::MAX)
 }
 
 pub fn current_egid() -> u32 {
     let guard = PROCESS_TABLE.lock();
-    guard.current_process_ref().map(|p| p.egid).unwrap_or(0)
+    guard.current_process_ref().map(|p| p.egid).unwrap_or(u32::MAX)
 }
 
 /// [2.1.1] uid con el que se comprueban los permisos de ficheros (fsuid):
@@ -61,7 +71,7 @@ pub fn access_credentials(effective: bool) -> (u32, u32, [u32; 16], usize) {
             };
             (u, g, p.groups, p.ngroups.min(16))
         })
-        .unwrap_or((0, 0, [0; 16], 0))
+        .unwrap_or((u32::MAX, u32::MAX, [u32::MAX; 16], 0)) // [T-153] sin proceso: ninguna credencial concede
 }
 
 pub fn current_fsgid() -> u32 {

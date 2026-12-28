@@ -182,20 +182,47 @@ pub fn set_affinity(pid: u64, mask: u64) -> Result<(), i32> {
     Err(-3) // -ESRCH
 }
 
+// [T-157, RFC-0004] Seleccion de objetivos de getpriority/setpriority con
+// la semantica de Linux segun `which`:
+//   PRIO_PROCESS (0): who es un pid (0 = el proceso llamador);
+//   PRIO_PGRP (1):    who es un pgid (0 = el del llamador);
+//   PRIO_USER (2):    who es un uid (0 = el euid del llamador) y casa con el
+//                     uid real o el efectivo del proceso.
+// Antes PRIO_PGRP y PRIO_USER ignoraban `which` y caian al camino de un
+// solo pid, asi que pedian el nice de un pid numericamente igual al uid/pgid.
+fn priority_matches(which: i32, who: u64, cur_pid: u64, cur_pgid: u64, cur_euid: u32,
+                    pid: u64, pgid: u64, uid: u32, euid: u32) -> bool {
+    match which {
+        0 => pid == if who == 0 { cur_pid } else { who },
+        1 => pgid == if who == 0 { cur_pgid } else { who },
+        _ => {
+            let w = if who == 0 { cur_euid as u64 } else { who };
+            uid as u64 == w || euid as u64 == w
+        }
+    }
+}
+
 pub fn getpriority(which: i32, who: u64) -> Result<i32, i32> {
     if which < 0 || which > 2 { return Err(-22); }
     let guard = PROCESS_TABLE.lock();
     let cur = guard.current_process_ref().ok_or(-3)?;
-    let target_pid = if who == 0 { cur.pid } else { who };
+    let (cur_pid, cur_pgid, cur_euid) = (cur.pid, cur.pgid, cur.euid);
+    // Como en Linux: el nice mas bajo (mayor prioridad) entre los que casan.
+    let mut best: Option<i32> = None;
     for p in &guard.processes {
         unsafe {
             let proc = p.as_ptr() as *const Process;
-            if (*proc).pid == target_pid && (*proc).state != ProcessState::Dead {
-                return Ok((*proc).niceness);
+            if (*proc).state == ProcessState::Dead { continue; }
+            if priority_matches(which, who, cur_pid, cur_pgid, cur_euid,
+                                (*proc).pid, (*proc).pgid, (*proc).uid, (*proc).euid) {
+                best = Some(match best {
+                    Some(b) => b.min((*proc).niceness),
+                    None => (*proc).niceness,
+                });
             }
         }
     }
-    Err(-3) // -ESRCH
+    best.ok_or(-3) // -ESRCH: ningun proceso casa con el criterio
 }
 
 pub fn setpriority(which: i32, who: u64, prio: i32) -> Result<(), i32> {
@@ -204,26 +231,35 @@ pub fn setpriority(which: i32, who: u64, prio: i32) -> Result<(), i32> {
         return Err(-22); // -EINVAL
     }
     let guard = PROCESS_TABLE.lock();
-    let cur_pid = guard.current_process_ref().map(|p| p.pid).ok_or(-3)?;
-    let cur_euid = guard.current_process_ref().map(|p| p.euid).ok_or(-3)?;
-    let target_pid = if who == 0 { cur_pid } else { who };
+    let cur = guard.current_process_ref().ok_or(-3)?;
+    let (cur_pid, cur_pgid, cur_uid, cur_euid) = (cur.pid, cur.pgid, cur.uid, cur.euid);
+    let mut matched = false;
+    let mut denied = false;
 
     for p in &guard.processes {
         unsafe {
             let proc = p.as_ptr() as *mut Process;
-            if (*proc).pid == target_pid && (*proc).state != ProcessState::Dead {
-                // [T-163, RFC-0025] Como Linux (set_one_prio): root o el mismo
-                // usuario (euid propio = uid o euid del objetivo); si no, EPERM.
-                if cur_euid != 0 && cur_euid as u32 != (*proc).uid as u32 && cur_euid as u32 != (*proc).euid as u32 {
-                    return Err(-1); // -EPERM
-                }
-                if cur_euid != 0 && prio < (*proc).niceness {
-                    return Err(-1); // -EPERM
-                }
-                (*proc).niceness = prio;
-                return Ok(());
+            if (*proc).state == ProcessState::Dead { continue; }
+            if !priority_matches(which, who, cur_pid, cur_pgid, cur_euid,
+                                 (*proc).pid, (*proc).pgid, (*proc).uid, (*proc).euid) {
+                continue;
             }
+            matched = true;
+            // [T-157] Sin root, solo procesos del mismo usuario: cruce
+            // uid/euid completo (real o efectivo del llamador contra real o
+            // efectivo del objetivo). Bajar el nice (subir la prioridad)
+            // sigue siendo solo de root, como en Linux. Si un proceso se
+            // deniega se sigue con los demas y el error se devuelve al
+            // final, igual que `set_one_prio` en el nucleo de Linux.
+            let is_root = cur_euid == 0;
+            let same_user = cur_uid == (*proc).uid || cur_uid == (*proc).euid
+                || cur_euid == (*proc).uid || cur_euid == (*proc).euid;
+            if !is_root && !same_user { denied = true; continue; }
+            if !is_root && prio < (*proc).niceness { denied = true; continue; }
+            (*proc).niceness = prio;
         }
     }
-    Err(-3) // -ESRCH
+    if !matched { return Err(-3); } // -ESRCH
+    if denied { return Err(-1); }   // -EPERM
+    Ok(())
 }

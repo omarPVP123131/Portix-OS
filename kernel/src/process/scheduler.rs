@@ -261,7 +261,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
             // listo para este AP: aparcar al que espera y volver al bucle
             // ocioso en vez de reanudarlo con rodaja nueva (quedaría residente
             // y el AP no volvería jamás a ocioso; ver `park_to_ap_idle`).
-            if kernel_preempt && !crate::arch::smp::is_bsp()
+            if kernel_preempt && !crate::arch::smp::is_bsp() && ap_idle_park_due()
                 && (*cur).state == ProcessState::Running && !bsp_only(&*cur)
             {
                 park_to_ap_idle(cur, current_rsp);

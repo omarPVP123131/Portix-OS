@@ -94,6 +94,25 @@ pub(super) unsafe fn leave_cpu_for_affinity(cur: *mut Process, current_rsp: u64)
     crate::arch::smp::go_idle()
 }
 
+/// [E3c] Ventana del parqueo a ocioso de un AP: como mucho uno por CPU y
+/// segundo. Sin esto, el ciclo aparcar→retomar en cada tick inundaba la serie
+/// con `SCHED[1]: ocioso -> PID ..` (medido en CI: decenas de chequeos por
+/// patrón rotos por el spam) y releía la tabla sin parar.
+static AP_IDLE_PARK_LAST: [core::sync::atomic::AtomicU64; crate::arch::percpu::MAX_CPUS] =
+    [const { core::sync::atomic::AtomicU64::new(0) }; crate::arch::percpu::MAX_CPUS];
+
+/// [E3c] ¿Le toca a esta CPU aparcar a su proceso en espera y volver a ocioso?
+pub(super) fn ap_idle_park_due() -> bool {
+    let i = crate::arch::percpu::current_index().min(crate::arch::percpu::MAX_CPUS - 1);
+    let now = crate::time::pit::ticks();
+    let last = AP_IDLE_PARK_LAST[i].load(core::sync::atomic::Ordering::Relaxed);
+    if last != 0 && now.saturating_sub(last) < 100 {
+        return false;
+    }
+    AP_IDLE_PARK_LAST[i].store(now, core::sync::atomic::Ordering::Relaxed);
+    true
+}
+
 /// [E3c] Un AP expropió una espera `hlt` preemptible (`wait_hlt_preemptible` y
 /// puntos gemelos) y no hay nadie más listo para este AP: en vez de reanudar al
 /// que espera con una rodaja nueva —quedaría residente para siempre y el AP no

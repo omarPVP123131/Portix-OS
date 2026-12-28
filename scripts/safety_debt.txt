@@ -532,10 +532,10 @@ a2037304a803d63b	kernel/src/process/mod.rs:329	let proc = unsafe { &mut *(p.as_p
 b4bdb2ed6d60ae23	kernel/src/process/reaping.rs:11	unsafe {
 dd4142d81865dccb	kernel/src/process/scheduler/affinity.rs:8	unsafe {
 f2a4335f632586e4	kernel/src/process/scheduler/affinity.rs:34	unsafe {
-73b8d63abf041975	kernel/src/process/scheduler/affinity.rs:136	unsafe {
-2d4b3e7af9385731	kernel/src/process/scheduler/affinity.rs:152	unsafe {
-c8a1d21e643fd07f	kernel/src/process/scheduler/affinity.rs:172	unsafe {
-970c49259e1ef123	kernel/src/process/scheduler/affinity.rs:193	unsafe {
+73b8d63abf041975	kernel/src/process/scheduler/affinity.rs:155	unsafe {
+2d4b3e7af9385731	kernel/src/process/scheduler/affinity.rs:171	unsafe {
+c8a1d21e643fd07f	kernel/src/process/scheduler/affinity.rs:191	unsafe {
+970c49259e1ef123	kernel/src/process/scheduler/affinity.rs:212	unsafe {
 0dbcd6fba6f03efc	kernel/src/process/scheduler/pick.rs:11	unsafe {
 9a70fef52fbf48e4	kernel/src/process/scheduler/pick.rs:275	unsafe {
 8a8823e3412cd672	kernel/src/process/scheduler.rs:32	unsafe { crate::arch::fpu::leave(cur); }

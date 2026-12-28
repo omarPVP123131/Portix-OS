@@ -333,6 +333,8 @@ pub fn raise_for_pid_res(pid: u64, sig: u32, code: i32, value: u64) -> i32 {
         return -22;
     }
     let sender = crate::arch::percpu::pid_actual() as u32;
+    let mut nudge_cpu: Option<usize> = None;
+    let mut handled = false;
     let guard = PROCESS_TABLE.lock();
     for p in &guard.processes {
         // SAFETY: `p` es una ranura de la tabla estática de procesos, que vive siempre; el cerrojo
@@ -432,38 +434,68 @@ pub fn raise_for_pid_res(pid: u64, sig: u32, code: i32, value: u64) -> i32 {
                     (*proc).sleep_until = 0;
                     (*proc).state = ProcessState::Ready;
                 }
-                // [T-008] SIGKILL a un proceso que NO es el current: termínalo
-                // ahora, no dejes la señal pendiente. La entrega de SIGKILL
-                // (`kill_by_sigkill`) sólo corre para el proceso current; uno
-                // Ready con SIGKILL pendiente espera hasta que el scheduler lo
-                // pickee, y eso tarda >60s si el actual (shell/curl) no cede
-                // la CPU. Se marca Zombie con el código de salida de SIGKILL
-                // para que el supervisor lo detecte al instante y relanze.
+                // [T-008] SIGKILL a un proceso que NO es el current, con el
+                // mismo reclamo que `terminate_group_thread`: si corre en
+                // otra CPU no se puede desmontar desde aquí (su pila de
+                // kernel y su contexto están en uso allí), así que se le
+                // deja el SIGKILL pendiente (ya encolado arriba; si estaba
+                // detenido o en una espera interrumpible, el despertar de
+                // arriba ya lo dejó Ready) y se avisa a su CPU con una IPI
+                // para que lo termine al instante por la ruta normal
+                // (trampolín con cambio de CR3 y pila diferida). Sólo si no
+                // corre en ninguna CPU se reclama la retirada bajo el
+                // cerrojo de la tabla (atómico frente a pick_next_ready) y
+                // se publica Zombie ya segable: `process_exit` exige
+                // en_cpu == NO_CPU && (retire_claiming || pila == 0).
+                // Marcar Zombie sin ese reclamo (ddee46c) dejaba el proceso
+                // con la en_cpu/pila de su CPU y el segador entraba en
+                // pánico al desmontarlo (wedge tras TEST 4947).
                 if sig == SIGKILL
                     && (*proc).pid != crate::arch::percpu::pid_actual()
                     && (*proc).state != ProcessState::Dead
                     && (*proc).state != ProcessState::Zombie
+                    && !(*proc).retire_claiming
                 {
-                    let (a, it, le, sv, svsig) =
-                        ((*proc).exit_alone, (*proc).is_thread, (*proc).leader_exited,
-                         (*proc).exit_code, (*proc).term_signal);
-                    let (code, term_signal) = super::super::exit_status::status_from_signal(
-                        SIGKILL, a, it, le, sv, svsig);
-                    (*proc).exit_code = code;
-                    (*proc).term_signal = term_signal;
-                    (*proc).sig_pending = 0;
-                    (*proc).alarm_ticks = 0;
-                    (*proc).state = ProcessState::Zombie;
-                    { let _line = crate::drivers::serial::block();
-                        crate::drivers::serial::write_str("[SIG] SIGKILL -> terminacion remota PID ");
-                        crate::drivers::serial::write_usize((*proc).pid as usize);
-                        crate::drivers::serial::write_str("\n"); }
+                    let owner = if (*proc).en_cpu != super::super::types::NO_CPU {
+                        Some((*proc).en_cpu as usize)
+                    } else {
+                        super::super::running_cpu((*proc).pid)
+                    };
+                    if owner.is_some() {
+                        (*proc).alarm_ticks = 0;
+                        nudge_cpu = owner;
+                    } else {
+                        let (a, it, le, sv, svsig) =
+                            ((*proc).exit_alone, (*proc).is_thread, (*proc).leader_exited,
+                             (*proc).exit_code, (*proc).term_signal);
+                        let (code, term_signal) = super::super::exit_status::status_from_signal(
+                            SIGKILL, a, it, le, sv, svsig);
+                        (*proc).exit_code = code;
+                        (*proc).term_signal = term_signal;
+                        (*proc).sig_pending = 0;
+                        (*proc).alarm_ticks = 0;
+                        (*proc).retire_claiming = true;
+                        (*proc).en_cpu = super::super::types::NO_CPU;
+                        (*proc).state = ProcessState::Zombie;
+                        { let _line = crate::drivers::serial::block();
+                            crate::drivers::serial::write_str("[SIG] SIGKILL -> terminacion remota PID ");
+                            crate::drivers::serial::write_usize((*proc).pid as usize);
+                            crate::drivers::serial::write_str("\n"); }
+                    }
                 }
-                return 0;
+                handled = true;
             }
+        if handled { break; }
         }
     }
-    -3
+    drop(guard);
+    // La IPI va tras soltar la tabla, como en `terminate_group_thread`:
+    // `send_ipi` espera a que el ICR quede libre y no debe retener el cerrojo.
+    if let Some(cpu) = nudge_cpu {
+        let apic = crate::arch::smp::apic_id_of(cpu);
+        if apic != u32::MAX { let _ = crate::arch::smp::send_ipi(apic as u8, crate::arch::smp::IPI_VECTOR_RESCHEDULE); }
+    }
+    if handled { 0 } else { -3 }
 }
 
 /// [CONTROL DE TRABAJOS] Acceso a la terminal desde un grupo que no es el de

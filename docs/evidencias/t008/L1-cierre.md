@@ -76,23 +76,44 @@ lo eliminó: en la corrida repetida con el kernel corregido cada muerte lanzó
 un solo driver (pid 7 y luego pid 8, «intento de reinicio 1/3» en ambos) y el
 resultado fue el mismo `MANUAL5035-PASS`, sin ningún `WAIT-STUCK`.
 
-## Suite completa: estado honesto
+## Suite completa: causa raíz del wedge tras TEST 4947 (corregida)
 
-- La corrida local completa de `run test_posix` **no llega al TEST 5035 en
-  esta sandbox**: se cuelga tras el TEST 4947, justo antes del TEST 4948
-  (ptrace con credenciales, uid 1001), en SMP=1 y en SMP=2, con la CPU en
-  `hlt` y sin progreso (muestreado por QMP: RIP fijo en el bucle idle). Es el
-  mismo punto en el que se paraba la corrida dirigida anterior a estos
-  cambios, así que es un wedge preexistente del entorno TCG lento (la CI, con
-  KVM, certifica la suite entera de forma rutinaria), no de este cambio: el
-  TEST 4948 no toca red, ni el supervisor, ni las señales al pid 1.
-- El TEST 5035 quedó validado en el huésped por su gemelo manual (misma
-  secuencia: descarga en curso en un hijo, dos `kill -9`, pid nuevo activo en
-  cada reactivación, cuerpo íntegro), con el kernel ya corregido incluido el
-  arreglo del deadlock del tick.
-- La certificación `[full suite]` de la CI (run que fije el total 3330 en
-  `docs/estado.json`) corresponde al commit de cierre; hasta entonces
-  `estado.json` sigue citando la última run certificada (3329, run
-  51945042505) y `merge_chunks.EXPECTED` ya cuenta la comprobación nueva.
-  Puertas estáticas en verde: `check_state.py`, `toolchain.py --check`,
-  `audit_tests.py --strict` (0 hallazgos) y `git diff --check`.
+La corrida local completa **se colgaba tras el TEST 4947** en SMP=1 y SMP=2.
+La causa no era el entorno TCG: era el atajo de terminación remota que el
+cierre falso de T-008 (`ddee46c`) dejó en `raise_for_pid_res`
+(`kernel/src/process/signals/delivery.rs`): un SIGKILL a un proceso que no
+era el current lo marcaba `Zombie` directamente, sin reclamar la retirada
+ni soltar su asignación de CPU. Al segarlo, `process_exit` exigía
+`en_cpu == NO_CPU && (retire_claiming || pila == 0)` y entraba en pánico
+(«process_exit without exclusive retirement or stack handoff», visto en el
+`waitpid` del padre tras un hijo detenido por SIGSTOP y muerto con SIGKILL);
+la CPU en pánico quedaba en `halt_loop` y la otra girando en el BKL: el
+wedge que también paró las runs de CI `52192890901` y `52203230425`.
+
+La corrección replica el reclamo de `terminate_group_thread`: si el
+objetivo corre en otra CPU se le deja el SIGKILL pendiente y se avisa a su
+CPU con una IPI (la suya lo termina por la ruta normal, con trampolín de
+CR3 y pila diferida); sólo si no corre en ninguna CPU se reclama la
+retirada bajo el cerrojo de la tabla (`retire_claiming`, `en_cpu = NO_CPU`)
+y se publica el `Zombie` ya segable.
+
+Evidencia local con el kernel corregido (imagen BIOS, QEMU TCG):
+
+- Con SMP=2 la suite supera los TEST 4948–5034 sin ningún panic nuevo
+  (varios SIGKILL remotos reclamados y segados sin pánico:
+  «terminacion remota PID 19/16/17…») y se para en el TEST 5035 por
+  inanición TCG con 2 vCPU (un vCPU girando en `acquire_vfs_read` mientras
+  el otro espera en `wait_hlt_preemptible` y el hijo no llega a recibir el
+  ARP a través del driver). Es el patrón de inanición ya documentado de
+  esta sandbox, no del cambio.
+- Con SMP=1 la suite de `test_posix` corre **entera sin wedge** y el TEST
+  5035 se imprime en verde: el mismo hijo completa los 262144 B íntegros
+  mientras el supervisor mata al netdrv dos veces con `kill -9` y lo
+  relanza activo con pid nuevo cada vez.
+
+La certificación `[full suite]` de la CI (run que fije el total 3330 en
+`docs/estado.json`) corresponde al commit de esta corrección; hasta
+entonces `estado.json` sigue citando la última run certificada (3329, run
+51945042505) y `merge_chunks.EXPECTED` ya cuenta la comprobación nueva.
+Puertas estáticas en verde: `check_state.py`, `toolchain.py --check`,
+`audit_tests.py --strict` (0 hallazgos) y `git diff --check`.

@@ -299,7 +299,7 @@ pub fn tcp_recv(conn_id: usize, buf: &mut [u8]) -> Result<usize, i32> {
         return Err(-11); // -EAGAIN
     }
 
-    let before = conn.adv_bytes();
+    let before = RX_BUF_LIMIT.saturating_sub(conn.rx_buffer.len()); // libre SIN topar (ver nota en 2)
     let field_before = conn.adv_window();
     let count = buf.len().min(conn.rx_buffer.len());
     for i in 0..count {
@@ -310,14 +310,14 @@ pub fn tcp_recv(conn_id: usize, buf: &mut [u8]) -> Result<usize, i32> {
     // Actualización de ventana (RFC 9293 §3.8.6.2): se avisa al emisor cuando
     // la lectura reabre la ventana. Tres casos (defecto #7):
     //  1) reabrir una ventana casi cerrada (antes < 1 MSS y ahora ≥ 1 MSS);
-    //  2) drenaje de ≥ 1 MSS de golpe aunque la ventana no estuviera cerrada;
+    //  2) drenaje de ≥ 1 MSS de golpe aunque la ventana no estuviera cerrada — con el espacio libre sin topar: adv_bytes() topa a 64 KiB (campo de 16 bits) y enmascaraba el drenaje bajo el tope (medido: tras el flush de doorbells el emisor se detiene con ventana <1 MSS pero >0, sin tocar los contadores);
     //  3) el campo de cable era 0 y ahora admite algo: con escalado
     //     (RCV_WSCALE=1), libre=1 ⇒ campo=0, y la regla (1) sola no se
     //     disparaba si la lectura dejaba menos de 1 MSS libre — punto muerto
     //     permanente si además se perdía el único ACK de actualización (no hay
     //     temporizador de persistencia propio; la recuperación dependía de las
     //     sondas del par).
-    let after = conn.adv_bytes();
+    let after = RX_BUF_LIMIT.saturating_sub(conn.rx_buffer.len());
     let field_after = conn.adv_window();
     let reopens = before < TCP_MSS as usize && after >= TCP_MSS as usize;
     let large_drain = after.saturating_sub(before) >= TCP_MSS as usize;

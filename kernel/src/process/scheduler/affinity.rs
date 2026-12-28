@@ -93,6 +93,35 @@ pub(super) unsafe fn leave_cpu_for_affinity(cur: *mut Process, current_rsp: u64)
     // el cerrojo grande antes de cambiar de pila.
     crate::arch::smp::go_idle()
 }
+
+/// [E3c] Un AP expropió una espera `hlt` preemptible (`wait_hlt_preemptible` y
+/// puntos gemelos) y no hay nadie más listo para este AP: en vez de reanudar al
+/// que espera con una rodaja nueva —quedaría residente para siempre y el AP no
+/// volvería jamás a su bucle ocioso (medido: shell+wm residentes relevándose en
+/// el AP con `started>=1` y `laps_idle=0` permanentes)—, se aparca su contexto
+/// como `Ready` y la CPU se va a ociosa. El tick del AP lo retomará desde el
+/// bucle ocioso y su espera re-comprobará la condición al despertar, igual que
+/// en un relevo normal hacia otro proceso. Sin línea de serie: puede pasar en
+/// cada tick.
+pub(super) fn park_to_ap_idle(cur: *mut Process, current_rsp: u64) -> ! {
+    let low: u32;
+    let high: u32;
+    // SAFETY: `cur` es el proceso en curso de esta CPU (lo fija `current_strict`
+    // en el planificador, bajo el cerrojo grande) y nadie lo libera mientras
+    // corre aquí; el `rdmsr` lee el FS_BASE propio (MSR 0xC0000100) para
+    // guardarlo en su ranura, igual que `leave_cpu_for_affinity`. El contexto
+    // aparcado es el frame interrumpido de la espera, reanudable tal cual.
+    unsafe {
+        core::arch::asm!("rdmsr", in("ecx") 0xC0000100u32, out("eax") low, out("edx") high, options(nostack, preserves_flags));
+        (*cur).fs_base = ((high as u64) << 32) | (low as u64);
+        (*cur).ticks_used = 0;
+        (*cur).kernel_rsp = current_rsp;
+        (*cur).state = ProcessState::Ready;
+    }
+    // `ap_go_idle` difiere la liberación (FPU incluida), suelta el cerrojo
+    // grande, cuenta la vuelta a ocioso y salta al bucle del AP.
+    crate::arch::smp::ap_go_idle()
+}
 /// [2.2.0] Elecciones que encontraron la tabla ocupada y se reintentaron (tarea
 /// fuera de su máscara o llamada voluntaria; ver `schedule_tick`).
 pub static PICK_RETRIES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);

@@ -532,10 +532,10 @@ a2037304a803d63b	kernel/src/process/mod.rs:329	let proc = unsafe { &mut *(p.as_p
 b4bdb2ed6d60ae23	kernel/src/process/reaping.rs:11	unsafe {
 dd4142d81865dccb	kernel/src/process/scheduler/affinity.rs:8	unsafe {
 f2a4335f632586e4	kernel/src/process/scheduler/affinity.rs:34	unsafe {
-73b8d63abf041975	kernel/src/process/scheduler/affinity.rs:107	unsafe {
-2d4b3e7af9385731	kernel/src/process/scheduler/affinity.rs:123	unsafe {
-c8a1d21e643fd07f	kernel/src/process/scheduler/affinity.rs:143	unsafe {
-970c49259e1ef123	kernel/src/process/scheduler/affinity.rs:164	unsafe {
+73b8d63abf041975	kernel/src/process/scheduler/affinity.rs:136	unsafe {
+2d4b3e7af9385731	kernel/src/process/scheduler/affinity.rs:152	unsafe {
+c8a1d21e643fd07f	kernel/src/process/scheduler/affinity.rs:172	unsafe {
+970c49259e1ef123	kernel/src/process/scheduler/affinity.rs:193	unsafe {
 0dbcd6fba6f03efc	kernel/src/process/scheduler/pick.rs:11	unsafe {
 9a70fef52fbf48e4	kernel/src/process/scheduler/pick.rs:275	unsafe {
 8a8823e3412cd672	kernel/src/process/scheduler.rs:32	unsafe { crate::arch::fpu::leave(cur); }
@@ -545,11 +545,10 @@ e51cfbc31a7ba2e3	kernel/src/process/scheduler.rs:82	let sample_rip = unsafe { co
 2177386fe40d6ced	kernel/src/process/scheduler.rs:120	unsafe { wake_blocked(); }
 ceab46ccef6c595d	kernel/src/process/scheduler.rs:126	unsafe {
 b31887dfab1d1047	kernel/src/process/scheduler.rs:148	unsafe { count_kernel_tick(); }
-cc01fe00c4ca2940	kernel/src/process/scheduler.rs:152	unsafe {
-353cc5bcfa91d5d3	kernel/src/process/scheduler.rs:324	unsafe {
-68c9a2f5571f3de1	kernel/src/process/scheduler.rs:335	unsafe {
-00ba717f189a79dc	kernel/src/process/scheduler.rs:583	unsafe {
-0f667751b3359903	kernel/src/process/scheduler.rs:589	unsafe { core::arch::asm!("sti"); }
+353cc5bcfa91d5d3	kernel/src/process/scheduler.rs:338	unsafe {
+68c9a2f5571f3de1	kernel/src/process/scheduler.rs:349	unsafe {
+00ba717f189a79dc	kernel/src/process/scheduler.rs:597	unsafe {
+0f667751b3359903	kernel/src/process/scheduler.rs:603	unsafe { core::arch::asm!("sti"); }
 1f71b7a07a100a12	kernel/src/process/signals/delivery.rs:23	let saved_cs = unsafe { core::ptr::read_unaligned((frame_rsp as *const u64).add(FRAME_CS /
 dfc1a4d626b4d7ac	kernel/src/process/signals/delivery.rs:39	let requested = !cur.is_null() && !strict.is_null() && unsafe { (*strict).exec_retiring };
 a98f1b2aeff7ff74	kernel/src/process/signals/delivery.rs:42	if unsafe { (*cur).exec_retiring } && super::super::exec_retire_allowed() {

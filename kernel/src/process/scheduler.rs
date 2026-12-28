@@ -149,6 +149,11 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         watch_wait_clock();
         return 0;
     }
+    // SAFETY: todo el bloque corre con el cerrojo grande tomado y la identidad
+    // estricta del proceso en curso ya fijada (`current_strict`: null o la
+    // ranura de esta CPU); `cur`/`next` salen de la tabla bajo ese cerrojo y
+    // nadie libera sus pilas en uso (la CPU saliente difiere la suya), y el
+    // `asm!` de FS_BASE es el MSR 0xC0000100 de siempre, propio de esta CPU.
     unsafe {
         // [T-015/28 huérfanos] Identidad estricta: con el fallback de
         // `current_raw`, una CPU sin proceso (pid==0) atribuía este tick al
@@ -251,6 +256,15 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
                     return 0;
                 }
                 SLICE_WITHOUT_OTHER.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            }
+            // [E3c] AP que expropia una espera `hlt` preemptible sin nadie más
+            // listo para este AP: aparcar al que espera y volver al bucle
+            // ocioso en vez de reanudarlo con rodaja nueva (quedaría residente
+            // y el AP no volvería jamás a ocioso; ver `park_to_ap_idle`).
+            if kernel_preempt && !crate::arch::smp::is_bsp()
+                && (*cur).state == ProcessState::Running && !bsp_only(&*cur)
+            {
+                park_to_ap_idle(cur, current_rsp);
             }
             (*cur).ticks_used = 0; // nadie más listo: rodaja nueva
             return 0;

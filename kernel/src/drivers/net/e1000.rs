@@ -272,17 +272,34 @@ pub fn send_packet(packet: &[u8]) -> Result<(), &'static str> {
     guard.tx_packets += 1;
 
     // [T-008] Doorbell TX: si hay driver Ring 3 activo, se delega al proceso
-    // (que escribe REG_TDT via su MMIO mapeado). Sin driver —o si el buzón IPC
-    // del driver estaba lleno y el mensaje no cupo—, el kernel escribe el
-    // doorbell directamente (camino inalterado, byte a byte; `tx_doorbell`
-    // devuelve false en ambos casos).
-    if !super::proxy::tx_doorbell(next_tx as u32) {
+    // (que escribe REG_TDT via su MMIO mapeado). Sin driver, el kernel escribe
+    // el doorbell directamente (camino inalterado, byte a byte).
+    if super::proxy::is_active() {
+        super::proxy::tx_doorbell(next_tx as u32);
+    } else {
         unsafe {
             guard.write32(REG_TDT, next_tx as u32);
         }
     }
 
     Ok(())
+}
+
+/// [T-008] Flush de doorbells desde el tick del BSP: escribe los tails
+/// pendientes sin esperar a que el driver Ring 3 se planifique (en reposo
+/// puede no planificarse nunca: ver `proxy::flush_doorbells`). Sólo se
+/// escriben los registros con valor presente. Devuelve false si el
+/// dispositivo estaba ocupado (el tick reintenta al siguiente).
+pub fn write_doorbells_direct(tdt: Option<u32>, rdt: Option<u32>) -> bool {
+    if let Some(dev) = E1000.try_lock() {
+        if let Some(v) = tdt {
+            unsafe { dev.write32(REG_TDT, v); }
+        }
+        if let Some(v) = rdt {
+            unsafe { dev.write32(REG_RDT, v); }
+        }
+        true
+    } else { false }
 }
 
 pub fn poll_packet(buf: &mut [u8]) -> Option<usize> {
@@ -301,10 +318,11 @@ pub fn poll_packet(buf: &mut [u8]) -> Option<usize> {
     buf[..len].copy_from_slice(&guard.rx_buffers[cur][..len]);
     guard.rx_descs[cur].status = 0;
 
-    // [T-008] Doorbell RX: delegar al driver Ring 3 si está activo; sin driver
-    // —o si su buzón IPC estaba lleno—, el kernel escribe REG_RDT directamente
-    // (camino inalterado; `rx_doorbell` devuelve false en ambos casos).
-    if !super::proxy::rx_doorbell(cur as u32) {
+    // [T-008] Doorbell RX: delegar al driver Ring 3 si está activo; sin driver,
+    // el kernel escribe REG_RDT directamente (camino inalterado).
+    if super::proxy::is_active() {
+        super::proxy::rx_doorbell(cur as u32);
+    } else {
         unsafe {
             guard.write32(REG_RDT, cur as u32);
         }

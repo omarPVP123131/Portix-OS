@@ -20,7 +20,7 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 
 use crate::drivers::serial;
-use core::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use core::sync::atomic::{AtomicU32, AtomicU64, AtomicU8, Ordering};
 
 /// Tipos de mensaje IPC entre el kernel (proxy) y el driver Ring 3.
 pub const MSG_DRIVER_UP: u64 = 1;   // driver -> kernel: tomé el control, activa la delegación.
@@ -43,12 +43,37 @@ static RELAUNCH_ATTEMPTS: AtomicU8 = AtomicU8::new(0);
 /// Reinicios máximos antes de rendirse y quedar en polling kernel.
 const RELAUNCH_MAX: u8 = 3;
 /// [T-008] Doorbells que no cupieron en el buzón IPC del driver (16 mensajes)
-/// y el kernel escribió directamente (respaldo en `e1000::send_packet` /
-/// `poll_packet`). Bajo KVM el kernel encola doorbells mucho más rápido de lo
-/// que el driver los drena; sin este respaldo, el ÚLTIMO doorbell antes de un
-/// idle (p. ej. el ACK que reabre la ventana tras el slow-reader) se perdía y
-/// la transferencia se quedaba esperando para siempre.
-static DOORBELL_FALLBACKS: AtomicU64 = AtomicU64::new(0);
+/// y se perdieron. Bajo KVM el kernel encola doorbells mucho más rápido de lo
+/// que el driver los drena, así que en ráfagas se pierden los intermedios
+/// (inofensivo: el tail es acumulativo y el siguiente doorbell ya lleva el
+/// valor nuevo). Lo que no debe perderse es el despertar: `ipc::send` avisa
+/// a la CPU del driver aunque el buzón esté lleno, y el driver drena al
+/// despertarse. Escribir el doorbell desde el kernel en este caso se probó
+/// y se retiró: el driver ejecutaba después valores viejos de la cola y el
+/// tail retrocedía (reenvíos y ring desincronizado bajo KVM).
+static DOORBELL_DROPPED: AtomicU64 = AtomicU64::new(0);
+/// [T-008] Últimos tails pedidos por puerta y su secuencia de cambios. El
+/// flush del supervisor (cada tick del BSP) escribe estos valores
+/// directamente si cambiaron desde el último flush —y los re-asegura cada
+/// 10 ticks—: garantía de latencia acotada aunque el proceso driver no
+/// llegue a planificarse. En reposo el BSP está en la consola (pid 0, fuera
+/// de `bsp_idle_loop`) y su tick no elige a nadie, y el AP excluye al
+/// driver (`ppid==0`), así que un driver Ready sin CPU podía quedarse sin
+/// atender doorbells para siempre (medido: tras un slow-reader, buzón lleno
+/// y el ping pelado agotaba los 3 seqs sin respuesta). Al hacer flush se
+/// purgan los doorbells ya encolados para el driver (el tail es acumulativo
+/// y el kernel ya escribió el valor vigente; si el driver ejecutara después
+/// un valor viejo, el registro retrocedería —eso rompió multi-NIC bajo KVM
+/// cuando el respaldo era escribir directo al llenarse el buzón—). La
+/// re-aseguración periódica cubre la ventana de un mensaje ya descolado por
+/// el driver antes de la purga.
+static PENDING_TDT: AtomicU32 = AtomicU32::new(0);
+static PENDING_RDT: AtomicU32 = AtomicU32::new(0);
+static TX_VALID: AtomicU8 = AtomicU8::new(0);
+static RX_VALID: AtomicU8 = AtomicU8::new(0);
+static DOORBELL_SEQ: AtomicU64 = AtomicU64::new(0);
+static FLUSHED_SEQ: AtomicU64 = AtomicU64::new(0);
+static LAST_FLUSH_TICK: AtomicU64 = AtomicU64::new(0);
 
 /// [T-008 cierre] Longitud de la concesión MMIO al driver: lo que mapea
 /// (`netdrv` pide 128 KiB). Antes se concedían 16 MiB sin necesidad.
@@ -288,32 +313,66 @@ fn doorbell_payload(typ: u64, val: u32) -> [u8; 40] {
 }
 
 /// El kernel pide al driver Ring 3 que escriba el doorbell TX (REG_TDT).
-/// Devuelve si el mensaje quedó encolado en el buzón del driver: `false` si
-/// no hay driver activo (el e1000 escribe el doorbell directamente, camino
-/// inalterado) o si el buzón estaba lleno (-EAGAIN): en ambos casos quien
-/// llama debe escribir REG_TDT directamente — el valor es el estado actual
-/// del anillo, y escribirlo dos veces (kernel y driver) es idempotente. Sin
-/// este respaldo, un doorbell perdido con el buzón lleno dejaba el tail sin
-/// avanzar y la trama sin salir (p. ej. tras el slow-reader, el ping pelado
-/// agotaba los 3 seqs: `[NET] PING sent` sí, respuesta nunca).
+/// **Sólo se llama cuando `is_active()`**: el e1000 hace el doorbell directo
+/// cuando no hay driver (respaldo polling, camino inalterado). Si el buzón
+/// está lleno el mensaje se pierde (el tail es acumulativo: el siguiente
+/// doorbell lleva el valor nuevo) pero `ipc::send` aun así despierta/avisa
+/// al driver para que drene la cola.
 #[inline(never)]
-pub fn tx_doorbell(tdt: u32) -> bool {
-    if !is_active() { return false; }
+pub fn tx_doorbell(tdt: u32) {
+    if !is_active() { return; }
+    PENDING_TDT.store(tdt, Ordering::Relaxed);
+    TX_VALID.store(1, Ordering::Relaxed);
+    DOORBELL_SEQ.fetch_add(1, Ordering::AcqRel);
     let pid = DRIVER_PID.load(Ordering::Acquire);
-    let queued = crate::ipc::send(0, pid, MSG_TX_DOORBELL, &doorbell_payload(MSG_TX_DOORBELL, tdt)) == 0;
-    if !queued { DOORBELL_FALLBACKS.fetch_add(1, Ordering::Relaxed); }
-    queued
+    if crate::ipc::send(0, pid, MSG_TX_DOORBELL, &doorbell_payload(MSG_TX_DOORBELL, tdt)) != 0 {
+        DOORBELL_DROPPED.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 /// El kernel pide al driver Ring 3 que escriba el doorbell RX (REG_RDT).
-/// Mismo contrato que `tx_doorbell`: `false` → escribir el doorbell directo.
+/// **Sólo se llama cuando `is_active()`**. Mismo trato que `tx_doorbell`.
 #[inline(never)]
-pub fn rx_doorbell(rdt: u32) -> bool {
-    if !is_active() { return false; }
+pub fn rx_doorbell(rdt: u32) {
+    if !is_active() { return; }
+    PENDING_RDT.store(rdt, Ordering::Relaxed);
+    RX_VALID.store(1, Ordering::Relaxed);
+    DOORBELL_SEQ.fetch_add(1, Ordering::AcqRel);
     let pid = DRIVER_PID.load(Ordering::Acquire);
-    let queued = crate::ipc::send(0, pid, MSG_RX_DOORBELL, &doorbell_payload(MSG_RX_DOORBELL, rdt)) == 0;
-    if !queued { DOORBELL_FALLBACKS.fetch_add(1, Ordering::Relaxed); }
-    queued
+    if crate::ipc::send(0, pid, MSG_RX_DOORBELL, &doorbell_payload(MSG_RX_DOORBELL, rdt)) != 0 {
+        DOORBELL_DROPPED.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// [T-008] Flush de doorbells desde el tick: si los tails pendientes cambiaron
+/// desde el último flush, se escriben directamente (con `try_lock`: si el
+/// e1000 está ocupado se reintenta al tick siguiente). Acota la latencia del
+/// doorbell a ~1 tick aunque el driver no se planifique.
+#[inline(never)]
+fn flush_doorbells() {
+    if !is_active() { return; }
+    let tx_valid = TX_VALID.load(Ordering::Relaxed) != 0;
+    let rx_valid = RX_VALID.load(Ordering::Relaxed) != 0;
+    if !tx_valid && !rx_valid { return; }
+    let seen = DOORBELL_SEQ.load(Ordering::Acquire);
+    let now = crate::time::pit::ticks();
+    // Inmediato tras un cambio; si nada cambió, re-asegura cada 10 ticks por
+    // si el driver escribió después un valor viejo ya descolado de la cola.
+    if seen == FLUSHED_SEQ.load(Ordering::Relaxed)
+        && now.wrapping_sub(LAST_FLUSH_TICK.load(Ordering::Relaxed)) < 10 { return; }
+    let tdt = if tx_valid { Some(PENDING_TDT.load(Ordering::Relaxed)) } else { None };
+    let rdt = if rx_valid { Some(PENDING_RDT.load(Ordering::Relaxed)) } else { None };
+    if crate::drivers::net::e1000::write_doorbells_direct(tdt, rdt) {
+        FLUSHED_SEQ.store(seen, Ordering::Relaxed);
+        LAST_FLUSH_TICK.store(now, Ordering::Relaxed);
+        // El kernel ya escribió los tails vigentes: los doorbells encolados
+        // para el driver son viejos por definición. Fuera (try_lock: si la
+        // IPC está ocupada se omite y cubre la re-aseguración periódica).
+        let pid = DRIVER_PID.load(Ordering::Acquire);
+        if pid != 0 {
+            crate::ipc::purge_types(pid, (1u64 << MSG_TX_DOORBELL) | (1u64 << MSG_RX_DOORBELL));
+        }
+    }
 }
 
 /// [T-008 cierre] Estado para `/proc/net/driver` (claves en inglés, como
@@ -332,16 +391,20 @@ pub fn status_text() -> alloc::string::String {
         "kernel-polling"
     };
     alloc::format!(
-        "state {}\npid {}\nrelaunch_attempts {}\ndoorbell_fallbacks {}\n",
+        "state {}\npid {}\nrelaunch_attempts {}\ndoorbell_dropped {}\n",
         state,
         pid,
         RELAUNCH_ATTEMPTS.load(Ordering::Relaxed),
-        DOORBELL_FALLBACKS.load(Ordering::Relaxed)
+        DOORBELL_DROPPED.load(Ordering::Relaxed)
     )
 }
 
 /// Comprueba en el tick que el driver siguió vivo (supervisor leve).
 #[inline(never)]
 pub fn supervisor_tick() {
+    // El flush va primero: acota la latencia del doorbell a ~1 tick aunque
+    // el proceso driver no llegue a planificarse (ver flush_doorbells). El
+    // recheck sigue después por si murió y hay que relanzarlo.
+    flush_doorbells();
     supervisor_recheck();
 }

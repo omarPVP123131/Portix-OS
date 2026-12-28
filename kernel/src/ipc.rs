@@ -261,33 +261,66 @@ pub fn cleanup_process(slot: usize) {
     IPC.lock().cleanup_process(slot);
 }
 
+
+/// [T-008] Descarta los mensajes encolados para `pid` cuyo `msg_type` esté
+/// en `type_mask` (bit t = tipo t), conservando el resto y su orden. La usa
+/// el flush de doorbells del proxy: el kernel ya escribió el tail vigente,
+/// así que los doorbells encolados al driver son valores viejos que, al
+/// ejecutarlos, harían retroceder el registro. `try_lock`: desde el tick no
+/// se puede esperar (si la IPC está ocupada —también por el código
+/// interrumpido en esta CPU— se omite; la re-aseguración periódica del
+/// flush cubre ese caso). Compactación en el sitio (`w <= i` siempre), sin
+/// array grande en pila: corre en contexto de tick.
+#[inline(never)]
+pub fn purge_types(pid: u64, type_mask: u64) {
+    // Sin `pid_to_slot`: aquello toma PROCESS_TABLE.lock() bloqueante y
+    // esto corre en el tick IRQ — si el contexto interrumpido en esta CPU
+    // tiene la tabla, giraríamos para siempre dentro de la IRQ (visto en
+    // QEMU: BSP clavado en purge_types, AP girando en el BKL). El buzón ya
+    // lleva su dueño: basta escanear por `owner` bajo el try_lock de la IPC.
+    let Some(mut g) = IPC.try_lock() else { return; };
+    let Some(q) = g.mailboxes.iter_mut().find(|q| q.owner == pid) else { return; };
+    let mut w = 0usize;
+    for i in 0..q.count {
+        let m = q.msgs[(q.head + i) % IPC_QUEUE_CAPACITY];
+        if m.msg_type < 64 && (type_mask >> m.msg_type) & 1 == 1 { continue; }
+        q.msgs[w] = m;
+        w += 1;
+    }
+    q.head = 0;
+    q.tail = w;
+    q.count = w;
+}
+
 pub fn send(src_pid: u64, dst_pid: u64, msg_type: u64, data: &[u8]) -> i64 {
     let res = IPC.lock().send(src_pid, dst_pid, msg_type, data);
-    // Wake destination outside IPC lock to avoid deadlock with process lock
-    if res == 0 {
-        let mut nudge_cpu = process::types::NO_CPU;
-        if let Some(proc) = process::process_by_pid(dst_pid) {
-            if proc.state == ProcessState::Blocked {
-                proc.state = ProcessState::Ready;
-                proc.sleep_until = 0;
-                nudge_cpu = proc.en_cpu;
-                if serial::trace_enabled() {
-                    serial::write_str("[IPC] wake PID ");
-                    serial::write_usize(dst_pid as usize);
-                    serial::write_str("\n");
-                }
+    // Wake destination outside IPC lock to avoid deadlock with process lock.
+    // Se despierta/toca aunque el encolado haya fallado (buzón lleno): el
+    // destino debe drenar la cola; si no se le avisa, el último mensaje
+    // antes de un idle puede quedarse sin atender para siempre (con el
+    // buzón lleno ni siquiera había flip a Ready).
+    let mut nudge_cpu = process::types::NO_CPU;
+    if let Some(proc) = process::process_by_pid(dst_pid) {
+        if proc.state == ProcessState::Blocked {
+            proc.state = ProcessState::Ready;
+            proc.sleep_until = 0;
+            nudge_cpu = proc.en_cpu;
+            if res == 0 && serial::trace_enabled() {
+                serial::write_str("[IPC] wake PID ");
+                serial::write_usize(dst_pid as usize);
+                serial::write_str("\n");
             }
         }
-        // [T-008] El proceso despertado puede tener asignado un AP dormido en
-        // `wait_hlt_preemptible`: no tiene tick propio que lo barra y el pick
-        // del BSP lo salta por `en_cpu` ajeno, así que sin esta IPI quedaba
-        // Ready sin ejecutarse hasta que el AP despertara por otra cosa (así
-        // se quedaba el netdrv tras una transferencia: doorbells encolados y
-        // nadie atendiendo; el ping pelado agotaba los 3 seqs). Con en_cpu
-        // válido se le toca el timbre a esa CPU, como en set_ready/delivery.
-        if nudge_cpu != process::types::NO_CPU {
-            let _ = crate::arch::smp::notify_reschedule(nudge_cpu);
-        }
+    }
+    // [T-008] El proceso despertado puede tener asignado un AP dormido en
+    // `wait_hlt_preemptible`: no tiene tick propio que lo barra y el pick
+    // del BSP lo salta por `en_cpu` ajeno, así que sin esta IPI quedaba
+    // Ready sin ejecutarse hasta que el AP despertara por otra cosa (así
+    // se quedaba el netdrv tras una transferencia: doorbells encolados y
+    // nadie atendiendo; el ping pelado agotaba los 3 seqs). Con en_cpu
+    // válido se le toca el timbre a esa CPU, como en set_ready/delivery.
+    if nudge_cpu != process::types::NO_CPU {
+        let _ = crate::arch::smp::notify_reschedule(nudge_cpu);
     }
     res
 }

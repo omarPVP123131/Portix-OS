@@ -548,7 +548,13 @@ pub fn ping_rtt(target_ip: [u8; 4], seq: u16, timeout_ticks: u64) -> Result<(usi
             return Ok((n, us));
         }
         if crate::time::pit::ticks().wrapping_sub(t0) > timeout_ticks { return Err("sin respuesta (tiempo agotado)"); }
-        unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+        // [T-008] Espera preemptible, no un `hlt` pelado: con el hlt a secas el
+        // tick no puede expropiar este contexto (Ring 0 sin `preempt_ok`) y
+        // nadie más mueve la red mientras el ping espera. Sin cerrojos
+        // tomados en este punto (poll/take_echo_reply ya soltaron los suyos),
+        // que es lo que exige wait_hlt_preemptible. El doorbell TX en sí lo
+        // garantiza el flush del supervisor en el tick (proxy.rs).
+        crate::process::scheduler::wait_hlt_preemptible();
     }
 }
 

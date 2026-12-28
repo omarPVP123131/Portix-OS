@@ -140,6 +140,69 @@ fn stat_mapped(path: &[u8], len: usize) {
     println!("mmap={}\nstat={}\nbad_page1={}\nbad_pages02={}", base, r, bad1, bad02);
 }
 
+/// TEST 5038 [T-152]: setuid/setgid de Linux (105/106) sin privilegio: solo
+/// al id real/guardado y solo el efectivo; a otro id, -EPERM. Si viene de
+/// root (la suite lo es a esta altura), primero se baja a 1001/1002 con
+/// setresuid/setresgid, como haría un programa Linux normal al fijar la
+/// identidad de trabajo.
+fn setuid_semantics_user() {
+    let euid0 = call0(sys::GETEUID);
+    let dropped = if euid0 == 0 {
+        // SAFETY: sin punteros; ids literales.
+        let r = unsafe { call(sys::SETRESUID, 1001, 1001, 1001) };
+        // SAFETY: sin punteros; ids literales.
+        let g = unsafe { call(sys::SETRESGID, 1002, 1002, 1002) };
+        if r != 0 { r } else { g }
+    } else {
+        0
+    };
+    let uid = call0(sys::GETUID);
+    let gid = call0(sys::GETGID);
+    // SAFETY: sin punteros.
+    let s_self = unsafe { call(sys::SETUID, uid as u64, 0, 0) };
+    let euid1 = call0(sys::GETEUID);
+    // SAFETY: sin punteros.
+    let s_other = unsafe { call(sys::SETUID, 9999, 0, 0) };
+    let euid2 = call0(sys::GETEUID);
+    // SAFETY: sin punteros.
+    let g_self = unsafe { call(sys::SETGID, gid as u64, 0, 0) };
+    let egid1 = call0(sys::GETEGID);
+    // SAFETY: sin punteros.
+    let g_other = unsafe { call(sys::SETGID, 9999, 0, 0) };
+    let egid2 = call0(sys::GETEGID);
+    println!(
+        "euid0={}\ndropped={}\nuid={}\ngid={}\nsetuid_self={}\neuid1={}\nsetuid_other={}\neuid2={}\nsetgid_self={}\negid1={}\nsetgid_other={}\negid2={}",
+        euid0, dropped, uid, gid, s_self, euid1, s_other, euid2, g_self, egid1, g_other, egid2
+    );
+}
+
+/// TEST 5039 [T-152]: setuid/setgid de Linux con euid 0: cambian el id real,
+/// el efectivo y el guardado (después no se puede volver: -EPERM). El orden
+/// importa: el gid se prueba primero, porque tras el setuid el privilegio
+/// (euid 0) ya no está. Si no se es root, centinelas -2.
+fn setuid_semantics_root() {
+    let euid0 = call0(sys::GETEUID);
+    if euid0 != 0 {
+        println!("euid0={}\nsetgid_other=-2\ngid1=-2\negid1=-2\nsetuid_other=-2\nuid1=-2\neuid1=-2\nsetuid_back=-2\neuid2=-2", euid0);
+        return;
+    }
+    // SAFETY: sin punteros.
+    let g = unsafe { call(sys::SETGID, 9999, 0, 0) };
+    let gid1 = call0(sys::GETGID);
+    let egid1 = call0(sys::GETEGID);
+    // SAFETY: sin punteros.
+    let s = unsafe { call(sys::SETUID, 9999, 0, 0) };
+    let uid1 = call0(sys::GETUID);
+    let euid1 = call0(sys::GETEUID);
+    // SAFETY: sin punteros.
+    let back = unsafe { call(sys::SETUID, 0, 0, 0) };
+    let euid2 = call0(sys::GETEUID);
+    println!(
+        "euid0={}\nsetgid_other={}\ngid1={}\negid1={}\nsetuid_other={}\nuid1={}\neuid1={}\nsetuid_back={}\neuid2={}",
+        euid0, g, gid1, egid1, s, uid1, euid1, back, euid2
+    );
+}
+
 /// `abi-linux posix N [args…]`: sale con 0 si sabe hacer la prueba N (el veredicto es de
 /// test_posix) y con 2 si no.
 pub fn run(argc: i32, argv: *const *const u8) -> i32 {
@@ -158,6 +221,8 @@ pub fn run(argc: i32, argv: *const *const u8) -> i32 {
         b"2678" => clone3(true),
         b"2679" => clone3(false),
         b"2680" => futex(),
+        b"5038" => setuid_semantics_user(),
+        b"5039" => setuid_semantics_root(),
         b"4969" => {
             let len = linux_rt::arg_number(argc, argv, 4).unwrap_or(0) as usize;
             stat_mapped(linux_rt::arg(argc, argv, 3), len);

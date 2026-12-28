@@ -159,6 +159,12 @@ pub struct TimerFdEntry {
     pub flags: i32,
     pub interval_ticks: u64,
     pub expire_ticks: u64,
+    /// [T-156] Armado a hora absoluta sobre CLOCK_REALTIME: `expire_ticks`
+    /// se desplaza con los saltos de la hora (barrido del planificador).
+    pub abstime_realtime: bool,
+    /// [T-156] Base de época (`EPOCH_NS`) de la última corrección por salto
+    /// de la hora.
+    pub abstime_epoch: i64,
     pub expirations: u64,
     pub in_use: bool,
     pub ref_count: usize,
@@ -174,6 +180,8 @@ pub static TIMERFD_TABLE: Spinlock<TimerFdTable> = Spinlock::new(TimerFdTable {
         flags: 0,
         interval_ticks: 0,
         expire_ticks: 0,
+        abstime_realtime: false,
+        abstime_epoch: 0,
         expirations: 0,
         in_use: false,
         ref_count: 0,
@@ -188,6 +196,8 @@ pub fn timerfd_alloc(clock_id: i32, flags: i32) -> Option<u32> {
             tf.flags = flags;
             tf.interval_ticks = 0;
             tf.expire_ticks = 0;
+            tf.abstime_realtime = false; // [T-156]
+            tf.abstime_epoch = 0;
             tf.expirations = 0;
             tf.in_use = true;
             tf.ref_count = 1;
@@ -215,6 +225,8 @@ pub fn timerfd_close(id: u32) {
             } else {
                 tf.in_use = false;
                 tf.ref_count = 0;
+                tf.abstime_realtime = false; // [T-156]
+                tf.abstime_epoch = 0;
                 tf.expire_ticks = 0;
                 tf.expirations = 0;
             }

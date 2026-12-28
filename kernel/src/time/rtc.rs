@@ -104,6 +104,15 @@ pub fn now_epoch() -> i64 {
     ns.div_euclid(NS_PER_SEC)
 }
 
+/// [T-156] La base de época (`EPOCH_NS`): el instante de pared del tick cero.
+/// Solo cambia en `adjust` (a diferencia de `now_epoch`, que crece con el
+/// uptime). Los plazos absolutos sobre CLOCK_REALTIME se marcan contra esta
+/// base para poder seguir los saltos de la hora sin moverse con el paso
+/// normal del tiempo. 0 antes de `init`.
+pub fn epoch_base_ns() -> i64 {
+    EPOCH_NS.load(Ordering::Acquire)
+}
+
 /// [2.2.0] CLOCK_REALTIME en (segundos, nanosegundos): la época más el reloj
 /// monótono, que ya tiene resolución de nanosegundos.
 pub fn realtime() -> (i64, i64) {

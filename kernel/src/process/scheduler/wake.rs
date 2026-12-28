@@ -82,6 +82,44 @@ pub unsafe fn wake_blocked() {
                 super::super::timers::expire(ptr, now, &mut tmr_outside, &mut tmr_n);
             }
             if (*ptr).state == ProcessState::Blocked && (*ptr).sleep_until > 0 { with_deadline += 1; }
+            // [T-156] Los plazos absolutos sobre CLOCK_REALTIME (timer_settime
+            // y clock_nanosleep abstime; el timerfd va tras soltar el cerrojo)
+            // siguen los saltos de la hora. La marca de cada plazo es la BASE
+            // de época (`EPOCH_NS`, que solo cambia en `rtc::adjust`; la hora
+            // actual crece con el uptime y serviría para desplazar el plazo
+            // cada segundo): si cambió desde el armado, el vencimiento se
+            // desplaza con el salto (adelanto ⇒ queda en el pasado y salta
+            // en esta pasada o la siguiente, con su overrun; atraso ⇒ se
+            // aleja). El delta nace aquí, en cada barrido, sin tocar
+            // `rtc::adjust`: a lo sumo un tick de retraso, y ningún plazo
+            // publicado con la base vieja queda sin corregir en el siguiente
+            // barrido. Los vencimientos saturan a 1, nunca a 0 (0 es
+            // «desarmado / sin plazo»).
+            if (*ptr).state != ProcessState::Dead {
+                let base_now = crate::time::rtc::epoch_base_ns();
+                // Temporizadores POSIX del proceso (misma pasada que `expire`).
+                for t in (*ptr).timers.iter_mut() {
+                    if t.in_use && t.abstime_realtime && t.expires > 0 && t.abstime_epoch != 0 {
+                        let dt = (base_now - t.abstime_epoch) / crate::time::pit::NS_PER_TICK as i64;
+                        if dt != 0 {
+                            t.expires = (t.expires as i64).saturating_add(dt).max(1) as u64;
+                            t.abstime_epoch = base_now;
+                        }
+                    }
+                }
+                // El sueño abstime de pared (`sleep_epoch_base` = base de
+                // época al dormirse): se desplazan `sleep_end`/`sleep_until`.
+                if (*ptr).sleep_epoch_base != 0 && (*ptr).sleep_end != 0 {
+                    let dt = (base_now - (*ptr).sleep_epoch_base) / crate::time::pit::NS_PER_TICK as i64;
+                    if dt != 0 {
+                        (*ptr).sleep_end = ((*ptr).sleep_end as i64).saturating_add(dt).max(1) as u64;
+                        if (*ptr).sleep_until > 0 {
+                            (*ptr).sleep_until = ((*ptr).sleep_until as i64).saturating_add(dt).max(1) as u64;
+                        }
+                        (*ptr).sleep_epoch_base = base_now;
+                    }
+                }
+            }
             if (*ptr).state != ProcessState::Dead {
                 if (*ptr).state == ProcessState::Blocked && (*ptr).sleep_until > 0 {
                     // [E3d] Vencimiento con aritmética circular: antes "objetivo a más de
@@ -130,6 +168,24 @@ pub unsafe fn wake_blocked() {
         }
     }
     core::mem::drop(guard);
+    // [T-156] Los timerfd abstime-realtime, bajo el mismo desplazamiento
+    // (tabla global: barrido propio con su cerrojo, fuera del de procesos y
+    // con `try_lock` como el resto del barrido: si está ocupado, el siguiente
+    // tick lo corrige, porque la marca no se ha movido).
+    {
+        let base_now = crate::time::rtc::epoch_base_ns();
+        if let Some(mut table) = super::super::TIMERFD_TABLE.try_lock() {
+            for tf in table.fds.iter_mut() {
+                if tf.in_use && tf.abstime_realtime && tf.expire_ticks > 0 && tf.abstime_epoch != 0 {
+                    let dt = (base_now - tf.abstime_epoch) / crate::time::pit::NS_PER_TICK as i64;
+                    if dt != 0 {
+                        tf.expire_ticks = (tf.expire_ticks as i64).saturating_add(dt).max(1) as u64;
+                        tf.abstime_epoch = base_now;
+                    }
+                }
+            }
+        }
+    }
     crate::syscall::futex::unstick_without_deadline(now);
     let previous = WAKE_LAST_OK.load(O::Relaxed);
     if previous != 0 {

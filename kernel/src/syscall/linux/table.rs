@@ -267,6 +267,12 @@ pub(in crate::syscall) fn linux_syscall_match(
         104 => { // sys_getgid
             SyscallResult(crate::process::current_gid() as u64, 0)
         }
+        105 => { // sys_setuid [T-152]
+            SyscallResult(identity::sys_setuid(a1 as u32) as u64, 0)
+        }
+        106 => { // sys_setgid [T-152]
+            SyscallResult(identity::sys_setgid(a1 as u32) as u64, 0)
+        }
         107 => { // sys_geteuid
             SyscallResult(crate::process::current_euid() as u64, 0)
         }

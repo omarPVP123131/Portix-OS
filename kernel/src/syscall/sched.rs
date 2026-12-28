@@ -52,7 +52,7 @@ pub(super) fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
     serial::write_usize(ticks as usize);
     serial::write_str(" ticks\n");
     let now = crate::time::pit::ticks();
-    let target = now.wrapping_add(ticks);
+    let mut target = now.wrapping_add(ticks); // [T-156] mutable: el barrido de pared puede desplazarlo
     if let Some(proc) = process::current_process() {
         proc.sleep_until = target;
         proc.state = process::ProcessState::Blocked;
@@ -72,6 +72,12 @@ pub(super) fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
             // que nadie más mueve ni libera mientras corre (ver `current_raw`). Solo se leen campos.
             unsafe {
                 let cur = process::current_raw();
+                // [T-156] El barrido de pared pudo desplazar el plazo dormido
+                // (salto de la hora): se resincroniza el objetivo local, o el
+                // bucle dormiría el plazo monotónico viejo.
+                if !cur.is_null() && (*cur).sleep_until != 0 && (*cur).sleep_until != target {
+                    target = (*cur).sleep_until;
+                }
                 // Sólo una señal NO bloqueada corta el sueño (POSIX): antes cualquier
                 // pendiente lo cortaba, p. ej. la de un temporizador con la señal bloqueada.
                 if !cur.is_null() && (((*cur).sig_pending & !(*cur).sig_blocked) != 0 || (*cur).sleep_until == 0) { break; }

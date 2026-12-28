@@ -169,6 +169,17 @@ pub(super) fn sys_getresuid(ruid_ptr: usize, euid_ptr: usize, suid_ptr: usize) -
     }
 }
 
+// [T-152] Linux 105/106: delegan en `set_current_uid/gid`, que YA tienen la
+// semántica de Linux (T-163/T-164): con euid 0 cambian real/efectivo/guardado;
+// sin root, solo al real o al guardado y solo el efectivo; si no, -EPERM.
+pub(super) fn sys_setuid(uid: u32) -> i64 {
+    if process::set_current_uid(uid) { 0 } else { -1 } // -EPERM (denegado o sin proceso: T-153)
+}
+
+pub(super) fn sys_setgid(gid: u32) -> i64 {
+    if process::set_current_gid(gid) { 0 } else { -1 } // -EPERM (denegado o sin proceso: T-153)
+}
+
 pub(super) fn sys_setresuid(ruid: u32, euid: u32, suid: u32) -> i64 {
     match process::setresuid(ruid, euid, suid) {
         Ok(()) => 0,

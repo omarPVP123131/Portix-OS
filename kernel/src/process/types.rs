@@ -254,6 +254,14 @@ pub struct PosixTimer {
     pub expires: u64,
     /// Periodo en ticks (0 = disparo único).
     pub interval: u64,
+    /// [T-156] Armado «a hora absoluta» sobre CLOCK_REALTIME: el vencimiento
+    /// se desplaza con los saltos de la hora (adelanto ⇒ vence ya; atraso
+    /// ⇒ se aleja), como pide POSIX para TIMER_ABSTIME en realtime.
+    pub abstime_realtime: bool,
+    /// [T-156] Base de época (`EPOCH_NS` de rtc) contra la que se midió el
+    /// último desplazamiento (el barrido del planificador la refresca en
+    /// cada salto de la hora).
+    pub abstime_epoch: i64,
     pub overrun: u32,
     pub overrun_ult: u32,
 }
@@ -322,6 +330,11 @@ pub struct Process {
     /// Llamadas hechas por la puerta de la otra ABI.
     pub abi_crossings: u32,
     pub sleep_until: u64,
+    /// [T-156] `clock_nanosleep(TIMER_ABSTIME)` dormido contra CLOCK_REALTIME:
+    /// la base de época (`EPOCH_NS`) al dormirse. El barrido del planificador
+    /// desplaza `sleep_end`/`sleep_until` a cada salto de la hora, porque ese
+    /// plazo era una hora de pared. 0 = sueño monotónico (sin corrección).
+    pub sleep_epoch_base: i64,
     pub ring3_ret_rsp: u64,
     pub ring3_ret_addr: u64,
     pub fds: [Option<FdEntry>; MAX_FDS],

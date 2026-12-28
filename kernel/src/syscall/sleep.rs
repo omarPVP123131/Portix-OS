@@ -77,6 +77,7 @@ fn actual() -> Option<&'static mut process::Process> {
 }
 
 fn clear(p: &mut process::Process) {
+    p.sleep_epoch_base = 0;
     p.sleep_end = 0;
     p.sleep_rem = 0;
     p.sleep_req = 0;
@@ -110,7 +111,14 @@ fn can_restart(frame: u64) -> bool {
 /// Duerme hasta el tick absoluto `fin`. `req` identifica la llamada para el
 /// bloque de reinicio; `rem` (0 = no escribir) recibe lo que falte si una
 /// señal la interrumpe. Devuelve lo mismo que una syscall que puede ceder la CPU.
+/// `wall_base` (la base de época `EPOCH_NS`, solo en `clock_nanosleep` con
+/// TIMER_ABSTIME sobre CLOCK_REALTIME) marca el sueño de pared para el
+/// barrido [T-156]; 0 en el resto de sueños (monotónicos).
 pub(super) fn sleep_until(requested_end: u64, req: usize, rem: usize, current_rsp: u64) -> (i64, u64) {
+    sleep_until_wall(requested_end, req, rem, current_rsp, 0)
+}
+
+pub(super) fn sleep_until_wall(requested_end: u64, req: usize, rem: usize, current_rsp: u64, wall_base: i64) -> (i64, u64) {
     let p = match actual() { Some(p) => p, None => return (0, 0) };
     // Una llamada reiniciada (misma `req`) conserva su plazo original.
     let end = if p.sleep_restart && p.sleep_req == req && p.sleep_end != 0 { p.sleep_end } else { requested_end };
@@ -121,6 +129,7 @@ pub(super) fn sleep_until(requested_end: u64, req: usize, rem: usize, current_rs
     // el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura la
     // llamada, y `FRAME_RAX` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
     let nr = unsafe { core::ptr::read_unaligned((current_rsp as usize + FRAME_RAX) as *const u64) };
+    p.sleep_epoch_base = wall_base;
     p.sleep_end = end;
     p.sleep_rem = rem;
     p.sleep_req = req;

@@ -298,7 +298,10 @@ pub(super) fn sys_clock_nanosleep(clock_id: i32, flags: i32, req_ptr: usize, rem
         // Absoluto: `rem` no se usa (Linux), pero sí el -EINTR y el reinicio.
         let _ = rem_ptr;
         let end = crate::time::pit::ticks().wrapping_add(ticks);
-        sleep::sleep_until(end, req_ptr, 0, current_rsp)
+        // [T-156] Con CLOCK_REALTIME el plazo es una hora de pared: el barrido
+        // del planificador lo desplaza a cada salto de la hora.
+        let wall = if clock_id == 0 { crate::time::rtc::epoch_base_ns() } else { 0 };
+        sleep::sleep_until_wall(end, req_ptr, 0, current_rsp, wall)
     } else {
         sys_nanosleep(req_ptr, rem_ptr, current_rsp)
     }
@@ -402,11 +405,33 @@ pub(super) fn sys_timerfd_settime(fd: i32, flags: i32, new_value_ptr: usize, old
     let interval_ticks = (new_val.it_interval.tv_sec as u64 * 100) + ((new_val.it_interval.tv_nsec as u64 + 9_999_999) / 10_000_000);
     tf.interval_ticks = interval_ticks;
 
+    tf.abstime_realtime = false; // [T-156] se reafina abajo según el armado
+    tf.abstime_epoch = crate::time::rtc::epoch_base_ns();
     if new_val.it_value.tv_sec == 0 && new_val.it_value.tv_nsec == 0 {
         tf.expire_ticks = 0;
     } else if (flags & TFD_TIMER_ABSTIME) != 0 {
-        let val_ticks = (new_val.it_value.tv_sec as u64 * 100) + ((new_val.it_value.tv_nsec as u64 + 9_999_999) / 10_000_000);
-        tf.expire_ticks = val_ticks;
+        // [T-156] Antes se guardaba `tv_sec*100` SIN restar la época: en
+        // CLOCK_REALTIME el plazo quedaba a años vista. Ahora: MONOTONIC
+        // absoluto en ticks; REALTIME, remaining contra la época actual
+        // (misma conversión que timer_settime).
+        if tf.clock_id == 0 {
+            let epoch = crate::time::rtc::now_epoch().max(0) as u64;
+            let s = new_val.it_value.tv_sec as u64;
+            let nsec_ticks = ((new_val.it_value.tv_nsec as u64) + 9_999_999) / 10_000_000;
+            // s == epoch con nsec > 0 es «más tarde en este mismo segundo»:
+            // lo cubre la suma de abajo (0 s + nsec), no el atajo a ya.
+            tf.expire_ticks = if s < epoch {
+                cur_ticks + 1
+            } else {
+                // `ns_remaining` cuenta con precisión ns: el redondeo de
+                // segundos de timer_settime se evita aquí sumando el nsec.
+                cur_ticks + (s - epoch) * 100 + nsec_ticks
+            };
+            tf.abstime_realtime = true; // [T-156] sigue los saltos de la hora
+        } else {
+            let val_ticks = (new_val.it_value.tv_sec as u64 * 100) + ((new_val.it_value.tv_nsec as u64 + 9_999_999) / 10_000_000);
+            tf.expire_ticks = val_ticks.max(cur_ticks + 1);
+        }
     } else {
         // [2.2.0] Relativo: desde ahora (ns), no desde el último tick.
         tf.expire_ticks = crate::time::pit::target_tick((new_val.it_value.tv_sec as u64).saturating_mul(1_000_000_000)
@@ -603,7 +628,7 @@ pub(super) fn sys_timer_create(clockid: i32, sevp_ptr: usize, timerid_ptr: usize
     p.timers[idx] = process::types::PosixTimer {
         in_use: true, pending: false, signal: signal_number, notify, clock: clockid, target: notify_target,
         value: if value_is_id { idx as u64 } else { sigval }, // sin sigevent: si_value = id
-        expires: 0, interval: 0, overrun: 0, overrun_ult: 0,
+        expires: 0, interval: 0, overrun: 0, overrun_ult: 0, abstime_realtime: false, abstime_epoch: 0,
     };
     let id = idx as i32;
     if paging::copy_to_user(timerid_ptr, &id.to_ne_bytes()).is_err() {
@@ -641,6 +666,8 @@ pub(super) fn sys_timer_settime(timerid: i32, flags: i32, new_val_ptr: usize, ol
     if new_value.it_value.tv_sec == 0 && new_value.it_value.tv_nsec == 0 {
         t.expires = 0; // desarmar
         t.interval = 0;
+        t.abstime_realtime = false; // [T-156]
+        t.abstime_epoch = 0;
         return 0;
     }
     let pi = process::timers::a_ticks(new_value.it_interval.tv_sec, new_value.it_interval.tv_nsec);
@@ -660,6 +687,9 @@ pub(super) fn sys_timer_settime(timerid: i32, flags: i32, new_val_ptr: usize, ol
         crate::time::pit::target_tick((new_value.it_value.tv_sec.max(0) as u64).saturating_mul(1_000_000_000)
             .saturating_add(new_value.it_value.tv_nsec.max(0) as u64)).max(now + 1)
     };
+    // [T-156] El plazo absoluto en CLOCK_REALTIME sigue los saltos de la hora.
+    t.abstime_realtime = flags & TIMER_ABSTIME != 0 && t.clock == 0 && t.expires > 0;
+    t.abstime_epoch = crate::time::rtc::epoch_base_ns();
     0
 }
 

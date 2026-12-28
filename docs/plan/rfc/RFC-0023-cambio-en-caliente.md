@@ -84,6 +84,16 @@ Ninguna abierta.
   En la C, solo módulos firmados (T-147).
 - **2026-12-21 · T-145 adelantado (T-273, decisión del usuario).** Pasa a «Listo» y P1, el último de la
   arquitectura, detrás de T-008 (RFC-0026 §6b).
+- **2026-12-28 · Nivel 1 implementado y certificado (T-145).** El relevo lo dispara la syscall 361
+  `SYS_NET_DRIVER_REPLACE` (root o consola), sin comando de consola en este corte. El candidato arranca
+  en sombra con el MMIO concedido, recibe el estado vigente por el canal versionado `MSG_STATE` (versión
+  del canal en el propio mensaje; tails TDT/RDT) y **su comprobación de salud es avisar** por
+  `SYS_NET_DRIVER_UP` tras mapear y aplicar el estado: entonces el proxy hace el flip atómico del pid
+  activo (sin ventana sin driver), purga los doorbells encolados al viejo y le manda `MSG_RETIRE` para
+  que salga limpio. La ruta anterior queda en la copia B (`PREV_PATH`) durante la gracia; si el nuevo
+  muere en ella, el tick del BSP relanza la versión anterior (rollback A/B en ambos sentidos). Desde
+  T-008 la pila TCP y los anillos viven en el kernel —el driver Ring 3 solo escribe doorbells—, así que
+  el estado a traspasar es mínimo y ninguna conexión se corta en ninguna fase. Niveles 2 y 3 sin tocar.
 
 ## Criterio de aceptación
 
@@ -98,5 +108,8 @@ Ninguna abierta.
 |---|---|
 | `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+| `7702707` | T-145: mecanismo A/B en el proxy (MSG_STATE/MSG_RETIRE, flip, gracia con rollback), syscall 361, netdrv que aplica el estado y sale ante el retiro, TEST 5036 en tres fases |
+| `10b07ed` | T-145: la tabla de comprobaciones del runner registra el TEST 5036 (la unión contó 3330 ≠ 3331, run 52378384303) |
+| `52380684205` | **Certificación:** CI `[full suite]` 3331/3331/0 sobre `10b07ed` |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

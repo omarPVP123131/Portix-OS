@@ -42,6 +42,13 @@ static ACTIVE: AtomicU8 = AtomicU8::new(0);
 static RELAUNCH_ATTEMPTS: AtomicU8 = AtomicU8::new(0);
 /// Reinicios máximos antes de rendirse y quedar en polling kernel.
 const RELAUNCH_MAX: u8 = 3;
+/// [T-008] Doorbells que no cupieron en el buzón IPC del driver (16 mensajes)
+/// y el kernel escribió directamente (respaldo en `e1000::send_packet` /
+/// `poll_packet`). Bajo KVM el kernel encola doorbells mucho más rápido de lo
+/// que el driver los drena; sin este respaldo, el ÚLTIMO doorbell antes de un
+/// idle (p. ej. el ACK que reabre la ventana tras el slow-reader) se perdía y
+/// la transferencia se quedaba esperando para siempre.
+static DOORBELL_FALLBACKS: AtomicU64 = AtomicU64::new(0);
 
 /// [T-008 cierre] Longitud de la concesión MMIO al driver: lo que mapea
 /// (`netdrv` pide 128 KiB). Antes se concedían 16 MiB sin necesidad.
@@ -281,22 +288,32 @@ fn doorbell_payload(typ: u64, val: u32) -> [u8; 40] {
 }
 
 /// El kernel pide al driver Ring 3 que escriba el doorbell TX (REG_TDT).
-/// **Sólo se llama cuando `is_active()`**: el e1000 hace el doorbell directo
-/// cuando no hay driver (respaldo polling, camino inalterado).
+/// Devuelve si el mensaje quedó encolado en el buzón del driver: `false` si
+/// no hay driver activo (el e1000 escribe el doorbell directamente, camino
+/// inalterado) o si el buzón estaba lleno (-EAGAIN): en ambos casos quien
+/// llama debe escribir REG_TDT directamente — el valor es el estado actual
+/// del anillo, y escribirlo dos veces (kernel y driver) es idempotente. Sin
+/// este respaldo, un doorbell perdido con el buzón lleno dejaba el tail sin
+/// avanzar y la trama sin salir (p. ej. tras el slow-reader, el ping pelado
+/// agotaba los 3 seqs: `[NET] PING sent` sí, respuesta nunca).
 #[inline(never)]
-pub fn tx_doorbell(tdt: u32) {
-    if !is_active() { return; }
+pub fn tx_doorbell(tdt: u32) -> bool {
+    if !is_active() { return false; }
     let pid = DRIVER_PID.load(Ordering::Acquire);
-    crate::ipc::send(0, pid, MSG_TX_DOORBELL, &doorbell_payload(MSG_TX_DOORBELL, tdt));
+    let queued = crate::ipc::send(0, pid, MSG_TX_DOORBELL, &doorbell_payload(MSG_TX_DOORBELL, tdt)) == 0;
+    if !queued { DOORBELL_FALLBACKS.fetch_add(1, Ordering::Relaxed); }
+    queued
 }
 
 /// El kernel pide al driver Ring 3 que escriba el doorbell RX (REG_RDT).
-/// **Sólo se llama cuando `is_active()`**.
+/// Mismo contrato que `tx_doorbell`: `false` → escribir el doorbell directo.
 #[inline(never)]
-pub fn rx_doorbell(rdt: u32) {
-    if !is_active() { return; }
+pub fn rx_doorbell(rdt: u32) -> bool {
+    if !is_active() { return false; }
     let pid = DRIVER_PID.load(Ordering::Acquire);
-    crate::ipc::send(0, pid, MSG_RX_DOORBELL, &doorbell_payload(MSG_RX_DOORBELL, rdt));
+    let queued = crate::ipc::send(0, pid, MSG_RX_DOORBELL, &doorbell_payload(MSG_RX_DOORBELL, rdt)) == 0;
+    if !queued { DOORBELL_FALLBACKS.fetch_add(1, Ordering::Relaxed); }
+    queued
 }
 
 /// [T-008 cierre] Estado para `/proc/net/driver` (claves en inglés, como
@@ -315,10 +332,11 @@ pub fn status_text() -> alloc::string::String {
         "kernel-polling"
     };
     alloc::format!(
-        "state {}\npid {}\nrelaunch_attempts {}\n",
+        "state {}\npid {}\nrelaunch_attempts {}\ndoorbell_fallbacks {}\n",
         state,
         pid,
-        RELAUNCH_ATTEMPTS.load(Ordering::Relaxed)
+        RELAUNCH_ATTEMPTS.load(Ordering::Relaxed),
+        DOORBELL_FALLBACKS.load(Ordering::Relaxed)
     )
 }
 

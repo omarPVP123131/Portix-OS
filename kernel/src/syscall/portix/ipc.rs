@@ -67,7 +67,13 @@ pub(in crate::syscall) fn sys_recv(buf: usize, len: usize, options: u32, current
             }
             if let Some(proc) = process::current_process() {
                 proc.state = process::ProcessState::Blocked;
-                proc.sleep_until = 0;
+                // [T-008] Red de seguridad como en las tuberías: wakeup a un
+                // tick vista. Si el flip a Ready de `ipc::send` se perdiera
+                // (carrera con este bloqueo en SMP), el barrido de vencidos
+                // despierta al receptor solo y reintenta el recv, en vez de
+                // dormirlo para siempre con sleep_until=0 (el netdrv dejaba
+                // de atender doorbells y la red moría en silencio).
+                proc.sleep_until = crate::time::pit::ticks() + 1;
                 proc.interruptible_wait = crate::process::WAIT_SIGNAL; // [T-190] una señal lo despierta
             }
             // [T-008] Carrera: entre el `signal_interrupts()` de arriba y el

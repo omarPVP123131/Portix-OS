@@ -434,54 +434,31 @@ pub fn raise_for_pid_res(pid: u64, sig: u32, code: i32, value: u64) -> i32 {
                     (*proc).sleep_until = 0;
                     (*proc).state = ProcessState::Ready;
                 }
-                // [T-008] SIGKILL a un proceso que NO es el current, con el
-                // mismo reclamo que `terminate_group_thread`: si corre en
-                // otra CPU no se puede desmontar desde aquí (su pila de
-                // kernel y su contexto están en uso allí), así que se le
-                // deja el SIGKILL pendiente (ya encolado arriba; si estaba
-                // detenido o en una espera interrumpible, el despertar de
-                // arriba ya lo dejó Ready) y se avisa a su CPU con una IPI
-                // para que lo termine al instante por la ruta normal
-                // (trampolín con cambio de CR3 y pila diferida). Sólo si no
-                // corre en ninguna CPU se reclama la retirada bajo el
-                // cerrojo de la tabla (atómico frente a pick_next_ready) y
-                // se publica Zombie ya segable: `process_exit` exige
-                // en_cpu == NO_CPU && (retire_claiming || pila == 0).
-                // Marcar Zombie sin ese reclamo (ddee46c) dejaba el proceso
-                // con la en_cpu/pila de su CPU y el segador entraba en
-                // pánico al desmontarlo (wedge tras TEST 4947).
+                // [T-008] SIGKILL a un proceso que NO es el current: el SIGKILL
+                // ya quedó encolado arriba y el despertar genérico dejó al
+                // objetivo Ready si estaba detenido o en una espera
+                // interrumpible. Aquí sólo se le da un empujón con una IPI a
+                // la CPU que lo tiene asignado (o en la que corre) para que
+                // la entrega sea inmediata: morirá por la ruta normal
+                // (trampolín de salida), con su limpieza completa (lista
+                // robusta de futex, fds, locks). Marcarlo Zombie desde aquí
+                // —con reclamo de retirada o sin él— lo desmonta el segador
+                // sin pasar por el trampolín y salta esa limpieza: sin
+                // reclamo rompía además la invariante de `process_exit` y el
+                // segador entraba en pánico (wedge tras TEST 4947, y el TEST
+                // 4922 cazó el futex sin FUTEX_OWNER_DIED).
                 if sig == SIGKILL
                     && (*proc).pid != crate::arch::percpu::pid_actual()
                     && (*proc).state != ProcessState::Dead
                     && (*proc).state != ProcessState::Zombie
                     && !(*proc).retire_claiming
                 {
-                    let owner = if (*proc).en_cpu != super::super::types::NO_CPU {
+                    (*proc).alarm_ticks = 0;
+                    nudge_cpu = if (*proc).en_cpu != super::super::types::NO_CPU {
                         Some((*proc).en_cpu as usize)
                     } else {
                         super::super::running_cpu((*proc).pid)
                     };
-                    if owner.is_some() {
-                        (*proc).alarm_ticks = 0;
-                        nudge_cpu = owner;
-                    } else {
-                        let (a, it, le, sv, svsig) =
-                            ((*proc).exit_alone, (*proc).is_thread, (*proc).leader_exited,
-                             (*proc).exit_code, (*proc).term_signal);
-                        let (code, term_signal) = super::super::exit_status::status_from_signal(
-                            SIGKILL, a, it, le, sv, svsig);
-                        (*proc).exit_code = code;
-                        (*proc).term_signal = term_signal;
-                        (*proc).sig_pending = 0;
-                        (*proc).alarm_ticks = 0;
-                        (*proc).retire_claiming = true;
-                        (*proc).en_cpu = super::super::types::NO_CPU;
-                        (*proc).state = ProcessState::Zombie;
-                        { let _line = crate::drivers::serial::block();
-                            crate::drivers::serial::write_str("[SIG] SIGKILL -> terminacion remota PID ");
-                            crate::drivers::serial::write_usize((*proc).pid as usize);
-                            crate::drivers::serial::write_str("\n"); }
-                    }
                 }
                 handled = true;
             }

@@ -447,6 +447,9 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
     // [T-287] El volteado sólo puede tomarlo el BSP (continuación de consola
     // en la pila del BSP): desde un AP, ningún pick lo elige jamás.
     let mut bsp_only = false;
+    // [T-008] CPU asignada del proceso volteado (para tocarle el timbre tras
+    // soltar la tabla: ver la cola de cada rama).
+    let mut flip_cpu = process::types::NO_CPU;
     if let Some(mut guard) = process::PROCESS_TABLE.try_lock() {
         for p in guard.processes.iter_mut() {
             let ptr = p.as_mut_ptr();
@@ -471,6 +474,7 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
                     (*ptr).sleep_until = 0;
                     flipped = true;
                     pinned_mask = (*ptr).affinity_mask;
+                    flip_cpu = (*ptr).en_cpu;
                     bsp_only = crate::process::scheduler::only_bsp_can_run(&*ptr);
                     LAST_FLIP_PID.store((*ptr).pid, core::sync::atomic::Ordering::Relaxed);
                 }
@@ -500,6 +504,14 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
                 }
             }
         }
+        // [T-008] Timbre a la CPU asignada: si el despertado tiene asignado un
+        // AP dormido en `wait_hlt_preemptible` (sin tick propio que lo barra),
+        // el pick del BSP lo salta por `en_cpu` ajeno y quedaba Ready sin
+        // ejecutarse hasta que el AP despertara por otra cosa (el netdrv tras
+        // una transferencia; también lectores de tubería en el AP).
+        if flipped && flip_cpu != process::types::NO_CPU {
+            let _ = crate::arch::smp::notify_reschedule(flip_cpu);
+        }
     } else {
         // Reentrada con el cerrojo tomado: se accede igual, sólo se toca `state`.
         // SAFETY: ranuras válidas como arriba (la tabla es estática). Sin el cerrojo: quien lo
@@ -516,6 +528,7 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
                     (*ptr).sleep_until = 0;
                     flipped = true;
                     pinned_mask = (*ptr).affinity_mask;
+                    flip_cpu = (*ptr).en_cpu;
                     bsp_only = crate::process::scheduler::only_bsp_can_run(&*ptr);
                     LAST_FLIP_PID.store((*ptr).pid, core::sync::atomic::Ordering::Relaxed);
                 }
@@ -541,6 +554,11 @@ pub(crate) fn set_ready(pid: u64, force: bool) {
                     WAKES_NOTIFIED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 }
             }
+        }
+        // [T-008] Timbre a la CPU asignada, igual que en la rama con cerrojo:
+        // sin él, un Ready con en_cpu=<AP dormido> no se ejecuta.
+        if flipped && flip_cpu != process::types::NO_CPU {
+            let _ = crate::arch::smp::notify_reschedule(flip_cpu);
         }
     }
 }

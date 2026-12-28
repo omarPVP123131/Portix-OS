@@ -265,16 +265,28 @@ pub fn send(src_pid: u64, dst_pid: u64, msg_type: u64, data: &[u8]) -> i64 {
     let res = IPC.lock().send(src_pid, dst_pid, msg_type, data);
     // Wake destination outside IPC lock to avoid deadlock with process lock
     if res == 0 {
+        let mut nudge_cpu = process::types::NO_CPU;
         if let Some(proc) = process::process_by_pid(dst_pid) {
             if proc.state == ProcessState::Blocked {
                 proc.state = ProcessState::Ready;
                 proc.sleep_until = 0;
+                nudge_cpu = proc.en_cpu;
                 if serial::trace_enabled() {
                     serial::write_str("[IPC] wake PID ");
                     serial::write_usize(dst_pid as usize);
                     serial::write_str("\n");
                 }
             }
+        }
+        // [T-008] El proceso despertado puede tener asignado un AP dormido en
+        // `wait_hlt_preemptible`: no tiene tick propio que lo barra y el pick
+        // del BSP lo salta por `en_cpu` ajeno, así que sin esta IPI quedaba
+        // Ready sin ejecutarse hasta que el AP despertara por otra cosa (así
+        // se quedaba el netdrv tras una transferencia: doorbells encolados y
+        // nadie atendiendo; el ping pelado agotaba los 3 seqs). Con en_cpu
+        // válido se le toca el timbre a esa CPU, como en set_ready/delivery.
+        if nudge_cpu != process::types::NO_CPU {
+            let _ = crate::arch::smp::notify_reschedule(nudge_cpu);
         }
     }
     res

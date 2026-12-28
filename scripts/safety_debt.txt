@@ -431,11 +431,11 @@ e2d39c0a778233c0	kernel/src/process/access.rs:198	unsafe {
 70858d23fe6a8d7a	kernel/src/process/access.rs:217	unsafe {
 bf8e299b2bf62141	kernel/src/process/access.rs:273	unsafe {
 005d2c6f63c3a655	kernel/src/process/access.rs:293	unsafe {
-0f7b65500643e4c3	kernel/src/process/credentials.rs:208	unsafe {
-e8552ee26a612463	kernel/src/process/credentials.rs:226	unsafe {
-a95affe6206f7a9d	kernel/src/process/credentials.rs:238	unsafe {
-ae8c3e289272170a	kernel/src/process/credentials.rs:288	unsafe {
-37ab67d5a0b3a29a	kernel/src/process/credentials.rs:369	unsafe {
+0f7b65500643e4c3	kernel/src/process/credentials.rs:218	unsafe {
+e8552ee26a612463	kernel/src/process/credentials.rs:236	unsafe {
+a95affe6206f7a9d	kernel/src/process/credentials.rs:248	unsafe {
+ae8c3e289272170a	kernel/src/process/credentials.rs:298	unsafe {
+37ab67d5a0b3a29a	kernel/src/process/credentials.rs:379	unsafe {
 2ca865817d6e889f	kernel/src/process/debug.rs:21	unsafe {
 6138e022a5bec68c	kernel/src/process/debug.rs:73	unsafe {
 96c32a5fd9c614bd	kernel/src/process/debug.rs:100	unsafe {
@@ -534,8 +534,6 @@ dd4142d81865dccb	kernel/src/process/scheduler/affinity.rs:8	unsafe {
 f2a4335f632586e4	kernel/src/process/scheduler/affinity.rs:34	unsafe {
 73b8d63abf041975	kernel/src/process/scheduler/affinity.rs:155	unsafe {
 2d4b3e7af9385731	kernel/src/process/scheduler/affinity.rs:171	unsafe {
-c8a1d21e643fd07f	kernel/src/process/scheduler/affinity.rs:191	unsafe {
-970c49259e1ef123	kernel/src/process/scheduler/affinity.rs:212	unsafe {
 0dbcd6fba6f03efc	kernel/src/process/scheduler/pick.rs:11	unsafe {
 9a70fef52fbf48e4	kernel/src/process/scheduler/pick.rs:275	unsafe {
 8a8823e3412cd672	kernel/src/process/scheduler.rs:32	unsafe { crate::arch::fpu::leave(cur); }

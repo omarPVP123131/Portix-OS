@@ -210,6 +210,10 @@ pub fn getpriority(which: i32, who: u64) -> Result<i32, i32> {
     // Como en Linux: el nice mas bajo (mayor prioridad) entre los que casan.
     let mut best: Option<i32> = None;
     for p in &guard.processes {
+        // SAFETY: con PROCESS_TABLE bloqueado la tabla no cambia y los
+        // `Process` almacenados no se mueven (el vec guarda punteros a
+        // asignaciones fijas); solo se leen pid/pgid/uid/euid/niceness de
+        // procesos no muertos, nunca se escribe.
         unsafe {
             let proc = p.as_ptr() as *const Process;
             if (*proc).state == ProcessState::Dead { continue; }
@@ -237,6 +241,9 @@ pub fn setpriority(which: i32, who: u64, prio: i32) -> Result<(), i32> {
     let mut denied = false;
 
     for p in &guard.processes {
+        // SAFETY: igual que en getpriority, con la tabla bloqueada y sin
+        // mover procesos; aqui solo se escribe `niceness` tras comprobar el
+        // permiso contra uid/euid leidos bajo el mismo cerrojo.
         unsafe {
             let proc = p.as_ptr() as *mut Process;
             if (*proc).state == ProcessState::Dead { continue; }

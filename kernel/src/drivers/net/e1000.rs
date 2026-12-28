@@ -293,9 +293,12 @@ pub fn send_packet(packet: &[u8]) -> Result<(), &'static str> {
 pub fn write_doorbells_direct(tdt: Option<u32>, rdt: Option<u32>) -> bool {
     if let Some(dev) = E1000.try_lock() {
         if let Some(v) = tdt {
+            // SAFETY: `dev` es el guard del E1000 (try_lock; mmio_base válido
+            // tras init) y `v` el tail TX pendiente publicado por el proxy.
             unsafe { dev.write32(REG_TDT, v); }
         }
         if let Some(v) = rdt {
+            // SAFETY: mismo guard que arriba; `v` es el tail RX pendiente.
             unsafe { dev.write32(REG_RDT, v); }
         }
         true

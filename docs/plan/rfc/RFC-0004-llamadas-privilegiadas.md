@@ -99,5 +99,6 @@ en las seis llamadas; con la concesión adecuada, el driver de prueba funciona.
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; campo «Sustituye / absorbe» |
 | `692d524` | T-056 y T-057 hechos: opción (a) aplicada, prueba nativa y de ABI Linux; certificado 3126/3126/0 en la run 47778057457 |
 | `89a7477` | T-171 hecho: `GET_MOUSE` (`EPERM`) y `POLL_KEY` (`EACCES`) solo para root, sin consumir la entrada (TEST 4966); certificado 3123/3123/0 en la run 48170174134 |
+| `c550e89` (+`29f656e`) | T-153 y T-157 hechos (etapa A): las credenciales fallan cerrado sin proceso actual (`u32::MAX`, nunca root; `fsuid/fsgid` sellan propiedad y no cambian) y `getpriority/setpriority` resuelven `which` por pid/pgid/uid con el permiso por cruce uid/euid completo (TEST 5037, dos usuarios); los `unsafe` reescritos llevan `// SAFETY:` y la deuda baja de 644 a 642; certificado 3332/3332/0 en la run 52401150811 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

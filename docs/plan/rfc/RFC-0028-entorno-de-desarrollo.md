@@ -60,7 +60,7 @@ no adelantar la etapa D a la A–C.
 
 ## Decisiones
 
-- **2026-12-28 · El usuario abre esta ruta** tras certificarse T-145 (3331/3331/0): «anota todo en
+- **2026-12-28 · El usuario abre esta ruta** tras certificarse T-145 (3331/3331/0 en la run 52380684205): «anota todo en
   tickets, abre sus RFC y trabaja la ruta que consideres de mayor prioridad». La prioridad asignada va
   al tronco común (etapa A, T-153 y T-157); esta ruta queda anotada en «En espera».
 

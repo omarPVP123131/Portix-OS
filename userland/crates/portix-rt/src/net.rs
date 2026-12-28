@@ -281,16 +281,28 @@ fn dns_skip_name(r: &[u8], mut off: usize) -> Option<usize> {
 /// la respuesta y devolvía 10.0.2.2 para cualquier nombre. Ahora sólo se
 /// acepta una respuesta que:
 ///   * venga del servidor y puerto preguntados;
-///   * lleve el mismo ID (aleatorio) y el bit QR, con RCODE 0;
+///   * lleve el mismo ID (al azar del CSPRNG, T-253), el bit QR, RCODE 0 y
+///     la misma pregunta (nombre, tipo A, clase IN);
 ///   * contenga un registro A de clase IN con 4 bytes de datos.
 /// Sin respuesta (el núcleo corta un recv bloqueante a los 5 s), NXDOMAIN o
 /// respuesta mal formada: `None`.
 pub fn dns_query_port(host: &str, server: [u8; 4], server_port: u16) -> Option<[u8; 4]> {
     if host.is_empty() || host.len() > 253 { return None; }
-    let sock = UdpSocket::bind([0, 0, 0, 0], 0).ok()?;
+    // [T-253] Puerto de origen efímero al azar del CSPRNG (el `bind(…, 0)`
+    // del núcleo asigna secuencial desde 49152: predecible) con reintentos
+    // si el elegido está ocupado. Sin azar no se resuelve: un id o un puerto
+    // adivinables firmarían la consulta para cualquiera.
+    let mut sock = None;
+    for _ in 0..8 {
+        let mut pb = [0u8; 2];
+        if crate::process::getrandom(&mut pb, 0).ok() != Some(2) { return None; }
+        let port = 49152 + (u16::from_be_bytes(pb) % 16384);
+        if let Ok(s) = UdpSocket::bind([0, 0, 0, 0], port) { sock = Some(s); break; }
+    }
+    let sock = sock?;
     let mut id = [0u8; 2];
     if crate::process::getrandom(&mut id, 0).ok() != Some(2) {
-        id = ((crate::process::uptime() ^ (&id as *const _ as u64)) as u16).to_be_bytes();
+        return None;
     }
     let mut q = [0u8; 300];
     q[0] = id[0]; q[1] = id[1];
@@ -318,8 +330,31 @@ pub fn dns_query_port(host: &str, server: [u8; 4], server_port: u16) -> Option<[
     if r[2] & 0x80 == 0 || r[3] & 0x0F != 0 { return None; } // QR y RCODE
     let qd = u16::from_be_bytes([r[4], r[5]]) as usize;
     let an = u16::from_be_bytes([r[6], r[7]]) as usize;
+    if qd < 1 { return None; }
     let mut p = 12;
-    for _ in 0..qd {
+    // [T-253] La primera pregunta es la que se hizo: mismo nombre (sin
+    // compresión, caso libre), tipo A y clase IN.
+    {
+        let mut labels = host.trim_end_matches('.').split('.');
+        loop {
+            let len = *r.get(p)? as usize;
+            if len == 0 { p += 1; break; }
+            if len & 0xC0 != 0 { return None; }
+            p += 1;
+            let want = labels.next()?;
+            let lab = r.get(p..p + len)?;
+            if want.len() != len { return None; }
+            for i in 0..len {
+                if lab[i].to_ascii_lowercase() != want.as_bytes()[i].to_ascii_lowercase() { return None; }
+            }
+            p += len;
+        }
+        if labels.next().is_some() { return None; }
+    }
+    let cab = r.get(p..p + 4)?;
+    if u16::from_be_bytes([cab[0], cab[1]]) != 1 || u16::from_be_bytes([cab[2], cab[3]]) != 1 { return None; }
+    p += 4;
+    for _ in 1..qd {
         p = dns_skip_name(r, p)? + 4;
     }
     for _ in 0..an {

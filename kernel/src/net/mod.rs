@@ -392,9 +392,10 @@ fn handle_ipv4(ip: &[u8], src_mac: &[u8]) {
                 if dst_port == 68 {
                     // DHCP Client port
                     dhcp::handle_packet(payload);
-                } else if dst_port == dns::CLIENT_DNS_PORT {
-                    // DNS Client port
-                    dns::handle_packet(payload);
+                } else if dst_port == dns::expected_port() {
+                    // DNS Client port [T-253]: el efímero de la consulta en
+                    // curso (o el histórico 53535 si no hay ninguna).
+                    dns::handle_packet(payload, src_ip, src_port);
                 } else {
                     // Deliver to matching user socket
                     socket::deliver_udp_to_socket(IpAddr::V4(src_ip), src_port, dst_port, payload);

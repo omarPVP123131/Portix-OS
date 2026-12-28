@@ -406,11 +406,9 @@ c2c144cf39f615d6	kernel/src/main.rs:489	match unsafe { drivers::input::mouse::po
 68086ce295b86ecf	kernel/src/main.rs:571	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
 d6483ecada48fdf2	kernel/src/main.rs:642	unsafe { core::arch::asm!("sti; hlt", options(nomem, nostack)); }
 f273905aa7d9a23b	kernel/src/main.rs:644	unsafe { core::arch::asm!("pause", options(nostack, nomem)); }
-94694a063c7216b0	kernel/src/net/dns.rs:45	unsafe {
-fc8e6e8d3043d9a2	kernel/src/net/dns.rs:52	let id = unsafe { QUERY_ID };
-d303f64ee9c165de	kernel/src/net/dns.rs:97	if let Some(ip) = unsafe { RESOLVED_IP } {
-fc8e6e8d3043d9a2	kernel/src/net/dns.rs:118	if id != unsafe { QUERY_ID } { return; }
-cfaa8e5ee329b9e6	kernel/src/net/dns.rs:154	unsafe {
+d303f64ee9c165de	kernel/src/net/dns.rs:132	if let Some(ip) = unsafe { RESOLVED_IP } {
+fc8e6e8d3043d9a2	kernel/src/net/dns.rs:159	if id != unsafe { QUERY_ID } { return; }
+cfaa8e5ee329b9e6	kernel/src/net/dns.rs:225	unsafe {
 24e7e4e7a1920555	kernel/src/net/ipv6/fragments.rs:31	let ip_bytes: [u8; IPV6_HEADER_LEN] = unsafe { core::mem::transmute(ip_hdr) };
 79c8eb7826b59bf1	kernel/src/net/ipv6/fragments.rs:36	let frag_bytes: [u8; 8] = unsafe { core::mem::transmute(frag_hdr) };
 47cff65ee8611f6f	kernel/src/net/ipv6/input.rs:24	let tsc0 = unsafe { core::arch::x86_64::_rdtsc() };
@@ -418,8 +416,8 @@ cfaa8e5ee329b9e6	kernel/src/net/dns.rs:154	unsafe {
 2c8003f71bb3d7ed	kernel/src/net/ipv6/input.rs:48	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
 2c8003f71bb3d7ed	kernel/src/net/ipv6/ndp.rs:214	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
 2c8003f71bb3d7ed	kernel/src/net/mod.rs:113	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
-47cff65ee8611f6f	kernel/src/net/mod.rs:540	let tsc0 = unsafe { core::arch::x86_64::_rdtsc() };
-47cff65ee8611f6f	kernel/src/net/mod.rs:545	let tsc1 = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/net/mod.rs:541	let tsc0 = unsafe { core::arch::x86_64::_rdtsc() };
+47cff65ee8611f6f	kernel/src/net/mod.rs:546	let tsc1 = unsafe { core::arch::x86_64::_rdtsc() };
 4b97ebe31eb03b44	kernel/src/process/access.rs:68	let p = unsafe { scheduler::find_by_current_pid(pid) };
 69ec53c1e4a740af	kernel/src/process/access.rs:69	if !p.is_null() { return Some(unsafe { &mut *p }); }
 4b97ebe31eb03b44	kernel/src/process/access.rs:76	if pid != 0 && !unsafe { scheduler::find_by_current_pid(pid) }.is_null() { return pid; }

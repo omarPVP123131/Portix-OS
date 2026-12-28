@@ -25,10 +25,31 @@ fn parse_ipv4(s: &str) -> Option<[u8; 4]> {
     if count == 4 { Some(octets) } else { None }
 }
 
+/// [T-253] Identificador DNS al azar del CSPRNG (getrandom del núcleo); sin
+/// azar no hay consulta. Antes era el fijo 0x1337 para todas.
+fn dns_id() -> Option<[u8; 2]> {
+    let mut id = [0u8; 2];
+    if portix_rt::process::getrandom(&mut id, 0).ok() != Some(2) { return None; }
+    Some(id)
+}
+
+/// [T-253] Socket para la consulta DNS con puerto de origen efímero al azar
+/// del CSPRNG (el `bind(…, 0)` del núcleo asigna secuencial desde 49152,
+/// predecible). Reintenta si el puerto elegido ya está ocupado.
+fn bind_dns_socket() -> Option<UdpSocket> {
+    for _ in 0..8 {
+        let mut b = [0u8; 2];
+        if portix_rt::process::getrandom(&mut b, 0).ok() != Some(2) { return None; }
+        let port = 49152 + (u16::from_be_bytes(b) % 16384);
+        if let Ok(s) = UdpSocket::bind([0, 0, 0, 0], port) { return Some(s); }
+    }
+    None
+}
+
 /// Consulta DNS (RFC 1035) de tipo `qtype` (1 = A, 28 = AAAA) para `host`.
-fn build_dns_query(host: &str, qtype: u16) -> Vec<u8> {
+fn build_dns_query(host: &str, qtype: u16, id: [u8; 2]) -> Vec<u8> {
     let mut query = Vec::with_capacity(64);
-    query.push(0x13); query.push(0x37); // ID = 0x1337
+    query.push(id[0]); query.push(id[1]); // [T-253] ID al azar de esta consulta
     query.push(0x01); query.push(0x00); // Standard query, RD=1
     query.push(0x00); query.push(0x01); // QDCOUNT = 1
     query.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
@@ -46,14 +67,42 @@ fn build_dns_query(host: &str, qtype: u16) -> Vec<u8> {
 }
 
 /// Extrae el primer RDATA de tipo `qtype` y longitud `rdlen` de una respuesta DNS real.
-fn parse_dns_answer(rx: &[u8], qtype: u16, expected_rdlen: usize) -> Option<Vec<u8>> {
+fn parse_dns_answer(rx: &[u8], qtype: u16, expected_rdlen: usize, id: [u8; 2], host: &str) -> Option<Vec<u8>> {
     let n = rx.len();
-    if n < 12 || rx[0] != 0x13 || rx[1] != 0x37 { return None; }
+    // [T-253] Se acepta solo la respuesta a ESTA consulta: mismo id al
+    // azar, bit QR, RCODE 0 y la misma pregunta (nombre, tipo y clase IN).
+    // El origen (servidor y puerto) lo comprueba quien llama.
+    if n < 12 || rx[0] != id[0] || rx[1] != id[1] { return None; }
+    if rx[2] & 0x80 == 0 { return None; } // QR
     if (rx[3] & 0x0F) != 0 { return None; } // RCODE != 0 (NXDOMAIN, SERVFAIL...)
     let qd = ((rx[4] as usize) << 8) | rx[5] as usize;
     let an = ((rx[6] as usize) << 8) | rx[7] as usize;
+    if qd < 1 { return None; }
     let mut off = 12usize;
-    for _ in 0..qd {
+    {
+        let mut labels = host.split('.').filter(|p| !p.is_empty());
+        loop {
+            if off >= n { return None; }
+            let len = rx[off] as usize;
+            if len == 0 { off += 1; break; }
+            if len & 0xC0 != 0 { return None; } // sin compresión en la pregunta
+            off += 1;
+            if off + len > n { return None; }
+            let want = labels.next()?;
+            if want.len() != len { return None; }
+            for i in 0..len {
+                if rx[off + i].to_ascii_lowercase() != want.as_bytes()[i].to_ascii_lowercase() { return None; }
+            }
+            off += len;
+        }
+        if labels.next().is_some() { return None; }
+    }
+    if off + 4 > n { return None; }
+    let qt = ((rx[off] as usize) << 8) | rx[off + 1] as usize;
+    let qc = ((rx[off + 2] as usize) << 8) | rx[off + 3] as usize;
+    if qt != qtype as usize || qc != 1 { return None; }
+    off += 4;
+    for _ in 1..qd {
         while off < n && rx[off] != 0 {
             if rx[off] & 0xC0 == 0xC0 { off += 1; break; }
             off += 1 + rx[off] as usize;
@@ -79,7 +128,8 @@ fn parse_dns_answer(rx: &[u8], qtype: u16, expected_rdlen: usize) -> Option<Vec<
 }
 
 fn resolve_dns(sock: &UdpSocket, host: &str, dns_server: [u8; 4]) -> Option<[u8; 4]> {
-    let query = build_dns_query(host, 1);
+    let id = dns_id()?;
+    let query = build_dns_query(host, 1, id);
     if let Err(e) = sock.send_to(&query, dns_server, 53) {
         // [2.1.1] Decir la causa real: sin tarjeta no es «sin respuesta DNS».
         println!("[CURL-NO-NETWORK] {}", portix_rt::net::explain_net_error(e));
@@ -88,22 +138,25 @@ fn resolve_dns(sock: &UdpSocket, host: &str, dns_server: [u8; 4]) -> Option<[u8;
     // [FRENTE B] Respuesta DNS REAL: se espera (recvfrom bloqueante, 5 s) y se
     // extrae el primer registro A; si no hay, None.
     let mut rx = [0u8; 512];
-    let (n, _ip, _port) = match sock.recv_from(&mut rx) { Ok(v) => v, Err(_) => return None };
-    let r = parse_dns_answer(&rx[..n], 1, 4)?;
+    let (n, ip, port) = match sock.recv_from(&mut rx) { Ok(v) => v, Err(_) => return None };
+    if ip != dns_server || port != 53 { return None; } // [T-253] el servidor preguntado
+    let r = parse_dns_answer(&rx[..n], 1, 4, id, host)?;
     Some([r[0], r[1], r[2], r[3]])
 }
 
 /// [IPv6] Registro AAAA pedido por UDP/IPv6 al resolutor `dns6` (p. ej. fec0::3).
 fn resolve_dns_aaaa(sock: &UdpSocket, host: &str, dns6: [u8; 16]) -> Option<[u8; 16]> {
-    let query = build_dns_query(host, 28);
+    let id = dns_id()?;
+    let query = build_dns_query(host, 28, id);
     if sock.send_to6(&query, dns6, 53).is_err() { return None; }
     let mut rx = [0u8; 512];
-    let (n, src6, _port) = match sock.recv_from6(&mut rx) {
+    let (n, src6, src_port) = match sock.recv_from6(&mut rx) {
         Ok(v) => v,
         Err(e) => { println!("[CURL] recvfrom UDP/IPv6 fallo (err={}): {}", e, if e == -113 { "destino inalcanzable (ICMPv6)" } else if e == -111 { "puerto inalcanzable (ICMPv6)" } else { "sin respuesta" }); return None; }
     };
     println!("[CURL] respuesta DNS de [{}] ({} bytes por UDP/IPv6)", portix_rt::net::fmt_ipv6(&src6), n);
-    let r = parse_dns_answer(&rx[..n], 28, 16)?;
+    if src6 != dns6 || src_port != 53 { return None; } // [T-253] el servidor preguntado
+    let r = parse_dns_answer(&rx[..n], 28, 16, id, host)?;
     let mut a = [0u8; 16]; a.copy_from_slice(&r); Some(a)
 }
 
@@ -272,10 +325,11 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
     println!("[CURL] Iniciando cliente HTTP/HTTPS de Ring 3 en Rust...");
     if host.contains(':') { println!("[CURL] Destino: [{}]:{} (ruta '{}')", host, port, path); } else { println!("[CURL] Destino: {}:{} (ruta '{}')", host, port, path); }
 
-    let sock = match UdpSocket::bind([0, 0, 0, 0], 0) {
-        Ok(s) => s,
-        Err(e) => {
-            println!("curl: fallo al crear socket (err={})", e);
+    // [T-253] Puerto de origen efímero al azar para la consulta DNS.
+    let sock = match bind_dns_socket() {
+        Some(s) => s,
+        None => {
+            println!("curl: fallo al crear socket DNS (sin puerto efimero libre o sin azar)");
             return 1;
         }
     };

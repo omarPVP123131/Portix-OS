@@ -310,6 +310,18 @@ pub fn sys_net_driver_up() -> i64 {
     unsafe { syscall!(SYS_NET_DRIVER_UP) as i64 }
 }
 
+/// [T-145] Reemplazo en caliente del driver de red por el binario de `path`
+/// (copia A/B): 0 si el relevo arrancó, negativo si no (ocupado, sin driver
+/// vivo que relevar, sin permiso). El candidato avisa por separado.
+pub fn sys_net_driver_replace(path: &str) -> i64 {
+    // El kernel lee la ruta como C string (copy_cstr_from_user): el &str de
+    // Rust no lleva terminador, asi que va en un buffer cerrado con NUL.
+    let mut buf = [0u8; 64];
+    let n = path.len().min(buf.len() - 1);
+    buf[..n].copy_from_slice(&path.as_bytes()[..n]);
+    unsafe { syscall!(SYS_NET_DRIVER_REPLACE, buf.as_ptr() as u64) as i64 }
+}
+
 pub fn sys_access(path: *const u8, mode: i32) -> i64 {
     unsafe { syscall!(SYS_ACCESS, path as u64, mode as u64) as i64 }
 }

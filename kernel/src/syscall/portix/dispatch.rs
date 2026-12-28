@@ -65,6 +65,8 @@ fn syscall_dispatch_core(
         SYS_REVOKE_DEVICE => SyscallResult(sys_revoke_device(a1, a2 as u8, a3, a4) as u64, 0),
         // [T-008 cierre] Acuse del driver de red Ring 3 tras mapear el MMIO.
         SYS_NET_DRIVER_UP => SyscallResult(sys_net_driver_up() as u64, 0),
+        // [T-145] Reemplazo en caliente del driver de red (ruta del candidato).
+        SYS_NET_DRIVER_REPLACE => SyscallResult(sys_net_driver_replace(a1 as usize) as u64, 0),
         SYS_FORK    => SyscallResult(sys_fork(current_rsp) as u64, 0),
         SYS_WAITPID => {
             let (res, sw) = sys_waitpid(a1 as i64, a2 as usize, a3 as u32, current_rsp);

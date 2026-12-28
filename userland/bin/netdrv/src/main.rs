@@ -35,10 +35,16 @@ extern "C" fn on_sigterm(_sig: u64) {
     SIGTERM_RECVIBDO.store(true, Ordering::SeqCst);
 }
 
+// Versión de este binario: la publica al arrancar y con ella se distingue
+// una copia A de la B en la serie (el pid ya lo dice el proxy).
+const DRIVER_VERSION: u32 = 1;
+
 // Tipos de mensaje IPC del kernel -> driver (ver kernel/src/drivers/net/proxy.rs).
 const MSG_HW_INFO: u8 = 4;     // kernel -> driver: mmio(8B) + irq(4B) + mac(6B).
 const MSG_TX_DOORBELL: u8 = 2; // kernel -> driver: escribir REG_TDT = valor.
 const MSG_RX_DOORBELL: u8 = 3; // kernel -> driver: escribir REG_RDT = valor.
+const MSG_STATE: u8 = 5;       // kernel -> driver (candidato): versión (u32) + tails TDT/RDT vigentes.
+const MSG_RETIRE: u8 = 6;      // kernel -> driver (viejo): relevo consumado, salir.
 
 // Offset del payload dentro del buffer de sys_recv (header de 24 bytes).
 const DATA_OFF: usize = 24;
@@ -86,7 +92,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let irq = u32::from_le_bytes([buf[d + 9], buf[d + 10], buf[d + 11], buf[d + 12]]);
     let _mac = [buf[d + 13], buf[d + 14], buf[d + 15], buf[d + 16], buf[d + 17], buf[d + 18]];
 
-    println!("[netdrv] driver Ring 3 arranca; mmio phys 0x{:x} irq {}", mmio_phys, irq);
+    println!("[netdrv] driver Ring 3 arranca (version {}); mmio phys 0x{:x} irq {}", DRIVER_VERSION, mmio_phys, irq);
 
     // Mapear el MMIO del NIC en el espacio de usuario (concesión del kernel).
     let vaddr = sys_mmap_device(mmio_phys, MMIO_SIZE);
@@ -125,11 +131,28 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
         let typ = buf[DATA_OFF];
         let val = u32::from_le_bytes([buf[DATA_OFF + 1], buf[DATA_OFF + 2], buf[DATA_OFF + 3], buf[DATA_OFF + 4]]);
+        if typ == MSG_RETIRE {
+            // [T-145] El relevo se consumó: el candidato ya atiende el
+            // hardware. Salida limpia (el supervisor nos da por relevados).
+            println!("[netdrv] relevo consumado; saliendo");
+            return 0;
+        }
         unsafe {
             if typ == MSG_TX_DOORBELL {
                 mmio_write32(mmio, REG_TDT, val);
             } else if typ == MSG_RX_DOORBELL {
                 mmio_write32(mmio, REG_RDT, val);
+            } else if typ == MSG_STATE {
+                // [T-145] Traspaso de estado del relevo: versión del canal y
+                // tails vigentes. Escribirlos aquí (antes de avisar) prueba
+                // que el candidato tomó el estado; son los mismos valores
+                // que el vivo ya dejó en los registros.
+                let ver = val;
+                let tdt = u32::from_le_bytes([buf[DATA_OFF + 5], buf[DATA_OFF + 6], buf[DATA_OFF + 7], buf[DATA_OFF + 8]]);
+                let rdt = u32::from_le_bytes([buf[DATA_OFF + 9], buf[DATA_OFF + 10], buf[DATA_OFF + 11], buf[DATA_OFF + 12]]);
+                mmio_write32(mmio, REG_TDT, tdt);
+                mmio_write32(mmio, REG_RDT, rdt);
+                println!("[netdrv] estado de relevo v{} aplicado (tdt {} rdt {})", ver, tdt, rdt);
             }
         }
     }

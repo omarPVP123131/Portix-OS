@@ -67,6 +67,27 @@ pub(in crate::syscall) fn sys_net_driver_up() -> i64 {
     if crate::drivers::net::proxy::driver_up(pid) { 0 } else { -1 }
 }
 
+// ── SYS_NET_DRIVER_REPLACE ───────────────────────────────────────────────
+
+/// [T-145, RFC-0023 nivel 1] Sustitución en caliente del driver de red en
+/// Ring 3 por el binario de `path`: el proxy lo prepara en sombra con el
+/// estado versionado y releva al vivo solo cuando el candidato avisa; si el
+/// candidato falla, el viejo nunca se paró. Solo root (o la consola, sin
+/// proceso): cambiar al que atiende el hardware no es para cualquiera.
+/// `#[inline(never)]` como el resto del proxy (vg T-244/T-251).
+#[inline(never)]
+pub(in crate::syscall) fn sys_net_driver_replace(path_ptr: usize) -> i64 {
+    let privileged = process::current_pid() == 0
+        || process::current_process().map(|p| p.euid == 0).unwrap_or(false);
+    if !privileged { return -1; } // -EPERM
+    let mut buf = [0u8; 256];
+    let Some(path) = crate::syscall::path::read_user_path(path_ptr, &mut buf) else {
+        return -22; // -EINVAL
+    };
+    let path = alloc::string::String::from(path);
+    crate::drivers::net::proxy::replace_driver(&path) as i64
+}
+
 // ── SYS_IOPORT ───────────────────────────────────────────────────────────
 
 /// Ports that DRIVERS are allowed to register (whitelist).

@@ -5,6 +5,7 @@ pub(crate) mod dev_grants;
 pub(crate) mod open_file_descriptors;
 pub(crate) mod leaf_pte_lock;
 pub(crate) mod net_driver_relaunch;
+pub(crate) mod net_driver_replace;
 pub(crate) mod privilege_rules;
 pub(crate) mod linux_permission_rules;
 pub(crate) mod tests_4929_4933;

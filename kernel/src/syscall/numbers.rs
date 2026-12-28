@@ -386,3 +386,8 @@ pub const SYS_REVOKE_DEVICE:            u64 = 359;
 // kernel atiende el hardware por el camino de siempre), así un driver que
 // arranca pero no puede mapear no deja la red en manos de un proceso muerto.
 pub const SYS_NET_DRIVER_UP:            u64 = 360;
+
+// [T-145, RFC-0023 nivel 1] Reemplazo en caliente A/B del driver de red:
+// arranca un candidato en sombra, le entrega el estado versionado y solo
+// releva al vivo cuando avisa (SYS_NET_DRIVER_UP); si falla, vuelta atrás.
+pub const SYS_NET_DRIVER_REPLACE:       u64 = 361;

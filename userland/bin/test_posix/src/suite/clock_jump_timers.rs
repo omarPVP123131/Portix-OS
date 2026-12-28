@@ -186,7 +186,7 @@ pub(crate) fn run() {
         println!("[TEST 5040] los plazos absolutos sobre CLOCK_REALTIME siguen los saltos de la hora: timerfd y timer_settime a +5 s saltan al adelantar la hora +10 s (antes no), y clock_nanosleep a +30 s vuelve al adelantar +60 s; la hora se restaura siempre (T-156)");
     } else {
         println!(
-            "[TEST 5040] FAIL: timerfd=0x{:x} (1 crear, 2 armar, 4 antes, 8 salto, 16 no salto, 32 leer, 64 restaurar) timer=0x{:x} (1 crear, 2 armar, 4 antes, 8 salto, 16 sin senal, 32 restaurar) nanosleep=0x{:x} (1 pipe, 2 salto, 4 rc hijo, 8 tardo, 16 no volvio, 32 restaurar) hijo_rc={} hijo_ms={}",
+            "[TEST 5040] FAIL: timerfd=0x{:x} (1 crear, 2 armar, 4 antes, 8 salto, 16 no salto, 32 leer, 64 restaurar) timer=0x{:x} (1 crear, 2 armar, 4 antes, 8 salto, 16 sin senal, 32 restaurar) nanosleep=0x{:x} (1 pipe, 2 salto, 4 rc hijo, 8 tardo, 16 no volvio, 32 restaurar) child_rc={} child_ms={}",
             fa, fb, fc, crc, cel
         );
     }

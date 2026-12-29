@@ -102,7 +102,7 @@ pub unsafe fn wake_blocked() {
                     if t.in_use && t.abstime_realtime && t.expires > 0 && t.abstime_epoch != 0 {
                         let dt = (base_now - t.abstime_epoch) / crate::time::pit::NS_PER_TICK as i64;
                         if dt != 0 {
-                            t.expires = (t.expires as i64).saturating_add(dt).max(1) as u64;
+                            t.expires = (t.expires as i64).saturating_sub(dt).max(1) as u64;
                             t.abstime_epoch = base_now;
                         }
                     }
@@ -112,9 +112,9 @@ pub unsafe fn wake_blocked() {
                 if (*ptr).sleep_epoch_base != 0 && (*ptr).sleep_end != 0 {
                     let dt = (base_now - (*ptr).sleep_epoch_base) / crate::time::pit::NS_PER_TICK as i64;
                     if dt != 0 {
-                        (*ptr).sleep_end = ((*ptr).sleep_end as i64).saturating_add(dt).max(1) as u64;
+                        (*ptr).sleep_end = ((*ptr).sleep_end as i64).saturating_sub(dt).max(1) as u64;
                         if (*ptr).sleep_until > 0 {
-                            (*ptr).sleep_until = ((*ptr).sleep_until as i64).saturating_add(dt).max(1) as u64;
+                            (*ptr).sleep_until = ((*ptr).sleep_until as i64).saturating_sub(dt).max(1) as u64;
                         }
                         (*ptr).sleep_epoch_base = base_now;
                     }
@@ -179,7 +179,7 @@ pub unsafe fn wake_blocked() {
                 if tf.in_use && tf.abstime_realtime && tf.expire_ticks > 0 && tf.abstime_epoch != 0 {
                     let dt = (base_now - tf.abstime_epoch) / crate::time::pit::NS_PER_TICK as i64;
                     if dt != 0 {
-                        tf.expire_ticks = (tf.expire_ticks as i64).saturating_add(dt).max(1) as u64;
+                        tf.expire_ticks = (tf.expire_ticks as i64).saturating_sub(dt).max(1) as u64;
                         tf.abstime_epoch = base_now;
                     }
                 }

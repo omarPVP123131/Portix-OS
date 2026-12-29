@@ -342,4 +342,5 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; absorbe íntegro `MODELO_DOS_ABIS.md` con §5.1 revisada (T-052) |
 
+| `3a02bf5` (+`a5e2250`) | T-152 hecho: `setuid`/`setgid` (Linux 105/106) con semántica de Linux, ejercitados desde `/bin/abi-linux` (TEST 5038, sondas 5038/5039; la sonda baja primero el gid: tras el uid ya no hay CAP_SETGID); certificado 3335/3335/0 en la run 52423197424 |
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

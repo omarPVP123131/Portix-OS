@@ -73,4 +73,5 @@ Prueba que lee CR4/EFER y verifica cada bit; dos arranques con direcciones disti
 | `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; absorbe §2.2 de `DISENO_NUCLEO.md` (T-052) |
 
+| `d47bce6` | T-253 hecho: el id DNS y el puerto efímero salen del CSPRNG (T-059) en el núcleo, curl y `portix-rt`, y la respuesta solo se acepta si coinciden servidor, puerto 53, id y pregunta (TEST 5041 con un servidor falso); certificado 3335/3335/0 en la run 52423197424 |
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

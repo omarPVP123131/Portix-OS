@@ -143,7 +143,7 @@ p { color: var(--muted); }
 .real-shot-frame picture { display: block; }
 .real-shot-frame img { aspect-ratio: 16 / 9; display: block; height: auto; object-fit: cover; width: 100%; }
 .real-shot-frame figcaption { align-items: center; color: var(--faint); display: flex; font-family: var(--mono); font-size: 9px; justify-content: space-between; gap: 12px; padding: 12px 15px; }
-.real-shot-frame figcaption a { color: var(--cyan); }
+.real-shot-frame figcaption a { align-items: center; color: var(--cyan); display: inline-flex; min-height: 24px; padding: 2px 4px; }
 .visual-note { color: var(--faint); font-family: var(--mono); font-size: 10px; margin: 16px 0 0; text-align: right; }
 
 /* Moving system strip */
@@ -161,7 +161,7 @@ p { color: var(--muted); }
 .manifesto-art picture { border: 1px solid var(--line-light); border-radius: var(--radius); display: block; overflow: hidden; position: relative; }
 .manifesto-art img { aspect-ratio: 4 / 3; display: block; height: auto; object-fit: cover; width: 100%; }
 .manifesto-art figcaption { color: var(--faint); font-family: var(--mono); font-size: 9px; margin-top: 25px; }
-.manifesto-art figcaption a { color: var(--cyan); }
+.manifesto-art figcaption a { align-items: center; color: var(--cyan); display: inline-flex; line-height: 1.2; min-height: 24px; padding: 2px 4px; text-decoration: underline; text-underline-offset: 3px; vertical-align: middle; }
 .manifesto-copy .lead { margin-bottom: 22px; }
 .manifesto-copy > p:not(.eyebrow):not(.lead) { max-width: 480px; }
 .manifesto-copy .text-link { margin-top: 14px; }
@@ -180,7 +180,9 @@ p { color: var(--muted); }
 .layer > span { font-family: var(--mono); font-size: 10px; grid-column: 1; grid-row: 1; opacity: .7; }
 .layer strong { font-family: var(--display); font-size: 20px; font-weight: 500; grid-column: 2; grid-row: 1; }
 .layer small { color: var(--faint); font-family: var(--mono); font-size: 9px; grid-column: 2; grid-row: 2; }
-.layer.active small { color: #5d2b1d; }
+.layer.active small { color: #33150d; }
+.layer.active > span { opacity: 1; }
+#release-name { font-size: 28px; line-height: 1.1; }
 .layer b { font-family: var(--mono); font-size: 15px; font-weight: 400; grid-column: 3; grid-row: 1 / span 2; }
 .layer-detail { background: var(--surface-2); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 12px; padding: 20px 22px; }
 .layer-detail p { color: var(--text); font-family: var(--display); font-size: 21px; line-height: 1.3; margin: 8px 0 0; }

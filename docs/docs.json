@@ -44,6 +44,7 @@
           "PORTIX_SDK_GUIDE",
           "COMPILACION_GUI_LINUX",
           "CODING_STANDARDS",
+          "GLOSARIO_CODIGO",
           "METODOLOGIA_DEPURACION",
           "LINEA_BASE"
         ]
@@ -83,7 +84,11 @@
           "plan/rfc/RFC-0021-rasgos-de-identidad",
           "plan/rfc/RFC-0022-hardware-fisico",
           "plan/rfc/RFC-0023-cambio-en-caliente",
-          "plan/rfc/RFC-0024-reglas-de-ingenieria"
+          "plan/rfc/RFC-0024-reglas-de-ingenieria",
+          "plan/rfc/RFC-0025-credenciales",
+          "plan/rfc/RFC-0026-orden-del-codigo",
+          "plan/rfc/RFC-0027-sistema-diario",
+          "plan/rfc/RFC-0028-entorno-de-desarrollo"
         ]
       }
     ]

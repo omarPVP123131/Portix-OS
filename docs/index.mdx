@@ -8,8 +8,9 @@ y espacio de usuario propios, y una capa que traduce la ABI de Linux para ejecut
 Debian sin modificar. La versión publicada es la **2.1.1**; la **2.2.0** está en desarrollo.
 
 La meta es esta promesa: **ningún programa, con o sin privilegios, puede detener el núcleo ni tocar
-memoria que no sea suya.** Hoy todavía no se cumple. Cumplirla es el trabajo de las etapas A–C del
-plan maestro. Portix es experimental: no lo uses con datos que te importen.
+memoria que no sea suya.** Hoy todavía no se cumple del todo: la etapa A ya cerró los agujeros de
+privilegio. Faltan la B (que ningún programa pare el núcleo) y la C
+(protecciones del procesador). Portix es experimental: no lo uses con datos que te importen.
 
 <CardGroup cols={2}>
   <Card title="Compilar y arrancar" icon="hammer" href="/BUILD">

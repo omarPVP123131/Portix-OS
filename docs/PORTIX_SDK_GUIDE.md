@@ -1,6 +1,6 @@
-# Guía del SDK para desarrolladores — Portix OS 2.1.1
+# Guía del SDK para desarrolladores
 
-> **Estado:** vigente · **Depende de:** [RFC-0009](plan/rfc/RFC-0009-abi-nativa.md) · **Revisado:** `c60afd4`
+> **Estado:** vigente · **Depende de:** [RFC-0009](plan/rfc/RFC-0009-abi-nativa.md) · **Revisado:** `2cc25e3`
 
 > **Versión:** la publicada es 2.1.1; en desarrollo, 2.2.0-alpha.19 (`portix-rt` sigue la misma versión). La fuente de esas cifras es [`estado.json`](estado.json).
 > **Lenguaje:** Rust nightly, `#![no_std]`
@@ -94,7 +94,7 @@ cargo build --release -p mi_aplicacion   # nightly de rust-toolchain.toml; .carg
 | `portix_rt::gfx` | utilidades de framebuffer, `get_mouse`, `poll_key` |
 | `portix_rt::lkm` | `init_module`, `delete_module`, `query_module` |
 | `portix_rt::syscall` | llamadas al sistema en crudo (`sys_*`), p. ej. `sys_sysinfo(&mut SysInfo)` |
-| `portix_rt::PORTIX_VERSION` | `"2.1.1"` |
+| `portix_rt::PORTIX_VERSION` | `"2.2.0-alpha.19"` |
 
 Ejemplo de lectura y escritura de ficheros:
 

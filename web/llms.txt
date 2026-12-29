@@ -1,23 +1,18 @@
 # Portix OS
 
-> Sistema operativo x86_64 escrito desde cero en Rust no_std. Proyecto experimental, autor Omar Palomares Velasco, licencia GPL v3.
+> Sistema operativo x86_64 escrito desde cero en Rust no_std. Proyecto experimental.
 
-## Estado y fuentes
-- Release publicada: v2.1.1 (experimental); LEEME-ARTEFACTOS.md identifica el commit fe0ab9d3dd3f.
-- En desarrollo: 2.2.0; última preversión etiquetada, 2.2.0-alpha.19. docs/estado.json es la fuente única de versión, etapa (0) y total certificado.
-- Certificación vigente: 3335/3335/0 en el commit 6de31c4, run 52423197424 (cierre de la etapa A). El README cita ese total y la alpha.19 sin discrepancia.
-- ABI actual: 195 syscalls Linux x86_64 traducidas y 180 sin traducir según docs/ABI_SYSCALLS.md, generado desde el código.
+## Fuentes actuales
+- Release publicada: 2.1.1 (experimental).
+- Desarrollo: 2.2.0; etapa 0.
+- estado.json: total 3335, failures 0, commit 6de31c478346dc84e1fe9031a2a5816074cca59b, run 52423197424.
+- ABI: 195 llamadas Linux x86-64 traducidas y 180 sin traducir.
 
 ## Publicación
-Esta web se despliega automáticamente con GitHub Pages (GitHub Actions, carpeta web/ del repo) en cada publicación en master que toque web/. Canonical, OG, sitemap y security.txt usan https://omarPVP123131.github.io/Portix-OS/ como base.
+SITE_URL es https://omarPVP123131.github.io/Portix-OS. Es una URL provisional de candidato: debe confirmarse en Settings → Pages y el dominio final antes de dar por publicada la web. No se afirma un despliegue remoto desde este build.
 
 ## Enlaces
-- Sitio: https://omarPVP123131.github.io/Portix-OS/
-- Repositorio y releases: https://github.com/omarPVP123131/Portix-OS
-- Release v2.1.1: https://github.com/omarPVP123131/Portix-OS/releases/tag/v2.1.1
+- Repositorio: https://github.com/omarPVP123131/Portix-OS
 - Documentación: https://github.com/omarPVP123131/Portix-OS/tree/master/docs
-- Plan maestro: https://github.com/omarPVP123131/Portix-OS/blob/master/docs/plan/PLAN_MAESTRO.md
+- Release: https://github.com/omarPVP123131/Portix-OS/releases/tag/v2.1.1
 - Estado: https://github.com/omarPVP123131/Portix-OS/blob/master/docs/estado.json
-
-## Aviso
-No uses esta página como garantía de estabilidad para datos importantes. Consulta QUICKSTART.md y el plan maestro antes de probar o instalar.

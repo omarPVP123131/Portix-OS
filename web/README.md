@@ -8,21 +8,25 @@ Sitio estático que se sirve con GitHub Pages en
 El artefacto compilado tal cual se sirve (sin paso de compilación en este
 repo): páginas por sección en la raíz (`index.html`, `descargar/`,
 `arquitectura/`, `estado/`, `documentacion/`, `contacto/`, `privacidad/`,
-`cookies/`, `terminos/`), CSS/JS con hash en `assets/` e imágenes optimizadas
-(avif/webp) derivadas de capturas reales del sistema.
+`cookies/`, `terminos/`); estilos y script en la raíz (`styles.css`,
+`normalize.css`, `app.js`); imágenes optimizadas en `images/`; fuentes en
+`assets/fonts/` e iconos en `assets/images/`; y la galería real de T-297 en
+`capturas-t297/` (10 capturas a 1920×1080 con variantes WebP).
 
-Origen: el ZIP `Portix-OS-github-pages-2026-12-28.zip` (2026-12-28), con las
-correcciones de contenido del 2026-12-29: fuera la presentación del escritorio
-como «Wayland» (es `portix-wm`, con el compositor `portix-wl` embebido para
-clientes Linux), estado puesto al día (alpha.19 y el total 3335/3335/0
-coherentes con `docs/estado.json`) y enlaces «Docs» al repositorio en vez de
-a Mintlify.
+## Origen
+
+La versión oficial es `Portix-OS-github-pages-unified-t297-2026-12-28.zip`,
+sincronizada con el master `d7e41b1` e incluye la galería T-297. Sustituye a
+la primera versión compilada del 2026-12-28, a la que ya se le habían
+corregido las afirmaciones sobre el escritorio (es `portix-wm`, con el
+compositor `portix-wl` embebido para clientes Linux) y el estado (alpha.19 y
+el total 3335/3335/0, coherentes con `docs/estado.json`).
 
 ## Despliegue
 
 `.github/workflows/pages.yml` despliega esta carpeta en GitHub Pages con cada
 push a `master` que toque `web/` (y a mano con *workflow_dispatch*). En
-Settings → Pages, la fuente debe ser «GitHub Actions».
+Settings → Pages, la fuente es «GitHub Actions».
 
 ## Actualizar
 
@@ -38,6 +42,5 @@ de Mintlify, no estos documentos: falta fijar el directorio de contenido en
 entonces, los enlaces «Docs» de la web apuntan a `docs/` en GitHub. La
 documentación en sí no cambia: es la misma carpeta `docs/` del repo.
 
-Las capturas que antes vivían en `public/img/` se sustituyeron por las
-derivadas de `assets/images/`; los originales siguen en
-`docs/evidencias/t297/`.
+Las capturas originales están en `docs/evidencias/t297/`; las de `images/`
+son derivadas optimizadas de evidencia anterior (t227 y escritorio).

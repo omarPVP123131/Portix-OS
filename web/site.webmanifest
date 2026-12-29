@@ -6,8 +6,8 @@
   "start_url": "/Portix-OS/",
   "scope": "/Portix-OS/",
   "display": "standalone",
-  "background_color": "#e3e9ef",
-  "theme_color": "#183fcc",
+  "background_color": "#0b0e14",
+  "theme_color": "#ff7849",
   "icons": [
     {
       "src": "/Portix-OS/assets/images/icon-512.png",

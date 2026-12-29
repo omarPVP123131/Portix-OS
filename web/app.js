@@ -6,6 +6,7 @@
   const closeMenu = (returnFocus = false) => {
     if (!mainNav || !menuToggle) return;
     mainNav.classList.remove('open');
+    document.body.classList.remove('menu-open');
     menuToggle.setAttribute('aria-expanded', 'false');
     menuToggle.setAttribute('aria-label', 'Abrir menú');
     if (returnFocus) menuToggle.focus();
@@ -13,6 +14,7 @@
   menuToggle?.addEventListener('click', () => {
     const open = !mainNav.classList.contains('open');
     mainNav.classList.toggle('open', open);
+    document.body.classList.toggle('menu-open', open);
     menuToggle.setAttribute('aria-expanded', String(open));
     menuToggle.setAttribute('aria-label', open ? 'Cerrar menú' : 'Abrir menú');
     if (open) $('a', mainNav)?.focus();
@@ -119,7 +121,7 @@
     document.body.classList.remove('modal-open');
     lastFocused?.focus();
   }
-  $('#open-demo')?.addEventListener('click', openModal);
+  $$('[data-open-demo]').forEach(el => el.addEventListener('click', openModal));
   closeDemo?.addEventListener('click', closeModal);
   $('[data-close-modal]')?.addEventListener('click', closeModal);
   document.addEventListener('keydown', event => {

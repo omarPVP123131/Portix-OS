@@ -633,3 +633,125 @@ html { scrollbar-color: var(--line-light) var(--bg-deep); scrollbar-width: thin;
 @supports (-webkit-text-stroke: 1px black) {
   .footer-giant { -webkit-text-stroke: 2px var(--line-light); color: transparent; }
 }
+
+/* ── Segunda pasada: paleta cálida, foco en la imagen, menú cajón (2026-12-29) ── */
+:root {
+  --bg: #0D0C0A; --bg-deep: #080807; --surface: #161411; --surface-2: #1E1B17; --surface-3: #292520;
+  --text: #F2EFE9; --muted: #ADA69B; --faint: #857E72; --line: #2B2821; --line-light: #403A30;
+  --accent: #FF6A2B; --accent-dark: #D9500B; --accent-soft: #2A1A10;
+  --cyan: #D9C29A; --mint: #9DBE8C;
+}
+
+/* fondos duros heredados, ya en la paleta cálida */
+.site-header { background: #0D0C0AE8; }
+.window-bar { background: var(--surface-2); }
+.code-terminal { background: #0B0A09; }
+.download-section { background: var(--bg-deep); }
+.release-panel { background: var(--surface); }
+.download-notes { background: var(--accent-soft); }
+.hero-specs { background: #12100DE8; }
+.modal-backdrop { background: #050403D9; }
+
+/* etiquetas con marca y puntos cuadrados: sistema, no decoración */
+.eyebrow { align-items: center; display: flex; gap: 12px; }
+.eyebrow::before { background: var(--accent); content: ""; flex-shrink: 0; height: 2px; width: 26px; }
+.hero-copy > .eyebrow::before { display: none; }
+.status-dot, .sync-dot { border-radius: 1px; box-shadow: none; height: 8px; width: 8px; }
+.nav-meta { display: none; }
+
+/* botones cuadrados y sobrios */
+.button, .header-cta { border-radius: 4px; }
+
+/* contenedores como filas editoriales con hairlines, no tarjetas */
+.status-panel { background: transparent; border: 0; border-radius: 0; border-top: 2px solid var(--accent); overflow: visible; }
+.status-panel > div { border-right: 1px solid var(--line); padding: 26px 26px 26px 0; }
+.status-panel > div:last-child { border-right: 0; }
+.artifact-grid { gap: 28px 48px; }
+.artifact-card { background: transparent; border: 0; border-radius: 0; border-top: 1px solid var(--line-light); padding: 24px 2px 4px; }
+.artifact-card:hover { border-top-color: var(--accent); box-shadow: none; transform: none; }
+.page-note-grid article { background: transparent; border: 0; border-radius: 0; border-top: 1px solid var(--line-light); padding: 22px 2px 0; }
+.contact-grid article { background: transparent; border: 0; border-radius: 0; border-top: 2px solid var(--line-light); padding: 26px 2px; transition: border-color .2s; }
+.contact-grid article:hover { border-top-color: var(--accent); }
+.doc-list { border-top: 1px solid var(--line); }
+.doc-item { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 20px 6px; }
+.doc-item:hover { background: var(--surface-2); border-bottom-color: var(--accent); }
+.faq-list details { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0 4px; }
+.faq-list details[open] { background: transparent; border-bottom-color: var(--accent); }
+.layer { border-radius: 6px; }
+
+/* hero: la imagen manda. Una sola barra, un solo enlace */
+.window-link {
+  border-radius: 4px; color: var(--cyan); font-family: var(--mono); font-size: 10.5px;
+  padding: 8px 10px; text-decoration: underline; text-underline-offset: 3px;
+}
+.window-link:hover { color: var(--accent); }
+
+/* manifiesto en papel: interludio editorial sin imagen */
+.manifesto-section { background: #EDE6DA; color: #171512; }
+.manifesto-section::after { color: #1715120d; }
+.manifesto-grid { grid-template-columns: minmax(0, 900px); }
+.manifesto-section .eyebrow { color: #9A3B12; }
+.manifesto-section .eyebrow::before { background: #9A3B12; }
+.manifesto-section h2 { color: #171512; }
+.manifesto-section h2 em { color: #A03E0E; }
+.manifesto-section .lead { color: #2A2620; }
+.manifesto-section p { color: #4E483E; }
+.manifesto-section .text-link { border-bottom-color: #171512; color: #171512; }
+.manifesto-section .text-link:hover { border-bottom-color: #A03E0E; color: #A03E0E; }
+.manifesto-copy > p:not(.eyebrow):not(.lead) { max-width: 640px; }
+.manifesto-principles { border-top: 2px solid #171512; display: grid; gap: 28px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 56px; padding-top: 28px; }
+.manifesto-principles span { color: #A03E0E; display: block; font-family: var(--poster); font-size: 22px; margin-bottom: 8px; }
+.manifesto-principles strong { color: #171512; display: block; font-family: var(--poster); font-size: 18px; font-weight: 400; letter-spacing: .03em; margin-bottom: 8px; text-transform: uppercase; }
+.manifesto-principles p { color: #4E483E; font-size: 14.5px; margin: 0; }
+
+/* evidencia destacada: una imagen, un botón */
+.evidence-feature { align-items: center; border-top: 1px solid var(--line); display: grid; gap: 44px; grid-template-columns: minmax(0, .85fr) minmax(0, 1.35fr); margin-top: 88px; padding-top: 56px; }
+.feature-copy h3 { font-family: var(--poster); font-size: clamp(28px, 3vw, 40px); font-weight: 400; line-height: 1.05; margin: 14px 0; text-transform: uppercase; }
+.feature-copy p { font-size: 16px; margin: 0 0 26px; max-width: 380px; }
+.feature-shot { background: var(--surface); border: 1px solid var(--line-light); border-radius: 10px; cursor: pointer; overflow: hidden; padding: 0; position: relative; text-align: left; transition: border-color .2s; }
+.feature-shot:hover { border-color: var(--accent); }
+.feature-shot img { aspect-ratio: 16 / 9; display: block; height: auto; object-fit: cover; transition: transform .4s; width: 100%; }
+.feature-shot:hover img { transform: scale(1.02); }
+.feature-chip { background: #0D0C0AD9; border: 1px solid var(--line-light); border-radius: 4px; bottom: 12px; color: var(--text); font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; left: 12px; padding: 7px 11px; position: absolute; text-transform: uppercase; }
+
+@media (max-width: 800px) {
+  /* menú cajón lateral: serio, editorial, con índice */
+  .main-nav {
+    background: #12100F; border: 0; border-left: 1px solid var(--line-light); border-radius: 0;
+    box-shadow: -24px 0 60px #00000080; counter-reset: menu; display: flex; flex-direction: column;
+    gap: 0; height: 100dvh; left: auto; padding: 104px 28px 32px; position: fixed; right: 0;
+    top: 0; transform: translateX(103%);
+    transition: transform .32s cubic-bezier(.2,.75,.25,1), visibility .32s;
+    visibility: hidden; width: min(88vw, 400px); z-index: 60;
+  }
+  .main-nav.open { display: flex; transform: none; visibility: visible; }
+  .menu-toggle { position: relative; z-index: 70; }
+  body.menu-open { overflow: hidden; }
+  .main-nav a {
+    align-items: baseline; border-bottom: 1px solid var(--line); color: var(--text); display: flex;
+    font-family: var(--poster); font-size: 29px; gap: 16px; letter-spacing: .03em; min-height: 0;
+    padding: 17px 2px; text-transform: uppercase;
+  }
+  .main-nav a::before { color: var(--accent); content: counter(menu, decimal-leading-zero); counter-increment: menu; font-family: var(--mono); font-size: 11px; }
+  .main-nav a::after { display: none; }
+  .main-nav a:hover { color: var(--accent); }
+  .main-nav a[aria-current] { background: transparent; color: var(--accent); }
+  .nav-meta { color: var(--faint); display: block; font-family: var(--mono); font-size: 10.5px; line-height: 1.9; margin-top: auto; padding-top: 24px; }
+  .nav-meta strong { color: var(--text); font-weight: 500; }
+  .manifesto-principles { gap: 22px; grid-template-columns: 1fr; margin-top: 44px; }
+  .evidence-feature { gap: 26px; grid-template-columns: 1fr; margin-top: 58px; padding-top: 40px; }
+  .feature-copy p { max-width: none; }
+  .status-panel > div { border-bottom: 1px solid var(--line); border-right: 0; padding: 20px 0; }
+  .status-panel > div:last-child { border-bottom: 0; }
+  .artifact-grid { gap: 8px 0; }
+}
+@media (max-width: 800px) {
+  .main-nav { align-items: stretch; }
+  .main-nav.open ~ .menu-toggle { background: #12100F; position: fixed; right: 18px; top: 18px; }
+}
+
+.window-link { flex-shrink: 0; white-space: nowrap; }
+.window-bar > span { min-width: 0; }
+@media (max-width: 800px) {
+  .menu-toggle { margin-left: auto; }
+}

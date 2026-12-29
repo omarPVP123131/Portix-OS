@@ -22,7 +22,7 @@ lectura tras `parallel` no depende de cuándo se activaran.
 
 ## Camino del hijo en el AP (código + traza SCHED)
 
-Traza de una pasada local en verde (`repro/pasada-t1-1.log`, serie en
+Traza de una pasada local en verde (`repro/pasada-t1-1.log.gz`, serie en
 `build/headless_serial.log` de esa corrida):
 
 ```
@@ -101,7 +101,7 @@ trozo ecosistema con esta comprobación ya sondeante.
   reproducción válida usa `--only "T-029,T1 y T-001"`.
 - Un intento (`--only "T1 y T-001"` sin T-029) se colgó en el arranque:
   CPU0 girando en `acquire_vfs_read` con IF=0 tras los GRANT del netdrv
-  relanzado, sin llegar a prompt. Evidencia en `repro/cuelgue-arranque-1.log`;
+  relanzado, sin llegar a prompt. Evidencia en `repro/cuelgue-arranque-1.log.gz`;
   es un camino distinto del de este ticket y no se reprodujo en las pasadas
   de validación.
 - El intento 10 del bucle de validación arrancó en **modo degradado**: no
@@ -110,6 +110,6 @@ trozo ecosistema con esta comprobación ya sondeante.
   así que ningún proceso de usuario corrió jamás (`started=0`, 37 lecturas de
   `smp` sin movimiento). No es la carrera de T-275 (ahí `parallel` ni siquiera
   llegó a correr: `aceleracion=?`); se clasifica como pasada inválida.
-  Evidencia en `repro/intento10-serial.log`. Es el segundo cuelgue de
+  Evidencia en `repro/intento10-serial.log.gz`. Es el segundo cuelgue de
   arranque observado en local (familia de temporización al montar/enumerar
   dispositivos), ajeno a este ticket.

@@ -187,8 +187,16 @@ pub fn ap_go_idle() -> ! {
     crate::arch::percpu::set_current_pid(0);
     let top = n.stack_top.load(Ordering::SeqCst);
     unsafe {
+        // [Fix alineación] Igual que en `go_idle`: el `jmp` no empuja
+        // dirección de retorno, así que se deja rsp ≡ 8 (mod 16) para
+        // simular la entrada tras un `call`. Sin esto, `ap_idle_loop`
+        // corría con la pila corrida 8 y el `movaps` de
+        // `publish_reserves` (vía `rest_point`) daba #GP en este núcleo
+        // en cuanto el AP volvía a ocioso tras un proceso (CI #610-#612).
         core::arch::asm!(
             "mov rsp, {top}",
+            "and rsp, -16",
+            "sub rsp, 8",
             "mov rdi, {idx}",
             "jmp {f}",
             top = in(reg) top, idx = in(reg) idx as u64, f = sym ap_idle_loop,

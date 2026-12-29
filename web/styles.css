@@ -859,3 +859,12 @@ html { scrollbar-color: var(--line-light) var(--bg-deep); scrollbar-width: thin;
   .modal-panel > .visual-note { padding: 10px 16px 14px; }
 }
 .docs-plan { display: flex; width: fit-content; }
+
+/* Footer móvil: marca a todo ancho y enlaces en dos columnas sin desborde */
+@media (max-width: 800px) {
+  .footer-inner { gap: 34px 24px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .footer-inner > * { min-width: 0; }
+  .footer-brand { grid-column: 1 / -1; }
+  .footer-brand p { max-width: 38ch; }
+  .footer-links a { overflow-wrap: anywhere; }
+}

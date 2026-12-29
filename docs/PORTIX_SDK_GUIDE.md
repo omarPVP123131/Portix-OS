@@ -1,12 +1,12 @@
 # Guía del SDK para desarrolladores — Portix OS 2.1.1
 
-> **Estado:** vigente · **Depende de:** [RFC-0009](plan/rfc/RFC-0009-abi-nativa.md) · **Revisado:** `99a44b4`
+> **Estado:** vigente · **Depende de:** [RFC-0009](plan/rfc/RFC-0009-abi-nativa.md) · **Revisado:** `c60afd4`
 
-> **Versión:** Portix OS 2.1.1 · `portix-rt` 2.1.1
+> **Versión:** la publicada es 2.1.1; en desarrollo, 2.2.0-alpha.19 (`portix-rt` sigue la misma versión). La fuente de esas cifras es [`estado.json`](estado.json).
 > **Lenguaje:** Rust nightly, `#![no_std]`
 > **Entorno de ejecución:** Ring 3 (espacio de usuario)
 >
-> Revisada el 2026-11-28 contra el código de `userland/crates/portix-rt`. La
+> Revisada contra el código de `userland/crates/portix-rt`; la API no ha cambiado con las preversiones. La
 > versión anterior de esta guía («v4.0 Cosmos») describía APIs que no existen
 > (`portix_rt::audio`, `portix_rt::ai`, canales Fast-IPC); se han retirado.
 

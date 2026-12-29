@@ -1,8 +1,8 @@
 # Compilación y Ejecución Nativa de Aplicaciones Gráficas Linux en Portix OS
 
-> **Estado:** vigente · **Depende de:** [RFC-0018](plan/rfc/RFC-0018-escritorios-linux.md) · **Revisado:** `99a44b4`
+> **Estado:** vigente · **Depende de:** [RFC-0018](plan/rfc/RFC-0018-escritorios-linux.md) · **Revisado:** `c60afd4`
 
-Fecha de certificación: **2026-11-16**
+Primera certificación de esta vía: **2026-11-16**; desde entonces la cubre el trozo ecosistema de cada suite completa en la CI (Qt6, GTK4, SDL2 y OpenJDK).
 
 ## Resumen ejecutivo
 

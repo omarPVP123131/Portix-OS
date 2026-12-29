@@ -1,6 +1,6 @@
 # Portix OS — Sistema de Build
 
-> **Estado:** vigente · **Depende de:** [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** `99a44b4`
+> **Estado:** vigente · **Depende de:** [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** `c60afd4`
 
 ## Uso
 
@@ -121,14 +121,13 @@ Gentoo se retiraron (en Windows, WSL 2 con la sección Debian/Ubuntu).
 | Archivo (`build/dist/`) | Tamaño aprox. | Formato | Arranque | Uso |
 |---|---|---|---|---|
 | `portix.img` | 2,1 GB (disperso) | MBR + ESP FAT32 + raíz ext2 de 2 GiB | BIOS y UEFI | USB (`dd`), QEMU, disco persistente |
-| `portix.iso` | 126 MB | ISO9660 híbrida, El Torito BIOS + UEFI | BIOS y UEFI | sistema vivo con la raíz en RAM (≥ 256 MB), persistencia opcional, `install` |
-| `portix.vdi` | 80 MB | VirtualBox (disperso), sacado de `portix.img` | BIOS y UEFI | VirtualBox |
-| `portix.vmdk` | 60 MB | VMware (disperso), sacado de `portix.img` | BIOS y UEFI | VMware / QEMU |
-| `kernel.elf` | 11 MB | ELF con tablas de líneas | — | depuración: `addr2line`, `gdb` |
+| `portix.iso` | ~21 MB | ISO9660 híbrida, El Torito BIOS + UEFI | BIOS y UEFI | sistema vivo con la raíz en RAM (≥ 256 MB), persistencia opcional, `install` |
+| `portix.vdi` | — | VirtualBox (disperso), sacado de `portix.img` | BIOS y UEFI | VirtualBox |
+| `portix.vmdk` | — | VMware (disperso), sacado de `portix.img` | BIOS y UEFI | VMware / QEMU |
+| `kernel.elf` | — | ELF con tablas de líneas | — | depuración: `addr2line`, `gdb` |
 
 Hasta 2.0.0 había además `portix-uefi.{img,iso,vdi,vmdk}`, `portix-dual.img`
 y `portix-ventoy-sim.img`: copias o variantes que `portix.img` y `portix.iso`
 ya cubren.
 
-Medido en la build del 2026-11-28. El disco necesario para una build completa
-ronda los 8-9 GB (targets de cargo, raíz ext2 e imágenes).
+La ISO bajó de 132 MB a ~21 MB con T-235…T-239 (una sola copia de la raíz, comprimida con zstd); `portix.img` sale con 2,1 GB dispersos. El disco necesario para una build completa ronda los 8-9 GB (targets de cargo, raíz ext2 e imágenes).

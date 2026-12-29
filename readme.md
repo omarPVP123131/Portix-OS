@@ -9,7 +9,7 @@ Sistema operativo para x86-64 escrito desde cero en Rust `no_std`. No deriva de 
 tiene cargador, núcleo y espacio de usuario propios. Ejecuta programas de Linux sin modificar
 (GNU bash, nano, gcc, Qt6, GTK4, SDL2, Java) mediante una capa que traduce la ABI de Linux.
 
-**Autor:** Omar Palomares Velasco · **Versión publicada:** v2.1.1 (experimental) · **En desarrollo:** 2.2.0 (preversión 2.2.0-alpha.2)
+**Autor:** Omar Palomares Velasco · **Versión publicada:** v2.1.1 (experimental) · **En desarrollo:** 2.2.0 (preversión 2.2.0-alpha.19)
 
 ## Hacia dónde va
 
@@ -76,8 +76,8 @@ si no hay disco de persistencia.
 | Arranque BIOS y UEFI, memoria con COW, procesos e hilos SMP, VFS (ext2, FAT32, ramfs, tmpfs) | Funciona |
 | Programas de Linux (glibc de Debian 13): bash, coreutils, gcc, Qt6, GTK4, SDL2, OpenJDK | Funciona; llamadas al sistema cubiertas en [`docs/ABI_SYSCALLS.md`](docs/ABI_SYSCALLS.md) |
 | Red: DHCP, DNS, IPv4/IPv6, TCP/UDP, TLS 1.3; `pkg` con firmas de Debian | Funciona |
-| Escritorio | Hay dos (el del núcleo y `portix-wm`); se unifican en uno (RFC-0015) |
-| Aislamiento de programas, protecciones del procesador, núcleo sin pánicos | No todavía (etapas A–C) |
+| Escritorio | `portix-wm` desde el arranque (T-112); la consola de texto del núcleo queda detrás (Ctrl+Alt+F2) |
+| Aislamiento de programas, protecciones del procesador, núcleo sin pánicos | No todavía (etapas B–C; la A cerró los agujeros de privilegio) |
 | Hardware físico | Sin probar de forma sistemática (etapa F) |
 
 ## Estado ahora
@@ -87,62 +87,8 @@ si no hay disco de persistencia.
   [52423197424](https://github.com/omarPVP123131/Portix-OS/actions/runs/52423197424) (`6de31c4`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/check_state.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** la 2.2.0-alpha.19 (certificada con 3297), la primera que la CI publica sola: el
-  teclado español y latinoamericano, con teclas muertas, elegido en la barra de `portix-wm` y recordado
-  al reiniciar (T-229), y la etapa R en `fs/`, `net/`, `portix-rt` y `portix-wm` (T-264, T-265, T-267
-  y T-268). Antes, la 2.2.0-alpha.18 (certificada con 3293). Empieza la etapa R (RFC-0026): `process/`,
-  `syscall/`, `mem/`, `arch/`, `boot/` y `drivers/` tienen los nombres en inglés y ningún fichero de más
-  de 800 líneas, sin cambiar lo que hacen (T-261, T-076, T-262 y T-263), y un comprobador impide que
-  vuelvan los nombres en español o crezcan los ficheros gigantes (T-259 y T-260). El escritorio se abre
-  al arrancar y Ctrl+Alt+F1/F2 cambian entre el escritorio y la consola (T-112); la Terminal es un
-  terminal de verdad y el menú tiene «Consola de recuperación» e «Instalar en un disco» (T-111).
-  Antes, la 2.2.0-alpha.17 (certificada con 3185). La ISO vuelve a ejecutar programas: desde la
-  alpha.14 la primera orden externa desbordaba la pila de núcleo del proceso al descomprimir la raíz
-  (T-244); la CI pasa ahora la suite rápida arrancando desde la ISO y sin ella no hay release (T-245),
-  el runner corta la pasada si el núcleo se para (T-246) y las pilas de núcleo tienen página de
-  guarda (T-251). `/bin/init` corre como pid 1 y recoge a los huérfanos (T-166). Antes,
-  `// SAFETY:` en cada `unsafe` de `syscall/` y `mem/` (T-224, 2.2.0-alpha.16, certificado
-  con 3183): clippy lo exige ya en los dos, la deuda del núcleo baja de 988 a 673 bloques, las
-  estructuras que se copian al usuario no pueden llevar relleno sin inicializar (`mem::plain`) y
-  justificar cada `unsafe` destapó diez errores, entre ellos que `mremap` con un hueco en el origen
-  paraba el núcleo (T-243). Antes, el fuzzer de syscalls (T-225, 2.2.0-alpha.15, certificado con 3183): hilos que llaman al núcleo con
-  argumentos al azar mientras otro desmapea, 5 minutos en cada suite completa y 60 cada noche, y cada
-  parada con la semilla que la reproduce. Sus primeros hallazgos, arreglados: `mincore` (T-240) y
-  los sockets y `fallocate` (T-241) reservaban en el núcleo la longitud que pidiera el programa;
-  y la prueba de este último destapó que `realloc` llevaba mal las cuentas del montón (T-242).
-  Antes, la raíz de la ISO comprimida con zstd (T-239, 2.2.0-alpha.14, certificado con 3183):
-  el núcleo la descomprime por trozos con su propio decodificador, la ISO baja de 50 a 21 MB y arranca
-  hasta PID 1 en la mitad de tiempo en BIOS (de 3,9 a 2,0 s en QEMU). Antes, `install` por piezas y probado en la CI (T-238, 2.2.0-alpha.13, certificado con 3183):
-  la zona de arranque se compone con piezas de la raíz (el núcleo una vez, −4,8 MB), la ISO baja de 56 a
-  50 MB y la CI instala desde la ISO y arranca el disco en BIOS y en UEFI. Antes, una sola copia de la raíz en la ISO (T-236, 2.2.0-alpha.12, certificado con 3183):
-  stage2 lee la raíz de dentro de la FAT de UEFI y la ISO baja de 100 a 56 MB. Antes, los conversores de glibc al mínimo (T-237, 2.2.0-alpha.11, certificado con 3183):
-  la raíz lleva 8 de los 253 conversores `gconv` (−7,9 MB) y la ISO baja de 117 a 100 MB; `iconv` a
-  UTF-16 y a ISO-8859-1 sigue funcionando y el resto vuelve con `pkg deb-add libc6`. Antes, `chdir` y la ruta vacía con el errno de Linux (T-180, 2.2.0-alpha.10, certificado
-  con 3179): `chdir` distingue `ENOENT` de `ENOTDIR`, la ruta vacía da `ENOENT` en todas las
-  llamadas y el directorio actual admite 256 bytes. Antes, las reglas de C medidas y la ISO 14 MiB más pequeña (T-217 y T-235, 2.2.0-alpha.9,
-  certificado con 3178): `scripts/c_rules.py` da cada fallo de C con `fichero:línea` (los 8 que
-  encontró, arreglados), y la FAT de UEFI de la ISO ya no lleva 16 MB de ceros. Antes, lo que no corre en la CI, fuera (T-222, 2.2.0-alpha.8, certificado con 3178): un
-  comprobador en `check_repo.py` falla con un `.rs` que ningún `mod` declara o un guion que nada
-  ejecuta; se borraron 162 ficheros (sondas de tickets cerrados, la libc y las apps C viejas, las
-  cadenas de Windows) y las pruebas de `exit_status.rs` pasaron a la CI. Antes, `bind` como Linux (T-223 y T-188, 2.2.0-alpha.7, certificado con 3178): el de AF_UNIX
-  resuelve la ruta contra el directorio actual, da `EADDRINUSE` si la ruta ya existe, `EACCES` sin
-  permiso en el directorio, aplica la umask y falla si el nodo no se crea; TCP y UDP dan `EADDRINUSE`
-  con el puerto ocupado y SO_REUSEADDR se guarda de verdad. Antes, las pruebas que fallaban a veces por tiempo (T-221, 2.2.0-alpha.6, certificado con 3175):
-  la 4934 esperaba que la carga media se moviera una centésima con una sola muestra, y el bench de
-  T-011 comparaba un único número; las sondas de 4965 y 4979, que se vieron colgadas, dicen ahora
-  dónde se paran. Antes, la suite rápida ring3 fallaba en cada push por la TEST 2772, que chocaba con el fichero
-  que `pvi --test` deja en `/tmp` como root; ahora usa el suyo (T-233, 2.2.0-alpha.5, certificado con 3175).
-  Antes, la línea base con KVM, que ya termina en la CI (T-220, 2.2.0-alpha.4):
-  se colgaba una hora porque `px-banco` se descargaba sin permiso de ejecución; ahora publica Portix,
-  Alpine y Debian en cada suite completa, y un fallo sale como error, no como verde. Antes, el nightly
-  de Rust fijado en `rust-toolchain.toml` (T-219, 2.2.0-alpha.3). Antes, DOOM de Debian dentro de `portix-wm` (T-226, 2.2.0-alpha.2): se
-  instala dentro con `pkg deb-add` y se juega desde el sexto icono ([cómo](#doom)). Antes, las preversiones (T-232). Cada ticket que cierra con la suite completa en verde sube
-  `2.2.0-alpha.N` (`uname -r`, banner, `/etc/os-release`), y su tag publica una pre-release de
-  GitHub con la ISO y las demás imágenes para probarla (T-232, certificado con 3175). La 2.2.0 final sigue esperando a que se
-  cierren las etapas 0 y A ([`docs/VERSIONADO.md`](docs/VERSIONADO.md)).
-  Antes, todo el C que compila el repo con `-Wall -Wextra -Werror` (T-216, certificado con 3175).
-- **En curso:** cerrar lo que preocupa antes del escritorio:
-  `// SAFETY:` en `syscall/` y `mem/` (T-224) y `/bin/init` de verdad (T-166). Después, `portix-wm` pulido (fuente, tema, teclado en español).
+- **Lo último:** la 2.2.0-alpha.19 (certificada en verde en su día): el teclado en español y latinoamericano con teclas muertas, elegido en la barra de `portix-wm` y recordado al reiniciar (T-229), y la etapa R, que dejó el código sin nombres en español y sin ficheros gigantes (T-264…T-268, T-271…T-273, T-280…T-289). Después, sin subir la preversión, el cierre de la etapa A certificó 3335/3335/0 (T-152, T-156, T-253 y T-091) y el pulido visual del escritorio con su galería real a 1920×1080 dejó la web con capturas de hoy (T-297). El detalle versión a versión está en [`CHANGELOG.md`](CHANGELOG.md).
+- **En curso:** la etapa 0 sigue abierta solo por los tres fallos intermitentes bajo CI/TCG (T-274, T-275 y T-277, en «Listo»); la limpieza documental y de código está cerrada y la etapa A también. Siguen la etapa B (núcleo sin paradas, RFC-0006) y el producto (escritorio único y kit de apps, RFC-0015 y RFC-0027), según el [plan maestro](docs/plan/PLAN_MAESTRO.md).
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

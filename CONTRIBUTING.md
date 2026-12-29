@@ -1,6 +1,6 @@
 # Contribuir a Portix OS
 
-> **Estado:** vigente · **Depende de:** [RFC-0001](docs/plan/rfc/RFC-0001-gobierno.md), [RFC-0024](docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** `99a44b4`
+> **Estado:** vigente · **Depende de:** [RFC-0001](docs/plan/rfc/RFC-0001-gobierno.md), [RFC-0024](docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** `c60afd4`
 
 Portix es un kernel x86_64 escrito en Rust freestanding — sin libc, sin Linux, sin abstracciones innecesarias.
 Contribuir aquí significa trabajar directamente sobre el hardware: bootloaders en ASM, drivers en Rust `no_std`, gestión de memoria manual.

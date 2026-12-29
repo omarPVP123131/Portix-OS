@@ -1,6 +1,6 @@
 # Portix OS — Gestión de memoria
 
-> **Estado:** vigente · **Depende de:** [RFC-0006](plan/rfc/RFC-0006-sin-paradas.md), [RFC-0008](plan/rfc/RFC-0008-objetos-y-concurrencia.md) · **Revisado:** `c27f1b9`
+> **Estado:** vigente · **Depende de:** [RFC-0006](plan/rfc/RFC-0006-sin-paradas.md), [RFC-0008](plan/rfc/RFC-0008-objetos-y-concurrencia.md) · **Revisado:** `c60afd4`
 
 Describe cómo está hecha la memoria hoy. Lo que se va a cambiar y por qué lo deciden RFC-0006
 (copias de usuario que no paran el núcleo, montón falible) y RFC-0008 (objetos, cerrojo por VMA y
@@ -32,7 +32,7 @@ El `stage2` de BIOS escribe las entradas E820 directamente en este formato.
 |---|---|---|
 | `0x0`–`0x200000` | IVT, BDA, `stage2`, tablas de arranque, trampolín SMP | `ZONAS_IDENTIDAD_RESERVADAS` |
 | desde `0x200000` | imagen del núcleo | `KERNEL_PHYS_BASE` |
-| `0x600000` | `PortixBootInfo` | — |
+| `0xE00000` (14 MiB; si está ocupada, otro bloque bajo 16 MiB) | `PortixBootInfo` | — |
 | `0x1000000`–`0x5000000` (64 MiB) | montículo del núcleo | `HEAP_PHYS_START`, `HEAP_SIZE` |
 | `0x5000000`–`0x5300000` (3 MiB) | back buffer del escritorio | `BACKBUF_PHYS`, `BACKBUF_LEN` |
 | `0x6000000` | raíz en RAM al arrancar desde la ISO (`PXRDISK1`) | ver [`BOOT.md`](BOOT.md) |

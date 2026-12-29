@@ -1,6 +1,6 @@
 # Estándares de código de Portix OS
 
-> **Estado:** vigente · **Depende de:** [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md), [RFC-0006](plan/rfc/RFC-0006-sin-paradas.md) · **Revisado:** `c27f1b9`
+> **Estado:** vigente · **Depende de:** [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md), [RFC-0006](plan/rfc/RFC-0006-sin-paradas.md) · **Revisado:** `c60afd4`
 
 Las **reglas** que se exigen a cada cambio están en [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md),
 con la evidencia de si se cumplen. Este documento las resume y añade la **guía de estilo**, que

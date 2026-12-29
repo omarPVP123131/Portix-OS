@@ -1,6 +1,6 @@
 # Portix OS — Almacenamiento
 
-> **Estado:** vigente · **Depende de:** [RFC-0014](plan/rfc/RFC-0014-version-2-2-0.md), [RFC-0011](plan/rfc/RFC-0011-documentacion.md) · **Revisado:** `1f8a3be`
+> **Estado:** vigente · **Depende de:** [RFC-0014](plan/rfc/RFC-0014-version-2-2-0.md), [RFC-0011](plan/rfc/RFC-0011-documentacion.md) · **Revisado:** `c60afd4`
 
 Escrito desde el código de `1f8a3be` (T-193). Cada afirmación lleva su `fichero:línea`, relativo a
 `kernel/src/`; si una línea se ha movido, el nombre que la acompaña sirve para encontrarla. El

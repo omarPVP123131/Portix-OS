@@ -1,14 +1,13 @@
 # GNU bash, nano y las terminales de Portix
 
-> **Estado:** vigente · **Depende de:** — · **Revisado:** `99a44b4`
+> **Estado:** vigente · **Depende de:** — · **Revisado:** `c60afd4`
 
 Desde v2.0.0 la imagen de disco de Portix trae **GNU bash 5.2.37** y **GNU nano
 8.4** de Debian 13 «trixie», sin modificar, y el sistema tiene una terminal
 real a pantalla completa para usarlos. Este documento explica cómo se usa, qué
 hay dentro de la imagen, cómo se construye y qué límites tiene.
 
-Verificado en QEMU (`-m 512M -smp 2 -vga std`) sobre la imagen `portix.img`
-generada por `scripts/build.py --no-run` el 2026-11-28.
+Verificado en QEMU (`-m 512M -smp 2 -vga std`) sobre la imagen `portix.img`. La sesión que midió los paquetes (§3) fue la de `99a44b4`; la terminal y el teclado se revisaron después con T-112 y T-229.
 
 ---
 
@@ -154,7 +153,7 @@ La CI (`.github/workflows/build.yml`) activa `PORTIX_REQUIRE_BASE=1` y
 
 ## 6. Límites conocidos
 
-- Teclado **US** fijo (no hay selector de distribución).
+- Teclado: distribuciones `us`, `es` y `latam` con teclas muertas, elegidas desde la barra de `portix-wm` y recordadas al reiniciar (T-229).
 - La fuente es ASCII de 8×8 escalada a 8×16: los caracteres fuera de ASCII se
   ven como `?`.
 - En la consola del núcleo: sin scrollback, pestañas ni ratón; una sola sesión

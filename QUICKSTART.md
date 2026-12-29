@@ -1,6 +1,6 @@
 # Guía de inicio rápido — Portix OS
 
-> **Estado:** vigente · **Depende de:** — · **Revisado:** `99a44b4`
+> **Estado:** vigente · **Depende de:** — · **Revisado:** `c60afd4`
 
 Esta guía parte de un clon limpio en Debian o Ubuntu. Para otras plataformas consulta [`PREREQUISITES.md`](PREREQUISITES.md).
 
@@ -78,8 +78,7 @@ python3 scripts/build.py --no-run
 ```
 
 La construcción descarga de `deb.debian.org` el sistema base (GNU bash, nano,
-coreutils, grep, sed, findutils, diffutils, less y sus bibliotecas: 25
-paquetes, ~16 MB de descarga y ~61 MB instalados, firma y SHA-256 verificados) y los instala en la raíz ext2; la caché
+coreutils, grep, sed, findutils, diffutils, less y sus bibliotecas; la lista y las medidas están en [`docs/BASH_Y_TERMINAL.md`](docs/BASH_Y_TERMINAL.md); firma y SHA-256 verificados) y los instala en la raíz ext2; la caché
 queda en `build/cache-base/`. Sin red, o con `--no-base`, la imagen sale sin
 bash (`docs/BASH_Y_TERMINAL.md`).
 
@@ -99,7 +98,7 @@ Los artefactos se escriben en `build/dist/`. El directorio `build/` es generado 
 ¿Prefieres no compilar? Cada [release de GitHub](https://github.com/omarPVP123131/Portix-OS/releases)
 trae estos mismos ficheros (los `.img` comprimidos con xz) y `SHA256SUMS`.
 
-La primera compilación puede tardar varios minutos y descargar paquetes de terceros. Las imágenes actuales ocupan varios gigabytes; reserva espacio suficiente.
+La primera compilación puede tardar varios minutos y descargar paquetes de terceros. La imagen de disco ocupa ~2,1 GB y la ISO ~21 MB; reserva varios GB para la build completa (targets, raíz ext2 e imágenes).
 
 ## 5. Arrancar en QEMU
 

@@ -1,6 +1,6 @@
 # Versionado y releases de Portix OS
 
-> **Estado:** vigente · **Depende de:** [RFC-0003](plan/rfc/RFC-0003-orden-de-trabajo.md) · **Revisado:** `c27f1b9`
+> **Estado:** vigente · **Depende de:** [RFC-0003](plan/rfc/RFC-0003-orden-de-trabajo.md) · **Revisado:** `c60afd4`
 
 Las **reglas** están en [RFC-0003](plan/rfc/RFC-0003-orden-de-trabajo.md): qué significa cada
 número (sección «Versiones») y cómo se publica (sección «Publicación»). Este documento cuenta

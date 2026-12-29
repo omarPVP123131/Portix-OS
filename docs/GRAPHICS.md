@@ -1,6 +1,8 @@
 # Portix OS — Subsistema Gráfico
 
-> **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** `99a44b4`
+> **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** `c60afd4`
+
+El framebuffer de esta página es el del núcleo: lo usan la consola de texto y la pantalla de emergencia. El escritorio completo es `portix-wm`, un programa de Ring 3 que pinta sobre el mismo framebuffer; su interfaz está en [`UI.md`](UI.md) y sus reglas, en [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md). Lo que sigue describe el controlador de framebuffer del núcleo (`kernel/src/graphics/`), no el escritorio.
 
 ## Visión general
 
@@ -116,6 +118,8 @@ Usa `rep movsd` (x86\_64) para velocidad máxima. Soporta BPP 16, 24 y 32.
 ---
 
 ## Sistema de Layout (proporcional)
+
+Geometría heredada del antiguo escritorio del núcleo: la consola de texto no la usa desde T-112 (calcula su rejilla con el tamaño real del framebuffer; ver [`UI.md`](UI.md)).
 
 `Layout` calcula su geometría a partir de `(fw, fh)`, las dimensiones del
 framebuffer. La consola de texto del núcleo (`ui/terminal_r3.rs`, T-112) no la

@@ -1,6 +1,6 @@
 # Glosario del código: de los nombres en español a los nombres en inglés
 
-> **Estado:** vigente · **Depende de:** [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md), [RFC-0026](plan/rfc/RFC-0026-orden-del-codigo.md) · **Revisado:** `a14989d`
+> **Estado:** vigente · **Depende de:** [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md), [RFC-0026](plan/rfc/RFC-0026-orden-del-codigo.md) · **Revisado:** `c60afd4`
 
 Fija cómo se traduce cada término al renombrar el código (RFC-0026, etapa R). Así dos zonas no traducen
 lo mismo de dos formas. Aplica la regla 12 de RFC-0024: **los nombres del código van en inglés**

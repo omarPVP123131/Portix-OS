@@ -1,6 +1,6 @@
 # Portix OS — Prerequisites
 
-> **Estado:** vigente · **Depende de:** — · **Revisado:** `3f5467e`
+> **Estado:** vigente · **Depende de:** — · **Revisado:** `c60afd4`
 
 > Dependencias necesarias para compilar y ejecutar Portix OS.
 >

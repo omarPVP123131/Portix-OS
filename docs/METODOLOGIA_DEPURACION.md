@@ -1,8 +1,8 @@
 # Metodologia de trabajo y depuracion de Portix
 
-> **Estado:** vigente · **Depende de:** [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** `99a44b4`
+> **Estado:** vigente · **Depende de:** [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** `c60afd4`
 
-> Estado al 16-11-2026. Este documento fija COMO se depura y certifica en este
+> Escrito el 2026-11-16, a partir de las sesiones de depuracion de entonces. Fija COMO se depura y certifica en este
 > proyecto para reducir el tiempo de ciclo sin perder rigor. Nacio de la
 > revision de las sesiones de depuracion largas (familia de deadlocks,
 > DEFECTO-24, certificacion del Hito 2): casi todo el tiempo perdido no fue

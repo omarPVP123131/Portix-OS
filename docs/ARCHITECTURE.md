@@ -1,6 +1,6 @@
 # Portix OS — Arquitectura
 
-> **Estado:** vigente · **Depende de:** [RFC-0002](plan/rfc/RFC-0002-identidad-y-promesa.md), [RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md), [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** `c27f1b9`
+> **Estado:** vigente · **Depende de:** [RFC-0002](plan/rfc/RFC-0002-identidad-y-promesa.md), [RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md), [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** `c60afd4`
 
 Describe la arquitectura de hoy a alto nivel, en x86_64 (la única plataforma). Que exista un módulo
 no quiere decir que funcione: lo que falta y en qué orden está en el
@@ -152,7 +152,7 @@ La compatibilidad se valida por programa y versión. No se deduce compatibilidad
 
 ## 10. Seguridad, `unsafe` y errores
 
-La promesa la fija RFC-0002: ningún programa, con o sin privilegios, puede detener el núcleo ni tocar memoria que no sea suya. Hoy no se cumple del todo: la ABI nativa tiene llamadas privilegiadas sin comprobar el usuario (RFC-0004, T-056/T-057), quedan vías de pánico alcanzables (RFC-0006) y faltan protecciones del procesador (RFC-0007).
+La promesa la fija RFC-0002: ningún programa, con o sin privilegios, puede detener el núcleo ni tocar memoria que no sea suya. Hoy no se cumple del todo: la etapa A cerró los agujeros de privilegio en la ABI de Linux (solo root, frontera `strict` por defecto desde T-283; hechos T-056…T-059, T-152, T-153, T-156, T-157, T-253 y T-091), pero el núcleo aún se puede parar desde usuario (RFC-0006, etapa B), faltan las protecciones del procesador (RFC-0007, etapa C) y la concesión por proceso de la ABI nativa (RFC-0004, etapa E).
 
 Rust protege el código seguro, pero el núcleo contiene `unsafe`, ensamblador, MMIO, DMA y punteros de usuario. Las revisiones deben concentrarse en:
 

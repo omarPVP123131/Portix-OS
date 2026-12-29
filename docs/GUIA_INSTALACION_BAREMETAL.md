@@ -1,10 +1,10 @@
-# Arranque en hardware real (bare-metal) — Portix OS 2.1.1
+# Arranque en hardware real (bare-metal)
 
-> **Estado:** vigente · **Depende de:** [RFC-0022](plan/rfc/RFC-0022-hardware-fisico.md) · **Revisado:** `99a44b4`
+> **Estado:** vigente · **Depende de:** [RFC-0022](plan/rfc/RFC-0022-hardware-fisico.md) · **Revisado:** `c60afd4`
 
-> **Versión:** Portix OS 2.1.1 · **Arquitectura:** x86_64 únicamente
-> **Revisada:** 2026-11-28 contra `scripts/build.py`, `scripts/flash_usb.py` y
-> `kernel/src/drivers/`.
+> **Versión:** vale para la 2.1.1 publicada y para las preversiones 2.2.0 en desarrollo · **Arquitectura:** x86_64 únicamente
+> **Revisada:** contra `scripts/build.py`, `scripts/flash_usb.py` y
+> `kernel/src/drivers/`; el procedimiento no ha cambiado con las preversiones.
 >
 > **Estado: EXPERIMENTAL, sin verificar.** Toda la certificación de Portix
 > (la suite completa en la CI con KVM; el último total, en el `CHANGELOG.md`) se hace en **QEMU**. El

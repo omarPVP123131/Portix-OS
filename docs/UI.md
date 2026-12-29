@@ -1,6 +1,6 @@
 # Portix OS — Interfaz de usuario
 
-> **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** `82d2f4e`
+> **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** `c60afd4`
 
 Desde T-112 (2026-12-19) el núcleo **no tiene ventanas ni iconos**. La pantalla tiene dos dueños posibles:
 
@@ -64,4 +64,6 @@ El bucle principal (`main.rs`) lee el teclado PS/2 y la serie, y pinta lo pendie
 
 ## Fuente
 
-Mapa de bits 8×16 en la consola y 8×8 en `portix-wm`, ASCII 32-127. Por eso los textos van sin tildes ni eñes.
+La consola de texto del núcleo usa un mapa de bits 8×16 ASCII (32-127): sus textos van
+sin tildes ni eñes. `portix-wm` usa una fuente TrueType suavizada, con acentos y ñ
+correctos (T-227).

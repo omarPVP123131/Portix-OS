@@ -1,6 +1,6 @@
 # Portix OS — Cadena de Arranque
 
-> **Estado:** vigente · **Depende de:** — · **Revisado:** `99a44b4`
+> **Estado:** vigente · **Depende de:** [RFC-0013](plan/rfc/RFC-0013-rapido-y-medido.md) · **Revisado:** `c60afd4`
 
 ## Visión general
 
@@ -246,9 +246,7 @@ a escribir en el disco de la raíz o en el de persistencia.
 
 ## Problemas conocidos
 
-- **VirtualBox**: el arranque BIOS de la ISO depende de la Boot Information
-  Table; hasta 2.0.0 se probaba sólo en QEMU. Pendiente de confirmar en
-  VirtualBox con la ISO de 2.1.0.
+- **VirtualBox**: con 3,5 GiB de RAM el arranque BIOS fallaba (`#PF` en las tablas ACPI, al final de la RAM baja); arreglado en T-276. El arranque de la ISO en VirtualBox sigue sin confirmar: la CI cubre QEMU, y su configuración de 1 GiB no ejercía ese camino.
 - **Secure Boot**: `BOOTX64.EFI` no está firmado; desactiva Secure Boot.
 - **RAM**: la ISO necesita unos 256 MB (la raíz ocupa ~51 MB en RAM a partir de
   `0x6000000`).

@@ -148,11 +148,14 @@ fn stat_mapped(path: &[u8], len: usize) {
 fn setuid_semantics_user() {
     let euid0 = call0(sys::GETEUID);
     let dropped = if euid0 == 0 {
-        // SAFETY: sin punteros; ids literales.
-        let r = unsafe { call(sys::SETRESUID, 1001, 1001, 1001) };
+        // El gid se baja PRIMERO: tras setresuid ya no hay euid 0
+        // (CAP_SETGID) y setresgid denegaría 1002 con -EPERM, como en
+        // Linux de verdad (la sonda 5039 ya lo advertía).
         // SAFETY: sin punteros; ids literales.
         let g = unsafe { call(sys::SETRESGID, 1002, 1002, 1002) };
-        if r != 0 { r } else { g }
+        // SAFETY: sin punteros; ids literales.
+        let r = unsafe { call(sys::SETRESUID, 1001, 1001, 1001) };
+        if g != 0 { g } else { r }
     } else {
         0
     };

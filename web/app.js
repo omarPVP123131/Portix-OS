@@ -66,7 +66,7 @@
       item.tabIndex = active ? 0 : -1;
     });
     const detail = $('#layer-detail p');
-    if (detail) detail.textContent = layerCopy[button.dataset.layer] || layerCopy.boot;
+    if (detail) { detail.textContent = layerCopy[button.dataset.layer] || layerCopy.boot; const panel = $('#layer-detail'); if (panel) { panel.classList.remove('swap'); void panel.offsetWidth; panel.classList.add('swap'); } }
     if (focus) button.focus();
   };
   layerButtons.forEach((button, index) => {
@@ -181,6 +181,7 @@
   });
 
   const progress = $('#scroll-progress');
+  const siteHeader = $('.site-header');
   const heroVisual = $('.hero-visual');
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let scrollQueued = false;
@@ -188,12 +189,23 @@
     const top = window.scrollY || document.documentElement.scrollTop;
     const max = document.documentElement.scrollHeight - window.innerHeight;
     if (progress) progress.style.transform = `scaleX(${max > 0 ? Math.min(top / max, 1) : 0})`;
+    if (siteHeader) siteHeader.classList.toggle('scrolled', top > 8);
     if (heroVisual) heroVisual.style.setProperty('--parallax', `${!reduceMotion.matches && window.innerWidth > 800 ? Math.min(top * 0.055, 28) : 0}px`);
     scrollQueued = false;
   };
   window.addEventListener('scroll', () => { if (!scrollQueued) { window.requestAnimationFrame(updateScrollEffects); scrollQueued = true; } }, { passive: true });
   window.addEventListener('resize', updateScrollEffects);
   updateScrollEffects();
+  const toTop = document.createElement('button');
+  toTop.type = 'button';
+  toTop.className = 'to-top';
+  toTop.setAttribute('aria-label', 'Volver arriba');
+  toTop.textContent = '\u2191';
+  document.body.append(toTop);
+  toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: reduceMotion.matches ? 'auto' : 'smooth' }));
+  const updateToTop = () => toTop.classList.toggle('visible', (window.scrollY || 0) > 600);
+  window.addEventListener('scroll', updateToTop, { passive: true });
+  updateToTop();
   const year = $('#year');
   if (year) year.textContent = new Date().getFullYear();
 })();

@@ -56,6 +56,12 @@ corrigió: se archivó, y escribir uno nuevo es un ticket.
 | `T019_TRABAJO.md`, `T024_TRABAJO.md` | Notas de trabajo de tickets cerrados |
 | `VERIFICACION_2026-11-02.md` | Verificación de una época anterior |
 
+## Archivado el 2026-12-29 (pasada web)
+
+| Documento | Qué era | Destino de lo vivo |
+|---|---|---|
+| `PORTIX.docx` | Manual progresivo de programación en Word (2025–2026), en `manual/` | Nada: la documentación vigente es la de `docs/` |
+
 ## Reglas
 
 1. Un documento se archiva cuando todo lo que tenía vivo ya está en el plan (RFC-0011). Antes de

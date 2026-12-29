@@ -1,0 +1,4 @@
+Contact: https://github.com/omarPVP123131/Portix-OS/issues
+Expires: 2027-12-28T00:00:00Z
+Preferred-Languages: es
+Canonical: https://omarPVP123131.github.io/Portix-OS/.well-known/security.txt

@@ -1,0 +1,23 @@
+{
+  "name": "Portix OS",
+  "short_name": "Portix OS",
+  "description": "Sistema operativo x86_64 escrito desde cero en Rust.",
+  "lang": "es",
+  "start_url": "/Portix-OS/",
+  "scope": "/Portix-OS/",
+  "display": "standalone",
+  "background_color": "#e3e9ef",
+  "theme_color": "#183fcc",
+  "icons": [
+    {
+      "src": "/Portix-OS/assets/images/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/Portix-OS/assets/images/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

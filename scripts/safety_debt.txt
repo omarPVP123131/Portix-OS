@@ -89,10 +89,8 @@ d37124fef9bb4ac1	kernel/src/arch/smp/idle.rs:111	unsafe {
 2c8003f71bb3d7ed	kernel/src/arch/smp/idle.rs:146	unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
 692437ee30908223	kernel/src/arch/smp/idle.rs:156	unsafe { core::arch::asm!("cli", options(nomem, nostack)); }
 9eb7a71965a5244b	kernel/src/arch/smp/idle.rs:158	unsafe { let c = crate::process::current_raw(); if !c.is_null() { crate::process::schedule
-9c13191c710c6427	kernel/src/arch/smp/idle.rs:164	unsafe {
-692437ee30908223	kernel/src/arch/smp/idle.rs:180	unsafe { core::arch::asm!("cli", options(nomem, nostack)); }
-9eb7a71965a5244b	kernel/src/arch/smp/idle.rs:182	unsafe { let c = crate::process::current_raw(); if !c.is_null() { crate::process::schedule
-fab9493a8355ccad	kernel/src/arch/smp/idle.rs:189	unsafe {
+692437ee30908223	kernel/src/arch/smp/idle.rs:186	unsafe { core::arch::asm!("cli", options(nomem, nostack)); }
+9eb7a71965a5244b	kernel/src/arch/smp/idle.rs:188	unsafe { let c = crate::process::current_raw(); if !c.is_null() { crate::process::schedule
 46db052b58ba519f	kernel/src/arch/smp/ipi.rs:161	unsafe { core::arch::asm!("mov {0}, cr3; mov cr3, {0}", out(reg) _, options(nostack)); }
 6de833be541140ea	kernel/src/arch/smp/ipi.rs:177	let f: fn(usize) -> u64 = unsafe { core::mem::transmute(f) };
 99d5c3a2ed6d22ea	kernel/src/arch/smp/tlb.rs:164	unsafe {

@@ -161,9 +161,15 @@ pub fn go_idle() -> ! {
     if kcr3 != 0 && paging::read_cr3() != kcr3 { paging::write_cr3(kcr3); }
     crate::arch::percpu::set_current_pid(0);
     let top = core::ptr::addr_of!(BSP_IDLE_STACK) as u64 + 65536;
+    // SAFETY: cambio a la pila idle (BSP_IDLE_STACK) con IF=0 ya hecho
+    // arriba; and+sub 8 dejan rsp ≡ 8 (mod 16) como tras un `call` (el
+    // `jmp` no empuja retorno): sin eso, el contexto idle iría corrido 8
+    // y un `movaps` de `publish_reserves` daría #GP. Nunca retorna.
     unsafe {
         core::arch::asm!(
             "mov rsp, {top}",
+            "and rsp, -16",
+            "sub rsp, 8",
             "jmp {f}",
             top = in(reg) top, f = sym bsp_idle_loop,
             options(noreturn)
@@ -186,13 +192,12 @@ pub fn ap_go_idle() -> ! {
     if kcr3 != 0 && paging::read_cr3() != kcr3 { paging::write_cr3(kcr3); }
     crate::arch::percpu::set_current_pid(0);
     let top = n.stack_top.load(Ordering::SeqCst);
+    // SAFETY: cambio a la pila idle del AP (stack_top) con IF=0 ya hecho
+    // arriba; and+sub 8 dejan rsp ≡ 8 (mod 16) como tras un `call` (el
+    // `jmp` no empuja retorno): sin eso, el contexto idle iría corrido 8
+    // y un `movaps` de `publish_reserves` daría #GP en este núcleo al
+    // volver a ocioso tras un proceso (CI #610-#612). Nunca retorna.
     unsafe {
-        // [Fix alineación] Igual que en `go_idle`: el `jmp` no empuja
-        // dirección de retorno, así que se deja rsp ≡ 8 (mod 16) para
-        // simular la entrada tras un `call`. Sin esto, `ap_idle_loop`
-        // corría con la pila corrida 8 y el `movaps` de
-        // `publish_reserves` (vía `rest_point`) daba #GP en este núcleo
-        // en cuanto el AP volvía a ocioso tras un proceso (CI #610-#612).
         core::arch::asm!(
             "mov rsp, {top}",
             "and rsp, -16",

@@ -8,6 +8,13 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 **Última actualización: 2026-12-29.** Camino de la 2.2.0, después de la 2.2.0-alpha.19. Lo que se añade aquí queda **no certificado** con la suite completa: el último total certificado es **3335/3335/0** (run 52423197424, `6de31c4`), con el cierre de la etapa A — credenciales que fallan cerrado, `setuid`/`setgid` de Linux (TEST 5038), los plazos abstime que siguen los saltos de la hora (TEST 5040), el DNS validado con el CSPRNG (TEST 5041) y `gs_invalid: 0` con KVM en AMD — y la deuda de seguridad a 638. El historial de certificaciones anteriores (3332, 3331, 3330, …) está en las entradas de cada versión, más abajo.
 
+**Planificador: la comprobación E3c ya no lee una foto única de `laps_idle` (T-275).** Evidencia en [`docs/evidencias/t275/causa-raiz.md`](docs/evidencias/t275/causa-raiz.md).
+
+- *Antes:* tras `parallel 2 40` con smp on, la suite leía `smp` una sola vez y exigía `laps_idle>=1`; en CI (run 50599613325) leyó `started=1 laps_idle=0` y contó el único fallo del trozo ecosistema (2771/2772).
+- *Causa:* ningún incremento perdido. Durante el cómputo, los ticks de fin de rodaja renuevan la rodaja del hijo en el AP sin pasar por ocioso; al salir el hijo, el padre —despertado por `process_exit` antes del pick de salida— puede ser el sucesor directo (exit switch sin `ap_go_idle`), y la lectura llega justo tras el `serie=` del padre en el BSP, con el AP aún sin volver a ocioso.
+- *Cambio:* la comprobación sondea `smp` hasta que `laps_idle>=1` (plazo 20 s) en vez de leer una foto; el contador del kernel no cambia (sigue contando solo entradas reales a `ap_go_idle`), y una residencia permanente del AP seguiría fallando tras el plazo.
+- *Prueba:* 20 pasadas seguidas de la sección T1 (T-029 + T1 y T-001, mismo orden de arranque que el trozo ecosistema) en verde con el arreglo; un intento arrancó en modo degradado (raíz tomada de otro disco, sin `/bin/init`) y no contó como pasada válida. Detalle en `docs/evidencias/t275/repro/veinte-resumen.txt`.
+
 **Documentación: fuera Mintlify; guía del SDK completa.**
 
 - *Cambio:* retirados `docs/docs.json`, `docs/index.mdx` y `docs/.mintignore`, y con ellos todo el rastro de Mintlify en los documentos vigentes (`web/README.md` ya no lo menciona; la documentación se lee en el repositorio). `check_state.py` y `check_links.py` ya no miran `index.mdx`. La tabla de módulos de `docs/PORTIX_SDK_GUIDE.md` (§3) incluye ahora `portix_rt::allocator` y `portix_rt::mem`, que faltaban.

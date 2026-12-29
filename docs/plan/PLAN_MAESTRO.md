@@ -67,7 +67,7 @@ Aprobada (RFC-0011):
 
 | Etapa | Qué | RFC | Tickets | Estado |
 |---|---|---|---|---|
-| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0013, 0014, 0024, 0025 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148, T-150, T-151, T-154, T-158 … T-167, T-170 … T-175, T-177 … T-193, T-206 … T-211, T-090, T-096, T-214, T-216, T-217, T-218, T-219 … T-225, T-232, T-235 … T-247, T-251, T-254 … T-258, T-274, T-275 y T-277 | en curso: la limpieza documental y de código está cerrada (el detalle, ticket a ticket, está en [`TICKETS.md`](TICKETS.md)); quedan en «Listo» los tres fallos intermitentes bajo CI/TCG (T-274, T-275 y T-277); el escritorio ya se pulió (T-297) y T-182…T-184 pasaron al producto |
+| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0013, 0014, 0024, 0025 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148, T-150, T-151, T-154, T-158 … T-167, T-170 … T-175, T-177 … T-193, T-206 … T-211, T-090, T-096, T-214, T-216, T-217, T-218, T-219 … T-225, T-232, T-235 … T-247, T-251, T-254 … T-258, T-274, T-275 y T-277 | en curso: la limpieza documental y de código está cerrada (el detalle, ticket a ticket, está en [`TICKETS.md`](TICKETS.md)); quedan en «Listo» dos fallos intermitentes bajo CI/TCG (T-274 y T-277; T-275 se cerró sondeando `laps_idle` en la suite); el escritorio ya se pulió (T-297) y T-182…T-184 pasaron al producto |
 | **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso (frontera en `strict` desde T-283), aleatoriedad segura | 0004, 0005, 0007, 0014 | T-056…T-059, T-091, T-152, T-153, T-156, T-157, T-253, T-283 | cerrada con 3335/3335/0 (run 52423197424); T-056 y T-057 adelantados y hechos (excepción aprobada: el agujero de seguridad va tras los bloques 1 y 2 de la etapa 0); hechos T-059 (CSPRNG) y T-058 (personalidad por proceso en `watch`); hecho T-283 (frontera en `strict` por defecto); hechos T-153 (credenciales que fallan cerrado: sin proceso no hay root) y T-157 (`setpriority`/`getpriority` por pid/pgid/uid con cruce uid/euid), TEST 5037; hechos también T-152 (`setuid`/`setgid` de Linux, TEST 5038), T-156 (plazos abstime que siguen los saltos de la hora, TEST 5040), T-253 (DNS con id/puerto del CSPRNG y respuesta validada, TEST 5041) y T-091 (`sysret` confirmado con KVM en AMD: `gs_invalid: 0` en cada suite completa) |
 | **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014, 0024 | T-060…T-066, T-092…T-095, T-101, T-155, T-176, T-215, T-252 | aprobado, en espera |
 | **C. Protecciones** | SMEP/SMAP/UMIP, W^X, guardas, ASLR, línea base honesta | 0007 | T-067…T-072, T-124, T-133, T-147 | aprobado, en espera |
@@ -110,7 +110,7 @@ Aprobada (RFC-0011):
 | [0027](rfc/RFC-0027-sistema-diario.md) | Sistema diario en escritorio: persistencia, kit de apps y hardware reconocible | **Aprobada** | producto |
 | [0028](rfc/RFC-0028-entorno-de-desarrollo.md) | Entorno de desarrollo en Portix: toolchain llave en mano y compatibilidad medida | **Aprobada** | producto |
 
-**Tickets:** 254 en [`TICKETS.md`](TICKETS.md): 151 hechos, 14 listos, 86 en espera de su etapa,
+**Tickets:** 254 en [`TICKETS.md`](TICKETS.md): 152 hechos, 13 listos, 86 en espera de su etapa,
 3 del usuario y ninguno bloqueado (las 28 RFC están aprobadas).
 
 ## 5. Decisiones

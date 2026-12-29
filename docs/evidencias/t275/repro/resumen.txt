@@ -1,0 +1,19 @@
+### PASADA 1 20:37:29
+rc=1
+### PASADA 2 20:43:59
+rc=1
+### PASADA 3 20:49:19
+rc=1
+### PASADA 4 20:54:34
+rc=1
+### PASADA 5 20:59:52
+rc=1
+NOTA (corrección): las pasadas 1-5 con --only "Real HTTP" NO ejecutaron el bloque E3c:
+ese bloque vive en la sección «T1 y T-001» (suite_packages.py:216), omitida en esas
+pasadas (0 líneas E3c en los logs; los 3 FAIL eran artefactos del cierre --only).
+Reproducción válida: --only "T1 y T-001".
+PASADA T1-1 (2026-12-29 21:06): colgada en el arranque >25 min (stdout buffereado, 0 bytes).
+QMP: CPU0 girando en bucle cerrado en acquire_vfs_read (RIP ffffffff8030c722, IF=0, registros
+idénticos a 3 s de distancia); log serie cortado tras "[GRANT] pid 3 input..." (netdrv relanzado).
+Evidencia: cuelgue-arranque-1.log. Abortada por PIDs 9418/9431. Es un cuelgue de arranque
+distinto del fallo laps_idle=0 de T-275 (que ni llegó a ejecutarse en esta pasada).

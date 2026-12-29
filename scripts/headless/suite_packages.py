@@ -250,11 +250,31 @@ class PackageSuiteMixin:
             self.results[lab] = okc; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] (cpus={cpus})" if okc else f"  {RED}✗{RESET} {lab:42} [FAIL] (cpus={cpus})")
             self.execute_and_verify("smp", "started=", "T-025 E3c: el AP contabiliza procesos arrancados desde su bucle ocioso", timeout=5.0)
             if self._section_active():
-                with self.log_lock: tro = self.log[idx_p1:]
-                m = _re.search(r"core1: started=(\d+) laps_idle=(\d+)", tro)
+                # [T-275] Una sola foto engaña: al salir el hijo en el AP, su CPU
+                # puede conmutar directo a otro proceso listo (el padre recién
+                # despertado por process_exit) sin pasar por el bucle ocioso, y
+                # la lectura llega justo tras el `serie=` del padre en el BSP.
+                # laps_idle vale 0 en esa foto (en CI: started=1 laps_idle=0)
+                # aunque el AP vuelve a ocioso enseguida al no quedar nada
+                # listo. Se sondea el contador hasta que se mueva (20 s): una
+                # residencia permanente del AP seguiría fallando al cumplirse.
                 lab = "T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0)"
-                oka = m is not None and int(m.group(1)) >= 1 and int(m.group(2)) >= 1
-                self.results[lab] = oka; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] ({m.group(0) if m else '?'})" if oka else f"  {RED}✗{RESET} {lab:42} [FAIL] ({m.group(0) if m else '?'})")
+                oka = False; detail = "?"; n_lect = 0
+                deadline = time.monotonic() + 20.0
+                while time.monotonic() < deadline:
+                    n_lect += 1
+                    idx_lect = self.get_log_len()
+                    self.send_command("smp")
+                    ok_pat, _ = self.wait_for_pattern("core1: started=", start_idx=idx_lect, timeout=3.0)
+                    if not ok_pat: continue
+                    with self.log_lock: tro = self.log[idx_lect:]
+                    m = _re.search(r"core1: started=(\d+) laps_idle=(\d+)", tro)
+                    if m:
+                        detail = m.group(0) + (f" (lectura {n_lect})" if n_lect > 1 else "")
+                        if int(m.group(1)) >= 1 and int(m.group(2)) >= 1:
+                            oka = True; break
+                    time.sleep(0.5)
+                self.results[lab] = oka; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] ({detail})" if oka else f"  {RED}✗{RESET} {lab:42} [FAIL] ({detail})")
             self.execute_and_verify("run forkargs", "[WAIT-STATUS-POSIX-OK]", "T-025 E3c: fork+execve+waitpid con smp on (hijos en cualquier nucleo, estado POSIX correcto)", timeout=30.0)
             self.execute_and_verify("smp off", "[SMP] scheduling_in_ap=off", "T-025 E3c: `smp off` vuelve a planificar solo en el BSP", timeout=5.0)
             if getattr(self, "smp_on_global", False):

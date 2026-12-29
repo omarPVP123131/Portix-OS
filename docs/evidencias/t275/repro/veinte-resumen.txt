@@ -1,0 +1,24 @@
+pasada 1 (intento 1):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=19 laps_idle=18) | otros_fail=2
+pasada 2 (intento 2):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=19 laps_idle=18) | otros_fail=0
+pasada 3 (intento 3):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=16 laps_idle=15) | otros_fail=0
+pasada 4 (intento 4):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=17 laps_idle=16) | otros_fail=2
+pasada 5 (intento 5):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=12 laps_idle=11) | otros_fail=4
+pasada 6 (intento 6):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=17 laps_idle=16) | otros_fail=0
+pasada 7 (intento 7):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=17 laps_idle=16) | otros_fail=2
+pasada 8 (intento 8):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=16 laps_idle=15) | otros_fail=0
+pasada 9 (intento 9):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=14 laps_idle=13) | otros_fail=0
+intento 10: E3c EN FAIL -> PARO:   ✗ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [FAIL] (core1: started=0 laps_idle=0 (lectura 37)) | otros_fail=42
+FIN ok=9 intentos=10
+NOTA intento 10: invitado en MODO DEGRADADO (raiz ext2 tomada de /dev/sdb1, sin /bin/init; started=0). Pasada invalida para T-275, no cuenta. Se reanuda con criterio refinado.
+pasada 10 (intento 11):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=14 laps_idle=13) | otros_fail=0
+pasada 11 (intento 12):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=13 laps_idle=12) | otros_fail=0
+pasada 12 (intento 13):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=15 laps_idle=14) | otros_fail=0
+pasada 13 (intento 14):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=19 laps_idle=18) | otros_fail=0
+pasada 14 (intento 15):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=14 laps_idle=13) | otros_fail=2
+pasada 15 (intento 16):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=10 laps_idle=9) | otros_fail=4
+pasada 16 (intento 17):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=13 laps_idle=12) | otros_fail=0
+pasada 17 (intento 18):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=19 laps_idle=18) | otros_fail=2
+pasada 18 (intento 19):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=17 laps_idle=16) | otros_fail=0
+pasada 19 (intento 20):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=14 laps_idle=13) | otros_fail=0
+pasada 20 (intento 21):   ✓ T-025 E3c: el AP 1 arranco >= 1 proceso y volvio a su bucle ocioso >= 1 vez (contadores reales, no 0) [PASS] (core1: started=17 laps_idle=16) | otros_fail=0
+FIN ok=20 intentos=21

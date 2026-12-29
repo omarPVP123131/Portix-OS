@@ -868,3 +868,20 @@ html { scrollbar-color: var(--line-light) var(--bg-deep); scrollbar-width: thin;
   .footer-brand p { max-width: 38ch; }
   .footer-links a { overflow-wrap: anywhere; }
 }
+
+/* Cuarta pasada móvil: hero proporcionado en pantallas anchas, widgets y evidencia con presencia */
+@media (max-width: 800px) {
+  .hero h1 { font-size: clamp(3.5rem, 13vw, 4.9rem); }
+  .hero-intro { font-size: 18px; line-height: 1.6; }
+  .hero-actions { margin-top: 32px; }
+  .hero-actions .button { min-height: 54px; }
+  .hero-specs { padding: 16px 18px; }
+  .layer-list { gap: 12px; }
+  .layer { padding: 18px; }
+  .layer-detail { margin-top: 4px; padding: 20px; }
+  .layer-detail p { font-size: 20px; }
+  .evidence-feature { gap: 24px; }
+  .feature-shot { border-radius: 14px; box-shadow: var(--shadow); }
+  .feature-chip { font-size: 11px; padding: 8px 12px; }
+  .status-panel > div { padding: 22px 0; }
+}

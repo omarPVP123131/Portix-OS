@@ -85,6 +85,7 @@ cargo build --release -p mi_aplicacion   # nightly de rust-toolchain.toml; .carg
 | Módulo | Qué ofrece |
 |---|---|
 | `portix_rt::io` | macros `print!`, `println!`, `eprint!`, `eprintln!` (fd 1 y 2) |
+| `portix_rt::allocator` | asignador global de Ring 3 (`PortixAllocator`): arena que crece con `brk` en trozos de 64 KiB, clases de tamaño de 16 B a 32 KiB con listas libres y reutilización al liberar |
 | `portix_rt::fs` | `open`, `read`, `write`, `stat`, `fstat`, `mkdir`, `rmdir`, `unlink`, `chdir`, `getcwd`, `pipe`, `dup`, `fcntl`, `truncate` |
 | `portix_rt::process` | `fork`, `waitpid` (+ `wifexited`/`wexitstatus`…), `exit`, `getpid`, `getppid`, `uname`, `sleep`, `uptime` |
 | `portix_rt::env` | `getenv`, `environ` |
@@ -93,6 +94,7 @@ cargo build --release -p mi_aplicacion   # nightly de rust-toolchain.toml; .carg
 | `portix_rt::ipc` | mensajes del núcleo entre procesos: `send_message`, `recv_message`, `try_recv_message` (`KernelMessage`: pid de origen y destino, tipo y 40 bytes de datos) |
 | `portix_rt::gfx` | utilidades de framebuffer, `get_mouse`, `poll_key` |
 | `portix_rt::lkm` | `init_module`, `delete_module`, `query_module` |
+| `portix_rt::mem` | `memcpy`, `memset`, `memmove`, `memcmp` y `strlen` (símbolos C del runtime que enlaza el código de usuario) |
 | `portix_rt::syscall` | llamadas al sistema en crudo (`sys_*`), p. ej. `sys_sysinfo(&mut SysInfo)` |
 | `portix_rt::PORTIX_VERSION` | `"2.2.0-alpha.19"` |
 

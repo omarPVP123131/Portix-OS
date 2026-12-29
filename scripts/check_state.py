@@ -5,7 +5,7 @@
 curso y el último total certificado. Esta comprobación falla si:
 
 - la versión del código (`kernel/src/version.rs`) no es la publicada ni la de desarrollo;
-- `readme.md`, `ROADMAP.md` o `docs/index.mdx` declaran otra versión o etapa;
+- `readme.md` o `ROADMAP.md` declaran otra versión o etapa;
 - `readme.md` no cita el último total certificado y su run en «Estado ahora»;
 - la cabecera de `[Sin publicar]` del CHANGELOG no cita el último total certificado y su run;
 - un documento vigente escribe un total «NNNN/NNNN» distinto del certificado. Las excepciones son
@@ -54,7 +54,7 @@ def load(root: Path = ROOT) -> dict:
 def current(root: Path) -> list[Path]:
     fs = [root / n for n in ("readme.md", "ROADMAP.md", "QUICKSTART.md", "CONTRIBUTING.md",
                              "PREREQUISITES.md", "CHANGELOG.md")]
-    fs += sorted((root / "docs").glob("*.md")) + [root / "docs" / "index.mdx"]
+    fs += sorted((root / "docs").glob("*.md"))
     fs += sorted((root / "docs" / "plan").rglob("*.md"))
     return [f for f in fs if f.is_file()]
 
@@ -97,9 +97,6 @@ def check(root: Path = ROOT) -> list[str]:
                 f"**etapa en curso:** {stage} "):
         if txt not in roadmap:
             errors.append(f"ROADMAP.md: falta «{txt.strip()}»")
-    index = read("docs/index.mdx")
-    if f"publicada es la **{pub}**" not in index or f"la **{dev}** está en desarrollo" not in index:
-        errors.append(f"docs/index.mdx: no dice publicada {pub} y en desarrollo {dev}")
 
     plan = read("docs/plan/PLAN_MAESTRO.md")
     rows = re.findall(r"^\| \*\*([0A-F])\. [^|]*\|.*\| ([^|]*) \|$", plan, re.M)

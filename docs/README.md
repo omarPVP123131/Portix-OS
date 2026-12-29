@@ -2,9 +2,9 @@
 
 > **Estado:** vigente · **Depende de:** [RFC-0011](plan/rfc/RFC-0011-documentacion.md) · **Revisado:** `2cc25e3`
 
-Índice de esta carpeta para leerla en GitHub. En el sitio web manda
-[`index.mdx`](index.mdx) (configuración en [`docs.json`](docs.json)); este
-índice no se publica allí. Los documentos de la raíz del repositorio
+Índice de esta carpeta para leerla en GitHub; es el punto de entrada a la
+documentación del proyecto, que se lee en el repositorio (sin sitio
+publicado aparte desde 2026-12-29). Los documentos de la raíz del repositorio
 ([`readme.md`](../readme.md), [`QUICKSTART.md`](../QUICKSTART.md),
 [`ROADMAP.md`](../ROADMAP.md), [`CHANGELOG.md`](../CHANGELOG.md),
 [`CONTRIBUTING.md`](../CONTRIBUTING.md), [`PREREQUISITES.md`](../PREREQUISITES.md))

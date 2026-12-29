@@ -8,6 +8,11 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 **Última actualización: 2026-12-29.** Camino de la 2.2.0, después de la 2.2.0-alpha.19. Lo que se añade aquí queda **no certificado** con la suite completa: el último total certificado es **3335/3335/0** (run 52423197424, `6de31c4`), con el cierre de la etapa A — credenciales que fallan cerrado, `setuid`/`setgid` de Linux (TEST 5038), los plazos abstime que siguen los saltos de la hora (TEST 5040), el DNS validado con el CSPRNG (TEST 5041) y `gs_invalid: 0` con KVM en AMD — y la deuda de seguridad a 638. El historial de certificaciones anteriores (3332, 3331, 3330, …) está en las entradas de cada versión, más abajo.
 
+**Documentación: fuera Mintlify; guía del SDK completa.**
+
+- *Cambio:* retirados `docs/docs.json`, `docs/index.mdx` y `docs/.mintignore`, y con ellos todo el rastro de Mintlify en los documentos vigentes (`web/README.md` ya no lo menciona; la documentación se lee en el repositorio). `check_state.py` y `check_links.py` ya no miran `index.mdx`. La tabla de módulos de `docs/PORTIX_SDK_GUIDE.md` (§3) incluye ahora `portix_rt::allocator` y `portix_rt::mem`, que faltaban.
+- *Prueba:* `check_state.py`, `check_semantics.py`, `check_changelog.py`, `check_links.py`, `plan_board.py --check`, `check_no_substrate.py` y `check_repo.py` pasan tras el cambio.
+
 **Escritorio: pulido visual de `portix-wm` y galería real a 1920×1080 para la web (T-297).** Evidencia en [`docs/evidencias/t297/`](docs/evidencias/t297/).
 - *Antes:* iconos de letras («FL/TX»), botones decorativos de semáforo a la izquierda de la barra de título, fondo con tarjeta central y marca, y pestañas truncadas a media palabra; la foto de la web era de la 0.7.5.
 - *Cambio:* pictogramas de 48×44 con etiquetas con sombra sobre la retícula de clic que ya había; minimizar, maximizar y cerrar a la derecha de la barra (cerrar en rojo solo en la ventana activa), título a la izquierda con «…»; fondo relativo al tamaño del framebuffer, sin tarjeta ni marca; el reloj junto al botón de teclado; botón de inicio «P» (antes «PX»); `TAB_RESERVED` de 440 a 272 para que quepan tres pestañas sin cortar palabras. Lo que se dibuja y lo que se pulsa coinciden (`window.rs` y `window_logic.rs`).

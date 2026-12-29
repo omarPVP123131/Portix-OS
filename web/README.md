@@ -34,13 +34,13 @@ Edita los HTML de aquí y haz push: no hay build que regenerar. Si algún día l
 web se genera desde fuentes, este README deberá describir ese proceso y esta
 carpeta podría pasar a ser solo la salida.
 
-## Mintlify
+## Documentación
 
-El subdominio `omar-pvp-123131.mintlify.site` sirve hoy la plantilla inicial
-de Mintlify, no estos documentos: falta fijar el directorio de contenido en
-`docs/` en el panel de Mintlify (el `docs.json` vive en `docs/`). Hasta
-entonces, los enlaces «Docs» de la web apuntan a `docs/` en GitHub. La
-documentación en sí no cambia: es la misma carpeta `docs/` del repo.
+La documentación vive en `docs/` del repositorio y se lee en GitHub; los
+enlaces «Docs» de la web apuntan ahí. El sitio de Mintlify se retiró el
+2026-12-29: ya no hay configuración de Mintlify en el repo (`docs.json`,
+`index.mdx` y `.mintignore` eliminados) ni publicación aparte de la web
+oficial de esta carpeta.
 
 Las capturas originales están en `docs/evidencias/t297/`; las de `images/`
 son derivadas optimizadas de evidencia anterior (t227 y escritorio).

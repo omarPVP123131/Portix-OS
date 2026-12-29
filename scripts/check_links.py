@@ -19,7 +19,6 @@ DOCUMENTS = [
     ROOT / "CONTRIBUTING.md",
     ROOT / "PREREQUISITES.md",
     *sorted((ROOT / "docs").glob("*.md")),
-    ROOT / "docs" / "index.mdx",
     ROOT / "docs" / "historico" / "README.md",
     *sorted((ROOT / "docs" / "plan").rglob("*.md")),
 ]

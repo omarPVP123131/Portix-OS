@@ -1,7 +1,0 @@
-# No se publica en Mintlify (se lee en GitHub). La navegación publicada está en docs.json.
-# El sitio publica solo documentación vigente, el plan maestro y las RFC (T-053, RFC-0011).
-historico/
-evidencias/
-PENDING_TESTS_TEST_POSIX.md
-# El índice de esta carpeta para GitHub no se publica: en el sitio manda index.mdx.
-README.md

@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_state as v  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-COPY = ["readme.md", "ROADMAP.md", "CHANGELOG.md", "docs/index.mdx", "docs/estado.json",
+COPY = ["readme.md", "ROADMAP.md", "CHANGELOG.md", "docs/estado.json",
           "docs/plan/PLAN_MAESTRO.md", "kernel/src/version.rs", "docs/BUILD.md"]
 
 

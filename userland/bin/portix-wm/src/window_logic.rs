@@ -151,30 +151,30 @@ impl WindowState {
             && Rect::new(self.x, self.y + TITLE_BAR, self.width, self.height - TITLE_BAR).contains(px, py)
     }
 
-    /// Botón de la izquierda de la barra, entre `x0` y `x1` px desde el borde.
-    fn button(&self, x0: usize, x1: usize, px: usize, py: usize) -> bool {
-        self.visible && px >= self.x + x0 && px < self.x + x1 && py >= self.y + 6 && py < self.y + 22
-    }
-
-    /// Círculo rojo de la izquierda o [X] de la derecha.
-    pub fn on_close(&self, px: usize, py: usize) -> bool {
-        let right_x = self.visible
-            && self.width >= 26
-            && px >= self.x + self.width - 26
-            && px < self.x + self.width - 4
+    /// Botón de la barra de título desde la derecha: `from_right` px desde el
+    /// borde derecho, 26 × 20 en y+4..y+24 (lo que dibuja window.rs, T-297).
+    fn title_button(&self, from_right: usize, px: usize, py: usize) -> bool {
+        self.visible
+            && self.width >= 112
+            && px >= self.x + self.width - from_right
+            && px < self.x + self.width - from_right + 26
             && py >= self.y + 4
-            && py < self.y + 24;
-        self.button(8, 24, px, py) || right_x
+            && py < self.y + 24
     }
 
-    /// Círculo amarillo (centro en x + 30).
-    pub fn on_minimize(&self, px: usize, py: usize) -> bool {
-        self.button(24, 38, px, py) && !self.on_close(px, py)
+    /// Botón de cerrar: el de la derecha del todo (antes también el círculo rojo).
+    pub fn on_close(&self, px: usize, py: usize) -> bool {
+        self.title_button(34, px, py)
     }
 
-    /// Círculo verde (centro en x + 44).
+    /// Botón de maximizar: el del medio.
     pub fn on_maximize(&self, px: usize, py: usize) -> bool {
-        self.button(38, 52, px, py) && !self.on_close(px, py)
+        self.title_button(62, px, py)
+    }
+
+    /// Botón de minimizar: el tercero desde la derecha.
+    pub fn on_minimize(&self, px: usize, py: usize) -> bool {
+        self.title_button(90, px, py)
     }
 
     pub fn close(&mut self) {
@@ -482,8 +482,10 @@ pub fn taskbar_entries<T: AsRef<WindowState>>(ws: &[T], workspace: usize) -> Vec
 pub const TAB_WIDTH: usize = 114;
 pub const TAB_STEP: usize = 120;
 pub const TAB_START: usize = 286;
-/// Lo que ocupa a la derecha la bandeja (reloj y OFF): ninguna pestaña empieza a menos de esto.
-pub const TAB_RESERVED: usize = 440;
+/// Lo que ocupa a la derecha la bandeja (reloj pegado al teclado, teclado y OFF):
+/// ninguna pestaña empieza a menos de esto (antes 440 reservando de más: a 1024
+/// solo cabían dos pestañas, T-297).
+pub const TAB_RESERVED: usize = 272;
 
 /// Las pestañas que caben en la barra: (índice de ventana, x). Lo mismo para dibujar y para el clic.
 pub fn tabs<T: AsRef<WindowState>>(ws: &[T], workspace: usize, bar_x: usize, bar_w: usize) -> Vec<(usize, usize)> {

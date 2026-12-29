@@ -54,113 +54,135 @@ pub(super) fn draw_circle(fb: &Framebuffer, cx: usize, cy: usize, radius: usize,
     }
 }
 
+/// Línea de un píxel (Bresenham) para los pictogramas de los iconos y los
+/// botones de la barra de título (T-297).
+pub(super) fn draw_line(fb: &Framebuffer, x0: usize, y0: usize, x1: usize, y1: usize, color: u32) {
+    let (mut x, mut y) = (x0 as isize, y0 as isize);
+    let dx = (x1 as isize - x0 as isize).abs();
+    let sx = if x0 < x1 { 1 } else { -1 };
+    let dy = -(y1 as isize - y0 as isize).abs();
+    let sy = if y0 < y1 { 1 } else { -1 };
+    let mut err = dx + dy;
+    loop {
+        if x >= 0 && y >= 0 && (x as usize) < fb.width && (y as usize) < fb.height {
+            fb.put_pixel(x as usize, y as usize, color);
+        }
+        if x == x1 as isize && y == y1 as isize { break; }
+        let e2 = 2 * err;
+        if e2 >= dy { err += dy; x += sx; }
+        if e2 <= dx { err += dx; y += sy; }
+    }
+}
+
 pub(super) fn draw_wallpaper(fb: &Framebuffer) {
-    // Gradiente diagonal celestial: Zafiro nocturno (#080c18) a Índigo profundo (#1e1b4b)
+    // Fondo «zafiro nocturno»: degradado diagonal índigo (#070b16 → #17143c) con un
+    // resplandor radial centrado en la pantalla (antes fijo en 512,320: a 1920 el
+    // brillo quedaba descentrado). Sin tarjeta central ni marca de agua: el
+    // escritorio limpio es la foto y las explicaciones viven en Ayuda (T-297).
+    let cx = (fb.width / 2) as isize;
+    let cy = (fb.height * 2 / 5) as isize;
+    let ref2 = (cx * cx + cy * cy).max(1) as usize;
     for y in 0..fb.height {
-        let y_ratio = (y * 256) / fb.height;
+        let y_ratio = (y * 255) / fb.height.max(1);
+        let dy = y as isize - cy;
         for x in 0..fb.width {
-            let x_ratio = (x * 256) / fb.width;
+            let x_ratio = (x * 255) / fb.width.max(1);
             let diag = (x_ratio + y_ratio) / 2;
-            let r = (8 + (diag * 20) / 255) as u32;
-            let g = (12 + (diag * 14) / 255) as u32;
-            let b = (24 + (diag * 52) / 255) as u32;
-            let mut col = (r << 16) | (g << 8) | b;
-
-            // Resplandor radial ambiental (centro 512, 320)
-            let dx = (x as isize - 512).abs();
-            let dy = (y as isize - 320).abs();
-            let dist = (dx * dx + dy * dy) as usize;
-            if dist < 140_000 {
-                let glow = ((140_000 - dist) * 32) / 140_000;
-                let gr = (r + glow as u32).min(255);
-                let gg = (g + (glow as u32 * 3) / 4).min(255);
-                let gb = (b + glow as u32 * 2).min(255);
-                col = (gr << 16) | (gg << 8) | gb;
-            }
-
-            // Puntos de matriz geométrica sutil cada 48 píxeles
-            if x % 48 == 0 && y % 48 == 0 {
-                col = portix_rt::alpha_blend(0x38bdf8, col, 70);
-            }
-
+            let r = (7 + (diag * 17) / 255) as u32;
+            let g = (11 + (diag * 13) / 255) as u32;
+            let b = (22 + (diag * 48) / 255) as u32;
+            let dx = x as isize - cx;
+            let d2 = (dx * dx + dy * dy) as usize;
+            let glow = if d2 < ref2 { ((ref2 - d2) * 26) / ref2 } else { 0 } as u32;
+            let col = ((r + glow).min(255) << 16) | ((g + (glow * 3) / 4).min(255) << 8) | (b + glow * 2).min(255);
             fb.put_pixel(x, y, col);
         }
     }
-
-    // Tarjeta del Asistente en el centro del fondo de pantalla
-    let ac_x = 240;
-    let ac_y = 120;
-    let ac_w = 544;
-    let ac_h = 240;
-    draw_soft_shadow(fb, ac_x, ac_y, ac_w, ac_h);
-    fb.fill_rect(ac_x, ac_y, ac_w, ac_h, 0x0f172a);
-    fb.draw_rect(ac_x, ac_y, ac_w, ac_h, 0x38bdf8);
-    fb.fill_rect(ac_x + 1, ac_y + 1, ac_w - 2, 28, 0x1e293b);
-
-    draw_circle(fb, ac_x + 18, ac_y + 14, 8, 0x2563eb, 0x38bdf8);
-    font::draw_str(fb, ac_x + 14, ac_y + 10, "*", 0xffffff);
-    font::draw_str(fb, ac_x + 34, ac_y + 10, "PORTIX-WM — CÓMO SE USA", 0x38bdf8);
-
-    font::draw_str(fb, ac_x + 16, ac_y + 38, "Gestor de ventanas en Ring 3. Lo que muestra se lee del sistema.", 0xf8fafc);
-    font::draw_str(fb, ac_x + 16, ac_y + 54, "Clientes Wayland reales: portix-wm --wayland-exec <programa>", 0x94a3b8);
-
-    let tiles = [
-        // [T-111 L3] Lo que hace hoy cada cosa (antes: /bin/sh -c, «ws 4» y «q sale», de antes de L2).
-        ("Terminal", "bash en un pty; nano guarda", 0x38bdf8),
-        ("Archivos", "Navega; abre ficheros en nano", 0x10b981),
-        ("Recuperación", "Menú: consola e instalar", 0xfb923c),
-        ("Portix-Store", "F8: instala con /bin/pkg", 0xa855f7),
-    ];
-
-    for (i, (t_title, t_desc, col)) in tiles.iter().enumerate() {
-        let tx = ac_x + 16 + (i % 2) * 260;
-        let ty = ac_y + 78 + (i / 2) * 58;
-        fb.fill_rect(tx, ty, 248, 50, 0x1e293b);
-        fb.draw_rect(tx, ty, 248, 50, *col);
-        font::draw_str(fb, tx + 10, ty + 8, t_title, *col);
-        font::draw_str(fb, tx + 10, ty + 26, t_desc, 0xc0caf5);
-    }
-
-    fb.fill_rect(ac_x + 12, ac_y + 200, ac_w - 24, 28, 0x16161e);
-    fb.draw_rect(ac_x + 12, ac_y + 200, ac_w - 24, 28, 0x334155);
-    font::draw_str(fb, ac_x + 20, ac_y + 208, "F5-F8 escritorios · F9 mosaico · F11 otra ventana · F12 sale", 0x38bdf8);
-
-    let brand = "PORTIX OS";
-    let sub = "Núcleo en Rust con ABI propia y compatibilidad con Linux";
-    let bx = (fb.width.saturating_sub(font::text_width(brand))) / 2;
-    let by = 375;
-    font::draw_str(fb, bx + 1, by + 1, brand, 0x050810);
-    font::draw_str(fb, bx, by, brand, 0x38bdf8);
-    let sx = (fb.width.saturating_sub(font::text_width(sub))) / 2;
-    font::draw_str(fb, sx + 1, by + 19, sub, 0x050810);
-    font::draw_str(fb, sx, by + 18, sub, 0x64748b);
 }
 
 pub(super) fn draw_desktop_icons(fb: &Framebuffer) {
+    // Pictogramas dibujados, no glifos de texto («FL», «TX» no se entendían en una
+    // captura: T-297). La retícula de clics no cambia (24, 32 + i*68, la espera
+    // main.rs): solo cambia el dibujo; la etiqueta va sin placa, con sombra.
     let icons = [
-        ("Terminal ", ">_", 0x38bdf8),
-        ("Archivos ", "FL", 0xf59e0b),
-        ("Calculad ", "+-", 0x10b981),
-        ("Visor    ", "TX", 0x818cf8),
-        ("Monitor  ", "CPU", 0xec4899),
-        ("DOOM     ", "DM", 0xef4444), // [T-226]
+        ("Terminal", 0x38bdf8),
+        ("Archivos", 0xf59e0b),
+        ("Calculadora", 0x10b981),
+        ("Visor", 0x818cf8),
+        ("Monitor", 0xec4899),
+        ("DOOM", 0xef4444), // [T-226]
     ];
 
-    for (i, &(name, glyph, col)) in icons.iter().enumerate() {
+    for (i, &(name, col)) in icons.iter().enumerate() {
         let ix = 24;
         let iy = 32 + i * 68;
 
         draw_soft_shadow(fb, ix, iy, 48, 44);
         fb.fill_rect(ix, iy, 48, 44, 0x1e293b);
         fb.draw_rect(ix, iy, 48, 44, col);
-        fb.fill_rect(ix + 2, iy + 2, 44, 1, 0x475569);
+        fb.fill_rect(ix + 1, iy + 1, 46, 1, 0x475569);
+        fb.fill_rect(ix, iy + 41, 48, 3, col);
 
-        font::draw_str(fb, ix + 14, iy + 18, glyph, col);
+        match i {
+            0 => { // Terminal: pantalla oscura, cheurón y cursor
+                fb.fill_rect(ix + 7, iy + 9, 34, 26, 0x0b1120);
+                fb.draw_rect(ix + 7, iy + 9, 34, 26, col);
+                draw_line(fb, ix + 13, iy + 17, ix + 20, iy + 22, 0x34d399);
+                draw_line(fb, ix + 20, iy + 22, ix + 13, iy + 27, 0x34d399);
+                fb.fill_rect(ix + 24, iy + 26, 9, 2, 0xf8fafc);
+            }
+            1 => { // Archivos: carpeta ámbar con solapa
+                fb.fill_rect(ix + 9, iy + 11, 15, 5, 0xb45309);
+                fb.fill_rect(ix + 6, iy + 15, 36, 23, 0xf59e0b);
+                fb.fill_rect(ix + 6, iy + 21, 36, 17, 0xfbbf24);
+                fb.fill_rect(ix + 11, iy + 27, 26, 3, 0x92400e);
+            }
+            2 => { // Calculadora: visor y teclado de teclas
+                fb.fill_rect(ix + 10, iy + 6, 28, 32, 0x334155);
+                fb.fill_rect(ix + 14, iy + 10, 20, 6, 0x0f172a);
+                for row in 0..3 {
+                    for k in 0..3 {
+                        let key = if row == 2 && k == 2 { col } else { 0xcbd5e1 };
+                        fb.fill_rect(ix + 14 + k * 8, iy + 20 + row * 6, 6, 4, key);
+                    }
+                }
+            }
+            3 => { // Visor: foto con sol y montañas
+                fb.fill_rect(ix + 6, iy + 8, 36, 28, 0xf1f5f9);
+                fb.fill_rect(ix + 9, iy + 11, 30, 22, 0x38bdf8);
+                draw_circle(fb, ix + 31, iy + 16, 3, 0xfde047, 0xfde047);
+                for r in 0..9usize {
+                    fb.fill_rect(ix + 18 - r, iy + 32 - r, 1 + 2 * r, 1, 0x059669);
+                    if r < 6 {
+                        fb.fill_rect(ix + 30 - r, iy + 32 - r, 1 + 2 * r, 1, 0x64748b);
+                    }
+                }
+            }
+            4 => { // Monitor: pantalla con el pulso de la CPU y su pie
+                fb.fill_rect(ix + 6, iy + 9, 36, 24, 0x0b1120);
+                fb.draw_rect(ix + 6, iy + 9, 36, 24, col);
+                fb.fill_rect(ix + 20, iy + 33, 8, 3, col);
+                fb.fill_rect(ix + 14, iy + 36, 20, 2, col);
+                let pulse = [(10usize, 21usize), (18, 21), (21, 14), (25, 27), (28, 21), (38, 21)];
+                for w in pulse.windows(2) {
+                    draw_line(fb, ix + w[0].0, iy + w[0].1, ix + w[1].0, iy + w[1].1, col);
+                }
+            }
+            _ => { // DOOM: calavera blanca con ojos y dientes
+                fb.fill_rect(ix + 13, iy + 7, 22, 18, 0xf8fafc);
+                fb.fill_rect(ix + 17, iy + 25, 14, 8, 0xf8fafc);
+                fb.fill_rect(ix + 17, iy + 14, 5, 6, 0x0f172a);
+                fb.fill_rect(ix + 26, iy + 14, 5, 6, 0x0f172a);
+                fb.fill_rect(ix + 22, iy + 21, 4, 3, 0x0f172a);
+                for t in [21usize, 24, 27] {
+                    fb.fill_rect(ix + t, iy + 28, 1, 4, 0x0f172a);
+                }
+            }
+        }
 
-        let lx = ix.saturating_sub(10);
-        fb.fill_rect(lx, iy + 48, 68, 16, 0x0f172a);
-        fb.draw_rect(lx, iy + 48, 68, 16, 0x334155);
-        font::draw_str(fb, lx + 4, iy + 52, name, 0xf8fafc);
+        let lx = (ix + 24).saturating_sub(font::text_width(name) / 2);
+        font::draw_str(fb, lx + 1, iy + 52, name, 0x020617);
+        font::draw_str(fb, lx, iy + 51, name, 0xf8fafc);
     }
 }
 
@@ -176,7 +198,7 @@ pub(super) fn draw_start_menu(fb: &Framebuffer, is_open: bool) {
     fb.fill_rect(sm_x + 1, sm_y + 1, sm_w - 2, 1, 0x60a5fa);
 
     draw_circle(fb, sm_x + 24, sm_y + 24, 12, 0x2563eb, 0x60a5fa);
-    font::draw_str(fb, sm_x + 18, sm_y + 20, "PX", 0xffffff);
+    font::draw_str(fb, sm_x + 21, sm_y + 20, "P", 0xffffff);
     // [T-227] Dos líneas de la fuente TrueType: 14 px entre líneas base (antes 12, con la de 8x8).
     font::draw_str(fb, sm_x + 44, sm_y + 15, "root (Administrador)", 0xf8fafc);
     font::draw_str(fb, sm_x + 44, sm_y + 29, "Escritorio portix-wm", 0x38bdf8);
@@ -255,25 +277,33 @@ pub(super) fn draw_taskbar(fb: &Framebuffer, wins: &[Window], start_open: bool, 
         fb.fill_rect(tab_x, bar_y + 5, window_logic::TAB_WIDTH, 32, bg);
         fb.draw_rect(tab_x, bar_y + 5, window_logic::TAB_WIDTH, 32, border);
         let full_title = win.dynamic_title.as_deref().unwrap_or(win.title);
-        let cut_end = full_title.char_indices().nth(11).map(|(i, _)| i).unwrap_or(full_title.len());
-        let title_cut = &full_title[..cut_end];
-        font::draw_str(fb, tab_x + 10, bar_y + 14, title_cut, fg);
+        // Sin cortar a media palabra: «…» si no cabe (antes: 11 caracteres secos).
+        let max_chars = (window_logic::TAB_WIDTH - 18) / font::cell_w().max(1);
+        let title_cut: alloc::string::String = if full_title.chars().count() > max_chars {
+            let head: alloc::string::String = full_title.chars().take(max_chars.saturating_sub(1)).collect();
+            alloc::format!("{}…", head)
+        } else {
+            alloc::string::String::from(full_title)
+        };
+        font::draw_str(fb, tab_x + 10, bar_y + 14, &title_cut, fg);
 
         // Raya bajo el título: activa en azul, abierta en gris; minimizada, sin raya.
         if !win.minimized {
             let dot_col = if win.active { 0x38bdf8 } else { 0x64748b };
-            fb.fill_rect(tab_x + 52, bar_y + 32, 10, 2, dot_col);
+            fb.fill_rect(tab_x + 10, bar_y + 32, 10, 2, dot_col);
         }
     }
 
-    let tray_x = bar_x + bar_w - 430;
-    // Reloj del RTC (CLOCK_REALTIME, UTC). Antes: iconos de Wi-Fi 7, camara,
-    // volumen y S0ix que no existen, y la hora fija «20:50».
+    // Reloj del RTC (CLOCK_REALTIME, UTC), pegado a la izquierda del botón de
+    // teclado (keyboard_layout::BUTTON_RIGHT = 172). Antes se dibujaba encima
+    // de su zona; y antes aún: iconos de Wi-Fi 7, cámara, volumen y S0ix que no
+    // existen, y la hora fija «20:50» (T-297 lo recoloca, igual que TAB_RESERVED).
     let mut ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
     if portix_rt::clock_gettime(0, &mut ts).is_ok() && ts.tv_sec > 0 {
         let d = ts.tv_sec as u64 % 86400;
         let clock = alloc::format!("{:02}:{:02} UTC", d / 3600, (d / 60) % 60);
-        font::draw_str(fb, tray_x + 304, bar_y + 16, &clock, 0xf8fafc);
+        let cx = (bar_x + bar_w - 172 - 12).saturating_sub(font::text_width(&clock));
+        font::draw_str(fb, cx, bar_y + 16, &clock, 0xf8fafc);
     }
     keyboard_layout::draw(fb, bar_x, bar_y, bar_w); // [T-229]
     fb.fill_rect(bar_x + bar_w - 48, bar_y + 6, 40, 30, 0xef4444);

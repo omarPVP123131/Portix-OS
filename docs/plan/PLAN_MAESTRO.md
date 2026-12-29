@@ -110,7 +110,7 @@ Aprobada (RFC-0011):
 | [0027](rfc/RFC-0027-sistema-diario.md) | Sistema diario en escritorio: persistencia, kit de apps y hardware reconocible | **Aprobada** | producto |
 | [0028](rfc/RFC-0028-entorno-de-desarrollo.md) | Entorno de desarrollo en Portix: toolchain llave en mano y compatibilidad medida | **Aprobada** | producto |
 
-**Tickets:** 253 en [`TICKETS.md`](TICKETS.md): 150 hechos, 14 listos, 86 en espera de su etapa,
+**Tickets:** 254 en [`TICKETS.md`](TICKETS.md): 151 hechos, 14 listos, 86 en espera de su etapa,
 3 del usuario y ninguno bloqueado (las 28 RFC están aprobadas).
 
 ## 5. Decisiones

@@ -80,30 +80,46 @@ impl Window {
         // Resplandor superior en la barra de título
         fb.fill_rect(self.x + 1, self.y + 1, self.width - 2, 1, if self.active { 0x38bdf8 } else { 0x475569 });
 
-        // Botones de control estilo semáforo circular (macOS Traffic Light Buttons)
-        draw_circle(fb, self.x + 16, self.y + 14, 5, 0xff5f56, 0xe0443e); // Cerrar (Rojo)
-        draw_circle(fb, self.x + 30, self.y + 14, 5, 0xffbd2e, 0xdea125); // Minimizar (Amarillo)
-        draw_circle(fb, self.x + 44, self.y + 14, 5, 0x27c93f, 0x1aab29); // Maximizar (Verde)
+        // Botones de control a la derecha, como en cualquier escritorio: minimizar,
+        // maximizar y cerrar dibujados con líneas (T-297). Fuera el semáforo
+        // decorativo de la izquierda (tres círculos de colores sin semántica en
+        // Portix) y la segunda X de rescate: un solo sitio para cerrar, y es el
+        // mismo que espera window_logic (from_right 90/62/34, 26×20).
+        let btn_w = 26usize;
+        let close_x = self.x + self.width - 34;
+        let max_x = self.x + self.width - 62;
+        let min_x = self.x + self.width - 90;
+        let (btn_bg, btn_border, glyph) = if self.active {
+            (0x2e3a56, 0x475569, 0xf1f5f9)
+        } else {
+            (0x232b40, 0x2e3a56, 0x8b98b8)
+        };
+        for bx in [min_x, max_x] {
+            fb.fill_rect(bx, self.y + 4, btn_w, 20, btn_bg);
+            fb.draw_rect(bx, self.y + 4, btn_w, 20, btn_border);
+        }
+        // Cerrar destacado en rojo solo en la ventana activa.
+        fb.fill_rect(close_x, self.y + 4, btn_w, 20, if self.active { 0x991b1b } else { btn_bg });
+        fb.draw_rect(close_x, self.y + 4, btn_w, 20, if self.active { 0xef4444 } else { btn_border });
+        fb.fill_rect(min_x + 8, self.y + 13, 10, 2, glyph);
+        fb.draw_rect(max_x + 9, self.y + 9, 9, 9, glyph);
+        let x_col = if self.active { 0xffffff } else { glyph };
+        draw_line(fb, close_x + 8, self.y + 8, close_x + 18, self.y + 18, x_col);
+        draw_line(fb, close_x + 18, self.y + 8, close_x + 8, self.y + 18, x_col);
 
-        // Borde doble de ventana: exterior iluminado si está activa
-        let border_outer = if self.active { 0x38bdf8 } else { 0x334155 };
-        fb.draw_rect(self.x, self.y, self.width, self.height, border_outer);
-        fb.draw_rect(self.x + 1, self.y + 1, self.width - 2, self.height - 2, 0x0f172a);
-
-        // Divisor inferior de la barra de título
-        fb.fill_rect(self.x + 1, self.y + 28, self.width - 2, 1, if self.active { 0x38bdf8 } else { 0x334155 });
-
-        // Botón clásico de rescate [X] a la derecha
-        fb.fill_rect(self.x + self.width - 24, self.y + 6, 18, 16, 0xef4444);
-        font::draw_str(fb, self.x + self.width - 19, self.y + 10, "x", 0xffffff);
-
-        // Título de ventana centrado con sombra tipográfica
+        // Título a la izquierda, con «…» si no cabe junto a los botones (antes:
+        // centrado, y los botones de la izquierda quedaban pegados al texto).
         let title_str = self.dynamic_title.as_deref().unwrap_or(self.title);
-        let title_len = title_str.chars().count();
-        let title_x = self.x + (self.width.saturating_sub(title_len * font::cell_w())) / 2;
+        let avail = self.width.saturating_sub(112) / font::cell_w().max(1);
+        let title_cut: alloc::string::String = if title_str.chars().count() > avail && avail >= 2 {
+            let head: alloc::string::String = title_str.chars().take(avail - 1).collect();
+            alloc::format!("{}…", head)
+        } else {
+            alloc::string::String::from(title_str)
+        };
         let title_fg = if self.active { 0xf8fafc } else { 0x94a3b8 };
-        font::draw_str(fb, title_x + 1, self.y + 11, title_str, 0x0b0e14);
-        font::draw_str(fb, title_x, self.y + 10, title_str, title_fg);
+        font::draw_str(fb, self.x + 13, self.y + 11, &title_cut, 0x0b0e14);
+        font::draw_str(fb, self.x + 12, self.y + 10, &title_cut, title_fg);
 
         // Window Body Content based on window id
         match self.id {

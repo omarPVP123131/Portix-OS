@@ -885,3 +885,12 @@ html { scrollbar-color: var(--line-light) var(--bg-deep); scrollbar-width: thin;
   .feature-chip { font-size: 11px; padding: 8px 12px; }
   .status-panel > div { padding: 22px 0; }
 }
+
+/* Sin ancho fantasma: ningún elemento fuera del viewport ensancha la página */
+html, body { overflow-x: clip; }
+.modal-panel { max-width: calc(100vw - 28px); }
+.modal-gallery { min-width: 0; }
+.gallery-thumbs { min-width: 0; max-width: 100%; }
+@media (max-width: 800px) {
+  .modal-panel { max-width: calc(100vw - 20px); }
+}

@@ -755,3 +755,107 @@ html { scrollbar-color: var(--line-light) var(--bg-deep); scrollbar-width: thin;
 @media (max-width: 800px) {
   .menu-toggle { margin-left: auto; }
 }
+
+/* ── Tercera pasada: galería inmersiva, header/footer serios, secciones 3–5 (2026-12-29) ── */
+
+/* Header con identidad: marca de capas, chip de versión, nav numerado */
+.site-header { min-height: 72px; }
+.site-header::before { background: var(--accent); bottom: -1px; content: ""; height: 2px; left: 0; position: absolute; width: 72px; }
+.brand-mark { color: var(--text); }
+.header-version {
+  border: 1px solid var(--line-light); border-radius: 4px; color: var(--faint);
+  font-family: var(--mono); font-size: 10px; letter-spacing: .06em; padding: 7px 10px;
+  text-transform: uppercase; white-space: nowrap;
+}
+@media (min-width: 801px) {
+  .main-nav { counter-reset: nav; }
+  .main-nav a::before { color: var(--accent); content: counter(nav, decimal-leading-zero); counter-increment: nav; font-size: 9px; margin-right: 7px; }
+}
+@media (max-width: 1100px) { .header-version { display: none; } }
+
+/* Números de sección sólidos, sin outline fino */
+.section-number { -webkit-text-stroke: 0; color: var(--accent); }
+.error-code { -webkit-text-stroke: 0; color: var(--accent); }
+.section-heading { gap: 28px; }
+
+/* Sección 3 · Descargas: panel con acento superior y nombres de fichero en mono */
+.release-panel { border-top: 2px solid var(--accent); }
+.release-top > span:last-child { border: 1px solid var(--line-light); border-radius: 4px; color: var(--muted); padding: 6px 10px; }
+.download-notes { background: transparent; border: 0; border-radius: 0; border-top: 2px solid var(--accent-dark); padding: 24px 2px; }
+.download-notes p:not(.note-label) { color: var(--muted); }
+.download-notes .text-link { border-bottom-color: var(--line-light); color: var(--text); }
+.artifact-card h3 { font-family: var(--mono); font-size: 19px; letter-spacing: -.02em; }
+.home-artifacts { margin-top: 44px; }
+.release-links { gap: 22px; }
+
+/* Sección 4 · Documentación: intro fija y filas con más aire */
+@media (min-width: 801px) { .docs-intro { position: sticky; top: 104px; } }
+.doc-item { padding: 22px 10px; }
+.doc-item > span { font-family: var(--poster); font-size: 16px; }
+.docs-intro .button { margin-bottom: 16px; }
+.docs-plan { margin-top: 6px; }
+
+/* Sección 5 · FAQ: apertura animada y acordeón exclusivo */
+.faq-panel { overflow: hidden; transition: height .35s cubic-bezier(.2,.75,.25,1); }
+.faq-list summary { padding: 24px 0; }
+.faq-list summary::after { transition: transform .3s; }
+.faq-list details[open] summary::after { content: "+"; transform: rotate(45deg); }
+
+/* Footer sereno: sin wordmark gigante, columnas con epígrafe y nota integrada */
+.site-footer { padding: 52px 0 26px; }
+.footer-inner { gap: 40px; grid-template-columns: 1.5fr 1fr 1fr; }
+.footer-brand p { font-size: 17px; }
+.footer-links::before { color: var(--faint); font-family: var(--mono); font-size: 10px; letter-spacing: .14em; margin-bottom: 12px; text-transform: uppercase; }
+.footer-inner .footer-links:nth-child(2)::before { content: "Sitio"; }
+.footer-inner .footer-links:nth-child(3)::before { content: "Proyecto"; }
+.footer-note { border-top: 1px solid var(--line); grid-column: 1 / -1; padding-top: 18px; }
+.footer-bottom { margin-top: 22px; }
+
+/* Cajón móvil: fondo oscuro y enlaces con desplazamiento al pasar */
+.nav-backdrop { background: #00000073; inset: 0; opacity: 0; position: fixed; transition: opacity .3s, visibility .3s; visibility: hidden; z-index: 55; }
+.nav-backdrop.show { opacity: 1; visibility: visible; }
+@media (min-width: 801px) { .nav-backdrop { display: none; } }
+@media (max-width: 800px) {
+  .main-nav a { transition: color .2s, transform .2s; }
+  .main-nav a:hover { transform: translateX(6px); }
+}
+
+/* Galería: panel con tamaño de contenido; caja 16:9 estable, sin ocupar toda la pantalla */
+.modal { padding: 14px; }
+.modal-panel { display: flex; flex-direction: column; height: auto; max-height: calc(100dvh - 28px); overflow: auto; padding: 0; width: min(980px, 100%); }
+.modal-header { align-items: center; border-bottom: 1px solid var(--line); margin: 0; padding: 16px 22px; }
+.modal-header h2 { font-size: 27px; }
+#modal-window { display: block; }
+.modal-gallery { display: flex; flex-direction: column; width: 100%; }
+.modal-stage { position: relative; }
+#modal-main-image { aspect-ratio: 16 / 9; border: 0; border-radius: 0; display: block; flex: none; height: auto; max-height: max(180px, calc(100dvh - 320px)); object-fit: contain; width: 100%; }
+.gallery-count {
+  background: #0D0C0AD9; border: 1px solid var(--line-light); border-radius: 4px; color: var(--text);
+  left: 12px; margin: 0; padding: 6px 11px; position: absolute; top: 12px; z-index: 4;
+}
+.modal-nav {
+  background: #0D0C0AD9; border: 1px solid var(--line-light); border-radius: 8px; color: var(--text);
+  font-size: 26px; height: 48px; line-height: 1; position: absolute; top: 50%;
+  transform: translateY(-50%); width: 48px; z-index: 5;
+}
+.modal-nav:hover { border-color: var(--accent); color: var(--accent); }
+.modal-nav.prev { left: 14px; }
+.modal-nav.next { right: 14px; }
+.gallery-thumbs {
+  background: var(--surface); border-top: 1px solid var(--line); display: flex; gap: 10px;
+  overflow-x: auto; overflow-y: hidden; padding: 12px 16px; scrollbar-width: thin;
+}
+.gallery-thumb { flex: 0 0 auto; width: 134px; }
+.gallery-thumb img { height: 76px; }
+.modal-panel > .visual-note { margin: 0; padding: 12px 22px 16px; }
+@media (max-width: 800px) {
+  .modal { padding: 10px; }
+  .modal-header { padding: 14px 16px; }
+  .modal-header h2 { font-size: 22px; }
+  #modal-main-image { max-height: max(180px, calc(100dvh - 260px)); }
+  .gallery-thumb { width: 104px; }
+  .gallery-thumb img { height: 58px; }
+  .modal-nav { height: 44px; width: 44px; }
+  .modal-panel > .visual-note { padding: 10px 16px 14px; }
+}
+.docs-plan { display: flex; width: fit-content; }

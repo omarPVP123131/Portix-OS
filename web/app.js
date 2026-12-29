@@ -7,14 +7,20 @@
     if (!mainNav || !menuToggle) return;
     mainNav.classList.remove('open');
     document.body.classList.remove('menu-open');
+    navBackdrop?.classList.remove('show');
     menuToggle.setAttribute('aria-expanded', 'false');
     menuToggle.setAttribute('aria-label', 'Abrir menú');
     if (returnFocus) menuToggle.focus();
   };
+  const navBackdrop = document.createElement('div');
+  navBackdrop.className = 'nav-backdrop';
+  navBackdrop.addEventListener('click', () => closeMenu());
+  $('.site-header')?.append(navBackdrop);
   menuToggle?.addEventListener('click', () => {
     const open = !mainNav.classList.contains('open');
     mainNav.classList.toggle('open', open);
     document.body.classList.toggle('menu-open', open);
+    navBackdrop.classList.toggle('show', open);
     menuToggle.setAttribute('aria-expanded', String(open));
     menuToggle.setAttribute('aria-label', open ? 'Cerrar menú' : 'Abrir menú');
     if (open) $('a', mainNav)?.focus();
@@ -123,6 +129,8 @@
   }
   $$('[data-open-demo]').forEach(el => el.addEventListener('click', openModal));
   closeDemo?.addEventListener('click', closeModal);
+  $('#modal-prev')?.addEventListener('click', () => selectGallery(-1));
+  $('#modal-next')?.addEventListener('click', () => selectGallery(1));
   $('[data-close-modal]')?.addEventListener('click', closeModal);
   document.addEventListener('keydown', event => {
     if (!modal || modal.hidden) return;
@@ -198,6 +206,29 @@
   window.addEventListener('scroll', () => { if (!scrollQueued) { window.requestAnimationFrame(updateScrollEffects); scrollQueued = true; } }, { passive: true });
   window.addEventListener('resize', updateScrollEffects);
   updateScrollEffects();
+  $$('.faq-list details').forEach(det => {
+    const panel = det.querySelector('.faq-panel');
+    const summary = det.querySelector('summary');
+    if (!panel || !summary) return;
+    summary.addEventListener('click', event => {
+      event.preventDefault();
+      const wasOpen = det.open;
+      $$('.faq-list details[open]').forEach(other => {
+        if (other !== det) { other.open = false; const p = other.querySelector('.faq-panel'); if (p) p.style.height = ''; }
+      });
+      if (reduceMotion.matches) { det.open = !wasOpen; panel.style.height = ''; return; }
+      if (wasOpen) {
+        panel.style.height = panel.offsetHeight + 'px';
+        requestAnimationFrame(() => { panel.style.height = '0px'; });
+        panel.addEventListener('transitionend', function done() { panel.removeEventListener('transitionend', done); det.open = false; panel.style.height = ''; });
+      } else {
+        det.open = true;
+        panel.style.height = '0px';
+        requestAnimationFrame(() => { panel.style.height = panel.scrollHeight + 'px'; });
+        panel.addEventListener('transitionend', function done(e) { if (e.propertyName !== 'height') return; panel.removeEventListener('transitionend', done); panel.style.height = ''; });
+      }
+    });
+  });
   const toTop = document.createElement('button');
   toTop.type = 'button';
   toTop.className = 'to-top';

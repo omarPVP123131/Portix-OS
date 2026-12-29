@@ -65,7 +65,8 @@ class DesktopLauncher(unittest.TestCase):
     def test_icon_that_presses_probe_is_of_doom(self):
         t = wm()
         body = t.split("fn draw_desktop_icons", 1)[1].split("\nfn ", 1)[0]
-        icons = re.findall(r'\("([^"]+)",\s*"[^"]*",\s*0x[0-9a-f]+\)', body)
+        # [T-297] pictogramas dibujados: la tabla es (etiqueta, color), sin glifo de texto.
+        icons = re.findall(r'\("([^"]+)",\s*0x[0-9a-f]+\)', body)
         self.assertEqual(len(icons), 6, icons)
         self.assertEqual(icons[5].strip(), "DOOM")
         x, y = probe().ICON_DOOM

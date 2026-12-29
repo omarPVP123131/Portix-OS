@@ -120,12 +120,17 @@ fn title_bar() {
 #[test]
 fn bar_buttons() {
     let w = WindowState::new(100, 50, 400, 300, 1, 1, true);
-    assert!(w.on_close(116, 64), "círculo rojo");
+    // [T-297] Los tres botones van a la DERECHA (cerrar desde x+w-34, maximizar
+    // desde x+w-62, minimizar desde x+w-90; 26 px de ancho, y en y+4..y+24);
+    // el semáforo decorativo de la izquierda ya no existe.
     assert!(w.on_close(100 + 400 - 15, 50 + 14), "[X] de la derecha (donde pulsan las sondas)");
-    assert!(!w.on_close(100 + 400 - 27, 64) && !w.on_close(100 + 400 - 4, 64), "bordes de la [X]");
-    assert!(w.on_minimize(130, 64), "el círculo amarillo se dibuja en x + 30: tiene que minimizar");
-    assert!(w.on_maximize(144, 64), "el círculo verde se dibuja en x + 44: tiene que maximizar");
-    assert!(!w.on_close(130, 64) && !w.on_close(144, 64) && !w.on_minimize(144, 64));
+    assert!(!w.on_close(100 + 400 - 35, 64) && !w.on_close(100 + 400 - 7, 64), "bordes de la [X]");
+    assert!(w.on_close(479, 64), "centro de la [X]: x+w-21");
+    assert!(w.on_maximize(451, 64), "centro de maximizar: x+w-49");
+    assert!(w.on_minimize(423, 64), "centro de minimizar: x+w-77");
+    assert!(!w.on_close(116, 64) && !w.on_minimize(130, 64) && !w.on_maximize(144, 64),
+            "T-297: donde estaban los círculos ya no hay botones");
+    assert!(!w.on_close(451, 64) && !w.on_close(423, 64) && !w.on_minimize(451, 64) && !w.on_maximize(423, 64));
     for px in 100..500 {
         for py in 50..78 {
             let n = w.on_close(px, py) as u8 + w.on_minimize(px, py) as u8 + w.on_maximize(px, py) as u8;
@@ -137,7 +142,7 @@ fn bar_buttons() {
     }
     let mut oculta = w.clone();
     oculta.close();
-    assert!(!oculta.on_close(116, 64) && !oculta.on_minimize(130, 64) && !oculta.on_maximize(144, 64));
+    assert!(!oculta.on_close(479, 64) && !oculta.on_minimize(423, 64) && !oculta.on_maximize(451, 64));
 }
 
 #[test]
@@ -278,18 +283,19 @@ fn taskbar_minimizes_and_restores() {
 
 #[test]
 fn tabs_only_where_drawn() {
-    // Barra de 1008 px (pantalla de 1024): caben 2 pestañas antes del reloj (como dibujaba ebb3427).
+    // Barra de 1008 px (pantalla de 1024): caben 3 pestañas antes del reloj
+    // ([T-297] TAB_RESERVED=272: el reloj va pegado al botón de teclado).
     let (bar_x, bar_w) = (8usize, 1008usize);
     let ws: Vec<WindowState> = (0..8).map(|i| WindowState::new(0, 0, 100, 100, 1, i + 1, false)).collect();
     let p = tabs(&ws, 1, bar_x, bar_w);
-    assert_eq!(p, vec![(0, 294), (1, 414)]);
+    assert_eq!(p, vec![(0, 294), (1, 414), (2, 534)]);
     for &(_, x) in &p {
         assert!(x + TAB_WIDTH <= bar_x + bar_w - TAB_RESERVED, "pestaña en x={} encima del reloj", x);
     }
     assert_eq!(tab_at(&ws, 1, bar_x, bar_w, 300), Some(0));
     assert_eq!(tabs(&ws, 1, 8, 1904).len(), 8, "en 1920 px caben las 8");
     assert_eq!(tab_at(&ws, 1, bar_x, bar_w, 410), None, "entre pestañas no hay ninguna");
-    assert_eq!(tab_at(&ws, 1, bar_x, bar_w, 534 + 10), None, "detrás de la última dibujada, el clic no elige una ventana invisible");
+    assert_eq!(tab_at(&ws, 1, bar_x, bar_w, 654 + 10), None, "donde iría la cuarta (no dibujada), el clic no elige una ventana invisible");
 }
 
 #[test]

@@ -178,7 +178,10 @@ isr_%1:
     mov     rax, [rsp + 384]
     mov     [gs:48], rax            ; [E3b] PerCpu.exception_cs (GS ya intercambiado)
     mov     rsi, rsp                ; [2.1.1] 2º argumento: el marco (RIP en +376), útil sin GS
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    %2
+    mov     rsp, rbx
     test    rax, rax
     jnz     .ctx_%1
     SWAPGS_EXIT
@@ -209,7 +212,10 @@ isr_%1:
     mov     rax, [rsp + 384]
     mov     [gs:48], rax            ; [E3b] PerCpu.exception_cs (GS ya intercambiado)
     mov     rsi, rsp                ; [2.1.1] 2º argumento: el marco (RIP en +376), útil sin GS
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    %2
+    mov     rsp, rbx
     test    rax, rax
     jnz     .ctx_%1
     ; [2.1.1] 0 desde ring 3 = reintento pedido por el manejador (#UD espurio
@@ -254,7 +260,10 @@ isr_%1:
     mov     rax, [rsp + 384]
     mov     [gs:48], rax            ; [E3b] PerCpu.exception_cs (GS ya intercambiado)
     mov     rsi, rsp                ; [2.1.1] 2º argumento: el marco (RIP en +376), útil sin GS
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    %2
+    mov     rsp, rbx
     test    rax, rax
     jnz     .ctx_%1
     SWAPGS_EXIT

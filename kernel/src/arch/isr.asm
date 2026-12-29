@@ -153,12 +153,18 @@ irq0_handler:
     PUSH_REGS
     mov     al, 0x20
     out     0x20, al                ; EOI temprano al PIC maestro
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    pit_tick
+    mov     rsp, rbx
     test    rax, rax                ; [2.2.0] 0 = tick reinyectado ya contado:
     jz      .no_switch              ; ni rodaja ni utime/stime
     mov     rdi, rsp                ; arg0: RSP actual (= kernel_rsp del proc)
     mov     rsi, [rsp + 384]        ; arg1: CS del IRET frame (CPL detection)
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    schedule_tick
+    mov     rsp, rbx
     test    rax, rax
     jz      .no_switch
     mov     rsp, rax
@@ -186,7 +192,10 @@ irq1_handler:
     SWAPGS_ENTRY 8
     PUSH_REGS
     mov     edi, 1
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    is_irq_routed
+    mov     rsp, rbx
     test    al, al
     jnz     .irq1_ipc               ; driver registered: forward via IPC
     xor     eax, eax
@@ -197,11 +206,17 @@ irq1_handler:
     jnz     .eoi1
     in      al, 0x60
     mov     edi, eax
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    irq1_handler_rust
+    mov     rsp, rbx
     jmp     .eoi1
 .irq1_ipc:
     mov     edi, 1
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    ipc_notify_irq_handler
+    mov     rsp, rbx
 
 .eoi1:
     mov     al, 0x20
@@ -228,7 +243,10 @@ irq12_handler:
     SWAPGS_ENTRY 8
     PUSH_REGS
     mov     edi, 12
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    is_irq_routed
+    mov     rsp, rbx
     test    al, al
     jnz     .irq12_ipc              ; driver registered: forward via IPC
     xor     eax, eax
@@ -239,11 +257,17 @@ irq12_handler:
     jz      .eoi12                  ; no es raton -> EOI sin leer
     in      al, 0x60                ; leer byte de raton
     mov     edi, eax
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    irq12_handler_rust
+    mov     rsp, rbx
     jmp     .eoi12
 .irq12_ipc:
     mov     edi, 12
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    ipc_notify_irq_handler
+    mov     rsp, rbx
 .eoi12:
     mov     al, 0x20
     out     0xA0, al                ; EOI slave  PIC
@@ -277,7 +301,10 @@ irq14_handler:
     SWAPGS_ENTRY 8
     PUSH_REGS
     mov     edi, 14
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    ipc_notify_irq_handler
+    mov     rsp, rbx
     mov     al, 0x20
     out     0xA0, al                ; EOI slave
     out     0x20, al                ; EOI master (cascade)
@@ -292,7 +319,10 @@ irq15_handler:
     SWAPGS_ENTRY 8
     PUSH_REGS
     mov     edi, 15
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    ipc_notify_irq_handler
+    mov     rsp, rbx
     mov     al, 0x20
     out     0xA0, al                ; EOI slave
     out     0x20, al                ; EOI master (cascade)
@@ -465,6 +495,7 @@ enter_ring3_asm:
     push    r14
     push    r15
     mov     [gs:56], rsp            ; [E3b] PerCpu.ring3_ret_rsp: pila del invocador (con los 6 salvados)
+    and     rsp, -16                ; Alineación ABI para los call (la vuelta restaura el rsp guardado)
     lea     rdi, [rel .resume_point]
     call    process_save_ring3_ret_addr
     call    enter_ring3_setup       ; hace IRETQ -> nunca retorna
@@ -525,7 +556,10 @@ global ipi_stub_f0, ipi_stub_f1, ipi_stub_f2, ipi_stub_f4, ap_timer_handler, ipi
     SWAPGS_ENTRY 8
     PUSH_REGS
     mov     edi, %2
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    ipi_handler_rust
+    mov     rsp, rbx
     SWAPGS_EXIT
     POP_REGS
     iretq
@@ -543,7 +577,10 @@ ipi_stub_f2:
     PUSH_REGS
     mov     rdi, rsp
     mov     rsi, [rsp + 384]
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    ipi_reschedule_rust
+    mov     rsp, rbx
     test    rax, rax
     jz      .f2_no_switch
     mov     rsp, rax
@@ -563,7 +600,10 @@ ap_timer_handler:
     PUSH_REGS
     mov     rdi, rsp
     mov     rsi, [rsp + 384]
+    mov     rbx, rsp
+    and     rsp, -16                ; Alineación ABI: desde ring 0 rsp puede venir ≡ 8 (mod 16)
     call    ap_tick_rust
+    mov     rsp, rbx
     test    rax, rax
     jz      .ap_no_switch
     mov     rsp, rax

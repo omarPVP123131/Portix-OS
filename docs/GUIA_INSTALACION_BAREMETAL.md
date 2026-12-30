@@ -115,7 +115,14 @@ núcleo instala Portix en otro disco ATA/IDE o SATA:
 ```text
 install                  # lista los discos
 install 1 confirm        # BORRA el disco 1 y escribe Portix (BIOS + UEFI)
+install 1 confirm fresco # igual, pero borrando también el /home anterior
 ```
+
+Si el disco ya tenía una instalación de Portix, su `/home` se conserva: se
+guarda antes de copiar y se restaura al terminar, sin pisar lo que la raíz
+actual ya tenga en `/home`. Si no se puede guardar (por ejemplo, un `/home`
+enorme para la raíz en uso), `install` aborta antes de escribir nada en el
+disco; `fresco` es la forma expresa de no conservarlo.
 
 En el escritorio `portix-wm`, el menú de inicio tiene **«Instalar en un disco»**:
 un asistente que lista los discos, pide el número y que escribas `confirm`, e
@@ -125,7 +132,8 @@ abre `recovery`, donde se escriben las mismas órdenes (`install`,
 `/dev/recovery` y son solo para root.
 
 Copia el área de arranque, la ESP y la raíz viva (con tus cambios). No hay
-gestor de dual-boot: **el disco entero se borra**. Mientras copia, no guardes
+gestor de dual-boot: **el disco entero se borra** (salvo el `/home` de una
+instalación anterior, que se conserva salvo con `fresco`). Mientras copia, no guardes
 ficheros: lo que se escriba en la raíz durante la copia puede no llegar al disco. No la uses sobre el disco
 interno de un equipo con datos. Se ha probado en QEMU (IDE); en hardware real
 no.

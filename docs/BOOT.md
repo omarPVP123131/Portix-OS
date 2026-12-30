@@ -224,7 +224,11 @@ El área de arranque se compone con piezas de `/usr/lib/portix` (T-238):
 (una vez) y `arranque.piezas` los bytes donde se escribe (en bruto para stage2 y
 los dos ficheros de la ESP); el build comprueba que el resultado es, byte a
 byte, el de `portix.img`. El disco resultante arranca en BIOS y en UEFI, y la CI
-lo prueba (`scripts/ci_boot.py`, casos `inst-bios` e `inst-uefi`). Se niega
+lo prueba (`scripts/ci_boot.py`, casos `inst-bios`, `inst-uefi` e
+`inst-persist`). Si el disco ya tenía una instalación de Portix, su `/home`
+se conserva al reinstalar (T-294: se guarda antes de copiar, montando el
+disco en sólo lectura, y se restaura después sin pisar el de la raíz viva;
+`install N confirm fresco` no lo conserva). Se niega
 a escribir en el disco de la raíz o en el de persistencia.
 
 ---

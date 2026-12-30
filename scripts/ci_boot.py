@@ -21,7 +21,12 @@ disco vacío y se ejecuta `install N confirm` por el puerto serie
 (scripts/install_check.py); la zona de arranque del disco tiene que ser la de
 portix.img, y después ese disco arranca en BIOS y en UEFI como los demás casos.
 
-    python3 scripts/ci_boot.py                  # los ocho casos
+[T-294] El caso `inst-persist` (scripts/install_persist_check.py) va más
+lejos: instala con `pkg` y ficheros de /home ya presentes en el origen,
+reinicia en el disco instalado y comprueba que siguen ahí, y reinstala sin
+petición expresa de borrado comprobando que el /home no se destruye.
+
+    python3 scripts/ci_boot.py                  # todos los casos
     python3 scripts/ci_boot.py --case iso-uefi  # uno solo
     python3 scripts/ci_boot.py --timeout 600      # sin KVM (TCG) va más lento
 
@@ -42,11 +47,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import iso_rootfs  # noqa: E402  [T-236]
 import install_check  # noqa: E402  [T-238]
+import install_persist_check  # noqa: E402  [T-294]
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "build" / "dist"
 LOGS = ROOT / "build" / "logs"
 INSTALLED_DISK = ROOT / "build" / "instalado.img"     # [T-238] disco donde `install` escribe
+PERSIST_DISK = ROOT / "build" / "instalado-persist.img"  # [T-294] disco de la instalación permanente
 
 SUCCESS = ("[EXT2] montado en / (raiz)", "init process PID=1 registered")
 # [T-276] Casos vbox-*: portix.img con la memoria de la VM de VirtualBox del informe
@@ -202,7 +209,7 @@ def install_from_iso(deadline: float, memory: str) -> install_check.InstallResul
 
 
 def main() -> int:
-    cases = ["img-bios", "img-uefi", "iso-bios", "iso-uefi", "inst-bios", "inst-uefi", "vbox-bios", "vbox-uefi"]
+    cases = ["img-bios", "img-uefi", "iso-bios", "iso-uefi", "inst-bios", "inst-uefi", "inst-persist", "vbox-bios", "vbox-uefi"]
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--case", action="append", choices=cases, help="caso a probar (repetible; defecto: todos)")
     ap.add_argument("--timeout", type=float, default=None, help="segundos por caso (defecto: 240 con KVM, 600 sin)")
@@ -218,6 +225,18 @@ def main() -> int:
     results = []
     installation = None
     for case in a.case or cases:
+        if case == "inst-persist":
+            # [T-294] Instalación permanente completa, con su propio disco
+            # (el de T-238 no se toca). El presupuesto es el doble del plazo
+            # por caso: son cuatro sesiones de QEMU.
+            pr = install_persist_check.check_persist(
+                qemu_base(a.memory), DIST / "portix.iso", DIST / "portix.img",
+                PERSIST_DISK, LOGS, deadline * 2, FAILURE)
+            results.append((case, pr.ok, pr.reason, pr.seconds))
+            print(f"[BOOT] {'OK  ' if pr.ok else 'FALLO'} {case} en {pr.seconds:.0f} s: {pr.reason}", flush=True)
+            if not pr.ok:
+                print(f"::error title=instalación permanente::{pr.reason}")
+            continue
         if case.startswith("inst"):
             installation = installation or install_from_iso(deadline, a.memory)
             if not installation.ok:
@@ -255,7 +274,7 @@ def main() -> int:
     # con menos RAM (la suite usa 512M) y sin XSAVE. Un solo run dice de qué
     # depende el fallo, sin esperar a otra vuelta de la CI.
     without_disk = installation is not None and not installation.ok    # [T-238] no hay disco que repetir
-    failed = next((c for c, ok, _, _ in results if not ok and not (without_disk and c.startswith("inst"))), None)
+    failed = next((c for c, ok, _, _ in results if not ok and c != "inst-persist" and not (without_disk and c.startswith("inst"))), None)
     if failed and "kvm" in accelerator():
         for label, mem, cpu in (("512M", "512M", None), ("sin-xsave", a.memory, "host,-xsave")):
             ok, reason, t = try_it(failed, min(deadline, 120.0), mem, cpu, f"-{label}")

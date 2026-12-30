@@ -91,8 +91,11 @@ mantiene.
   la comprobación del profiler pasa (muestreo 60 % vs TSC 58 %, n=120/79;
   `repro/pasada-fix.log.gz`). Quedan los 3 FAIL conocidos del cierre con
   `--only` (L2/L2b/T-001 de `debugfs`, ajenos).
-- **CI:** pendiente de rellenar con la run con `[full suite]` de este
-  cambio.
+- **CI:** en la run 52653330745 (`dd07f1c`, con `[full suite]`) el trozo
+  ring3 pasó entero en verde bajo KVM: 189/189 (`PASS=378 FAIL=0`), con
+  solo `portix-bench` recompilado. Esa run no emitió certificación porque
+  el trozo languages falló dos comprobaciones ajenas (las de la Ayuda de
+  primer arranque, registradas como T-299).
 
 ## Notas de reproducción
 

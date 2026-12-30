@@ -10,8 +10,11 @@ repo): páginas por sección en la raíz (`index.html`, `descargar/`,
 `arquitectura/`, `estado/`, `documentacion/`, `contacto/`, `privacidad/`,
 `cookies/`, `terminos/`); estilos y script en la raíz (`styles.css`,
 `normalize.css`, `app.js`); imágenes optimizadas en `images/`; fuentes en
-`assets/fonts/` e iconos en `assets/images/`; y la galería real de T-297 en
-`capturas-t297/` (10 capturas a 1920×1080 con variantes WebP).
+`assets/fonts/` e iconos en `assets/images/`. La portada abre con la captura
+«Terminal compilando» (`images/portix-compilando*`, 2.2.0-alpha.19) y su
+galería reúne 7 capturas de esa preversión (terminal, escritorio, Monitor,
+menú de inicio, Archivos, Visor y Calculadora), derivadas de la galería de
+T-297 conservada en `capturas-t297/`.
 
 ## Origen
 
@@ -30,9 +33,14 @@ Settings → Pages, la fuente es «GitHub Actions».
 
 ## Actualizar
 
-Edita los HTML de aquí y haz push: no hay build que regenerar. Si algún día la
-web se genera desde fuentes, este README deberá describir ese proceso y esta
-carpeta podría pasar a ser solo la salida.
+Edita los HTML de aquí y haz push. El workflow de Pages ejecuta antes de
+subir el artefacto `scripts/generate_web.py`, que regenera sin framework los
+datos vivos desde `docs/estado.json` (versión publicada y en desarrollo,
+certificación), `kernel/src/version.rs` (preversión exacta de las capturas)
+y `SHA256SUMS`/`LEEME-ARTEFACTOS.md` de la release publicada (tamaños y
+hashes de cada tarjeta con `data-artifact`), además de los tokens `?v=` de
+CSS/JS. En local: `python3 scripts/generate_web.py --sha256sums SHA256SUMS
+--leeme LEEME-ARTEFACTOS.md`. Pruebas: `scripts/test_generate_web.py`.
 
 ## Documentación
 
@@ -43,4 +51,5 @@ enlaces «Docs» de la web apuntan ahí. El sitio de Mintlify se retiró el
 oficial de esta carpeta.
 
 Las capturas originales están en `docs/evidencias/t297/`; las de `images/`
-son derivadas optimizadas de evidencia anterior (t227 y escritorio).
+son derivadas optimizadas de esa evidencia y de la Terminal de compilación
+capturada en QEMU para esta versión.

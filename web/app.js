@@ -62,7 +62,7 @@
     boot: 'Cargador propio: BIOS usa dos etapas NASM; UEFI carga BOOTX64.EFI.',
     kernel: 'Núcleo Rust no_std con memoria, procesos, VFS y red; la arquitectura es híbrida Ring 0/Ring 3.',
     abi: `Inventario documentado: ${document.body.dataset.translated || '195'} llamadas Linux x86-64 traducidas y ${document.body.dataset.untranslated || '180'} sin traducir.`,
-    desktop: 'portix-wm está presente desde T-112; la consola de texto del núcleo queda detrás.',
+    desktop: 'El escritorio propio (portix-wm) se abre al arrancar; la consola de texto queda detrás con Ctrl+Alt+F2.',
     user: 'GNU bash, nano, coreutils y programas de Linux entran por la capa de compatibilidad.'
   };
   const layerButtons = $$('.layer');
@@ -109,7 +109,7 @@
         item.setAttribute('aria-pressed', String(item === button));
       });
       const count = $('#gallery-count');
-      if (count) count.textContent = `${index + 1} / ${galleryButtons.length} · evidencia del proyecto`;
+      if (count) count.textContent = `${index + 1} / ${galleryButtons.length} · ${document.body.dataset.devVersion || '2.2.0-alpha.19'}`;
     });
   });
   function openModal() {

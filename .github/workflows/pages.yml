@@ -6,7 +6,7 @@ name: Pages
 on:
   push:
     branches: [master]
-    paths: ['web/**', '.github/workflows/pages.yml']
+    paths: ['web/**', 'docs/estado.json', 'kernel/src/version.rs', 'scripts/generate_web.py', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:

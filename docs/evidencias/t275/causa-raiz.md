@@ -90,8 +90,11 @@ HTTP no escribió el índice de paquetes) y, ocasionalmente, el control
 negativo de aceleración, ruidoso bajo TCG (1.32 frente al umbral 1.25 en una
 pasada, con el paralelismo real también degradado a 1.26 en esa corrida).
 
-La suite completa en CI (push con `[full suite]`) es la certificación del
-trozo ecosistema con esta comprobación ya sondeante.
+En CI (run 52641454515, push `c5f8bc7` con `[full suite]`) el trozo
+ecosystem pasó en verde con la comprobación ya sondeante. El trozo
+languages falló 2 de 159 comprobaciones ajenas a este cambio (el método
+tocado, el bloque E3c de la sección T1, solo corre en ecosystem) y la unión
+certificadora no se emitió en esa run; queda para la siguiente completa.
 
 ## Notas de reproducción
 

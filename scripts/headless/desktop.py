@@ -333,7 +333,7 @@ class DesktopMixin:
     def _wm_help(self):
         """[T-112] La Ayuda, que era del escritorio del núcleo, ahora es de portix-wm: la sesión que
         lanza init (`--session`) la abre sola mientras no exista /var/lib/portix/help-seen; cerrarla
-        con el círculo rojo (ventana en x 120, y 60: el botón en +8..24, +6..22) crea la marca, y la
+        con el botón derecho de la barra de título (T-297) crea la marca, y la
         sesión siguiente ya no la abre."""
         if not self._section_active():
             self.omitidas += 3
@@ -347,7 +347,18 @@ class DesktopMixin:
         self.wait_for_pattern("[WM-PTY] bash listo", start_idx=idx, timeout=20.0)
         self.check_pattern("[PORTIX-WM] Ayuda de primer arranque abierta", "WM: la Ayuda se abre sola en la primera sesion (T-112)",
                            start_idx=idx, timeout=5.0)
-        self._mouse_click(120 + 16, 60 + 14)
+        # Botón de cerrar de la Ayuda: el de la derecha desde T-297
+        # (window_logic::title_button(34): 26 px desde x+ancho-34, en
+        # y+4..y+24). El ancho de la ventana es min(68*cell_w+40, fb_w-24)
+        # (main.rs) y cell_w lo imprime el WM al arrancar («celda de N px»).
+        # El clic apuntaba al círculo rojo izquierdo (+8..+24), que desde
+        # T-297 ya no cierra: el fallo de T-299 en CI era ese [T-299].
+        fb_w, _fb_h = self._wm_screen(idx)
+        with self.log_lock:
+            _m = re.search(r"celda de (\d+) px", self.log[idx:])
+        cell_w = int(_m.group(1)) if _m else 8
+        help_w = min(68 * cell_w + 40, fb_w - 24)
+        self._mouse_click(120 + help_w - 34 + 13, 60 + 14)
         self.check_pattern("[PORTIX-WM] Ayuda vista: /var/lib/portix/help-seen", "WM: cerrar la Ayuda crea la marca help-seen (T-112)",
                            start_idx=idx, timeout=8.0)
         idx_f = self.get_log_len()

@@ -100,6 +100,7 @@ Fallos residuales locales, ajenos a T-299:
 
 - Causa sabida (arnés o escritorio): **arnés**, corregido. ✓
 - 5 pasadas seguidas de la sección en local: ✓ (2026-12-30).
-- Suite completa de CI en verde: pendiente del commit con `[full
-  suite]` de este cambio. T-299 sigue «Listo» y bloqueando la unión
-  certificadora hasta ese verde.
+- Suite completa de CI en verde: ✓ 3335/3335/0 en la run 52707366716
+  (sobre `b841402`, tras los arreglos de T-002 y T-106 que destaparon
+  las corridas intermedias). T-299 queda «Hecho» y la certificación
+  asentada en `docs/estado.json`.

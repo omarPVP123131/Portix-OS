@@ -84,11 +84,11 @@ si no hay disco de persistencia.
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3335/3335/0** en la run
-  [52423197424](https://github.com/omarPVP123131/Portix-OS/actions/runs/52423197424) (`6de31c4`).
+  [52707366716](https://github.com/omarPVP123131/Portix-OS/actions/runs/52707366716) (`b841402`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/check_state.py` falla si
   este readme cita otro total u otra run.
 - **Lo último:** la 2.2.0-alpha.19 (certificada en verde en su día): el teclado en español y latinoamericano con teclas muertas, elegido en la barra de `portix-wm` y recordado al reiniciar (T-229), y la etapa R, que dejó el código sin nombres en español y sin ficheros gigantes (T-264…T-268, T-271…T-273, T-280…T-289). Después, sin subir la preversión, el cierre de la etapa A certificó 3335/3335/0 (T-152, T-156, T-253 y T-091) y el pulido visual del escritorio con su galería real a 1920×1080 dejó la web con capturas de hoy (T-297). El detalle versión a versión está en [`CHANGELOG.md`](CHANGELOG.md).
-- **En curso:** la etapa 0 sigue abierta solo por los tres fallos intermitentes bajo CI/TCG (T-274, T-275 y T-277, en «Listo»); la limpieza documental y de código está cerrada y la etapa A también. Siguen la etapa B (núcleo sin paradas, RFC-0006) y el producto (escritorio único y kit de apps, RFC-0015 y RFC-0027), según el [plan maestro](docs/plan/PLAN_MAESTRO.md).
+- **En curso:** la etapa 0 sigue abierta solo por los fallos intermitentes bajo CI/TCG que quedan en «Listo» (T-277 y T-298); la limpieza documental y de código está cerrada y la etapa A también. Siguen la etapa B (núcleo sin paradas, RFC-0006) y el producto (escritorio único y kit de apps, RFC-0015 y RFC-0027), según el [plan maestro](docs/plan/PLAN_MAESTRO.md).
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

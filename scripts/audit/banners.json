@@ -373,7 +373,7 @@
     "values": 6
    },
    "T-002: pkg add tcc tcc-libs-static musl-dev resuelve 5 paquetes (musl por so:libc, tcc-libs por D:) y los instala": {
-    "values": 5
+    "values": 4
    },
    "T-002: guion busybox: enlaces simbolicos de musl-dev seguidos por ext2 y tcc enlaza (PASS condicional)": {
     "values": 5

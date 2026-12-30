@@ -1,0 +1,20 @@
+Sondas locales (TCG, escritorio abierto salvo la 6) con el bench original
+(3 x 200000 + 1 x 200000 iteraciones por ronda), 2026-12-29:
+
+pasada-1 (seccion Ring-3 ELF completa, pasada-1.log.gz):
+  Profiler PASS (muestreo 59% vs TSC 58%, n=118/79)
+  [CPU-BENCH-DONE] rondas=1244 cycles_tsc=4202186360
+
+trial1: tsc=59 sampled=54 n=108/89 rounds=1020 Rms=1.961 s=0.100 cycles=4204264086
+trial2: tsc=58 sampled=58 n=112/80 rounds=884  Rms=2.262 s=0.420 cycles=4223305404
+trial3: tsc=58 sampled=58 n=118/83 rounds=1020 Rms=1.961 s=0.100 cycles=4207473030
+trial4: tsc=57 sampled=56 n=109/85 rounds=964  Rms=2.075 s=0.820 cycles=4199515164
+trial5: tsc=57 sampled=59 n=116/80 rounds=1116 Rms=1.792 s=0.580 cycles=4204171772
+trial6: invalido (el escritorio no aparecio y el bench no llego a correr)
+
+Lectura: bajo TCG el numero de rondas en 2 s varia +-12 % entre pasadas
+(884..1116, carga del anfitrion) y el reparto muestreado coincide con el
+TSC en las 5 pasadas validas (desviaciones 0..5 puntos). El fallo de CI
+(muestreo 52 % vs TSC 75 %, n=105/94, run 50596902886) no reproduce en
+local: el sandbox no tiene /dev/kvm y la dispersion de TCG rompe la
+resonancia ronda/tick que si aparece a velocidad nativa.

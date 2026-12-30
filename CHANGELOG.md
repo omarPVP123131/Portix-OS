@@ -15,6 +15,13 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 - *Cambio:* la comprobación sondea `smp` hasta que `laps_idle>=1` (plazo 20 s) en vez de leer una foto; el contador del kernel no cambia (sigue contando solo entradas reales a `ap_go_idle`), y una residencia permanente del AP seguiría fallando tras el plazo.
 - *Prueba:* 20 pasadas seguidas de la sección T1 (T-029 + T1 y T-001, mismo orden de arranque que el trozo ecosistema) en verde con el arreglo; un intento arrancó en modo degradado (raíz tomada de otro disco, sin `/bin/init`) y no contó como pasada válida. Detalle en `docs/evidencias/t275/repro/veinte-resumen.txt`.
 
+**Profiler: el bench ya no entra en resonancia con el tick (T-274).** Evidencia en [`docs/evidencias/t274/causa-raiz.md`](docs/evidencias/t274/causa-raiz.md).
+
+- *Antes:* cada ronda de `portix-bench cpu` repetía siempre el mismo trabajo (3×200000 `burn_fnv` + 1×200000 `burn_collatz`); en CI (run 50596902886) el reparto muestreado por el profiler dio 52 % para `burn_fnv` frente al 75 % del TSC (n=105/94) y la comprobación «top de símbolos coincide con TSC (±12)» falló.
+- *Causa:* se desvía el muestreo, no el TSC. El tick de 100 Hz muestrea el RIP y expulsa al proceso al vencer su cuanto; con rondas de duración fija y estable a velocidad nativa, la fase de la ronda en los instantes de muestreo se repite en cada cuanto y el reparto se sesga. No hay expropiación que lo explique: con n≈200 muestras en 2 s, las ventanas TSC no acumulan huecos ajenos. Bajo TCG en local la duración de ronda varía ±12 % y rompe la resonancia (5/5 sondas dentro de ±5 puntos), por eso no reproduce aquí.
+- *Cambio:* las iteraciones por llamada varían por ronda (LCG sembrado con el TSC, 150000–250000 en torno a 200000; media 3:1 intacta) en `userland/bin/portix-bench/src/cpu_load.rs`. Las ventanas TSC siguen midiendo el trabajo real y la tolerancia ±12 no se amplía; el núcleo no cambia.
+- *Prueba:* 26 pasadas seguidas de `portix-bench cpu 2` con el escritorio abierto en verde (desviación máxima 9 puntos; detalle en `docs/evidencias/t274/repro/probe-fix.txt`) y la sección Ring-3 ELF en verde en su comprobación del profiler (60 % frente a 58 %). La certificación en CI es la run de este cambio.
+
 **Documentación: fuera Mintlify; guía del SDK completa.**
 
 - *Cambio:* retirados `docs/docs.json`, `docs/index.mdx` y `docs/.mintignore`, y con ellos todo el rastro de Mintlify en los documentos vigentes (`web/README.md` ya no lo menciona; la documentación se lee en el repositorio). `check_state.py` y `check_links.py` ya no miran `index.mdx`. La tabla de módulos de `docs/PORTIX_SDK_GUIDE.md` (§3) incluye ahora `portix_rt::allocator` y `portix_rt::mem`, que faltaban.

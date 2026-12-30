@@ -1,0 +1,131 @@
+== fix trial 1 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=59% sampled=63% n=126/73 rounds=1120 Rms=1.786 s=0.600 cycles=4203290942 allburn=[('burn_fnv', 126, '5'), ('burn_collatz', 73, '5')]
+== fix trial 2 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=57% n=114/84 rounds=972 Rms=2.058 s=0.860 cycles=4210840388 allburn=[('burn_fnv', 114, '5'), ('burn_collatz', 84, '5')]
+== fix trial 3 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=57% sampled=55% n=109/88 rounds=940 Rms=2.128 s=0.700 cycles=4206486412 allburn=[('burn_fnv', 109, '5'), ('burn_collatz', 88, '5')]
+== fix trial 4 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=60% n=121/79 rounds=944 Rms=2.119 s=0.720 cycles=4245410930 allburn=[('burn_fnv', 121, '5'), ('burn_collatz', 79, '5')]
+== fix trial 5 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=59% sampled=58% n=117/82 rounds=1008 Rms=1.984 s=0.040 cycles=4208070080 allburn=[('burn_fnv', 117, '5'), ('burn_collatz', 82, '5')]
+== fix trial 6 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=55% n=110/89 rounds=968 Rms=2.066 s=0.840 cycles=4203044692 allburn=[('burn_fnv', 110, '5'), ('burn_collatz', 89, '5')]
+== fix trial 7 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=55% n=108/85 rounds=1008 Rms=1.984 s=0.040 cycles=4246962706 allburn=[('burn_fnv', 108, '5'), ('burn_collatz', 85, '5')]
+== fix trial 8 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=57% sampled=48% n=97/102 rounds=768 Rms=2.604 s=0.840 cycles=4208298170 allburn=[('burn_collatz', 102, '5'), ('burn_fnv', 97, '5')]
+== fix trial 9 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=58% n=116/83 rounds=1084 Rms=1.845 s=0.420 cycles=4201359624 allburn=[('burn_fnv', 116, '5'), ('burn_collatz', 83, '5')]
+== fix trial 10 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=54% n=107/91 rounds=1112 Rms=1.799 s=0.560 cycles=4196746232 allburn=[('burn_fnv', 107, '5'), ('burn_collatz', 91, '5')]
+== fix trial 11 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=59% sampled=59% n=118/82 rounds=1068 Rms=1.873 s=0.340 cycles=4209168954 allburn=[('burn_fnv', 118, '5'), ('burn_collatz', 82, '5')]
+== fix trial 12 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=58% n=116/82 rounds=872 Rms=2.294 s=0.360 cycles=4202708802 allburn=[('burn_fnv', 116, '5'), ('burn_collatz', 82, '5')]
+== fix trial 13 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=54% n=107/90 rounds=1056 Rms=1.894 s=0.280 cycles=4201928440 allburn=[('burn_fnv', 107, '5'), ('burn_collatz', 90, '5')]
+== tanda 2 ==
+== fix2 trial 1 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=61% n=122/75 rounds=1028 Rms=1.946 s=0.140 cycles=4209169244 allburn=[('burn_fnv', 122, '5'), ('burn_collatz', 75, '5')]
+== fix2 trial 2 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=57% sampled=53% n=105/91 rounds=1020 Rms=1.961 s=0.100 cycles=4195255322 allburn=[('burn_fnv', 105, '5'), ('burn_collatz', 91, '5')]
+== fix2 trial 3 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=57% sampled=56% n=110/83 rounds=1032 Rms=1.938 s=0.160 cycles=4246668968 allburn=[('burn_fnv', 110, '5'), ('burn_collatz', 83, '5')]
+== fix2 trial 4 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=57% sampled=56% n=112/86 rounds=1188 Rms=1.684 s=0.940 cycles=4200499098 allburn=[('burn_fnv', 112, '5'), ('burn_collatz', 86, '5')]
+== fix2 trial 5 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=54% n=106/90 rounds=1188 Rms=1.684 s=0.940 cycles=4220980488 allburn=[('burn_fnv', 106, '5'), ('burn_collatz', 90, '5')]
+== fix2 trial 6 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=60% n=120/78 rounds=1044 Rms=1.916 s=0.220 cycles=4200786434 allburn=[('burn_fnv', 120, '5'), ('burn_collatz', 78, '5')]
+== fix2 trial 7 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=57% n=112/83 rounds=932 Rms=2.146 s=0.660 cycles=4202982530 allburn=[('burn_fnv', 112, '5'), ('burn_collatz', 83, '5')]
+== fix2 trial 8 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=57% sampled=58% n=115/83 rounds=1008 Rms=1.984 s=0.040 cycles=4203011856 allburn=[('burn_fnv', 115, '5'), ('burn_collatz', 83, '5')]
+== fix2 trial 9 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=60% n=117/78 rounds=928 Rms=2.155 s=0.640 cycles=4200837382 allburn=[('burn_fnv', 117, '5'), ('burn_collatz', 78, '5')]
+== fix2 trial 10 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=55% n=111/89 rounds=936 Rms=2.137 s=0.680 cycles=4213825544 allburn=[('burn_fnv', 111, '5'), ('burn_collatz', 89, '5')]
+== fix2 trial 11 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=56% n=114/87 rounds=1008 Rms=1.984 s=0.040 cycles=4210258738 allburn=[('burn_fnv', 114, '5'), ('burn_collatz', 87, '5')]
+== fix2 trial 12 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=64% n=128/71 rounds=1004 Rms=1.992 s=0.020 cycles=4204393474 allburn=[('burn_fnv', 128, '5'), ('burn_collatz', 71, '5')]
+== fix2 trial 13 ==
+boot_present True
+pid1 True
+desktop True
+RESULT tsc=58% sampled=54% n=109/90 rounds=1128 Rms=1.773 s=0.640 cycles=4208584198 allburn=[('burn_fnv', 109, '5'), ('burn_collatz', 90, '5')]

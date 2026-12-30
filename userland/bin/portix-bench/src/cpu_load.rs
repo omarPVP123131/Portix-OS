@@ -7,7 +7,7 @@ use super::*;
 // ─────────────────────────────────────────────────────────────────────────────
 //  [FRENTE C] Carga de CPU en Ring 3 con funciones NOMBRADAS, para que el
 //  profiler del kernel (/proc/profiler) tenga algo real que atribuir: dos
-//  funciones no inlineables con un reparto de trabajo conocido (3:1).
+//  funciones no inlineables con un reparto medio de trabajo 3:1 y duraciones variables por ronda (T-274).
 // ─────────────────────────────────────────────────────────────────────────────
 #[inline(never)]
 #[no_mangle]
@@ -46,20 +46,32 @@ fn monotonic_ms() -> u64 {
 }
 
 pub(super) fn cpu_load(seconds: u64) -> i32 {
-    println!("[CPU-BENCH] carga de CPU en Ring 3 durante {} s: burn_fnv (3 llamadas por ronda) + burn_collatz (1 llamada por ronda)", seconds);
+    println!("[CPU-BENCH] carga de CPU en Ring 3 durante {} s: rondas de burn_fnv (3 llamadas) y burn_collatz (1) con duraciones variables (media 200000 iteraciones por llamada)", seconds);
     let start = monotonic_ms();
     let end = start + seconds * 1000;
     let mut rounds = 0u64;
     let mut acc = 0u64;
     let (mut tsc_fnv, mut tsc_collatz) = (0u64, 0u64);
     let t0 = read_tsc();
+    // [T-274] Duraciones variables por llamada (LCG sembrado con el TSC,
+    // 150_000..=250_000 en torno a 200_000): una ronda de duracion fija entra
+    // en resonancia con el tick de 100 Hz (que muestrea y que expulsa al
+    // proceso), las fases de muestreo se repiten en cada cuanto y el reparto
+    // muestreado se sesga frente al TSC (en CI: 52 % frente a 75 %). Con
+    // duraciones variables la fase se reparte al azar y ambos repartos
+    // miden lo mismo; las ventanas TSC siguen midiendo el trabajo real.
+    let mut lcg_state = t0 ^ 0x9E37_79B9_7F4A_7C15;
+    let mut next_jitter = move || {
+        lcg_state = lcg_state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        150_000u64 + ((lcg_state >> 33) % 100_001)
+    };
     loop {
         let a = read_tsc();
-        acc ^= burn_fnv(200_000, rounds);
-        acc ^= burn_fnv(200_000, rounds + 1);
-        acc ^= burn_fnv(200_000, rounds + 2);
+        acc ^= burn_fnv(next_jitter(), rounds);
+        acc ^= burn_fnv(next_jitter(), rounds + 1);
+        acc ^= burn_fnv(next_jitter(), rounds + 2);
         let b = read_tsc();
-        acc ^= burn_collatz(200_000, rounds);
+        acc ^= burn_collatz(next_jitter(), rounds);
         let c = read_tsc();
         tsc_fnv += b.saturating_sub(a);
         tsc_collatz += c.saturating_sub(b);

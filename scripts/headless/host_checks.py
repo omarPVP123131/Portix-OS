@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-from .common import GREEN, RED, RESET, RUN_IMAGES, SCRIPTS_DIR, YELLOW
+from .common import GREEN, RED, RESET, RUN_IMAGES, SCRIPTS_DIR, YELLOW, copy_sparse
 
 
 class HostChecksMixin:
@@ -37,9 +37,8 @@ class HostChecksMixin:
         deg = None
         try:
             os.makedirs(RUN_IMAGES, exist_ok=True)
-            import shutil
             if os.path.isfile(self._img_original):
-                shutil.copyfile(self._img_original, img_deg)
+                copy_sparse(self._img_original, img_deg)
                 # [b191] El LBA de P3 (raíz ext2) se lee de la tabla MBR (3ª entrada,
                 # tipo 0x83) en vez de suponer 73728: al crecer /boot o la raíz la
                 # prueba destruía un sector equivocado y la raíz montaba igual.

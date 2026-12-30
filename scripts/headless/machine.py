@@ -241,22 +241,23 @@ class MachineMixin:
             else:
                 print("[RUNNER] AVISO: el puerto 18443 está ocupado por un proceso AJENO al arnés; el arranque puede fallar")
 
+        snap = ",snapshot=on" if getattr(self, "_img_snapshot", False) else ""
         if getattr(self, "nvme_root", False):
             # [T-209] portix.img sólo en un NVMe, sin disco IDE: la BIOS
             # arranca de él y el kernel monta la raíz ext2 desde nvme0n1p3.
             drive_args = [
-                "-drive", f"file={self.img_path},format=raw,if=none,id=drive-raiz",
+                "-drive", f"file={self.img_path},format=raw,if=none,id=drive-raiz{snap}",
                 "-device", "nvme,serial=PORTIXRAIZ01,drive=drive-raiz,bootindex=0",
             ]
         elif self.is_iso:
             drive_args = [
-                "-drive", f"file={self._iso_disk},format=raw,index=0,media=disk",
+                "-drive", f"file={self._iso_disk},format=raw,index=0,media=disk{snap}",
                 "-cdrom", self.img_path,
                 "-boot", "d",
             ]
         else:
             drive_args = [
-                "-drive", f"file={self.img_path},format=raw,if=ide,index=0,media=disk",
+                "-drive", f"file={self.img_path},format=raw,if=ide,index=0,media=disk{snap}",
             ]
 
         qemu_cmd = [

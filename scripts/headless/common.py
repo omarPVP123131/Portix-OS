@@ -32,7 +32,7 @@ YIELD_COST_LABEL = "Ring 3: sched_yield < 500000 ciclos de media sin nadie mas l
 if __package__.startswith("scripts."):
     from ..checks_b203 import (verify_libstdcpp, pages_from_file,
                                       verify_delta, verify_mappings_java)
-    from ..image_paths import (DISKS_SILICON, private_copy, keep_exclusive,
+    from ..image_paths import (DISKS_SILICON, private_copy, copy_sparse, keep_exclusive,
                                  create_disk_pattern, create_disk_t090, create_disk_t209,
                                  create_t105_gpt_disk, inside_dist)
     from ..checks_t029 import run_busybox, register_package_busybox
@@ -43,7 +43,7 @@ if __package__.startswith("scripts."):
 else:
     from checks_b203 import (verify_libstdcpp, pages_from_file,
                                      verify_delta, verify_mappings_java)
-    from image_paths import (DISKS_SILICON, private_copy, keep_exclusive,
+    from image_paths import (DISKS_SILICON, private_copy, copy_sparse, keep_exclusive,
                                create_disk_pattern, create_disk_t090, create_disk_t209,
                                create_t105_gpt_disk, inside_dist)
     from checks_t029 import run_busybox, register_package_busybox

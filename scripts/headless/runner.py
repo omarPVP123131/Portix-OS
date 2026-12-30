@@ -43,20 +43,31 @@ class PortixHeadlessRunner(
         if is_iso and not os.path.isfile(img_path):
             raise RuntimeError(f"no existe la ISO: {img_path}")
         disk_source = os.path.join(DIST_IMAGES, "portix.img") if is_iso else img_path
-        try:
-            copy = str(private_copy(disk_source))
-        except (OSError, ValueError) as e:
-            raise RuntimeError(f"no se pudo copiar la imagen a build/dist: {e}") from e
-        # Sincronizar antes de QEMU evita atribuir al invitado el vaciado de la
-        # caché de la copia en el primer fdatasync.
-        _t_sync = time.monotonic()
-        try:
-            with open(copy, "rb") as _fh:
-                os.fsync(_fh.fileno())
-        except OSError:
-            pass
-        print(f"[*] copia de la imagen sincronizada en el anfitrion: {time.monotonic() - _t_sync:.1f} s")
-        self._img_copy = copy
+        # [T-298] PORTIX_IMG_SNAPSHOT=1 (solo desarrollo local): sin copia privada;
+        # QEMU abre la imagen limpia con snapshot=on y vuelca los cambios a un
+        # overlay temporal. Copiar 2,1 GB por pasada domina el tiempo cuando la
+        # E/S del anfitrion es lenta; el invitado ve la misma topologia. Por defecto,
+        # apagado: la suite certificadora copia como siempre.
+        self._img_snapshot = os.environ.get("PORTIX_IMG_SNAPSHOT") == "1"
+        if self._img_snapshot:
+            copy = os.path.abspath(disk_source)
+            print(f"[*] imagen raiz sin copia (snapshot QEMU sobre {copy})")
+            self._img_copy = None
+        else:
+            try:
+                copy = str(private_copy(disk_source))
+            except (OSError, ValueError) as e:
+                raise RuntimeError(f"no se pudo copiar la imagen a build/dist: {e}") from e
+            # Sincronizar antes de QEMU evita atribuir al invitado el vaciado de la
+            # caché de la copia en el primer fdatasync.
+            _t_sync = time.monotonic()
+            try:
+                with open(copy, "rb") as _fh:
+                    os.fsync(_fh.fileno())
+            except OSError:
+                pass
+            print(f"[*] copia de la imagen sincronizada en el anfitrion: {time.monotonic() - _t_sync:.1f} s")
+            self._img_copy = copy
         if is_iso:
             self._iso_disk = copy
         else:

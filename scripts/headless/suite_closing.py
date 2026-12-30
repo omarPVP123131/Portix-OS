@@ -108,57 +108,67 @@ class ClosingSuiteMixin:
 
         self.close()
 
-        # ── PRUEBA NEGATIVA DE SILICIO ─────────────────────────────────────
-        # Se arranca OTRA vez, ahora SIN los dispositivos: el kernel debe
-        # declarar [SILICON-ABSENT] y no puede imprimir ningún [SILICON-PASS].
-        # Así un "PASS" sin hardware es imposible.
-        negative_label = "Silicio negativo: [SILICON-ABSENT] sin hardware (sin PASS falso)"
-        print(f"\n[*] Prueba negativa de silicio (arranque sin NVMe/SATA/USB/HDA):")
-        no_hw = None
-        try:
-            # Se parte de la imagen ORIGINAL: la copia privada de la VM principal ya se borro en close().
-            from .runner import PortixHeadlessRunner  # [T-272] runner.py importa esta parte
-            no_hw = PortixHeadlessRunner(self._img_original, is_iso=self.is_iso,
-                                          timeout=self.timeout, verbose=False, silicon=False, keep=False)
-            no_hw.start_qemu()
-            # [CICLO 50] se espera al VEREDICTO ([SILICON-ABSENT] o [SILICON-PASS]), no a la cabecera
-            # "[SILICON] =====": con la VM principal aun viva, 2 s tras la cabecera no bastaban (carrera).
-            t_lim = time.monotonic() + 120.0
-            while time.monotonic() < t_lim:
+        # [T-298] PORTIX_SKIP_NESTED_BOOTS=1 (solo desarrollo local): omite los
+        # arranques anidados del cierre (negativo de silicio, degradado, guarda
+        # de pila y raiz NVMe): no cambian el arranque principal ya validado y
+        # cuestan ~30 s por pasada bajo TCG. Apagado por defecto.
+        skip_nested = os.environ.get("PORTIX_SKIP_NESTED_BOOTS") == "1"
+        if skip_nested:
+            print("\n[*] arranques anidados del cierre omitidos (PORTIX_SKIP_NESTED_BOOTS=1)")
+
+        if not skip_nested:
+            # ── PRUEBA NEGATIVA DE SILICIO ─────────────────────────────────────
+            # Se arranca OTRA vez, ahora SIN los dispositivos: el kernel debe
+            # declarar [SILICON-ABSENT] y no puede imprimir ningún [SILICON-PASS].
+            # Así un "PASS" sin hardware es imposible.
+            negative_label = "Silicio negativo: [SILICON-ABSENT] sin hardware (sin PASS falso)"
+            print(f"\n[*] Prueba negativa de silicio (arranque sin NVMe/SATA/USB/HDA):")
+            no_hw = None
+            try:
+                # Se parte de la imagen ORIGINAL: la copia privada de la VM principal ya se borro en close().
+                from .runner import PortixHeadlessRunner  # [T-272] runner.py importa esta parte
+                no_hw = PortixHeadlessRunner(self._img_original, is_iso=self.is_iso,
+                                              timeout=self.timeout, verbose=False, silicon=False, keep=False)
+                no_hw.start_qemu()
+                # [CICLO 50] se espera al VEREDICTO ([SILICON-ABSENT] o [SILICON-PASS]), no a la cabecera
+                # "[SILICON] =====": con la VM principal aun viva, 2 s tras la cabecera no bastaban (carrera).
+                t_lim = time.monotonic() + 120.0
+                while time.monotonic() < t_lim:
+                    with no_hw.log_lock:
+                        log_neg = no_hw.log
+                    if "[SILICON-ABSENT]" in log_neg or "[SILICON-PASS]" in log_neg:
+                        break
+                    time.sleep(0.5)
+                time.sleep(1.0)
                 with no_hw.log_lock:
                     log_neg = no_hw.log
-                if "[SILICON-ABSENT]" in log_neg or "[SILICON-PASS]" in log_neg:
-                    break
-                time.sleep(0.5)
-            time.sleep(1.0)
-            with no_hw.log_lock:
-                log_neg = no_hw.log
-            rc_neg = no_hw.proc.poll() if getattr(no_hw, "proc", None) else "sin-proceso"
-            if not (("[SILICON-ABSENT]" in log_neg) and ("[SILICON-PASS]" not in log_neg)):
-                print(f"    [DEBUG FAIL LOG]: qemu rc={rc_neg} bytes={len(log_neg)} cola={log_neg[-1200:]!r}")
-            no_hw.close()
-            ok_neg = ("[SILICON-ABSENT]" in log_neg) and ("[SILICON-PASS]" not in log_neg)
-        except Exception as exc:
-            print(f"    --> excepción en la prueba negativa: {exc}")
-            ok_neg = False
-        finally:
-            if no_hw is not None:
+                rc_neg = no_hw.proc.poll() if getattr(no_hw, "proc", None) else "sin-proceso"
+                if not (("[SILICON-ABSENT]" in log_neg) and ("[SILICON-PASS]" not in log_neg)):
+                    print(f"    [DEBUG FAIL LOG]: qemu rc={rc_neg} bytes={len(log_neg)} cola={log_neg[-1200:]!r}")
                 no_hw.close()
-        if no_hw is not None and any(v is False for v in no_hw.results.values()):
-            ok_neg = False
-        if ok_neg:
-            print(f"  {GREEN}✓{RESET} {negative_label} [PASS]")
-            self.results[negative_label] = True
-        else:
-            print(f"  {RED}✗{RESET} {negative_label} [FAIL]")
-            self.results[negative_label] = False
+                ok_neg = ("[SILICON-ABSENT]" in log_neg) and ("[SILICON-PASS]" not in log_neg)
+            except Exception as exc:
+                print(f"    --> excepción en la prueba negativa: {exc}")
+                ok_neg = False
+            finally:
+                if no_hw is not None:
+                    no_hw.close()
+            if no_hw is not None and any(v is False for v in no_hw.results.values()):
+                ok_neg = False
+            if ok_neg:
+                print(f"  {GREEN}✓{RESET} {negative_label} [PASS]")
+                self.results[negative_label] = True
+            else:
+                print(f"  {RED}✗{RESET} {negative_label} [FAIL]")
+                self.results[negative_label] = False
 
-        self.check_degraded_root()  # [T-001]; [T-245] omitida en la ISO
+        if not skip_nested:
+            self.check_degraded_root()  # [T-001]; [T-245] omitida en la ISO
 
         # ── [T-251] PILA DE NÚCLEO DESBORDADA A PROPÓSITO ─────────────────
         # Arranque aparte (el núcleo queda parado). Con el disco y con la ISO: T-244 fue
         # un desbordamiento en la ISO. Solo en el trozo base (o sin trozos).
-        if self.chunk in (None, "base"):
+        if self.chunk in (None, "base") and not skip_nested:
             self.check_kernel_stack_guard()
 
         # ── [T-111 L3] INSTALAR EN UN DISCO DESDE EL MENÚ DE portix-wm ─────────
@@ -177,7 +187,7 @@ class ClosingSuiteMixin:
         # pero el kernel no encontraba la raíz y caía en [MODO DEGRADADO].
         # Ahora la raíz ext2 se monta desde /dev/nvme0n1p3, PID 1 sale de
         # ella y la consola responde. Sólo en el trozo base (o sin trozos).
-        if not self.is_iso and self.chunk in (None, "base"):
+        if not self.is_iso and self.chunk in (None, "base") and not skip_nested:
             self._try_nvme_root()
 
         failed_list = [k for k, v in self.results.items() if not v]

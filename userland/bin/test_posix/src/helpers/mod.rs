@@ -8,6 +8,7 @@ mod wayland_and_drm_probes;
 mod signal_and_wait_probes;
 mod mount_disk_and_tls_probes;
 mod pty_watchpoint_and_shell_probes;
+mod watchpoint_probes;
 mod service_and_pty_probes;
 mod linux_probes;
 
@@ -19,5 +20,6 @@ pub(crate) use self::wayland_and_drm_probes::*;
 pub(crate) use self::signal_and_wait_probes::*;
 pub(crate) use self::mount_disk_and_tls_probes::*;
 pub(crate) use self::pty_watchpoint_and_shell_probes::*;
+pub(crate) use self::watchpoint_probes::*;
 pub(crate) use self::service_and_pty_probes::*;
 pub(crate) use self::linux_probes::*;

@@ -351,11 +351,13 @@ pub(crate) fn run() {
         } else {
             println!("[TEST 4057] FAIL: failures_probe={:#x} (bits: 0 manejador, 1 SETWATCHPOINT, 2 la lectura disparo, 3 la escritura no dio 1, 4 la segunda no dio 2, 5 disparo otra variable, 6 disparo tras CLEAR, 7 la lectura no disparo con lectura/escritura; todo 1 = sin respuesta)", arming_failures);
         }
+        let _ = portix_rt::fs::unlink("/tmp/t4058bad.txt");
         let status_failures = t165_in_child(watchpoint_status_probe);
         if status_failures == 0 {
             println!("[TEST 4058] DR6: tras cada SIGTRAP, PTRACE_GETTRAPINFO da la ranura que disparo (1, luego 0 y otra vez 1), su bit en DR6 y la direccion vigilada");
         } else {
-            println!("[TEST 4058] FAIL: failures_probe={:#x} (bits: 0 manejador, 1 SETWATCHPOINT, 2 sin SIGTRAP con DR incorrecto (fallo del núcleo; con DR correcto antes y después la pérdida se cuenta aparte como del emulador en la línea 4058-DIAG, T-277), 3 GETTRAPINFO no dio 1, 4 ranura 1 mal, 5 bit de DR6 mal, 6 direccion mal, 7 ranura 0 mal, 8 DR6 sin limpiar entre trampas, 9 DR incorrecto antes de escribir; todo 1 = sin respuesta)", status_failures);
+            println!("[TEST 4058] FAIL: failures_probe={:#x} (bits: 0 manejador, 1 SETWATCHPOINT, 2 sin SIGTRAP con DR incorrecto (fallo del núcleo; con DR correcto antes y después la pérdida se cuenta aparte como del emulador en la línea 4058-DIAG, T-277), 3 GETTRAPINFO no dio 1, 4 ranura 1 mal, 5 bit de DR6 mal, 6 direccion mal, 7 ranura 0 mal, 8 DR6 sin limpiar entre trampas, 9 DR incorrecto antes de escribir; todo 1 = sin respuesta) badinfo1: {}", status_failures,
+                portix_rt::fs::read_to_string("/tmp/t4058bad.txt").unwrap_or_default().trim());
         }
     }
 

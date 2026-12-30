@@ -46,6 +46,26 @@ def copy_sparse(origin, destination, chunk=1 << 20):
         g.truncate()  # fija el tamaño aunque la imagen acabe en ceros
 
 
+def clone_file_range(origin, destination):
+    """Clon byte a byte con copy_file_range: donde el sistema de archivos lo
+    resuelve en servidor (JuiceFS) es un clon CoW instantáneo; donde copia de
+    verdad o no lo soporta, devuelve False y el llamador usa copy_sparse."""
+    if not hasattr(os, "copy_file_range"):
+        return False
+    try:
+        with open(origin, "rb") as source, open(destination, "wb") as output:
+            total = os.fstat(source.fileno()).st_size
+            done = 0
+            while done < total:
+                written = os.copy_file_range(source.fileno(), output.fileno(), total - done)
+                if written <= 0:
+                    break
+                done += written
+            return done == total
+    except OSError:
+        return False
+
+
 def private_copy(origin):
     """Copia aislada única en dist; si falla, elimina sólo el archivo creado."""
     origin = Path(origin)

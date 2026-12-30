@@ -550,6 +550,10 @@ MARKER_ALLOWED |= {"snd_una","snd_nxt","snd_wnd","snd_wscale"}
 MARKER_ALLOWED |= {"si_signo", "si_errno", "si_code", "si_pid", "si_uid", "si_status", "si_addr", "si_band"}
 # El Torito es el nombre de la norma de arranque ISO.
 MARKER_ALLOWED |= {"read_el_torito", "test_patch_bit_writes_el_torito_table"}
+# El activo de la release publicada se llama LEEME-ARTEFACTOS.md: es un nombre externo ya
+# publicado que el generador web tiene que leer tal cual; al publicar la siguiente release
+# con el nombre en inglés, esta entrada se retira.
+MARKER_ALLOWED |= {"LEEME-ARTEFACTOS"}
 # La prueba de T-288 cita los nombres viejos a propósito (falla si vuelven).
 # Cita los nombres viejos a propósito (falla si vuelven) o traduce evidencia histórica.
 MARKER_SKIP = {"scripts/test_t288_abi_names_host.py", "scripts/test_code_order.py",

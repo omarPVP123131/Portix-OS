@@ -8,6 +8,8 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 **Última actualización: 2026-12-30.** Camino de la 2.2.0, después de la 2.2.0-alpha.19. Lo que se añade aquí queda **no certificado** con la suite completa: el último total certificado es **3335/3335/0** (run 52423197424, `6de31c4`), con el cierre de la etapa A — credenciales que fallan cerrado, `setuid`/`setgid` de Linux (TEST 5038), los plazos abstime que siguen los saltos de la hora (TEST 5040), el DNS validado con el CSPRNG (TEST 5041) y `gs_invalid: 0` con KVM en AMD — y la deuda de seguridad a 638. El historial de certificaciones anteriores (3332, 3331, 3330, …) está en las entradas de cada versión, más abajo.
 
+**El generador web pasa `code_order.py` y el sello de versión.** Solo se había ejecutado en Pages hasta la suite completa de `cf62a42`, donde salieron cuatro nombres en español del generador y su prueba (`MESES_ES` y dos pruebas) y un rótulo equivocado: `LEEME-ARTEFACTOS` es el nombre del activo de la release publicada, externo y ya publicado, así que queda permitido hasta la siguiente release. La prueba del generador ahora lee la versión publicada de `docs/estado.json` en vez de llevarla escrita, para no parecer un sello de otra versión.
+
 **Ayuda de primer arranque: el arnés clicaba el círculo rojo que T-297 retiró (T-299).** Evidencia en [`docs/evidencias/t299/causa-raiz.md`](docs/evidencias/t299/causa-raiz.md).
 
 - *Antes:* en CI (runs 52641454515 y 52653330745) el trozo languages perdía las dos comprobaciones de la Ayuda de T-112: cerrarla no creaba `/var/lib/portix/help-seen` y la sesión siguiente la volvía a abrir. La certificación anterior sí pasaba.

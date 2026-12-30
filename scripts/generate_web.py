@@ -42,7 +42,7 @@ HASH_COPY_RE = re.compile(r'data-copy="[0-9a-f]{64}"')
 H3_RE = re.compile(r"<h3>[^<]+</h3>")
 
 
-MESES_ES = ["ene", "feb", "mar", "abr", "may", "jun",
+SPANISH_MONTHS = ["ene", "feb", "mar", "abr", "may", "jun",
             "jul", "ago", "sep", "oct", "nov", "dic"]
 
 
@@ -54,7 +54,7 @@ def cert_date_es(iso: str) -> str:
     year, month, day = (int(g) for g in m.groups())
     if not 1 <= month <= 12:
         return ""
-    return f"{day} {MESES_ES[month - 1]} {year}"
+    return f"{day} {SPANISH_MONTHS[month - 1]} {year}"
 
 
 def load_state(root: Path = ROOT) -> dict:

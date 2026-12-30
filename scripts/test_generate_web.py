@@ -12,7 +12,7 @@ import generate_web as g  # noqa: E402
 CTX = {
     "published": "2.1.1",
     "development": "2.2.0-alpha.19",
-    "certification": {"total": 3335, "failures": 0,
+    "certification": {"total": 3335, "failures": 0, "date": "2026-12-29",
                       "commit": "6de31c478346dc84e1fe9031a2a5816074cca59b"},
     "hashes": {
         "portix.iso": "a" * 64,
@@ -35,6 +35,17 @@ class ParseTest(unittest.TestCase):
                          {"portix.iso": "125.6 MB", "portix.vdi": "79.0 MB"})
 
 
+class CertDateTest(unittest.TestCase):
+    def test_formato_es(self):
+        self.assertEqual(g.cert_date_es("2026-12-29"), "29 dic 2026")
+        self.assertEqual(g.cert_date_es("2026-01-05"), "5 ene 2026")
+
+    def test_sin_fecha(self):
+        self.assertEqual(g.cert_date_es(""), "")
+        self.assertEqual(g.cert_date_es("2026-13-01"), "")
+        self.assertEqual(g.cert_date_es("ayer"), "")
+
+
 class RenderTest(unittest.TestCase):
     def test_versions_cert_and_token(self):
         html = ('<span>v9.9.9</span><p>Portix OS 9.9.9</p><strong>1111/1111/9</strong>'
@@ -44,7 +55,7 @@ class RenderTest(unittest.TestCase):
         self.assertIn("<span>v2.1.1</span>", out)
         self.assertIn("Portix OS 2.1.1", out)
         self.assertIn("3335/3335/0", out)
-        self.assertIn("en el commit 6de31c4.", out)
+        self.assertIn("en el commit 6de31c4 (29 dic 2026).", out)
         self.assertIn("<strong>2.2.0-alpha.19</strong>", out)
         self.assertNotIn("2.1.1-alpha", out)
         self.assertIn("Terminal · Portix OS 2.2.0-alpha.19",

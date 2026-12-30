@@ -13,8 +13,8 @@ repo): páginas por sección en la raíz (`index.html`, `descargar/`,
 `assets/fonts/` e iconos en `assets/images/`. La portada abre con la captura
 «Terminal compilando» (`images/portix-compilando*`, 2.2.0-alpha.19) y su
 galería reúne 7 capturas de esa preversión (terminal, escritorio, Monitor,
-menú de inicio, Archivos, Visor y Calculadora), derivadas de la galería de
-T-297 conservada en `capturas-t297/`.
+menú de inicio, Archivos, Visor y Calculadora), derivadas de las capturas de
+T-297 conservadas en `docs/evidencias/t297/`.
 
 ## Origen
 
@@ -30,6 +30,8 @@ el total 3335/3335/0, coherentes con `docs/estado.json`).
 `.github/workflows/pages.yml` despliega esta carpeta en GitHub Pages con cada
 push a `master` que toque `web/` (y a mano con *workflow_dispatch*). En
 Settings → Pages, la fuente es «GitHub Actions».
+`robots.txt` y `.well-known/security.txt` no se publican: bajo el subdirectorio
+`/Portix-OS/` no tienen efecto estándar (solo valen en la raíz del dominio).
 
 ## Actualizar
 

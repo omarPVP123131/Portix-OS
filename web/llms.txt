@@ -9,7 +9,7 @@
 - ABI: 195 llamadas Linux x86-64 traducidas y 180 sin traducir.
 
 ## Publicación
-SITE_URL es https://omarPVP123131.github.io/Portix-OS. Es una URL provisional de candidato: debe confirmarse en Settings → Pages y el dominio final antes de dar por publicada la web. No se afirma un despliegue remoto desde este build.
+SITE_URL es https://omarPVP123131.github.io/Portix-OS. (publicada con GitHub Pages desde este repositorio).
 
 ## Enlaces
 - Repositorio: https://github.com/omarPVP123131/Portix-OS

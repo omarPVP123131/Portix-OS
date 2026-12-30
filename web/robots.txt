@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /Portix-OS/
-
-Sitemap: https://omarPVP123131.github.io/Portix-OS/sitemap.xml

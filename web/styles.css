@@ -3,27 +3,18 @@
 
 :root {
   color-scheme: dark;
-  --bg: #0b0e14;
-  --bg-deep: #070a0f;
-  --surface: #121722;
-  --surface-2: #182130;
-  --surface-3: #202b3c;
-  --text: #f4f6f8;
-  --muted: #a7b2c2;
-  --faint: #8996a8;
-  --line: #2a3648;
-  --line-light: #3a485c;
-  --accent: #ff7849;
-  --accent-dark: #d95430;
-  --accent-soft: #2b1b19;
-  --mint: #a7f3d0;
-  --cyan: #8dd8f8;
+  --bg: #0D0C0A; --bg-deep: #080807;
+  --surface: #161411; --surface-2: #1E1B17; --surface-3: #292520;
+  --text: #F2EFE9; --muted: #ADA69B; --faint: #857E72;
+  --line: #2B2821; --line-light: #403A30;
+  --accent: #FF6A2B; --accent-dark: #D9500B; --accent-soft: #2A1A10;
+  --mint: #9DBE8C; --cyan: #D9C29A;
   --display: "Space Grotesk", "Segoe UI", sans-serif;
   --serif: "Instrument Serif", Georgia, serif;
   --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
   --sans: "Space Grotesk", "Segoe UI", sans-serif;
-  --max: 1240px;
-  --radius: 20px;
+  --poster: "Anton", "Arial Narrow", "Oswald", sans-serif;
+  --max: 1240px; --radius: 10px;
   --shadow: 0 24px 80px #0005;
 }
 
@@ -208,7 +199,7 @@ p { color: var(--muted); }
 .download-section { background: linear-gradient(135deg, #171a22, #101720 70%); border-bottom: 1px solid var(--line); border-top: 1px solid var(--line); }
 .download-section .section-number, .download-section h2 em { color: var(--accent); }
 .download-section .eyebrow { color: var(--cyan); }
-.download-layout { align-items: start; display: grid; gap: 22px; grid-template-columns: minmax(0, 1.25fr) minmax(260px, .75fr); }
+.download-layout { align-items: start; display: grid; gap: 22px; grid-template-columns: 1fr; }
 .release-panel, .download-notes { background: #111822d9; border: 1px solid var(--line-light); border-radius: var(--radius); padding: clamp(24px, 4vw, 42px); }
 .release-panel { box-shadow: var(--shadow); }
 .release-top { align-items: center; display: flex; justify-content: space-between; }
@@ -466,10 +457,6 @@ p { color: var(--muted); }
 /* ── Rediseño «póster de sistema» · pasada QA visual 2026-12-29 ──
    Anton (display) + Instrument Serif itálica (acentos) + Space Grotesk (UI)
    + IBM Plex Mono (datos). Geometría afilada, hairlines y widgets propios. */
-:root {
-  --radius: 10px;
-  --poster: "Anton", "Arial Narrow", "Oswald", sans-serif;
-}
 @font-face{font-family:"Anton";font-style:normal;font-weight:400;font-display:swap;src:url("/Portix-OS/assets/fonts/anton-latin.woff2") format("woff2")}
 
 body { background: var(--bg); }
@@ -635,12 +622,6 @@ html { scrollbar-color: var(--line-light) var(--bg-deep); scrollbar-width: thin;
 }
 
 /* ── Segunda pasada: paleta cálida, foco en la imagen, menú cajón (2026-12-29) ── */
-:root {
-  --bg: #0D0C0A; --bg-deep: #080807; --surface: #161411; --surface-2: #1E1B17; --surface-3: #292520;
-  --text: #F2EFE9; --muted: #ADA69B; --faint: #857E72; --line: #2B2821; --line-light: #403A30;
-  --accent: #FF6A2B; --accent-dark: #D9500B; --accent-soft: #2A1A10;
-  --cyan: #D9C29A; --mint: #9DBE8C;
-}
 
 /* fondos duros heredados, ya en la paleta cálida */
 .site-header { background: #0D0C0AE8; }
@@ -903,3 +884,32 @@ html, body { overflow-x: clip; }
 .guide-grid .artifact-card h3 { font-size: 20px; }
 @media (max-width: 1100px) { .guide-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 800px) { .guide-grid { grid-template-columns: 1fr; } }
+
+/* Auditoría web 2026-12-30: la cabecera no parte el menú en dos líneas */
+.hero-note { color: var(--muted); font-size: 14px; margin-top: 16px; max-width: 560px; }
+@media (min-width: 801px) {
+  .site-header { gap: 14px; }
+  .site-header a { white-space: nowrap; }
+  .main-nav { gap: 14px; }
+  .main-nav a { letter-spacing: .02em; }
+  .main-nav a::before { content: none; }
+  .header-version { display: none; }
+  .header-cta { padding: 10px 12px; gap: 8px; }
+}
+@media (min-width: 801px) and (max-width: 900px) {
+  .site-header { padding-inline: 14px; gap: 8px; }
+  .main-nav { gap: 9px; }
+  .main-nav a, .header-cta { text-transform: none; letter-spacing: 0; }
+}
+/* En móvil la captura del hero va antes del cuadro «portix --info» */
+@media (max-width: 800px) {
+  .hero-inner { display: flex; flex-direction: column; }
+  .hero-copy { display: contents; }
+  .hero-copy > * { order: 1; }
+  .hero-copy > .eyebrow { align-self: flex-start; }
+  .hero-visual { order: 2; }
+  .hero-specs { order: 3; }
+}
+
+/* Auditoría web 2026-12-30: el recorte del hero es una banda ancha; sin 16/9 */
+.hero-shot img { aspect-ratio: auto; }

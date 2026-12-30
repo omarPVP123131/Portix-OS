@@ -42,6 +42,21 @@ HASH_COPY_RE = re.compile(r'data-copy="[0-9a-f]{64}"')
 H3_RE = re.compile(r"<h3>[^<]+</h3>")
 
 
+MESES_ES = ["ene", "feb", "mar", "abr", "may", "jun",
+            "jul", "ago", "sep", "oct", "nov", "dic"]
+
+
+def cert_date_es(iso: str) -> str:
+    """'2026-12-29' -> '29 dic 2026'; cadena no ISO -> '' (sin fecha)."""
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", iso or "")
+    if not m:
+        return ""
+    year, month, day = (int(g) for g in m.groups())
+    if not 1 <= month <= 12:
+        return ""
+    return f"{day} {MESES_ES[month - 1]} {year}"
+
+
 def load_state(root: Path = ROOT) -> dict:
     return json.loads((root / "docs" / "estado.json").read_text(encoding="utf-8"))
 
@@ -112,9 +127,12 @@ def render(text: str, ctx: dict) -> str:
     text = re.sub(r"v\d+\.\d+\.\d+(?![\w.-])", "v" + pub, text)
     text = re.sub(r"(Portix OS )\d+\.\d+\.\d+(?![\w.-])", r"\g<1>" + pub, text)
     text = re.sub(r"portix-os-\d+\.\d+\.\d+-src", "portix-os-" + pub + "-src", text)
-    # Certificación: total N/N/fallos, commit citado y enlace al commit completo.
+    # Certificación: total N/N/fallos, commit citado (con fecha si estado.json
+    # la trae: «en el commit 6de31c4 (29 dic 2026)») y enlace al commit completo.
     text = re.sub(r"(?<![\d.])\d{4}/\d{4}/\d+(?!\d)", f"{total}/{total}/{failures}", text)
-    text = re.sub(r"en el commit [0-9a-f]{7,40}", "en el commit " + str(cert["commit"])[:7], text)
+    date_txt = cert_date_es(str(cert.get("date", "")))
+    commit_txt = "en el commit " + str(cert["commit"])[:7] + (f" ({date_txt})" if date_txt else "")
+    text = re.sub(r"en el commit [0-9a-f]{7,40}(?:\s*\([^)]*\))?", commit_txt, text)
     text = re.sub(r"/commit/[0-9a-f]{40}", "/commit/" + str(cert["commit"]), text)
     # Tokens de caché de CSS/JS.
     for fname, token in ctx.get("tokens", {}).items():

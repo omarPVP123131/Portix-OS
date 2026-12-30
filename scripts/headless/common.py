@@ -234,10 +234,14 @@ def _acceleration():
     """[2.1.1] KVM si el anfitrión lo ofrece (los runners Linux de GitHub lo
     tienen). PORTIX_ACCEL=tcg fuerza la emulación (lo único que había hasta la
     2.2.0-alpha.19). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
-    probar sin KVM el camino que usan los binarios x86-64-v3."""
+    probar sin KVM el camino que usan los binarios x86-64-v3. PORTIX_ACCEL=tcg-mt
+    fuerza TCG con un hilo por vCPU (MTTCG): acelera las secciones SMP sin KVM,
+    a cambio de otro entrelazado de vCPU (los plazos de las sondas se miden igual)."""
     mode = os.environ.get("PORTIX_ACCEL", "auto")
     if mode == "tcg-max":
         return ["-cpu", "max"]
+    if mode == "tcg-mt":
+        return ["-accel", "tcg,thread=multi"]
     if mode != "tcg" and os.access("/dev/kvm", os.R_OK | os.W_OK):
         return ["-accel", "kvm", "-cpu", "host"]
     return []

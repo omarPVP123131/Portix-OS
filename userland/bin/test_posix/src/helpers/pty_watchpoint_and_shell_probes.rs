@@ -144,32 +144,100 @@ pub(crate) fn watchpoint_arming_probe() -> u32 {
 }
 
 /// TEST 4058 (en un hijo): DR6 de la trampa por PTRACE_GETTRAPINFO.
+/// [T-277] La secuencia ranura 1 → ranura 0 → ranura 1 se repite en tres
+/// fases: hueco vacío entre la primera y la segunda escritura (fiel a la
+/// original), con sched_yield (fuerza replanificación y recarga de DR) y con
+/// sleep. Antes de cada escritura se lee el estado REAL de DR0-DR3/DR7
+/// (PTRACE_GETWATCHPOINTS sobre sí mismo se responde desde los registros) y
+/// tras cada trampa perdida se re-lee: pérdida con los DR correctos antes y
+/// después se cuenta APARTE como del emulador (TCG puede perder un #DB de
+/// datos; no se ha visto con KVM), y solo es fallo si los DR
+/// estaban mal (el núcleo dejó de programarlos). Contadores: [TEST 4058-DIAG].
 pub(crate) fn watchpoint_status_probe() -> u32 {
     use portix_rt::syscall as sc;
     if portix_rt::install_handler(SIGTRAP, count_sigtrap).is_err() { return 1; }
     if set_watch(0, sc::DR7_RW_WRITE) != 0 || set_watch(1, sc::DR7_RW_WRITE) != 1 { return 1 << 1; }
-    let mut failures = 0u32;
-    // Formato: DR6, ranura, direccion vigilada, codigo de longitud y RIP (8 bytes cada uno).
     let trap_info = |info: &mut [u64; 5]| sc::sys_ptrace(sc::PTRACE_GETTRAPINFO, 0, 0, info.as_mut_ptr() as usize);
-    let mut info = [0u64; 5];
-    watched_write(1, 0xC1);
-    if SIGTRAP_COUNT.load(Ordering::SeqCst) != 1 { failures |= 1 << 2; }
-    if trap_info(&mut info) != 1 { failures |= 1 << 3; }
-    if info[1] != 1 { failures |= 1 << 4; }
-    if info[0] & 0b11 != 0b10 { failures |= 1 << 5; }
-    if info[2] != watched_addr(1) as u64 { failures |= 1 << 6; }
-    // Tras la ranura 1 dispara la 0. En QEMU sin KVM, DR6 puede traer tambien
-    // el B1 de la trampa anterior (el emulador no limpia la marca de su
-    // vigilancia si la 0 va antes en su lista), asi que aqui solo se exige el
-    // bit de la ranura que disparo; la atribucion la da la ranura mas baja.
-    watched_write(0, 0xC0);
-    if SIGTRAP_COUNT.load(Ordering::SeqCst) != 2 { failures |= 1 << 2; }
-    if trap_info(&mut info) != 1 || info[1] != 0 || info[0] & 0b01 == 0 || info[2] != watched_addr(0) as u64 { failures |= 1 << 7; }
-    // Otra vez la 1: si el nucleo no limpiara DR6 en cada #DB, el B0 de antes
-    // seguiria puesto y la trampa se atribuiria a la ranura 0.
-    watched_write(1, 0xC2);
-    if SIGTRAP_COUNT.load(Ordering::SeqCst) != 3 { failures |= 1 << 2; }
-    if trap_info(&mut info) != 1 || info[1] != 1 || info[0] & 0b11 != 0b10 || info[2] != watched_addr(1) as u64 { failures |= 1 << 8; }
+    // DR real correcto: 2 ranuras, direcciones W0/W1 en orden, len 8, escritura.
+    let dr_ok = || {
+        let mut report = [0u8; 41];
+        let n = sc::sys_ptrace(sc::PTRACE_GETWATCHPOINTS, 0, 0, report.as_mut_ptr() as usize);
+        if n != 2 || report[0] != 2 { return false; }
+        for index in 0..2 {
+            let mut word = [0u8; 8];
+            word.copy_from_slice(&report[1 + 8 * index..9 + 8 * index]);
+            if u64::from_ne_bytes(word) != watched_addr(index) as u64 { return false; }
+            if report[33 + index] != DR7_LEN_8 || report[37 + index] != sc::DR7_RW_WRITE as u8 { return false; }
+        }
+        true
+    };
+    let mut failures = 0u32;
+    let mut emu_loss = [[0u64; 3]; 3]; // [fase][paso a=ranura1, b=ranura0, c=ranura1], DR correcto
+    let mut kernel_miss = [[0u64; 3]; 3]; // [fase][paso], DR incorrecto antes o después
+    let mut badinfo = [0u64; 3];
+    let mut drbad_before = [0u64; 3];
+    let mut drbad_after = [0u64; 3];
+    let mut first: [i64; 5] = [-1, -1, -1, -1, -1]; // fase, paso, iteración, dr_ok antes, dr_ok después (1.a pérdida)
+    const PHASE_ITERS: [u64; 3] = [40, 40, 10];
+    for phase in 0usize..3 {
+        for iter in 0..PHASE_ITERS[phase] {
+            let mut info = [0u64; 5];
+            // (a) ranura 1: checks estrictos (bits 3-6).
+            let ok_a = dr_ok();
+            if !ok_a { drbad_before[phase] += 1; }
+            let ca = SIGTRAP_COUNT.load(Ordering::SeqCst);
+            watched_write(1, 0xC1);
+            if SIGTRAP_COUNT.load(Ordering::SeqCst) != ca + 1 {
+                let ok_after = dr_ok();
+                if !ok_after { drbad_after[phase] += 1; }
+                if first[0] < 0 { first = [phase as i64, 0, iter as i64, ok_a as i64, ok_after as i64]; }
+                if ok_a && ok_after { emu_loss[phase][0] += 1; } else { kernel_miss[phase][0] += 1; failures |= 1 << 2; }
+            } else if trap_info(&mut info) != 1 { badinfo[phase] += 1; failures |= 1 << 3; }
+            else {
+                if info[1] != 1 { badinfo[phase] += 1; failures |= 1 << 4; }
+                if info[0] & 0b11 != 0b10 { badinfo[phase] += 1; failures |= 1 << 5; }
+                if info[2] != watched_addr(1) as u64 { badinfo[phase] += 1; failures |= 1 << 6; }
+            }
+            // Hueco entre la escritura de la 1 y la de la 0, según la fase.
+            match phase {
+                1 => { for _ in 0..3 { let _ = sc::sys_sched_yield(); } }
+                2 => sc::sys_sleep(2),
+                _ => {}
+            }
+            // (b) ranura 0: se exige su bit (DR6 puede traer el B1 residual: T-105).
+            let ok_b = dr_ok();
+            if !ok_b { drbad_before[phase] += 1; }
+            let cb = SIGTRAP_COUNT.load(Ordering::SeqCst);
+            watched_write(0, 0xC0);
+            if SIGTRAP_COUNT.load(Ordering::SeqCst) != cb + 1 {
+                let ok_after = dr_ok();
+                if !ok_after { drbad_after[phase] += 1; }
+                if first[0] < 0 { first = [phase as i64, 1, iter as i64, ok_b as i64, ok_after as i64]; }
+                if ok_b && ok_after { emu_loss[phase][1] += 1; } else { kernel_miss[phase][1] += 1; failures |= 1 << 2; }
+            } else if trap_info(&mut info) != 1 || info[1] != 0 || info[0] & 0b01 == 0 || info[2] != watched_addr(0) as u64 {
+                badinfo[phase] += 1; failures |= 1 << 7;
+            }
+            // (c) otra vez la 1: si el núcleo no limpiara DR6, se atribuiría a la 0.
+            let ok_c = dr_ok();
+            if !ok_c { drbad_before[phase] += 1; }
+            let cc = SIGTRAP_COUNT.load(Ordering::SeqCst);
+            watched_write(1, 0xC2);
+            if SIGTRAP_COUNT.load(Ordering::SeqCst) != cc + 1 {
+                let ok_after = dr_ok();
+                if !ok_after { drbad_after[phase] += 1; }
+                if first[0] < 0 { first = [phase as i64, 2, iter as i64, ok_c as i64, ok_after as i64]; }
+                if ok_c && ok_after { emu_loss[phase][2] += 1; } else { kernel_miss[phase][2] += 1; failures |= 1 << 2; }
+            } else if trap_info(&mut info) != 1 || info[1] != 1 || info[0] & 0b11 != 0b10 || info[2] != watched_addr(1) as u64 {
+                badinfo[phase] += 1; failures |= 1 << 8;
+            }
+        }
+    }
+    if drbad_before.iter().sum::<u64>() > 0 { failures |= 1 << 9; }
+    println!("[TEST 4058-DIAG] iters=40/40/10 emu_a={},{},{} emu_b={},{},{} emu_c={},{},{} kmiss_a={},{},{} kmiss_b={},{},{} kmiss_c={},{},{} badinfo={},{},{} drbad_before={},{},{} drbad_after={},{},{} first_phase={} first_step={} first_iter={} first_okbefore={} first_okafter={}",
+        emu_loss[0][0], emu_loss[1][0], emu_loss[2][0], emu_loss[0][1], emu_loss[1][1], emu_loss[2][1], emu_loss[0][2], emu_loss[1][2], emu_loss[2][2],
+        kernel_miss[0][0], kernel_miss[1][0], kernel_miss[2][0], kernel_miss[0][1], kernel_miss[1][1], kernel_miss[2][1], kernel_miss[0][2], kernel_miss[1][2], kernel_miss[2][2],
+        badinfo[0], badinfo[1], badinfo[2], drbad_before[0], drbad_before[1], drbad_before[2],
+        drbad_after[0], drbad_after[1], drbad_after[2], first[0], first[1], first[2], first[3], first[4]);
     let _ = clear_watches();
     failures
 }

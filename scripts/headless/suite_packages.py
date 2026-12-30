@@ -409,7 +409,10 @@ class PackageSuiteMixin:
         print("\n[*] Validating T-002 (pkg add: .apk reales de Alpine, firma RSA + C:Q1 + datahash):")
         idx_apk = self.get_log_len()
         _t0_apk = time.monotonic()
-        self.execute_and_verify("run pkg add tcc tcc-libs-static musl-dev", "[APK-OK] instalados: musl-1.2.5-r13 tcc-libs-0.9.27_git20250106-r0 tcc-0.9.27_git20250106-r0 tcc-libs-static-0.9.27_git20250106-r0 musl-dev-1.2.5-r13", "T-002: pkg add tcc tcc-libs-static musl-dev resuelve 5 paquetes (musl por so:libc, tcc-libs por D:) y los instala", timeout=900.0)
+        # [b198] La revisión exacta de cada .apk cambia en el espejo real (musl-dev r13 -> r14 agotó
+        # los 900 s de esta espera en la run 52701295058): basta el marcador de fin [APK-OK], que se
+        # imprime con los cinco paquetes ya instalados; el plan se comprueba por su línea [APK] plan (5).
+        self.execute_and_verify("run pkg add tcc tcc-libs-static musl-dev", "[APK-OK] instalados:", "T-002: pkg add tcc tcc-libs-static musl-dev resuelve 5 paquetes (musl por so:libc, tcc-libs por D:) y los instala", timeout=900.0)
         print(f"    [T-002] medido: pkg add tcc tcc-libs-static musl-dev = {time.monotonic() - _t0_apk:.1f} s de pared (2 APKINDEX + 5 .apk por HTTPS real)")
         self.check_pattern("[APK] indice v3.22-main: firma RSA de 'alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub' verificada sobre ", "T-002: APKINDEX de main verificado con la clave de Alpine (RSA-4096 PKCS#1 v1.5/SHA-1 sobre el gzip firmado)", start_idx=idx_apk, timeout=2.0)
         # [b198] El APKINDEX de community de v3.22 recibe actualizaciones (el tamaño y el número de
@@ -426,7 +429,16 @@ class PackageSuiteMixin:
         self.check_pattern("[APK] plan (5): musl tcc-libs tcc tcc-libs-static musl-dev", "T-002: plan de dependencias en orden topologico", start_idx=idx_apk, timeout=2.0)
         self.check_pattern("[APK] cache sin .apk", "T-021: cache sin .apk despues de instalar el plan Alpine", start_idx=idx_apk, timeout=2.0)
         self.check_pattern("[APK] tcc-0.9.27_git20250106-r0.apk: firma RSA 'alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub' OK, C:Q1Np6TnXuctuWAcAVkGid5llXo2lY= OK, datahash OK (9317 bytes de datos)", "T-002: tcc.apk: firma, identidad C:Q1 del indice y datahash SHA-256 del segmento de datos coinciden", start_idx=idx_apk, timeout=2.0)
-        self.check_pattern("[APK] musl-dev-1.2.5-r13 instalado (233 entradas)", "T-002: musl-dev desplegado (233 entradas: cabeceras, crt*.o, libc.so, enlaces)", start_idx=idx_apk, timeout=2.0)
+        # [b198] Como el índice community: la revisión de musl-dev en el espejo real cambia
+        # (r13 -> r14 en la run 52701295058); se exige la línea de despliegue con un número
+        # plausible de entradas, no la revisión congelada.
+        _et_md = "T-002: musl-dev desplegado (233 entradas: cabeceras, crt*.o, libc.so, enlaces)"
+        _ok_md, _ = self.wait_for_pattern("[APK] musl-dev-", start_idx=idx_apk, timeout=2.0)
+        _m_md = _re_apk.search(r"\[APK\] musl-dev-[\d.]+-r\d+ instalado \((\d+) entradas\)", self.log[idx_apk:]) if _ok_md else None
+        _ok_md = bool(_m_md) and int(_m_md.group(1)) >= 200
+        self._spans.append((idx_apk, _et_md))
+        print(f"  {GREEN if _ok_md else RED}{'✓' if _ok_md else '✗'}{RESET} {_et_md:42} [{'PASS' if _ok_md else 'FAIL'}]" + (f"  ({_m_md.group(1)} entradas)" if _m_md else ""))
+        self.results[_et_md] = _ok_md
         idx_t002 = self.get_log_len()
         self.idx_t002 = idx_t002  # [T-272] lo lee T-004
         self.execute_and_verify("run /bin/busybox sh /usr/src/test_t002.sh", "[T002-PASS] enlaces simbolicos de Alpine seguidos y tcc enlaza contra libc.so", "T-002: guion busybox: enlaces simbolicos de musl-dev seguidos por ext2 y tcc enlaza (PASS condicional)", timeout=120.0)
@@ -434,7 +446,7 @@ class PackageSuiteMixin:
         self.check_pattern("T002 libc.so tipo lstat: symbolic link", "T-002: lstat ve el enlace (metadata_without_keep)", start_idx=idx_t002, timeout=2.0)
         self.check_pattern("T002 libc.so tipo stat: regular file", "T-002: stat sigue el enlace hasta ld-musl (fichero regular)", start_idx=idx_t002, timeout=2.0)
         self.check_pattern("T002 libc.so por el enlace: 4 bytes, ELF: 1", "T-002: open+read a traves del enlace devuelve la cabecera ELF de ld-musl (antes: bloques basura)", start_idx=idx_t002, timeout=2.0)
-        self.check_pattern("T002 ld-musl por el enlace de lib: 662120 = 662120", "T-002: /lib/libc.musl-x86_64.so.1 -> ld-musl-x86_64.so.1 (662 120 bytes, musl 1.2.5-r13)", start_idx=idx_t002, timeout=2.0)
+        self.check_pattern("T002 ld-musl por el enlace de lib: 662120 = 662120", "T-002: /lib/libc.musl-x86_64.so.1 -> ld-musl-x86_64.so.1 (662 120 bytes, musl de pkg add)", start_idx=idx_t002, timeout=2.0)
 
     def _validate_t003_gcc(self):
         """Sección «T-003 (gcc 14.2 de Alpine compila dentro de Portix)» de la suite."""

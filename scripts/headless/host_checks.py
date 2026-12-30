@@ -367,6 +367,14 @@ class HostChecksMixin:
         def succeed(et, msg=""):
             print(f"  {GREEN}✓{RESET} {et:42} [PASS]  {msg}")
             self.results[et] = True
+        if getattr(self, "_img_snapshot", False):
+            # Sin copia privada (snapshot QEMU) no hay ext2 escrito por el invitado
+            # que inspeccionar en el anfitrión: la huella, T-001 y L2b viven en el
+            # overlay temporal y e2fsck solo vería la imagen prístina. Se omiten
+            # las cuatro, como ya hace --quick/--chunk con las dependientes.
+            print(f"  {YELLOW}[snapshot] omitidas: e2fsck, huella L2, T-001 y L2b (sin copia privada){RESET}")
+            self.omitidas += 4
+            return
         e2fsck = _sh.which("e2fsck") or next((p for p in ("/sbin/e2fsck", "/usr/sbin/e2fsck") if os.path.exists(p)), None)
         debugfs = _sh.which("debugfs") or next((p for p in ("/sbin/debugfs", "/usr/sbin/debugfs") if os.path.exists(p)), None)
         if not e2fsck or not debugfs:
